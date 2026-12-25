@@ -28,7 +28,7 @@ if(is_file($receipt.'.renewal-holders')){
     foreach($ids as $case=>$id){$holders[$case]=Domain::findOrFail($id);}
 }else{
 // Independent current annual evidence replaces the preceding transfer fixture's support.
-Auth::setUser($staff);config(['domains.enom_writes.renewal'=>true]);
+Auth::setUser($staff);enomTestSite();
 $write('test_renewal',['accept'=>true,'verified'=>true]);$write('test_transfer',['accept'=>false]);
 $tld=installedOfferEvidence($binding,$clock);
 $write('acceptance',['sell'=>['terms'=>['com'=>['longest'=>1,'transfer'=>false]]]]);

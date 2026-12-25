@@ -12,8 +12,7 @@ function installedModuleRouting($bindings,$precheck): array
         \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class=>$native,
     ] as $type=>$value){app()->instance($type,$value);}
     app()->instance(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck::class,$precheck);
-    config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,
-        'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true,'domains.enom_writes.transfer'=>true]);
+    enomTestSite();
     // Explicit local fixture premise; never inferred from the read reply or staff sales intent.
     foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key','enom')->get() as $account){
         $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);

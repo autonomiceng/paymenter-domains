@@ -5,6 +5,7 @@ require_once __DIR__.'/Support/runner-entry.php';
 require_once __DIR__.'/Support/assertions.php';
 require_once __DIR__.'/Support/default-rule.php';
 require_once __DIR__.'/Support/refund-turn.php';
+require_once __DIR__.'/Support/registrar-sites.php';
 require_once __DIR__.'/Support/render-artifacts.php';
 require_once __DIR__.'/Support/catalogue-columns.php';
 require_once __DIR__.'/Support/money-facts.php';

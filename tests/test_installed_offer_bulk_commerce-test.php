@@ -32,8 +32,7 @@ $annualPublic = $storefront->offer('com', 'register', 1);
 same(['$7.80', '$10.40'], [$annualPublic['price'], $annualPublic['renew']], 'Annual published acquisition and follow-on renewal');
 $public = $annualPublic;
 // Fixture writes above are synthetic; customer checkout uses the actual installed permission callback.
-config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true,
-    'domains.enom_writes.registration' => true, 'domains.enom_writes.renewal' => true]);
+enomTestSite();
 $renewal = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class;
 App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key' => $renewal::KEY],
     ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $binding->fingerprint, ...$renewal::protocol($binding)])]);

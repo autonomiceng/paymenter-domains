@@ -30,8 +30,7 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::cla
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 $binding=$bindingFor(0);
 BalanceReads::record($binding,new Money('100.00','USD'),$clock->now(),'manual');
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.transfer'=>true,
-    'domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
+enomTestSite();config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
 expect(EnomTestRegistration::enabled($binding)&&EnomTestTransfer::enabled($binding),'Real TEST registration and transfer policy enabled');
 $factory=RuntimeFactory::make($binding,$freshBindings,$clock,new WriteFeatures(registration:true),new WriteAcceptance($binding,true,true,25,catalogue: $GLOBALS['caps']??null),new RenewalAcceptance($binding),
     new TransferPrecheck(new Rdap(static fn()=>null)),static fn()=>['uid'=>'account-enom','token'=>'SYNTHETIC-TOKEN']);

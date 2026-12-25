@@ -7,6 +7,7 @@ require_once __DIR__.'/fixture-origin.php';
 // Deliberately no tests/bootstrap.php: its source-tree autoloader would mask missing ZIP files.
 require_once __DIR__.'/default-rule.php';
 require_once __DIR__.'/refund-turn.php';
+require_once __DIR__.'/registrar-sites.php';
 require_once __DIR__.'/accounts.php';
 require_once __DIR__.'/catalogue-columns.php';
 require_once __DIR__.'/assertions.php';

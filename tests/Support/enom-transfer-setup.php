@@ -93,7 +93,7 @@ if(!isset($resumeTransfer)){
 $write('probe');
 // Transfer watches use seven days of independent synthetic prices and registry support.
 $tld=installedOfferEvidence($binding,$clock,$withTransfer,$withTransfer ? 7 : 1);
-if($transferEnvironment==='test'){config(['domains.enom_writes.renewal'=>true]);$write('test_renewal',['accept'=>true,'verified'=>true]);}
+if($transferEnvironment==='test'){enomTestSite();$write('test_renewal',['accept'=>true,'verified'=>true]);}
 $write('acceptance',['sell'=>['terms'=>['com'=>['longest'=>1,'transfer'=>$withTransfer]]]]);
 // Default pricing is a business-wide setting, so Paymenter reloads its settings after the next request; keep the shop currency in the table as a real install does.
 App\Models\Setting::create(['key'=>'default_currency','value'=>'USD']);

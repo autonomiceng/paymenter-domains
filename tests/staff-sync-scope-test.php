@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 extract(offerCommerceFixture());tldPanel();pinStaffClock($now);$t=$tlds[0];$server=(int)$t->server_id;
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true]);
+enomTestSite();
 Auth::setUser(staffUser([Staff::VIEW,Staff::POLICY,Review::permission('import')]));
 $page=SettingsActions::syncAll($server,tld:(string)$t->tld);
 same('Sync prices for every TLD on this account?',$page->getModalHeading(),'The TLD page names the scope in the question');

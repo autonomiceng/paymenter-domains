@@ -20,8 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransf
 
 extract(commerceFixture(true, ending: 'net', registrars: ['enom']));
 $b = AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
-config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true,
-    'domains.enom_writes.registration' => true, 'domains.enom_writes.renewal' => true, 'domains.enom_writes.transfer' => true]);
+enomTestSite();
 App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key' => EnomTestTransfer::KEY],
     ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $b->fingerprint, ...EnomTestTransfer::protocol($b)])]);
 // The demo sells every term from 1 to 10 years plus a transfer; publish that shape once through the real writer.

@@ -19,8 +19,7 @@ app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($bindings,tru
 app()->instance(Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class,$native);
 // The page reads and saves through the installed composition: enable its synthetic Enom TEST sale gates
 // and the reviewed renewal and transfer protocols, then rebuild that composition with this fixture's account bindings.
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,
-    'domains.enom_writes.renewal'=>true,'domains.enom_writes.transfer'=>true]);
+enomTestSite();
 $enom=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
 App\Models\Server::findOrFail($enom->serverId)->settings()->updateOrCreate(['key'=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::KEY],
     ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$enom->fingerprint,...Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::protocol($enom)])]);

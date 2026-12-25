@@ -33,7 +33,7 @@ $eligibility = activeFixtureEligibility($transferBindings, $clock, $offers, new 
 $store = activeFixtureStorefront($offers, $native, $transferBindings, $eligibility, $clock);
 $controller = new StorefrontController($store);
 $server = App\Models\Server::findOrFail($tlds[0]->server_id);
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.transfer'=>true]);
+enomTestSite();
 $enom=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole());
 $transfers=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class;
 $switch=$server->settings()->create(['key'=>$transfers::KEY,'type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$enom->fingerprint,...$transfers::protocol($enom)])]);

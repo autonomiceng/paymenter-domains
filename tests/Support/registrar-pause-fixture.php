@@ -15,8 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\RegistrarBalances;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,
-    'domains.enom_writes.renewal'=>true,'domains.enom_writes.management'=>true,'domains.enom_test_sends_per_day'=>1000]);
+enomTestSite();config(['domains.enom_test_sends_per_day'=>1000]);
 require __DIR__.'/commerce.php';
 Runtime::register();app(Installation::class)->install();
 $receipt=tempnam(sys_get_temp_dir(),'refused-login');unlink($receipt);
