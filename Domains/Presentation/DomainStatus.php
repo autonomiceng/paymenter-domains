@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 /** The one status set for a domain on client and staff pages, /services, the Dashboard and invoice lines.
  * Tones are Filament colours (success, info, warning, danger, gray). The reason line sits under the pill;
- * callers pass the real cause when the state alone cannot name it (held, uncertain, needs_review). */
+ * callers pass the real cause when the state alone cannot name it (held, uncertain, needs_review, suspended). */
 final class DomainStatus
 {
     /** key => [label, tone] */
@@ -38,6 +38,8 @@ final class DomainStatus
         // A confirmed departure: the saved departure record gives the reason (DomainStates::managed).
         'departed' => ['transferred_away', null], 'departed_deleted' => ['deleted', null],
     ];
+    /** A registrar suspension's saved cause (the read's verification.suspension) => the step its reason line names. Another cause has none. */
+    public const SUSPENDED = ['email' => self::STATES['verify_email'][1], 'contacts' => 'Update contact details'];
     /** Ended domains: the customer list keeps them under Ended, outside the default list. */
     public const INACTIVE = ['cancelled', 'transferred_away', 'deleted'];
     /** The next step is the customer's own, so these lead the customer's list. */

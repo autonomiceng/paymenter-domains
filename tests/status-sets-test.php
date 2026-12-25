@@ -33,8 +33,9 @@ foreach ([
     'cancelled'=>$pill('Cancelled','gray'),
     'something_new'=>$pill('Under review','warning'),
 ] as $state=>$expected) { same($expected,DomainStatus::for($state),'Domain state '.$state); }
-// A list row shows only the word and its reason, so Action required always says which step.
+// A list row shows only the word and its reason, so Action required, and Suspended for a cause the registrar names, always say which step.
 foreach (DomainStatus::STATES as $state=>[$key,$reason]) { if ($key==='action_required') { expect($reason!==null,'Action required names its step: '.$state); } }
+foreach (['email','contacts'] as $cause) { expect((DomainStatus::SUSPENDED[$cause]??null)!==null,'Suspended names its step: '.$cause); }
 same($pill('Under review','warning'),DomainStatus::for(null),'No domain state gives the customer no step of their own');
 same($pill('Under review','warning','Transfer on hold'),DomainStatus::for('held','Transfer on hold'),'The caller names the hold cause');
 
