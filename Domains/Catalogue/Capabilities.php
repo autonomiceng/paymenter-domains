@@ -15,7 +15,11 @@ use Paymenter\Extensions\Servers\Domains\Models\Tld;
 final class Capabilities
 {
     public static function routed(): ?self { return CallerRouting::resolve(self::class); }
-    public function __construct(private readonly CallerPorts $ports, private readonly Clock $clock, private readonly \Closure $authorize) {}
+    public function __construct(private readonly CallerPorts $ports, private readonly Clock $clock, private readonly \Closure $authorize, private readonly bool $batch = false) {}
+    private ?CatalogueFreshness $freshness = null;
+    /** One pass over many holdings reads the site's price age once. */
+    private function freshness(): CatalogueFreshness
+    { return $this->batch ? $this->freshness ??= CatalogueFreshness::current() : CatalogueFreshness::current(); }
 
     public function facts(AccountBinding $b, string $name, ?Tld $locked = null): Facts
     {
@@ -113,7 +117,7 @@ final class Capabilities
         return $out;
     }
     /** The same view for many holdings in one pass. The active catalogue is checked once, here. */
-    public function batch(): self { ($this->authorize)(); return new self($this->ports, $this->clock, static fn () => null); }
+    public function batch(): self { ($this->authorize)(); return new self($this->ports, $this->clock, static fn () => null, true); }
     /** Already locked holding/adoption snapshot. No policy/account/TLD query is allowed here. */
     public function holding(AccountBinding $b, Tld $t, iterable $prices): array
     {
@@ -125,7 +129,7 @@ final class Capabilities
             if ($p->action !== 'renew' || (int)$p->term !== 1 || $p->currency !== 'USD') { continue; }
             if ($row !== null) { throw new \DomainException('Duplicate holding cost.'); }
             $row = $p;
-            if ($p->cost_enabled !== null) { $cost = $this->current(\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::current()->cost(CurrentCost::read($p))); }
+            if ($p->cost_enabled !== null) { $cost = $this->current($this->freshness()->cost(CurrentCost::read($p))); }
         }
         $value = OfferState::money($t->catalogue_retained_annual_retail, 2);
         $warning = $value !== null && $cost !== null && PricingRule::minor($value) * 100 < PricingRule::units($cost->total)
@@ -137,7 +141,7 @@ final class Capabilities
     public function renewalTerms(AccountBinding $b, Tld $t, iterable $prices, \DateTimeImmutable $expiry): array
     {
         ($this->authorize)(new Query($b, [$t->tld], 'renew'), Context::Holder);
-        $this->identity($b, $t->tld, $t); $costs = []; $freshness = CatalogueFreshness::current();
+        $this->identity($b, $t->tld, $t); $costs = []; $freshness = $this->freshness();
         foreach ($prices as $p) {
             if ((int)$p->server_id !== $b->serverId || $p->account_fingerprint !== $b->fingerprint
                 || $p->registrar_key !== $b->registrarKey || $p->tld !== $t->tld) { throw new \DomainException('Holding cost binding changed.'); }

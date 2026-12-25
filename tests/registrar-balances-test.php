@@ -268,6 +268,11 @@ for($i=25;$i<101;$i++){$h=$make(placeholderComFixtureName('forecast-bounded-'.$i
 expect($queryCount()<=2*$manyChunk+2,'Forecast read count grows by chunks across the 100-domain boundary');
 same(94,$forecast()['count'],'The next chunk includes every additional open obligation exactly once');
 DB::rollBack();same(0,$forecast()['count'],'Forecast fixture rollback preserves prior holdings');
+// Renewals not invoiced yet ask billing's checks on rows and settings read once.
+DB::beginTransaction();
+$make(placeholderComFixtureName('forecast-unissued-0-placeholder.com'));$oneUnissued=$queryCount();
+for($i=1;$i<6;$i++){$make(placeholderComFixtureName('forecast-unissued-'.$i.'-placeholder.com'));}
+same($oneUnissued,$queryCount(),'Renewals not invoiced yet add no forecast reads');same(6,$forecast()['count'],'Each renewal not invoiced yet is counted');DB::rollBack();
 // Several valid prewire refusals in one chunk read their attempt facts from the loaded rows, with no reads of their own.
 DB::beginTransaction();
 $first=$make(placeholderComFixtureName('forecast-refusal-0-placeholder.com'));$renew($first,'held',$validProof);$oneRefusal=$queryCount();
