@@ -24,8 +24,9 @@ final class DomainRows
         $actions = array_values(array_filter([...$actions, $link, $request]));
         $actions = array_slice($actions, 0, Row::MAX_ACTIONS);
         if ($actions !== []) { $row->actions(...$actions); }
-        if (!empty($fact['help'])) { $row->help((string) $fact['help']); }
-        return $row;
+        // A row the customer's page explains says the customer's line. A row only staff have brings its own.
+        if (($help = \Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::staff($label) ?? $fact['help'] ?? null)) { $row->help((string) $help); }
+        return $row->lines($fact['lines'] ?? []);
     }
     /** A change line on $row: waiting, or its result by tone. A row with an open alert keeps the alert as its result. $linked: the change takes too long and the row links its request, so Delayed stands with no sentence that repeats it. */
     public static function progress(Row $row, array $progress, bool $alert = false, bool $besideAction = false, bool $linked = false): Row

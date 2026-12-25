@@ -53,6 +53,7 @@ $edit('DNS records','srv',['records'=>[['type'=>'SRV','service'=>'sip','protocol
 $op=$last('srv');same('sip',$op->payload['records'][0]['service'],'Staff SRV row reaches the request');$finish($op);
 // DNS and SRV share one zone write and one row, which shows the newest change to either.
 $row=static fn():array=>domainPage($view()->html())['dns'];
+same([[['registrar',true,['edit_dns','edit_srv']]],[2]],[$row()['places'],$row()['counts']],'The registrar alone has the same line as two places have: in use, what it keeps and its edits');
 same([(int)$op->id,false],[ManagementProgress::for($d->fresh())['dns']['id'],ManagementProgress::for($d->fresh())['dns']['pending']],'The finished SRV change is the latest on the shared DNS setting');
 expect(str_contains($row()['text'],\Paymenter\Extensions\Servers\Domains\Presentation\State::Completed->label()),'A finished SRV change shows on the DNS row');
 DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'queued']);
@@ -77,5 +78,9 @@ try {
     DB::table('domains_operations')->where('id', $op->id)->update(['state'=>'succeeded']);
 }
 same(['Edit','Edit SRV'],array_map(fn($action)=>$action->getLabel(),DomainEditActions::for($d->fresh())['rows']['DNS records']),'Both record edits return after the change finishes');
+// Another provider answers: the registrar's list is only saved, and staff still edit it from the registrar's own line.
+$moved=$d->fresh()->observation;$moved['sections']['nameservers']=ObservationProjection::section($d->fresh(),['operation_key'=>'moved-ns','at'=>gmdate(DATE_ATOM),'facts'=>['nameservers'=>['ns1.other.example.net','ns2.other.example.net']]]);
+$d->fresh()->update(['observation'=>$moved]);
+same([['other',true,[]],['registrar',false,['edit_dns','edit_srv']]],$row()['places'],'Staff edit the saved records from the registrar\'s line while another provider is in use');
 
 echo "Staff native DNS and SRV record edits passed.\n";$nativeSuccessful=true;

@@ -22,7 +22,8 @@ $record=['identity'=>ObservationRecords::identity($d),'at'=>'2026-11-04T09:00:00
     'families'=>['dns'=>['state'=>'complete','records'=>[['name'=>'@','type'=>'CAA','address'=>'0:issue:ca.example','mx_pref'=>10,'record_id'=>'123','ttl'=>3600]]],
         'srv'=>['state'=>'unknown','records'=>[]],'ds'=>['state'=>'unknown','records'=>[]],'glue'=>['state'=>'partial','records'=>[]]],
     'settings'=>['nameservers'=>['state'=>'complete','facts'=>['nameservers'=>['ns1.example.net','ns2.example.net']]],'contacts'=>['state'=>'unknown','facts'=>[]],'flags'=>['state'=>'complete','facts'=>[]]]];
-$d->observation=['records'=>$record];$before=$d->getRawOriginal();$state=RecordFamilies::read($d,$now);
+// The registrar's own nameservers are in use, so its place on the DNS records row counts the records and keeps their editor.
+$d->observation=['records'=>$record,'sections'=>['nameservers'=>['name'=>$d->domain,'generation'=>1,'account_fingerprint'=>$d->account_fingerprint,'operation_key'=>'ns','at'=>$record['at'],'facts'=>['nameservers'=>Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of('namesilo')->nameservers]]]];$before=$d->getRawOriginal();$state=RecordFamilies::read($d,$now);
 $families=array_column($state['rows'],'state','kind');
 foreach([[null,false,true,2],[null,null,null,0],[false,false,false,3]]as[$privacy,$locked,$auto,$expected]){
  $flagsRecord=$record;$flagsRecord['settings']['flags']=['state'=>'partial','facts'=>['privacy'=>$privacy,'locked'=>$locked,'provider_auto_renew'=>$auto]];
@@ -67,7 +68,7 @@ foreach(['never_read','wrong_identity','failed_read'] as $case){
     elseif($case==='wrong_identity'){$observation['records']['identity']['generation']++;}
     else{$observation['record_failure']=['identity'=>ObservationRecords::identity($probe),'at'=>$now->format(DATE_ATOM),'code'=>'read_failed'];}
     $probe->observation=$observation;$facts=RecordFamilies::read($probe,$now);$projected=RecordFamilies::owner($editable,$facts);
-    foreach($existing as $kind=>$section){$actual=$projected->management[$kind];unset($actual['family'],$actual['kept']);$same($section,$actual,$case.' preserves the existing '.$kind.' section and its authority');}
+    foreach($existing as $kind=>$section){$actual=$projected->management[$kind];unset($actual['family']);$same($section,$actual,$case.' preserves the existing '.$kind.' section and its authority');}
     $same('Unknown',$projected->management['dns']['family']['value'],$case.' still shows the unknown family state');
     $ownerHtml=view('domains::management.owner-management',['domain'=>$projected,'caps'=>['nameservers','dns'],'keys'=>['nameservers'=>str_repeat('a',64),'dns'=>str_repeat('b',64),'srv'=>str_repeat('c',64)]])->render();$ownerDom=storefrontDom($ownerHtml);
     $same(1,$ownerDom->query('//form[contains(@action,"/manage/nameservers")]')->length,$case.' keeps the supplied nameserver editor on the owner page');

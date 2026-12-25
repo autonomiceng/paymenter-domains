@@ -139,9 +139,9 @@ same('refreshed',$observer->run($d->id),'Records are read on other nameservers t
 $dnsSend(['record'=>['type'=>'A','name'=>'www','value'=>'198.51.100.4']]);$finish();same(2,count($rows()),'A record is saved for later');same($theirs,$state->ns,'Saving a record leaves the nameservers');
 // The domain page leads here, and both panels count what is saved apart from what answers.
 $viewer=staffUser(['admin.domains.view']);$staff=static function()use(&$d,$viewer,$user):array{Auth::setUser($viewer);try{return DomainDecisions::for($d->fresh())['DNS records'];}finally{Auth::setUser($user);}};
-$kept=static fn()=>\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($owners->present($d->fresh()),\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now()))->management['nameservers']['kept'];
-$row=domainPage($page())['dns'];same([null,[],[]],[$row['opens'],$row['links'],$row['counts']],'The DNS records row of another provider opens and counts nothing');
-same([2,2,route('domains.domains.dns',$d->id)],[$staff()['saved'],...array_values(array_reverse($kept()))],'Both panels count the same records, and the nameserver editor leads to them');
+$kept=static fn()=>\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($owners->present($d->fresh()),\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now()))->management['dns']['idle'];
+$row=domainPage($page())['dns'];same([null,[['other',true,[]],['registrar',false,[route('domains.domains.dns',$d->id)]]],[2]],[$row['opens'],$row['places'],$row['counts']],'The DNS records row names the other provider as in use, then the registrar with its saved records and their page');
+same([2,2,route('domains.domains.dns',$d->id)],[$staff()['saved'],$kept()['count'],$kept()['url']],'Both panels count the same records');
 $notice=domainPage($dnsOpen()->getContent())['notice'];same([false,true,[]],[$saved()['ours'],$notice['blocked'],$notice['links']],'The page says another provider answers, and its one step waits for the DS record');
 $known=$d->fresh()->observation;$without('srv');same([null,null],[$kept()['count'],$names($staff()['value'])],'Neither panel counts them while the SRV list is unread');$d->fresh()->update(['observation'=>$known]);
 // owner-record-errors-test.php has the same rule in the ordinary nameserver form, staff-domain-record-edits-test.php in the staff form.

@@ -17,7 +17,7 @@ $source=static fn(string $class):string=>(string)file_get_contents((new Reflecti
 // Help: the auth code and WHOIS privacy headings keep their old anchors, so old links still land on them.
 same(['nameservers'=>'Nameservers','glue-records'=>'Glue records','dns-records'=>'DNS records','dnssec'=>'DNSSEC','transfer-lock'=>'Transfer lock',
     'transfer-code'=>'Auth code','privacy'=>'WHOIS privacy','contacts'=>'Contacts','auto-renew'=>'Auto-renew'],OwnerHelp::ANCHORS,'Help headings use the glossary terms');
-same('Also called an EPP code. Treat it like a password.',OwnerHelp::SUMMARIES['transfer-code'],'Auth code popover: the help page names transfer code once');
+expect(str_contains(OwnerHelp::SUMMARIES['transfer-code'],'EPP code')&&!str_contains(strtolower(OwnerHelp::SUMMARIES['transfer-code']),'transfer code'),'Auth code popover names the EPP code; only the help page names transfer code, once');
 $md=file_get_contents(OwnerHelp::path());
 same(1,substr_count(strtolower($md),'transfer code'),'"transfer code" appears once, as the other name for the auth code');
 same(1,substr_count($md,'(also called EPP code or transfer code)'),'The auth code names its other terms once');
@@ -105,7 +105,7 @@ $none(file_get_contents(dirname(__DIR__).'/Domains/resources/views/cart-edit.bla
 
 // Setup and auth code pages.
 $owned=static fn(array $setup,array $transfer,array $actions=[])=>new OwnedDomain('example.com','In progress','info',null,'',null,['show'=>'/domains/1','setupSave'=>'/domains/1/setup','codeSave'=>'/domains/1/code','contactsSave'=>'/domains/1/contacts',...$actions],[],
-    ['contacts'=>false,'required'=>true,'nameservers'=>true,'privacy'=>true,'defaults'=>true,'maxNameservers'=>12,...$setup],$transfer,[],false);
+    ['contacts'=>false,'required'=>true,'nameservers'=>true,'privacy'=>true,'defaults'=>true,'defaultNameservers'=>'our nameservers','maxNameservers'=>12,...$setup],$transfer,[],false);
 $setup=view('domains::setup',['domain'=>$owned([],[])])->render();$dom=storefrontDom($setup);
 same(['Finish setup'],array_map(fn($n)=>$n->textContent,iterator_to_array($dom->query('//h1'))),'Setup title');
 same(0,$dom->query('//input[@name="confirmed"]')->length,'No confirm checkbox: the button confirms');

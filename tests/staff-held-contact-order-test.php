@@ -243,7 +243,7 @@ $filtered=static function(string $key)use($staff){
     return $list->set('tableDeferredFilters',$list->get('tableFilters'))->call('applyTableFilters');
 };
 $op=$nsNew(placeholderComFixtureName('held-contact-sent-placeholder.com'));
-$op->update(['payload'=>$op->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);
+$op->update(['payload'=>['nameservers'=>['ns1.provider.example','ns2.provider.example']]+$op->payload+['privacy'=>false]]);
 $viaGateway($op,'receipt_held_contact_unlisted');
 $sent->unlisted=true;$before=[$sent->contactAdd,$sent->registerDomain,MoneyReceiptGateway::$sends];
 $held=$execute($op)->fresh();Auth::login($staff);
@@ -339,7 +339,7 @@ echo "Late contact evidence refuses a Check status opened before it.\n";
 // A new paid order with saved nameservers, ready for its contact step.
 $order=static function(string $name)use($nsNew):Operation {
     $op=$nsNew(placeholderComFixtureName($name));
-    $op->update(['payload'=>$op->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);return $op;
+    $op->update(['payload'=>['nameservers'=>['ns1.provider.example','ns2.provider.example']]+$op->payload+['privacy'=>false]]);return $op;
 };
 
 // Orders turned off while the contact step waited: the order holds for Orders and goes back by itself once they are on.

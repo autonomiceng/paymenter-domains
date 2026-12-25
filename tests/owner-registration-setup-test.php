@@ -3,7 +3,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/Support/stored-waits.php';
-require_once __DIR__.'/Support/site-dns-default.php';
 require __DIR__.'/Support/owner-actions.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Cache};
@@ -53,7 +52,7 @@ foreach([0,1]as$i){
         DB::table('domains_tlds')->where('id',$tlds[$i]->id)->update(['catalogue_facts'=>Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json($facts)]);
     }
     if($i){
-        foreach([[],['ns1.owner-register-1-placeholder.com','ns2.example.com'],['xn--bad.example.com','ns2.example.com']]as$invalid){
+        foreach([['ns1.owner-register-1-placeholder.com','ns2.example.com'],['xn--bad.example.com','ns2.example.com']]as$invalid){
             $r=$req($registration->domain,'setup',['nameservers'=>implode("\n",$invalid),'privacy'=>'0','confirmed'=>'1','password'=>'PRIVATE-PASSWORD']);$action->setup($r,$registration->domain_id);
             expect($session->get('errors')->has('nameservers'),'Purchase grammar maps to a fixed field error');
             same(['nameservers'=>implode("\n",$invalid)],$session->get('_old_input'),'Setup retains only submitted nonsecret fields');
@@ -66,16 +65,11 @@ foreach([0,1]as$i){
         same(0,storefrontDom($html)->query('//input[@name="privacy"]')->length,'Setup errors do not expose the hidden privacy choice');
         app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
     }
-    // Exercise the actual POST grammar: blank nameservers use the site template on either registrar.
-    $template=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Models\DnsTemplate::create(['name'=>'Owner POST registration DNS '.$i,'enabled'=>true,
-        'nameservers'=>['ns1.provider.example','ns2.provider.example'],
-        'edited_by'=>$user->id,'reason'=>'Synthetic Finish setup default']));
-    $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$registration->server_id)->sole();
-    siteDnsFixture($template->id);
+    // Exercise the actual POST grammar: blank keeps the nameservers the order froze.
+    $frozen=$registration->payload['nameservers'];
     $session->forget('errors');$r=$req($registration->domain,'setup',['nameservers'=>'']);nativeNormalizeInput($r);$action->setup($r,$registration->domain_id);
-    expect(!$session->has('errors'),'Blank Finish setup with a template passes the HTTP boundary');
-    same($template->nameservers,$registration->fresh()->payload['nameservers'],'HTTP capture fills the selected template before dispatch');
-    siteDnsFixture(null);
+    expect(!$session->has('errors'),'Blank Finish setup passes the HTTP boundary');
+    same($frozen,$registration->fresh()->payload['nameservers'],'Blank Finish setup keeps the frozen nameservers');
     expect(isset($registration->fresh()->policy['owner_setup']),'Registration desired settings captured before dispatch');
     same((bool)$i,$registration->fresh()->payload['privacy'],'Setup without privacy keeps the stored choice');
     StoredWait::unpaid($registration,'pending')->check('Setup creates no financial or processing authority');

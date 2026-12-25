@@ -18,7 +18,7 @@ $nsNew = static function ($name) use ($product, $user) {
     $op = Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain', $name)->sole()->operations()->sole();
     Illuminate\Support\Facades\DB::table('invoices')->where('id', $op->invoice_id)->update(['status' => 'paid']);
     App\Models\InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => $op->amount, 'fee' => '0.00', 'status' => 'succeeded']);
-    $op->update(['payload' => $op->payload + ['nameservers' => ['ns1.provider.example', 'ns2.provider.example'], 'privacy' => false]]);
+    $op->update(['payload' => ['nameservers' => ['ns1.provider.example', 'ns2.provider.example']] + $op->payload + ['privacy' => false]]);
     return $op;
 };
 $op = $nsNew(placeholderComFixtureName('ns-proof-missing-placeholder.com'));

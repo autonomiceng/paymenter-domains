@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 $out=$argv[1]??'';expect(is_dir($out),'Render output exists');
 config(['domains.time_zone'=>'America/Los_Angeles']);
-staffPanel();$actor=staffUser([Staff::VIEW,'admin.domains.manage','admin.domains.holdings.stop','admin.domains.holdings.restored']);Auth::setUser($actor);
+staffPanel();$actor=staffUser([Staff::VIEW,'admin.domains.manage','admin.domains.holdings.stop','admin.domains.holdings.restored','admin.services.view','admin.services.update']);Auth::setUser($actor);
 panelTheme(getenv('PAYMENTER_TEST_FIXTURE'));
 // One state that can't render says so and leaves the others their pictures.
 $shot=static function(string $name)use($out,$actor,$d):void{

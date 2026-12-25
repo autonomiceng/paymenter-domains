@@ -23,6 +23,9 @@ foreach (['few'=>"ns1.example.com",'hostname'=>"ns1.example.com\nnot a host!!",'
 }
 expect(str_contains($script,"'Enter no more than ' + max + ' nameservers.'")&&OwnerNameservers::message(['kind'=>'many','max'=>$max],'',$d->domain)==='Enter no more than '.$max.' nameservers.','Browser check uses the server words: many');
 expect(str_contains($script,'const problem = nameserverProblem();')&&strpos($script,'const problem = nameserverProblem();')<strpos($script,"editor?.classList.add('domains-edit--behind');"),'The list is checked before the warning opens');
+// This registrar reads glue one host at a time, so it can't say a nameserver under the domain has none: the change goes, and the warning carries the note for such a host.
+$inside=['ns1.'.$d->domain,'ns2.example.net'];
+same([$inside,$d->domain],[OwnerNameservers::change($d->fresh(),['nameservers'=>implode("\n",$inside)])['nameservers'],storefrontDom($html)->query('//dialog[@id="confirm-nameservers"]//*[@data-glue-under]/@data-glue-under')->item(0)?->value],'A nameserver under the domain is let through with a note in the warning');
 // The warning replaces the editor instead of stacking on it.
 $styles=file_get_contents(dirname(__DIR__).'/Domains/resources/views/partials/styles.blade.php');
 expect(str_contains($script,"editor?.classList.add('domains-edit--behind')")&&str_contains($styles,'.domains .domains-edit--behind { visibility: hidden; }')

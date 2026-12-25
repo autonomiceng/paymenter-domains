@@ -167,6 +167,9 @@
             if (!needed()) return;
             event.preventDefault();
             if (servers) fill('nameservers', servers.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean));
+            // A registrar that can't list every glue record says so before a nameserver under this domain is saved.
+            const glue = dialog.querySelector('[data-glue-under]');
+            if (glue) glue.hidden = !servers.value.toLowerCase().split(/\s+/).some(host => host.replace(/\.$/, '').endsWith('.' + glue.dataset.glueUnder));
             if (dialog.open) dialog.close();
             editor?.classList.add('domains-edit--behind');
             dialog.showModal();
@@ -191,11 +194,13 @@
     // Help popovers: hover, focus, click or tap opens; Esc, a second click or leaving closes.
     const helps = [...document.querySelectorAll('[data-help]')];
     helps.forEach(help => {
-        const button = help.querySelector('button');
+        const button = help.querySelector('button'), pop = help.querySelector('.domains-help-pop');
         let pinned = false, refocus = false, timer;
         help.dataset.ready = '';
         help.close = () => show(false);
-        const show = open => { clearTimeout(timer); help.toggleAttribute('data-open', open); button.setAttribute('aria-expanded', String(open)); if (!open) pinned = false; };
+        const show = open => { clearTimeout(timer); help.toggleAttribute('data-open', open); button.setAttribute('aria-expanded', String(open)); if (!open) pinned = false;
+            // The box may cover the page's own bar at the top, but never leave the screen.
+            if (open) help.toggleAttribute('data-above', button.getBoundingClientRect().top - pop.offsetHeight > 72); };
         help.addEventListener('mouseenter', () => show(true));
         help.addEventListener('mouseleave', () => { if (!pinned && !help.contains(document.activeElement)) timer = setTimeout(() => show(false), 150); });
         button.addEventListener('focus', () => { if (!refocus) show(true); });

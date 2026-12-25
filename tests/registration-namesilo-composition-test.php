@@ -40,6 +40,8 @@ foreach (['different', 'missing', 'closure', 'account', 'registrar'] as $mode) {
     same($before, $registration->calls, 'Mismatched profile composition makes zero calls');
 }
 $makeEngine($binding, $exchange); $op = $nsNew(placeholderComFixtureName('missing-servers-placeholder.com')); $before = $registration->calls;
+// A new order starts on NameSilo's own nameservers, so this one has them taken away.
+$op->update(['payload' => ['nameservers' => []] + $op->payload]);
 $result = $engine->execute($op->id); same($op->state, $result->state, 'Missing desired setup remains editable before claim');
 same(null, $result->acquisitionAttempt()?->attempt(), 'Missing desired servers consume no acquisition attempt');
 same($op->safe_code, $result->safe_code, 'No unrecoverable hold is invented before owner setup');

@@ -33,7 +33,7 @@ $management=static function(array $more=[]):array {
     return array_replace_recursive($m,$more);
 };
 $domain=static fn(array $more=[])=>new OwnedDomain(...[...['name'=>$name,'status'=>'Active','tone'=>'ok','expiry'=>'2027-03-01','renewal'=>'On','renewalPrice'=>'$14.99',
-    'actions'=>['show'=>'/domains/1'],'progress'=>[],'setup'=>['required'=>false,'contacts'=>false,'defaults'=>true],'transfer'=>[],'management'=>$management(),'testEnvironment'=>false,
+    'actions'=>['show'=>'/domains/1'],'progress'=>[],'setup'=>['required'=>false,'contacts'=>false,'defaults'=>true,'defaultNameservers'=>'our nameservers'],'transfer'=>[],'management'=>$management(),'testEnvironment'=>false,
     'renewNow'=>['url'=>'/domains/1/renew','terms'=>[1,2,3],'order_by'=>'2027-02-28'],'autoRenew'=>['url'=>'/domains/1/auto-renew','enabled'=>true],'owner'=>['name'=>'Jane Doe','email'=>'jane@example.com']],...$more]);
 $summary=static fn(OwnedDomain $d,array $more=[])=>new DomainSummary($d->name,null,'managed',...['registrationKey'=>'domain.registration.platform','stateKeys'=>[],'labels'=>DomainSummaryStrings::all(),
     'expiry'=>$d->expiry,'expiryPrecision'=>'date','expirySource'=>null,'renewalPrice'=>$d->renewalPrice,
@@ -84,9 +84,9 @@ foreach(['Enom','NameSilo','enom','namesilo']as$registrar){expect(!str_contains(
 // Rows: what each says and the one thing it opens.
 $shown=static fn(array $page,string $key)=>[$page[$key]['state']??null,$page[$key]['opens']??null];
 foreach(['ns1.host.example','ns2.host.example']as$host){expect(str_contains($page['nameservers']['text'],$host),'Nameservers row: '.$host);}
-same(['nameservers','dns',false],[$page['nameservers']['opens'],$page['dns']['opens'],isset($page['glue'])],'DNS rows and what they open; no glue row without a record on file');
-same(2,(int)$page['dns']['value'],'The DNS row counts the records');
-same(1,$dom->query('//*[@data-domains-key="nameservers"]//dialog//a[contains(@href,"edit=glue")]')->length,'The way to add one is in Edit nameservers');
+same(['nameservers','dns',[\Paymenter\Extensions\Servers\Domains\Presentation\Plain::None->value,'glue_add']],[$page['nameservers']['opens'],$page['dns']['opens'],$shown($page,'glue')],'DNS rows and what they open; glue keeps its row with no record on file, to add the first');
+same([2],$page['dns']['counts'],'The DNS row counts the records');
+same(0,$dom->query('//*[@data-domains-key="nameservers"]//dialog//a')->length,'No link leaves Edit nameservers');
 // A refused add stands with the record it met, among others, and is still said when that record is not listed.
 $met=static fn(string $host)=>storefrontDom($render($g=$domain(['management'=>$management(['glue'=>['records'=>[['host'=>'ns1.'.$name,'ip'=>'192.0.2.10'],['host'=>'ns2.'.$name,'ip'=>'192.0.2.11']],'progress'=>['id'=>7,'pending'=>false,'text'=>'Met '.$host,'host'=>$host]]])]),$summary($g)))->query('//*[@data-domains-key="glue"]//*[@role="status"]');
 same([1,'192.0.2.11'],[($at=$met('ns2.'.$name))->length,$norm($at->item(0)?->previousElementSibling)],'A refused add is said once, under the address it met');
@@ -95,6 +95,13 @@ same([1,true],[($at=$met('ns3.'.$name))->length,str_contains((string)$at->item(0
 $left=$render($g=$domain(['departureSuspected'=>true,'management'=>$management(['glue'=>['records'=>[['host'=>'ns1.'.$name,'ip'=>'192.0.2.10']]]])]),$summary($g));$glue=domainPage($left)['glue'];
 expect(str_contains($glue['text'],'ns1.'.$name)&&str_contains($glue['text'],'192.0.2.10'),'The saved glue host and its address show while a departure is checked');
 same([[],null,true,false],[$glue['links'],$glue['opens'],$glue['blocked'],str_contains($left,'/manage/glue_')],'Nothing there can change it');
+// While changes are paused the last read is all the page has: it names what it knows, counts what it can only count, and leaves no row blank.
+$held=static fn(array $hosts,?array $owner):array=>$read(\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($domain(['registrar'=>'Enom','management'=>[],'changesUnavailable'=>true,'owner'=>$owner]),['registrar_key'=>'enom','notice'=>null,'last_complete_at'=>null,'current_read'=>true,'settings'=>[],'families'=>['glue'=>[]],
+    'rows'=>[['kind'=>'nameservers','label'=>'Nameservers','state'=>'complete','count'=>2,'counted'=>'2 nameservers','hosts'=>$hosts],['kind'=>'contacts','label'=>'Contacts','state'=>'complete','count'=>4,'counted'=>'4 contacts'],['kind'=>'glue','label'=>'Glue records','state'=>'complete','count'=>1,'counted'=>'1 record','hosts'=>['ns1.'.$name]]]]));
+$rows=$held(['ns1.host.example','ns2.host.example'],['name'=>'Jane Doe','email'=>'jane@example.com']);
+same([true,true,true],[str_contains($rows['nameservers']['text'],'ns1.host.example ns2.host.example'),str_contains($rows['contacts']['text'],'Jane Doe'),str_contains($rows['glue']['text'],'ns1.'.$name)],'Paused changes: known names show');
+same([[2],[4]],[($rows=$held([],null))['nameservers']['counts'],$rows['contacts']['counts']],'Paused changes: a count shows when it is all we know');
+same(\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->value,$read($domain(['departureSuspected'=>true,'management'=>$management(['nameservers'=>['current'=>null]])]))['nameservers']['state'],'A departure check with no nameservers read says so');
 // An unread family can still have saved values. Hiding empty rows must retain those values, without granting edits.
 $unreadRow=static function(string $cap,array $values=[])use($domain):?array{
     $family=['kind'=>$cap,'state'=>'unknown','value'=>'Unknown','at'=>null,'last_good_at'=>null,'customer'=>''];
@@ -153,15 +160,32 @@ foreach($fills as$label=>[$token,$hslFill]){
 expect(str_contains($page['auth_code_email']['text'],'Synthetic recipient'),'The auth code row says who gets it');
 same(['auth_code_email',false],[$page['auth_code_email']['opens'],isset($page['auto_renew_off'])],'Auth code row; the registrar auto-renew row is staff only');
 foreach(['lock'=>'transfer-lock','auth_code_email'=>'transfer-code']as$id=>$anchor){
-    same(1,$dom->query('//*[@data-domains-key="'.$id.'"]//a[@href="'.route('domains.help').'#'.$anchor.'"]')->length,'Help popover links to help: '.$id);
+    same(in_array($anchor,\Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::WHOLE,true)?0:1,$dom->query('//*[@data-domains-key="'.$id.'"]//a[@href="'.route('domains.help').'#'.$anchor.'"]')->length,'Help popover links to help unless its line is the whole answer: '.$id);
 }
-// The DNS records row says who runs the DNS now. Only support changes records on our own nameservers, also after a failed read; another provider's row opens nothing.
-$elsewhere=static fn(string $host,bool $unread=false)=>['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'family'=>['kind'=>'dns','state'=>'unsupported','host'=>$host,'note'=>'Who '.$host,'read_failed'=>$unread]];
-foreach([false,true]as$unread){
-    $have=$management();$have['dns']=$elsewhere('ours',$unread);
-    $dnsRow=$read($domain(['management'=>$have]))['dns'];
-    same(['support','Who ours',[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()]],[$dnsRow['opens'],$dnsRow['value'],$dnsRow['links']],'Records on our own nameservers');
+// The DNS records row lists each place that keeps records, the one in use first, with its own button: the registrar's editor, the hosting's control panel or the suspended service, and support for our own nameservers without hosting.
+$families=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::class;$to=\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl();
+$elsewhere=static fn(string $host,bool $hosted=false,array $more=[],array $family=[])=>$more+['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'idle'=>['url'=>'/domains/1/dns','edit'=>true,'count'=>1],
+    'family'=>$family+['kind'=>'dns','state'=>'unsupported','host'=>$host,'places'=>$families::places($host,$hosted,'Enom'),'read_failed'=>false]];
+$panel=['panel'=>['url'=>'/panel','label'=>'Synthetic panel','external'=>true]];$unused=['registrar',false,['/domains/1/dns']];
+foreach([
+    'our nameservers without hosting'=>[$elsewhere('ours'),'support',[['ours',true,[$to]],$unused]],
+    'our nameservers after a failed read'=>[$elsewhere('ours',family:['read_failed'=>true]),'support',[['ours',true,[$to]],$unused]],
+    'our nameservers with hosting'=>[$elsewhere('hosting',true,$panel),'hosting',[['ours',true,['/panel']],$unused]],
+    'our nameservers with hosting that gives no link'=>[$elsewhere('hosting',true),'support',[['ours',true,[$to]],$unused]],
+    'our nameservers with suspended hosting'=>[$elsewhere('ours',false,['panel'=>['url'=>'/services/7','label'=>'Synthetic service']],['suspended'=>true]),'hosting',[['ours',true,['/services/7']],$unused]],
+    'another provider'=>[$elsewhere('other'),null,[['other',true,[]],$unused]],
+    'another provider beside active hosting'=>[$elsewhere('other',true,$panel),null,[['other',true,[]],['ours',false,['/panel']],$unused]],
+    'the registrar'=>[['family'=>['kind'=>'dns','state'=>'complete','host'=>'registrar','places'=>$families::places('registrar',false,'Enom')]],'dns',[['registrar',true,['/domains/1/manage/dns']]]],
+    'the registrar beside active hosting'=>[$panel+['family'=>['kind'=>'dns','state'=>'complete','host'=>'registrar','places'=>$families::places('registrar',true,'Enom')]],'dns',[['registrar',true,['/domains/1/manage/dns']],['ours',false,['/panel']]]],
+    'a page without a registrar read'=>[[],'dns',[['registrar',true,['/domains/1/manage/dns']]]],
+]as$case=>[$dns,$opens,$listed]){
+    $have=$management();$have['dns']=isset($dns['label'])?$dns:$dns+$have['dns'];$have['ds']['actions']=[];$dnsRow=$read($domain(['registrar'=>'Enom','management'=>$have]))['dns'];
+    same([$opens,$listed],[$dnsRow['opens'],$dnsRow['places']],'Places on the DNS records row: '.$case);
 }
+$dnsRow=$read($domain(['registrar'=>'Enom']))['dns'];same([2],$dnsRow['counts'],'The registrar\'s place counts its records');
+// Nameservers nobody could read: no place is offered as the live one, and the row leads to support.
+$have=$management();$have['dns']['family']=['kind'=>'dns','state'=>'complete','host'=>null,'places'=>[]];$dnsRow=$read($domain(['registrar'=>'Enom','management'=>$have]))['dns'];
+same([null,[],[$to]],[$dnsRow['opens'],$dnsRow['places'],$dnsRow['links']],'Unread nameservers offer no place');
 // That link is named for where it goes, as the page notice names it: the ticket form, or the host's own contact when tickets are off.
 $missing=\Paymenter\Extensions\Servers\Domains\Presentation\Missing::class;$labels=[];
 foreach([false,true] as $ticketsOff){
@@ -172,22 +196,39 @@ foreach([false,true] as $ticketsOff){
     same([$labels[]=$missing::ticket($to)['label'],end($labels)],[$said('//*[@data-domains-key="dns"]'),$said('//*[@data-piece="notice"]')],'The DNS row and the notice name the support link the same way, tickets '.($ticketsOff?'off':'on'));
 }
 config(['settings.tickets_disabled'=>false,'domains.support_url'=>null]);expect($labels[0]!==$labels[1],'A mail link is not called a ticket');
-$have=$management();$have['dns']=$elsewhere('other');$have['ds']['actions']=[];$dnsRow=$read($domain(['management'=>$have]))['dns'];same([null,'Who other',[]],[$dnsRow['opens'],$dnsRow['value'],$dnsRow['links']],'Records at another provider');
-$dnsRow=$read($domain(['registrar'=>'Enom']))['dns'];same(['dns','Enom',[2]],[$dnsRow['opens'],$dnsRow['value'],$dnsRow['counts']],'Records at the registrar: its name, their count and the editor');
+$have=$management();$have['dns']=$elsewhere('other');$have['ds']['actions']=[];
 // A nameserver change on its way: nobody knows yet who answers, whoever answered before.
-foreach([$management(),$have] as $was){
-    $dnsRow=$read($domain(['registrar'=>'Enom','management'=>array_replace_recursive($was,['nameservers'=>['progress'=>['id'=>9,'pending'=>true,'text'=>'Sending']]])]))['dns'];
-    same([null,\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking->value,[]],[$dnsRow['opens'],$dnsRow['state'],$dnsRow['links']],'The DNS records row waits for a nameserver change');
+foreach([$management(),$have,array_replace_recursive($have,['dns'=>['family_only'=>false]])] as $was){
+    $dnsRow=$read($domain(['registrar'=>'Enom','management'=>array_replace_recursive([...$was,'dns'=>[...$was['dns'],'family'=>['places'=>[],'moving'=>true]+($was['dns']['family']??['kind'=>'dns','state'=>'complete'])]],['nameservers'=>['progress'=>['id'=>9,'pending'=>true,'text'=>'Sending']]])]))['dns'];
+    same([null,\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking->value,[],[]],[$dnsRow['opens'],$dnsRow['state'],$dnsRow['links'],$dnsRow['places']],'The DNS records row waits for a nameserver change');
 }
-// The nameserver editor offers the site's set, this registrar's own and Custom, with the one in use chosen. The registrar's choice counts the records it keeps and leads to them.
+// The nameserver editor offers the site's set, this registrar's own and Custom, with the one in use chosen and no link that leaves it. A set that would replace the records in use says what the switch costs: the registrar's counts the records it keeps.
 $own=['dns1.registrar.example','dns2.registrar.example'];
 foreach([0,1,5] as $kept){foreach([true,false] as $idle){
     $have=$management(['nameservers'=>['own'=>$own,'inUse'=>$idle?'site':'registrar'],'dns'=>['saved'=>$idle,'fixed'=>[]]]);$have['dns']['records']=array_fill(0,$kept,['name'=>'@','type'=>'A','address'=>'192.0.2.1']);
-    $owned=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($domain(['registrar'=>'Enom','management'=>$have]),['rows'=>[],'registrar_key'=>'namesilo','notice'=>null,'last_complete_at'=>null]);
-    $nsEditor=storefrontDom($render($owned,$summary($owned)));$choice=$nsEditor->query('//dialog[@id="edit-nameservers"]//form')->item(0);$line=$nsEditor->query('.//input[@name="set"][@value="registrar"]/following::p[1]',$choice)->item(0);
-    same([$kept,$have['dns']['url'],$idle?'site':'registrar',!$idle],[(int)preg_replace('/\D+/','',$line->textContent),$line->getElementsByTagName('a')->item(0)->getAttribute('href'),$nsEditor->query('.//input[@name="set"][@checked]/@value',$choice)->item(0)->value,isset($owned->management['dns'])],'The registrar choice counts '.$kept.' records, '.($idle?'saved':'in use'));
+    $host=$idle?'ours':'registrar';$row=['kind'=>'dns','label'=>'DNS records','state'=>$idle?'unsupported':'complete','host'=>$host,'places'=>$families::places($host,false,'Enom')];
+    $owned=$families::owner($domain(['registrar'=>'Enom','management'=>$have]),['rows'=>[$row],'registrar_key'=>'namesilo','notice'=>null,'last_complete_at'=>null,'current_read'=>false]);
+    if($idle){$held=$have;$held['dns']['actions']=[];$held=$families::owner($domain(['registrar'=>'Enom','management'=>$held]),['rows'=>[$row],'registrar_key'=>'namesilo','notice'=>null,'last_complete_at'=>null,'current_read'=>false]);
+        same([true,false],[$owned->management['dns']['idle']['edit'],$held->management['dns']['idle']['edit']],'A saved list opens for editing only while its page can save');}
+    $html=$render($owned,$summary($owned));$nsEditor=storefrontDom($html);$choice=$nsEditor->query('//dialog[@id="edit-nameservers"]//form')->item(0);
+    $cost=static fn(string $set):?string=>$nsEditor->query('.//*[@data-set-cost="'.$set.'"]',$choice)->item(0)?->textContent;
+    same([$idle?$kept:null,$idle,0,$idle?'site':'registrar'],[$cost('registrar')===null?null:(int)preg_replace('/\D+/','',$cost('registrar')),$cost('site')===null,$nsEditor->query('.//fieldset//a',$choice)->length,$nsEditor->query('.//input[@name="set"][@checked]/@value',$choice)->item(0)->value],'The registrar choice counts '.$kept.' records, '.($idle?'saved':'in use'));
+    same($idle?[['ours',true,[$missing::supportUrl()]],['registrar',false,[$have['dns']['url']]]]:[['registrar',true,[$have['dns']['url']]]],domainPage($html)['dns']['places'],'The registrar\'s place leads to its '.$kept.' records, '.($idle?'saved':'in use'));
     same([['site','registrar','custom'],['site'=>$have['nameservers']['defaultServers'],'registrar'=>$own]],[array_map(static fn($set)=>$set->value,iterator_to_array($nsEditor->query('.//input[@name="set"]/@value',$choice))),json_decode($choice->getAttribute('data-sets'),true)],'The sets are the site\'s and this registrar\'s own');
 }}
+// A refusal for want of a glue record links the glue editor, the one link inside the nameserver editor.
+app('view')->share('errors',(new Illuminate\Support\ViewErrorBag)->put('default',new Illuminate\Support\MessageBag(['nameservers'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerNameservers::message(['kind'=>'glue','hosts'=>['ns1.'.$name]],'',$name)])));
+session(['domains_failed_form'=>$management()['nameservers']['url']]);$refused=storefrontDom($render($plain=$domain(),$summary($plain)));
+same(['/domains/1?edit=glue-add#edit-glue-add'],array_map(static fn($a)=>$a->value,iterator_to_array($refused->query('//dialog[@id="edit-nameservers"]//fieldset//a/@href'))),'The glue refusal links its fix');
+// The reason stands under the choice that was refused, and only a typed list is marked wrong.
+$owned=$domain(['management'=>$management(['nameservers'=>['own'=>$own,'inUse'=>'site']])]);if(!request()->hasSession()){request()->setLaravelSession(app('session.store'));}
+foreach(['registrar'=>$own,'custom'=>['ns1.typed.example','ns2.typed.example']] as $set=>$servers){
+    session(['_old_input'=>['nameservers'=>implode("\n",$servers)]]);$refused=storefrontDom($render($owned,$summary($owned)));
+    same([[$set],[$set],$set==='custom'?1:0],[array_map(static fn($node)=>$node->value,iterator_to_array($refused->query('//*[@id="domains-ns-error"]/preceding::input[@name="set"][1]/@value'))),array_map(static fn($node)=>$node->value,iterator_to_array($refused->query('//input[@name="set"][@checked]/@value'))),
+        $refused->query('//textarea[@id="domains-ns"][@aria-invalid]')->length],'The refusal stands with its choice: '.$set);
+}
+session(['_old_input'=>[]]);
+app('view')->share('errors',new Illuminate\Support\ViewErrorBag);session(['domains_failed_form'=>null]);
 $nsEditor=storefrontDom($render($plain=$domain(),$summary($plain)));same(['site','custom'],array_map(static fn($set)=>$set->value,iterator_to_array($nsEditor->query('//dialog[@id="edit-nameservers"]//input[@name="set"]/@value'))),'A registrar without nameservers of its own is no choice');
 // Editors open in a dialog; without script the link opens it on the server.
 same(['/domains/1?edit=nameservers#edit-nameservers'],$page['nameservers']['links'],'Change opens the editor');
@@ -282,7 +323,7 @@ same([null,[],false],[$page['expires']['state'],$page['expires']['links'],isset(
 $saved=new OwnedDomain(...[...get_object_vars($pending),'transfer'=>['open'=>true,'received'=>true,'phase'=>'editing']]);
 $html=$render($saved);
 same([1,false],[storefrontDom($html)->query('//a[@href="/domains/1/transfer-code"]')->length,isset(domainPage($html)['notice'])],'Saved transfer code still offers the authorized editor, with no notice');
-$setup=static fn(array $s,array $t=[])=>$domain(['status'=>'Action required','tone'=>'warn','renewal'=>'','management'=>[],'actions'=>['show'=>'/domains/1','setup'=>'/domains/1/setup'],'setup'=>$s,'transfer'=>$t]);
+$setup=static fn(array $s,array $t=[])=>$domain(['status'=>'Action required','tone'=>'warn','renewal'=>'','management'=>[],'actions'=>['show'=>'/domains/1','setup'=>'/domains/1/setup'],'setup'=>$s+['defaultNameservers'=>'our nameservers'],'transfer'=>$t]);
 foreach([[['defaults'=>true,'contacts'=>false],[]],[['defaults'=>false,'contacts'=>true],[]],[['defaults'=>false,'contacts'=>true],['phase'=>'cutoff','open'=>false,'received'=>false]]]as[$s,$t]){
     same(['/domains/1/setup'],domainPage($render($setup($s,$t)))['notice']['links'],'The setup notice opens setup: '.json_encode([$s,$t]));}
 $import=$domain(['status'=>'Under review','tone'=>'prog','renewal'=>'','management'=>[],'renewNow'=>[],'autoRenew'=>[],'setupPending'=>true]);
@@ -327,7 +368,7 @@ foreach([
     'setup plus missing auth code'=>[$awaitingCode,['actions'=>$needsSetup['actions']+$needsCode['actions']]+$needsSetup+$needsCode,['setup_required'],$awaitingCode],
     'auth code alone'=>[$awaitingCode,$needsCode,[$awaitingCode],null],
     'contact setup after cutoff'=>['setup_required',['setup'=>['contacts'=>true],'transfer'=>['phase'=>'cutoff']]+$needsSetup,['setup_required'],null],
-    'optional setup'=>[$awaitingCode,['setup'=>['defaults'=>true]]+$needsSetup+$needsCode,['setup_optional'],$awaitingCode],
+    'optional setup'=>[$awaitingCode,['setup'=>['defaults'=>true,'defaultNameservers'=>'our nameservers']]+$needsSetup+$needsCode,['setup_optional'],$awaitingCode],
     'rejected transfer with refund notice'=>['needs_review',['order'=>['kind'=>'transfer','money'=>['review',0,0,0]]+$cancelled,'rejectedAcquisition'=>'transfer'],['order_cancelled'],'transfer_stays'],
     'cancelled order with notice'=>['needs_review',['order'=>$cancelled],['order_cancelled'],null],
     'cancelled order without notice'=>['needs_review',['order'=>['money'=>['pending',0,0,1099]]+$cancelled],[],'order_cancelled'],

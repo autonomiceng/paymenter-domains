@@ -9,7 +9,7 @@ storefrontViews();$out=$argv[1]??'';expect(is_dir($out),'Output directory requir
 app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','auto-renew',...OwnerActionController::ACTIONS],str_repeat('a',64)));
 $data=storefrontData();
 $owned=static fn(array $setup,array $transfer)=>new OwnedDomain('example.com','In progress','info',null,'',null,['show'=>'/domains/1','setupSave'=>'/domains/1/setup','codeSave'=>'/domains/1/code','contactsSave'=>'/domains/1/contacts'],[],
-    ['contacts'=>false,'required'=>true,'nameservers'=>true,'privacy'=>true,'defaults'=>true,'maxNameservers'=>12,...$setup],$transfer,[],false);
+    ['contacts'=>false,'required'=>true,'nameservers'=>true,'privacy'=>true,'defaults'=>true,'defaultNameservers'=>'our nameservers','maxNameservers'=>12,...$setup],$transfer,[],false);
 $pages=[
     'help'=>(new OwnerHelpController)->show()->render(),
     'search'=>view('domains::search',$data)->render(),

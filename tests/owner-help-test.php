@@ -25,7 +25,8 @@ preg_match_all('/^## (.+)$/m',$markdown,$headings);
 same(array_values(OwnerHelp::ANCHORS),$headings[1],'Help doc headings match the anchors');
 same(['nameservers','glue-records','dns-records','dnssec','transfer-lock','transfer-code','privacy','contacts','auto-renew'],array_keys(OwnerHelp::ANCHORS),'Stable anchors');
 expect(!str_contains($markdown,'—'),'Help doc has no em dash');
-same([],array_diff(array_unique(OwnerHelp::SECTIONS),array_keys(OwnerHelp::SUMMARIES)),'Every section anchor has a popover line');
+$anchors=array_keys(OwnerHelp::ANCHORS);$rows=array_values(OwnerHelp::SECTIONS);sort($anchors);sort($rows);
+same([$anchors,[]],[$rows,array_diff($anchors,array_keys(OwnerHelp::SUMMARIES))],'Every help heading has one row with a "?", and every row its popover line');
 
 // Every anchor is rendered with its id, and the contents list links to each one.
 $dom=storefrontDom((new OwnerHelpController)->show()->render());
@@ -54,10 +55,9 @@ foreach ($buttons as $button) {
     expect(str_starts_with($button->getAttribute('aria-label'),'About '),'Help trigger has an accessible name');
     $pop=$dom->query('//*[@id="'.$button->getAttribute('aria-controls').'"]')->item(0);
     expect($pop!==null&&!$pop->parentNode->hasAttribute('data-open'),'Help trigger controls its text, closed at first');
-    $link=$dom->query('.//a',$pop)->item(0);
-    [$path,$anchor]=explode('#',(string)$link?->getAttribute('href'))+[1=>''];
-    same(route('domains.help'),$path,'Learn more opens the help page');
-    expect(array_key_exists($anchor,OwnerHelp::ANCHORS),'Learn more points to an existing anchor: '.$anchor);
+    // A line that is the whole answer ends there. Any other ends in a link to its own heading.
+    $own=OwnerHelp::SECTIONS[substr($button->getAttribute('aria-controls'),5)];$links=$dom->query('.//a',$pop);
+    same(in_array($own,OwnerHelp::WHOLE,true)?[]:[route('domains.help').'#'.$own],array_map(static fn($a)=>$a->getAttribute('href'),iterator_to_array($links)),'Learn more opens the row\'s own help heading: '.$own);
 }
-foreach (['ds','lock','auth_code_email'] as $cap) { same(1,$dom->query('//*[@data-domains-key="'.$cap.'"]//*[@data-help]/button[@aria-controls="help-'.$cap.'"]')->length,'The row has its own help: '.$cap); }
+foreach (['nameservers','glue','privacy','ds','lock','auth_code_email','auto-renew'] as $cap) { same(1,$dom->query('//*[@data-domains-key="'.strtr($cap,'-','_').'"]//*[@data-help]/button[@aria-controls="help-'.$cap.'"]')->length,'The row has its own help: '.$cap); }
 $nativeSuccessful=true;echo "Owner help checks passed.\n";

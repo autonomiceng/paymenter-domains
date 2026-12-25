@@ -89,7 +89,7 @@ $calls=[];
 $makeEngine($binding,static function($origin,$command,$parameters,$timeout)use(&$calls,$purchaseRefusal):string{$calls[]=$command;return $purchaseRefusal;});
 $op=$new('confirmed-order-refusal.example.com'); $money=$nativeMoney();
 $creditBefore=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)App\Models\Credit::sum('amount'));
-$op->update(['payload' => $op->payload + ['nameservers' => ['ns1.provider.example', 'ns2.provider.example'], 'privacy' => false]]);
+$op->update(['payload' => ['nameservers' => ['ns1.provider.example', 'ns2.provider.example']] + $op->payload + ['privacy' => false]]);
 $claim = $claims->claim($op->id);
 expect($claim !== null, 'Paid registration obtains its original claim');
 $origin = $claim[0]->acquisitionWorker;

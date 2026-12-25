@@ -16,7 +16,7 @@ these are local OTE limits, not provider limits. Boolean `catalogue`, `registrat
 `management` fields in that configuration can independently withdraw features (default true in explicit TEST mode).
 
 A single account `getPrices` read supplies [prices and supported terms](design/offer-feeds.md)
-in TEST and Live. Select a seller and a default nameserver template before taking registrations.
+in TEST and Live. Select a seller before taking registrations.
 The catalogue keeps registry-specific endings closed until their required details can be collected.
 Credential checks, renewal support, staff intent, publication and locked checkout still apply.
 

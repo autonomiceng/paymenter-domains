@@ -74,7 +74,7 @@ same(['paid','setup_required'],$next(OwnedDomains::order($d(),$op(['state'=>'hel
 $noCode=OwnedDomains::order($d(['status'=>'transfer_pending']),$op(['action'=>'transfer','state'=>'waiting']),$invoice('paid'));
 same(['paid','awaiting_code'],$next($noCode),'A paid transfer still needs its auth code');
 same('Auth code needed',StatusPill::of(...OwnedDomains::orderStatus(['awaiting_payment',null],$d(['status'=>'transfer_pending']),$noCode))['reason'],'Paid transfer never says Invoice not paid');
-$ownerSetup=$new('paid-setup-placeholder.com',paid:false);
+$ownerSetup=$new('paid-setup-placeholder.com',paid:false);$ownerSetup->payload=['nameservers'=>[]]+$ownerSetup->payload;
 $setupDomain=$ownerSetup->domain;
 $noSetup=OwnedDomains::order($setupDomain,$ownerSetup,$invoice('paid'));
 same(['paid','setup_required'],$next($noSetup),'Paid, and setup is still the owner\'s');

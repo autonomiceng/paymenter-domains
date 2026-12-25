@@ -37,7 +37,7 @@ $cart = commerceCart($user); commerceAdd($cart, $native->product($tlds[1], 'regi
 $op = Domain::where('domain', $wire->domain)->sole()->operations()->sole();
 Illuminate\Support\Facades\DB::table('invoices')->where('id', $op->invoice_id)->update(['status' => 'paid']);
 App\Models\InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => $op->amount, 'fee' => '0.00', 'status' => 'succeeded']);
-$op->update(['payload' => $op->payload + ['nameservers' => ['ns1.namesilo.com', 'ns2.namesilo.com'], 'privacy' => false]]);
+$op->update(['payload' => ['nameservers' => ['ns1.namesilo.com', 'ns2.namesilo.com']] + $op->payload + ['privacy' => false]]);
 $binding = $bindingFor(1);
 $registry->registerBoundReader($binding, static fn ($bound) =>
     new Driver(new Client($bound, (string) getenv('NAMESILO_SANDBOX_API_KEY'), $wire), ['register', 'renew'], $clock, 120));

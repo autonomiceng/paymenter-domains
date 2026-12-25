@@ -349,13 +349,14 @@ $excluded=[
     'RegistrarAnswers.php'=>['registrar_not_processed'], // Refund authorization audit reason, not request safe_code.
     'RequestOffers.php'=>['payment','code'], // What the customer still owes, not request safe_code.
     'DomainSheet.php'=>['glue','glue_add','hosting','support'], // Row actions, not request safe_code.
+    'RecordFamilies.php'=>['hosting','other','ours'], // Whose nameservers answer (dnsHost), read by the rows and never shown.
     'DnsFacts.php'=>['unconfirmed'], // How a save ended, worded by the DNS form.
     'RegistrarCheck.php'=>['scheduled'], // Booked status check reason, worded by RegistrarCheck::words.
     'SellRule.php'=>['limit','sell','skipped','waiting'], // Row decisions, shown by TLDs for sale.
     'EnomTestCalls.php'=>['send_check'],'EnomTestCallLimit.php'=>['send_check'], // Refusal reasons, shown by SettingsActions::testRefusal.
 ];
 // Screens, labels and state names in these folders. This check has never covered them.
-$ownWords=['AccountChecklist.php','DnsAnswer.php','DomainStatus.php','Labels.php','Missing.php','NextSteps.php','OfferTerms.php','OperationEvent.php',
+$ownWords=['AccountChecklist.php','DnsAnswer.php','DomainStatus.php','Labels.php','Missing.php','NextSteps.php','OfferTerms.php','OperationEvent.php','OwnerHelp.php',
     'PaidUncertainty.php','ProfileAttempt.php','RequestFacts.php','RequestStatus.php','SalesSetupReview.php','SellTable.php','SettingsCatalogue.php','Snapshots.php',
     'StatusPill.php','TermChoice.php','TldFacts.php','TldRegistrar.php'];
 foreach(['Catalogue/Pricing','Catalogue/Publication','Catalogue/Staff','Dns','Holding','Installation','Management','Money',

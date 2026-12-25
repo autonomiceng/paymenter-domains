@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,TermSupport};
+use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Offers, Profiles};
@@ -37,13 +37,7 @@ final class AcquisitionSetup
         if (!in_array($op->action,['register','transfer'],true)) { return true; }
         try {
             $domain = $op->domain; $servers = $op->payload['nameservers'] ?? [];
-            try { self::validate($domain, $op, $servers, $op->payload['privacy'] ?? false); return true; }
-            catch (SetupValidation $error) {
-                // A usable late template lets a legacy order reach its frozen-input hold.
-                return $servers === [] && $op->action === 'register' && Profiles::of($domain->registrar_key)?->implicitNameservers === false
-                    && $error->fields === ['nameservers'] && TermSupport::valid((int) $op->term)
-                    && NewDomainDns::compatibleProfile($op) !== null;
-            }
+            self::validate($domain, $op, $servers, $op->payload['privacy'] ?? false); return true;
         } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
     }
 }

@@ -33,15 +33,13 @@ foreach($tlds as $i=>$t){
     $op->update(['state'=>'held','safe_code'=>'staff_review_required']);$dto=$presenter->service($user,$d->service_id);same(['Under review',null],[$dto->status,$dto->statusReason],'Customer held registration stays under review');
     $class='Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($i?'NameSilo':'Enom').'\\Management';$actionable=new OwnedDomains($clock,new OwnerPorts(static fn($b)=>new $class($b,static fn()=>throw new RuntimeException('No presenter I/O.'))));
     $op->update(['safe_code'=>'contact_details_required']);same(['Action required','Finish setup'],[$actionable->present($d->fresh())->status,$actionable->present($d->fresh())->statusReason],'Actionable held registration requests attention');\Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$op->update(['safe_code'=>'staff_review_required']));
-    // A paid Enom registration goes ahead with default nameservers. Its nameserver choice is optional, so the service row reads as pending, not as waiting for the customer.
+    // A paid registration goes ahead with its saved nameservers, or with Enom's own when it has none. Its nameserver choice is optional, so the service row reads as pending, not as waiting for the customer.
     $invoiceStatus=DB::table('invoices')->where('id',$op->invoice_id)->value('status');DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
     \Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$op->update(['state'=>'queued','safe_code'=>null]));
-    $paid=$actionable->present($d->fresh());$row=(new NativePresenter($actionable,app(NativeCatalogue::class),app(HolderPricing::class)))->service($user,$d->service_id);
-    if(!$i){
-        expect(isset($paid->actions['setup'])&&$paid->setup['defaults'],'Fixture: the paid Enom registration offers an optional nameserver choice');
-        expect(!isset($row->actions['setup']),'A paid Enom registration does not ask the service row for details');
-        expect(isset($row->actions['show']),'The service row still links to the domain page');
-    }else{ same(isset($paid->actions['setup']),isset($row->actions['setup']),'A required setup stays on the service row'); }
+    $setupAsked=static function()use($actionable,$user,$d):array { $paid=$actionable->present($d->fresh());$row=(new NativePresenter($actionable,app(NativeCatalogue::class),app(HolderPricing::class)))->service($user,$d->service_id); return [isset($paid->actions['setup']),$paid->setup['defaults'],isset($row->actions['setup']),isset($row->actions['show'])]; };
+    same([true,true,false,true],$setupAsked(),'A paid registration offers an optional nameserver choice on the domain page, and the service row asks for nothing');
+    $saved=$op->fresh()->payload;$op->update(['payload'=>['nameservers'=>[]]+$saved]);
+    same([true,!$i,(bool)$i,true],$setupAsked(),'Only NameSilo needs the choice once no nameservers are saved, and that stays on the service row');$op->update(['payload'=>$saved]);
     DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>$invoiceStatus]);
     \Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$op->update(['state'=>'held','safe_code'=>'staff_review_required']));
     same(null,$presenter->service($foreign,$d->service_id),'Foreign service denied');same([],$presenter->invoice($foreign,$op->invoice_id),'Foreign invoice denied');

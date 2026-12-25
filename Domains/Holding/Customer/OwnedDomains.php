@@ -201,14 +201,14 @@ final readonly class OwnedDomains
         $actions=['show'=>route('domains.domains.show',$d->id),'setupSave'=>route('domains.domains.setup-save',$d->id),'contactsSave'=>route('domains.domains.contacts-save',$d->id),'codeSave'=>route('domains.domains.code-save',$d->id)]; $management=[]; $caps=null;
         try { $caps=$this->ports->forDomain($d)->capabilities(); } catch (\Throwable) {}
         $profile=Profiles::of($d->registrar_key);
-        $setup=['contacts'=>false,'required'=>false,'nameservers'=>false,'defaults'=>$profile?->implicitNameservers??false,'defaultNameservers'=>[]];
+        $setup=['contacts'=>false,'required'=>false,'nameservers'=>false,'defaults'=>$profile?->implicitNameservers??false,'defaultNameservers'=>NewDomainDns::label([])];
         if ($caps && $op && ($op->state!=='held'||in_array($op->safe_code,['contact_details_required','transfer_setup_review_required','nameservers_required'],true))
             && in_array($op->state,['waiting','queued','held'],true) && AcquisitionRetryProof::virgin($op)
             && $op->completed_at===null
             && in_array($service?->status,['pending','active'],true) && !$service->cancellation
             && in_array($d->status,['registration_pending','transfer_pending'],true)) {
-            try { $defaults=NewDomainDns::forOperation($op); } catch (\Throwable) { $defaults=[]; }
-            $setup['defaults']=AcquisitionSetup::ownerDefaults($d,$op,$defaults);$setup['defaultNameservers']=$defaults;
+            try { $defaults=NewDomainDns::forOperation($op);$setup['defaultNameservers']=NewDomainDns::label($op->payload??[]); } catch (\Throwable) { $defaults=[]; }
+            $setup['defaults']=AcquisitionSetup::ownerDefaults($d,$op,$defaults);
             $setup['nameservers']=$op->action==='register'||$profile?->transferCustomNameservers;
             $setup['required']=!isset($op->policy['owner_setup']) && $setup['nameservers'];
         }
@@ -311,7 +311,7 @@ final readonly class OwnedDomains
             }
             $inUse=RegistrationDns::registrarDns($d);
             if ($caps) {
-                if (isset($management['nameservers'])) { $management['nameservers']['max']=$setup['maxNameservers']; $management['nameservers']['letterEnding']=$profile?->letterEnding??false; $choice=ManagementNameservers::choice($d,$this->ports);$management['nameservers']['defaultServers']=$choice['servers'];$management['nameservers']['defaultError']=$choice['error'];
+                if (isset($management['nameservers'])) { $management['nameservers']['max']=$setup['maxNameservers']; $management['nameservers']['letterEnding']=$profile?->letterEnding??false; $management['nameservers']['glueByHost']=$profile?->glueByHost??false; $choice=ManagementNameservers::choice($d,$this->ports);$management['nameservers']['defaultServers']=$choice['servers'];$management['nameservers']['defaultError']=$choice['error'];
                     $management['nameservers']['defaults']=$management['nameservers']['defaultServers']!==[];
                     $management['nameservers']['registrar']=ManagementNameservers::registrar($d);$management['nameservers']['own']=$profile?->nameservers??[];
                     // Only a confirmed readback supplies current nameservers; otherwise the form starts empty.

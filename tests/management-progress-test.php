@@ -110,6 +110,9 @@ app()->terminate();same('succeeded',$d->operations()->where('action','lock')->or
 // A damaged encrypted row must stay visible without hiding another setting or reviving an older result.
 $damaged=$d->operations()->where('action','lock')->orderByDesc('id')->first();
 Cache::flush();$nameservers=$submit($d,$driver,'nameservers',['nameservers'=>['ns3.example.net','ns4.example.net']]);
+same(['ns1.example.net','ns2.example.net'],$nameservers->policy['management']['from']??null,'A nameserver change saves the nameservers in use when it was made');
+$asked=clone $d->fresh();$asked->observation=['nameservers'=>Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence::requested(['ns1.example.net','ns2.example.net'],'registration_request',$clock->now())->toArray()+['name'=>$asked->domain,'generation'=>$asked->authority_generation,'account_fingerprint'=>$asked->account_fingerprint]];
+same(['requested',[]],[ObservationProjection::nameservers($asked)?->state,(new ReflectionMethod(Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequests::class,'from'))->invoke(null,$asked,'nameservers')],'Nameservers only asked for are never saved as the ones a change replaced');
 foreach (['attempt','policy'] as $field) {
     $before=$state->calls;
     $corrupt = $field === 'attempt'

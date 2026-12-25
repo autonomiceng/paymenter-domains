@@ -39,12 +39,11 @@ final class DomainDecisions
             'Registrar','In registrar account','Registrar auto-renew','Last sync','Customer','Service','Invoice to check','Open alerts']];
     /** Rows that open another page, and what their link says. */
     public const LINKS=['Registrar'=>RegistrarFacts::OPEN,'Open invoice'=>'Open invoice','Customer'=>'Open customer','Service'=>'Open service','Invoice to check'=>'Open invoice'];
-    public static function help(): array
+    /** Under the registrar's own auto-renew while it is on: why to turn it off. The rows the customer's page explains take their "?" from OwnerHelp. */
+    private static function registrarRenews(): string
     {
         $company = \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company();
-        return ['Transfer lock'=>'Registrar lock that blocks transfers to another registrar.',
-            'Registrar auto-renew'=>"The registrar's own auto-renew. Keep it off: ".($company !== '' ? $company.' renews' : 'we renew').' after the customer pays.',
-            'Renewal'=>($company !== '' ? $company.' sends' : 'We send').' a renewal invoice before this domain expires. Auto Pay is a separate setting.'];
+        return "The registrar's own auto-renew. Keep it off: ".($company !== '' ? $company.' renews' : 'we renew').' after the customer pays.';
     }
     /** Open alerts by kind: the row each concerns and its tone. ObligationAlerts::LABELS has the words. The row keeps its value; with no value it is Missing.
      * Payment activity after the order closed shows in the status and the page head instead. */
@@ -138,7 +137,7 @@ final class DomainDecisions
                 $count=count($records['dns'])+count($records['dns_fixed']??[]);
                 $srv=$profile?->separateSrv?count($records['srv']??[]):0;
                 $partial=RecordFamilies::srvUnread($d->registrar_key,$records['srv']??null);$services=$srv?$srv.' SRV '.($srv===1?'record':'records').'.':null;$answers=RegistrationDns::registrarDns($d);$registrar=Accounts::displayName($d->registrar_key);$saved=$answers===false?$count+$srv:null;
-                $f['DNS records']=[...Facts::row($partial?Missing::NOT_READ:($saved!==null?DomainSheet::saved($saved,$registrar):$count.' '.($count===1?'record':'records').($answers?' at '.($registrar??'the registrar'):'')),sub:$saved!==null?null:$services),'asOf'=>$sections['dns']['at']??null,'saved'=>$saved];
+                $f['DNS records']=[...Facts::row($partial?Missing::NOT_READ:($saved!==null?DomainSheet::saved($saved):DomainSheet::saved($count).($answers?' at '.($registrar??'the registrar'):'')),sub:$saved!==null?null:$services),'asOf'=>$sections['dns']['at']??null,'saved'=>$saved,'total'=>$partial?Missing::NOT_READ:DomainSheet::saved($count+$srv)];
             } elseif ($profile?->separateSrv) {
                 $limit=ObservationRecords::limitNotice($d);
                 $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??(empty($families['initial_read_pending'])&&Staff::can('admin.domains.manage')?'Use Sync now to read them.':null));
@@ -154,15 +153,15 @@ final class DomainDecisions
             $glue=$records['glue']??[];
             if ($glue) {
                 $at=\Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords::asOf($d,$sections);
-                $f['Glue records']=[...Facts::row(array_map(fn($row)=>$row['host'].' '.$row['ip'],$glue),help:'Needed when nameservers are named under this domain.'),'asOf'=>$at?:null];
+                $f['Glue records']=[...Facts::row(array_map(fn($row)=>$row['host'].' '.$row['ip'],$glue)),'asOf'=>$at?:null];
             }
             $locked=OwnedDomains::storedFlag($d,'lock','locked');
-            $f['Transfer lock']=Facts::row(Facts::flag($locked),sub:$locked!==null?null:$unread,help:self::help()['Transfer lock']);
+            $f['Transfer lock']=Facts::row(Facts::flag($locked),sub:$locked!==null?null:$unread);
             // Enom's privacy is not sold, so its row shows only on a domain that already has it. Other registrars keep theirs.
             $privacy=OwnedDomains::storedFlag($d,'privacy','privacy');
             if ($profile?->privacy!==PrivacyMode::Paid||$privacy===true) { $f['WHOIS privacy']=Facts::row(Facts::flag($privacy),sub:$privacy!==null?null:$unread); }
             $renews=$facts['auto_renew']??null;
-            $f['Registrar auto-renew']=Facts::row(Facts::flag($renews),sub:match($renews) {null=>$unread,false=>null,default=>self::help()['Registrar auto-renew']});
+            $f['Registrar auto-renew']=Facts::row(Facts::flag($renews),sub:match($renews) {null=>$unread,false=>null,default=>self::registrarRenews()});
         }
         $job=($id=ObservationWork::currentId($d))===null?null:DB::table('domains_observation_work')->find($id);
         // An ended domain won't sync again, so it keeps its last read and shows no row without one.
@@ -193,7 +192,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
                 (bool)($policy['renewals_stopped']??false)=>'Stopped by staff',RenewalStop::ownerOff($renewal)=>self::OWNER_OFF,
                 self::accountRenewalsOff($d)=>self::ACCOUNT_RENEWALS_OFF,
                 AdoptionRenewalEligibility::unproven($d)=>AdoptionRenewalEligibility::STAFF,default=>null};
-            $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread,help:self::help()['Renewal']):Facts::row($off?'Off':'On',sub:$off,help:self::help()['Renewal']);
+            $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread):Facts::row($off?'Off':'On',sub:$off);
             $f['Renewal price']=self::price($d,$service,$observation);
             if ($renewal !== null) {
                 $autoPay = \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay::ready($service);

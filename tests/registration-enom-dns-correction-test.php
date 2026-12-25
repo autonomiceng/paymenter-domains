@@ -78,7 +78,7 @@ foreach([[$editableRegistration,false],[$result,false],[$result,true]] as [$regi
             same(false,\Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns::pending($saved,$saved->domain),'Unreadable DNS choice is not a pending correction');
         }else{
             $page=$controller->show($request,$registrationCase->domain_id);$domain=$page->getData()['domain'];
-            expect(str_contains($page->render(),$domain->name)&&$domain->setup['defaultNameservers']===[]&&!$domain->dnsCorrection,'Unreadable registration payload leaves the customer page usable without invented DNS facts');
+            expect(str_contains($page->render(),$domain->name)&&!$domain->dnsCorrection,'Unreadable registration payload leaves the customer page usable without invented DNS facts');
         }
     }finally{\Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$registrationCase->id)->update(['payload'=>$ciphertext]);}
 }

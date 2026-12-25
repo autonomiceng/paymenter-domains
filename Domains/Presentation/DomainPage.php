@@ -63,7 +63,7 @@ final class DomainPage
                 'text' => 'This order was cancelled. '.($money === 'review' ? 'We’re checking your refund.' : 'Ask us to check your payment before you order again.')],
             $order === 'failed' || $order === null && self::rejected($d) => ['state' => State::Failed, 'covers' => [$word.'_rejected'], 'tone' => 'err', 'text' => 'This '.$word.' did not finish. Ask us to start it again.', 'action' => $contact],
             $setup && $phase === 'cutoff' && ($d->setup['contacts'] ?? false) => ['covers' => ['setup_required'], 'tone' => 'warn', 'text' => 'The auth code deadline passed. Update your details so we can finish the transfer.', 'action' => ['label' => 'Update details', 'url' => $setup]],
-            $setup && self::optionalSetup($d) => ['covers' => ['setup_optional'], 'tone' => 'prog', 'text' => 'Choose nameservers before '.$word.' starts, or we use '.(implode(', ', $d->setup['defaultNameservers'] ?? []) ?: 'the registrar’s default nameservers').'.', 'action' => ['label' => 'Choose nameservers', 'url' => $setup]],
+            $setup && self::optionalSetup($d) => ['covers' => ['setup_optional'], 'tone' => 'prog', 'text' => 'Choose nameservers before '.$word.' starts, or we use '.$d->setup['defaultNameservers'].'.', 'action' => ['label' => 'Choose nameservers', 'url' => $setup]],
             (bool) $setup => ['covers' => ['setup_required'], 'tone' => 'warn', 'text' => 'Finish setup to start '.$word.'.', 'action' => ['label' => 'Finish setup', 'url' => $setup]],
             isset($d->actions['code']) && ($d->transfer['open'] ?? false) && !($d->transfer['received'] ?? false) => ['covers' => ['awaiting_code'], 'tone' => 'warn', 'text' => 'Enter the auth code from your current registrar.', 'action' => ['label' => 'Enter auth code', 'url' => $d->actions['code']]],
             ($d->transfer['notice']['tone'] ?? null) === 'warning' => ['tone' => 'warn', 'text' => $d->transfer['notice']['title'].' '.$d->transfer['notice']['body'],
@@ -190,8 +190,8 @@ final class DomainPage
         foreach ($d->management as $row => $have) { $records[$row] = ['held' => self::held($d, $row, $have)] + $have; }
         // On our nameservers only a switch or support changes the live records. A suspected departure pauses both, and Contact support is already beside the slots.
         if ($d->departureSuspected && ($records['dns']['family']['host'] ?? null) === 'ours') { unset($records['dns']); }
-        // A nameserver change on its way: nobody knows yet who answers, so the DNS records row opens nothing.
-        if (isset($records['dns']) && ($records['nameservers']['progress']['pending'] ?? false)) { $records['dns']['held'] = true; }
+        // A nameserver change on its way, or nameservers nobody could read: nobody knows who answers, so the DNS records row opens nothing.
+        if (isset($records['dns']) && ($records['dns']['family']['places'] ?? null) === []) { $records['dns']['held'] = true; }
         if ($d->renewal !== '' && !$d->setupPending) {
             $records['auto_renew'] = ['held' => $d->departureSuspected || RenewalPayment::turnOnPaused($d), 'actions' => array_filter(['auto_renew' => $d->autoRenew !== [],
                 'keep' => isset($d->actions['keep']), 'support' => $d->renewal === 'Off' && $support !== null])];
