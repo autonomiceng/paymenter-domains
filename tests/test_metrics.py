@@ -141,7 +141,6 @@ FROZEN_WAIT_SITES = {
         'unchecked addPayment': 1, 'unchecked invoice': 4, 'unchecked retireUnpaid': 1, 'unchecked run': 2,
     },
     'pay-check-test.php': {'unchecked commerceCheckout': 1, 'unchecked stop': 1},
-    'provider-send-guard-operation-test.php': {'ledger read': 1},
     'refund-renewals-test.php': {'ledger read': 3, 'ledger write': 8},
     'registrar-balances-test.php': {'seed': 1, 'unchecked addPayment': 1},
     'registrar-purchase-answer-test.php': {'ledger read': 1},
