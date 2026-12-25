@@ -138,7 +138,6 @@
       "tests/departure-staff-refund-test.php",
       "tests/test_departure_renders.py"
     ],
-    "tests/Support/staff-tld-filter-lookalikes.php": ["tests/staff-tld-page-test.php"],
     "tests/Support/export-funded-registration.php": [
       "tests/enom-send-limit-unsent-writes-test.php",
       "tests/observation-acquisition-work-test.php",
