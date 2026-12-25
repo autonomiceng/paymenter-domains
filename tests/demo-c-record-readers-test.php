@@ -8,12 +8,11 @@ require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
 use Paymenter\Extensions\Servers\Domains\Management\Records\RecordInventory;
 foreach (['enom','namesilo'] as $registrar) {
-    $legacy=['identity'=>['registrar'=>$registrar,'generation'=>1],'at'=>'2026-11-04T12:00:00+00:00','sequence'=>4,
+    $plain=['identity'=>['registrar'=>$registrar,'generation'=>1],'at'=>'2026-11-04T12:00:00+00:00','sequence'=>4,
         'families'=>['dns'=>['state'=>'complete','records'=>[]],'srv'=>['state'=>'unknown'],
             'ds'=>['state'=>'unknown'],'glue'=>['state'=>'partial','records'=>['ns.example.com'=>'8.8.8.8']]]];
-    $old=RecordInventory::read($legacy,$registrar);
-    same($registrar==='enom'?'complete':'unknown',$old['families']['dns']['state'],'Legacy has no new provider completeness');
-    $new=$legacy+['format'=>1,'capability_revision'=>$registrar.'-records-1',
+    same($plain,RecordInventory::read($plain,$registrar),'A row that names no expected families is read as it was saved');
+    $new=$plain+['format'=>1,'capability_revision'=>$registrar.'-records-1',
         'expected_families'=>['dns'=>'supported','srv'=>'unsupported','ds'=>'unsupported','glue'=>'supported']];
     $new['families']['dns']=['state'=>'partial','records'=>[['opaque'=>'retained CAA and TTL']]];
     $new['families']['srv']=['state'=>'complete','records'=>[]];
@@ -28,7 +27,7 @@ foreach (['enom','namesilo'] as $registrar) {
         same(null,RecordInventory::read($copy,$registrar),'Malformed or unknown observation metadata refused');
     }
     $copy=$new;unset($copy['format']);
-    same(null,RecordInventory::read($copy,$registrar),'Half-upgraded metadata is not legacy');
+    same(null,RecordInventory::read($copy,$registrar),'A row with only part of its metadata is refused');
 
 }
 echo "Demo C record readers passed.\n";

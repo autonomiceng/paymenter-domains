@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 $renewBindings = new AccountBindings($registry);
 $admission = new RenewalAdmission(
     new RenewalAuthority($renewBindings, $clock,offers: $GLOBALS['caps']??null), $renewBindings,
-    new RenewalAcceptance($binding, true, true, 25, true), $clock);
+    new RenewalAcceptance($binding, true, true, 25), $clock);
 $holding = $result->domain->fresh();
 $request = static fn (?string $id = null) => new RenewalRequest($holding->id,
     $holding->authority_generation, $holding->confirmed_revision, '2027-10-18', $id);

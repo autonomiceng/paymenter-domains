@@ -13,13 +13,8 @@ final class RecordInventory
     public static function read(array $record,string $registrar,?string $domain=null): ?array
     {
         if (!is_array($record['families']??null)) { return null; }
-        if (!array_intersect(['format','capability_revision','expected_families'],array_keys($record))) {
-            // Legacy NameSilo discovery proved glue only.
-            if (RegistrarRegistry::dnsDelta($registrar)) {
-                foreach (['dns','srv','ds'] as $kind) { $record['families'][$kind]=['state'=>'unknown']; }
-            }
-            return $record;
-        }
+        // An active domain the registrar did not confirm as ours reads no families, so its record names none it expects.
+        if (!array_intersect(['format','capability_revision','expected_families'],array_keys($record))) { return $record; }
         $expected=$record['expected_families']??null;
         if (($record['format']??null)!==1 || !Accounts::known($registrar)
             || ($record['capability_revision']??null)!==$registrar.'-records-1' || !is_array($expected)
@@ -64,7 +59,7 @@ final class RecordInventory
         }
         return $out;
     }
-    public static function firstIncomplete(array $record, bool $legacySave=false): ?string
+    public static function firstIncomplete(array $record): ?string
     {
         $registrar=$record['identity']['registrar']??'';
         $expected=$record['expected_families']??RegistrarRegistry::observationCapabilities($registrar)['families'];
@@ -72,7 +67,7 @@ final class RecordInventory
             if (($expected[$kind]??'supported')==='unsupported') { continue; }
             $f=$record['families'][$kind]??[];$state=$f['state']??null;
             $complete=$kind==='glue'&&Profiles::of($registrar)?->glueByHost
-                ? !($f['read_failed']??false)&&in_array($state,$legacySave?['complete','partial']:['complete','partial','unknown'],true)
+                ? !($f['read_failed']??false)&&in_array($state,['complete','partial','unknown'],true)
                 : $state==='complete';
             if (!$complete) { return $kind; }
         }

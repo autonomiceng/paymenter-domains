@@ -16,10 +16,8 @@ $state->renew=true;$original->update(['policy'=>[...$original->policy,'reconcili
 $b=$driver->capabilities()->binding;
 $driver=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($b,$exchange,testManagement:true);
 $setting=$product->server->settings()->firstOrNew(['key'=>EnomTestManagement::KEY]);
-// The pre-upgrade receipt is frozen independently of the release's command list.
-$legacy=['fingerprint'=>$b->fingerprint,'route'=>'https://resellertest.enom.com/interface.asp',
-    'commands'=>['ModifyNS','SetRegLock','Contacts','SynchAuthInfo','SetHosts','SetDomainSRVHosts','AddDnsSec','DeleteDnsSec'],'interval'=>25];
-$setting->encrypted=true;$setting->type='string';$setting->value=json_encode($legacy);$setting->save();
+$consent=json_encode(['fingerprint'=>$b->fingerprint,'feature'=>'management','version'=>1]);
+$setting->encrypted=true;$setting->type='string';$setting->value=$consent;$setting->save();
 
 expect(EnomTestManagement::accepted($b),'Correction uses accepted deployment management policy');
 $before=$nativeMoney();
@@ -35,10 +33,10 @@ DB::table('domains_operations')->where('id',$original->id)->update(['authority_g
 $funding=MoneyFacts::stored($original);MoneyFacts::forge($original,'return-marker');
 commerceReject(fn()=>$management->request($user,$d->id,'auto_renew_off',[],hash('sha256','refunded-correction'),$driver,correction:$original->operation_key));
 MoneyFacts::restore($original,$funding);$original->refresh();
-// No upgrade write to the stored consent is needed, and revoked consent still defers work.
+// Revoked consent defers work.
 $setting->value='null';$setting->save();same(null,CorrectionWork::produce($d,$management,$driver),'Missing consent defers the correction');
 same([],$state->calls,'Refused corrections make no provider calls');
-$setting->value=json_encode($legacy);$setting->save();
+$setting->value=$consent;$setting->save();
 $receipt=$setting->getRawOriginal('value');
 $acquisition=DB::table('domains_operations')->where('id',$original->id)->first();
 $correction=CorrectionWork::produce($d,$management,$driver);
@@ -58,5 +56,5 @@ same($before,$nativeMoney(),'Ancillary correction preserves native financial row
 same(json_encode($acquisition),json_encode(DB::table('domains_operations')->where('id',$original->id)->first()),'Ancillary correction preserves registration authority and evidence');
 commerceReject(fn()=>$management->request($user,$d->id,'auto_renew_off',[],hash('sha256','manual-auto-renew'),$driver));
 commerceReject(fn()=>$management->request($user,$d->id,'auto_renew_off',[],hash('sha256','forged-auto-renew'),$driver,correction:'missing-original'));
-same($receipt,$setting->fresh()->getRawOriginal('value'),'Upgrade and worker leave the encrypted legacy receipt untouched');
+same($receipt,$setting->fresh()->getRawOriginal('value'),'The worker leaves the saved consent untouched');
 $nativeSuccessful=true;echo "Automatic renewal correction producer and exact readback passed.\n";

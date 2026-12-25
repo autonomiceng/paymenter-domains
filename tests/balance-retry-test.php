@@ -422,10 +422,10 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
     $state->noReply=false;
     $report($failures);
 };
-// An old catch-all hold proves nothing. One fresh look, with no click, finds the real answer, and only then may this code mean what it says.
-$cases['legacy']=static function()use($fixed,$pin,$report):void {extract($fixed);
+// An acceptance hold with a scheduled look needs no click: the look finds the real answer.
+$cases['acceptance']=static function()use($fixed,$pin,$report):void {extract($fixed);
     $pin();$failures=[];
-    $legacy=static function(string $name)use($new,$worker,$state,$advance,$clock):Paymenter\Extensions\Servers\Domains\Models\Operation {
+    $heldForAcceptance=static function(string $name)use($new,$worker,$state,$advance,$clock):Paymenter\Extensions\Servers\Domains\Models\Operation {
         $advance(61);config(['domains.enom_writes.registration'=>true]);$op=$new(placeholderComFixtureName($name));config(['domains.enom_writes.registration'=>false]);
         $state->query=OperationClaims::query($op,$op->domain);$state->available=null;$state->funds='100.00';$state->price='6.00';$worker->operation($op->id);$state->available=true;
         $old=$op->fresh();$policy=$old->policy;unset($policy['balance_retry'],$policy['read_retries']);$old->policy=$policy;
@@ -436,7 +436,7 @@ $cases['legacy']=static function()use($fixed,$pin,$report):void {extract($fixed)
         return $op->fresh();
     };
     foreach(['sends'=>[true,'pending','registration_evidence_required',1],'taken'=>[false,'held','name_unavailable',0],'read'=>[null,'held','registrar_read_failed',0]] as $case=>[$available,$end,$code,$sent]){
-        $op=$legacy('legacy-'.$case.'-placeholder.com');$claim=($op->acquisitionAttempt()?->attempt() ?? [])['claim_key'];$before=$state->sends;Illuminate\Support\Facades\Auth::setUser($staff);
+        $op=$heldForAcceptance('acceptance-'.$case.'-placeholder.com');$claim=($op->acquisitionAttempt()?->attempt() ?? [])['claim_key'];$before=$state->sends;Illuminate\Support\Facades\Auth::setUser($staff);
         try {
         $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op);
         same([null,null],[$notice['action']??null,$notice['link']??null],$case.': waiting words claim no cause and offer no click');
@@ -445,18 +445,18 @@ $cases['legacy']=static function()use($fixed,$pin,$report):void {extract($fixed)
         $advance(839);$worker->tickOperations();
         same(1,Queue::pushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,fn($job)=>$job->operationId===$op->id)->count(),$case.': the runtime scan wakes the due row');
         $state->available=$available;$worker->operation($op->id);$worker->operation($op->id);$state->available=true;$after=$op->fresh();
-        same([$end,$code,$sent,$claim],[$after->state,$after->safe_code,$state->sends-$before,($after->acquisitionAttempt()?->attempt() ?? [])['claim_key']],$case.': one look replaces the old code with the real answer');
-        }catch(Throwable $e){$failures[]='legacy '.$case.': '.$e->getMessage();}
+        same([$end,$code,$sent,$claim],[$after->state,$after->safe_code,$state->sends-$before,($after->acquisitionAttempt()?->attempt() ?? [])['claim_key']],$case.': one look replaces the hold with the real answer');
+        }catch(Throwable $e){$failures[]='acceptance '.$case.': '.$e->getMessage();}
     }
-    // After that look this code comes only from a real acceptance check, so a new hold keeps its meaning and waits for its fix.
+    // The same hold after a finished look has no schedule: it waits for its fix.
     $after=$op->fresh();
     DB::transaction(static function () use ($op): void {
         DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>'write_acceptance_required']);
         AcquisitionResult::schedule($op, null, null);
     });
     $after=$op->fresh();
-    expect(!BalanceRetries::legacyHold($after)&&!BalanceRetries::pending($after),'A second look is never scheduled');
-    same('registrars',\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($after)['link'],'A hold from current code keeps its meaning');
+    expect(!BalanceRetries::acceptanceHold($after)&&!BalanceRetries::pending($after),'A second look is never scheduled');
+    same('registrars',\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($after)['link'],'A hold with nothing scheduled links to its fix');
     $report($failures);
 };
 nativeFixtureCases($cases,compact('clock','state','staff','account','binding','user','registry','freshBindings','precheck','rdap','registration','transfer','ports','offerPorts','worker','dispatch','claims'));

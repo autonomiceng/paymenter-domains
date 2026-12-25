@@ -6,7 +6,6 @@ $lifecycleStarted=hrtime(true);
 $bootStarted=$lifecycleStarted;
 require __DIR__.'/Support/installed-app.php';
 $bootSeconds=(hrtime(true)-$bootStarted)/1e9;
-require_once __DIR__.'/Support/template-defaults.php';
 $traceTiming=static function(string $stage,int $started)use($lifecycleStarted,$bootSeconds):void {
     if(getenv('PACKAGE_TIMINGS')==='1'){
         fwrite(STDERR,json_encode(['timing'=>'package_lifecycle','phase'=>(string)getenv('PACKAGE_PHASE'),
@@ -30,7 +29,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, Pri
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Installation\{Installation, Verification};
 $phase=(string)getenv('PACKAGE_PHASE');$receipt=(string)getenv('PACKAGE_RETAINED');
-const TEMPLATE_UPGRADE_AT='2026-10-23 12:00:00';
 const TEMPLATE_BEFORE_AT='2026-10-22 12:00:00';
 function retained(): array
 {
@@ -50,23 +48,7 @@ function assertRetained(string $receipt): void
     $before=json_decode(file_get_contents($receipt),true,512,JSON_THROW_ON_ERROR);$after=retained();
     foreach($before as $table=>$rows){
         expect(array_key_exists($table,$after),'Retained table exists: '.$table);
-        // Only template fields still holding an exact earlier shipped default may change, with the save timestamp.
-        // Every other raw value, row identity and multiplicity must survive.
-        $prior=priorReminderDefaults();
-        $current=Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates::definitions();
-        foreach($rows as &$row){
-            if($table==='notification_templates' && isset($prior[$row['key']??null])){
-                $changed=false;
-                foreach($prior[$row['key']] as $field=>$versions){
-                    if(array_key_exists($field,$row) && in_array($row[$field],$versions,true) && $row[$field]!==$current[$row['key']][$field]){
-                        $row[$field]=$current[$row['key']][$field];
-                        $changed=true;
-                    }
-                }
-                if($changed){$row['updated_at']=TEMPLATE_UPGRADE_AT;}
-            }
-        }
-        unset($row);
+        // Every raw value, row identity and multiplicity must survive.
         $columns=array_fill_keys(array_keys($rows[0]??[]),true);
         $counts=array_count_values(array_map(fn($row)=>json_encode(array_intersect_key($row,$columns),JSON_THROW_ON_ERROR),$after[$table]));
         foreach($rows as $row){
@@ -115,7 +97,6 @@ if($phase==='server-delete'){
     App\Helpers\ExtensionHelper::call($server,'uninstalled',mayFail:true);assertRetained($receipt);
     echo "Native disabled/delete refused and uninstall hook retained data.\n";
 }elseif(in_array($phase,['install','upload','reinstall'],true)){
-    Illuminate\Support\Carbon::setTestNow(TEMPLATE_UPGRADE_AT);
     if(in_array($phase,['install','reinstall'],true)){expect(!is_dir(base_path('extensions/Servers/Domains')),'Native Install branch requires absent runtime files');}
     $zip=(string)getenv('PACKAGE_ZIP');expect(is_file($zip),'Verified upload copy exists');
     if($phase!=='install'){clearVerification();}
@@ -161,7 +142,6 @@ if($phase==='server-delete'){
         $page->assertDispatched('notify',fn($event,$params)=>$params[0]===['message'=>Verification::PAUSED,'type'=>'error']);
     };
     if($phase==='upgrade-stopped'){
-        Illuminate\Support\Carbon::setTestNow(TEMPLATE_UPGRADE_AT);
         $before=$history();putenv('DOMAINS_PROBE_STOP=1');
         // The native uploader logs the lifecycle error and keeps the new files.
         same('server',app(App\Services\Extensions\UploadExtensionService::class)->handle((string)getenv('PACKAGE_ZIP')),'Native uploader installs the next package');
@@ -261,9 +241,6 @@ if($phase==='server-delete'){
     same($before,retained(),'Reinstalled page projection changes no retained data');
     expect(Account::where('processing_enabled',true)->doesntExist(),'Reinstall preserves processing off');
     echo "Installed catalogue, prices, seller and one-use audit survive reinstall.\n";
-}elseif($phase==='template-defaults'){
-    same(1,DB::table('notification_templates')->where('key','domains_domain_expiring')->update([...previousReminderDefaults(),'updated_at'=>TEMPLATE_BEFORE_AT]),'Seed both exact previous defaults');
-    file_put_contents($receipt,json_encode(retained(),JSON_THROW_ON_ERROR));
 }elseif($phase==='exchange-contracts'){
     require __DIR__.'/Support/enom-wire.php';require __DIR__.'/Support/enom-exchange.php';
 }elseif($phase==='namesilo-renewal'){
@@ -323,11 +300,10 @@ if($phase==='server-delete'){
     expect(Account::where('processing_enabled',true)->doesntExist(),'Processing parked for retained acceptance');
     same(1,DB::table('notification_templates')->where('key','domains_domain_expiring')->update([
         'subject'=>'Retained synthetic operator subject','body'=>'Retained synthetic operator content.',
-        'in_app_body'=>previousReminderDefaults()['in_app_body'],'updated_at'=>TEMPLATE_BEFORE_AT,
+        'in_app_body'=>'Retained synthetic operator notice.','updated_at'=>TEMPLATE_BEFORE_AT,
         'enabled'=>false,'mail_enabled'=>'never',
         'in_app_enabled'=>'never','in_app_title'=>'Retained title','in_app_url'=>'/retained','edit_preference_message'=>'Retained preference',
-    ]),'Seed custom email with exact previous in-app default');
-    same(1,DB::table('notification_templates')->where('key','domains_domain_expired')->update(previousReminderDefaults()),'Other template keeps matching historical text as custom content');
+    ]),'Seed a fully edited template');
     same(1,DB::table('notification_templates')->where('key','domains_transfer_code_reminder')->update(['subject'=>'Retained operator transfer subject','updated_at'=>TEMPLATE_BEFORE_AT]),'Seed one edited transfer field beside shipped defaults');
     file_put_contents($receipt,json_encode(retained(),JSON_THROW_ON_ERROR));
     file_put_contents((string)getenv('PACKAGE_MIGRATION_RECEIPT'),json_encode(DB::table('migrations')->orderBy('id')->get()->map(fn($r)=>(array)$r)->all(),JSON_THROW_ON_ERROR));

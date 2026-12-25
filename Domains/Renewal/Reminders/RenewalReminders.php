@@ -57,11 +57,11 @@ final class RenewalReminders
     }
     private static function notice(Domain $d,int $offset,int $days,array $data):array
     {
-        // Preserve the UTC-converted expiry in existing delivery keys.
+        // The key names the expiry in UTC, so a site that changes its time zone sends no notice twice.
         $deliveryDate=$d->provider_expires_at->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d');
         return ['identity'=>'renew:'.$d->authority_generation.':'.$deliveryDate.':'.$offset,
             'template'=>$days<0?'domains_domain_expired':'domains_domain_expiring',
-            'data'=>[...['domain'=>$d->domain,'expires'=>StaffTime::day($d->provider_expires_at->format('Y-m-d')),'days'=>abs($days),'invoice'=>false,'due'=>null,
+            'data'=>[...['domain'=>$d->domain,'expires'=>StaffTime::day($d->provider_expires_at->format('Y-m-d')),'days'=>abs($days),'invoice'=>null,'due'=>null,
                 'invoice_on'=>null,'overdue'=>false,'complimentary'=>false,'years'=>1,'amount'=>null,'invoice_url'=>null,'domain_url'=>url('/domains/'.$d->id),
                 'can_turn_on'=>false],...$data]];
     }

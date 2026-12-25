@@ -59,7 +59,7 @@ foreach (['enom','namesilo'] as $registrar) {
         $codecDomain->observation=['management_sequence'=>7,'records'=>$payload];$cipher=$codecDomain->getAttributes()['observation'];
         expect(!str_contains($cipher,'families'),'Observation payload uses real encrypted model cast');
         $decoded=ObservationRecords::current($codecDomain);
-        same($versioned||$registrar==='enom'?'complete':'unknown',$decoded['families']['dns']['state'],'Encrypted old/new provider inventory is readable');
+        same('complete',$decoded['families']['dns']['state'],'Encrypted provider inventory is readable with and without expected families');
         if ($versioned) {same('unknown',$decoded['families']['ds']['state'],'Encrypted unsupported DS never becomes complete empty');}
         same($cipher,$codecDomain->getAttributes()['observation'],'Reading never backfills encrypted payload');
     }

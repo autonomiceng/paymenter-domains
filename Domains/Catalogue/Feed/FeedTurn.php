@@ -37,8 +37,8 @@ final class FeedTurn
         $job->credentialRevision = $credential;
         $guard = function () use ($b, $job): void { $this->queue->current($b, $job); };
         $writer = $this->writer->withGuard($guard); $work = OfferState::decode($job->offer_work); $touched = [];
-        // Each buffered row stays JSON until applied: decoded rows take several times the memory. Older buffers are rewritten.
-        $work['pending'] = array_map(static fn ($row) => is_string($row) ? $row : OfferState::json($row), $work['pending'] ?? []);
+        // Each buffered row stays JSON until applied: decoded rows take several times the memory.
+        $work['pending'] ??= [];
         try {
             $this->advance($writer, $b, $job, $credential, $work, $guard, $touched);
             unset($work['local_account']);
@@ -232,7 +232,7 @@ final class FeedTurn
     {
         $left = OfferWork::BATCH;
         while ($left > 0 && !empty($work['pending']) && $job->offer_lease - $this->at() > self::SAVE && FairDueScan::room(self::SAVE)) {
-            $row = OfferState::pendingRow($work['pending'][0]);
+            $row = OfferState::decode($work['pending'][0]);
             $tld = $row['tld'];
             $command = new FeedObserved($b, $tld, array_map(OfferState::cost(...), $row['costs']));
             try { $before = $this->revision($b, $tld); $published = !$writer->apply($command, $before)->matches($before); }

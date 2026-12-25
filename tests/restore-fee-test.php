@@ -130,6 +130,6 @@ $listed = $emails();
 config(['settings.mail_disable' => true]); same([null, $listed - 1], [$days(), $emails()], 'No promise while the site sends no mail'); config(['settings.mail_disable' => false]);
 $template = NotificationTemplate::where('key', 'domains_domain_expired')->sole();
 $template->update(['mail_enabled' => 'choice_on']); same(null, $days(), 'No promise while customers can turn an expiry email off');
-ReminderTemplates::ensure(); same([[7], [3]], $days(), 'An upgrade makes the earlier optional default required');
+ReminderTemplates::ensure(); same([[7], [3]], $days(), 'An upgrade makes both expiry emails required again');
 $set(['enabled' => false]); same(null, $days(), 'No promise while reminder emails are off');
 $nativeSuccessful = true; echo "Restore fees follow the registrar's price, the account's cost and Default pricing.\n";

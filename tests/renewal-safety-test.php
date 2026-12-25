@@ -24,7 +24,7 @@ $confirmationReads = [ReadCommand::Info, ReadCommand::Renewal, ReadCommand::Info
 require __DIR__.'/Support/reminder-mail.php';
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 foreach(['topup','return','unknown'] as $case){
-    [$op,$d,$b,$invoice]=$makeRenewal(placeholderComFixtureName('funds-end-'.$case.'-placeholder.com'));[$engine,$writer,$completion]=$compose($b,true,false);
+    [$op,$d,$b,$invoice]=$makeRenewal(placeholderComFixtureName('funds-end-'.$case.'-placeholder.com'));[$engine,$writer,$completion]=$compose($b);
     $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole();
     $clock->instant=new DateTimeImmutable('2027-10-12T12:00:00Z');$state->balance='0.00';$writes=$state->writes;
     same('queued',$engine->run($op->id,$writer)->state,'Paid funds-short renewal waits without sending');
@@ -118,7 +118,7 @@ foreach (['unpaid', 'cancelled', 'paused', 'cost', 'unknown', 'disabled', 'autho
     }
     if ($case === 'authority') { $state->during = static fn () => $d->update(['confirmed_revision' => 2]); }
     if ($case === 'boundary') { $state->duringCommand = ReadCommand::Renewal; $state->during = static fn () => $clock->instant = new DateTimeImmutable('2027-10-18T12:00:01Z'); }
-    if ($case === 'rate') { $accepted = new Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($b, true, true, 25, true); $accepted->reserve($b); }
+    if ($case === 'rate') { $accepted = new Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($b, true, true, 25); $accepted->reserve($b); }
     if (str_starts_with($case, 'second_')) {
         $state->duringCommand = ReadCommand::Balance;
         $state->during = static function () use ($state, $case) { $state->duringCommand = ReadCommand::RenewalInfo; $state->during = static function () use ($state, $case) { if ($case === 'second_flags') { $state->auto = '1'; } elseif ($case === 'second_cost') { $state->price = '9.00'; } else { $state->balance = $case === 'second_balance' ? '7.99' : '?'; } }; };

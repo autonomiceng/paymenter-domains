@@ -177,7 +177,8 @@ $cases['refusals']=static function()use($fixed):void {extract($fixed);
         'term' => 1, 'action' => 'register', 'currency' => 'USD', 'total' => '10.00'];
     $op = new Operation(operationRow(['domain_id' => $domain->id, 'service_id' => $service->id, 'server_id' => $domain->server_id,
         'registrar_key' => $domain->registrar_key, 'account_fingerprint' => $domain->account_fingerprint, 'authority_generation' => 2,
-        'action' => 'register', 'term' => 1, 'policy' => ['checkout' => $c]], $item));
+        'action' => 'register', 'term' => 1, 'policy' => [\Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence::DIGEST =>
+            \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence::digest($domain, $c)]], $item));
     $forged = clone $domain; $forged->snapshot = [...$domain->snapshot, 'checkout' => $c];
     $purchaseShape = clone $forged; $purchaseShape->provenance = 'purchased'; $purchaseShape->snapshot = ['checkout' => $c];
     InvoiceBinding::requireIdentity($op, $purchaseShape, $service->fresh(), $invoice, $item, $product);

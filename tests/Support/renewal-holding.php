@@ -113,7 +113,7 @@ function reusableRenewalHolding(
             // Recompute the production digest for the new operation, name and frozen evidence.
             $digest = (new ReflectionMethod(OperationClaims::class, 'digest'))->invoke(null, $op, $holding);
             $policy = [...$original->policy, CheckoutEvidence::DIGEST => CheckoutEvidence::digest($holding, $checkout),
-                'price' => $price($register), 'seller_revision' => $selection->policyRevision];
+                'price' => $price($register)];
             $policy['status_check']['attempt_identity'] = RegistrarAnswers::identity($op);
             $op->policy = $policy;
             $invoice = Invoice::findOrFail($invoiceId);

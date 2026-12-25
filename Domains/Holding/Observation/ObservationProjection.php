@@ -202,7 +202,7 @@ final class ObservationProjection
         foreach (['families'=>RecordInventory::FAMILIES,'settings'=>RecordInventory::SETTINGS] as $group=>$kinds) {
             foreach ($kinds as $kind) {
                 $f=$r[$group][$kind]??[];$out[$group][$kind]=[
-                    // A legacy snapshot has no settings group: that read never covered them.
+                    // A read of a domain the registrar did not confirm as ours has no settings group.
                     'expectation'=>$group==='families'?($r['expected_families'][$kind]??'unknown'):(isset($r['settings'])?'supported':'unknown'),
                     'state'=>$failed?'unknown':($f['state']??'unknown'),'at'=>$f['at']??$r['at']??null,
                     'last_good_at'=>$f['last_good']['at']??null,

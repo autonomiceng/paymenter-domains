@@ -68,7 +68,7 @@ final class ObservationRecords
                 } unset($family);
             }
         }
-        $complete=RecordInventory::firstIncomplete($record,legacySave:$capabilities===null)===null;
+        $complete=RecordInventory::firstIncomplete($record)===null;
         if ($capabilities!==null) { $record['last_complete_at']=$complete?$record['at']:($prior['last_complete_at']??null); }
         if ($complete&&!($families['glue']['read_failed']??false)&&!isset($families['failure_code'])) { unset($p['record_failure'],$p['record_hold'],$p['record_reads']); ReadNotices::clear($d,ReadNotices::RECORDS); }
         $p['records']=$record;
@@ -86,7 +86,7 @@ final class ObservationRecords
             'families'=>array_fill_keys(RecordInventory::FAMILIES,['state'=>'unknown','records'=>[]]),
             'format'=>1,'capability_revision'=>$capabilities['revision']??null,'expected_families'=>$capabilities['families']],$d->registrar_key);
         if ($record===null) { return; }
-        // A versioned row read before DNS was supported would drop this DNS on the next read; other expectations stay.
+        // A read made while the domain used other nameservers expects no DNS and would drop this list on the next read.
         if (isset($record['format'])) { $record['expected_families']['dns']='supported'; }
         $at=$now->format(DATE_ATOM);
         $record['families']['dns']=[...$family,'at'=>$at,'last_good'=>['at'=>$at,'records'=>$family['records']]];

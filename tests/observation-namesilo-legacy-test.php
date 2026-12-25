@@ -70,7 +70,7 @@ foreach (['Suspended (no email verification)'=>'email','Active'=>null] as $statu
     same([$cause,$cause!==null,null,null],[$v['suspension']??null,$v['required']??null,$v['email']??null,$v['due']??null],'Core refresh tracks suspension without contact discovery');
 }
 $noWire=static fn()=>throw new LogicException('No wire');
-// What a NameSilo row saved before DNS support expects: glue only.
+// What a read expects of a domain that uses other nameservers: no DNS.
 $installed=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::observationCapabilities('namesilo');
 $adapter=(new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management($binding,$noWire))->observationCapabilities();
 $readback=['state'=>'complete','records'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10,'record_id'=>'made1','ttl'=>300]]];
@@ -81,16 +81,16 @@ same($adapter['families'],$saved['expected_families']??null,'The new row records
 same(['unknown','unknown','unknown'],array_map(static fn($kind)=>$saved['families'][$kind]['state'],['srv','ds','glue']),'Families the readback did not cover stay unknown');
 $inventory=\Paymenter\Extensions\Servers\Domains\Management\Records\RecordInventory::class;
 expect($inventory::read($saved,'namesilo')!==null&&$inventory::read(['capability_revision'=>'other-records-1']+$saved,'other')===null,'Saved records of an unknown registrar are not read');
-// A versioned row saved before DNS was supported takes a confirmed DNS readback and keeps it on the next read.
+// A row read while the domain used other nameservers takes a confirmed DNS readback and keeps it on the next read.
 $p=$d->fresh()->observation;unset($p['records']);$p['management_sequence']=2;$d->fresh()->update(['observation'=>$p]);
 $t0=$clock->now();$records::save($d->fresh(),['glue'=>['state'=>'complete','records'=>['ns1.legacy-observed-placeholder.com'=>'8.8.8.8']]],$t0,$installed);
 $versioned=$records::current($d->fresh(),$t0);
-same(['unsupported',2,$t0->format(DATE_ATOM)],[$versioned['expected_families']['dns'],$versioned['sequence'],$versioned['at']],'Fixture: a versioned row from before DNS support');
+same(['unsupported',2,$t0->format(DATE_ATOM)],[$versioned['expected_families']['dns'],$versioned['sequence'],$versioned['at']],'Fixture: a row that expects no DNS');
 $later=$t0->modify('+5 minutes');
 $confirmed=['state'=>'complete','records'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.2','mx_pref'=>10,'record_id'=>'made2','ttl'=>300]]];
 $records::saveDnsReadback($d->fresh(),['sequence_preimage'=>$confirmed],$later,$adapter);
 $saved=$records::current($d->fresh(),$later);
-same(['complete',$confirmed['records'],$later->format(DATE_ATOM)],[$saved['families']['dns']['state']??null,$saved['families']['dns']['records']??null,$saved['families']['dns']['at']??null],'Confirmed DNS and its checked time survive a fresh read of the versioned row');
+same(['complete',$confirmed['records'],$later->format(DATE_ATOM)],[$saved['families']['dns']['state']??null,$saved['families']['dns']['records']??null,$saved['families']['dns']['at']??null],'Confirmed DNS and its checked time survive a fresh read of that row');
 same([...$installed['families'],'dns'=>'supported'],$saved['expected_families'],'Only the DNS expectation changes');
 same([$t0->format(DATE_ATOM),2],[$saved['at'],$saved['sequence']],'The whole-observation time and sequence stay');
 same(['unknown','unknown'],[$saved['families']['srv']['state'],$saved['families']['ds']['state']],'Unsupported siblings stay unknown');

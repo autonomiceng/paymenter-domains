@@ -22,30 +22,11 @@ $marker=fixtureNoticeEvents()->sole();same('notice_accepted',$marker->kind,'Queu
 // Template upgrades and schedule enrollment retain staff edits and history.
 $template=NotificationTemplate::where('key','domains_domain_expiring')->sole();$template->update(['subject'=>'Customized {{ $domain }}']);
 ReminderTemplates::ensure();same('Customized {{ $domain }}',$template->fresh()->subject,'Custom template survives upgrade');
-// Only exact previous defaults change; each content field and staff setting is independent.
-require_once __DIR__.'/Support/reminder-defaults.php';
-$previous=previousReminderDefaults();
 $current=ReminderTemplates::definitions()['domains_domain_expiring'];
-foreach(['defaults','custom-body','custom-app','near-default'] as $case){
-    $values=$previous;
-    if($case==='custom-body'){$values['body']='Custom email';}
-    if($case==='custom-app'){$values['in_app_body']='Custom app';}
-    if($case==='near-default'){$values=array_map(fn($value)=>$value."\n",$values);}
-    $template->forceFill([...$values,'subject'=>'Custom subject','enabled'=>false,
-        'mail_enabled'=>'never','in_app_enabled'=>'never','in_app_title'=>'Custom title','in_app_url'=>'/custom',
-        'edit_preference_message'=>'Custom preference'])->save();
-    $before=$template->fresh()->getAttributes();
-    ReminderTemplates::ensure();$after=$template->fresh()->getAttributes();
-    foreach(['body','in_app_body'] as $field){
-        same($values[$field]===$previous[$field]?$current[$field]:$values[$field],$after[$field],$case.' preserves or updates '.$field);
-        unset($before[$field],$after[$field]);
-    }
-    unset($before['updated_at'],$after['updated_at']);
-    same($before,$after,'Template upgrade retains every other attribute: '.$case);
-    $stable=NotificationTemplate::orderBy('id')->get()->map->getAttributes()->all();
-    ReminderTemplates::ensure();
-    same($stable,NotificationTemplate::orderBy('id')->get()->map->getAttributes()->all(),'Repeated template upgrade is unchanged: '.$case);
-}
+$template->forceFill(['body'=>'Custom email','in_app_body'=>'Custom app','subject'=>'Custom subject','enabled'=>false,
+    'mail_enabled'=>'never','in_app_enabled'=>'never','in_app_title'=>'Custom title','in_app_url'=>'/custom','edit_preference_message'=>'Custom preference'])->save();
+$before=NotificationTemplate::orderBy('id')->get()->map->getAttributes()->all();ReminderTemplates::ensure();
+same($before,NotificationTemplate::orderBy('id')->get()->map->getAttributes()->all(),'An upgrade keeps every edited field and setting');
 $template->forceFill(array_intersect_key($current,$template->getAttributes()))->save();
 $siblings=NotificationTemplate::where('key','!=','domains_domain_expiring')->orderBy('id')->get();
 foreach($siblings as $sibling){$sibling->update(['body'=>'Custom sibling email','in_app_body'=>'Custom sibling app']);}
@@ -82,8 +63,8 @@ foreach(['expiry','cost','price','held','missing'] as $case){
     DB::table('domains_prices')->where('id',$rate->id)->update($original);DB::table('domains_tlds')->where('id',$tld->id)->update(['catalogue_retained_annual_retail'=>$retained]);
 }
 // Owner Off sends expiry information without promising scheduled renewal or a new invoice.
-foreach ([false, true] as $sentBeforeUpgrade) {
-    $name = $sentBeforeUpgrade ? 'owner-off-upgraded-placeholder.com' : 'owner-off-reminder-placeholder.com';
+foreach ([false, true] as $alreadySent) {
+    $name = $alreadySent ? 'owner-off-upgraded-placeholder.com' : 'owner-off-reminder-placeholder.com';
     [$ownerOff]=$make(placeholderComFixtureName($name),false);
     $ownerOff->update(['renewal_policy'=>[...$ownerOff->renewal_policy,'owner_auto_renew'=>false]]);
     $enable('30,7','3');
@@ -91,12 +72,12 @@ foreach ([false, true] as $sentBeforeUpgrade) {
     try {
         date_default_timezone_set('Pacific/Auckland');
         $clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');
-        if ($sentBeforeUpgrade) {
-            // The previous worker sent on September 17 under the UTC-converted expiry date.
+        if ($alreadySent) {
+            // Sent on September 17, before the site moved to this time zone.
             $sent = (new DateTimeImmutable('2027-09-17T12:00:00Z'))->getTimestamp();
             $identity = $ownerOff->id.':renew:'.$ownerOff->authority_generation.':2027-10-17:30';
             DB::transaction(fn()=>Audit::append((int)$ownerOff->id,'notice_accepted',['template'=>'domains_domain_expiring','claimed_at'=>$sent,'at'=>gmdate(DATE_ATOM,$sent)],hash('sha256',$identity),'domain',(int)$ownerOff->user_id));
-            same(false,$reminders->remind($ownerOff->id),'A reminder sent before the upgrade does not send again');
+            same(false,$reminders->remind($ownerOff->id),'A reminder does not send again after a time zone change');
         } else {
             expect($reminders->remind($ownerOff->id),'Owner Off still receives expiry information');
             Mail::assertQueued(DomainNotice::class,fn($mail)=>$mail->data['domain']===$ownerOff->domain

@@ -355,14 +355,14 @@ function nativeCaseRows(): array
 }
 
 /**
- * Encrypted values by their plain text, including the prefixed legacy form and values inside a decrypted payload,
+ * Encrypted values by their plain text, including values inside a decrypted payload,
  * such as a retained copy of an encrypted row: every encryption uses a random IV.
  */
 function nativeDecrypted(string $value): string
 {
     // Possessive, so a long payload cannot exhaust the PCRE JIT stack.
-    return preg_replace_callback('~(?:encrypted:v1:)?eyJpdiI6(?:[A-Za-z0-9+=]|\\\\/|/)++~', static function (array $match): string {
-        try { return 'decrypted:'.nativeDecrypted(Crypt::decryptString(str_replace(['encrypted:v1:', '\\/'], ['', '/'], $match[0]))); }
+    return preg_replace_callback('~eyJpdiI6(?:[A-Za-z0-9+=]|\\\\/|/)++~', static function (array $match): string {
+        try { return 'decrypted:'.nativeDecrypted(Crypt::decryptString(str_replace('\\/', '/', $match[0]))); }
         catch (Throwable) { return $match[0]; }
     }, $value) ?? throw new RuntimeException('Case digest decryption failed: '.preg_last_error_msg());
 }

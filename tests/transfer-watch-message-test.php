@@ -16,13 +16,14 @@ foreach([
     $now=$clock->now()->getTimestamp();
     $times=$reason!=='transfer_deadline_passed'?['read_at'=>$now-600,'next_at'=>$now+3600]:[];
     $op->update(['state'=>$stateName,'safe_code'=>$safe,'policy'=>[...$op->policy,'reconciliation'=>[...$times,'reason'=>$reason,'transfer_status'=>$status,'staff_alert'=>$reason!=='transfer_pending','final_check'=>$reason==='transfer_deadline_passed'?'done':null]]]);
+    if ($times) { $op->update(['policy'=>\Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferFollowup::record($op,$op->policy,$times['read_at'],$status)]); }
     $dto=$owners->present($op->domain->fresh(),false);
     $html=view('domains::management.transfer-code',['domain'=>$dto,'keys'=>[]])->render();
     $text=html_entity_decode(strip_tags($html),ENT_QUOTES|ENT_HTML5,'UTF-8');
     expect(str_contains(strtolower($text),$words),'Customer receives the actual transfer reason and next step: '.$reason);
     if ($status==='needs_action') {
         same(RequestFacts::OLD_REGISTRAR_FIX,RequestFacts::transferChecks($op)['customer_action'],'Staff send the general checklist to the customer');
-        expect(!str_contains($text,'WHOIS privacy'),'A legacy needs-action outcome without a specific cause keeps the general checklist');
+        expect(!str_contains($text,'WHOIS privacy'),'A needs-action outcome without a specific cause keeps the general checklist');
     }
     $checks=RequestFacts::transferChecks($op);
     if ($times) { same(array_values($times),[$checks['last_at'],$checks['next_at']],'The read and retry are independent of the transfer notice: '.$reason); }

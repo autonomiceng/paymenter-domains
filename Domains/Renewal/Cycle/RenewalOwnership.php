@@ -18,7 +18,7 @@ final class RenewalOwnership
         if (!in_array($d->status, ['active', 'expired', 'grace'], true)) { return false; }
         $proof=$d->observation['renewal_ownership']??null;
         if (is_array($proof)&&($proof['identity']??null)===ObservationRecords::identity($d)) { return ($proof['owned']??null)===false; }
-        // Existing stopped observers already retain definite not-in-account evidence.
+        // Without a saved answer, a failed read that said not in our account decides.
         return HoldingReadRetry::absent($d);
     }
     /** Caller holds the observation's identity/stamp locks. Unknown reads retain the last definite answer. */
@@ -33,7 +33,7 @@ final class RenewalOwnership
         if ($owned===null||!in_array($d->status, ['active', 'expired', 'grace'], true)) { return; }
         self::save($d,$owned,$at,$now);
     }
-    /** Caller holds observation locks. Preserve legacy absence before record/failure writers replace its diagnostic. */
+    /** Caller holds observation locks. Keep an absence only the failed read shows before record and failure writers replace that failure. */
     public static function retainAbsence(Domain $d, \DateTimeImmutable $now, bool $definite=false): void
     {
         if (!in_array($d->status,['active','expired','grace'],true)||(!$definite&&!self::blocked($d))) { return; }

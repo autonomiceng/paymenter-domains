@@ -15,7 +15,7 @@ final class DnsTemplate extends Model
     protected $attributes = ['revision' => 1, 'enabled' => false];
     protected $guarded = [];
     protected $hidden = ['reason'];
-    protected $casts = ['reason' => \Paymenter\Extensions\Servers\Domains\Casts\LegacyEncryptedString::class, 'revision' => 'integer', 'enabled' => 'boolean', 'nameservers' => 'array'];
+    protected $casts = ['reason' => 'encrypted', 'revision' => 'integer', 'enabled' => 'boolean', 'nameservers' => 'array'];
     protected function incrementOrDecrement($column, $amount, $extra, $method): never
     { throw new \DomainException('Direct numeric updates require an explicit revisioned save.'); }
     private function validateRecord(): void

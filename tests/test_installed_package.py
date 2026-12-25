@@ -244,9 +244,6 @@ def main(scenario, *, private_copy=False):
             phase('upload', 'current')
             phase('verify')
             evidence.update(activation_default_off=True)
-            phase('template-defaults')
-            phase('upload', 'current')
-            # Repeat the native upgrade after the old template defaults have been updated.
             phase('verify-repeat-upgrade')
             phase('server-delete')
             # A cold boot after the uninstall hook, before reinstall restores any file it removed.

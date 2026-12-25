@@ -130,14 +130,16 @@ $visible=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::history
 expect($visible!==null&&str_contains($visible[0]['reason'],'.com: Use default rule; up to 3 years; transfers off'),'TLD history names the effective edit');
 expect(!str_contains(json_encode($visible),'.org:'),'Other TLD edits stay out of this history');
 same('2026-10-31T02:00:00+00:00',$visible[0]['time'],'History retains the full instant for browser time zones');
-// Count-only bulk edits and older records cannot prove that this TLD was unaffected.
-foreach([['rule_changed'=>false],[],['rule_changed'=>true,'rule'=>['mode'=>'only','max_cost'=>null,'years'=>1,'transfers'=>false]]] as $i=>$fields){
+// Count-only bulk edits cannot prove that this TLD was unaffected.
+foreach([['rule_changed'=>false],['rule_changed'=>true,'rule'=>['mode'=>'only','max_cost'=>null,'years'=>1,'transfers'=>false]]] as $i=>$fields){
     DB::transaction(fn()=>Review::append($server,[...$base,'key'=>'bulk-display-'.$i,'action'=>'Edit TLDs for sale','tld_id'=>null,'reason'=>'','at'=>'2026-11-01T02:00:0'.$i.'+00:00',
         'input'=>$fields+['counts'=>['rows'=>60,'added'=>0,'removed'=>60,'cleared'=>0]]]));
 }
 $visible=TldFacts::history($server->id,$t->id);
-same(array_fill(0,3,'Sales changed for 60 TLDs'),array_column(array_slice($visible,0,3),'change'),'Current and legacy bulk sales edits remain visible: '.json_encode(array_slice($visible,0,3)));
-foreach(array_slice($visible,0,3) as $row){expect(str_contains($row['reason'],'For this account; affected TLDs were not recorded.'),'Count-only history states its unknown TLD scope');}
+$bulk=array_slice($visible,0,2);
+same(['2026-11-01T02:00:01+00:00','2026-11-01T02:00:00+00:00'],array_column($bulk,'time'),'Both account-wide edits appear in this TLD history: '.json_encode($bulk));
+// The count-only edit has nothing to say but its unknown scope; the edit that also changed the default says the same.
+expect($bulk[1]['reason']!==''&&str_contains($bulk[0]['reason'],$bulk[1]['reason'])&&!str_contains($bulk[0]['reason'].$bulk[1]['reason'],'.com'),'Neither edit claims to know that this TLD was affected');
 echo 'History 10/500 archives write '.json_encode([$writeTen,$writeMany]).' / display '.json_encode([$readTen,$readMany])." queries/decrypts\n";
 echo 'Native full-settings 10/500 archives '.json_encode([$nativeTen,$nativeMany])." queries/decrypts\n";
 echo "Indexed replay, retained unique keys, rollback and bounded recent history passed.\n";$nativeSuccessful=true;

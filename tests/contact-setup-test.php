@@ -119,8 +119,6 @@ same('4165550100', ContactDetails::validate('namesilo', ContactDetails::collect(
 contactProperty($user, 'country', 'United Kingdom'); contactProperty($user, 'phone', '+44 20 7946 0123'); contactProperty($user, 'state', '');
 same('+44.2079460123', ContactDetails::validate('enom', ContactDetails::collect($user))['tech']['phone'], 'International phone without required state');
 $contactError(ContactDetails::collect($user), 'contacts.registrant.state_province', 'namesilo');
-expect(ContactSetup::capture($user, $offers->contactTld($tlds[1]->fresh()))['setup_required'], 'NameSilo GB state missing keeps setup incomplete');
-expect(!ContactSetup::capture($user, $offers->contactTld($tlds[0]->fresh()))['setup_required'], 'Enom GB blank state remains valid');
 $countries = config('app.countries'); config(['app.countries' => ['AA' => 'Duplicate', 'BB' => 'Duplicate']]);
 contactProperty($user, 'country', 'Duplicate'); same('', ContactDetails::collect($user)['admin']['country'], 'Ambiguous country never guessed');
 config(['app.countries' => $countries]); contactProperty($user, 'country', 'US'); contactProperty($user, 'state', 'WA'); contactProperty($user, 'phone', "\t2065550100");

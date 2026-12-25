@@ -47,7 +47,7 @@ final class RecordFamilies
             if ($key === 'dns' && !empty($section['unavailable']) && !$facts['current_read'] && isset($family['confirmed'])) {
                 $section['inventory'] = $family['confirmed']['value'];
             }
-            // Missing inventory and legacy reads without settings cannot revoke controls granted by management.
+            // Missing inventory and reads without settings cannot revoke controls granted by management.
             if(!$facts['current_read']||($facts['settings'][$key]['expectation']??null)==='unknown'){$management[$key]=$section;continue;}
             if($family['state']!=='complete'){
                 $allowed=$key!=='glue'?[]:($family['state']==='partial'&&Profiles::of($facts['registrar_key']??null)?->glueByHost

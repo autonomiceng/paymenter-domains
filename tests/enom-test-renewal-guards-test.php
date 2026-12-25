@@ -49,7 +49,7 @@ $termOp=$termOp->fresh();same(2,(int)$termOp->term,'Retained fixture has a real 
 // Full native debt is required to reach the spending boundary; a value-only fixture cannot prove no reads/sends.
 $termRequest=new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($termDomain->id,$termDomain->authority_generation,
     $termDomain->confirmed_revision,$termOp->base_expires_at->format('Y-m-d'),$termDomain->provider_domain_id,2,$termOp->operation_key);
-$termAdmission=new RenewalAdmission($authority,$renewBindings,new RenewalAcceptance($termBinding,true,true,25,true),$clock);
+$termAdmission=new RenewalAdmission($authority,$renewBindings,new RenewalAcceptance($termBinding,true,true,25),$clock);
 same('renewal_term_refused',$termAdmission->check($termRequest)->code->value,'Opt-out explicit runtime refuses retained longer debt');
 same([],$state->calls,'Opt-out longer debt never reaches provider reads');
 
@@ -91,7 +91,7 @@ $setting->value=json_encode(['fingerprint'=>$b->fingerprint,...EnomTestRenewal::
 config(['domains.enom_test_sends_per_minute'=>100000]);
 // Only the runs bind the offline production runtime.
 $wired=static function($binding)use($renewBindings,$authority,$bindings,$clock):array {
-    $accepted=new RenewalAcceptance($binding,true,true,25,true);$features=new WriteFeatures(renewal:true);
+    $accepted=new RenewalAcceptance($binding,true,true,25);$features=new WriteFeatures(renewal:true);
     $factory=RuntimeFactory::make($binding,$bindings,$clock,$features,new WriteAcceptance($binding,catalogue: $GLOBALS['caps']??null),$accepted,new TransferPrecheck(new Rdap(static fn()=>null)),
         static fn()=>['uid'=>'account-enom','token'=>'synthetic-offline-token']);
     $wire=(new ReflectionFunction($factory))->getStaticVariables()['wire'];$exchange=(new ReflectionMethod($wire,'exchange'))->invoke($wire,'renewal');

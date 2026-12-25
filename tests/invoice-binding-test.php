@@ -28,8 +28,6 @@ same(3, (int) $op->term, 'Operation keeps purchased multi-year term'); same('28.
 same('28.60', $item->price, 'Native invoice keeps original checkout total');
 $frozenCheckout = $domain->snapshot['checkout'];
 same($originalPlan, $frozenCheckout['plan_id'], 'Original native plan frozen');
-expect(!array_key_exists('checkout', $op->policy), 'New operation omits the checkout copy');
-expect(!array_key_exists('seller_revision', $op->policy), 'New operation omits the seller revision copy');
 same(CheckoutEvidence::digest($domain, $frozenCheckout), $op->policy[CheckoutEvidence::DIGEST], 'New operation points to its exact holding checkout');
 same(1, (int) $service->plan->billing_period, 'Same product annual service plan'); same($product->id, $service->product_id, 'Permanent product retained');
 same('10.40', number_format((float) $service->price, 2, '.', ''), 'Annual renewal uses holder retail');
@@ -51,23 +49,9 @@ $writePolicy = static function (array $policy) use ($op): void {
     DB::table('domains_operations')->where('id', $op->id)->update(['policy' => $fixture->getAttributes()['policy']]);
 };
 $digestPolicy = $op->policy;
-$legacyPolicy = [...array_diff_key($digestPolicy, [CheckoutEvidence::DIGEST => true]), 'seller_revision' => 7];
 try {
-    $legacyCheckoutPolicy = [...$legacyPolicy, 'checkout' => $frozenCheckout];
-    $writePolicy($legacyCheckoutPolicy);
-    $legacyCiphertext = $op->fresh()->getRawOriginal('policy');
-    $rebind();
-    same($legacyCiphertext, $op->fresh()->getRawOriginal('policy'), 'Exact legacy checkout copy still binds without rewriting');
-    commerceReject(static fn () => operationWrite($op->fresh(), ['policy' => [...$legacyCheckoutPolicy, 'seller_revision' => 8]]));
-    commerceReject(static fn () => operationWrite($op->fresh(), ['policy' => array_diff_key($legacyCheckoutPolicy, ['seller_revision' => true])]));
-    same($legacyCiphertext, $op->fresh()->getRawOriginal('policy'), 'Refused seller revision edits preserve the legacy policy');
-    commerceReject(static fn () => operationWrite($op->fresh(), ['policy' => $digestPolicy]));
     foreach ([
-        $legacyPolicy,
-        [...$legacyPolicy, 'checkout' => 'invalid'],
-        [...$legacyPolicy, 'checkout' => array_reverse($frozenCheckout, true)],
-        [...$legacyPolicy, 'checkout' => array_replace($frozenCheckout, ['term' => (string) $frozenCheckout['term']])],
-        [...$digestPolicy, 'checkout' => null],
+        array_diff_key($digestPolicy, [CheckoutEvidence::DIGEST => true]),
         [...$digestPolicy, CheckoutEvidence::DIGEST => null],
         [...$digestPolicy, CheckoutEvidence::DIGEST => str_repeat('0', 64)],
     ] as $badPolicy) {
@@ -77,7 +61,7 @@ try {
 } finally {
     DB::table('domains_operations')->where('id', $op->id)->update(['policy' => $raw->policy]);
 }
-commerceReject(static fn () => \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::issue([...$op->replicate()->only(['domain_id', 'service_id', 'server_id', 'registrar_key', 'action']), 'state' => 'queued', 'policy' => [...$digestPolicy, 'checkout' => null]]));
+commerceReject(static fn () => \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::issue([...$op->replicate()->only(['domain_id', 'service_id', 'server_id', 'registrar_key', 'action']), 'state' => 'queued', 'policy' => [...$digestPolicy, CheckoutEvidence::DIGEST => null]]));
 DB::table('domains_domains')->where('id', $domain->id)->update(['provider_expires_at' => '2031-01-01']);
 Event::dispatch(new App\Events\InvoiceItem\Created($item));
 same('Domain registration: three-placeholder.com (3 years, Oct 18, 2026 to Oct 18, 2029)', $item->fresh()->description, 'Provider expiry never rewrites registration dates');
@@ -98,7 +82,6 @@ foreach (['policy' => [CheckoutEvidence::DIGEST, 'price'], 'cost' => ['estimated
         }
     }
 }
-commerceReject(static fn () => operationWrite($op->fresh(), ['policy' => [...$digestPolicy, 'checkout' => $frozenCheckout]]));
 $snapshot = $domain->fresh()->snapshot;
 foreach (['change', 'remove'] as $mutation) {
     $changed = $snapshot;
