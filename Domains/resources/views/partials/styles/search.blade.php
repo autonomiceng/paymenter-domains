@@ -28,6 +28,7 @@
 .domains .domains-pricelist thead th:first-child { padding-left: 1.25rem; }
 .domains .domains-pricelist .domains-filter:not([hidden]) { display: block; width: 11rem; margin: 0 0 0 -.625rem; }
 .domains .domains-pricelist .domains-filter .domains-input { font-size: .8125rem; font-weight: 400; }
+.domains .domains-pricelist .domains-saving { margin-right: .5rem; }
 .domains .domains-price-more { display: none; }
 .domains .domains-price-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .75rem 1.25rem; border-top: 1px solid var(--e-line); color: var(--e-muted); font-size: .8125rem; }
 .domains .domains-price-foot[hidden] { display: none; }
@@ -56,6 +57,8 @@
     .domains .domains-pricelist thead th:nth-child(n + 4), .domains .domains-pricelist.is-folded tr:not(.is-open) td:nth-child(n + 4) { display: none; }
     .domains .domains-pricelist .domains-filter:not([hidden]) { width: auto; margin: 0; }
     .domains .domains-pricelist .domains-filter .domains-input { min-height: 2.75rem; padding-right: .25rem; font-size: 1rem; }
+    .domains .domains-pricelist td:nth-child(2) { display: grid; gap: .25rem; justify-items: end; }
+    .domains .domains-pricelist td .domains-saving { order: 1; margin: 0; }
     .domains .domains-pricelist tbody tr > td:nth-child(n + 4) { grid-column: 1 / 4; display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-top: .625rem; text-align: right; }
     .domains .domains-pricelist td:nth-child(n + 4)::before { content: attr(data-label); color: var(--e-muted); font-size: .8125rem; }
     .domains .domains-pricelist td .domains-a { position: relative; z-index: 1; }

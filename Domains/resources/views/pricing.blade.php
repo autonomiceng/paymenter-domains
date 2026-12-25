@@ -44,7 +44,7 @@
                     @foreach ($rows as $row)
                         <tr data-tld="{{ $row['tld'] }}">
                             <th scope="row">.{{ $row['tld'] }}@if (\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::tagged($row, $testEnvironment)){{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}@endif</th>
-                            <td class="domains-end domains-num" data-label="First year">@if (($row['register'] ?? null) !== null){{ $row['register'] }}@else<span data-not-for-sale>{{ $notForSale() }}</span>@endif</td>
+                            <td class="domains-end domains-num" data-label="First year">@if (($row['register'] ?? null) !== null)@include('domains::storefront.saving', ['saving' => $row['saving'] ?? null]) {{ $row['register'] }}@else<span data-not-for-sale>{{ $notForSale() }}</span>@endif</td>
                             <td class="domains-end domains-num" data-label="Renewal">@if ($row['renew']){{ $row['renew'] }}@else{{ $askFirst }}@endif</td>
                             <td class="domains-end domains-num" data-label="Transfer">@include('domains::storefront.transfer-price')</td>
                             @if ($showTerms)<td class="domains-end" data-label="Register for">{{ $termRange($row['terms']) }}</td>@endif

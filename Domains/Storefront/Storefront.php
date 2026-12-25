@@ -136,7 +136,8 @@ class Storefront
             // Keep each ending's shown amounts only; its native models are released with its read batch.
             foreach ($this->displayEach($endings, $transferOpen) as $ending => $display) {
                 $offers = $this->registerOffers($display); $transfer = $display['transfer:1'] ?? null;
-                $read[$ending] = ['terms' => TermFacts::of($offers)?->years() ?? [], 'register' => $offers[1]['price'] ?? null,
+                $facts = TermFacts::of($offers);
+                $read[$ending] = ['terms' => $facts?->years() ?? [], 'register' => $offers[1]['price'] ?? null, 'saving' => isset($offers[1]) ? $facts->savingPercent(1) : null,
                     'renew' => $offers ? reset($offers)['renew'] : null,
                     'transfer' => $transfer === null ? null : ['price' => $transfer['price'], 'renew' => $transfer['renew']]];
             }
@@ -147,7 +148,7 @@ class Storefront
             $offer = $open ? ($read[$ending]['transfer'] ?? null) : null;
             if (!$terms && !$open) { continue; }
             $register = $read[$ending]['register'] ?? null;
-            $rows[] = ['tld' => $ending, 'price' => $register, 'register' => $register, 'transfer' => $offer['price'] ?? null,
+            $rows[] = ['tld' => $ending, 'price' => $register, 'register' => $register, 'saving' => $read[$ending]['saving'] ?? null, 'transfer' => $offer['price'] ?? null,
                 'transfersOn' => $open, 'renew' => $terms ? $read[$ending]['renew'] : ($offer['renew'] ?? null), 'terms' => $terms];
         }
         return $rows;
