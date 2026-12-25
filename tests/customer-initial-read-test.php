@@ -62,7 +62,9 @@ foreach(['no queued read'=>[null,false],'running read'=>[['due_at'=>$now->getTim
     if($case==='stopped read'){
         // Registration left nameservers but the first read never gave a DNS list, so the editor stays closed and the page says why.
         $dns=new OwnedDomain(...[...get_object_vars($page),'management'=>['dns'=>['label'=>'DNS records','url'=>'/domains/73/dns','actions'=>['dns'=>'/domains/73/dns']]]]);
-        same([DomainPage::READ_BLOCKS,null],[RecordFamilies::owner($dns,$facts)->recordNotice,RecordFamilies::owner($page,$facts)->recordNotice],'A stopped first read explains the DNS editor it keeps closed, and says nothing when no editor waits');
+        // The page hides DNSSEC at the registrar's own nameservers, so its closed editor needs no line.
+        $ds=new OwnedDomain(...[...get_object_vars($page),'management'=>['ds'=>['label'=>'DNSSEC','url'=>'/domains/73/dnssec','actions'=>['ds_delete'=>'/domains/73/dnssec']]]]);
+        same([DomainPage::READ_BLOCKS,null,null],array_map(static fn($shown)=>RecordFamilies::owner($shown,$facts)->recordNotice,[$dns,$ds,$page]),'A stopped first read explains the DNS editor it keeps closed, and says nothing when no editor waits');
     }
     $families($facts,ucfirst($case),$checking);
 }

@@ -30,8 +30,7 @@ final readonly class DomainSheet
         if (($renewal['ending'] ?? false) && $actions['auto_renew'] === 'support') { $head = 'keep_support'; $actions['auto_renew'] = null; }
         $shows = fn (string $row): bool => isset($records[$row]) && match ($row) {
             'dns', 'hosting' => !$redemption, 'auto_renew' => !$redemption && !($renewal['expired'] ?? false),
-            // A DS record breaks a domain nobody signs, so the row needs a DNS host that can, or a record to remove.
-            'ds' => self::known($records[$row]) || !$redemption && in_array($records['dns']['family']['host'] ?? null, ['hosting', 'other'], true),
+            'ds' => self::showsDs($records, $redemption),
             // The row is where the first glue record is added, so it shows whenever one can be.
             'glue' => self::known($records[$row]) || $actions['glue'] !== null,
             default => true,
@@ -54,6 +53,9 @@ final readonly class DomainSheet
             default => !in_array($have['family']['host'] ?? null, ['ours', 'hosting'], true) ? null : (isset($have['panel']) ? 'hosting' : 'support'),
         };
     }
+    /** A DS record breaks a domain nobody signs, so the row needs a DNS host that can, or a record to remove. */
+    public static function showsDs(array $records, bool $redemption): bool
+    { return self::known($records['ds']) || !$redemption && in_array($records['dns']['family']['host'] ?? null, ['hosting', 'other'], true); }
     /** How many DNS records the registrar keeps, in words. */
     public static function saved(int $count): string { return $count.($count === 1 ? ' record' : ' records'); }
     /** A record is on file, or a change to one is under way, failed or was just refused. */
