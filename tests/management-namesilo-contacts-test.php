@@ -14,10 +14,13 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ManagementProfiles;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ProfileContactOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-// Each case starts from the one prepared NameSilo fixture with its own completed holding: profile staging and
-// association, delayed association, lost write and lost email acknowledgements, and a write-slot race retry.
-$cases['contacts']=static function()use($holding,$submit,$management,$ms,$writes,$clock,$user,&$binding):void {
-    [$d,$driver,$original]=$holding('contacts'); $contact=$original->payload['contacts']['registrant']; $input=['role'=>'all','contact'=>$contact];
+// Each case starts from the one prepared NameSilo fixture and its completed holding, bought once before the cases:
+// profile staging and association, delayed association, lost write and lost email acknowledgements, and a write-slot
+// race retry. A case that needs a second holding buys it.
+$prepared=$holding('contacts');
+$owned=static fn():array=>[$prepared[0]->fresh(),$prepared[1],$prepared[2]->fresh()];
+$cases['contacts']=static function()use($owned,$submit,$management,$ms,$writes,$clock,$user,&$binding):void {
+    [$d,$driver,$original]=$owned(); $contact=$original->payload['contacts']['registrant']; $input=['role'=>'all','contact'=>$contact];
     try { $submit($d,$driver,'contacts',$input+['profile_id'=>'100']); throw new LogicException('Caller profile admitted'); } catch (DomainException) {}
     same(null,ManagementProfiles::approved($d),'No approved details before a stage');
     $stage=$submit($d,$driver,'contact_profile',$input); same('succeeded',$management->run($stage->id,$driver)->state,'Separate durable profile creation');
@@ -42,8 +45,8 @@ $cases['contacts']=static function()use($holding,$submit,$management,$ms,$writes
     same('succeeded',$management->run($newStage->id,$driver)->state,'Later matching profile stage');
     same($op->id,$management->request($user,$d->id,'contacts',$input,$stageNonce,$driver)->id,'Retry preserves original stage despite newer matching stage');
 };
-$cases['suspended']=static function()use($holding,$submit,$management,$ms,$writes):void {
-    [$d,$driver,$original]=$holding('suspended');
+$cases['suspended']=static function()use($owned,$submit,$management,$ms,$writes):void {
+    [$d,$driver,$original]=$owned();
     $ms->info=['status'=>'Suspended (default contact values)'];
     $projection=$d->observation;
     $projection['facts']['verification']=['required'=>true,'email'=>'old@example.com','suspension'=>'contacts'];
@@ -57,8 +60,8 @@ $cases['suspended']=static function()use($holding,$submit,$management,$ms,$write
     $lock=$submit($d,$driver,'lock',['locked'=>false]);$management->run($lock->id,$driver);
     same(['contactAdd','contactDomainAssociate'],array_column($writes(),0),'No unrelated write is admitted while suspended');
 };
-$cases['shared-profile']=static function()use($holding,$submit,$management,$ms,$writes,$clock,&$binding):void {
-    [$a,$driver,$original]=$holding('shared-a');
+$cases['shared-profile']=static function()use($owned,$holding,$submit,$management,$ms,$writes,$clock,&$binding):void {
+    [$a,$driver,$original]=$owned();
     [$b]=$holding('shared-b');
     $old=$original->payload['contacts']['registrant'];
     $edited=[...$old,'email_address'=>'updated@example.com'];
@@ -87,8 +90,8 @@ $cases['shared-profile']=static function()use($holding,$submit,$management,$ms,$
         Cache::flush();
     }
 };
-$cases['delayed-profile']=static function()use($holding,$submit,$management,$ms,$clock):void {
-    [$d,$driver,$original]=$holding('delayed-profile'); $input=['role'=>'tech','contact'=>$original->payload['contacts']['tech']];
+$cases['delayed-profile']=static function()use($owned,$submit,$management,$ms,$clock):void {
+    [$d,$driver,$original]=$owned(); $input=['role'=>'tech','contact'=>$original->payload['contacts']['tech']];
     $stage=$submit($d,$driver,'contact_profile',$input); same('succeeded',$management->run($stage->id,$driver)->state,'New isolated stage');
     $ms->calls=[]; $op=$submit($d,$driver,'contacts',$input);
     Cache::put('domains-write-slot:'.$op->account_fingerprint,true,25); // Another write of this account.
@@ -97,22 +100,22 @@ $cases['delayed-profile']=static function()use($holding,$submit,$management,$ms,
     same('succeeded',$management->run($op->id,$driver)->state,'Delayed association uses fresh named profile proof after slot expires');
     same(['getDomainInfo','contactList','contactDomainAssociate','getDomainInfo','contactList'],array_column($ms->calls,0),'Fresh exact profile read precedes delayed association');
 };
-$cases['unknown']=static function()use($holding,$submit,$management,$ms,$writes):void {
-    [$d,$driver]=$holding('unknown'); $ms->fault='lost'; $op=$submit($d,$driver,'lock',['locked'=>false]);
+$cases['unknown']=static function()use($owned,$submit,$management,$ms,$writes):void {
+    [$d,$driver]=$owned(); $ms->fault='lost'; $op=$submit($d,$driver,'lock',['locked'=>false]);
     same('uncertain',$management->run($op->id,$driver)->state,'Lost response stays uncertain'); same(1,count($writes()),'One uncertain write');
     $nativeBeforeReplay = nativeFinancialSnapshot($op);
     $management->run($op->id,$driver); same(1,count($writes()),'Unknown write never replayed');
     same($nativeBeforeReplay, nativeFinancialSnapshot($op), 'Replay preserves native/financial state');
     $ms->fault=''; $ms->route='apibatch'; same('succeeded',$management->reconcile($op->id,$driver)->state,'Read-only recovery'); same(1,count($writes()),'Recovery emits no write');
 };
-$cases['email-unknown']=static function()use($holding,$submit,$management,$ms,$writes):void {
-    [$d,$driver]=$holding('email-unknown'); $ms->fault='lost'; $op=$submit($d,$driver,'auth_code_email');
+$cases['email-unknown']=static function()use($owned,$submit,$management,$ms,$writes):void {
+    [$d,$driver]=$owned(); $ms->fault='lost'; $op=$submit($d,$driver,'auth_code_email');
     same('uncertain',$management->run($op->id,$driver)->state,'Lost email acknowledgement stays unknown');
     $ms->fault=''; $ms->route='apibatch'; same('uncertain',$management->reconcile($op->id,$driver)->state,'Readback cannot invent original email acknowledgement');
     same(['retrieveAuthCode'],array_column($writes(),0),'Email never resent by observation');
 };
-$cases['slot-race']=static function()use($holding,$submit,$management,$ms,$writes):void {
-    [$d,$driver]=$holding('slot-race'); $op=$submit($d,$driver,'auto_renew_off');
+$cases['slot-race']=static function()use($owned,$submit,$management,$ms,$writes):void {
+    [$d,$driver]=$owned(); $op=$submit($d,$driver,'auto_renew_off');
     $ms->during=fn()=>Cache::put('domains-write-slot:'.$op->account_fingerprint,true,25);
     same('queued',$management->run($op->id,$driver)->state,'Consume slot race defers before first send');
     same('management_deferred',$op->fresh()->safe_code,'Bounded retryable deferral'); same(false,$op->fresh()->managementAttempt()->sealed(),'Deferred operation never sealed'); same([],$writes(),'Consume race emits no write');
@@ -120,8 +123,8 @@ $cases['slot-race']=static function()use($holding,$submit,$management,$ms,$write
     same(['removeAutoRenewal'],array_column($writes(),0),'Retry spends only one actual write grant');
 };
 // The contactAdd reply is lost. The owner's request and its profile step, after the worker's one try.
-$lost=static function(string $label,string $fault='lost')use($holding,$submit,$management,$ms,$clock):array {
-    [$d,$driver,$original]=$holding($label); $contact=[...$original->payload['contacts']['registrant'],'email_address'=>'moved@example.com'];
+$lost=static function(string $fault='lost')use($owned,$submit,$management,$ms,$clock):array {
+    [$d,$driver,$original]=$owned(); $contact=[...$original->payload['contacts']['registrant'],'email_address'=>'moved@example.com'];
     $ms->profiles['700001']=array_combine(['first_name','last_name','company','address','address2','city','state','zip','country','email','phone'],array_values($original->payload['contacts']['registrant']));
     $ms->fault=$fault; $parent=$submit($d,$driver,'contacts',['role'=>'tech','contact'=>$contact]); $management->run($parent->id,$driver);
     $step=Operation::where('operation_key',$parent->operation_key.':prerequisite')->sole();
@@ -130,7 +133,7 @@ $lost=static function(string $label,string $fault='lost')use($holding,$submit,$m
     return [$d,$driver,$parent,$step,['role'=>'tech','contact'=>$contact]];
 };
 $cases['lost-created']=static function()use($lost,$management,$ms,$writes):void {
-    [$d,$driver,$parent,$step]=$lost('lost-created');
+    [$d,$driver,$parent,$step]=$lost();
     same('succeeded',$management->reconcile($step->id,$driver)->state,'The contact in the account list settles the lost reply');
     same('900001',$step->fresh()->managementAttempt()->ack['profile_id'],'The exact match is adopted, not the older contact');
     $ms->route='api'; Cache::flush();
@@ -138,7 +141,7 @@ $cases['lost-created']=static function()use($lost,$management,$ms,$writes):void 
     same([['contactAdd'],['contactDomainAssociate',['domain'=>$d->domain,'technical'=>'900001']]],[[$writes()[0][0]],$writes()[1]],'One contact was made and this domain got it');
 };
 $cases['lost-not-created']=static function()use($lost,$submit,$management,$ms,$writes):void {
-    [$d,$driver,$parent,$step,$input]=$lost('lost-not-created','contactAdd');
+    [$d,$driver,$parent,$step,$input]=$lost('contactAdd');
     $role=App\Models\Role::create(['name'=>'Synthetic viewer','permissions'=>[Staff::VIEW]]);
     $staff=App\Models\User::create(['first_name'=>'Synthetic','last_name'=>'Staff','email'=>'viewer@example.test','password'=>'synthetic-password','role_id'=>$role->id]);
     $management->reconcile($step->id,$driver);
@@ -152,7 +155,7 @@ $cases['lost-not-created']=static function()use($lost,$submit,$management,$ms,$w
     same(['contactAdd','contactAdd','contactDomainAssociate'],array_column($writes(),0),'Only the new save sends another contactAdd');
 };
 $cases['lost-unproven']=static function()use($lost,$management,$ms,$writes,$clock):void {
-    [$d,$driver,$parent,$step]=$lost('lost-unproven','contactAdd');
+    [$d,$driver,$parent,$step]=$lost('contactAdd');
     foreach ([['','1 to 1 of 2 contacts'],['contactList',null]] as [$fault,$note]) {
         $ms->fault=$fault; $ms->note=$note;
         same('uncertain',$management->reconcile($step->id,$driver)->state,'An incomplete or failed list proves nothing');
@@ -162,7 +165,7 @@ $cases['lost-unproven']=static function()use($lost,$management,$ms,$writes,$cloc
 };
 $cases['lost-other-owner']=static function()use($lost,$holding,$management,&$binding):void {
     [$theirs,,$order]=$holding('other-owner'); // Another customer's domain already holds the matching contact.
-    [$d,$driver,$parent,$step]=$lost('lost-other-owner');
+    [$d,$driver,$parent,$step]=$lost();
     $stranger=App\Models\User::create(['first_name'=>'Synthetic','last_name'=>'Stranger','email'=>'stranger@example.test','password'=>'synthetic-password']);
     DB::table('domains_domains')->where('id',$theirs->id)->update(['user_id'=>$stranger->id]);
     DB::table('domains_operations')->where('id',$order->id)->update(['profile_fingerprint'=>ProfileContactOperations::fingerprint($binding,'900001')]);
@@ -170,8 +173,8 @@ $cases['lost-other-owner']=static function()use($lost,$holding,$management,&$bin
     same(null,$step->fresh()->profile_fingerprint,'It stays theirs');
 };
 // A worker that died while preparing: the ended claim goes to the same handler as on Enom, which releases it for another try.
-$cases['ended-claim']=static function()use($holding,$submit,$management,$ms,$clock):void {
-    [$d,$driver]=$holding('ended-claim'); $op=$submit($d,$driver,'lock',['locked'=>false]); fixtureManagementClaim($op,$clock->now(),$clock->now()->modify('+360 seconds'));
+$cases['ended-claim']=static function()use($owned,$submit,$management,$ms,$clock):void {
+    [$d,$driver]=$owned(); $op=$submit($d,$driver,'lock',['locked'=>false]); fixtureManagementClaim($op,$clock->now(),$clock->now()->modify('+360 seconds'));
     $handler=static fn()=>RuntimeCandidates::handler($op->fresh(),$clock->now(),true,true);
     same(null,$handler(),'A live claim is left to its worker'); $clock->instant=$clock->now()->modify('+361 seconds');
     same('management',$handler(),'An ended claim that sent nothing is taken up again');
