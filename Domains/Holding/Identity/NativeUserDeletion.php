@@ -44,13 +44,14 @@ final class NativeUserDeletion
             $orders=Order::whereIn('user_id',$ids)->orderBy('id')->lockForUpdate()->get(['id']);
             $services=Service::where(fn($q)=>$q->whereIn('user_id',$ids)->orWhereIn('order_id',$orders->pluck('id')))->orderBy('id')->lockForUpdate()->get();
             // Native user deletion cascades invoices. No core schema change is permitted here, so retain the owner.
-            if($invoices->isNotEmpty()){self::refuse($user,self::RETAINED);}
+            // A service sold as a domain keeps its owner too, with or without our tables.
+            if($invoices->isNotEmpty()||$services->contains(fn($s)=>NativeIdentity::routed($s))){self::refuse($user,self::RETAINED);}
             $owner=(int)($user->getRawOriginal('id')??$user->id);
             // Half an install can't find this customer's domains or erase their history, so nobody goes until it is finished.
             if(Registry::installed()){
                 $domains=Domain::where(fn($q)=>$q->whereIn('user_id',$ids)->orWhereIn('service_id',$services->pluck('id')))->orderBy('id')->lockForUpdate()->get(['id']);
                 $operations=Operation::where(fn($q)=>$q->whereIn('domain_id',$domains->pluck('id'))->orWhereIn('service_id',$services->pluck('id')))->orderBy('id')->lockForUpdate()->get(['id']);
-                if($services->contains(fn($s)=>NativeIdentity::routed($s))||$domains->isNotEmpty()||$operations->isNotEmpty()){self::refuse($user,self::RETAINED);}
+                if($domains->isNotEmpty()||$operations->isNotEmpty()){self::refuse($user,self::RETAINED);}
                 if(!DB::table(UserDeletionSchema::TABLE)->where('user_id',$owner)->lockForUpdate()->exists()){
                     DB::table(UserDeletionSchema::TABLE)->insert(['user_id'=>$owner,'created_at'=>now()]);
                 }
