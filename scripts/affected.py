@@ -277,14 +277,15 @@ def main():
         parser.error(f'unknown suite {args.suite}')
     suite_tests = set(listed[args.suite])
     all_tests = {t for paths in listed.values() for t in paths}
+    spec = json.loads(MAP.read_text())
     if args.all:
+        nightly(spec)
         files, tests, notes = [], sorted(suite_tests), ['every test in the suite']
     else:
         if args.files is not None:
             files = sorted(set(args.files))
         else:
             files = push_changes(args.push) if args.push is not None else changed_files(args.base)
-        spec = json.loads(MAP.read_text())
         tests, notes = select(files, spec, all_tests, suite_tests, args.cap)
     plan = shards(tests, args.shard_size, args.max_shards, runner.test_scheduling.SLOW_NATIVE)
     summary = (f'{args.suite}: {len(files)} changed file(s) -> {len(tests)} test(s) in {len(plan)} shard(s)'

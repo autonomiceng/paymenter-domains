@@ -74,11 +74,17 @@ class AffectedTests(unittest.TestCase):
         self.assertEqual(select('tests/billing-test.php'), ['tests/billing-test.php'])
         runner = mock.Mock(manifest=lambda: {'native': sorted(self.tests)}, test_scheduling=mock.Mock(SLOW_NATIVE=()))
         with mock.patch.object(affected, 'load_runner', return_value=runner), \
+                mock.patch.object(affected, 'MAP', mock.Mock(read_text=lambda: json.dumps(spec))), \
                 mock.patch.object(sys, 'argv', ['affected.py', '--all']), mock.patch('builtins.print') as out:
             affected.main()
         self.assertIn('tests/billing-test.php', ' '.join(str(call.args[0]) for call in out.call_args_list))
         with self.assertRaisesRegex(SystemExit, 'tests/gone-test.php'):
             affected.select(['README.md'], {**spec, 'nightly': ['tests/gone-test.php']}, self.tests, self.tests, 120)
+        # The nightly run checks the list too, so a gone path cannot drop a test there unseen.
+        gone = mock.Mock(read_text=lambda: json.dumps({**spec, 'nightly': ['tests/gone-test.php']}))
+        with mock.patch.object(affected, 'load_runner', return_value=runner), mock.patch.object(affected, 'MAP', gone), \
+                mock.patch.object(sys, 'argv', ['affected.py', '--all']), self.assertRaisesRegex(SystemExit, 'tests/gone-test.php'):
+            affected.main()
 
     def test_cap_keeps_the_nearest_tests_and_says_what_it_left(self):
         self.assertEqual(affected.capped(['b', 'a'], 1, 5), (['a', 'b'], None))
