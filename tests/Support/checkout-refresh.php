@@ -5,7 +5,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/native-app.php';
 require __DIR__.'/commerce.php';
 require __DIR__.'/native-commerce.php';
-use Illuminate\Support\Facades\{Cache, DB, Event};
+use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
@@ -27,9 +27,6 @@ $clock = new class($now) implements Clock {
 };
 $wire = new class($clock) implements DeadlineTransport {
     public array $calls = [];
-    public array $timeouts = [];
-    public int $delayMs = 0;
-    public ?string $slowName = null;
     public function __construct(private Clock $clock) {}
     public function send($environment, $context, RegistrarRequest $request, string $apiKey): TransportResponse { throw new LogicException('Use deadline transport'); }
     public function sendWithin($environment, $context, RegistrarRequest $request, string $apiKey, int $timeoutMs): TransportResponse {
@@ -37,14 +34,6 @@ $wire = new class($clock) implements DeadlineTransport {
         same('checkRegisterAvailability', $request->command, 'Only registration checks dispatched');
         $name = $request->parameters()['domains'];
         $this->calls[] = (int)DB::table('domains_read_budgets')->value('next_api_at');
-        $this->timeouts[] = $timeoutMs;
-        if ($this->delayMs > 0) {
-            $delay = min($this->delayMs, $timeoutMs) * 1000;
-            if (isset($GLOBALS['checkout_fake_tick'])) { $GLOBALS['checkout_fake_tick'] += $delay * 1000; }
-            else { usleep($delay); }
-            if ($timeoutMs < $this->delayMs) { return new TransportResponse(200, '{}'); }
-        }
-        if ($name === $this->slowName) { $this->clock->advance(2); }
         return new TransportResponse(200, json_encode(['request' => ['operation' => $request->command], 'reply' => ['code' => 300, 'detail' => 'success', 'available' => [['domain' => $name, 'price' => 6, 'premium' => 0, 'duration' => 1]]]], JSON_THROW_ON_ERROR));
     }
 };
@@ -64,10 +53,6 @@ $offers = new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\Acquis
 activeFixtureSeller($ports,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true);
 $limiter = new AccountReadBudget($clock);
 app()->instance(Runtime::class, new Runtime); app()->instance(ReadLimiter::class, $limiter);
-$expireDuringAdmission = false;
-Event::listen(App\Events\Order\Creating::class, static function () use (&$expireDuringAdmission, $clock): void {
-    if ($expireDuringAdmission) { $clock->advance(301); }
-});
 $adapter = activeFixtureAdmission($native, $offers, activeFixtureEligibility($bindings, $clock, $offers)); $adapter->boot();
 // Native identity guards require the same admitted lines to reach services and invoice items.
 $invoiceBinding = new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding($adapter, $native, $clock);
