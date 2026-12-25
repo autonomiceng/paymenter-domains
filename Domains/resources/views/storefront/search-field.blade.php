@@ -1,10 +1,10 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. The register search: its field and, before a search, some first-year prices under it.
-     The Register page draws it, and a host theme's home may with @include('domains::storefront.search-field'). It reads what is on sale
+     The Register and price pages draw it, and a host theme's home may with @include('domains::storefront.search-field'). It reads what is on sale
      itself and draws nothing while nothing is. After a search its button is quiet until the name changes (client-script).
-     `value`, `error`, `results` and `replace` are the Register page's. --}}
+     `value`, `error`, `results` and `replace` are the Register page's. The price page lists the prices itself: `prices` false. --}}
 @php
     $endings ??= array_values(array_filter(app(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class)->endings(), static fn ($row) => $row['terms'] !== []));
-    $value ??= null; $error ??= null; $results ??= []; $replace ??= null; $focus ??= false;
+    $value ??= null; $error ??= null; $results ??= []; $replace ??= null; $focus ??= false; $prices ??= true;
 @endphp
 @if ($endings)
 @include('domains::partials.styles')
@@ -19,6 +19,6 @@
         </div>
         @if ($error)<p id="domains-name-error" class="domains-error" role="alert">{{ $error }}</p>@endif
     </form>
-    @if (!$results)@include('domains::storefront.ending-prices')@endif
+    @if (!$results && $prices)@include('domains::storefront.ending-prices')@endif
 </div>
 @endif

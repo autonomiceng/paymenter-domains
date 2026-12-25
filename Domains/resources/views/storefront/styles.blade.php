@@ -2,8 +2,6 @@
 @media (max-width: 639px) {
     .domains.domains-registration .domains-head-main { align-items: flex-start; flex-direction: column; gap: 0; }
 }
-.domains .domains-price-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
-.domains .domains-price-filter .domains-input { width: min(18rem, 100%); }
 .domains.domains-registration :is([data-register-results], [data-register-none]), .domains .domains-results[data-mode="transfer"] { margin-top: 1.5rem; }
 .domains.domains-registration [data-register-results]:focus { outline: none; }
 .domains:has(.domains-results:not([hidden]) [data-locked]) .domains-steps2 > :first-child { display: none; }
