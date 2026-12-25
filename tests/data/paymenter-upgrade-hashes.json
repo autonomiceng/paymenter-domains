@@ -183,7 +183,7 @@
           "Domains/Installation/Runtime/Runtime.php",
           "Domains/Registrars/Accounts/AccountBindings.php",
           "Domains/Registrars/Accounts/RegistrarBalances.php",
-          "tests/native-server-settings-test.php",
+          "tests/native-settings-test.php",
           "Domains/Admin/Resources/DomainResource/Pages/AdoptDomain.php"
         ],
         "review": "Re-review native server creation, permissions, accepted decrypted settings exposure, declared-option-only persistence and unchanged saves; qualify credential/digest holds and fingerprint-keyed balance hiding on unchanged native routes. Re-review remaining editor/write paths, field traversal and save transactions; native server-edit access is privileged. Verify native DeleteAction still catches the scoped Halt refusal without a success notification or record deletion, while its before hook pauses processing.",
