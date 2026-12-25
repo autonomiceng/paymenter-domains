@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
 };
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Operations\OperationFailure;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\SavedCheck;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
@@ -143,7 +144,7 @@ final class StaffOperationReview
             'before'=>$this->before,'after'=>self::state($op,$d),
             ...($purchaseReturn === null ? [] : ['purchase_return' => $purchaseReturn]),
             ...($this->action === 'replacement' ? ['auto_renew_off' => RenewalStop::offReason($l)] : []),
-            ...($this->action==='recheck'&&$phase==='read_finished'&&in_array($op->action,['register','transfer','renew'],true)?['check'=>$op->policy['status_check']??['outcome'=>'unavailable']]:[]),
+            ...($this->action==='recheck'&&$phase==='read_finished'&&in_array($op->action,['register','transfer','renew'],true)?['check'=>SavedCheck::forHistory($op)]:[]),
             // A change's check keeps its result, so History says what the registrar showed.
             ...($this->action==='recheck'&&$phase==='read_finished'&&isset($op->policy['management'])?['management_check'=>['outcome'=>match($op->state){'succeeded'=>'confirmed','rejected'=>'failed',default=>'unconfirmed'}]]:[]),...($failure?['safe_code'=>OperationFailure::code($failure)]:[])];
         Operations::apply($op, OperationEvent::Note, ['policy'=>[...($op->policy??[]),'staff_actions'=>$history]]);

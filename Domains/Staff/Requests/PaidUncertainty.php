@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\HistoryRecovery;
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{RegistrarCheck, SavedCheck};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountSpendingHolds, Dispatch\Accounts};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
@@ -29,8 +29,7 @@ final class PaidUncertainty
     {
         $stand=isset($facts['outcome'])?RequestFacts::answerState($op):null;
         if ($stand==='checking') {
-            $check=$op->policy['status_check'];
-            return ['next_check'=>$check['next_at'],'last_check'=>$check['read_at']??null,
+            return ['next_check'=>SavedCheck::nextAt($op),'last_check'=>SavedCheck::readAt($op),
                 'title'=>isset($facts['auto_renew'])?'We couldn’t confirm that '.$facts['auto_renew'].'.':null,'tone'=>'info','action'=>RequestOffers::statusAction($op)];
         }
         if (isset($facts['auto_renew']) && (!isset($facts['outcome']) || RegistrarCheck::stopped($op))) {
