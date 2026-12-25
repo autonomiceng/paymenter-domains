@@ -27,7 +27,7 @@ $billing=new DomainBilling($bindings,$guard,$clock,$caps??null); $auto=new \Paym
 $observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock));
 $gateway=Gateway::create(['name'=>'Synthetic','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);
 $agreement=BillingAgreement::create(['user_id'=>$user->id,'gateway_id'=>$gateway->id,'name'=>'Synthetic','external_reference'=>'synthetic']);
-fixtureRules($product->server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
+fixtureRules($product->server, ['early_renewal'=>true]);
 $holder=static function(string $suffix)use($prepare,$reconcile,$agreement,$clock):Domain{
     [$op]=$prepare(placeholderComFixtureName('transfer-fence-'.$suffix.'-placeholder.com'));
     same('succeeded',$reconcile->run($op->id)->state,'Real paid acquisition supplies the holding anchor');

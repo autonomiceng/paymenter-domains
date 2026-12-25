@@ -19,8 +19,7 @@ function fixtureClearBusinessChoice(string $key): void
 
 /**
  * The renewal, order and transfer rules staff edit, in the words tests use. Only this function names their storage.
- * Null clears a saved value and text saves unreadable bytes. Scheduled invoices follow Registrar requests: their
- * name is skipped here until its callers go with the next commit.
+ * Null clears a saved value and text saves unreadable bytes.
  */
 function fixtureRules(int|\App\Models\Server $server, array $rules): void
 {
@@ -28,7 +27,6 @@ function fixtureRules(int|\App\Models\Server $server, array $rules): void
         'issue_days' => ['invoice_days', 'issue'], 'due_days' => ['invoice_days', 'due'],
         'creation_lock_days' => ['transfer_lock_days', 'creation'], 'previous_lock_days' => ['transfer_lock_days', 'previous']];
     foreach ($rules as $rule => $value) {
-        if ($rule === 'scheduled_invoices') { continue; }
         [$choice, $part] = [...$site[$rule], null];
         if ($part !== null) {
             $default = \Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory::BUSINESS[$choice]['default'];

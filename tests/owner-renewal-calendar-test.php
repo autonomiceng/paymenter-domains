@@ -10,7 +10,7 @@ require __DIR__.'/Support/owner-renewal-fixture.php';
 require __DIR__.'/Support/owner-renewal-terms.php';
 $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id)->sole());
 $publishOwnerCalendarTerms($binding);
-$setting('early_renewal',true);$setting('scheduled_invoices',true);
+$setting('early_renewal',true);
 // Late requests keep horizon-bounded terms and share the preview's expiry limit with the writer.
 foreach ([true,false] as $autoRenew) {
     $lastDay=$autoRenew?$d:$late;

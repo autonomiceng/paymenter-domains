@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 // Real native checkout, controller rendering and locked financial rows need the installed fixture.
 $registrationNames=['owner-renew-placeholder.com','owner-renew-late-placeholder.com'];
 require __DIR__.'/Support/owner-renewal-fixture.php';
-$setting('early_renewal',true);$setting('scheduled_invoices',true);
+$setting('early_renewal',true);
 $clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');
 // Signed C2 offers annual renewal until an exact longer-term quote is reviewed.
 $response=$controller->renew($req($d,['years'=>'1']),$d->id);

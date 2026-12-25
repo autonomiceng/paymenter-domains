@@ -51,7 +51,7 @@ $writer = new RenewalWriter($binding, $features, $accepted, fn () => $engine, st
     return json_encode(['request' => ['operation' => $command], 'reply' => ['code' => 300, 'detail' => 'synthetic', 'domain' => 'native-history-placeholder.com', 'order_amount' => '8.95']]);
 });
 $completion = new RenewalCompletion($renewBindings, $clock);
-fixtureRules($holding->service->product->server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
+fixtureRules($holding->service->product->server, ['early_renewal'=>true]);
 $observeRenewal = static function () use ($clock,$ports,$binding): void {
     activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);
     $q=new Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'renew');

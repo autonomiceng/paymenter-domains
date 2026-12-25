@@ -26,7 +26,7 @@ foreach ([true,false] as $autoRenew) {
 storefrontViews();
 $clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');
 // Off: no form, no key in use, and a direct POST refuses with plain copy and no debt.
-$setting('early_renewal',false);$setting('scheduled_invoices',true);
+$setting('early_renewal',false);
 same([],$owners->present($d->fresh())->renewNow,'Manual renewals off hide the request');
 $html=$page($d);$noRenewalForm($html,$d,'Off page shows no renewal form');
 $before=$ledger();$refused($d,['years'=>'1'],'You can’t renew online right now. Contact support to renew this domain.');

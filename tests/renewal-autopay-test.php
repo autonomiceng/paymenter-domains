@@ -79,7 +79,7 @@ app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clo
 $gateway = Gateway::create(['name'=>'Synthetic saved method', 'extension'=>'AeStripe', 'type'=>'gateway', 'enabled'=>true]);
 $agreement = BillingAgreement::create(['user_id'=>$user->id, 'gateway_id'=>$gateway->id, 'name'=>'Synthetic card', 'external_reference'=>'synthetic-only']);
 $server = $product->server;
-fixtureRules($server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
+fixtureRules($server, ['early_renewal'=>true]);
 // Each saved-method case needs its own service, invoice history and confirmed registration.
 $acquire = reusableRenewalHolding(static function (string $name) use ($prepare, $reconcile): array {
     [$purchase, $binding] = $prepare($name);

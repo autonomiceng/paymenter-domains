@@ -63,7 +63,6 @@ $at = static function (string $now, bool $redemption) use (&$d, $clock): void {
 // Late renewal on at Enom, so an expired domain there still offers Renew now.
 enomTestSite();
 $enom = AccountBindings::binding(Account::where('registrar_key', 'enom')->firstOrFail());
-registrarFeaturesOn($enom->serverId, 'renewal');
 fixtureRules($enom->serverId, ['late_renewal' => true]);
 // The price list promises late renewal only while the switch is on and an account that sells there accepts it.
 $lateTld = DB::table('domains_sales_policies')->where('server_id', $enom->serverId)->value('tld');

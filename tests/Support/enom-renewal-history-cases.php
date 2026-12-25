@@ -16,7 +16,7 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $renewalGroup='history';
 $renewalCases=['uncertain'];
 require __DIR__.'/enom-renewal-holders.php';
-fixtureRules($server, ['early_renewal'=>true, 'scheduled_invoices'=>true]);
+fixtureRules($server, ['early_renewal'=>true]);
 require __DIR__.'/enom-renewal-execution-fixture.php';
 $start('uncertain');$op=$ops['uncertain'];$before=$money();$GLOBALS['enomWire']['during']=static function(array $p):void{if($p['Command']==='Extend'){$GLOBALS['enomWire']['timeout']=true;}};
 (new RuntimeWork($clock,new RuntimePorts))->operation($op->id);same('uncertain',$op->fresh()->state,'Lost write reply stays uncertain');$GLOBALS['enomWire']['timeout']=false;$GLOBALS['enomWire']['during']=null;

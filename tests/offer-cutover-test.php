@@ -38,7 +38,6 @@ same('10.40',$prices->renewal($binding->serverId,$binding->fingerprint,'com','US
 commerceReject(fn()=>$caps->requireRenewal($binding,'com'));
 // Explicit synthetic TEST deployment gates; protocol proof is independent of new offer facts.
 enomTestSite();
-registrarFeaturesOn($binding->serverId,'renewal');
 $q=new Query($binding,['com'],'register');$revision=fn()=>$ports->readOffers($q,Context::Staff)[0]->revision;
 
 // Start with unknown facts and existing native rows. One bounded account feed

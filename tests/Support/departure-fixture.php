@@ -18,7 +18,7 @@ class_alias(MissingHoldingGateway::class,'Paymenter\\Extensions\\Gateways\\Missi
 $gateway=Gateway::create(['name'=>'Synthetic','extension'=>'MissingHoldingDouble','type'=>'gateway','enabled'=>true]);
 $agreement=BillingAgreement::create(['user_id'=>$user->id,'gateway_id'=>$gateway->id,'name'=>'Synthetic','external_reference'=>'synthetic']);
 $d->service->update(['billing_agreement_id'=>$agreement->id]);
-fixtureRules($product->server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
+fixtureRules($product->server, ['early_renewal'=>true]);
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');
 $billing=new DomainBilling($bindings,$guard,$clock,$caps??null);
 $read=static function(string $fault='',?DomainObservation $reader=null)use($d,$observer,$observation,$clock):string{

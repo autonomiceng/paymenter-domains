@@ -20,7 +20,7 @@ $holder=static function(string $suffix)use($makeRenewal,$checkout,$on,$clock,$cy
     config($checkout);[$old,$d,$b]=$makeRenewal(placeholderComFixtureName('late-'.$suffix.'-placeholder.com'),false);
     $clock->instant=new DateTimeImmutable('2027-10-19T12:00:00Z');$cycles->expireUnpaid($d->id);
     same('renewal_cancelled_unpaid',$old->fresh()->safe_code,'Untouched ordinary debt closes at expiry');
-    config($on);registrarFeaturesOn($server,'renewal');
+    config($on);
     return [$d,$b];
 };
 $actor=staffUser(['admin.domains.view','admin.domains.manage-policy',StaffSettingsReview::permission('late_renewal')]);

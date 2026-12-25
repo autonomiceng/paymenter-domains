@@ -14,7 +14,6 @@ function installedModuleRouting($bindings,$precheck): array
     app()->instance(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck::class,$precheck);
     enomTestSite();
     // Explicit local fixture premise; never inferred from the read reply or staff sales intent.
-    foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key','enom')->get() as $account){registrarFeaturesOn((int)$account->server_id,'renewal');}
     installedFixtureRenewalReviews();
     foreach([
         \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class,
@@ -46,7 +45,6 @@ function installedFixtureRenewalReviews(): void
     if(!app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class)->hasRegistrar('namesilo')){return;}
     foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key','namesilo')->get() as $account){
         $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
-        registrarFeaturesOn($binding->serverId,'renewal');
         expect(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\NameSiloFeatureSettings::accepted($binding,'renewal'),'Installed synthetic annual renewal acceptance is explicit');
     }
 }

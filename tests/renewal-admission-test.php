@@ -150,7 +150,6 @@ $state->duringCommand = null;
 $clock->instant = new DateTimeImmutable('2027-10-18T12:00:00Z');
 enomTestSite();
 $server=App\Models\Server::findOrFail($binding->serverId);
-registrarFeaturesOn($server,'renewal');
 fixtureRules($server, ['late_renewal'=>true]);
 $decision = $check();
 same(RenewalCode::Admitted, $decision->code, 'Exact expiry boundary admits proven one-year grace'); same(RenewalStatus::Grace, $decision->status, 'Grace from provider inventory');

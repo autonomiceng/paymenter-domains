@@ -22,7 +22,6 @@ class LateRenewalGateway extends MoneyReceiptGateway {
 class_alias(LateRenewalGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 $gateway=Gateway::create(['name'=>'Synthetic late card','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);
 $agreement=BillingAgreement::create(['user_id'=>$user->id,'gateway_id'=>$gateway->id,'name'=>'Synthetic card','external_reference'=>'synthetic-only']);
-fixtureRules($server, ['scheduled_invoices'=>true]);
 [$auto,$ab]=$holder('auto');$toggle(true);$auto->service->update(['billing_agreement_id'=>$agreement->id]);$state->price='12.00';Cache::flush();
 $ai=$lateBilling->invoice($auto->id);$ao=Operation::where('invoice_id',$ai->id)->sole();same(0,LateRenewalGateway::$calls,'Scheduled late invoice must not debit');same('pending',$ai->fresh()->status,'Late invoice remains payable');
 $lateBilling->invoice($auto->id);same(0,LateRenewalGateway::$calls,'Scheduler rerun never debits');same(null,(new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\AutoPayAuthorization($clock))->renewalAutoPayContext($ai->id),'Overdue invoice grants no gateway retry context');

@@ -76,7 +76,6 @@ $heldBindings->setProcessing($binding->serverId,true,static fn()=>null);$s->rene
 // Genuine retained native invoice, fresh renewal admission and one-use writer share this same factory.
 $clock->at=new DateTimeImmutable('2027-09-27T12:00:00Z');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 enomTestSite();
-registrarFeaturesOn($binding->serverId,'renewal');
 fixtureRules($binding->serverId, ['early_renewal'=>true]);
 config(['settings.credits_auto_use'=>false]);$billing=new DomainBilling($heldBindings,app(NativeDomainGuard::class),$clock,catalogue: $GLOBALS['caps']??null);$invoice=$billing->invoice($d->id,$user);
 $renew=Operation::where('invoice_id',$invoice->id)->sole();DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);

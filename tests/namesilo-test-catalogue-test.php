@@ -71,7 +71,6 @@ fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\Pr
 auth()->login($staff);$binding=AccountBindings::binding($account->fresh());$bindings=app(AccountBindings::class);
 same('active',CatalogueActivation::routeState()['state'],'Real fresh installation has already activated current catalogue');
 // This commerce fixture needs a reviewed renewal path, including both billing switches.
-registrarFeaturesOn($binding->serverId,'renewal');
 $ports=CallerPorts::routed();$scheduler=OfferScheduler::routed();$storefront=app(Storefront::class);
 $offerPorts=new OfferPorts($bindings,$clock);same(25,$offerPorts->allowance($binding,RequestOrigin::Background),'NameSilo TEST shares catalogue headroom');
 $scheduler->sync($binding);$scheduler->tick(1);

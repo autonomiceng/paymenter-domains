@@ -31,7 +31,6 @@ $clock->instant=new DateTimeImmutable('2027-10-18T12:00:01Z');
 $cycles->expireUnpaid($d->id);
 app()->instance(Clock::class,$clock);
 enomTestSite();
-registrarFeaturesOn($product->server,'renewal');
 fixtureRules($product->server, ['late_renewal'=>true]);
 // What the customer's Domains list and domain page (one shared projection) and the staff page show, read days after expiry.
 $seen=static function()use($d,$clock):array{
@@ -158,7 +157,6 @@ same(['restored',$staff->id,'2027-10-18','2028-10-18',false],[$record['action'],
 $page()->assertActionHidden('restored')->assertActionVisible('stop');same('active',$seen()[0],'The domain is active again');
 // Next year goes on as for any domain: the scheduled invoice, its reminder, and the next renewal's proof.
 $clock->instant=new DateTimeImmutable('2028-09-27T12:00:00Z');activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'));$observeRenewalCost($b);
-fixtureRules($product->server, ['scheduled_invoices'=>true]);
 $next=Operation::where('invoice_id',$billing->invoice($d->id)?->id)->first();
 same(['renew','2028-10-18'],[$next?->action,$next?->base_expires_at->format('Y-m-d')],'Next year\'s renewal invoice is issued from the restored date');
 fixtureReminders(['enabled'=>true,'before_days'=>'[30,7]']);

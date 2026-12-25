@@ -17,7 +17,7 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $renewalGroup='refusals';
 $renewalCases=['partial', 'anchor', 'overrun', 'auto', 'grace'];
 require __DIR__.'/enom-renewal-holders.php';
-fixtureRules($server, ['early_renewal'=>true, 'scheduled_invoices'=>true]);
+fixtureRules($server, ['early_renewal'=>true]);
 require __DIR__.'/enom-renewal-execution-fixture.php';
 $start('partial');config(['domains.enom_test_sends_per_day'=>$recentSends()+5]);
 (new RuntimeWork($clock,new RuntimePorts))->operation($ops['partial']->id);same(['held','enom_test_renewal_call_cap'],[$ops['partial']->fresh()->state,$ops['partial']->fresh()->safe_code],'Cap swallowed by preflight remains a safe unsent hold');same(5,count($GLOBALS['enomWire']['forms']),'Partial preflight never oversends');same(false,RenewalAttempt::of($ops['partial']->fresh())->sealed(),'Partial preflight is unsealed');config(['domains.enom_test_sends_per_day'=>1000]);
