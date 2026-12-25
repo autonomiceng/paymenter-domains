@@ -42,13 +42,8 @@ Livewire\Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])-
     ->assertActionHidden('resume_observation')->assertActionHidden('complimentary_renewal');
 same([false,[]],[DomainDecisions::syncNow($d->fresh()),array_values(array_filter(\Paymenter\Extensions\Servers\Domains\Admin\Actions\HoldingActions::make($d->fresh()),fn($a)=>$a->isVisible()))],
     'A departed domain offers no sync and no renewal invoice action');
-// History keeps the departure's saved outcomes, with the exact saved credit, after the earlier registrar reads.
-$saved=$d->fresh()->renewal_policy['departure'];
-$departed=array_values(array_filter(Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::entries($d->fresh()),fn($r)=>is_array($r)&&str_starts_with((string)($r['__key']??''),'departed-')));
-$name=(fn(string $n)=>ctype_digit($n)?'Invoice #'.$n:$n)(Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$invoice->id));
-same([5,true,true],[count($departed),str_contains((string)$departed[1]['event'],$name),str_contains((string)$departed[4]['sub'],$d->fresh()->user->email)],'History lists the confirmation, the closed invoice, the credit, the released name and the email');
-same(trim($staff->first_name.' '.$staff->last_name)?:'Staff',$departed[0]['by'],'The confirmation row names the staff member who confirmed');
-expect(str_contains((string)$departed[2]['sub'],'$'.number_format($saved['credit_minor']/100,2)),'The Added to account credit row carries the saved credit amount');
+// History leads with the departure, and has the credit it gave.
+same(['departed','refund'],array_slice(array_column(domainHistory($d),'kind'),0,2),'The departure, then its credit');
 // Our own nameservers are listed by name, as they were before the departure was confirmed.
 $fresh=$d->fresh();$hosts=['ns1.site-dns.example.net','ns2.site-dns.example.net'];$p=$fresh->observation;
 if(isset($p['sections']['nameservers'])){$p['sections']['nameservers']['facts']['nameservers']=$hosts;}else{$p['nameservers']['nameservers']=$hosts;}

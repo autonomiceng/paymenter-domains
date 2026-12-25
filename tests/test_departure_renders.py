@@ -9,7 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 RENDERS = {
     'tests/Support/departure-alerts-render.php': ['staff-departed-alerts.html'],
-    'tests/Support/departure-departed-render.php': ['staff-departed.html', 'staff-departed-history.html'],
+    'tests/Support/departure-departed-render.php': ['staff-departed.html'],
     'tests/Support/departure-email-render.php': ['email-departed.html'],
 }
 

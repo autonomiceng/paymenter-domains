@@ -37,8 +37,8 @@ final class DomainDecisions
     public const SECTIONS=['DNS'=>['Nameservers','DNS records','Forwarding','DS records','Glue records'],
         'Registration'=>['Expires','Renewal','Renewal price','Restore fee','Next invoice','Open invoice','Contacts','Domain settings','Transfer lock','WHOIS privacy','Email auth code',
             'Registrar','In registrar account','Registrar auto-renew','Last sync','Customer','Service','Invoice to check','Open alerts']];
-    /** Rows that open another page, and what their link says. */
-    public const LINKS=['Registrar'=>RegistrarFacts::OPEN,'Open invoice'=>'Open invoice','Customer'=>'Open customer','Service'=>'Open service','Invoice to check'=>'Open invoice'];
+    /** Rows that open another page. Each button says View, and screen readers hear what of. */
+    public const LINKS=['Registrar'=>'View registrar account','Open invoice'=>'View invoice','Customer'=>'View customer','Service'=>'View service','Invoice to check'=>'View invoice'];
     /** Under the registrar's own auto-renew while it is on: why to turn it off. The rows the customer's page explains take their "?" from OwnerHelp. */
     private static function registrarRenews(): string
     {

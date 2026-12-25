@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent,Operations};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
@@ -19,12 +18,10 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{RequestStatus,State};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
     Labels, RequestFacts, StaffOperationReview, StaffReviewHistory,
 };
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 $op=$new(placeholderComFixtureName('staff-history-placeholder.com'));$domain=$op->domain;
-// Staff actions show in the request page History table; the Registrar requests list and the domain Requests tab never show them.
+// Staff actions show in the request page History table; the Registrar requests list and the domain page never show them.
 $activity=static fn()=>Livewire::actingAs($staff)->test(ListOperations::class);
 $page=static fn()=>Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id]);
-$history=static fn()=>Livewire::actingAs($staff)->test(RequestsRelationManager::class,['ownerRecord'=>$domain,'pageClass'=>ViewDomain::class]);
 $reason='<script>alert("review")</script> Hold for evidence';
 $review=static function($action,$reason)use($service,$staff,$op,$ticket){$service->run($staff,$op->domain_id,$op->id,$action,$ticket($op->fresh(),$action),$reason);};
 $staffNames=$staff->only(['first_name','last_name']);$staff->update(['first_name'=>'','last_name'=>'']);
@@ -49,15 +46,13 @@ same(['Put on hold','Hold released','Cannot check registrar'],array_column($rows
 same('Read current evidence',$rows[2]['sub'],'Check reason stays under its event');
 expect(!in_array('Staff',array_column($rows,'by'),true),'History names who acted');
 $activity()->assertSuccessful()->assertDontSee('Hold for evidence')->assertDontSee('Read current evidence')->assertDontSee('Release after evidence review');
-$history()->assertSuccessful()->assertSee('Request #'.$op->id)->assertDontSee('Release after evidence review')->assertDontSee('Hold for evidence');
-// History carries each request plus its hold/release events; one and four requests perform exactly the same reads.
+// One and four requests perform exactly the same reads.
 $measure=static function($page){DB::enableQueryLog();DB::flushQueryLog();$page->call('$refresh')->assertSuccessful();$q=DB::getQueryLog();DB::disableQueryLog();return count($q);};
-$cell=$activity();$one=$measure($cell);$timeline=$history();$historyOne=$measure($timeline);
+$cell=$activity();$one=$measure($cell);
 for($i=1;$i<=3;$i++){$copy=$op->fresh()->replicate(\Paymenter\Extensions\Servers\Domains\Models\Operation::SCHEDULE_FIELDS);$copy->operation_key='history-copy-'.$i;$copy->invoice_item_id=null;$copy->save();}
 $copies=Paymenter\Extensions\Servers\Domains\Models\Operation::where('operation_key','like','history-copy-%')->get();
 $cell->call('$refresh')->assertCanSeeTableRecords([$op,...$copies]);$many=$measure($cell);
 same(4,$domain->operations()->count(),'Exactly four retained requests share the domain');
-$timeline->call('$refresh')->assertCountTableRecords(12)->assertSee('Put on hold')->assertSee('Hold released');same($historyOne,$measure($timeline),'Domain History query count stays constant at one versus four requests');
 same($one,$many,'Registrar requests list query counts remain constant at one versus four requests');
 echo 'Registrar requests list queries: '.$one.' at 1 row; '.$many." at 4 rows.\n";
 // Additional bounded, synthetic retained entries include a stored display name and failed phase.
@@ -74,16 +69,10 @@ $base = $op->fresh()->getRawOriginal();
 $claimAt = new DateTimeImmutable('2026-10-18T12:15:00Z');
 $sentAt = $claimAt->modify('+15 minutes');
 $endedAt = $sentAt->modify('+30 minutes');
-$holdingEvents = static fn () => collect(DomainHistory::entries($domain))->filter(static fn ($row) => is_array($row))->keyBy('__key');
-$sentKey = 'sent-'.$op->id;
-$endedKey = 'ended-'.$op->id;
 fixturePurchaseAttempt($op, $claimAt, WireOutcome::reply(SendState::Sent, 'accepted', []), sealedAt: $sentAt);
 $story = $op->fresh()->forceFill(['policy'=>[],'state'=>'succeeded','safe_code'=>null,
     'created_at'=>'2026-10-18 11:00:00','completed_at'=>$endedAt]);
 $story->saveQuietly();
-$events = $holdingEvents();
-same([StaffReviewHistory::SENT, $sentAt->getTimestamp()], [$events[$sentKey]['event'] ?? null, ($events[$sentKey]['time'] ?? null)?->getTimestamp()], 'Domain activity records when the purchase was sent');
-same([State::Completed->label(), $endedAt->getTimestamp()], [$events[$endedKey]['event'] ?? null, ($events[$endedKey]['time'] ?? null)?->getTimestamp()], 'Domain activity records when the purchase completed');
 $story->state='rejected';$story->safe_code='provider_rejected';
 same(['Request created','Put on hold','Sent to registrar','Failed'],array_column(StaffReviewHistory::timeline($story,[['time'=>'Oct 18, 2026 12:00 UTC','event'=>'Put on hold','sub'=>null,'by'=>'Staff']]),'event'),'Created, hold, send and end read in order');
 $story->state='rejected';$story->safe_code='refund_approved';
@@ -91,25 +80,20 @@ same([$story->created_at->getTimestamp(),$sentAt->getTimestamp(),strtotime('Oct 
 restoreAcquisitionFixture($base);
 fixturePurchaseAttempt($op, $claimAt, seal: false);
 $page()->assertDontSee(StaffReviewHistory::SENT)->assertDontSee(RequestStatus::UNCONFIRMED);
-expect(!$holdingEvents()->hasAny([$sentKey, $endedKey]), 'An unsent claim has no send or completion event in domain activity');
 restoreAcquisitionFixture($base);
 fixturePurchaseAttempt($op, $claimAt, WireOutcome::localRefusal('transport'));
 same(null, StaffReviewHistory::sendEvent($op->fresh()), 'A sealed local refusal has no send event');
 restoreAcquisitionFixture($base);
-// DNSSEC completion needs independent confirmation before domain activity reports it.
+// DNSSEC completion needs independent confirmation before the domain's History reports it.
 $ds = $op->fresh();
 foreach (['ds_add', 'ds_delete'] as $action) {
     fixtureDeleteOperationLedger([$ds->id]);
     $ds->forceFill(['action'=>$action,'state'=>'succeeded','completed_at'=>$endedAt,'policy'=>['management'=>['action'=>$action]]])->saveQuietly();
     fixtureManagementSeal($ds, $claimAt);
-    $event = $holdingEvents()[$endedKey];
-    same(State::UnderReview->label(), $event['event'], 'A succeeded DS change without readback remains under review: '.$action);
-    same($endedAt->getTimestamp(), $event['time']->getTimestamp(), 'The DS review retains its completion instant');
+    same('prog', domainHistory($domain, kind: 'ds')[0]['tone'], 'A succeeded DS change without readback is not done: '.$action);
     fixtureManagementSeal($ds, $claimAt, [['operation_key'=>$ds->operation_key,
         'generation'=>$ds->authority_generation,'action'=>$action,'confirmed'=>true,'facts'=>['records'=>[]]]]);
-    same(State::Completed->label(), $holdingEvents()[$endedKey]['event'], 'An independently confirmed DS change is complete: '.$action);
-    $ds->forceFill(['state'=>'rejected'])->saveQuietly();
-    same(Labels::requestStatus($ds)['label'], $holdingEvents()[$endedKey]['event'], 'A rejected DS change keeps its state: '.$action);
+    same('ok', domainHistory($domain, kind: 'ds')[0]['tone'], 'An independently confirmed DS change is complete: '.$action);
 }
 restoreAcquisitionFixture($base);
 $first=$new(placeholderComFixtureName('staff-history-first-hold-placeholder.com'));Operations::apply($first,OperationEvent::Hold,['safe_code'=>'processing']);Operations::apply($first,OperationEvent::Note,['safe_code'=>'funding']);Auth::setUser($staff);
@@ -135,7 +119,7 @@ foreach(['show','index'] as $page){$html=($page==='show'?$controller->show($r,$d
     foreach([$reason,'Hold for evidence','Release after evidence review','History reason','CELL-TAIL','Stored staff','Read current evidence','Put on hold','Hold released'] as $private){expect(!str_contains($html,$private),'Customer portal excludes staff reason/actor history');}
 }
 DB::table('roles')->where('id',$staff->role_id)->update(['permissions'=>'[]']);Auth::setUser($staff);
-$cell->call('$refresh')->assertForbidden();$timeline->call('$refresh')->assertForbidden();$detail->call('$refresh')->assertForbidden();
+$cell->call('$refresh')->assertForbidden();$detail->call('$refresh')->assertForbidden();
 foreach([fn()=>StaffReviewHistory::rows($op),fn()=>RequestFacts::for($op)] as $read){
     try{$read();expect(false,'Revoked history read must refuse');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(403,$e->getStatusCode(),'Fresh staff view permission required');}
 }

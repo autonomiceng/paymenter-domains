@@ -302,7 +302,7 @@ foreach(['staff'=>$staff,'customer'=>$customer] as $reader=>$html){
 }
 $viewer=$staffPage(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]))->assertActionHidden('sync_now');
 same(['view_dns'],domainPage($viewer->html())['dns']['actions'],'Staff with view permission alone can open the saved list');
-$viewer->mountAction(\Filament\Actions\Testing\TestAction::make('view_dns')->schemaComponent('relationManagerTabs.sheet','content'));
+$viewer->mountAction(\Filament\Actions\Testing\TestAction::make('view_dns')->schemaComponent('sheet','content'));
 $inventory=storefrontDom($viewer->instance()->getMountedAction()->getModalContent()->render());
 same(1,$inventory->query('//tr[@data-read-only][td[.="CAA"]][td[normalize-space()=\'0 issue "ca.example"\']]')->length,'The read-only list contains the confirmed CAA value');
 expect($failures===[],implode("; ",$failures));

@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
-use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
@@ -36,20 +35,20 @@ $page=Livewire::actingAs($viewer)->test(ListDomains::class)->filterTable('alerts
 $page->set('tableDeferredFilters',$page->get('tableFilters'))->call('applyTableFilters')->assertSuccessful();
 $filtered=$page->instance()->getTableRecords()->pluck('id')->sort()->values()->all();
 $cause=DomainDecisions::alertCause('held_obligation');
-// One Check request #N link at a time (#405): the head names one held request, and the held renewal waits in the rail.
+// One Check request #N link at a time (#405): the head names one held request, the Auto-renew row names the held renewal, and History has it as not sent.
 $details=[];
 foreach ([$released, $unreleased] as $d) {
     $html=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()->html();
     $text=preg_replace('/\s+/',' ',html_entity_decode(strip_tags($html),ENT_QUOTES)); preg_match_all('/>\s*Check request #(\d+)\s*</',$html,$links);
-    $links=array_map('intval',$links[1]); $dom=new DOMDocument;@$dom->loadHTML($html);
-    $step=(new DOMXPath($dom))->query('//*[@data-piece="trace"]/li[contains(.,"#'.$renewals[$d->id].' ")]')->item(0)?->textContent??'';
+    $links=array_map('intval',$links[1]); $named=str_contains(domainPage($html)['auto_renew']['text'],'#'.$renewals[$d->id].' ');
+    $told=array_column(array_filter(domainHistory($d,kind:'renew'),static fn(array $e):bool=>$e['request']===$renewals[$d->id]),'outcome');
     $details[]=$d->id===$released->id
-        ?['held alert'=>str_contains($text,$cause)||in_array($renewals[$d->id],$links,true)]
-        :['links'=>$links,'renewal held in rail'=>str_contains($step,State::UnderReview->label())];
+        ?['held alert'=>str_contains($text,$cause)||$named||in_array($renewals[$d->id],$links,true)]
+        :['links'=>$links,'held renewal named'=>$named,'history'=>$told];
 }
 $actual=[$badge,$filtered,$details];
-same(['2',[$released->id,$unreleased->id],[['held alert'=>false],['links'=>[$held[$unreleased->id]],'renewal held in rail'=>true]]],$actual,
-    'A released renewal alert disappears; both domains still need staff for their held transfers, the unreleased renewal stays in the rail with one held-request link: '.json_encode($actual));
+same(['2',[$released->id,$unreleased->id],[['held alert'=>false],['links'=>[$held[$unreleased->id]],'held renewal named'=>true,'history'=>['held']]]],$actual,
+    'A released renewal alert disappears; both domains still need staff for their held transfers, the unreleased renewal is named beside one held-request link: '.json_encode($actual));
 // The read rule preserves the alert history, and the existing minute cache still avoids repeated count queries.
 same(2,DB::table('domains_obligation_alerts')->whereNull('resolved_at')->count(),'Read paths retain both alert rows');
 // Opening the list clears the menu cache; the first badge read after the page must fill it again.

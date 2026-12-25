@@ -168,7 +168,7 @@ same(['ds','reply_code:280'],[$d->fresh()->observation['record_hold']['family']?
 $unused=$staffDns();
 same([[['other',true,[]],['registrar',false,['view_dns']]],[1]],$named($unused),'A record nobody uses at the registrar is counted under the registrar\'s place, and that line opens the saved copy');
 $copy=Livewire\Livewire::actingAs(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]))->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])
-    ->mountAction(\Filament\Actions\Testing\TestAction::make('view_dns')->schemaComponent('relationManagerTabs.sheet','content'));
+    ->mountAction(\Filament\Actions\Testing\TestAction::make('view_dns')->schemaComponent('sheet','content'));
 same([1,null],[storefrontDom($copy->instance()->getMountedAction()->getModalContent()->render())->query('//tr[@data-read-only]')->length,$copy->instance()->getMountedAction()->getModalSubmitAction()],'The saved copy lists its record and saves nothing');Illuminate\Support\Facades\Auth::setUser($user);
 $savedCopy=static function(string $case)use($staffDns,$named):void {
     same([[['other',true,[]],['registrar',false,['view_dns']]],[]],$named($staffDns()),$case);

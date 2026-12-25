@@ -28,6 +28,6 @@ trait DetailType
         }
         $split = Sheet::split(array_map(static fn (Section $s) => $s->toSchema(), $sections), array_map(static fn (Section $s) => $s->toSchema(), $railSections), 'sheet');
         $notice = !$this->pageNotices ? [] : [\Filament\Schemas\Components\Group::make($this->pageNotices)->columnSpanFull()->extraAttributes(['class' => 'domains-page-notice', 'data-piece' => 'page-notice', 'role' => 'status'])];
-        return $schema->components([...$notice, $record ? $this->withRelations($split) : $split]);
+        return $schema->components([...$notice, $split]);
     }
 }

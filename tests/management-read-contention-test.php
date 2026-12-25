@@ -2,11 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/management-send-bound.php';
+require_once __DIR__.'/Support/domain-page.php';
 require_once __DIR__.'/Support/stored-waits.php';
 
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema};
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 
@@ -71,12 +71,9 @@ if ($op->fresh()->state !== 'succeeded') {
 $readHistory = static function ($holding, array $requests): int {
     DB::enableQueryLog();
     DB::flushQueryLog();
-    try { $entries = DomainHistory::entries($holding); $queries = DB::getQueryLog(); }
+    try { $entries = domainHistory($holding, kind: 'lock'); $queries = DB::getQueryLog(); }
     finally { DB::disableQueryLog(); DB::flushQueryLog(); }
-    foreach ($requests as $request) {
-        expect(in_array('sent-'.$request->id, array_column(array_filter($entries, 'is_array'), '__key'), true),
-            'Every sealed management request retains its send event');
-    }
+    same(count($requests), count($entries), 'Every change is one entry');
     return count(array_filter($queries, static fn ($query) => str_contains($query['query'], OperationSchema::ATTEMPTS)
         || str_contains($query['query'], OperationSchema::EVIDENCE)));
 };

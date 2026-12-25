@@ -39,7 +39,7 @@ DB::table('domains_observation_work')->where('id',$stopped)->update(['due_at'=>0
 $stoppedPage=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$check->domain_id])->assertActionVisible('resume_observation');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$check->id])->assertDontSee('More');
 foreach(array_keys(StaffOperationReview::ACTIONS) as $action){if($action!=='resume_observation'){commerceReject(fn()=>$run($check->fresh(),$action));}}
-$stoppedPage->callAction('resume_observation')->assertNotified('Sync resumed')->assertSee('Sync resumed')->assertDontSee('Stopped after 5 attempts.');
+$stoppedPage->callAction('resume_observation')->assertNotified('Sync resumed')->assertDontSee('Stopped after 5 attempts.');
 expect(str_contains($stoppedPage->html(),'wire:poll.2s.keep-alive="pollManagement"'),'An open page follows the resumed scheduler read');
 DB::table('domains_observation_work')->where('id',$stopped)->update(['safe_code'=>'refreshed']);
 $stoppedPage->call('pollManagement');
@@ -87,8 +87,6 @@ same(0,(int)DB::table('domains_observation_work')->where('id',$soloWork)->value(
 $soloPage->callAction('resume_observation')->assertNotified('Sync resumed');
 same(1,(int)DB::table('domains_observation_work')->where('id',$soloWork)->value('resumes'),'No-request domain resumes');
 unset($soloPage);gc_collect_cycles();
-$soloEntries=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::entries($soloDomain->fresh());
-same(1,count(array_filter($soloEntries,fn(array $row)=>$row['event']==='Sync resumed'&&$row['sub']===null)),'History names the resume once');
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$soloDomain->id])->assertActionHidden('resume_observation');
 echo "Native staff-operation-sync passed.\n";
 $nativeSuccessful=true;

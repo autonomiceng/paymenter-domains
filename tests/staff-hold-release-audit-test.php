@@ -8,7 +8,6 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory;
 // Every visible Filament action the rendered page offers, by name, however it draws: the header actions, then every action in the
 // content schema, notice actions and sheet links included. A menu reads as its label with its visible members, so More's are its own.
@@ -65,13 +64,6 @@ $page->callAction('release')->assertNotified('Hold released')->assertSee(\Paymen
 same(6,count($op->fresh()->policy['staff_actions']),'Each same-page action gets a current one-use review ticket');
 $page->assertSee('History')
     ->assertSee('Customer asked to wait')->assertSee('Customer confirmed the next attempt')->assertSee('Hold released');
-$history=Livewire::actingAs($staff)->test(RequestsRelationManager::class,['ownerRecord'=>$op->domain->fresh(),'pageClass'=>ViewDomain::class]);
-$history->assertSee('Search changes')->assertSee('Request #'.$op->id);
-$dom=new DOMDocument;@$dom->loadHTML($history->html());
-$links=(new DOMXPath($dom))->query('//a[contains(normalize-space(.),"Request #'.$op->id.' ")]');
-expect($links->length>0,'History renders an actual request link');
-$url=OperationResource::getUrl('view',['record'=>$op->id]);
-foreach($links as $link){same($url,$link->getAttribute('href'),'History links to this exact native request');}
 same($money,$nativeMoney(),'Hold and release retain all financial and queue rows');
-echo "Native Hold and Release: confirmation, exact completed audit reasons, repeat cycles, no reason field and History request link passed.\n";
+echo "Native Hold and Release: confirmation, exact completed audit reasons, repeat cycles, no reason field passed.\n";
 $nativeSuccessful=true;

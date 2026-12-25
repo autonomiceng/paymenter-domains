@@ -12,5 +12,4 @@ $nativeSuccessful=false;expect(is_dir($out),'Render output exists');
 config(['domains.time_zone'=>'America/Los_Angeles']);
 Auth::setUser($staff);panelTheme(getenv('PAYMENTER_TEST_FIXTURE'));
 writePanelPage($out.'/staff-departed.html',Livewire\Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id]));
-writePanelPage($out.'/staff-departed-history.html',Livewire\Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->set('activeRelationManager','0'));
 $nativeSuccessful=true;echo "Staff departed pages rendered offline.\n";

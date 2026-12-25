@@ -8,7 +8,7 @@ require __DIR__.'/Support/reminder-mail.php';
 use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyOutcome;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DepartedHistory, DomainHistory};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DepartedHistory;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureBlocked, HoldingDeparture};
@@ -50,8 +50,6 @@ same([true,$d->domain.' transferred away'],[$mail->hasTo($owner->email),$mail->e
 same(['notice_accepted',1],[$deliveries()->first()?->kind,$deliveries()->count()],'Its delivery is recorded as accepted');
 $entry=DepartedHistory::entry($d->fresh());
 same([$d->domain.' transferred away',$owner->email],[$entry['email']['subject']??null,$entry['email']['to']??null],'The confirmation history keeps the email fact');
-$rows=array_values(array_filter(DomainHistory::entries($d->fresh()),fn($r)=>is_array($r)&&str_contains((string)($r['sub']??''),$owner->email)));
-same(1,count($rows),'History lists the sent email');
 
 // A repeated confirmation is refused and sends nothing more.
 same(MoneyOutcome::Failed,$departure->confirm($staff,(int)$d->id,'','other_registrar','Checked the registrar account.')->outcome,'A departed holding cannot be confirmed again');

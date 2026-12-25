@@ -85,9 +85,15 @@ $before=count($entries());$renew(['state'=>'rejected','safe_code'=>'renewal_canc
 $renew([],['renewal_auto_pay'=>['paid'=>true]]);same([$newest()[2],$newest(Reader::Staff)[2]],['Auto-renew','Auto-renew'],'An automatic renewal');
 DB::table('domains_operations')->where('operation_key','like','renew:history:%')->update(['state'=>'succeeded','safe_code'=>null]);
 
+// Staff open every request of this holding from the heading: not another name's, nor an earlier holding's of this name. A plan's steps are not entries, and only staff have them there.
 $ours=DB::transaction(static fn()=>DnsTemplate::create(['name'=>'History','enabled'=>true,'nameservers'=>['ns5.example.net','ns6.example.net'],'edited_by'=>$staff->id,'reason'=>'Synthetic history']));SiteDnsDefault::save($staff,$ours->id);
+$list=\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::requestsUrl((int)$d->id);parse_str((string)parse_url($list,PHP_URL_QUERY),$query);
+$elsewhere=$new(placeholderComFixtureName('other-domain-history-placeholder.com'));DB::table('domains_domains')->where('id',$elsewhere->domain_id)->update(['domain'=>$d->domain,'reservation_name'=>null]);
+Livewire\Livewire::actingAs($viewer)->withQueryParams($query)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations::class)->assertCanSeeTableRecords([$order])->assertCanNotSeeTableRecords([$elsewhere]);
+
 // The page reads a fixed number of queries however many entries it has.
-$pages=['history'=>static fn(Domain $d)=>[DomainHistory::entries($d,$in=DomainStateInputs::one($d),Reader::Staff),DomainHistory::entries($d,$in,Reader::Customer)],
+$pages=['staff'=>static fn(Domain $d)=>Livewire\Livewire::actingAs($viewer)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html(),
+    'history'=>static fn(Domain $d)=>[DomainHistory::entries($d,$in=DomainStateInputs::one($d),Reader::Staff),DomainHistory::entries($d,$in,Reader::Customer)],
     'customer'=>static fn(Domain $d)=>view('domains::partials.activity',['domain'=>$owners->present($d)])->render()];
 $count=static function(Closure $page)use($d):int{$fresh=$d->fresh();DB::flushQueryLog();DB::enableQueryLog();try{$page($fresh);return count(DB::getQueryLog());}finally{DB::disableQueryLog();}};
 $plan=static function()use($renew):void{
@@ -112,6 +118,8 @@ foreach([1,2] as $copy){
 $total=count($entries());$many=array_map($count,$pages);
 echo 'Entries '.$short.' and '.$total.', queries '.json_encode([$few,$many])."\n";expect($total>=$short+16,'Many more entries');foreach($many as $page=>$queries){expect($queries<=$few[$page],'More entries cost no more queries: '.$page);}
 $html=$pages['customer']($d->fresh());same([5,$total],[storefrontDom($html)->query('//section[@id="history"]//li[not(ancestor::details)]')->length,storefrontDom($html)->query('//section[@id="history"]//li')->length],'The customer sees the newest 5 and can open the rest');
+$html=$pages['staff']($d->fresh());same([$list],array_values(array_unique(array_filter(array_map(static fn($a)=>$a->getAttribute('href'),iterator_to_array(storefrontDom($html)->query('//*[@data-piece="section"][.//li[@data-domains-tone]]//a'))),static fn($href)=>$href===$list))),'The heading opens the list of its requests');
+same([8,$total],[storefrontDom($html)->query('//li[@data-domains-tone][not(ancestor::details)]')->length,storefrontDom($html)->query('//li[@data-domains-tone]')->length],'Staff see the newest 8 and can open the rest');
 $clock->instant=$d->fresh()->provider_expires_at->toDateTimeImmutable()->modify('+1 day');same(['expired','done',null,[]],$newest(),'The day it expired');
 // The word sheet: a title for each way a request can stand, and no line that repeats it.
 $words=new HistoryWords('enom','Enom');

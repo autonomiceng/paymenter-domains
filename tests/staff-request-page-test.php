@@ -276,14 +276,12 @@ $line=static fn(Operation $op)=>Labels::requestStatus($op)['reason'];
 same($title,$line($unsent),'Held and never sent reads Not sent');
 foreach([false,true] as $on){
     Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$b->serverId)->update(['processing_enabled'=>$on]);$steps[]=$step($unsent);
-    same(RequestFacts::reason($unsent),Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($unsent,$unsent->domain,true)['status']['reason'],'The rail names the same current retry gate');
 }
 $spent=$manageRow([]);fixtureManagementDeferrals($spent,array_map(static fn(int $i)=>$fixtureNow->modify('-'.(300-$i).' seconds'),range(0,4)));$spent=$spent->fresh();
 same([['warning',null,null],['warning','registrars',null],['info',null,null],['warning','domain',null]],$steps=[$step($wrong),...$steps,$step($spent)],'No matching account, then Orders off, is the step; an approved change asks nothing; spent tries send staff to the domain: '.json_encode($steps));
 config($flagsWere);$consent->delete();foreach($ordersWere as $server=>$on){Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->update(['processing_enabled'=>$on]);}
 $sealed=$manageRow([]);fixtureManagementSeal($sealed,$fixtureNow->modify('-120 seconds'));$sealed=$sealed->fresh();
 same('Registrar has not confirmed the result',$line($sealed),'Only a change that may have gone out is unknown');
-same('Under review',Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row((clone $sealed)->forceFill(['state'=>'succeeded','completed_at'=>now()]),$unsent->domain,true)['status']['label'],'A change the registrar has not read back reads Under review on the rail, as in customer History');
 same('Under review',RequestFacts::status((clone $sealed)->forceFill(['state'=>'succeeded','completed_at'=>now()])->setRelation('domain',$unsent->domain))['label'],'The request list and page read it the same');
 $failedUnsent=(clone $unsent)->forceFill(['state'=>'rejected']);
 same($title,$line($failedUnsent),'A failed change that never went out says so');
@@ -306,16 +304,13 @@ foreach(['register','transfer','renew','nameservers','contacts','lock','privacy_
     }
     foreach($pairs as [$stored,$reason,$state]){
         $op=$heldOp->fresh()->forceFill(['action'=>$kind,'state'=>$stored,...$reason]);
-        foreach(['page'=>RequestFacts::status($op,true,$heldOp->domain)['label'],'rail'=>Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($op,$heldOp->domain,true)['status']['label']] as $where=>$word){
-            if($word!==($kind==='register'&&$state==='held'?'Under review':$domainWord($state))){$words[]="$kind $state ($where): request \"$word\", domain \"{$domainWord($state)}\"";}
-        }
+        if(($word=RequestFacts::status($op,true,$heldOp->domain)['label'])!==($kind==='register'&&$state==='held'?'Under review':$domainWord($state))){$words[]="$kind $state: request \"$word\", domain \"{$domainWord($state)}\"";}
     }
     $op=(clone $queued)->forceFill(['action'=>$kind]);
     if(($word=RequestFacts::status($op)['label'])!==($kind==='register'?'Under review':$domainWord('held'))){$words[]="$kind queued, Orders off: request \"$word\", domain \"{$domainWord('held')}\"";}
 }
 same([],$words,'A request reads the same word as its domain for the same state, for every kind');
 same(['Under review','warning','Not sent. Orders are off for this account.'],array_values(RequestFacts::status($queued)),'Queued with Orders off reads Under review, amber, with the hold');
-same('Under review',Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($queued,$heldOp->domain,true)['status']['label'],'The rail reads the same');
 same('In progress',RequestFacts::status($queued,false)['label'],'A list that knows Orders are on skips the check');
 // The Status filter reads the same map: a queued request on an account with Orders off is in Under review, not In progress.
 DB::table('domains_operations')->where('id',$queued->id)->update(['state'=>'queued','safe_code'=>null]);
@@ -376,9 +371,7 @@ foreach(['register','transfer','renew','nameservers','contacts','lock','privacy_
     foreach(['contact_details_required','nameservers_required'] as $code){
         $op=$heldOp->fresh()->forceFill(['action'=>$kind,'state'=>'held','safe_code'=>$code]);
         $page=RequestFacts::status($op,true,$heldOp->domain);
-        foreach(['page'=>$page['label'],'rail'=>Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($op,$heldOp->domain,true)['status']['label']] as $where=>$word){
-            if($word!==$domainWord('setup_required')){$setup[]="$kind $code ($where): request \"$word\", domain \"{$domainWord('setup_required')}\"";}
-        }
+        if($page['label']!==$domainWord('setup_required')){$setup[]="$kind $code: request \"{$page['label']}\", domain \"{$domainWord('setup_required')}\"";}
         if(!is_string($page['reason'])||$page['reason']===''||$page['reason']==='Status missing'){$next[]="$kind $code";}
     }
 }

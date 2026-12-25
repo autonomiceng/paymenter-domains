@@ -22,7 +22,7 @@ require __DIR__.'/Support/staff-site-nameservers.php';
 $contactCallOffset=count($ms->calls);
 $writes=static fn()=>array_values(array_filter(array_slice($ms->calls,$contactCallOffset),fn($row)=>!in_array($row[0],['getDomainInfo','contactList','listRegisteredNameServers'],true)));
 $edit=static fn(string $action,array $data=[])=>Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])
-    ->callAction(TestAction::make('edit_'.$action)->schemaComponent('relationManagerTabs.sheet','content'),$data);
+    ->callAction(TestAction::make('edit_'.$action)->schemaComponent('sheet','content'),$data);
 $last=static fn(string $action)=>$d->operations()->where('action',$action)->orderByDesc('id')->first();
 $checkProgress=static function(string $text,bool $warning=false)use(&$d,$ports,$management,$clock,$user,$staff,$ms):void {
     storefrontViews();$before=$ms->calls;$owners=new OwnedDomains($clock,$ports,$management);
@@ -53,7 +53,7 @@ same('succeeded',$management->run($op->id,$driver)->state,'The same queue comple
 same(['contactAdd','contactDomainAssociate'],array_column($writes(),0),'One grant per automatic step');
 $checkProgress('Contact details verified.');
 // A modal opened against older stored contacts cannot silently overwrite a later save.
-$open=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->mountAction(TestAction::make('edit_contacts')->schemaComponent('relationManagerTabs.sheet','content'));
+$open=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->mountAction(TestAction::make('edit_contacts')->schemaComponent('sheet','content'));
 $edit('contacts',[...$contact,'first_name'=>'Bea'])->assertNotified(ManagementForms::REQUESTED);Cache::flush();
 $new=$last('contacts');$management->run($new->id,$driver);Cache::flush();same('succeeded',$management->run($new->id,$driver)->state,'Newer saved contacts complete');
 $before=$d->operations()->count();$open->callMountedAction()->assertNotified(Filament\Notifications\Notification::make()->danger()->title("Couldn't save this change")->body('This changed after you opened it. Reload the page and try again.'));
@@ -70,7 +70,7 @@ $queued=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\Domain
 foreach(['privacy_disable'=>false,'privacy_enable'=>true] as $action=>$private){
     expect(in_array('WHOIS privacy',$rows(),true),'Staff can start '.$action);
     Cache::put('domains-write-slot:'.$d->account_fingerprint,true,25); // Another write has the account, so the change waits where the row can show it.
-    Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->callAction(TestAction::make('edit_'.$action)->schemaComponent('relationManagerTabs.sheet','content'))->assertNotified(ManagementForms::REQUESTED);$op=$d->operations()->where('action',$action)->orderByDesc('id')->first();
+    Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->callAction(TestAction::make('edit_'.$action)->schemaComponent('sheet','content'))->assertNotified(ManagementForms::REQUESTED);$op=$d->operations()->where('action',$action)->orderByDesc('id')->first();
     same([(int)$staff->id,\Paymenter\Extensions\Servers\Domains\Presentation\State::Queued,false],[(int)$op->authorized_by,$queued(),in_array('WHOIS privacy',$rows(),true)],'The queued '.$action.' shows on the row and takes its button');
     Cache::flush();same(['succeeded',$private,null],[$management->run($op->id,$driver)->state,$ms->privacy,$queued()],'The registrar has '.$action.' and the row is no longer queued');
 }

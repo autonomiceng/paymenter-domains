@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\OneLine;
@@ -45,9 +44,7 @@ foreach (range(0,15) as $mask) {
     staffTableStandard($page,'Search domain or customer',['domain','customer','note','server_id']);staffRowsStandard($page,['server_id']);
     $page=Livewire::actingAs($user)->test(ViewDomain::class,['record'=>$held->id]);
     $page->assertSuccessful()->assertSet('data',null);
-    $activity=Livewire::actingAs($user)->test(RequestsRelationManager::class,['ownerRecord'=>$held,'pageClass'=>ViewDomain::class]);
-    $activity->assertSee('Request #'.$held->operations()->sole()->id);
-    $body=$page->html().json_encode($page->snapshot).$activity->html().json_encode($activity->snapshot);
+    $body=$page->html().json_encode($page->snapshot);
     expect(!str_contains($body,'PRIVATE-')&&!str_contains($body,'private-operation-'),'No secret/raw evidence in HTML or Livewire');
     expect(!str_contains($body,'827.43')&&!str_contains($body,'839.47')&&!str_contains($body,'Transfer code')&&!str_contains($body,'Auth code'),'Costs and metadata stay on the request page');
     // The request page keeps the independent cost and metadata permissions.
@@ -196,21 +193,11 @@ $review->safe_code='transfer_code_timeout'; $review->funding_basis='complimentar
 $neverPaid=RequestFacts::for($review); expect(array_key_exists('refund',$neverPaid)&&!isset($neverPaid['refund_fix']),'Never-paid rejections do not imply customer credit');
 same([null,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NO_PAID_INVOICE],[$neverPaid['refund'],$neverPaid['refund_sub']],'Never-paid refund is Missing with its cause');
 // A cross-bound operation must never appear just because its domain_id was forged through privileged SQL.
-$ordinaryActivity=Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$active,'pageClass'=>ViewDomain::class]);
-$ordinaryActivity->assertSee('Request #'.$active->operations()->sole()->id)->assertDontSee('Reason missing');
-DB::table('domains_operations')->where('domain_id',$active->id)->update(['safe_code'=>'unmapped_reason_code']);
-Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$active,'pageClass'=>ViewDomain::class])
-    ->assertSee('Missing (unmapped_reason_code)')->assertDontSee('Review retained evidence')->assertDontSee('Reason missing');
 DB::table('domains_operations')->where('domain_id',$active->id)->update(['safe_code'=>'PRIVATE-UNKNOWN']);
-Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$active,'pageClass'=>ViewDomain::class])
-    ->assertSee('Missing')->assertDontSee('Review retained evidence')->assertDontSee('Reason missing')->assertDontSee('PRIVATE-UNKNOWN');
+expect(!str_contains(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html(),'PRIVATE-UNKNOWN'),'An unknown code never echoes');
 $heldRequest=$held->operations()->sole();
 DB::table('domains_operations')->where('domain_id',$active->id)->update(['domain_id'=>$held->id,'safe_code'=>'PRIVATE-FORGED-CODE']);
-$activity=Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$held,'pageClass'=>ViewDomain::class]);
-$activity->assertCountTableRecords(2);
-same([ViewOperation::getUrl(['record'=>$heldRequest])],$activity->instance()->getTableRecords()->pluck('url')->filter()->unique()->values()->all(),
-    'History rows link only the request belonging to this holding');
-expect(!str_contains($activity->html(),'PRIVATE-FORGED'),'Foreign service/account/generation activity excluded');
+same([$heldRequest->id],array_column(domainHistory($held),'request'),'History has only the request of this holding');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>999999])->assertStatus(404);
 $customer=staffUser([]); $customer->update(['role_id'=>null]);
 Livewire::actingAs($customer)->test(ViewDomain::class,['record'=>$held->id])->assertForbidden();

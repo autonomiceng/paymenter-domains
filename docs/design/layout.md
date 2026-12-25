@@ -76,6 +76,7 @@ its callers, and keep this list and that test together.
 | `Holding/Identity` | Domain name, owner, reservation, native service link, cancellation, expiry and user deletion |
 | `Holding/Adoption` | Importing domains already at a registrar |
 | `Holding/Observation` | Reading domains at the registrar and storing what was seen |
+| `Holding/History` | What happened to a domain, one list for staff and its customer, and the changes found at the registrar |
 | `Holding/Retention` | Domains that left, the proof and the event sweep |
 | `Holding/Customer` | What a customer sees of their domains: ownership reads, state, summaries and the native service view |
 | `Money` | Entry points for invoice money and decisions, price display and the AE Stripe boundary |
@@ -93,7 +94,7 @@ its callers, and keep this list and that test together.
 | `Storefront/Search` | Public DNS and RDAP lookups, quotas and suggestions |
 | `Staff/Access` | Staff permissions and grants |
 | `Staff/Alerts` | Alerts to staff about requests and obligations |
-| `Staff/Holdings` | Staff reads and reviews of a domain and its history |
+| `Staff/Holdings` | Staff reads and reviews of a domain |
 | `Staff/Release` | Releasing held work |
 | `Staff/Requests` | Staff reads, reviews, reasons and writes for a request |
 | `Staff/Settings` | Settings inventory, reviews, writes, site-wide choices and account checklists |

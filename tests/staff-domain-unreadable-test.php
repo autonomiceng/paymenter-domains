@@ -8,7 +8,6 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema};
@@ -70,11 +69,7 @@ $reply=DB::table(OperationSchema::EVIDENCE)->where(['operation_id'=>$lost->id,'k
 DB::table(OperationSchema::EVIDENCE)->where('id',$reply->id)->update(['evidence'=>'unreadable-acquisition-reply']);
 $check('staff domain list with unreadable acquisition',fn()=>Livewire::actingAs($actor)->test(ListDomains::class)
     ->assertSuccessful()->searchTable($holding->domain)->assertCanSeeTableRecords([$holding]));
-$check('staff holding history with unreadable acquisition',function()use($actor,$holding,$lost):void{
-    $history=Livewire::actingAs($actor)->test(RequestsRelationManager::class,['ownerRecord'=>$holding,'pageClass'=>ViewDomain::class])->assertSuccessful();
-    $links=collect($history->instance()->getTableRecords()->items())->pluck('url');
-    expect($links->contains(OperationResource::getUrl('view',['record'=>$lost])),'History links to the original request');
-});
+$check('staff holding history with unreadable acquisition',fn()=>expect(in_array($lost->id,array_column(domainHistory($holding),'request'),true),'History links to the original request'));
 expect(!RegistrarAnswers::readable($lost->fresh()),'Unreadable acquisition evidence cannot support a staff answer');
 same([],$unreadable,'Unreadable saved data renders without granting an edit or renewal');
 

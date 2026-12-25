@@ -26,7 +26,7 @@ Cache::flush();
 $page=Livewire\Livewire::actingAs($actor)->test(ViewDomain::class,['record'=>$d->id]);
 $page->assertSee('Not read');
 $clock->instant=$clock->now()->modify('+61 seconds');
-$page->callAction('sync_now')->assertNotified('Sync queued')->assertSee('Sync requested')->assertSee('Sync in progress')->assertActionDisabled('sync_now');
+$page->callAction('sync_now')->assertNotified('Sync queued')->assertSee('Sync in progress')->assertActionDisabled('sync_now');
 same(1,DB::table('jobs')->count(),'One queued job');
 $queuedHtml=$page->html();
 // Sync now locks the account before the read work, the order scheduler discovery uses, so the two cannot deadlock.
@@ -52,36 +52,16 @@ same(0,DB::table('jobs')->count(),'Worker consumes the job');
 same(0,DB::table('failed_jobs')->count(),'No failed queue job');
 same(0,App\Models\Notification::where('user_id',$actor->id)->count(),'A first successful read only confirms records and stays out of the bell');
 same($clock->now()->format(DATE_ATOM),$d->fresh()->last_synced_at->format(DATE_ATOM),'Worker advances saved domain facts');
-$page->call('pollManagement')->assertSee('0 records')->assertSee('Domain synced');
+$page->call('pollManagement')->assertSee('0 records');
 // The read records leave Not read; a family this read did not return keeps its own state until its scheduled read.
 $doc=new DOMDocument();libxml_use_internal_errors(true);$doc->loadHTML('<?xml encoding="utf-8"?>'.$page->html());libxml_clear_errors();
 $dnsRow=(new DOMXPath($doc))->query('//div[@data-piece="row"][div[contains(@class,"domains-panel-row-k")][normalize-space()="DNS records"]]');
 expect($dnsRow->length===1&&!str_contains($dnsRow->item(0)->textContent,'Not read'),'A completed read leaves the DNS records row read');
 expect(str_contains($queuedHtml,'wire:poll.2s.keep-alive="pollManagement"'),'An open staff page must poll while its sync is queued');
 expect(!str_contains($page->html(),'wire:poll.'),'Completed sync stops polling');
-$syncEvents=array_values(array_filter(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::entries($d->fresh()),fn($entry)=>is_array($entry)&&in_array($entry['event']??null,['Sync requested','Domain synced'],true)));
-same('Domain synced',$syncEvents[0]['event']??null,'Same-second completion is newer than its request in Activity');
-// The real queued sync retains its staff identity for both history surfaces, even after a name change.
+// The real queued sync retains its staff identity.
 $saved=$d->fresh()->observation;
 same([[$actor->id,'Alex Admin'],[$actor->id,'Alex Admin']],array_map(fn(array $entry)=>[$entry['actor_id'],$entry['actor_name']??null],$saved['sync_history']),'Sync request and completion retain the acting staff member');
-$actor->update(['first_name'=>'Updated','last_name'=>'Operator']);
-$rail=$page->call('pollManagement')->html();
-$history=Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager::class,
-    ['ownerRecord'=>$d->fresh(),'pageClass'=>ViewDomain::class])->assertSuccessful()->html();
-foreach ([$rail,$history] as $i=>$html) {
-    $dom=new DOMDocument;@$dom->loadHTML($html);$xpath=new DOMXPath($dom);
-    foreach (['Sync requested','Domain synced'] as $event) {
-        $selector=$i===0?'//*[@data-piece="trace"]/li':'//tbody/tr';
-        $rows=$xpath->query($selector.'[contains(.,"'.$event.'")]');
-        same(1,$rows->length,'Each history surface shows the sync event once');
-        expect(str_contains($rows->item(0)->textContent,'Alex Admin'),'The sync history row keeps the recorded staff name');
-    }
-}
-// Existing saved syncs have only an ID, so they resolve the staff name without rewriting history.
-foreach ($saved['sync_history'] as &$entry) { unset($entry['actor_name']); } unset($entry);
-$d->update(['observation'=>$saved]);
-$legacy=array_values(array_filter(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::entries($d->fresh()),fn($entry)=>is_array($entry)&&in_array($entry['event']??null,['Sync requested','Domain synced'],true)));
-same(['Updated Operator','Updated Operator'],array_column($legacy,'by'),'Existing sync history identifies staff from its saved ID');
 // The same facts with a new read time are quiet; changed records deserve one staff notice.
 $sync=static function()use($actor,$d,$clock):void {
     $clock->instant=$clock->now()->modify('+61 seconds');

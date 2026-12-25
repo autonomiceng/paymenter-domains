@@ -134,14 +134,12 @@ same([],$failures,'Turning Auto-renew off beside an open invoice');
 Carbon\Carbon::setTestNow(null);$clock->instant=new DateTimeImmutable('2028-09-27T12:00:00Z');
 staffPanel();Auth::login(staffUser([Staff::VIEW]));$save($d,false);
 $facts=DomainDecisions::for($d->fresh());same([['Off',true],false,'cancelled'],[[$facts['Renewal']['value'],$facts['Renewal']['ownerOff']],isset($facts['Open invoice']),$next->fresh()->status],'Staff sees owner Off and no invoice left to pay');
-Livewire\Livewire::test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager::class,['ownerRecord'=>$d->fresh(),'pageClass'=>Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class])
-    ->assertSee('Auto-renew turned off')->assertSee(trim($user->first_name.' '.$user->last_name)?:'Customer');
+same(trim($user->first_name.' '.$user->last_name),domainHistory($d,kind:'auto_renew')[0]['who'],'History names the customer');
 $staffActor=staffUser([Staff::VIEW]);
 DB::table('domains_events')->where('subject_type','domain')->where('subject_id',$d->id)->where('kind','owner_auto_renew')->update(['details'=>'invalid ciphertext']);
 Auth::login($staffActor);
 $facts=DomainDecisions::for($d->fresh())['Renewal'];same(['Off',true],[$facts['value'],$facts['ownerOff']],'Unreadable audit does not break staff facts');
 $native=\Livewire\Livewire::actingAs($staffActor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id]);
 $native->assertSuccessful();
-\Livewire\Livewire::actingAs($staffActor)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager::class,['ownerRecord'=>$d->fresh(),'pageClass'=>Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class])
-    ->assertSuccessful()->assertSee('Auto-renew changed')->assertDontSee('invalid ciphertext');
+same([],domainHistory($d,kind:'auto_renew'),'An unreadable change has no words');
 echo "Owner renewal payment, later cycle and staff facts passed.\n";$nativeSuccessful=true;

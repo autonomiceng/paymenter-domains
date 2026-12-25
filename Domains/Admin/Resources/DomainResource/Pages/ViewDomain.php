@@ -5,21 +5,21 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pa
 use Filament\Actions\Action;
 use Filament\Forms\Components\{Checkbox, Hidden};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionMapping, AdoptionRenewalEligibility};
+use App\Admin\Resources\InvoiceResource;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, OperationResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DepartedPage, DomainRows, Facts, RegistrarRows, Sheet};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\{
     AcquisitionActions, AcquisitionPaymentReview, DomainEditActions, HoldingActions, NoticeReview, OperationActions,
 };
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices, DomainSlots, StaffDomainStatus};
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
+use Paymenter\Extensions\Servers\Domains\Holding\History\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Money\MoneyDisplay, Presentation\DomainPage, Presentation\DomainSheet, Presentation\Fact, Presentation\Reader, Presentation\RequestStatus, Presentation\StaffTime, Presentation\State};
@@ -154,12 +154,6 @@ class ViewDomain extends RecordDetailPage
     /** The head's step as plain text, so rows and Activity can leave out what it already says. */
     private function said(): ?string
     { $step=$this->headLine()['step']; return $step===null?null:html_entity_decode(strip_tags($step instanceof Htmlable?$step->toHtml():$step),ENT_QUOTES|ENT_HTML5); }
-    /** History gets the request the head names and the head's words, so it leaves out the reason the head already says (DomainHistory::repeatsHead). */
-    public function getRelationManagers(): array
-    {
-        return array_map(fn($manager)=>$manager===RequestsRelationManager::class?RequestsRelationManager::make([
-            'headRequest'=>DomainNotices::headRequest($this->getRecord(),$this->status(),$this->edits()['request'],$this->notice()),'headSaid'=>$this->said()]):$manager,parent::getRelationManagers());
-    }
     /** Unreadable evidence has its own notice; it cannot establish a departure finding. */
     private function departureSuspected(): bool
     { try { return isset($this->record)&&DepartureChecks::suspected($this->getRecord()); } catch (\Illuminate\Contracts\Encryption\DecryptException) { return false; } }
@@ -466,12 +460,19 @@ class ViewDomain extends RecordDetailPage
         $outcome=\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()?array_values(array_filter(array_intersect_key(\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::rows($d),['name'=>1,'email'=>1]))):[];
         return [$step->key('row-departure-next-step'),Row::make('First read',$first)->key('row-first-read'),Row::make('Recheck',$recheck)->actions($this->cachedActions['check_departure']??$this->check_departureAction()),Row::make('Public registry',$registryValue),...$outcome];
     }
-    /** The rail: the newest history, with the History tab holding the rest. */
+    /** The rail: what happened to the domain. A title opens its request. */
     protected function rail(): array
     {
-        $d=$this->getRecord(); $entries=DomainHistory::entries($d,$this->edits()['reads']??null);
-        if ($entries===[]) { return [Section::make('Activity',[Row::make('History',Value::state(State::NotSet,Reader::Staff,'No history yet.'))])]; }
-        return [Section::make('Activity',[DomainHistory::trace($d,$entries,DomainNotices::headRequest($d,$this->status(),$this->edits()['request'],$this->notice()),$this->said())])];
+        $d=$this->getRecord();
+        $entries=array_map(static function(array $entry): array {
+            $invoice=$entry['invoice'];
+            return [...$entry,'url'=>$entry['request']===null?null:Facts::url(static fn()=>OperationResource::getUrl('view',['record'=>$entry['request']])),
+                'invoice'=>$invoice===null?null:[$invoice->number?:'Proforma #'.$invoice->id,InvoiceResource::canEdit($invoice)?Facts::url(static fn()=>InvoiceResource::getUrl('edit',['record'=>$invoice->id])):null]];
+        },DomainHistory::entries($d,$this->edits()['reads']??DomainStateInputs::one($d),Reader::Staff));
+        if ($entries===[]&&!$d->operations()->exists()) { return []; }
+        $url=Facts::requestsUrl((int)$d->id);
+        return [Section::make('History',[Partial::make('domains::components.history',['entries'=>$entries,'shown'=>8,'staff'=>true])])
+            ->link(Sheet::button(Action::make('registrar_requests')->label('Registrar requests')->url($url)->visible($url!==null)))];
     }
     /** Every open account hold in Billing, the first as its notice, each with Release hold when this reader may release it. @return list<Row> */
     private function accountHolds(Domain $d): array
@@ -555,7 +556,7 @@ class ViewDomain extends RecordDetailPage
             $out[$heldIn][]=[State::UnderReview,$line,$link];
         }
         // The account's switch is off: its own word, the step, and the page that holds the switch.
-        if ($heldIn!==null&&($edits['paused']??null)!==null) { $out[$heldIn][]=[State::OrdersPaused,$edits['paused'],($url=$this->facts()['Registrar']['url']??null)?Sheet::link('paused_account',DomainDecisions::LINKS['Registrar'],$url):null]; }
+        if ($heldIn!==null&&($edits['paused']??null)!==null) { $out[$heldIn][]=[State::OrdersPaused,$edits['paused'],($url=$this->facts()['Registrar']['url']??null)?Sheet::link('paused_account',\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN,$url):null]; }
         return $out;
     }
     /** Facts that come from the registrar read. */
@@ -628,7 +629,7 @@ class ViewDomain extends RecordDetailPage
         if ($this->departureSuspected()&&in_array($label,['Transfer lock','Email auth code','Contacts','Nameservers'],true)) { $this->blocked[$label]=true; return [Sheet::button(Action::make('paused_'.md5($label))->label(self::blockedLabel($label,$fact)))]; }
         $side=array_map(fn(Action $action)=>in_array($action->getLabel(),['Edit','Change'],true)?Sheet::edit($action,$label):Sheet::button($action),$this->sheet()->action(self::ROWS[$label]??'')!==null?$edits['rows'][$label]??[]:[]);
         if ($side===[]&&$edits['held']&&in_array($label,self::BLOCKED,true)) { $side[]=Sheet::button(Action::make('held_'.md5($label))->label(self::blockedLabel($label,$fact))); $this->blocked[$label]=true; }
-        if ($fact['url']&&isset(DomainDecisions::LINKS[$label])) { $side[]=Sheet::link('open_'.md5($label),DomainDecisions::LINKS[$label],$fact['url']); }
+        if ($fact['url']&&isset(DomainDecisions::LINKS[$label])) { $side[]=Sheet::button(Sheet::link('open_'.md5($label),'View',$fact['url']))->extraAttributes(['aria-label'=>DomainDecisions::LINKS[$label]]); }
         return $side;
     }
     /** Rows whose button stays, blocked, while changes are held. */

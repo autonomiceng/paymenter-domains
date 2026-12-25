@@ -87,8 +87,6 @@ a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-l
 {{-- The shared admin CSS gives a clamped note margin instead of padding; a one-line note keeps the cell padding, so the row stays 44px. --}}
 [data-domains-table] .fi-ta-cell .domains-list-note{margin-block:0}
 td.domains-history-detail{min-width:20rem}
-/* Every History row names its request, so the name underlines with its row, as a list's name does. */
-.fi-ta-row:not(:hover,:focus-within) .domains-history-detail .domains-link{text-decoration:none}
 [data-domains-table] .domains-note{min-width:0;max-width:none}
 [data-domains-table] :is(.fi-ta-row>td,.fi-ta-table>thead>tr>th):first-child{position:sticky;inset-inline-start:0;z-index:1;background:var(--domains-surface)}
 [data-domains-table] :is(.fi-ta-row>td,.fi-ta-table>thead>tr>th):first-child:has(input[type=checkbox])+:is(td,th){position:sticky;inset-inline-start:44px;z-index:1;background:var(--domains-surface)}
@@ -225,7 +223,17 @@ td.domains-history-detail{min-width:20rem}
 :where(.domains-panel-step-h){display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
 :where(.domains-panel-step-d){font-size:.75rem;line-height:1.125rem;color:var(--panel-fg-2,inherit)}
 :where(.domains-panel-step-w){font-weight:500;white-space:nowrap}
-:where(.domains-panel-step-r){display:inline-block;max-width:100%}
+/* A domain's history: the title opens its request in its own colour; what changed reads brighter than who and when. */
+.domains-history .domains-history-title{display:block;color:inherit;font-weight:inherit}
+a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3px}
+.domains-history .domains-a{color:var(--panel-cyan,var(--primary-600))}
+.domains-history .domains-panel-step-d{display:block}
+.domains-history .domains-history-line{color:var(--panel-fg-2,inherit);overflow-wrap:anywhere}
+.domains-history .domains-mono{font-family:var(--panel-font-mono,ui-monospace,monospace)}
+.domains-history-older>summary{width:fit-content;margin:14px 0 0 30px;font-size:13px;font-weight:500;color:var(--panel-cyan,var(--primary-600));cursor:pointer;list-style:none}
+.domains-history-older[open]>summary{display:none}
+.domains-panel-trace:has(+.domains-history-older[open])>.domains-panel-step:last-child{padding-bottom:16px}
+.domains-panel-trace:has(+.domains-history-older[open])>.domains-panel-step:last-child::after{display:block}
 :where(.domains-panel-step-a){display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:4px}:where(.domains-panel-step-a:empty){display:none}
 :where(.domains-panel-partial){display:block;min-width:0;overflow-wrap:anywhere}
 .fi-modal-window.domains-template-dialog{width:100%;max-width:30rem}

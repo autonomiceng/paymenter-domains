@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Missing, State};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\{AcquisitionActions, DomainEditActions, HoldingActions};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
@@ -516,16 +515,13 @@ foreach([['Not sent: orders paused for this domain',true],['Turn Orders on to se
     same($kept,str_contains(DomainDecisions::besideHead(['Registrar'=>['sub'=>'Enom, Test, '.DomainDecisions::ORDERS_OFF]],$said)['Registrar']['sub'],DomainDecisions::ORDERS_OFF),'Registrar row beside: '.$said);
 }
 
-// History: requests, staff renewal changes and owner auto-renew changes, newest first.
-$history=Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$active->fresh(),'pageClass'=>ViewDomain::class]);
-$history->assertSee('Search changes')->assertSee('Request #'.$active->operations()->sole()->id)->assertSee('Transfer')->assertSee('Completed')->assertSee('System')->assertDontSee('827.43');
+// Staff and owner Auto-renew changes, each by who made it. A domain with no history has no section for it.
 DB::table('domains_domains')->where('id',$active->id)->update(['renewal_policy'=>encrypt(json_encode([...$policy,'staff_holdings'=>[['at'=>'2026-10-21T09:30:00Z','actor_id'=>$viewer->id,'action'=>'stop','reason'=>'Customer asked by phone']]]),false)]);
 DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Audit\Audit::append($active->id,'owner_auto_renew',['actor_id'=>$customer->id,
     'before_revision'=>'on','after_revision'=>'off','data'=>['enabled'=>false],'at'=>new DateTimeImmutable('2026-10-22T08:00:00Z')],null,'domain',(int)$customer->id));
-$history=Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$active->fresh(),'pageClass'=>ViewDomain::class]);
-$history->assertSeeInOrder(['Oct 22, 2026, 8:00 AM UTC','Auto-renew turned off','Ada Lovelace','Oct 21, 2026, 9:30 AM UTC','Auto-renew turned off','Customer asked by phone','Synthetic Staff']);
+same([['auto_renew','Ada Lovelace','2026-10-22 08:00'],['stop','Synthetic Staff','2026-10-21 09:30']],array_map(fn($e)=>[$e['kind'],$e['who'],$e['at']->format('Y-m-d H:i')],array_values(array_filter(domainHistory($active),fn($e)=>$e['kind']!=='transfer'))),'Newest first, each by who made it');
 DB::table('domains_operations')->where('domain_id',$demo->id)->delete();
-Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$demo,'pageClass'=>ViewDomain::class])->assertSee('No history yet');
+same([[],0],[domainHistory($demo),substr_count(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$demo->id])->html(),'data-piece="trace"')],'No history, no section');
 
 // Action copy.
 same('Closes the unpaid order and releases the domain name.',AcquisitionActions::DESCRIPTION,'Cancel order description');

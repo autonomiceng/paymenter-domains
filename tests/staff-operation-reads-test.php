@@ -31,7 +31,6 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
 };
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt,RenewalCompletion};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,OperationSchema,OperationWriter,PurchaseFinalAnswer,ReadToken,StepKey};
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
     DomainObservation, ObservationRecords, ObservationSchema, ObservationWork,
 };
@@ -187,8 +186,6 @@ commerceReject(fn()=>app(ObservationWork::class)->resume($soloWork,'staff_review
 same(0,(int)DB::table('domains_observation_work')->where('id',$soloWork)->value('resumes'),'A stale or foreign review resumes nothing');
 $soloPage->callAction('resume_observation')->assertNotified('Sync resumed');
 same(1,(int)DB::table('domains_observation_work')->where('id',$soloWork)->value('resumes'),'No-request domain resumes');
-$soloEntries=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::entries($soloDomain->fresh());
-same(1,count(array_filter($soloEntries,fn(array $row)=>$row['event']==='Sync resumed'&&$row['sub']===null)),'History names the resume once');
 same(false,$domainResume($soloDomain),'A resumed no-request domain offers no second resume');
 // Read resume retains original attempt/funding; limits and current generation remain engine-owned.
 [$resume]=$prepare(placeholderComFixtureName('staff-resume-placeholder.com'));
@@ -530,7 +527,7 @@ same([false,$writes],[RegistrarAnswers::ready($lostRenew->fresh(),$clock->now())
 // One unreadable reply hides only its own request: a batch read keeps the other renewal's facts, and the domain history still reads.
 $batch=RenewalAttempt::loaded([$lostRenew->fresh(),$limitRenew->fresh()]);
 same([false,true],[isset($batch[$lostRenew->id]),$batch[$limitRenew->id]?->sealed()],'A batch read keeps the readable renewal and leaves out the unreadable one');
-expect(DomainHistory::entries($lostDomain->fresh())!==[],'The domain history still reads beside an unreadable reply');
+expect(domainHistory($lostDomain)!==[],'The domain history still reads beside an unreadable reply');
 same(true,$recovers(),'An unreadable reply never turns off recovery for the account');
 DB::table(OperationSchema::EVIDENCE)->where('id',$reply->id)->update(['evidence'=>$reply->evidence]);
 echo "Native staff actions: permissions, confirmations, reasons, audit, stale/replay/binding, read-only reconciliation, credit and cycle replacement passed.\n";
