@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/observation-records-ready.php';
 require_once __DIR__.'/Support/staff-panel.php';
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin,
 };
@@ -85,6 +85,14 @@ expect(in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCo
 // An explicit sync can retry a failed record read, without a new staff recovery step.
 $state->fault='GetHosts';$observer->run($d->id,readRecords:true);expect(ObservationRecords::held($d->fresh()),'Failed explicit record read is visible');
 $state->fault='';$observer->run($d->id,readRecords:true);expect(!ObservationRecords::held($d->fresh()),'Next explicit sync recovers record read');
+// A form opened before a failed registrar read cannot save after staff resume the stopped read.
+$stale=['digest'=>$dnsOpen()->getOriginalContent()->getData()['page']->digest,'record'=>['type'=>'A','name'=>'','value'=>'192.0.2.1']];
+$clock->instant=$clock->now()->modify('+1 day');$state->calls=[];$observation->fault='info_missing';
+same('read_no_evidence',$work->tick(2)[$d->server_id]['holding'],'An unreadable domain read stops the record stage');
+$observation->fault='';$work->resume(DB::table('domains_observation_work')->where('domain_id',$d->id)->sole()->id,'staff_primary_resume');
+$count=\Paymenter\Extensions\Servers\Domains\Models\Operation::count();$dnsSend($stale);
+same($count,\Paymenter\Extensions\Servers\Domains\Models\Operation::count(),'A form opened before the failed read cannot save after the resume');
+same([],$state->calls,'The stale form writes nothing at the registrar');
 // Enom discovers an in-domain nameserver it has never managed locally.
 $observation->nameservers=$state->ns=['ns-fresh.'.$d->domain,'ns2.example.net'];$state->glue['ns-fresh.'.$d->domain]='8.8.4.4';
 $state->calls=[];$observer->run($d->id,readRecords:true);
