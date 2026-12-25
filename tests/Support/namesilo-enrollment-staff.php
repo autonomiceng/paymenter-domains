@@ -144,3 +144,12 @@ same(null,RegistrarBalances::facts($a,$balanceClock->now())['cause'],'Successful
 $GLOBALS['enrollmentExpectedContext']='api';
 Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$s->id])->assertSee('Add funds')->assertSeeHtml('https://ote.namesilo.com/cart/add-funds')->assertDontSee('www.namesilo.com');
 $n=$GLOBALS['enrollmentCalls'];$refuse(fn()=>$attempt(['api_key'=>'synthetic-ote-key']),'Duplicate key must use original enrollment');same($n,$GLOBALS['enrollmentCalls'],'Duplicate key refuses before read');
+// A key check NameSilo does not confirm saves no account and no credentials.
+$GLOBALS['enrollmentExpectedTimeout']=10000;$unconfirmed=$fresh();$n=$GLOBALS['enrollmentCalls'];
+$refuse(fn()=>$attempt(['api_key'=>'wrong-key'],$unconfirmed),'Wrong key');
+same([$n+1,0,0],[$GLOBALS['enrollmentCalls'],Account::where('server_id',$unconfirmed->id)->count(),$unconfirmed->settings()->whereIn('key',[NameSiloSandbox::KEY,'domains_credentials','domains_verified_credentials'])->count()],
+    'An unconfirmed key check saves no account and no credentials');
+// A server that still holds data refuses enrollment before any key check.
+$retained=$fresh();DB::table('domains_tlds')->insert(['server_id'=>$retained->id,'registrar_key'=>'namesilo','account_fingerprint'=>str_repeat('a',64),'tld'=>'example.test']);
+$n=$GLOBALS['enrollmentCalls'];$refuse(fn()=>$attempt([],$retained),'Retained data');
+same([$n,0],[$GLOBALS['enrollmentCalls'],Account::where('server_id',$retained->id)->count()],'A server that still holds data refuses before the key check');
