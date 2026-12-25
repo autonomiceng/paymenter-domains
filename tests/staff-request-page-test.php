@@ -261,7 +261,7 @@ same(['Refund approved','Refund approved','Refund approved','Refund approved'],
 $unsent=$manageRow([]);fixtureManagementClaim($unsent,$fixtureNow->modify('-400 seconds'),$fixtureNow->modify('-1 second'));$unsent=$unsent->fresh();
 $step=static fn(Operation $op)=>[($n=RequestFacts::notice($op,['reason'=>'Registrar has not confirmed the result']))['tone'],$n['link']??null,$n['link_label']??null];
 $title='Not sent. Nothing changed at the registrar.';
-$accounts=Paymenter\Extensions\Servers\Domains\Models\Account::query();$ordersWere=$accounts->pluck('processing_enabled','server_id')->all();$accounts->update(['processing_enabled'=>true]);
+$accounts=Paymenter\Extensions\Servers\Domains\Models\Account::query();$ordersWere=$accounts->toBase()->pluck('processing_enabled','server_id')->all();$accounts->update(['processing_enabled'=>true]);
 $namesilo=(clone $unsent)->forceFill($heldOp->only(['server_id','registrar_key','account_fingerprint']));$wrong=(clone $unsent)->forceFill(['account_fingerprint'=>str_repeat('0',64)]);
 same([['warning','registrars',null],['warning','registrars',null]],[$step($unsent),$step($namesilo)],'Paused Enom and NameSilo changes send staff to the account, never to a switch');
 $flags=['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.management'=>true];$flagsWere=array_map('config',array_combine(array_keys($flags),array_keys($flags)));config($flags);
@@ -320,6 +320,12 @@ $filter('status',['in_progress'])->assertCanNotSeeTableRecords([$queued]);
 $orders->update(['processing_enabled'=>true]);
 $filter('status',['in_progress'])->assertCanSeeTableRecords([$queued]);
 $filter('status',['under_review'])->assertCanNotSeeTableRecords([$queued]);
+// A Live account saved On sends nothing without its approval, so the filter and the word read it as off too.
+$mode=(clone $orders)->toBase()->value('environment');(clone $orders)->toBase()->update(['environment'=>'live']);
+$filter('status',['under_review'])->assertCanSeeTableRecords([$queued]);
+$filter('status',['in_progress'])->assertCanNotSeeTableRecords([$queued]);
+same('Under review',RequestFacts::status($queued->fresh())['label'],'The word reads the same account as off');
+(clone $orders)->toBase()->update(['environment'=>$mode]);
 // The list reads the Orders switches once, for its Status filter and its rows, even when a switch changes while it is built.
 DB::table('domains_operations')->where('id',$queued->id)->update(['action'=>'register','state'=>'queued','safe_code'=>null]);
 $flip=static function(bool $enabled) use ($orders): void {

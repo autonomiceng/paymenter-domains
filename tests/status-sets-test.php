@@ -71,7 +71,6 @@ foreach ([
     'server_disabled'=>$pill('Not connected','gray','Off in Paymenter'),
     'server_unavailable'=>$pill('Connection failed','danger','Registrar account not found'),
     'site_invalid'=>$pill('Connection failed','danger','Site address must use HTTPS'),
-    'site_unbound'=>$pill('Connection failed','danger','Site address not approved for live mode'),
     'site_mismatch'=>$pill('Connection failed','danger','Site address changed'),
     'configuration_unavailable'=>$pill('Connection failed','danger','Could not load account settings'),
     'something_new'=>$pill('Connection failed','danger','Status missing'),

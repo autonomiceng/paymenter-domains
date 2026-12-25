@@ -52,9 +52,9 @@ Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$held->id])->asse
 same(['Request #'.$ops[0]->id.' unconfirmed'],PaidUncertainty::for($held),'Account-wide hold names the request');
 // The registrar account page says the account-wide hold in its Balance and usage notice, as the Domains list does; the head keeps the account's own state.
 $accountHold=PaidUncertainty::accounts((int)$ops[0]->server_id);expect($accountHold!==null,'Fixture holds paid changes on the account');
-$accountPage=new \Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;$accountPage->account=(int)$ops[0]->server_id;$accountHead=$accountPage->getSubheading();
+$accountPage=new \Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;$accountPage->account=(int)$ops[0]->server_id;$accountHead=(fn()=>$this->accountHead()->line())->call($accountPage);
 $holdText=static fn($html)=>html_entity_decode(strip_tags($html instanceof \Illuminate\Contracts\Support\Htmlable?$html->toHtml():(string)$html),ENT_QUOTES|ENT_HTML5);
-// This fixture's catalogue is retired, so only the paid-request notice is built, not the whole sheet.
+// This fixture's catalogue is retired, so only the account's own head and the paid-request notice are built, not the System checks or the whole sheet.
 $paidNotice=(fn()=>$this->notice('paid-orders')[0]??null)->call($accountPage);
 $accountHolds=PaidUncertainty::holds((int)$ops[0]->server_id);
 expect($paidNotice!==null&&str_contains((string)(fn()=>$this->rowValue->sub)->call($paidNotice),PaidUncertainty::line($accountHolds[0])),'Registrar account notice names the paid changes hold');

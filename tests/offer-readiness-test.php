@@ -32,13 +32,13 @@ $ports->apply(new FeedObserved($binding, 'ai', $costs), $version);
 $review = $ready->review($a, ['renewal' => true]);
 expect(collect($review['costs'])->contains('tld', 'net'), 'Annual endings can activate alongside a two-year minimum');
 expect(!collect($review['failures'])->contains('tld', 'ai'), 'An excluded ending never blocks activation');
-$stamp=$ready->stamp($a);
+$reviewStamp=static fn():string=>\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp((int)$a->server_id);$stamp=$reviewStamp();
 DB::table('domains_tlds')->where('id',$tlds[0]->id)->update(['catalogue_facts'=>null]);
 $r=$ready->review($a,$features);
-expect($r['failures']!==[]&&$r['missing']!==null,'Unknown facts refuse Activate and name the failed row');
+expect($r['failures']!==[]&&$r['missing']!==null,'Unknown facts refuse the turn-on and name the failed row');
 expect(collect($r['costs'])->contains('tld','net'),'A failed ending retains readable sibling readiness');
-// A background terms read never stales the review; locked Activate reads the facts again below.
-same($stamp,$ready->stamp($a),'A background fact change leaves the review stamp');
+// A background terms read never stales the review; the locked turn-on reads the facts again below.
+same($stamp,$reviewStamp(),'A background fact change leaves the review stamp');
 same($r,DB::transaction(fn()=>$ready->review($a,$features,true)),'Display and strict locked readiness use the same offer decisions');
 foreach(['null','{"stops":"register"}'] as $malformed){
     DB::table('domains_tlds')->where('id',$tlds[0]->id)->update(['catalogue_intent'=>$malformed]);

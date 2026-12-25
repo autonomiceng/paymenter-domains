@@ -15,11 +15,11 @@ use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarPage, RegistrarRows, Sheet};
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\{LiveActivationAction, RestoreCostAction, SettingsActions};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\{RestoreCostAction, SettingsActions};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation, RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, RegistrarFacts, StaffSettingsWrites};
@@ -99,17 +99,18 @@ class RegistrarAccount extends DetailPage
         }
         $this->pause = ($this->status()['paused'] ?? false) ? $this->pauseNotice() : null;
         $rows = [...$this->checklist($a), 'WHOIS privacy' => self::whois($a)];
-        $pick = fn (string ...$labels) => array_values(array_filter(array_map(fn (string $label) => $rows[$label] ?? null, $labels)));
+        $rows[AccountChecklist::REQUESTS]['also'] = [$this->openRequests()];
+        $pick = fn (string ...$labels) => array_values(array_filter(array_map(fn (string $label) => empty($rows[$label]['check']) ? $rows[$label] ?? null : null, $labels)));
         $balance = RegistrarFacts::connected($a, $this->status())
             ? Section::make('Balance', $this->rows($this->balanceRows($a)), null, 'usage')
             : null;
         if ($balance !== null && ($funds = $this->balance($a)['funds'])) { $balance = $balance->link(Sheet::link('add_funds', 'Add funds', $funds, external: true)); }
         return [
             ...array_map(Section::notice(...), [...($this->pause === null ? [] : [$this->pause]), ...$this->notice('paid-orders')]),
-            Section::make('Account', [...$this->notice('account'), ...$this->rows([...$this->accountRows($a), ...$pick('API connection'), ...$this->activityRows($s, $a), $this->sharedSettings()])], null, 'account'),
+            Section::make('Account', [...$this->notice('account'), ...$this->rows([...array_slice($account = $this->accountRows($a), 0, 2), ...$pick(AccountChecklist::REQUESTS), ...array_slice($account, 2), ...$pick('API connection'), ...$this->activityRows($s, $a), $this->sharedSettings()])], null, 'account'),
             ...($balance === null ? [] : [$balance]),
-            Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick('Orders', 'Registrations', AccountChecklist::TRANSFER_LABEL, 'TLDs for sale', 'TLD prices')), ...$this->rows($this->restoreCost($a)),
-                ...$this->rows($pick('WHOIS privacy')), ...$this->liveSales($a)], null, 'sales'),
+            Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick(AccountChecklist::TRANSFER_LABEL, 'TLDs for sale', 'TLD prices')), ...$this->rows($this->restoreCost($a)),
+                ...$this->rows($pick('WHOIS privacy'))], null, 'sales'),
             Section::make('Renewals and changes', $this->rows($pick('Renewals', 'Late renewal', 'DNS, nameservers and contacts')), null, 'renewal'),
         ];
     }
@@ -133,6 +134,7 @@ class RegistrarAccount extends DetailPage
         if ($a) {
             $paused = $this->status()['paused'] ?? false;
             if (!$paused) { array_unshift($system['failing'], ...AccountChecklist::pausedChecks($this->checklist($a))); }
+            array_push($system['failing'], ...array_values(array_filter($this->checklist($a), static fn (array $row): bool => $row['check'] ?? false)));
             if (($terms = AccountChecklist::terms($a)) !== null) { $system['failing'][] = $terms; }
             $runtime = AccountChecklist::runtime($a);
             if ($runtime['value'] !== null || !$paused) { $system[$runtime['value'] === null ? 'failing' : 'passing'][] = $runtime; }
@@ -183,7 +185,7 @@ class RegistrarAccount extends DetailPage
             $isSwitch = in_array($r['value'], ['On', 'Off'], true) && (!empty($r['buttons']) || $r['action'] || $r['cause']);
             $control = $isSwitch ? ($r['buttons'][0] ?? ($r['action'] ? $this->setup($r['action']) : null)) : null;
             [, $link] = RegistrarRows::line($r['cause'] ?? null, 'row');
-            $row = RegistrarRows::row($r, $isSwitch ? [] : [...$this->side($r), $link], $control !== null && $control->isVisible() ? $control : null);
+            $row = RegistrarRows::row($r, $isSwitch ? $r['also'] ?? [] : [...$this->side($r), $link], $control !== null && $control->isVisible() ? $control : null);
             // Checking the balance or syncing prices calls the registrar, so the notice blocks both.
             if ($this->pause !== null && in_array($r['label'], ['Balance', 'TLD prices'], true) && $r['buttons'][0]->isVisible()) { $row->blockedBy($this->pause); }
             if ($r['label'] === 'Balance') { $row->key('balance')->target(request()->query('review') === 'balance'); }
@@ -221,9 +223,9 @@ class RegistrarAccount extends DetailPage
                 'action' => $this->editsLogin() || $user === null && $this->status()['act'] ? 'configure' : null,
                 ...($this->pause === null ? [] : ['state' => $user === null ? State::CouldntRead : null, 'quiet' => true])];
         }
-        if ($a->registrar_key === 'enom' && $a->environment === 'live') {
+        if ($a->environment === 'live') {
             try { $fingerprint = AccountBindings::binding($a)->fingerprint; } catch (\Throwable) { $fingerprint = null; }
-            // Operators copy it into domains.enom_live.accounts (release-runbook.md).
+            // The site admin copies it into the site's list of Live accounts.
             $copy = $fingerprint === null ? [] : [Action::make('copy_live_account_id')->label('Copy')->link()->size('sm')
                 ->extraAttributes(['data-copy' => e($fingerprint)])
                 ->alpineClickHandler('window.navigator.clipboard.writeText($el.dataset.copy)')];
@@ -257,18 +259,13 @@ class RegistrarAccount extends DetailPage
         } elseif ($calls) { $rows[] = [...self::fact('API calls', $calls['value'], $calls['sub'], $calls['help']), 'tone' => $calls['tone'], 'state' => $calls['state'], 'edit' => true, 'buttons' => [$this->setup('call_limits')]]; }
         try { $domains = DomainResource::getUrl('index', ['filters' => ['server_id' => ['value' => (string) $s->id]]]); } catch (\Throwable) { $domains = null; }
         $rows[] = [...self::fact('Domains', (string) Domain::where('server_id', $s->id)->count()), 'buttons' => [Sheet::link('view_domains', 'View domains', $domains)]];
-        // Keep one link so the value and its counts remain readable on phones.
-        $requests = RegistrarFacts::requests((int) $s->id);
-        $statuses = $requests['statuses'];
-        $review = ($statuses['on_hold'] ?? 0) + ($statuses['under_review'] ?? 0);
-        $parts = [];
-        foreach (['delayed' => 'delayed', 'awaiting_payment' => 'unpaid', 'action_required' => 'action required', 'in_progress' => 'checking'] as $key => $label) {
-            if ($statuses[$key] ?? 0) { $parts[] = $statuses[$key].' '.$label; }
-        }
-        if ($review) { $parts[] = $review.' under review'; }
-        $rows[] = [...self::fact('Registrar requests', $requests['open'].' open', $parts === [] ? null : ucfirst(implode(', ', $parts)).'.'),
-            'buttons' => [Sheet::link('view_requests', 'View requests', RegistrarFacts::requestsUrl((int) $s->id, RegistrarFacts::OPEN_REQUESTS))]];
         return $rows;
+    }
+    /** The switch row's count of open requests, linked to exactly those rows of the list. */
+    private function openRequests(): Action
+    {
+        return Sheet::link('view_requests', RegistrarFacts::requests($this->account)['open'].' open', RegistrarFacts::requestsUrl($this->account, RegistrarFacts::OPEN_REQUESTS))
+            ->extraAttributes(['aria-label' => 'View open registrar requests']);
     }
     /** Only for staff who can see costs. @return list<array> */
     private function restoreCost(Account $a): array
@@ -277,19 +274,5 @@ class RegistrarAccount extends DetailPage
         $cost = RestoreCost::read((int) $a->server_id);
         return [[...self::fact(RestoreCostAction::LABEL, MoneyDisplay::charge($cost), 'For TLDs without their own restore cost.'),
             'edit' => true, 'buttons' => [RestoreCostAction::make($a, $this->reviewStamp)]]];
-    }
-    /** Live sales, for staff who can activate: what activation does, its open causes, and Activate. The full summary is in its dialog. @return list<Row> */
-    private function liveSales(Account $a): array
-    {
-        if (!LiveActivationAction::offered($a)) { return []; }
-        try {
-            $v = EnomLiveActivation::summary($a);
-            $value = Value::fact(Fact::names(['Activate the selected Live features']), RegistrarRows::sentence(trim(substr((string) $v['text'], strlen('Activate the selected Live features.')).' New eligible orders can be sent after activation. '.implode(' ', array_map(static fn ($m): string => (string) RegistrarRows::sentence($m), (array) $v['missing'])))));
-            $help = trim((string) ($v['help'] ?? ''));
-        } catch (\Throwable) {
-            $value = Value::state(State::CouldntRead, Reader::Staff, 'Live setup can’t be read. Reload this page, then check System checks.');$help = '';
-        }
-        $row = Row::make('Live sales', $value)->actions(LiveActivationAction::make($a, $this->reviewStamp))->key('live_sales');
-        return [$help === '' ? $row : $row->help($help)];
     }
 }

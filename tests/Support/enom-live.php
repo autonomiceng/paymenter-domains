@@ -79,7 +79,6 @@ $write=static function(string $action,array $data=[],?int $tld=null)use($setting
 };
 $write('configure',['registrar'=>'enom','environment'=>'live','uid'=>'live-uid','token'=>'LIVE-SECRET-TOKEN']);
 $a=Account::where('server_id',$server->id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
-$bindings->confirmLiveSite($server->id,'https://billing.example.com');
 $deny=static function(callable $work):void {try{$work();throw new LogicException('Expected refusal');}catch(DomainException){}};
 $actions=['catalogue','registration','renewal','management'];
 foreach($actions as $action){same(false,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::enabled($binding,$action),'Live actions default off');}
@@ -179,9 +178,9 @@ Illuminate\Support\Facades\Schema::create('cache',static function($t):void {$t->
 Illuminate\Support\Facades\Schema::create('cache_locks',static function($t):void {$t->string('key')->primary();$t->string('owner');$t->integer('expiration');});
 config(['cache.default'=>'database','session.driver'=>'database','queue.default'=>'database','queue.connections.database.retry_after'=>900]);Queue::fake();
 $front=app(Storefront::class);$offerCalls=count($GLOBALS['enomWire']['forms']);
-same([],$front->endings(),'Before Activate there are no Live registration offers');
-same('held',$front->check(placeholderComFixtureName('before-activate-search-placeholder.com'))['status'],'Before Activate search has no buy action');
-same($offerCalls,count($GLOBALS['enomWire']['forms']),'Unactivated public search makes no provider request');
+same([],$front->endings(),'Before requests are on there are no Live registration offers');
+same('held',$front->check(placeholderComFixtureName('before-activate-search-placeholder.com'))['status'],'Before requests are on search has no buy action');
+same($offerCalls,count($GLOBALS['enomWire']['forms']),'Public search with requests off makes no provider request');
 require __DIR__.'/enom-live-activation.php';
 $observations=app(ObservationWork::class);$q=DB::table('domains_accounts')->where('server_id',$server->id);$work=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($q->value('offer_work'));$work['feed_due']=$clock->now()->getTimestamp()+86400;$work['credential_revision']=$bindings->offerCredentialRevision($binding);$work['catalogue_generation']=\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation();$q->update(['offer_work'=>json_encode($work,JSON_THROW_ON_ERROR)]);$before=count($GLOBALS['enomWire']['forms']);$observations->tick();same($before,count($GLOBALS['enomWire']['forms']),'Not-due active catalogue keeps this financial turn off wire');same(null,DB::table('domains_accounts')->where('server_id',$server->id)->value('offer_feed_failure'),'No spurious automatic catalogue failure');
 config(['domains.enom_live.catalogue'=>false]);$observations->tick();same($before,count($GLOBALS['enomWire']['forms']),'Catalogue opt-out sends no scheduled refresh');same(null,DB::table('domains_accounts')->where('server_id',$server->id)->value('offer_feed_failure'),'Catalogue opt-out creates no false failure');config(['domains.enom_live.catalogue'=>true]);
@@ -200,23 +199,24 @@ $new=static function(string $name,bool $pay=true)use($user,$product):Operation {
     if($pay){App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount);}
     return $op->fresh();
 };
-// A retained cart must not create payable debt when staff clears Registrations.
-$front=app(Storefront::class);expect($front->endings()!==[],'Activated registration appears in public offers');
+// A retained cart must not create payable debt after staff turn requests off: the switch stops registrations.
+$front=app(Storefront::class);expect($front->endings()!==[],'With requests on, registration appears in public offers');
 $activeSelection=$front->offer('com','register',1)['selection'];
 $notSelling=commerceCart($user);commerceAdd($notSelling,$product,placeholderComFixtureName('live-unselected-placeholder.com'));
-$write('activate',['registration'=>false,'renewal'=>true,'management'=>true,'transfer'=>false,'confirmed'=>true]);
-same([],$front->endings(),'Registrations unchecked removes even warm public offers');
+$write('processing',['enabled'=>false,'confirmed'=>true]);
+same([],$front->endings(),'Requests off removes even warm public offers');
 try{DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$activeSelection]));throw new LogicException('Locked registration admission must refuse');}
 catch(DomainException $e){same('No current offer price.',$e->getMessage(),'Active locked admission refuses the withdrawn offer');}
 $debtBefore=[App\Models\Order::count(),App\Models\Invoice::count(),Operation::count()];
 $refusedCheckout=commerceCheckout($user,$notSelling);
-same($debtBefore,[App\Models\Order::count(),App\Models\Invoice::count(),Operation::count()],'Registrations unchecked creates no order, invoice or bound operation');
+same($debtBefore,[App\Models\Order::count(),App\Models\Invoice::count(),Operation::count()],'Requests off creates no order, invoice or bound operation');
 $refusedCheckout->assertDispatched('notify',fn($event,$params)=>$params[0]['type']==='error');
-$write('activate',['registration'=>true,'renewal'=>true,'management'=>true,'transfer'=>false,'confirmed'=>true]);
-foreach(['before_activate','evidence_removed'] as $missing){
+$write('processing',['enabled'=>true,'confirmed'=>true]);$write('publish',[],$tld->id);
+// Registration has no answer of its own at send time: only a missing approval stops a saved On.
+foreach(['before_activate'] as $missing){
     $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName('live-'.str_replace('_','-',$missing).'-placeholder.com'));
     $receiptRow=$server->settings()->where('key',\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::KEY)->sole();
-    if($missing==='before_activate'){$receiptRow->delete();}else{config(['domains.enom_live.accounts.live-uid.evidence'=>null]);}
+    $receiptRow->delete();
     $debtBefore=[App\Models\Order::count(),App\Models\Invoice::count(),Operation::count()];
     $blockedCheckout=commerceCheckout($user,$cart);
     same($debtBefore,[App\Models\Order::count(),App\Models\Invoice::count(),Operation::count()],$missing.' creates no invoice or bound operation');
@@ -224,26 +224,26 @@ foreach(['before_activate','evidence_removed'] as $missing){
     try{$front->offer('com','register',1);throw new LogicException('Direct offer must refuse');}catch(DomainException){}
     same('held',$front->check(placeholderComFixtureName('search-'.str_replace('_','-',$missing).'-placeholder.com'))['status'],$missing.' search has no buy action');
     try{DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$activeSelection]));throw new LogicException('Locked admission must refuse');}catch(DomainException){}
-    if($missing==='before_activate'){$receiptRow->exists=false;$receiptRow->save();}else{config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);}
+    $receiptRow->exists=false;$receiptRow->save();
 }
 $preview=commerceCart($user);commerceAdd($preview,$product,placeholderComFixtureName('live-preview-placeholder.com'));$orders=App\Models\Order::count();$invoices=App\Models\Invoice::count();config(['domains.enom_live.registration'=>false]);
 commerceCheckout($user,$preview)->assertDispatched('notify',fn($event,$params)=>$params[0]['type']==='error');
 same([$orders,$invoices],[App\Models\Order::count(),App\Models\Invoice::count()],'Live preview-only checkout creates no native debt');config(['domains.enom_live.registration'=>true]);
 $pendingSale=$new(placeholderComFixtureName('live-pay-gate-placeholder.com'),false);
 App\Models\Credit::updateOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'500.00']);
-// A cached successful name check cannot authorize payment after the Live receipt stops applying.
+// A cached successful name check cannot authorize payment after the approval stops naming the account.
 app(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id));
 $paymentBefore=[(string)App\Models\Credit::where('user_id',$user->id)->value('amount'),App\Models\InvoiceTransaction::where('invoice_id',$pendingSale->invoice_id)->count(),App\Models\Invoice::findOrFail($pendingSale->invoice_id)->status];
-config(['domains.enom_live.accounts.live-uid.evidence'=>null]);
+$approval=$server->settings()->where('key',\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::KEY)->sole();$approval->delete();
 $paymentNotice=app(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id));
-expect($paymentNotice!==null,'Removed evidence must stop payment on an already issued registration invoice');
+expect($paymentNotice!==null,'An account that reads off must stop payment on an already issued registration invoice');
 $paymentWait=$pendingSale->fresh()->only(['state','safe_code']);$pendingSale->update(['state'=>'held']);expect(app(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id))!==null,'An unsent held invoice also refuses payment');
 $payCalls=count($GLOBALS['enomWire']['forms']);
 Livewire::actingAs($user)->test(App\Livewire\Invoices\Show::class,['invoice'=>App\Models\Invoice::findOrFail($pendingSale->invoice_id)])->set('selectedMethod','credit')->call('processPayment')
     ->assertDispatched('notify',fn($event,$params)=>$params[0]===['message'=>'Domains can’t be ordered right now. Please try again later.','type'=>'error']);
 same($paymentBefore,[(string)App\Models\Credit::where('user_id',$user->id)->value('amount'),App\Models\InvoiceTransaction::where('invoice_id',$pendingSale->invoice_id)->count(),App\Models\Invoice::findOrFail($pendingSale->invoice_id)->status],'Refused payment keeps credit and invoice unchanged');
 same($payCalls,count($GLOBALS['enomWire']['forms']),'Local payment refusal makes no provider request');
-config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
+$approval->exists=false;$approval->save();
 $pendingSale->update($paymentWait);same(null,app(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id)),'Restored acceptance lets the unchanged unpaid invoice proceed');
 $unpaid=$new(placeholderComFixtureName('live-unpaid-placeholder.com'),false);$before=count($GLOBALS['enomWire']['forms']);$worker->operation($unpaid->id);
 same($before,count($GLOBALS['enomWire']['forms']),'Live unpaid invoice refuses before send');
@@ -310,14 +310,15 @@ Auth::setUser($staff);installedRenewalFacts($binding,$clock->now(),$clock->now()
 $billing=new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling($bindings,app(Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard::class),$clock,catalogue: $GLOBALS['caps']??null);
 config(['domains.enom_live.renewal'=>false]);try{$billing->invoice($op->domain_id,$user);throw new LogicException('Site off refuses a new Live invoice');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::BillingOff,$e->reason,'Live with the site flag off gets no new invoice');}config(['domains.enom_live.renewal'=>true]);
 // A Live holding on a TEST site never sends either.
-config(['domains.enom_identity.environment'=>'test']);try{$billing->invoice($op->domain_id,$user);throw new LogicException('Other environment refuses a new Live invoice');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::BillingOff,$e->reason,'Live holding on a TEST site gets no new invoice');}config(['domains.enom_identity.environment'=>'live']);
+config(['domains.enom_identity.environment'=>'test']);try{$billing->invoice($op->domain_id,$user);throw new LogicException('Other environment refuses a new Live invoice');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::ProcessingOff,$e->reason,'Live holding on a TEST site reads off and gets no new invoice');}config(['domains.enom_identity.environment'=>'live']);
 $renewalSwitch=$server->settings()->where('key','domains_enom_live_renewal')->sole();$renewalValue=$renewalSwitch->value;
-foreach(['feature_off','evidence_removed'] as $missing){
-    if($missing==='feature_off'){$renewalSwitch->value='null';$renewalSwitch->save();}else{config(['domains.enom_live.accounts.live-uid.evidence'=>null]);}
+// Renewals have no dated answer of their own at invoice time: it is checked when Renewals turns on.
+foreach(['feature_off'] as $missing){
+    $renewalSwitch->value='null';$renewalSwitch->save();
     $debts=App\Models\Invoice::count();
     try{$billing->invoice($op->domain_id,$user);throw new LogicException('Inactive renewal must not create debt');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::BillingOff,$e->reason,'Renewal acceptance guards invoicing despite retained billing flags');}
     same($debts,App\Models\Invoice::count(),$missing.' creates no renewal invoice');
-    $renewalSwitch->value=$renewalValue;$renewalSwitch->save();config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
+    $renewalSwitch->value=$renewalValue;$renewalSwitch->save();
 }
 $invoice=$billing->invoice($op->domain_id,$user);same($invoice->id,$billing->invoice($op->domain_id,$user)->id,'Duplicate renewal reuses native invoice');
 $renew=Operation::where('invoice_id',$invoice->id)->sole();App\Helpers\ExtensionHelper::addPayment($invoice->id,null,$renew->amount);

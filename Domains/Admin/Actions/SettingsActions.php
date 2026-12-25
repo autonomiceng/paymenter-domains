@@ -27,7 +27,7 @@ use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SiteRules, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, RegistrarFacts, SiteRules, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestSendLimit};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry,RegistrarFactories};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, SandboxEnrollment};
@@ -43,7 +43,7 @@ final class SettingsActions
     private const NOT_SENT='Nothing was sent to the registrar.';
     /** Each switch clicks straight through; the audit keeps who, when, before and after. Popups: spends money or stops sales. */
     private const SWITCHES=['processing','test_renewal','test_management','test_transfer','live_renewal','live_management','live_transfer'];
-    private const POPUPS=['processing'=>'orders','test_renewal'=>'renewals','live_renewal'=>'renewals','test_transfer'=>'transfers','live_transfer'=>'transfers','test_management'=>'DNS, nameservers and contacts','live_management'=>'DNS, nameservers and contacts'];
+    private const POPUPS=['processing'=>'registrar requests','test_renewal'=>'renewals','live_renewal'=>'renewals','test_transfer'=>'transfers','live_transfer'=>'transfers','test_management'=>'DNS, nameservers and contacts','live_management'=>'DNS, nameservers and contacts'];
     /** The largest margin the pricing dialogs take, as a percentage or a USD amount per year. Larger is almost always a typo. */
     private const MARGIN_MAX=500;
     /** Keep one snapshot per form, including empty arrays and absent rows. */
@@ -345,8 +345,8 @@ final class SettingsActions
             if(!in_array($name,Review::NO_REASON,true)){$fields[]=FieldRules::reason()->visible($sellerSubmit);}
             if(($help=self::details($name))!==null){(collect($fields)->last(fn($f)=>$f instanceof Checkbox&&in_array($f->getName(),['verified','confirmed'],true))
                 ??collect($fields)->first(fn($f)=>$f instanceof Select||$f instanceof Textarea))?->hintAction(HelpHint::make($help));}
-            $processing=fn()=>(bool)Account::where('server_id',$server)->value('processing_enabled');
-            $cannotEnable=fn()=>$name==='processing'&&!$processing()&&!app(AccountBindings::class)->configurationAvailable($server);
+            $processing=fn()=>(bool)Account::where('server_id',$server)->first()?->processing_enabled;
+            $cannotEnable=fn()=>$name==='processing'&&!self::switchOn($id,$server)&&!app(AccountBindings::class)->configurationAvailable($server);
             $registrar=fn()=>AccountPageReads::get(self::class.'.registrar', $server, fn()=>Account::where('server_id',$server)->value('registrar_key'));
             // Setup buttons that can't run are hidden, not disabled (layout.md section 6).
             $blocked=fn()=>$cannotEnable()||($name==='enroll_sandbox'&&(!\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox::enabled()||Account::where('server_id',$server)->exists()))
@@ -354,16 +354,20 @@ final class SettingsActions
             $turn=fn()=>self::switchOn($id,$server)?'Turn off':'Turn on';
             $label=$setup?fn()=>self::setupLabel($name,$registrar()!==null):Review::ACTIONS[$name];
             // Filament adds its own sentence to a confirmation with no description, so those dialogs open as plain forms.
-            $confirm=match(true){$name==='call_limits'=>false,$switch=>$popup,$name==='probe'=>fn()=>$registrar()==='namesilo',default=>self::description($name)!==null};
+            $confirm=match(true){$name==='call_limits'=>false,$switch=>$popup?fn()=>self::switchWarning($id,$server)!==null:false,$name==='probe'=>fn()=>$registrar()==='namesilo',default=>self::description($name)!==null};
             $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()?'danger':'gray')->modalWidth(match($name){'call_limits'=>null,'default_pricing'=>Width::Screen,default=>'lg'})
                 ->visible(fn()=>!($setup&&$blocked())&&(!in_array($name,Review::PUBLISHES,true)||self::canSee(Review::permission('publish')))&&self::canSee(Staff::POLICY)&&(collect(Review::rights($name))->every(fn($right)=>self::canSee($right))||($name==='override'&&self::canSee(Review::permission('remove_override'))))&&self::featureSwitch($server,$name,visibility:true))
-                ->requiresConfirmation($confirm)->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHidden($switch&&!$popup)->modalHeading($setup?fn()=>$popup?$turn().' '.self::POPUPS[$id].'?':self::setupHeading($name,$registrar()!==null):$label)
+                ->requiresConfirmation($confirm)->modalAlignment($popup?\Filament\Support\Enums\Alignment::Center:null)->modalFooterActionsAlignment($popup?\Filament\Support\Enums\Alignment::Center:null)->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHidden($switch&&!$popup)->modalHeading($setup?fn()=>$popup?$turn().' '.self::POPUPS[$id].'?':self::setupHeading($name,$registrar()!==null):$label)
                 ->modalDescription($popup?fn()=>self::switchWarning($id,$server):($switch?null:($name==='probe'?fn()=>$registrar()==='namesilo'?self::details($name):null:($name==='configure'?fn(Action $action)=>($action->getRawData()['registrar']??null)==='namesilo'?'Checks the key with one balance read, then saves it. This does not confirm who owns the account.':self::description($name):($name==='seller'&&$tld!==null?fn()=>self::sellerDescription((int)$tld,$policy()?->server_id,$selectable()):self::description($name))))))
                 ->modalSubmitActionLabel($setup?fn()=>$popup?$turn():self::submitLabel($name,$registrar()!==null):($name==='override'?'Save and publish':$submitLabel))->modalCancelActionLabel($cancelLabel)
-                ->modalSubmitAction($submitAction)->schema($switch?[]:$fields)
-                ->action(function(#[\SensitiveParameter] array $data,$livewire)use($id,$name,$server,$tld,$setup,$stamp,$switch){
-                    try{$data=[...$data,...self::saved($id,$server)];
-                        if($switch){$data+=['review_key'=>Review::ticket((int)Auth::id(),$server,$tld,$name,value($stamp)),'reason'=>self::switchOn($id,$server)?'Turned off':'Turned on'];}
+                ->modalSubmitAction($submitAction)->schema($switch?[$fields[0],self::direction(fn()=>self::switchOn($id,$server))]:$fields)
+                ->action(function(#[\SensitiveParameter] array $data,$livewire)use($id,$name,$server,$tld,$setup,$switch){
+                    try{
+                        if($switch){
+                            $on=($data['on']??null)===true;
+                            if(self::stood($id,$server,$on)){if($name==='processing'){$livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$server]));}return;}
+                            $data=[...$data,...self::saved($id,$on),'reason'=>$on?'Turned on':'Turned off'];
+                        }
 
                         $default=$name==='override'&&($data['pricing']??null)==='default';
                         $r=new Review((int)Auth::id(),$server,$tld,$default?'remove_override':$name,(string)($data[$default?'default_key':'review_key']??''),trim((string)($data['reason']??'')));
@@ -387,7 +391,7 @@ final class SettingsActions
     /** The toast title after a save. A Default pricing save that left some TLDs unpublished says so, beside its warning colour. */
     public static function savedTitle(string $name,?array $summary,?Account $account,bool $setup): string
     {
-        return match(true){($summary['audit_failed']??false)=>"Saved, but the result wasn't recorded",$name==='processing'=>$account?->processing_enabled?'Orders on':'Orders off',$name==='probe'=>'Connection works',
+        return match(true){($summary['audit_failed']??false)=>"Saved, but the result wasn't recorded",$name==='processing'=>$account?->processing_enabled?'Requests on':'Requests off',$name==='probe'=>'Connection works',
             $name==='enroll_sandbox'=>'Account connected',$name==='call_limits'=>'Call limits saved',$name==='override'=>'Prices published',$name==='default_pricing'&&($summary['failed']??[])!==[]=>'Saved. Some prices not published',$setup=>'Saved',default=>'Change recorded'};
     }
     /** A read that changes nothing gets a plain icon, not the warning triangle kept for changes that spend money or stop sales. */
@@ -565,30 +569,38 @@ final class SettingsActions
         };
         return $visibility ? AccountPageReads::get(__METHOD__, $server.':'.$name, $read) : $read();
     }
+    /** Whether the switch's dialog turns it off. Requests whose saved On would send again by itself count as on, so staff can turn that off for good. */
     private static function switchOn(string $id,int $server): bool
     {
-        return match($id){'processing'=>(bool)Account::where('server_id',$server)->value('processing_enabled'),
+        return match($id){'processing'=>($a=Account::where('server_id',$server)->first())!==null&&Accounts::stands($a),
             default=>self::featureSwitch($server,$id)};
     }
-    /** What the writer needs beyond the form. A switch sends the opposite of what is saved; its ticket refuses a page that showed something else.
-     * Only a TEST switch vouches for its own check: no real money moves there. A Live switch rechecks activation and setup before turning on. */
-    private static function saved(string $id,int $server): array
+    /** One way for every on/off dialog. It says what it will do when it opens, and that direction is taken then, with the
+     * ticket: never worked out at submit. $on: whether the dialog turns the switch off. */
+    public static function direction(\Closure $on): Hidden
+    { return Hidden::make('on')->default(static fn():bool=>!$on()); }
+    /** The switch already stands where the dialog wanted it, so nothing is written and the page shows it as it is. */
+    private static function stood(string $id,int $server,bool $on): bool
     {
-        return match(true){$id==='processing'=>['enabled'=>!self::switchOn($id,$server),'confirmed'=>true],
-            in_array($id,self::SWITCHES,true)=>['accept'=>!self::switchOn($id,$server),...(str_starts_with($id,'test_')?['verified'=>true]:[])],default=>[]};
+        if($id!=='processing'){return self::featureSwitch($server,$id)===$on;}
+        $a=Account::where('server_id',$server)->sole();return $on?$a->processing_enabled:!$a->getRawOriginal('processing_enabled');
     }
+    /** What the writer needs beyond the form. Only a TEST switch vouches for its own check: no real money moves there.
+     * A Live switch rechecks activation and setup before turning on. */
+    private static function saved(string $id,bool $on): array
+    { return $id==='processing'?['enabled'=>$on,'confirmed'=>true]:['accept'=>$on,...(str_starts_with($id,'test_')?['verified'=>true]:[])]; }
     /** What a switch that spends money or stops sales does. */
-    private static function switchWarning(string $id,int $server): string
+    private static function switchWarning(string $id,int $server): ?string
     {
         $on=self::switchOn($id,$server);
-        return match($id){'processing'=>$on?'This account’s TLDs go off sale. Orders and renewals wait until Orders is on again. Some TLDs may take about an hour to return.':'New orders and renewals start going to the registrar.',
+        return match($id){'processing'=>$on?'This account stops selling domains. Unsent orders, renewals and changes wait. Some TLDs may take about an hour to return when sales resume.':AccountChecklist::turnOn(Account::where('server_id',$server)->sole()),
             'test_transfer','live_transfer'=>$on?'New transfers stop. Transfers already sent keep going.':'Customers can order transfers. Paid transfers go to the registrar, which takes the cost from this account’s balance.',
             'test_management','live_management'=>$on?'Customers can’t change DNS records, nameservers or contacts on this account’s domains until you turn this back on. Changes already sent keep going.':'Customers can change DNS records, nameservers and contacts. Their changes go to the registrar.',
             default=>$on?'New renewal invoices stop. Issued invoices stay payable. Paid renewals wait until you turn this back on.':'Customers start getting renewal invoices. Paid renewals go to the registrar, which takes the cost from this account’s balance.'};
     }
     private static function setupLabel(string $name,bool $connected): string
     {
-        return match(true){$name==='processing'=>'Orders',$name==='configure'=>$connected?'Edit API credentials':'Connect account',
+        return match(true){$name==='processing'=>AccountChecklist::REQUESTS,$name==='configure'=>$connected?'Edit API credentials':'Connect account',
             $name==='call_limits'=>'Edit',$name==='default_pricing'=>'Default pricing',default=>Review::ACTIONS[$name]??$name};
     }
     /** Dialog title: what the button does, as a question. */
@@ -655,6 +667,7 @@ final class SettingsActions
         if($error instanceof EnomTestCallLimit&&(Account::where('server_id',$server)->value('environment')??($data['environment']??null))==='live'){return 'We stopped this before it reached Enom. Earlier reads may have been sent. Check API calls on the account page.';}
         return $error instanceof EnomTestCallLimit?self::testRefusal($error,$name,$server,$data)
                 :match($error->getMessage()){\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE=>\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::STAFF,PricingRule::TOO_LARGE=>'This makes a price too large to save. Lower the markup or the card fee. Nothing was changed.',StaffSettingsWrites::PROCESSING_UNCHANGED=>'Orders are already set that way. Nothing changed.',
+                AccountBindings::KEY_ELSEWHERE,AccountBindings::KEY_UNANSWERED=>$error->getMessage(),
                 CardFee::INVALID=>'Enter a card fee from 0% to 99.99% and a fixed amount from $0 to $100,000, with up to two decimal places. Nothing was changed.',
                 OfferTerms::HIDDEN=>"That TLD isn't offered here. Nothing was saved.",
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::NO_SELLER=>'No registrar takes its new orders yet, so Sell would do nothing. Use Start selling on its TLD page to choose one. Nothing was saved.',

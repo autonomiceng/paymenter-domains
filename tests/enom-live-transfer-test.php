@@ -51,9 +51,6 @@ same($liveCalls, $GLOBALS['enomWire']['forms'], 'The Live quote path never conta
 DB::table('prices')->insert($livePrice);
 Cache::flush();
 $write('live_transfer',['accept'=>false]);expect(!Policy::accepted($binding),'Live acceptance can be revoked');same(false,app(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class)->hasTransferOffers(),'Revocation invalidates the warm Live offer');$publicOffers(false,'After revoke');
-same(false,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::defaults($a->fresh())['transfer'],'Saved Enom transfer Off remains the proposed choice');
-$write('activate',[...\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::defaults($a->fresh()),'confirmed'=>true]);
-expect(!Policy::accepted($binding),'Reconfirming defaults preserves deliberate account Off');
 $write('live_transfer',['accept'=>true]);
 same([60,60],TransferPrecheck::rules($selection),'TLDs for sale are used only after Live acceptance');
 foreach(['feature_off','evidence_removed'] as $missing){
@@ -92,7 +89,5 @@ same($calls,count($GLOBALS['enomWire']['forms']),'A fully paid Live invoice make
 $write('live_transfer',['accept'=>false]);
 $write('tld_settings',['enabled'=>true,'register'=>true,'transfer'=>false,'renew'=>true,'max_years'=>1],$tld->id);
 $offIntent=$tld->fresh()->catalogue_intent;
-$write('activate',[...\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::defaults($a->fresh()),'confirmed'=>true]);
-same($offIntent,$tld->fresh()->catalogue_intent,'Activation preserves deliberate TLD transfer Off');
 $publicOffers(false,'Retained account and TLD Off');
 echo "Live transfer admission and partial-payment refusals passed without sockets.\n";$nativeSuccessful=true;

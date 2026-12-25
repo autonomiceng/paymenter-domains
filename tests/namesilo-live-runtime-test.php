@@ -44,7 +44,8 @@ function curl_exec($h): bool {
     $command=basename($url['path']);$GLOBALS['liveCalls'][]=$command;
     same($GLOBALS['liveExpectedKey'],$p['key']??null,'Each physical request uses the current synthetic credential');
     same('www.namesilo.com',$url['host'],'Live composition uses the fixed Live origin');
-    same('/apibatch/',substr($url['path'],0,10),'Daily reads declare background routing');
+    // Staff wait for the balance when turning requests on and for the domain read when saving a key; every other call here is background work.
+    expect(str_starts_with($url['path'],'/apibatch/')||in_array($command,['getAccountBalance','getDomainInfo'],true)&&str_starts_with($url['path'],'/api/'),'Daily reads declare background routing');
     $GLOBALS['finishFinalCheck']?->__invoke();
     if($code=$GLOBALS['liveRefused']??null){return ($o[CURLOPT_WRITEFUNCTION])($h,json_encode(['request'=>['operation'=>$command,'ip'=>'192.0.2.10'],'reply'=>['code'=>$code,'detail'=>'Synthetic refusal']]))>0;}
     if($GLOBALS['liveFail']??false){throw new \RuntimeException('Synthetic lost reply');}
@@ -71,6 +72,10 @@ config(['app.url'=>'https://billing.example.com']);
 require __DIR__.'/Support/namesilo-registration-fixture.php';
 $profileReply=$exchange;$registration->mode='300';
 \Carbon\Carbon::setTestNow($clock->now());\Carbon\CarbonImmutable::setTestNow($clock->now());
+// The fixture's approved account gets this Live site's switches and limits before the paid requests.
+config(['domains.namesilo_account.environment'=>'live','domains.namesilo_live'=>['site'=>'https://billing.example.com','catalogue'=>true,'registration'=>true,'transfer'=>true,'management'=>true,
+    'runtime_revision'=>'OFFLINE-v1','accounts'=>[['fingerprint'=>$binding->fingerprint,'currency'=>'USD','balance_funding'=>true,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'40.00']]]]);
+Server::findOrFail($binding->serverId)->settings()->create(['key'=>'domains_namesilo_transfer','type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,'enabled'=>true])]);
 $orders=[];
 foreach(['register','transfer'] as $action){
     foreach($action==='register'?['allowed','withdrawn','lost']:['allowed','withdrawn'] as $scenario){
@@ -87,9 +92,13 @@ foreach(['register','transfer'] as $action){
         $orders[$action][$scenario]=$op->id;
     }
 }
+// Turned off again: everything below starts from an account nobody has turned on with the saved key.
+Server::findOrFail($binding->serverId)->settings()->whereIn('key',[LiveActivation::KEY,'domains_namesilo_transfer'])->delete();
 config(['domains.namesilo_account.environment'=>'live','domains.namesilo_sandbox_enrollment.enabled'=>false]);
 $registry=new RegistrarRegistry;expect(RegistrarFactories::bootstrap($registry),'Built-in local enrollment registered');
 $bindings=new AccountBindings($registry);app()->instance(AccountBindings::class,$bindings);
+// The installed readers staff use (price readiness at turn-on) must hold the Live bindings too.
+\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(CallerPorts::class);
 $server=Server::findOrFail($binding->serverId);$account=Account::where('server_id',$server->id)->sole();
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);$account->refresh();
 $identity=$account->stable_identity;$credentials=['api_key'=>'placeholder-live-key'];
@@ -137,7 +146,7 @@ foreach(RuntimePorts::TYPES as $key=>$type){expect($initial[$key] instanceof $ty
 expect($ports->dedicatedObservationReader($binding) instanceof ObservationReader,'Dedicated read-only observation is installed');
 expect($ports->observationReader($binding)->bindsTo($binding),'Observation reader has the same immutable account');
 $engine=new LiveActivation(new ActivationEvidence);
-$receipt=static function(bool $registration=true)use($save,$engine,$binding):void {$save(LiveActivation::KEY,[...$engine->receiptFor($binding),'registration'=>$registration]);};
+$receipt=static function(bool $approved=true)use($save,$engine,$binding,$server):void {$approved?$save(LiveActivation::KEY,$engine->receiptFor($binding)):$server->settings()->where('key',LiveActivation::KEY)->delete();};
 $receipt();
 foreach(['renewal','transfer','management'] as $feature){$save('domains_namesilo_'.$feature,['fingerprint'=>$binding->fingerprint,'enabled'=>true]);}
 expect($engine->current($binding),'Synthetic receipt models local activation only');
@@ -169,8 +178,8 @@ $credentialCheck=(new \ReflectionProperty(AdmittedTransport::class,'credentials'
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
 expect(is_array($credentialCheck(true)),'Current receipt and Orders On pass the final local credential guard');
 $receipt(false);
-expect(!Offers::salesFeature($binding,'register',false),'Withdrawing Live registration closes catalogue sales');
-same(['register'=>false,'transfer'=>true],$ports->acquisitionGates($account),'Registration receipt Off leaves independently reviewed transfer intact');
+expect(!Offers::salesFeature($binding,'register',false),'Withdrawing the approval closes catalogue sales');
+same(['register'=>false,'transfer'=>false],$ports->acquisitionGates($account),'An account without its approval has every acquisition gate closed');
 $deny(fn()=>$credentialCheck(true));
 $receipt();
 // The same installed Live account can publish the complete price list without per-ending configuration.
@@ -233,7 +242,7 @@ foreach ([
     'transfer'=>['transferDomain',$purchaseParams,$toggleFeature('transfer'),new Money('1.00','USD')],
     'management'=>['contactAdd',$contactParams,$toggleFeature('management'),null],
 ] as $feature=>[$command,$params,$toggle,$cost]) {
-    if($feature==='management'){$receipt(false);$toggleFeature('transfer')(false);}
+    if($feature==='management'){$toggleFeature('transfer')(false);}
     // Measure the last credential query on this route, then withdraw there during a fresh final check.
     same([false,false,1],$send($feature,$command,$params,$cost,$arm),'Current '.$feature.' reaches the wire');
     $finalCheck=false;expect($queryCount>0,'Final credential queries ran for '.$feature);
@@ -241,7 +250,7 @@ foreach ([
     $results[$feature.' during final check']=$send($feature,$command,$params,$cost,$arm);
     $finalCheck=false;same($withdrawOn,$queryCount,'Withdrawal ran during the final credential query for '.$feature);
     $withdrawOn=null;$toggle(true);
-    if($feature==='management'){$receipt();$toggleFeature('transfer')(true);}
+    if($feature==='management'){$toggleFeature('transfer')(true);}
 }
 $claims=new OperationClaims($bindings,$clock,$caps);
 $staff=commerceUser();
@@ -304,7 +313,7 @@ $GLOBALS['liveCalls']=[];$GLOBALS['liveRefused']=113;
 for($i=0;$i<2;$i++){$forward(361);(new \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($op->id))->handle(app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class));}
 same([['contactAdd'],LoginRefused::ADDRESS.' 192.0.2.10'],[$GLOBALS['liveCalls'],AccountReadBudget::loginRefused($server->id)],'A refused write pauses the account after one call');
 $GLOBALS['liveRefused']=null;$restore();
-// A refused key stops a paid registration and a paid renewal. A new key for the account sends each once, and staff approve nothing again.
+// A refused key stops a paid registration and a paid renewal. A new key for the account sends each once, after staff turn requests on again.
 $run=static function(string $name)use(&$waiting,$forward):void {$forward(361);(new \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($waiting[$name]))->handle(app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class));};
 $expires=null;$ordered=null;
 $GLOBALS['liveReplies']=[
@@ -329,17 +338,53 @@ $run('first');same('succeeded',$op->fresh()->state,'The Live domain to renew is 
 fixtureRules($server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
 $bill=(new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling($bindings,app(\Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard::class),$clock,catalogue:$GLOBALS['caps']??null))->invoice($held->id,$user);
 $waiting['renewal']=Operation::where('invoice_id',$bill->id)->sole()->id;\App\Helpers\ExtensionHelper::addPayment($bill->id,null,$bill->fresh()->total);
-$approved=$server->settings()->where('key',LiveActivation::KEY)->sole()->value;
 $GLOBALS['liveCalls']=[];$GLOBALS['liveRefused']=110;$run('renewal');$run('registration');
 same(1,count($GLOBALS['liveCalls']),'After one refused read nothing more is sent');
 $GLOBALS['liveRefused']=null;$GLOBALS['liveExpectedKey']='placeholder-repaired-key';$GLOBALS['liveCalls']=[];
 $repair=new RegistrarRegistry;$repair->register('namesilo',['api_key'],new AccountVerifier,static fn()=>throw new \LogicException('Saving a key reads no domain'),
     authenticator:new class implements \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator {public function authenticate(Environment $environment,#[\SensitiveParameter] array $credentials): void {}});
-(new AccountBindings($repair))->configure($server->id,'namesilo',Environment::Live,['api_key'=>'placeholder-repaired-key'],$review());
+$newKey=static function(string $key)use($repair,$server,$review):string {
+    try{(new AccountBindings($repair))->configure($server->id,'namesilo',Environment::Live,['api_key'=>$key],$review());return 'saved';}catch(\DomainException $e){return $e->getMessage();}
+};
+// A new key is checked with one read of the newest verified domain the account holds. No answer and a key for another account save nothing.
+$old=$bindings->credentialRevision($binding);
+$GLOBALS['liveFail']=true;same([AccountBindings::KEY_UNANSWERED,$old],[$newKey('placeholder-repaired-key'),$bindings->credentialRevision($binding)],'No answer saves nothing');unset($GLOBALS['liveFail']);
+$GLOBALS['liveRefused']=200;same([AccountBindings::KEY_ELSEWHERE,$old],[$newKey('placeholder-repaired-key'),$bindings->credentialRevision($binding)],'A key for another account is refused and the old key stays');$GLOBALS['liveRefused']=null;
+foreach([AccountBindings::KEY_ELSEWHERE,AccountBindings::KEY_UNANSWERED] as $said){same($said,\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new \DomainException($said),'configure'),'Staff read the key refusal as it is written');}
+same(['getDomainInfo','getDomainInfo'],$GLOBALS['liveCalls'],'Each check is one read');
+// With nothing held yet the key is saved unread, and the approval keeps naming the old key.
+$synced=$held->fresh()->last_synced_at;DB::table('domains_domains')->where('id',$held->id)->update(['last_synced_at'=>null]);$GLOBALS['liveCalls']=[];
+same(['saved',[]],[$newKey('placeholder-repaired-key'),$GLOBALS['liveCalls']],'A first key has no domain to read');
+DB::table('domains_domains')->where('id',$held->id)->update(['last_synced_at'=>$synced]);
+// So both paid requests wait until staff turn requests on again with the real switch.
+$sent=static function():array {$count=array_count_values($GLOBALS['liveCalls']);return [$count['registerDomain']??0,$count['renewDomain']??0];};
+for($i=0;$i<2;$i++){$run('registration');$run('renewal');}
+same([[0,0],false],[$sent(),$account->fresh()->processing_enabled],'A new key sends nothing while requests read off');
+// What staff see to before turning on: the worker has run and prices are synced.
+\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>$clock->now()->getTimestamp()]);
+$revision=$catalogue->readOffers(new OfferQuery($binding,['com'],'register'),Context::Staff)[0]->revision;
+foreach((new OfferPorts($bindings,$clock))->feed($binding)->prices($context()) as $row){$revision=$catalogue->apply($row,$revision);}
+$workers=['cache.default'=>'database','cache.stores.database.driver'=>'database','session.driver'=>'database','queue.default'=>'database',
+    'queue.connections.database.driver'=>'database','queue.connections.database.retry_after'=>900];$before=array_map(config(...),array_combine(array_keys($workers),array_keys($workers)));config($workers);
+$actor=staffUser(array_keys(\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()));$class=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::class;
+(new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites($bindings,true))->run(new $class($actor->id,$server->id,null,'processing',
+    $class::ticket($actor->id,$server->id,null,'processing',$class::stamp($server->id,null)),'Turn requests on again'),['enabled'=>true,'confirmed'=>true],$clock->now());
+config($before);
 for($i=0;$i<4;$i++){$run('registration');$run('renewal');}
-$count=array_count_values($GLOBALS['liveCalls']);
-same([1,1],[$count['registerDomain']??0,$count['renewDomain']??0],'The paid registration and renewal are each sent once: '.json_encode([$GLOBALS['liveCalls'],Operation::whereIn('id',$waiting)->get(['state','safe_code'])]));
-same($approved,$server->settings()->where('key',LiveActivation::KEY)->sole()->value,'Nobody approved Live again');
+same([1,1],$sent(),'Off and on again sends the paid registration and renewal once each: '.json_encode([$GLOBALS['liveCalls'],Operation::whereIn('id',$waiting)->get(['state','safe_code'])]));
+$approvedLogin=$bindings->credentialRevision($binding);
+// A key that holds the newest domain keeps requests on: the approval follows it and staff approve nothing again.
+$GLOBALS['liveExpectedKey']='placeholder-held-key';$GLOBALS['liveCalls']=[];
+same(['saved',['getDomainInfo'],true],[$newKey('placeholder-held-key'),$GLOBALS['liveCalls'],$account->fresh()->processing_enabled],'A key that holds the newest domain keeps requests on after one read');
+// A domain a sync reported missing proves nothing about a key: it may sit in the key’s own account now. With no other
+// domain to read, the key is saved unread and requests read off until staff turn them on again.
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::failPrimary($held->fresh(),$clock->now(),'domain_not_in_account');
+expect(\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($held->fresh()),'The sync’s missing report opens the departure review');
+$GLOBALS['liveExpectedKey']='placeholder-moved-key';$GLOBALS['liveCalls']=[];
+same(['saved',[],false],[$newKey('placeholder-moved-key'),$GLOBALS['liveCalls'],$account->fresh()->processing_enabled],'A domain reported missing never carries the approval to a new key');
+// History keeps which login was approved, and a later key change doesn't rewrite it.
+$approval=collect(\Paymenter\Extensions\Servers\Domains\Audit\Audit::recent($server->id,'staff_settings'))->last(static fn(array $e):bool=>($e['reason']??null)==='Turn requests on again'&&($e['phase']??null)==='completed');
+same([$approvedLogin,true],[$approval['after']['live_activation']['login']??null,$approvedLogin!==$bindings->credentialRevision($binding)],'The approval’s History entry names the login that was approved after the key changes');
 $GLOBALS['liveExpectedKey']='placeholder-live-key';unset($GLOBALS['liveReplies']);$restore();
 
 $creditMinor=static fn():int=>PricingRule::minor((string)(Credit::where('user_id',$user->id)
@@ -352,8 +397,8 @@ $closedResults=$expectedClosures=[];
 $GLOBALS['liveProfileReply']=$profileReply;
 foreach($orders as $action=>$scenarios){
     $parent=$action==='register'?$receipt:$toggleFeature('transfer');
-    // Acquisition contacts accept the parent action with the other acquisition and staff Management Off.
-    $other=$action==='register'?$toggleFeature('transfer'):$receipt;
+    // Acquisition contacts accept the parent action with staff Management Off. Transfers can be off alone; registrations stop only with the switch.
+    $other=$action==='register'?$toggleFeature('transfer'):static fn(bool $on=true)=>null;
     $other(false);$toggleFeature('management')(false);
     foreach($scenarios as $scenario=>$id){
         $profiles=$profilesFor();$claim=$claims->claim($id);
@@ -448,7 +493,8 @@ same('123.45',$reader->balance($context())->evidence()->balance?->amount,'Receip
 $receipt();
 config(['domains.namesilo_live.runtime_revision'=>'OFFLINE-v2']);
 $deny(fn()=>$reader->balance($context()));$deny(fn()=>$accepted->requireCurrent($binding));
-same(['register'=>false,'transfer'=>false],$ports->acquisitionGates($account),'Changed deployment invalidates write receipts');
+// The approval names the account, mode, key and site. A new runtime revision stops what was built under the old one and needs no new approval.
+same(['register'=>true,'transfer'=>true],$ports->acquisitionGates($account),'A new runtime revision keeps the approval');
 config(['domains.namesilo_live.runtime_revision'=>'OFFLINE-v1']);
 foreach(['domains.namesilo_live.catalogue','domains.namesilo_live.accounts.'.$identity.'.balance_funding'] as $key){
     config([$key=>false]);expect(!$ports->accepted($account),'Withdrawn admission closes automatic runtime');$deny(fn()=>$reader->balance($context()));config([$key=>true]);
@@ -478,7 +524,7 @@ $deny(fn()=>$exchange('https://www.namesilo.com/apibatch','domainLock',['domain'
 $before=$usage();$GLOBALS['liveExpectedKey']='placeholder-rotated-key';$store(['api_key'=>'placeholder-rotated-key']);
 $deny(fn()=>$reader->balance($context()));$deny(fn()=>$accepted->requireCurrent($binding));$deny(fn()=>$factory($binding));
 expect($ports->accepted($account),'Newly authenticated revision can compose read-only recovery');
-same(['register'=>true,'transfer'=>true],$ports->acquisitionGates($account),'A new key keeps the Live approval');
+same(['register'=>false,'transfer'=>false],$ports->acquisitionGates($account),'The approval names the old key, so a key saved around the key check reads off');
 $fresh=$bindings->reader($server->id);$fresh->balance($context());
 same($before['used']+1,$usage()['used'],'Credential rotation preserves daily ledger lineage');
 // A lost read is counted and remains unresolved; no retry or write fallback is installed.

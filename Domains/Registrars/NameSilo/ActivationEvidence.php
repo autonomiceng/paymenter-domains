@@ -39,8 +39,8 @@ final class ActivationEvidence implements LiveActivationEvidence
         $site=$this->site();$account=Account::where('server_id',$binding->serverId)->sole();
         $binding->requireMatch(AccountBindings::binding($account));
         Server::whereKey($binding->serverId)->where('extension','Domains')->where('enabled',true)->sole();
-        $rows=config('domains.namesilo_live.accounts',[]);$row=is_array($rows)?($rows[$account->stable_identity]??null):null;
-        if($account->live_site!==$site||!is_array($row)||($row['fingerprint']??null)!==$binding->fingerprint
+        $rows=config('domains.namesilo_live.accounts',[]);$row=is_array($rows)?collect($rows)->firstWhere('fingerprint',$binding->fingerprint):null; // Listed by the Live account ID the page shows.
+        if(($account->live_site??$site)!==$site||!is_array($row)||($row['fingerprint']??null)!==$binding->fingerprint
             ||($row['currency']??null)!=='USD'||($row['balance_funding']??null)!==true){throw new \DomainException('Live NameSilo account unavailable.');}
         return [$account,$row];
     }
@@ -62,28 +62,24 @@ final class ActivationEvidence implements LiveActivationEvidence
     public static function contactCreationDisabled(string $feature): bool
     {return in_array($feature,['registration','transfer'],true)&&config('domains.namesilo_live.management')!==true;}
     public function label(): string {return 'NameSilo';}
-    public function configuration(Account $account): array
-    {
-        try{$revision=app(AccountBindings::class)->credentialRevision(AccountBindings::binding($account));}
-        catch(\PDOException $error){throw $error;}catch(\Throwable){$revision=null;} // A broken key must still permit local review/withdrawal.
-        return [...self::settings(),$revision];
-    }
     private static function settings(): array {return [config('domains.namesilo_live'),config('domains.namesilo_account.environment')];}
     public function requireControls(array $evidence): void
     {
         foreach(['reject_invalid_contacts','restore_disabled','auto_replenishment_disabled'] as $control){
             if(($evidence['portal_controls'][$control]??null)!==true){
-                throw new \DomainException('NameSilo portal controls Missing. Have your site admin retain dated evidence of rejected invalid contacts, disabled restoration and disabled auto-replenishment in the existing activation review.');
+                throw new \DomainException('Ask your site admin to add NameSilo’s dated answer about account controls.');
             }
         }
     }
-    public function transferProofRequired(): bool {return false;}
-    /** A new key for the account keeps its Live approval, so the receipt does not name the key. */
+    /** NameSilo never says whose key it is, so the approval names the saved key's revision. */
+    public function login(AccountBinding $binding): string
+    {$this->receiptContext($binding);return app(AccountBindings::class)->credentialRevision($binding);}
+    /** The site's settings a running Live runtime was built under. */
     public function receiptContext(AccountBinding $binding): array
     {
         $this->account($binding);$revision=config('domains.namesilo_live.runtime_revision');
         if(!is_string($revision)||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/D',$revision)){
-            throw new \DomainException('NameSilo runtime revision Missing. Ask your site admin to install the admitted runtime.');
+            throw new \DomainException('Your site admin must finish Site setup.');
         }
         return ['deployment'=>hash('sha256',json_encode(self::settings(),JSON_THROW_ON_ERROR))];
     }

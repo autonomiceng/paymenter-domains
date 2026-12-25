@@ -33,6 +33,7 @@ function adoptedRenewalSwitch(array $f): void
 function adoptedRenewalFixture(Environment $environment = Environment::Live, bool $retainedHistory = false): array
 {
     config(['app.url' => 'https://domains-tests.invalid']);
+    if ($environment === Environment::Live) { config(['app.url' => 'https://billing.example.com']); }
     $f = adoptionHoldingFixture($environment, $retainedHistory ? static function ($f, $d): void {
         $op = \Paymenter\Extensions\Servers\Domains\Models\Operation::create(operationRow(['domain_id' => $d->id, 'service_id' => $f['service']->id,
             'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key, 'account_fingerprint' => $d->account_fingerprint,
@@ -40,7 +41,9 @@ function adoptedRenewalFixture(Environment $environment = Environment::Live, boo
             'term' => 1, 'state' => 'rejected', 'policy' => [], 'payload' => []]));
         DB::transaction(fn () => \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::recordUnsent($op, null, $f['clock']->now()));
     } : null); extract($f);
-    attachHolding($f); $bindings->setProcessing($binding->serverId, true, syntheticActivation()); $domain->refresh(); $service->update(['status' => 'active']);
+    attachHolding($f); $bindings->setProcessing($binding->serverId, true, syntheticActivation());
+    if ($environment === Environment::Live) { approvedEnomLiveFixture($binding->serverId, renewals: true); }
+    $domain->refresh(); $service->update(['status' => 'active']);
     \App\Models\Setting::updateOrCreate(['key'=>'credits_auto_use','settingable_type'=>null], ['value'=>false,'type'=>'boolean']);
 $state = (object) ['name' => '', 'expiry' => '10/20/2027 5:00:00 AM', 'day' => '10/20/2027',
     'price' => '8.95', 'balance' => '100.00', 'owner' => 'account-enom', 'id' => '123', 'auto' => '0',

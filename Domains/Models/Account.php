@@ -21,6 +21,13 @@ class Account extends Model
     protected $hidden = ['profile_index_key', 'account_fingerprint', 'stable_identity', 'identity_fingerprint', 'live_site', 'catalogue_defaults', 'balance_observation', ...self::CHECKPOINT];
     protected $casts = ['profile_index_key' => 'encrypted', 'stable_identity' => 'encrypted', 'processing_enabled' => 'boolean', 'balance_observation' => 'array'];
 
+    /** Whether this account may send. Every reader asks here, so it needs the whole row. */
+    protected function getProcessingEnabledAttribute(mixed $saved): bool
+    {
+        if (!array_key_exists('environment', $this->attributes)) { throw new \LogicException('Load the whole account to read whether it sends.'); }
+        return \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::sends($this, (bool) $saved);
+    }
+
     /** One account row per registrar, environment and canonical login. */
     public static function identity(string $registrar, string $environment, #[\SensitiveParameter] string $identity): string
     { return hash('sha256', json_encode([$registrar, $environment, $identity], JSON_THROW_ON_ERROR)); }

@@ -7,7 +7,6 @@ require __DIR__.'/Support/renewal-execution.php';
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\LiveActivationAction;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Disposition, Environment, Query, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
@@ -141,13 +140,6 @@ $proves = static function (string $registrar) use ($clock): bool {
     catch (InvalidArgumentException) { return false; }
 };
 same([true, false], [$proves('enom'), $proves('other')], 'A staff answer for an unknown registrar proves no purchase');
-Illuminate\Support\Facades\Auth::setUser($staffWith(['admin.domains.view', 'admin.domains.manage-policy', 'admin.domains.costs', 'admin.domains.settings.activate'], 'Live activation'));
-$live = static function (string $registrar): bool {
-    $account = (new Account)->forceFill(['server_id' => 1, 'registrar_key' => $registrar, 'environment' => 'live', 'stable_identity' => 'synthetic',
-        'account_fingerprint' => (new AccountBinding($registrar, 1, Environment::Live, 'synthetic'))->fingerprint]);
-    return LiveActivationAction::offered($account);
-};
-same([true, false], [$live('enom'), $live('other')], 'Live is never offered for an unknown registrar');
 same($answered->policy['enom_answer'], renewalAttempt($answered)?->unprocessedAnswer(), 'The audited answer is retained on the sealed attempt');
 expect(!$refusedBy(fn () => \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireReturnable($answered, $answered->domain)), 'Not processed is return proof');
 expect($refusedBy(fn () => \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($answered, $answered->domain)), 'Not processed grants no same-debt retry');

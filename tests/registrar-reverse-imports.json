@@ -1,7 +1,4 @@
 {
- "Admin/Actions/LiveActivationAction.php": [
-  "Registrars\\Accounts\\EnomLiveActivation"
- ],
  "Admin/Actions/OperationActions.php": [
   "Registrars\\Enom\\Accounts\\EnomTestRegistration"
  ],
@@ -9,9 +6,6 @@
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
   "Registrars\\Enom\\Accounts\\EnomTestSendLimit",
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
- ],
- "Admin/Pages/RegistrarAccount.php": [
-  "Registrars\\Accounts\\EnomLiveActivation"
  ],
  "Catalogue/StaffCommands.php": [
   "Registrars\\Enom\\Accounts\\ApiCallLimits"
@@ -69,12 +63,9 @@
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
  ],
  "Registrars/Accounts/EnomLiveActivation.php": [
-  "Registrars\\Accounts\\EnomTestManagement",
   "Registrars\\Accounts\\NameSiloFeatureSettings",
   "Registrars\\Enom\\Accounts\\EnomLive",
-  "Registrars\\Enom\\Accounts\\EnomLiveCalls",
   "Registrars\\Enom\\Accounts\\EnomTestRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer",
   "Registrars\\Enom\\ActivationEvidence",
   "Registrars\\NameSilo\\ActivationEvidence"
  ],
@@ -160,9 +151,7 @@
  ],
  "Staff/Settings/StaffSettingsWrites.php": [
   "Registrars\\Accounts\\EnomLiveActivation",
-  "Registrars\\Enom\\Accounts\\ApiCallLimits",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
+  "Registrars\\Enom\\Accounts\\ApiCallLimits"
  ],
  "Storefront/Checkout/CartHandoffFailure.php": [
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit"

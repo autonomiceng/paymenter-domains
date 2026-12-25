@@ -57,6 +57,13 @@ if (isset($tlds[0]) && ($transferEnvironment??Environment::Test)===Environment::
     $approveLiveHistory(1);
     $tlds[0]->server->settings()->updateOrCreate(['key'=>$key],
         ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$live->fingerprint,...$transferClass::protocol($live)],JSON_THROW_ON_ERROR)]);
+    // A NameSilo seller sits inside the same Live site: listed, approved, with Transfers and DNS on.
+    if (isset($tlds[1])) {
+        approvedNameSiloLiveFixture($tlds[1]->server_id);
+        config(['domains.namesilo_live.catalogue'=>true,'domains.namesilo_live.transfer'=>true,'domains.namesilo_live.management'=>true]);
+        $tlds[1]->server->settings()->updateOrCreate(['key'=>'domains_namesilo_transfer'],
+            ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>AccountBindings::binding(Account::where('server_id',$tlds[1]->server_id)->sole())->fingerprint,'enabled'=>true],JSON_THROW_ON_ERROR)]);
+    }
 }
 $rdap = new Rdap(static function ($url) use ($state): array {
     same(0, DB::transactionLevel(), 'RDAP outside financial locks'); $state->rdap++;

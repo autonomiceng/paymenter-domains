@@ -44,7 +44,7 @@ trait RegistrarPage
     /** Overview supplies its request's sales snapshot. Other tabs read only what their status needs. */
     protected function saleSnapshots(Account $account): ?array { return null; }
 
-    /** The account and its own state only: Active, Orders off, Not connected or Connection failed. A sale problem
+    /** The account and its own state only: Active, Requests off, Not connected or Connection failed. A sale problem
      * is a notice, never the head. */
     protected function head(): Head
     {
@@ -76,9 +76,8 @@ trait RegistrarPage
     {
         $id = $this->account;$a = $this->record();$setup = fn (string $name) => SettingsActions::setup($id, $this->reviewStamp, $name);
         if (!$a) { return [$setup('configure'), $setup('enroll_sandbox')]; }
-        return [...($a->environment === 'test' && !$a->processing_enabled ? [$setup('processing')->name('activate_test')->label('Activate')] : []),
-            // The API user row has its own Edit. The status is asked while the page is drawn, when its reads are shared.
-            ...(Accounts::usesApiUser($a->registrar_key) ? [] : [Sheet::more([$setup('configure')->hidden(fn () => !$this->editsLogin())])])];
+        // The API user row has its own Edit. The status is asked while the page is drawn, when its reads are shared.
+        return [...(Accounts::usesApiUser($a->registrar_key) ? [] : [Sheet::more([$setup('configure')->hidden(fn () => !$this->editsLogin())])])];
     }
     /** The connection notice has Edit API credentials when that is the fix, and a site that is off allows no edit. Otherwise the page keeps its own. */
     protected function editsLogin(): bool

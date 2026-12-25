@@ -1,12 +1,12 @@
 {
  "Admin/Actions/SettingsActions.php": 4,
- "Admin/Pages/RegistrarAccount.php": 2,
+ "Admin/Pages/RegistrarAccount.php": 1,
  "Catalogue/Staff/TestSetup.php": 2,
  "Data/AccountBinding.php": 1,
  "Models/Account.php": 1,
  "Staff/Requests/Labels.php": 1,
  "Staff/Requests/RequestHoldReasons.php": 3,
- "Staff/Settings/AccountChecklist.php": 3,
+ "Staff/Settings/AccountChecklist.php": 1,
  "Staff/Settings/RegistrarFacts.php": 2,
  "Support/DemoData.php": 5
 }

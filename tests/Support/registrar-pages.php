@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads, RegistrarBalances};
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts,StaffSettingsReview};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
 // The feature-readiness matrix deliberately retains the pre-enrollment NameSilo account.
@@ -195,8 +195,8 @@ expect(filled($help?->getAttribute('x-tooltip')),'Dialog help renders as a butto
 expect(!$help->hasAttribute('wire:click'),'Help button runs nothing');
 unset($dialog,$html,$help);gc_collect_cycles();gc_mem_caches();
 
-foreach(['Account','API connection','OK','Test connection','Sales','TLDs for sale','TLD prices','Registrations','Transfers (Experimental)','Renewals','DNS, nameservers and contacts',
-    'Orders','API user','History',
+foreach(['Account','API connection','OK','Test connection','Sales','TLDs for sale','TLD prices','Transfers (Experimental)','Renewals','DNS, nameservers and contacts',
+    'Registrar requests','API user','History',
     'System checks','Background worker','Payment events'] as $needle){$page->assertSee($needle);}
 $page->assertSeeHtml('href="'.e(\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::getUrl()).'"');
 foreach(['Connected','Working','View price history'] as $needle){$page->assertDontSee($needle);}
@@ -350,9 +350,9 @@ $enomBinding=AccountBindings::binding($enom->fresh());
 $enomQuery=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($enomBinding,['com'],'register');
 $ports->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::seller($enomBinding,'com',['register','transfer']),
     $ports->readOffers($enomQuery,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
-// A paid request waiting for the registrar shows on the Registrar requests row, never as the account's state.
+// A paid request waiting for the registrar counts on the Registrar requests row, linked to the open requests, never as the account's state.
 Livewire::actingAs($staff)->test(RegistrarSetup::class)->assertDontSee('Request #'.$held->id.' unconfirmed');
-Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee('Registrar requests')->assertSee('1 under review');
+Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee('1 open')->assertSeeHtml(e(RegistrarFacts::requestsUrl((int)$silo->server_id,RegistrarFacts::OPEN_REQUESTS)));
 // The hold links to the affected request only on the account that owns it.
 $accountLinks=static function(int $server)use($staff):array {
     $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server])->assertSuccessful();
@@ -379,7 +379,7 @@ same(false,(bool)Account::findOrFail($enom->id)->processing_enabled,'The switch 
 // Without runtime acceptance the page refuses to resume and the account stays paused.
 Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSee($ordersOff)
     ->mountAction(setupAction('processing',(int)$enom->server_id))
-    ->tap(fn($t)=>same(['Turn on orders?','New orders and renewals start going to the registrar.'],[$t->instance()->getMountedAction()->getModalHeading(),$t->instance()->getMountedAction()->getModalDescription()],'Resume orders dialog'))
+    ->tap(fn($t)=>same(['Turn on registrar requests?',''],[$t->instance()->getMountedAction()->getModalHeading(),trim(strip_tags((string)$t->instance()->getMountedAction()->getModalDescription()))],'A TEST account spends nothing, so its turn-on dialog has no body'))
     ->callMountedAction()->assertHasNoActionErrors()->assertNotified("Couldn't save");
 same(false,(bool)Account::findOrFail($enom->id)->processing_enabled,'A refused resume keeps orders paused');
 Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>999999])->assertNotFound();
@@ -423,24 +423,53 @@ $liveEvidence=['fingerprint'=>$liveBinding->fingerprint,'site'=>$site,'confirmed
     'reference'=>'synthetic-live-orders','sha256'=>str_repeat('a',64),'currency'=>'USD','complete_history'=>true];
 config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence'=>$liveEvidence]);
 $activationClass=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::class;
-$assertActivate=function(string $state)use($bindings,$enom,$liveBinding,$activationClass,$checklist,$admin):void {
-    same('matched',$bindings->configurationStatus((int)$enom->server_id),$state.' activation keeps verified credentials and the saved site');
-    expect(!$activationClass::current($liveBinding),$state.' activation is not current');
-    $orders=$checklist()['Orders'];
-    same(['Off','processing'],[$orders['value'],$orders['action']],$state.' activation leaves Orders paused with its existing switch');
-    same('Use Activate to check setup and turn on Orders.',$orders['cause'],$state.' activation sends Live Orders to Activate');
-    Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSee('Use Activate to check setup and turn on Orders.');
+$assertOff=function(string $state)use($bindings,$enom,$liveBinding,$activationClass,$checklist):void {
+    same('matched',$bindings->configurationStatus((int)$enom->server_id),$state.' approval keeps verified credentials and the saved site');
+    expect(!$activationClass::current($liveBinding),$state.' approval is not current');
+    $requests=$checklist()['Registrar requests'];
+    same(['Off','processing'],[$requests['value'],$requests['action']],$state.' approval leaves requests off with the one switch');
+    expect(trim((string)$requests['cause'])!=='',$state.' approval names what Off means or what blocks it');
 };
-$assertActivate('Missing');gc_collect_cycles();gc_mem_caches();
+$assertOff('Missing');gc_collect_cycles();gc_mem_caches();
 $activation=App\Models\Server::findOrFail($enom->server_id)->settings()->firstOrNew(['key'=>$activationClass::KEY]);
-$activation->encrypted=true;$activation->type='string';$activation->value=json_encode(['fingerprint'=>$liveBinding->fingerprint,'site'=>$site,
-    'evidence'=>hash('sha256',json_encode($liveEvidence,JSON_THROW_ON_ERROR))],JSON_THROW_ON_ERROR);$activation->save();
-expect($activationClass::current($liveBinding),'The saved activation matches current evidence');
-same('Check setup, then turn on Orders.',$checklist()['Orders']['cause'],'Current activation keeps the normal Orders next step');
+$approve=static function(string $approvedSite)use($activation,$liveBinding):void {
+    $activation->encrypted=true;$activation->type='string';$activation->value=json_encode(['fingerprint'=>$liveBinding->fingerprint,'environment'=>'live','login'=>'','site'=>$approvedSite,'evidence'=>str_repeat('0',64)],JSON_THROW_ON_ERROR);$activation->save();
+};
+$approve($site);expect($activationClass::current($liveBinding),'The saved approval names this account, mode, login and site');
 config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence.sha256'=>str_repeat('b',64)]);
-$assertActivate('Stale');gc_collect_cycles();gc_mem_caches();$activation->delete();
-same(['Off','Paused until setup is approved. Use Activate to see what is missing.',null],[$checklist()['Renewals']['value'],$checklist()['Renewals']['cause'],$checklist()['Renewals']['action']],'Live turn-on is not a switch');
-$page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSee('Use Activate to see what is missing.')
+expect($activationClass::current($liveBinding),'Changed proof alone never withdraws the approval');
+// Each state of the page around the switch, by its keys: the head's tone, the switch, the link to this account's open requests and the failing System checks.
+$tone=static fn(string $state)=>constant(\Paymenter\Extensions\Servers\Domains\Presentation\State::class.'::'.$state)->tone(\Paymenter\Extensions\Servers\Domains\Presentation\Reader::Staff)->value;
+$switchPage=static function()use($admin,$enom):array {
+    $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id]);$html=$page->html();
+    preg_match('/data-domains-tone="([a-z_-]+)"[^>]*data-domains-key="status"/',(string)$page->instance()->getSubheading(),$head);
+    preg_match('/role="switch"[^>]*aria-checked="(true|false)"[^>]*aria-label="Registrar requests"/',$html,$switch);
+    // The fixture moved the site address, so the link is compared from its path on.
+    $link=e((string)strstr((string)RegistrarFacts::requestsUrl((int)$enom->server_id,RegistrarFacts::OPEN_REQUESTS),'/admin/'));
+    return ['head'=>$head[1]??null,'switch'=>$switch[1]??null,'open'=>substr_count($html,$link)>0&&str_contains($html,'aria-label="View open registrar requests"'),
+        'checks'=>array_column($page->instance()->checks()['failing'],'label'),'id'=>str_contains($html,AccountBindings::binding(Account::findOrFail($enom->id))->fingerprint)];
+};
+$savedOn=static fn(bool $on)=>DB::table('domains_accounts')->where('id',$enom->id)->update(['processing_enabled'=>$on]);
+$shown=static fn(array $page)=>[$page['head'],$page['switch'],$page['open'],$page['id']];
+$savedOn(true);$on=$switchPage();same([$tone('Active'),'true',true,true],$shown($on),'Live on: the head is Active, the switch is on and the count links to the requests');
+expect(in_array('Transfers',$on['checks'],true),'An answer that says nothing about transfers is a failing System check, and requests stay on');
+$history=['timezone'=>'America/Los_Angeles','lag'=>60,'retention'=>86400];config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence.history.transfer'=>$history]);
+expect(!in_array('Transfers',$switchPage()['checks'],true),'With the transfer answer the check goes');
+config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence'=>$liveEvidence]);
+$savedOn(false);same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Live off: the head says requests are off and the count still links');
+$savedOn(true);$approve('https://elsewhere.example.invalid');$reads=$switchPage();
+same([$tone('OrdersPaused'),'false',true,true],$shown($reads),'Saved on but reading off shows as off');
+Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertActionExists(TestAction::make('processing_'.$enom->server_id)->schemaComponent('sheet','content'));
+$activation->delete();same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Never turned on: off, with the Live account ID to copy');
+$stops=$activationClass::problems(Account::findOrFail($enom->id),$activationClass::features($liveBinding));
+expect(in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::SETUP,$stops,true),'Missing daily limits stop the switch with the site admin\'s step');
+same($stops[0],\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id)),'A stopped turn-on dialog gives the first reason alone, with no money line');
+$listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$unlisted=$switchPage();
+same(['false',true,[]],[$unlisted['switch'],$unlisted['id'],array_values(array_intersect(['Transfers'],$unlisted['checks']))],'An account outside the site\'s list stays off, shows its ID and has no answer check');
+config(['domains.enom_live.accounts'=>$listed]);$savedOn(false);$approve($site);
+$approve('https://elsewhere.example.invalid');$assertOff('Another site\'s');gc_collect_cycles();gc_mem_caches();$activation->delete();
+same(['Off',null],[$checklist()['Renewals']['value'],$checklist()['Renewals']['action']],'A Live feature has no switch before requests are approved');
+$page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSee($checklist()['Renewals']['cause'])
     ->assertSee('Managed domains waiting')->assertSee('Open domain')->assertDontSee('attention while this is off')->assertActionDoesNotExist(setupAction('live_renewal',(int)$enom->server_id));
 \Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::setup((int)$enom->server_id,$page->instance()->reviewStamp,'live_renewal')->getActionFunction()([],$page->instance());
 same(0,App\Models\Server::findOrFail($enom->server_id)->settings()->where('key','domains_enom_live_renewal')->count(),'A Live switch with empty form data creates no acceptance');
@@ -458,7 +487,7 @@ $offRows=$checklist();
 // DNS, nameservers and contacts reaches customers, so its switch asks first, as Orders and Renewals do.
 $popups=(new ReflectionClassConstant(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::class,'POPUPS'))->getValue();
 same(['DNS, nameservers and contacts','DNS, nameservers and contacts'],[$popups['test_management']??null,$popups['live_management']??null],'The DNS, nameservers and contacts switch asks first');
-foreach(['Renewals'=>'test_renewal','DNS, nameservers and contacts'=>'test_management','Orders'=>'processing'] as $label=>$action){
+foreach(['Renewals'=>'test_renewal','DNS, nameservers and contacts'=>'test_management','Registrar requests'=>'processing'] as $label=>$action){
     same(['Off',$action],[$offRows[$label]['value'],$offRows[$label]['action']],$label.' keeps its switch');
     expect($label==='Renewals'||trim($offRows[$label]['cause']??'')!=='',$label.' explains the pause');
     // The row stays one plain line; System checks lists the managed domains that wait.
@@ -466,7 +495,7 @@ foreach(['Renewals'=>'test_renewal','DNS, nameservers and contacts'=>'test_manag
 }
 $pausedChecks=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks($offRows);
 same(1,count($pausedChecks),'One System checks row covers every Off switch');$waiting=$pausedChecks[0];
-same(['1','warning','Orders, Renewals and DNS, nameservers and contacts are off.','Open domain'],[$waiting['value'],$waiting['tone'],$waiting['cause'],$waiting['buttons'][0]->getLabel()],'System checks names the waiting domain and the Off switches');
+same(['1','warning','Open domain'],[$waiting['value'],$waiting['tone'],$waiting['buttons'][0]->getLabel()],'System checks names the waiting domain and the Off switches');
 expect(str_ends_with((string)$waiting['buttons'][0]->getUrl(),'/'.Domain::where('server_id',$enom->server_id)->sole()->id),'The paused domain links to its page');
 // One Off switch reads as a plural name, and several domains link to the account's list.
 $oneOff=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks([['label'=>'Renewals','paused'=>['count'=>2,'domain'=>null,'server'=>(int)$enom->server_id]]])[0];
@@ -477,14 +506,9 @@ $siloLiveReview=new StaffSettingsReview($admin->id,(int)$siloLive->id,null,'conf
     StaffSettingsReview::ticket($admin->id,(int)$siloLive->id,null,'configure',StaffSettingsReview::stamp((int)$siloLive->id,null)),
     'Synthetic Live NameSilo account setup');
 $bindings->configure((int)$siloLive->id,'namesilo',Environment::Live,['token'=>'synthetic-live-namesilo-orders'],$siloLiveReview);
-same('site_unbound',$bindings->configurationStatus((int)$siloLive->id),'Live NameSilo starts without a confirmed site');
-Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$siloLive->id])
-    ->assertSee('Ask your site admin to confirm the Live site for this account.')
-    ->assertActionDoesNotExist('activate_live');
-DB::table('domains_accounts')->where('server_id',$siloLive->id)->update(['live_site'=>$site]);
-same('matched',$bindings->configurationStatus((int)$siloLive->id),'Live NameSilo credentials and saved site match');
+same('matched',$bindings->configurationStatus((int)$siloLive->id),'A Live NameSilo account no site has bound can be set up');
 $siloLiveRows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup(Account::where('server_id',$siloLive->id)->sole(),['label'=>'Active','reason'=>null]),null,'label');
-same('Use Activate to check setup and turn on Orders.',$siloLiveRows['Orders']['cause'],'Live NameSilo uses the shared Activate review');
+same(['Off','processing'],[$siloLiveRows['Registrar requests']['value'],$siloLiveRows['Registrar requests']['action']],'Live NameSilo uses the same switch');
 foreach(['invoices','customer credit','Auto Pay','paid renewals'] as $effect){expect(str_contains($offRows['Renewals']['help'],$effect),'Renewals explains '.$effect);}
 $testBinding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::findOrFail($enom->id));
 $review=new StaffSettingsReview($admin->id,(int)$enom->server_id,null,'test_renewal',StaffSettingsReview::ticket($admin->id,(int)$enom->server_id,null,'test_renewal',StaffSettingsReview::stamp((int)$enom->server_id,null)),'Approve test renewal setup');
@@ -497,7 +521,7 @@ $domain=Domain::where('server_id',$enom->server_id)->sole();
 Domain::create(['server_id'=>$domain->server_id,'registrar_key'=>'enom','account_fingerprint'=>Account::findOrFail($enom->id)->account_fingerprint,
     'domain'=>'registrars-future.com','sld'=>'registrars-future','tld'=>'com','user_id'=>$domain->user_id,'service_id'=>990001,'status'=>'active','billing_managed'=>true,
     'provider_expires_at'=>$clock->now()->modify('+200 days')->format('Y-m-d')]);
-$orders=$checklist()['Orders'];$listUrl=Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource::getUrl('index',['filters'=>['server_id'=>['value'=>(string)$enom->server_id]]]);
+$orders=$checklist()['Registrar requests'];$listUrl=Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource::getUrl('index',['filters'=>['server_id'=>['value'=>(string)$enom->server_id]]]);
 same(['Off',2],[$orders['value'],$orders['paused']['count']??null],'Orders counts every managed domain');
 $waiting=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks([$orders])[0];
 same(['2',$listUrl],[$waiting['value'],$waiting['buttons'][0]->getUrl()],'The check links the account list');

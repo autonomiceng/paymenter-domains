@@ -26,7 +26,7 @@ final class RegistrarFacts
 {
     public const MODE_HELP='Test and Live have separate logins, domains and balances. To go live, connect a Live account.';
     /** Rows a link can land on: each switch's anchor name and row on the account page. */
-    public const SWITCHES=['orders'=>'Orders','dns'=>'DNS, nameservers and contacts'];
+    public const SWITCHES=['orders'=>AccountChecklist::REQUESTS,'dns'=>'DNS, nameservers and contacts'];
     /** The account's own page, or the Registrars list when the account is gone. Null without access. $switch lands on that switch (SWITCHES). */
     public static function accountUrl(?int $server, ?string $switch=null): ?string
     {

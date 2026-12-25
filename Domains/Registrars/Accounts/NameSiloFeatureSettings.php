@@ -34,18 +34,18 @@ final class NameSiloFeatureSettings
         }catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
     }
     public static function accepted(AccountBinding $b,string $feature): bool
-    {return self::enabled($b,$feature)&&self::stored($b,$feature)&&($b->environment===Environment::Test||EnomLiveActivation::current($b));}
+    {return self::enabled($b,$feature)&&self::stored($b,$feature)&&($b->environment===Environment::Test||EnomLiveActivation::accepts($b,$feature));}
     /** A retained executor cannot outlive a staff switch change. */
     public static function stamp(AccountBinding $b): string
     {return hash('sha256',json_encode(Server::findOrFail($b->serverId)->settings()->whereIn('key',array_map(SettingsInventory::namesilo(...),SettingsInventory::NAMESILO_FEATURES))->orderBy('key')->pluck('value','key')->all(),JSON_THROW_ON_ERROR));}
     public static function review(StaffSettingsReview $r,array $data,string $feature,?AccountBinding $binding=null): void
     {
-        if(!in_array($feature,SettingsInventory::NAMESILO_FEATURES,true)||!in_array($r->action,['test_'.$feature,'live_'.$feature,'activate'],true)){throw new \DomainException('NameSilo feature review required.');}
+        if(!in_array($feature,SettingsInventory::NAMESILO_FEATURES,true)||!in_array($r->action,['test_'.$feature,'live_'.$feature],true)){throw new \DomainException('NameSilo feature review required.');}
         $r->local(static function()use($r,$data,$feature,$binding):void {
             $b=AccountBindings::binding(Account::where('server_id',$r->serverId)->sole());$on=($data['accept']??false)===true;
             $binding?->requireMatch($b);
             $live=$b->environment===Environment::Live;
-            if($b->registrarKey!=='namesilo'||(str_starts_with($r->action,'live_')||$r->action==='activate')!==$live
+            if($b->registrarKey!=='namesilo'||str_starts_with($r->action,'live_')!==$live
                 ||($on&&!self::enabled($b,$feature))){throw new \DomainException('NameSilo feature is off on this site.');}
             if($on){
                 EnomLiveActivation::requireFeature($r,$b,$feature);

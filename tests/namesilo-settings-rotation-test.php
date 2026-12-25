@@ -23,8 +23,8 @@ foreach([false,true] as $on){
     expect($revision!==$bindings->credentialRevision($binding),'Rotation actually changes the credential revision');
     same($orders,(bool)$account->fresh()->processing_enabled,'Rotation leaves Orders as staff left them');
     $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id]);
-    if(!$orders){$page->assertActionVisible('activate_test')->callAction('activate_test')->assertNotified();}
-    expect($account->fresh()->processing_enabled,'Activate resumes Orders after key rotation');
+    if(!$orders){$page->assertActionVisible($switch=setupAction('processing',(int)$server->id))->callAction($switch)->assertNotified();}
+    expect($account->fresh()->processing_enabled,'The switch resumes requests after key rotation');
     $rows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Active','reason'=>null]),null,'label');
     foreach(['transfer'=>'Transfers (Experimental)','renewal'=>'Renewals','management'=>'DNS, nameservers and contacts'] as $feature=>$label){
         $class=['transfer'=>EnomTestTransfer::class,'renewal'=>EnomTestRenewal::class,'management'=>EnomTestManagement::class][$feature];

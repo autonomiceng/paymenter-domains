@@ -76,7 +76,6 @@ $settings=app(StaffSettingsWrites::class);$write=static function(string $action,
 if(!isset($resumeTransfer)){$write('configure',['registrar'=>'enom','environment'=>$transferEnvironment,'uid'=>$transferUid,'token'=>'TEST-SECRET-TOKEN']);}$a=Account::where('server_id',$server->id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
 if ($live) {
     $site = 'https://billing.example.com';
-    app(AccountBindings::class)->confirmLiveSite($server->id,$site);
     config(['domains.enom_live.site'=>$site,'domains.enom_live.accounts'=>['live-uid'=>['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'100.00']],'domains.enom_live.catalogue'=>true]);
     if ($withTransfer) {
         expect(!EnomTestTransfer::enabled($binding),'Live transfer defaults off despite Live catalogue and TEST opt-in');
@@ -120,9 +119,9 @@ if ($live) {
     config(['domains.enom_live.accounts.live-uid.evidence'=>$evidence,'domains.support_url'=>'https://support.example.com']);
     \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>$clock->now()->getTimestamp()]);
     if ($withTransfer) {
-        same(true,EnomLiveActivation::defaults($a->fresh())['transfer'],'Unreviewed Enom activation includes transfers');
-        expect(!EnomTestTransfer::accepted($binding)&&!$a->fresh()->processing_enabled,'Proposed defaults do not activate transfers or Orders');
-        $activate = static fn () => $write('activate',['registration'=>false,'renewal'=>true,'management'=>false,'transfer'=>true,'confirmed'=>true]);
+        expect(!EnomTestTransfer::accepted($binding)&&!$a->fresh()->processing_enabled,'A connected Live account sends nothing until staff turn requests on');
+        // The switch is the approval; renewals and transfers keep their own switches.
+        $activate = static function () use ($write,$server): void { if (!Account::where('server_id',$server->id)->sole()->processing_enabled) { $write('processing',['enabled'=>true,'confirmed'=>true]); }$write('live_renewal',['accept'=>true]);$write('live_transfer',['accept'=>true]); };
     }
     $reset = static function () use ($server,$setupReply): void {
         Cache::flush();

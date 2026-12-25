@@ -16,6 +16,8 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Driver, OrderCharge, ReadAdapter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomBillZones;
+// A Live account sells only inside the site's Live runtime: listed there, with its requests approved.
+approvedEnomLiveFixture((int) $tlds[0]->server_id);
 // The send window opens at 12:00:00 UTC and lasts 300 seconds. 6:00:01 AM fits as Mountain (MDT), 5:00:01 AM as Pacific (PDT).
 [$op, $binding] = $prepare(placeholderComFixtureName('zone-calibration-placeholder.com'));
 same(Environment::Live, $binding->environment, 'Live account');

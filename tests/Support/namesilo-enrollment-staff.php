@@ -235,7 +235,7 @@ $refuse(fn()=>$attempt(['label'=>'another label','api_key'=>'rotated-key'],$s),'
 foreach(['test','live'] as $environment){
     $refuse(fn()=>$bindings->configure($s->id,'namesilo',Environment::from($environment),['api_key'=>'rotated-key'],$review($s,'configure')),'No enrollment rebind','Sandbox enrollment is immutable.');
 }
-config(['app.url'=>'https://sandbox.example.test']);$refuse(fn()=>$bindings->confirmLiveSite($s->id,'https://sandbox.example.test'),'No live site binding');
+config(['app.url'=>'https://sandbox.example.test']);
 foreach(['stable_identity'=>'real-account','environment'=>'live','server_id'=>$fresh()->id] as $key=>$value){$refuse(fn()=>$a->fresh()->update([$key=>$value]),'Immutable model');}
 same($n,$GLOBALS['enrollmentCalls'],'Rotation and promotion send nothing');same($before,$a->fresh()->getRawOriginal(),'Old enrollment retained unchanged');
 // Future provider-confirmed seam cannot return a reserved local enrollment identity.

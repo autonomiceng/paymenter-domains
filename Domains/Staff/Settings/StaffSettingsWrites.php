@@ -15,7 +15,6 @@ use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
 use Paymenter\Extensions\Servers\Domains\Installation\{FreshInstallation, Verification};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Local reviews and deliberately composed account reads; connection access defaults off. */
@@ -62,7 +61,6 @@ class StaffSettingsWrites
         }
         $now??=$clock->now();$r->input($data);
         if($r->action==='enom_answer'){RegistrarAnswers::record($r,$data,$now);return null;}
-        if($r->action==='activate'){EnomLiveActivation::review($r,$data);return null;}
         if(preg_match('/^(?:test|live)_(management|renewal|transfer)$/D',$r->action,$switch)){
             $binding=AccountBindings::binding(Account::where('server_id',$r->serverId)->sole());
             RegistrarRegistry::settings($binding)->review($switch[1],$r,$data);return null;
@@ -81,21 +79,26 @@ class StaffSettingsWrites
             if(($data['confirmed']??false)!==true){throw new \DomainException('Explicit processing confirmation required.');}
             $enabled=($data['enabled']??false)===true;
             if($enabled){Verification::forOrders();} // Schema verification creates reference tables; keep DDL outside financial locks.
-            $r->local(function()use($r,$enabled):void {
-                $live=Account::where('server_id',$r->serverId)->sole();
-                if($enabled&&$live->environment==='live'){
-                    $b=AccountBindings::binding($live);
-                    if(!EnomLiveActivation::current($b)){throw new \DomainException('Activate live sales first. Open the registrar account to see what is missing.');}
-                    EnomLiveActivation::requireReady($live,['registration'=>EnomLiveActivation::registrationAccepted($b),'renewal'=>EnomTestRenewal::accepted($b),'management'=>RegistrarRegistry::settings($b)->managementAccepted(),'transfer'=>EnomTestTransfer::accepted($b)]);
-                }
-                if((bool)$live->processing_enabled===$enabled){throw new \DomainException(self::PROCESSING_UNCHANGED);}
-                $this->bindings->setProcessing($r->serverId,$enabled,function($server,$account):void {
+            $write=function()use($r,$enabled):void {
+                // A saved On that reads off can be turned on again, or off.
+                $account=Account::where('server_id',$r->serverId)->sole();
+                if($enabled?$account->processing_enabled:!$account->getRawOriginal('processing_enabled')){throw new \DomainException(self::PROCESSING_UNCHANGED);}
+                $this->bindings->setProcessing($r->serverId,$enabled,function($server,$account)use($r):void {
                     if(self::processingBlocker($account)!==null){
                         throw new \DomainException(self::WORKERS_REQUIRED);
                     }
                     $this->bindings->requireReadableLocked($server,$account);
+                    if($account->environment!=='live'){return;}
+                    // On a Live account the switch is the approval, so it keeps the right Activate asked for.
+                    $r->requireRights(StaffSettingsReview::permission('activate'),'admin.domains.costs');
+                    EnomLiveActivation::approve($account);
                 });
-            });
+            };
+            $account=Account::where('server_id',$r->serverId)->sole();
+            if($enabled&&$account->environment==='live'){
+                if(!$this->connectionAvailable($account->registrar_key)){throw new \DomainException(self::CHECKS_OFF);}
+                $this->afterBalanceRead($r,$clock,$now,'processing','Couldn’t read the balance. Try again.',function(bool $read)use($r,$write):void {if($read){$write();$r->record();}});
+            }else{$r->local($write);}
             return null;
         }
         if($r->action==='history'&&($data['accept']??false)===true){
@@ -115,17 +118,11 @@ class StaffSettingsWrites
                 $credentials=$data['credentials']??$this->bindings->credentialInput($registrar,$data);
                 $this->bindings->configure($r->serverId,$registrar,Environment::from((string)($data['environment']??'')),$credentials,$r);return null;
             }
-            $r->local(fn()=>null,'connection_requested');$phase='connection_refused';
-            try{
-                $binding=AccountBindings::binding(Account::where('server_id',$r->serverId)->firstOrFail());
-                $driver=RegistrarRegistry::settings($binding)->balanceReader($this->bindings);
-                $result=BalanceReads::read($driver,new RequestContext($binding,RequestOrigin::Interactive,$now->modify('+10 seconds'),new RequestBudget(1),$clock,AccountReadBudget::loginCheck(Runtime::limiter())),'manual');
-                $passed=$result->disposition===\Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted;
-                \Illuminate\Support\Facades\DB::transaction(function()use($r,$binding,$passed){$r->lockActor();$r->lockAccounts();$r->check(true);
-                    if($passed){AccountReadBudget::saveLoginRefused($binding,null);}
-                    $r->record($passed?'connection_verified':'connection_unverified');});
-                if(!$passed){throw new \DomainException(self::NOT_VERIFIED);}$phase='connection_finished';
-            }finally{$r->finish($phase);}return null;
+            $binding=AccountBindings::binding(Account::where('server_id',$r->serverId)->firstOrFail());
+            $this->afterBalanceRead($r,$clock,$now,'connection',self::NOT_VERIFIED,function(bool $read)use($r,$binding):void {
+                if($read){AccountReadBudget::saveLoginRefused($binding,null);}
+                $r->record($read?'connection_verified':'connection_unverified');});
+            return null;
         }
         $r->local(function()use($r,$data,$now):void{
             $s=Server::whereKey($r->serverId)->lockForUpdate()->firstOrFail();$a=Account::where('server_id',$s->id)->lockForUpdate()->firstOrFail();$t=$r->tldId?Tld::whereKey($r->tldId)->lockForUpdate()->firstOrFail():null;
@@ -139,6 +136,19 @@ class StaffSettingsWrites
         return null;
     }
 
+    /** One balance read outside the locks, between a recorded request and its locked review of the same ticket. */
+    private function afterBalanceRead(StaffSettingsReview $r,Clock $clock,\DateTimeImmutable $now,string $name,string $refusal,\Closure $locked): void
+    {
+        $r->local(fn()=>null,$name.'_requested');$phase=$name.'_refused';
+        try{
+            $binding=AccountBindings::binding(Account::where('server_id',$r->serverId)->firstOrFail());
+            $driver=RegistrarRegistry::settings($binding)->balanceReader($this->bindings);
+            $result=BalanceReads::read($driver,new RequestContext($binding,RequestOrigin::Interactive,$now->modify('+10 seconds'),new RequestBudget(1),$clock,AccountReadBudget::loginCheck(Runtime::limiter())),'manual');
+            $read=$result->disposition===\Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted;
+            \Illuminate\Support\Facades\DB::transaction(function()use($r,$read,$locked){$r->lockActor();$r->lockAccounts();$r->check(true);$locked($read);});
+            if(!$read){throw new \DomainException($refusal);}$phase=$name.'_finished';
+        }finally{$r->finish($phase);}
+    }
     /** Republish the TLDs every account sells after a site-wide change. The background turn republishes what is left,
      * and everything without the installed catalogue. @return array{failed:list<string>,pending:bool,left:int} */
     private function republishSold(): array

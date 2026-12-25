@@ -17,10 +17,10 @@ $writes->run($review('processing'),['enabled'=>false,'confirmed'=>true]);
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful();
 $page->assertActionDoesNotExist('accept_namesilo_account');
 same(1,$GLOBALS['enrollmentCalls'],'Viewing local settings never probes the provider');
-$page->assertActionVisible('activate_test');
-$page->callAction('activate_test')->assertNotified();
-expect($account->fresh()->processing_enabled,'Activate enables the authenticated TEST account');
-same(1,$GLOBALS['enrollmentCalls'],'Activate is local and makes no provider request');
+$page->assertActionVisible($switch=setupAction('processing',(int)$server->id));
+$page->callAction($switch)->assertNotified();
+expect($account->fresh()->processing_enabled,'The switch turns the authenticated TEST account on');
+same(1,$GLOBALS['enrollmentCalls'],'Turning a TEST account on is local and makes no provider request');
 // Every action still gets a fresh native mount; release completed cyclic Filament trees.
 unset($page);gc_collect_cycles();gc_mem_caches();
 // An unsaved TEST renewal choice must agree with the account's scheduled invoices. Early renewal is a rule for the whole site and approves nothing.

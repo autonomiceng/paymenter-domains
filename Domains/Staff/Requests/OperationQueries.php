@@ -111,8 +111,8 @@ final class OperationQueries
     public static function ordersOff(Operation $op, ?array $accounts=null): bool
     {
         if (self::snapshot($accounts)) { return $op->account_fingerprint!==null&&isset($accounts[self::accountKey($op->server_id,$op->registrar_key,$op->account_fingerprint)]); }
-        return Account::where('processing_enabled',false)->where('server_id',$op->server_id)->where('registrar_key',$op->registrar_key)
-            ->where('account_fingerprint',$op->account_fingerprint)->exists();
+        $account=Account::where('server_id',$op->server_id)->where('registrar_key',$op->registrar_key)->where('account_fingerprint',$op->account_fingerprint)->first();
+        return $account!==null&&!$account->processing_enabled;
     }
     /** A list holds a usable snapshot, so its rows read it instead of the accounts now. */
     public static function snapshot(?array $accounts): bool { return $accounts!==null&&count($accounts)<=self::SNAPSHOT_LIMIT; }
@@ -125,10 +125,11 @@ final class OperationQueries
     {
         $accounts=[];
         // A missing fingerprint matches no request, as in SQL.
-        $rows=Account::query()->toBase()->where('processing_enabled',false)->whereNotNull('account_fingerprint')->orderBy('server_id')
-            ->limit(self::SNAPSHOT_LIMIT+1)->get(['server_id','registrar_key','account_fingerprint']);
+        // Whether an account sends is not a column: a Live account saved On reads off without its approval, so each Live account is asked.
+        $rows=Account::query()->whereNotNull('account_fingerprint')->where(fn($q)=>$q->where('processing_enabled',false)->orWhere('environment','live'))
+            ->orderBy('server_id')->limit(self::SNAPSHOT_LIMIT+1)->get();
         if ($rows->count()>self::SNAPSHOT_LIMIT) { return null; }
-        foreach ($rows as $a) {
+        foreach ($rows->reject->processing_enabled as $a) {
             $accounts[self::accountKey($a->server_id,$a->registrar_key,$a->account_fingerprint)]=[(int)$a->server_id,(string)$a->registrar_key,(string)$a->account_fingerprint];
         }
         return $accounts;
@@ -147,6 +148,7 @@ final class OperationQueries
                 }
             });
         }
+        // Past the snapshot limit only the saved choice can be asked in SQL. A Live account saved On that reads off is then missing from this filter; its rows still say so.
         return $q->whereExists(fn($a)=>$a->from('domains_accounts')->where('domains_accounts.processing_enabled',false)
             ->whereColumn('domains_accounts.server_id','domains_operations.server_id')->whereColumn('domains_accounts.registrar_key','domains_operations.registrar_key')
             ->whereColumn('domains_accounts.account_fingerprint','domains_operations.account_fingerprint'));

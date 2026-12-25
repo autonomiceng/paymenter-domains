@@ -68,7 +68,7 @@ foreach([$first,$second] as $server){
     same('42.17',fixtureBalance((int) $server->id)->amount,'Held display retains original balance history');
     $pause=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertActionEnabled($processingAction($server));
     DB::table('domains_accounts')->where('id',$a->id)->update(['processing_enabled'=>false]);
-    $disabled=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertActionDoesNotExist($processingAction($server))->assertSee('Fix the API connection first.');
+    $disabled=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertActionDoesNotExist($processingAction($server))->assertSee(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::blocked($a->fresh()));
     DB::table('domains_accounts')->where('id',$a->id)->update(['processing_enabled'=>true]);
     same(['label'=>'Connection failed','tone'=>'danger','reason'=>'Could not load account settings'],RegistrarFacts::status($server->fresh(),$a->fresh()),'Hold covers credential and digest settings');
     // The account shows Connection failed with its cause; Balance reads Couldn't read with the same cause and Add funds stays available.
@@ -109,11 +109,10 @@ $live=Server::create(['type'=>'server','extension'=>'Domains','name'=>'Live site
 $liveBinding=$bindings->configure($live->id,'namesilo',Environment::Live,['api_key'=>'PRIVATE-SITE-LIVE']);
 $liveAccount=Account::where('server_id',$live->id)->sole();BalanceReads::record($liveBinding,new Money('77.00','USD'),$clock->now(),'manual');
 $savedUrl=config('app.url');config(['app.url'=>'https://native-settings.example.invalid']);
-same('site_unbound',$bindings->configurationStatus($live->id),'Unbound live site is distinct from changed credentials');
-same(['label'=>'Connection failed','tone'=>'danger','reason'=>'Site address not approved for live mode'],RegistrarFacts::status($live->fresh(),$liveAccount->fresh()),'Unbound-site status names its cause');
-same(null,RegistrarBalances::facts($liveAccount,$clock->now())['balance'],'Unbound live site hides cached amount');
-$bindings->confirmLiveSite($live->id,'https://native-settings.example.invalid');
-same('$77.00',RegistrarBalances::facts($liveAccount,$clock->now())['balance'],'Explicit site binding permits same-account cached display');
+same('matched',$bindings->configurationStatus($live->id),'An account no site has bound yet can be set up');
+same('$77.00',RegistrarBalances::facts($liveAccount,$clock->now())['balance'],'An unbound account shows its cached balance');
+$bindings->setProcessing($live->id,true,syntheticActivation());$bindings->setProcessing($live->id,false);
+same('$77.00',RegistrarBalances::facts($liveAccount,$clock->now())['balance'],'Turning on binds the site and keeps the same-account cached display');
 config(['app.url'=>'https://moved-native-settings.example.invalid']);
 same('site_mismatch',$bindings->configurationStatus($live->id),'Changed application URL holds live configuration');
 same(['label'=>'Connection failed','tone'=>'danger','reason'=>'Site address changed'],RegistrarFacts::status($live->fresh(),$liveAccount->fresh()),'Site mismatch names the site, not credentials');

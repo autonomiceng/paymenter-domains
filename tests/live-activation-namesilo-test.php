@@ -1,5 +1,5 @@
 <?php
-// Synthetic local activation policy only; no registrar transport or Live acceptance.
+// Synthetic local approval policy only; no registrar transport or Live acceptance.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
@@ -31,7 +31,6 @@ config(['app.url'=>'https://billing.example.com','domains.namesilo_account.envir
 $configure=static fn()=>new Review($staff->id,$server->id,null,'configure',
     Review::ticket($staff->id,$server->id,null,'configure',Review::stamp($server->id,null)),'Configure synthetic local credentials');
 $binding=$bindings->configure($server->id,'namesilo',Environment::Live,['api_key'=>'placeholder-key-one'],$configure());
-$bindings->confirmLiveSite($server->id,'https://billing.example.com');
 $a=Account::where('server_id',$server->id)->sole();
 $history=['timezone'=>'UTC','lag'=>60,'retention'=>86400];
 $evidence=['fingerprint'=>$binding->fingerprint,'site'=>'https://billing.example.com','confirmed_on'=>'2026-10-20',
@@ -42,10 +41,8 @@ $row=['fingerprint'=>$binding->fingerprint,'currency'=>'USD','balance_funding'=>
 config(['domains.namesilo_live'=>['site'=>'https://billing.example.com','catalogue'=>true,'registration'=>true,
     'renewal'=>true,'management'=>true,'transfer'=>true,'runtime_revision'=>'OFFLINE-v1','accounts'=>[$a->stable_identity=>$row]]]);
 $engine=new LiveActivation(new NameSilo\ActivationEvidence);
-same(true,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::defaults($a)['transfer'],
-    'An unsaved transfer choice is included in the reviewed activation defaults');
 expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::accepted($binding)&&!$a->fresh()->processing_enabled,
-    'Reading proposed defaults grants neither account permission nor Orders');
+    'A connected account has neither a transfer approval nor requests on');
 $denied=static function(callable $work,string $message):void {
     try{$work();throw new LogicException($message);}catch(DomainException){}
 };
@@ -73,82 +70,83 @@ foreach(['registration','renewal','transfer'] as $feature){
     $changed=new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance($binding,'UTC',61,86400,'namesilo_'.$feature.'_v1');
     $denied(fn()=>$engine->requireHistory($changed),'TEST or changed history cannot overwrite Live evidence');
 }
-$runtimeProblem='NameSilo runtime revision Missing. Ask your site admin to install the admitted runtime.';
-$readiness=static fn()=>$engine->problems($a,['registration'=>true],static function():void {});
-$readyProblems=$readiness();$runtimeProblems=[];
-expect(!in_array($runtimeProblem,$readyProblems,true),'A valid runtime revision has no readiness problem');
+$readiness=static fn(array $features=['registration'=>true])=>$engine->problems($a,$features,static function():void {});
+$readyProblems=$readiness();
 foreach([null,'invalid revision'] as $invalid){
     config(['domains.namesilo_live.runtime_revision'=>$invalid]);
-    $runtimeProblems[]=array_values(array_diff($readiness(),$readyProblems));
-    try{$engine->receiptFor($binding);throw new LogicException('Invalid runtime revision must refuse a receipt');}
-    catch(DomainException $e){same($runtimeProblem,$e->getMessage(),'Readiness and receipt use the same runtime revision problem');}
+    expect(count($readiness())>count($readyProblems),'A missing or malformed runtime revision blocks turning on');
+    $denied(fn()=>$engine->receiptFor($binding),'An invalid runtime revision refuses an approval');
 }
-$runtimeMissing='Site setup Missing. Ask your site admin to install the registrar runtime.';
-same([[$runtimeProblem,$runtimeMissing],[$runtimeProblem,$runtimeMissing]],$runtimeProblems,'Missing and malformed revisions also close the installed runtime');
 config(['domains.namesilo_live.runtime_revision'=>'OFFLINE-v1']);
 same($readyProblems,$readiness(),'Restoring a valid runtime revision restores readiness');
 // Registration and transfer each need contact creation even with the staff management choice Off.
-$contactProblem='Contact profiles Missing. Ask your site admin to enable NameSilo management in the deployment; registration and transfer need it to create contacts.';
 foreach(['registration','transfer'] as $feature){
     $choices=['registration'=>false,'transfer'=>false,'renewal'=>false,'management'=>false,$feature=>true];
-    $before=$engine->problems($a,$choices,static function():void {});
-    config(['domains.namesilo_live.management'=>false]);
-    $after=$engine->problems($a,$choices,static function():void {});
-    expect(in_array($contactProblem,$after,true)&&!in_array($contactProblem,$before,true),'Activation refuses '.$feature.' when its deployment contact capability is Off');
+    $before=$readiness($choices);config(['domains.namesilo_live.management'=>false]);
+    expect(count($readiness($choices))>count($before),'Turning on refuses '.$feature.' when the site cannot create contacts');
     config(['domains.namesilo_live.management'=>true]);
 }
-$saveReceipt=static function()use($engine,$binding,$server):void {
-    $server->settings()->updateOrCreate(['key'=>LiveActivation::KEY],['encrypted'=>true,'type'=>'string',
-        'value'=>json_encode([...$engine->receiptFor($binding),'registration'=>true],JSON_THROW_ON_ERROR)]);
+// A missing transfer answer stops transfers only.
+$setEvidence($withoutTransfer);
+same([$readyProblems,true],[$readiness(),count($readiness(['transfer'=>true]))>count($readyProblems)],'Requests can turn on without the transfer answer; transfers cannot');
+$setEvidence($evidence);
+$approve=static function()use($engine,$binding,$server):void {
+    $server->settings()->updateOrCreate(['key'=>LiveActivation::KEY],['encrypted'=>true,'type'=>'string','value'=>json_encode($engine->receiptFor($binding),JSON_THROW_ON_ERROR)]);
 };
-// A local reviewed Off is retained even before an activation receipt exists.
-$offReview=new Review($staff->id,$server->id,null,'live_transfer',
-    Review::ticket($staff->id,$server->id,null,'live_transfer',Review::stamp($server->id,null)),'Keep transfers Off');
-\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\NameSiloFeatureSettings::review($offReview,['accept'=>false],'transfer');
-same(false,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::defaults($a)['transfer'],'Saved NameSilo transfer Off is not preselected');
-$server->settings()->where('key','domains_namesilo_transfer')->delete();
-$saveReceipt();
-same(false,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::defaults($a)['transfer'],'Older reviewed accounts with no transfer setting retain Off');
-expect($engine->current($binding)&&$engine->registrationAccepted($binding),'Synthetic current receipt is bound to the local key and deployment');
-expect(!$a->fresh()->processing_enabled,'Reading readiness or receipts grants no processing authority');
-$before=['registration'=>true,'renewal'=>false,'management'=>false,'transfer'=>false];
-config(['domains.namesilo_live.runtime_revision'=>'OFFLINE-v2']);
-expect(!$engine->current($binding),'Runtime changes invalidate the retained receipt');
-same(['registration'=>true],$engine->enabling($a,$before,$before),'Stale receipt rechecks retained On choices');
-same([],$engine->enabling($a,[...$before,'registration'=>false],$before),'Withdrawal needs no readiness');
-config(['domains.namesilo_live.runtime_revision'=>'OFFLINE-v1']);expect($engine->current($binding),'Unchanged deployment retains the same evidence binding');
+$approve();
+expect($engine->current($binding),'The approval names this account, mode, key and site');
+expect(!$a->fresh()->processing_enabled,'Reading readiness or saving an approval turns nothing on');
+$setEvidence([...$evidence,'reference'=>'OFFLINE changed answer']);expect($engine->current($binding),'The proof hash is kept for audit and never compared');$setEvidence($evidence);
+config(['domains.namesilo_live.runtime_revision'=>null]);expect(!$engine->current($binding),'An unreadable runtime reads off');config(['domains.namesilo_live.runtime_revision'=>'OFFLINE-v1']);
+config(['app.url'=>'https://copied.example.com']);expect(!$engine->current($binding),'A copied site reads off');config(['app.url'=>'https://billing.example.com']);
+expect($engine->current($binding),'Restoring the site restores the reading');
 $adapter=new NameSilo\ActivationEvidence;
 foreach(['catalogue','registration','renewal','management','transfer'] as $feature){
     expect($adapter->enabled($binding,$feature),'Explicit deployment feature is available locally');
-    config(['domains.namesilo_live.'.$feature=>false]);expect(!$adapter->enabled($binding,$feature),'Deployment Off refuses the feature');
-    expect(!$engine->current($binding),'Relevant deployment changes stale the receipt');config(['domains.namesilo_live.'.$feature=>true]);
+    config(['domains.namesilo_live.'.$feature=>false]);expect(!$adapter->enabled($binding,$feature),'Deployment Off refuses the feature');config(['domains.namesilo_live.'.$feature=>true]);
 }
-$stamp=$engine->stamp($a);
+// The saved On is kept while the approval names another key, so it reads off until staff turn requests on again.
+$bindings->setProcessing($server->id,true,syntheticActivation());expect($a->fresh()->processing_enabled,'A saved On with a current approval sends');
 $bindings->configure($server->id,'namesilo',Environment::Live,['api_key'=>'placeholder-key-two'],$configure());
-expect($engine->current($binding)&&$engine->registrationAccepted($binding),'A new key for the account keeps its Live approval');
-expect($stamp!==$engine->stamp($a),'A new key still makes a displayed activation review stale');
-echo "NameSilo local activation evidence and stale-receipt policy passed without registrar transport.\n";
+same([true,false],[(bool)$a->fresh()->getRawOriginal('processing_enabled'),$a->fresh()->processing_enabled],'A new key keeps the saved choice and reads off');
+$approve();expect($a->fresh()->processing_enabled,'Approving again names the new key');
+$bindings->setProcessing($server->id,false);$server->settings()->where('key',LiveActivation::KEY)->delete();
+echo "NameSilo local approval policy passed without registrar transport.\n";
 staffPanel();
 $full=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()));
 Illuminate\Support\Facades\Auth::setUser($full);
-expect(\Paymenter\Extensions\Servers\Domains\Admin\Actions\LiveActivationAction::offered($a->fresh()),'NameSilo has the same reviewed Activate entry point');
-$summary=\Paymenter\Extensions\Servers\Domains\Admin\Actions\LiveActivationAction::summary($a->fresh())->toHtml();
-expect(str_contains($summary,'NameSilo takes domain costs')&&!str_contains($summary,'Enom'),'Activation summary uses this registrar and its readiness gates');
 $panel=Filament\Facades\Filament::getCurrentPanel();
 $pages=[Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup::class,Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarHistory::class];$panel->pages($pages);
 Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($panel,$pages){foreach($pages as $page){$page::registerRoutes($panel);}});
 app('router')->getRoutes()->refreshNameLookups();
 fixtureOrigin();
-$action=Filament\Actions\Testing\TestAction::make('activate_live')->schemaComponent('sheet','content');
-$page=Livewire\Livewire::actingAs($full)->test($pages[0],['account'=>$server->id])->mountAction($action)->assertActionMounted($action);
-$page->callMountedAction()->assertNotified('Could not activate');
+$switch=setupAction('processing',(int)$server->id);
+Livewire\Livewire::actingAs($full)->test($pages[0],['account'=>$server->id])->assertActionVisible($switch)->callAction($switch)->assertNotified();
 expect(!$a->fresh()->processing_enabled,'Missing prices keep Live spending closed');
+// A saved On that the site stops comes back by itself, so its dialog turns it off, with no setup check, and it stays off.
+$savedOn=static function()use($approve,$bindings,$server):void {$approve();$bindings->setProcessing($server->id,true,syntheticActivation());};
+$choice=static fn():array=>[(bool)$a->fresh()->getRawOriginal('processing_enabled'),$a->fresh()->processing_enabled];
+$page=static fn()=>Livewire\Livewire::actingAs($full)->test($pages[0],['account'=>$server->id]);
+$savedOn();config(['domains.namesilo_live.runtime_revision'=>null]);$page()->callAction($switch);config(['domains.namesilo_live.runtime_revision'=>'OFFLINE-v1']);
+same([false,false],$choice(),'Staff can turn a saved On off for good while it reads off');
+// A dialog does what it said when it opened, however the switch reads by the time it is answered.
+$savedOn();$open=$page()->mountAction($switch)->assertActionMounted($switch);
+config(['domains.namesilo_live.runtime_revision'=>null]);$open->callMountedAction();config(['domains.namesilo_live.runtime_revision'=>'OFFLINE-v1']);
+same([false,false],$choice(),'A Turn off dialog turns requests off even when they read off by then');
+// One left open while someone else turns requests off writes nothing.
+$history=static fn():int=>DB::table(Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->count();
+$savedOn();$open=$page()->mountAction($switch)->assertActionMounted($switch);$page()->callAction($switch);$entries=$history();$open->callMountedAction();
+same([[false,false],$entries],[$choice(),$history()],'A Turn off dialog answered after someone else turned requests off writes nothing');
+// One whose approval names another key needs a new approval, so its dialog turns on and never withdraws the saved choice.
+$savedOn();$bindings->configure($server->id,'namesilo',Environment::Live,['api_key'=>'placeholder-key-three'],$configure());
+$page()->callAction($switch);
+same([true,false],$choice(),'A saved On that needs a new approval is asked to turn on, and missing prices refuse that');
+$bindings->setProcessing($server->id,false);$server->settings()->where('key',LiveActivation::KEY)->delete();
 // Native installed routing is required: a unit reader cannot exercise CallerRouting's setup gates.
 // OFFLINE price/fact rows model setup only; no activation or provider send is performed.
 \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
 same('active',CatalogueActivation::routeState()['state'],'Real fresh installation has already activated current catalogue');
-$server->settings()->where('key',LiveActivation::KEY)->delete();
-expect(!$engine->current($binding),'Setup review starts without an activation receipt');
+expect(!$engine->current($binding),'Setup review starts without an approval');
 $now=app(Clock::class)->now();
 $key=['server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,'tld'=>'com'];
 DB::table('domains_tlds')->insert([...$key,'catalogue_revision'=>1,
@@ -193,6 +191,9 @@ try{
         config(['domains.namesilo_live.'.$feature=>true]);
     }
     same(null,$ready->review($a->fresh(),['registration'=>true])['missing'],'Live registration setup can verify prices before activation');
-    expect(!$engine->current($binding),'Reading setup prices never creates an activation receipt');
+    expect(!$engine->current($binding),'Reading setup prices never creates an approval');
+    // Only TLDs this account has for sale count, and none for sale is fine.
+    DB::table('domains_tlds')->where($key)->update(['catalogue_intent'=>OfferState::json(['sell'=>false,'longest'=>1,'transfers'=>true])]);DB::table('domains_prices')->where($key)->delete();
+    same(null,$ready->review($a->fresh(),['registration'=>true,'renewal'=>true])['missing'],'An account with nothing for sale has no prices to wait for');
 }finally{DB::table('domains_accounts')->where('id',$a->id)->update(['processing_enabled'=>false]);}
 $nativeSuccessful=true;

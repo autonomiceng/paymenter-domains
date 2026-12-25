@@ -15,7 +15,6 @@ final class OfferReadiness
 {
     public static function routed(): ?self { return CallerRouting::resolve(self::class); }
     public function __construct(private readonly OfferReader $reader,private readonly Capabilities $capabilities,private readonly Clock $clock) {}
-    public function stamp(Account $a): string { return StaffCommands::stamp((int)$a->server_id); }
     public function review(Account $a,array $features,bool $lock=false): array
     {
         if($lock){
@@ -24,10 +23,10 @@ final class OfferReadiness
             $current=Account::where('server_id',$a->server_id)->lockForUpdate()->sole();
             AccountBindings::binding($a)->requireMatch(AccountBindings::binding($current));$a=$current;
         }
-        $b=AccountBindings::binding($a);$costs=$failures=[];$counts=['registration'=>0,'transfer'=>0];
+        $b=AccountBindings::binding($a);$costs=$failures=[];
         $defaults=OfferState::decode($a->catalogue_defaults);
         Tld::where('server_id',$b->serverId)->where('account_fingerprint',$b->fingerprint)
-            ->orderBy('id')->chunkById(25,function($tlds)use($b,$features,$lock,$defaults,&$costs,&$failures,&$counts):void {
+            ->orderBy('id')->chunkById(25,function($tlds)use($b,$features,$lock,$defaults,&$costs,&$failures):void {
                 $names=$tlds->pluck('tld')->all();$queries=[];
                 foreach(['register','renew','transfer'] as $action){foreach(TermSupport::saleYears($action) as $term){$queries[]=new Query($b,$names,$action,$term);}}
                 $loaded=null;
@@ -63,7 +62,7 @@ final class OfferReadiness
                     $sell=$intent['sell']??$defaults['defaultSell']??true;
                     foreach(['registration'=>'register','transfer'=>'transfer','renewal'=>'renew'] as $feature=>$action){
                         if(!($features[$feature]??false)){continue;}
-                        if($action!=='renew'&&(($intent['salesPaused']??false)||!$sell||in_array($action,$intent['stops']??[],true)
+                        if(($intent['salesPaused']??false)||!$sell||$action!=='renew'&&(in_array($action,$intent['stops']??[],true)
                             ||$action==='transfer'&&!Intent::transfersOn($intent,$defaults))){continue;}
                         $terms=$action==='register'?range(TermSupport::MIN_YEARS,$intent['longest']??$defaults['defaultLongest']??1):TermSupport::saleYears($action);
                         foreach($terms as $term){$row=$rows[$action.':'.$term];
@@ -77,7 +76,7 @@ final class OfferReadiness
                                     $retail=OfferState::money($t->catalogue_retained_annual_retail,2);
                                     if($retail===null||PricingRule::minor($retail)<=0){throw new \DomainException('Annual retail missing.');}
                                     $renew=null;
-                                }else{$p=$row->price();$retail=$p->retail;$renew=$rows['renew:1']->price();$counts[$feature]++;}
+                                }else{$p=$row->price();$retail=$p->retail;$renew=$rows['renew:1']->price();}
                                 $costs[]=['tld'=>$t->tld,'action'=>$action,'term'=>$term,'cost'=>$observation->total,'price'=>$retail,
                                     'note'=>$row->decision->warning,'renewCost'=>$renew?->wholesale,'renewPrice'=>$renew?->retail];
                             }catch(\Throwable){$failures[]=['tld'=>$t->tld,'action'=>$action,'term'=>$term,'note'=>'Costs or prices Missing. Check the last price update and the pricing rule for this TLD.'];}
@@ -85,8 +84,7 @@ final class OfferReadiness
                     }
                 }
             });
-        $missing=$failures!==[];
-        foreach($counts as $feature=>$count){$missing=$missing||($features[$feature]??false)&&$count===0;}
-        return ['costs'=>$costs,'failures'=>$failures,'missing'=>$missing?'Costs and prices Missing. Check the enabled TLDs, registrar and last price update on the TLD list.':null];
+        // Only TLDs this account has for sale count, and none for sale is fine.
+        return ['costs'=>$costs,'failures'=>$failures,'missing'=>$failures!==[]?'Prices are out of date. Sync prices.':null];
     }
 }

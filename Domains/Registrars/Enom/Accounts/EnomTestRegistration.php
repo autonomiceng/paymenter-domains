@@ -25,7 +25,7 @@ final class EnomTestRegistration
     }
     /** New sales need the selected Live acceptance; enabled() also serves retained-attempt reads. */
     public static function sellable(AccountBinding $binding): bool
-    { return self::enabled($binding)&&(!EnomLive::deployment($binding)||EnomLiveActivation::registrationAccepted($binding)); }
+    { return self::enabled($binding)&&(!EnomLive::deployment($binding)||EnomLiveActivation::current($binding)); }
     /** Catalogue authority can observe a retained sealed attempt after every write opt-in is removed. */
     public static function recoveryEnabled(AccountBinding $binding): bool
     {
