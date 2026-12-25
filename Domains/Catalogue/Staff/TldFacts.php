@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\TldNames;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SiteRules};
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** Saved facts only. No reader factory, credentials or provider calls. */
 final class TldFacts
 {
@@ -136,14 +137,25 @@ final class TldFacts
         return ['value'=>$invalid?\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL:($notOffered?$cause:($value??($missing?\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL:'Not for sale'))),
             'cause'=>$notOffered&&!$invalid?null:$cause,'tone'=>$missing||($value!==null&&self::costNote($row))?'danger':null,'missing'=>$missing,'money'=>!$invalid&&!$notOffered&&$value!==null];
     }
+    /** Every account's row of this TLD and their snapshots, read once for a page. A snapshot row depends only on its own TLD row. */
+    private static function accountsPage(Tld $t, StaffGrants $grants): array
+    {
+        return AccountPageReads::get(__METHOD__, $t->tld, static function () use ($t, $grants): array {
+            $rows=self::bound(Tld::query()->where('tld',$t->tld))->with('server:id,name')->orderBy('server_id')->get();
+            return [$rows,$rows->isEmpty()?[]:self::page($rows,$grants)];
+        });
+    }
+    /** snapshot() of a TLD page's own row, from the page's read of every account that offers the TLD. */
+    public static function pageSnapshot(Tld $t, StaffGrants $grants): array
+    { return self::accountsPage($t,$grants)[1][$t->id]??self::snapshot($t,$grants); }
     /** One entry per registrar account that offers this TLD: the facts the page's price sections show. Each price is
      * {value, money, cost, costMoney}: a money text, or a word that explains why there is none. Transfer is null while transfers are off.
      * @return list<array{name:string,url:?string,demo:bool,pricing:string,holders:int,note:string,fix:?array{label:string,url:string},register:array,renew:array,transfer:?array}> */
     public static function accounts(Tld $t, StaffGrants $grants): array
     {
-        $rows=self::bound(Tld::query()->where('tld',$t->tld))->with('server:id,name')->orderBy('server_id')->get();
+        [$rows,$facts]=self::accountsPage($t,$grants);
         if($rows->isEmpty()){return [];}
-        $facts=self::page($rows,$grants);$out=[];
+        $out=[];
         $said=$facts[$t->id]['sales']['reason']??null;
         foreach($rows as $row){
             $fact=$facts[$row->id];$prices=$fact['prices'];$own=(int)$row->id===(int)$t->id;$causes=[];$gap=false;

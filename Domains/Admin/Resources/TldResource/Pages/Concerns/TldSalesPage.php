@@ -73,7 +73,7 @@ trait TldSalesPage
         return $this->sales;
     }
     private ?array $sales=null;private ?array $snap=null;
-    private function snap(): array {return $this->snap??=TldFacts::snapshot($this->getRecord(),Staff::requireView());}
+    private function snap(): array {return $this->snap??=TldFacts::pageSnapshot($this->getRecord(),Staff::requireView());}
     /** The fix that holds the primary spot: none while Start selling lifts a staff stop. */
     private function headFix(): ?string
     {
