@@ -115,7 +115,6 @@
       "tests/departure-staff-refund-test.php"
     ],
     "tests/Support/export-funded-registration.php": [
-      "tests/observation-acquisition-work-test.php",
       "tests/staff-holding-test.php"
     ],
     "tests/Support/hook-dispatcher.php": ["tests/test_hook_attribution.py"],

@@ -132,8 +132,6 @@ FROZEN_WAIT_SITES = {
     },
     'namesilo-profile-operations-test.php': {'ledger read': 1, 'ledger write': 1},
     'native-paid-runtime-ports-test.php': {'unchecked operation': 1},
-    'observation-acquisition-work-test.php': {'wait literal': 2},
-    'observation-namesilo-followup-test.php': {'unchecked run': 1},
     'observation-test.php': {'ledger write': 1},
     'offer-pay-check-test.php': {'unchecked commerceCheckout': 2, 'unchecked creditRetired': 2, 'unchecked stop': 9},
     'operation-writer-test.php': {'ledger read': 2, 'ledger write': 4},
