@@ -92,8 +92,8 @@ The frozen agreement, gateway and AE consent count must still match. Off then On
 does not revive permission. The calendar reader uses saved dates, not retail quotes.
 After native credit, new ordinary scheduled debt hands off to AE after commit. AE
 owns reservations, recovery, notices and temporary-decline retries (three at most,
-48 hours apart, before cutoff). Manual, late, unsupported and missed-before-reservation
-debt stays payable without automatic collection; there is no dispatch sweep.
+48 hours apart, before cutoff). Manual, late and unsupported debt stays payable without
+automatic collection. Minute work starts a lost first charge again until the due day; AE ignores an invoice it already started.
 
 Corrections are queued from frozen original details with deterministic operation keys.
 A sealed management request is only read back. A proved unsent preparation can retry

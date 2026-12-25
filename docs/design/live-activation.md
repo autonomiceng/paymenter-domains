@@ -62,8 +62,10 @@ The NameSilo adapter reads `domains.namesilo_account.environment` and
 the canonical HTTPS app URL. This matches the [admitted transport](namesilo-admitted-transport.md)'s
 account configuration; the switch need not be on to read readiness.
 RuntimePorts independently checks actual composition.
-Background work may use half of each daily call limit, keeping the rest for checkout, and catalogue reads 30%
-(`LiveReservations`, `CatalogueShare`). Usage follows the account's stable identity, so a new key gets no fresh calls.
+Scheduled holding refreshes and transfer checks stop once the calls used today reach half the daily limit, leaving the
+rest for checkout, staff Sync now and renewals (`Registrars/Dispatch/BackgroundReads`). Live catalogue reads also keep
+their own count, at most 30% of the same limit (`CatalogueShare`). Usage follows the account's stable identity, so a
+new key gets no fresh calls.
 
 Evidence carries `fingerprint`, `site`, `confirmed_on` (YYYY-MM-DD, not future),
 redacted `reference`, `sha256`, `currency: USD`, `complete_history: true` and
