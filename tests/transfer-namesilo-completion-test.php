@@ -7,7 +7,9 @@ require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
@@ -167,6 +169,27 @@ $cases['final-check'] = static function () use (&$op, &$prepare, &$start, &$sent
         ->update(['evidence' => 'unreadable']);
     same(null, TransferPolling::readUntil($op->fresh()), 'An unreadable claim cannot report an active read lease');
     echo "Automatic final completion, deferred final admission and unresolved expiry passed.\n";
+};
+// Staff authorized a bounded read after the final check; a full account defers it without spending it.
+$cases['capacity-recovery'] = static function () use (&$prepare, &$binding, &$observe, &$clock, &$reconcile): void {
+    $op=$prepare('manual-admission');$deadline=TransferPolling::deadline($op);HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,9*86400,'namesilo_transfer_v1'));
+    $observe->status='Pending at Registry';$clock->instant=new DateTimeImmutable('@'.TransferPolling::deadline($op));$r=$reconcile->run($op->id);
+    same('done',$r->policy['reconciliation']['final_check'],'Original final check is already spent');
+    $reconcile->resume($r->id,'provider_facts_updated');$budget=new AccountReadBudget($clock);
+    for($i=0;$i<25;$i++){$token=$budget->acquire($binding,RequestOrigin::Background);$budget->release($binding,RequestOrigin::Background,$token);}
+    $observe->calls=[];$observe->status='Transfer Completed';$r=$reconcile->run($op->id);
+    same([],$observe->calls,'Our capacity refusal performs no read');
+    same(true,$r->policy['reconciliation']['manual_check'],'Capacity refusal retains the authorized recovery check');
+    same(0,count($r->policy['reconciliation_resumptions']??[]),'No-read refusal spends no resumption from the twenty');
+    $clock->instant=$clock->now()->modify('+61 seconds');expect(TransferPolling::due($r,$clock->now()->getTimestamp()),'Authorized recovery becomes due without another staff action');
+    app()->instance(Runtime::class,new Runtime);app()->instance(ReadLimiter::class,new AccountReadBudget($clock,2));$r=$reconcile->run($op->id);
+    same(true,$r->policy['reconciliation']['manual_check'],'Partial admission also retains the authorized bounded recovery');
+    same(1,count($r->policy['reconciliation_resumptions']??[]),'A recovery that really read is counted once');
+    $clock->instant=new DateTimeImmutable('@'.$r->policy['reconciliation']['next_at']);app()->instance(ReadLimiter::class,new AccountReadBudget($clock,48));
+    $r=$reconcile->run($op->id);same('succeeded',$r->state,'Authorized recovery completes automatically when capacity returns');
+    same(false,$r->policy['reconciliation']['manual_check'],'Completed recovery consumes its authorization');
+    same(1,count($r->policy['reconciliation_resumptions']),'Partial retries do not consume another resumption');
+    same($deadline,TransferPolling::deadline($r),'Manual recovery and its capacity retries never move the sealed window');
 };
 // Staff can read a transfer once its automatic window has closed.
 $cases['recovery'] = static function () use (&$clock, &$reconcile, &$op, &$prepare, &$staff, &$r, &$observe, &$ticket, &$resumed): void {
