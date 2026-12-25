@@ -34,6 +34,6 @@ $set(['state'=>'rejected','base_expires_at'=>$expiry]);expect(!ComplimentaryRene
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$renewals=fn()=>$free->operations()->where('action','renew')->get()->map(fn($op)=>$op->policy['renewal']['cost_cap']['amount'])->all();
 $open=fn()=>Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$free->id])->mountAction('complimentary_renewal');$dialog=$open();$clock->instant=$clock->now()->modify('+1 minute');$observeRenewalCost($b,'8.5000');
 $dialog->callMountedAction();same([],$renewals(),'A cost staff did not see is not approved');
-$open()->callMountedAction();same(['8.5000'],$renewals(),'The cost they saw is the one approved');
+$open()->callMountedAction();same(['8.5000'],$renewals(),'staff.free-renewal: The cost they saw is the one approved');
 echo "Complimentary renewal guard passed.\n";
 $nativeSuccessful=true;

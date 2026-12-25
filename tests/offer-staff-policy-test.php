@@ -38,7 +38,7 @@ same(null,OfferState::decode(Tld::find($id)->catalogue_intent)['sell'],'Restore 
 $run('acceptance',['sell'=>['rule'=>['mode'=>'only','max_cost'=>null,'years'=>1,'transfers'=>false]]]);$routed->publish($id,$now);$writes->run($review('tld_settings',$id),$restore,$now);
 // A stopped registration must not hide a currently purchasable transfer.
 $writes->run($review('tld_settings',$id),[...$restore,'register'=>false],$now);
-commerceReject(fn()=>$storefront->offer('com','register',1));expect($storefront->offer('com','transfer',1)!==null,'Public transfer remains available when registration is stopped');
+commerceReject(fn()=>$storefront->offer('com','register',1));expect($storefront->offer('com','transfer',1)!==null,'sale.transfers: Public transfer remains available when registration is stopped');
 $transferSnapshot=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::snapshot(Tld::find($id),null,$source);
 same('For sale',$transferSnapshot['sales']['label'],'TLD acquisition status includes available transfers');same(null,$transferSnapshot['sales']['reason'],'Transfer-only TLD has no stopped registration explanation');
 $writes->run($review('tld_settings',$id),$restore,$now);

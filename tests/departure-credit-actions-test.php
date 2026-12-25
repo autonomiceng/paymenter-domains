@@ -68,7 +68,7 @@ $cases['card-return']=static function()use($fixed,$fixture,$creditMails):void {e
     same(['departed','rejected','renewal_funds_expired','cancelled'],[$held->status,$op->state,$op->safe_code,$invoice->fresh()->status],'The request closes unsent and its invoice is cancelled');
     same([['operation_id'=>(int)$op->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'credited','card_minor'=>$card,'credit_minor'=>$bank]],$held->renewal_policy['departure']['invoices'],'The record names both shares');
     $email=Mail::queued(DomainNotice::class)->sole()->data['renewals'][0];
-    same(['$'.PricingRule::decimal($amount),'$'.PricingRule::decimal($card),'$2.00'],[$email['amount'],$email['card'],$email['credit']],'The email names what was paid and both shares');
+    same(['$'.PricingRule::decimal($amount),'$'.PricingRule::decimal($card),'$2.00'],[$email['amount'],$email['card'],$email['credit']],'email.left: The email names what was paid and both shares');
     $reminders=new Reminders($clock,$bindings);
     $reminders->remind((int)$d->id);same([],$creditMails(),'The credit the departure email named gets no second email');
     $refunds=new Refunds($clock);$refunds->creditRejected((int)$op->id);

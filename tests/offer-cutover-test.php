@@ -94,7 +94,7 @@ same('stale_price',$ports->readOffers($q,Context::Staff)[0]->reason,'Default 48-
 $settingsPage->mountAction(siteAction('price_freshness'))->assertActionDataSet(['hours'=>48])->setActionData(['hours'=>72,'reason'=>'Allow a missed daily catalogue read'])->callMountedAction()->assertHasNoActionErrors();
 // The saved policy invalidates publication; finish the local republish before checking offers.
 $ports->apply(Edit::republish($binding,'com'),$revision());
-same(true,$ports->readOffers($q,Context::Public)[0]->available,'Saving 72 hours changes freshness of the same original observation');
+same(true,$ports->readOffers($q,Context::Public)[0]->available,'setting.price-age: Saving 72 hours changes freshness of the same original observation');
 same(72,\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::current()->hours,'The site setting is saved');
 $reminders=\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::on('reminders');$settingsPage->mountAction(siteAction('reminders_switch'))->callMountedAction()->assertNotified();
 same(!$reminders,\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::on('reminders'),'setting.reminders-switch: Turn the reminders off and on.');

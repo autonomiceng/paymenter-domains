@@ -54,7 +54,7 @@ foreach(['64:ff9b:0:ffff::1','64:ff9b:2::1'] as $ip){same($ip,I::validate('glue_
 commerceReject(fn()=>I::validate('glue_add',['host'=>'ns1.other-placeholder.com','ip'=>'8.8.8.8'],$d->domain));
 $op=$submit($d,$driver,'glue_add',['host'=>strtoupper($host).'.','ip'=>'2606:4700:4700::1111']);same('succeeded',$management->run($op->id,$driver)->state,'Public IPv6 glue add and fresh status');
 Cache::flush();$op=$submit($d,$driver,'glue_update',['host'=>$host,'ip'=>'8.8.8.8']);$state->during=static fn()=>Cache::put('domains-write-slot:'.$op->account_fingerprint,true,25);same('queued',$management->run($op->id,$driver)->state,'Glue slot race remains unsent');Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'Glue update retries fresh preparation');$write=array_values(array_filter($state->calls,fn($v)=>$v[0]==='UpdateNameServer'))[0][1];same('2606:4700:4700::1111',$write['OldIP'],'Fresh provider old IP sent');
-Cache::flush();$op=$submit($d,$driver,'glue_delete',['host'=>$host]);same('succeeded',$management->run($op->id,$driver)->state,'Only exact 545 absence confirms deletion');
+Cache::flush();$op=$submit($d,$driver,'glue_delete',['host'=>$host]);same('succeeded',$management->run($op->id,$driver)->state,'dns.glue: Only exact 545 absence confirms deletion');
 // The registrar's own address decides when the host exists or is gone, seen before the send or only in the refusal. Nothing is overwritten or tried again.
 foreach([['Added already','glue_add','8.8.8.8','8.8.8.8',null,'succeeded','readback_confirmed',1],['Another address','glue_add','8.8.8.8','9.9.9.9',null,'rejected','glue_host_exists',0],
     ['Another address, found on sending','glue_add','8.8.8.8',null,'9.9.9.9','rejected','glue_host_exists',1],

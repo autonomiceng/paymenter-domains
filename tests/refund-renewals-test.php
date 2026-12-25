@@ -424,7 +424,7 @@ $finance=nativeFinancialSnapshot($returned);$review($returned,$returnedDomain);
 same($staff->id,$returned->fresh()->policy['renewal_replacement']['actor_id'],'Staff approves the full mixed return');
 same($finance,nativeFinancialSnapshot($returned),'Replacement approval does not move money or create debt');
 $replacement=$billing->invoice($returnedDomain->id,$user);
-expect($replacement->id!==$returnedInvoice->id,'Full mixed return permits a new invoice');
+expect($replacement->id!==$returnedInvoice->id,'request.renew-again: Full mixed return permits a new invoice');
 same($replacement->id,$billing->invoice($returnedDomain->id,$user)->id,'Mixed return permits only one replacement');
 // A card-only fallback credit must still be the customer's own credit.
 [$fallback,$fallbackDomain,,$fallbackInvoice]=$makeRenewal(placeholderComFixtureName('renew-fallback-replace-placeholder.com'),false);

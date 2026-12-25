@@ -66,7 +66,7 @@ $billing->cancel($post($purchase,$user,false),$purchase->domain_id);
 same('pending',App\Models\Invoice::find($purchase->invoice_id)->status,'Opening the confirmation changes nothing');
 $confirmed=$post($purchase,$user);$billing->cancel($confirmed,$purchase->domain_id);
 try{$billing->cancel($confirmed,$purchase->domain_id);expect(false,'Repeated cancellation refused');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(419,$e->getStatusCode(),'Cancel key is single use');}
-same(['cancelled','cancelled',null,UnpaidAcquisitionProof::CODE,$before],[App\Models\Invoice::find($purchase->invoice_id)->status,$purchase->domain->service->fresh()->status,$purchase->domain->fresh()->reservation_name,$purchase->fresh()->safe_code,$fixtureSendCount()],'Only the unpaid transfer closes, without a send');
+same(['cancelled','cancelled',null,UnpaidAcquisitionProof::CODE,$before],[App\Models\Invoice::find($purchase->invoice_id)->status,$purchase->domain->service->fresh()->status,$purchase->domain->fresh()->reservation_name,$purchase->fresh()->safe_code,$fixtureSendCount()],'order.cancel: Only the unpaid transfer closes, without a send');
 // A shared invoice keeps every issued line. The other order stays payable at its own price.
 $cart=commerceCart($user);
 foreach(['cancel-first-placeholder.com','keep-second-placeholder.com'] as $name){commerceAdd($cart,$product,placeholderComFixtureName($name));}

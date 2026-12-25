@@ -21,7 +21,7 @@ foreach(['pending','other_hold','new_shortfall','unknown','unreadable','lost'] a
     $open=fn()=>$alert()->whereNull('resolved_at')->exists();
     $clock->instant=new DateTimeImmutable('2027-10-15T12:00:00Z');$state->balance='0.00';
     same('queued',$engine->run($op->id,$writer)->state,'Shortfall waits before sending');
-    expect($open(),'Shortfall raises the funds warning');
+    expect($open(),'registrar.funds: Shortfall raises the funds warning');
     $deadline=FundsWaits::renewalDeadline($op->fresh());
     $clock->instant=$clock->now()->modify('+1 day');Cache::flush();
     if(in_array($case,['unknown','unreadable'],true)){

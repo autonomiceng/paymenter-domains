@@ -49,7 +49,7 @@ foreach([[$staff,true],[$plain,false]]as[$actor,$sees]){
     $sees?$form->assertSeeLivewire(ComplimentaryAccountSetting::class):$form->assertDontSeeLivewire(ComplimentaryAccountSetting::class);
     same($sees,ComplimentaryAccountSetting::url($user)!==null,'The renewal dialog links to it only with the permission');
 }
-$current=ComplimentaryAccounts::current($user->id);same([$staff->id,true,'Customer gift'],[$current['actor'],$current['enabled'],$current['reason']],'The action retains the authenticated staff actor and reason');
+$current=ComplimentaryAccounts::current($user->id);same([$staff->id,true,'Customer gift'],[$current['actor'],$current['enabled'],$current['reason']],'setting.free-accounts: The action retains the authenticated staff actor and reason');
 same(3,$current['revision'],'A valid toggle advances the setting revision once');
 // Repeating the enabled setting is idempotent: only Turn off is offered, and a same-state write over the seen row adds nothing.
 $enabled=$rows();$clock=app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class);

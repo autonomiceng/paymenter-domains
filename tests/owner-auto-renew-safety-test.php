@@ -58,7 +58,7 @@ foreach([false,true] as $on){
     expect($cancel->fresh()!==null,'A different owner cannot withdraw the stop');
     $post=$req($ending,[],intent:'keep');$session->forget('errors');
     $controller->keep($post,$ending->id);
-    same([null,null,$on],[$session->get('errors'),$cancel->fresh(),$owners->present($ending->fresh())->autoRenew['enabled']??null],'Keeping restores the previous choice');
+    same([null,null,$on],[$session->get('errors'),$cancel->fresh(),$owners->present($ending->fresh())->autoRenew['enabled']??null],'domain.keep: Keeping restores the previous choice');
     try{$controller->keep($post,$ending->id);expect(false,'Duplicate keep submission must be consumed');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(419,$e->getStatusCode(),'Keep key is single use');}
     if($on){same('pending',$billing->invoice($ending->id)?->status,'The next scheduled run issues the kept renewal before the cutoff');}
     $clock->instant=$today;

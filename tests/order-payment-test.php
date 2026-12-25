@@ -108,7 +108,7 @@ foreach ([$new('payment-processing-placeholder.com',false),$new('payment-transfe
     expect(str_contains($page['pay']['text'],Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge((string)$bill->remaining)),'Pay carries the invoice balance');
     $row=new DomainSummary(...[...get_object_vars($summary($owners->present($purchase->domain)->order)),'statusState'=>$unpaidStatus[0]]);
     $list=storefrontDom(view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$row],1,25)])->render());
-    same(1,$list->query('//a[@href="'.route('invoices.show',$bill).'"]')->length,'One invoice action on the list');
+    same(1,$list->query('//a[@href="'.route('invoices.show',$bill).'"]')->length,'order.pay: One invoice action on the list');
     same(null,DomainListRow::cells($row)['expires'],'No expiry read error before payment');
     // Render both terminal and held order projections through the same page as the payable order.
     $bill->forceFill(['status'=>'cancelled'])->saveQuietly();

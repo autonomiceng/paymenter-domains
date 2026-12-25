@@ -35,7 +35,7 @@ $page($op)->assertActionVisible('mark_failed')
     ->callAction('mark_failed',['reason'=>'no'])->assertHasActionErrors(['reason'=>'min'])->unmountAction()
     ->callAction('mark_failed',['reason'=>$note])->assertHasNoActionErrors()->assertSee($note)->assertActionHidden('mark_failed');
 $after=$op->fresh();
-same(['rejected',ManagementEvidence::STAFF_FAILED],[$after->state,$after->safe_code],'Staff record a final failed result');
+same(['rejected',ManagementEvidence::STAFF_FAILED],[$after->state,$after->safe_code],'request.failed: Staff record a final failed result');
 same($calls,count($state->calls),'Marking as failed sends nothing to the registrar');
 foreach($attempt as $field=>$value){same($value,managementEvidence($after)[$field]??null,'The original send evidence is kept');}
 same($observation,$d->fresh()->observation,'The domain keeps what normal reads saved');

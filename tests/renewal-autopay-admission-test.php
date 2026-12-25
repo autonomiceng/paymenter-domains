@@ -40,7 +40,7 @@ foreach ([false, true] as $auto) {
     same('pending', $result->state, 'Same ordinary renewal admission and synthetic registrar acknowledgment');
     [$engine, $writer, $completion] = $compose($binding);
     $state->charge = '8.00';
-    same('succeeded', $completion->run($op->id)->state, 'Paid renewal completes through existing reconciliation');
+    same('succeeded', $completion->run($op->id)->state, 'domain.renewal: Paid renewal completes through existing reconciliation');
     $clock->instant = new DateTimeImmutable('2028-09-27T12:00:00Z');
     $next = $billing->invoice($d->id);
     expect($next->id !== $invoice->id, 'Later expiry creates its own renewal debt');

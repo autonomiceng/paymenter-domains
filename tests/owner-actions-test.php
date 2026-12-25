@@ -58,7 +58,7 @@ $state->nameservers=$old;$op=$newTransfer('owner-keeps-ns-placeholder.com',1);
 same([null,false],[$nextStep($op),isset($owners->present($op->domain)->actions['setup'])],'Setup asks for nothing');
 // The registry changes the list between the lookup and the paid preflight: the list read last is sent and saved.
 $state->during=static function(int $read)use($state,$now2):void{$state->nameservers=$now2;};
-same([$now2,$now2,null],$sendRound($op,$old),'A list that changed before the send goes as it is now');$state->during=null;
+same([$now2,$now2,null],$sendRound($op,$old),'transfer.nameservers: A list that changed before the send goes as it is now');$state->during=null;
 // No list or an empty one: nothing is sent, and the customer is asked with the reason. An answer later sends it without them.
 // While we ask the registry again by ourselves the customer has no step.
 foreach(['unread'=>null,'none'=>[]]as$case=>$listed){

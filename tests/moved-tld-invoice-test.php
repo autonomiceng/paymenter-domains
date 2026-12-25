@@ -43,7 +43,7 @@ foreach ($ways as $way => $move) {
     $move();
     Auth::setUser($user);
     same($there, (int) DB::table('domains_sales_policies')->where('tld', 'com')->value('server_id'), $way.': new orders go to the other account');
-    same([null, $here, $total], [$pay->stop($invoice), (int) $op->fresh()->server_id, $op->fresh()->amount], $way.': the invoice stays payable at its price and its account');
+    same([null, $here, $total], [$pay->stop($invoice), (int) $op->fresh()->server_id, $op->fresh()->amount], 'sale.moved-invoice: The invoice stays payable at its price and its account: '.$way);
     // The account it was ordered at still decides: without it nothing is collected.
     Server::whereKey($here)->update(['enabled' => false]);
     same('unavailable', $pay->stop($invoice)['why'] ?? null, $way.': an account that is off collects nothing');

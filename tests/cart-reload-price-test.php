@@ -48,7 +48,7 @@ $ports->apply(Edit::override($secondBinding,'net',new Intent(sell:false,transfer
 $page=$open(); $dom=storefrontDom($page->html());
 same('Your cart changed',trim($dom->query('//*[@data-domains-cart-notice]//strong')->item(0)?->textContent??''),'Reload announces the changed cart even when another line was removed');
 expect(str_contains($page->html(),'example.net'),'The notice still identifies the removed domain');
-same('Was $28.60',trim($dom->query('//s')->item(0)?->textContent??''),'Reload strikes the amount the customer last saw');
+same('Was $28.60',trim($dom->query('//s')->item(0)?->textContent??''),'cart.price-change: Reload strikes the amount the customer last saw');
 same('33.00',number_format((float)$page->get('total')->total,2,'.',''),'Reload shows the new price');
 Illuminate\Support\Once::flush(); $page->call('checkout',['contact'=>commerceOrderContact($user),'save_account'=>false]);
 same(1,App\Models\Order::count(),'One checkout accepts the price already shown on reload');

@@ -63,7 +63,7 @@ DB::listen(static function($query)use(&$lateHoldingRead):void{
 App\Models\ServiceCancellation::creating(static function()use(&$cancellationOrder,&$lateHoldingRead):void{$cancellationOrder[]=$lateHoldingRead;});
 $d = $confirm(); $c = ServiceCancellation::sole();
 same([false],$cancellationOrder,'New holding cancellation precedes domain/adoption reads under the native prefix');
-same('end_of_period', $c->type, 'Adoption uses end-of-period cancellation'); same($service->id, (int) $c->service_id, 'Cancellation is on domain service');
+same('end_of_period', $c->type, 'import.no-renewal: Adoption uses end-of-period cancellation'); same($service->id, (int) $c->service_id, 'Cancellation is on domain service');
 same($c->id, (int) $d->snapshot['holding']['cancellation_id'], 'Durable cancellation identity'); same('active', $service->fresh()->status, 'Display stays active'); same(null, $service->fresh()->expires_at, 'Native expiry remains null');
 same($staff->id, $d->snapshot['holding']['actor_id'], 'Imported actor is retained');
 same($context->reason, $d->snapshot['holding']['reason'], 'Imported reason is retained');

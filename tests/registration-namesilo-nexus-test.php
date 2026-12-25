@@ -63,7 +63,7 @@ foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
         same(['us_nexus'=>'C11','us_purpose'=>'P3'],$secondOp->payload['registry'],'Another registration keeps its own choices and drops the stale country');
     }
     $nexusOp = Domain::where('domain',$name)->sole()->operations()->sole();
-    same($expected,$nexusOp->payload['registry'],'Only the chosen registration attributes freeze with the operation');
+    same($expected,$nexusOp->payload['registry'],'cart.registry-questions: Only the chosen registration attributes freeze with the operation');
     Illuminate\Support\Facades\DB::table('invoices')->where('id',$nexusOp->invoice_id)->update(['status'=>'paid']);
     App\Models\InvoiceTransaction::create(['invoice_id'=>$nexusOp->invoice_id,'amount'=>App\Models\Invoice::findOrFail($nexusOp->invoice_id)->total,'fee'=>'0.00','status'=>'succeeded']);
     $sent = []; $registration->calls=[]; $registration->mode='300';

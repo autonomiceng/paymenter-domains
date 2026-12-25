@@ -142,7 +142,7 @@ $page()->assertActionVisible('restored')->call('mountAction','restored',[],['rec
 $restored=$d->fresh();$record=last($restored->renewal_policy['staff_holdings']);
 same(['2028-10-18',$prior->confirmed_revision+1,false],[$restored->provider_expires_at->format('Y-m-d'),$restored->confirmed_revision,$restored->observation['drift']],'The confirmed date follows the registrar and sync agrees');
 same(['restored',$staff->id,'2027-10-18','2028-10-18',false],[$record['action'],$record['actor_id'],$record['before']['expiry'],$record['after']['expiry'],isset($record['reason'])],'The history keeps who confirmed which date, with no reason to type');
-$page()->assertActionHidden('restored')->assertActionVisible('stop');same('active',$seen()[0],'The domain is active again');
+$page()->assertActionHidden('restored')->assertActionVisible('stop');same('active',$seen()[0],'staff.restored: The domain is active again');
 // Next year goes on as for any domain: the scheduled invoice, its reminder, and the next renewal's proof.
 $clock->instant=new DateTimeImmutable('2028-09-27T12:00:00Z');activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'));$observeRenewalCost($b);
 $next=Operation::where('invoice_id',$billing->invoice($d->id)?->id)->first();

@@ -46,7 +46,7 @@ $checkLink = static function (string $html) use ($request): void {
     @$dom->loadHTML('<?xml encoding="utf-8" ?>'.$html);
     $links = (new DOMXPath($dom))->query('//a[normalize-space(.)="Check request #'.$request->id.'"]/@href');
     $expected = OperationResource::getUrl('view', ['record'=>$request->id]);
-    expect(in_array($expected, array_map(static fn (DOMAttr $link) => $link->value, iterator_to_array($links)), true), 'The page links to the original request');
+    expect(in_array($expected, array_map(static fn (DOMAttr $link) => $link->value, iterator_to_array($links)), true), 'staff.held: The page links to the original request');
 };
 $checkLink($pendingPage->html());
 $pendingPage->assertSee('Registration not confirmed by the registrar.')->assertSee('Check request #'.$request->id)
