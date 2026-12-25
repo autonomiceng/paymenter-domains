@@ -352,7 +352,8 @@ final class SettingsActions
 
                         $default=$name==='override'&&($data['pricing']??null)==='default';
                         $r=new Review((int)Auth::id(),$server,$tld,$default?'remove_override':$name,(string)($data[$default?'default_key':'review_key']??''),trim((string)($data['reason']??'')));
-                        $summary=app(StaffSettingsWrites::class)->run($r,$data);$account=Account::where('server_id',$server)->first();
+                        $summary=app(StaffSettingsWrites::class)->run($r,$data);
+                        $account=Account::where('server_id',$server)->first();
                         Notification::make()->status(($summary['audit_failed']??false)||($summary['failed']??[])!==[]||($summary['pending']??false)?'warning':'success')->title(self::savedTitle($name,$summary,$account,$setup))
                             ->body(match($name){'default_pricing'=>self::published($summary),
                                 'enroll_sandbox'=>'NameSilo accepted the key. Registrar requests are off and no TLDs are chosen.',

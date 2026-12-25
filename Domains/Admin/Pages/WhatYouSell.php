@@ -213,7 +213,8 @@ class WhatYouSell extends Page implements HasTable
         $ending=strtolower(ltrim(trim($this->newEnding),'.'));
         try{CanonicalName::parse('example.'.$ending,[$ending]);}
         catch(\Throwable){Notification::make()->danger()->title("That isn't a TLD")->body('Type it like .com or com.')->send();return;}
-        $this->newEnding='';$this->write(['choices'=>[$ending=>'sell']]);
+        $this->newEnding='';
+        $this->write(['choices'=>[$ending=>'sell']]);
     }
     /** One save for the selection. Fields left as they are stay out of it, so each row keeps what it had. */
     private function bulkEdit(array $data,array $tlds): void

@@ -242,7 +242,10 @@ class ViewDomain extends RecordDetailPage
         $user=$d->user;
         return Action::make('impersonate')->label('View as customer')->color('gray')
             ->visible(fn()=>$user&&(int)$user->id!==(int)Auth::id()&&Auth::user()?->hasPermission('admin.users.impersonate'))
-            ->action(function()use($user,$d):void { session()->put('impersonating',$user->id); $this->redirect(route('domains.domains.show',$d->id)); });
+            ->action(function()use($user,$d):void {
+                session()->put('impersonating',$user->id);
+                $this->redirect(route('domains.domains.show',$d->id));
+            });
     }
     /** Stop and Resume sit on the Renewal row and Confirm restore among the head's buttons. They stay page actions so their dialogs need no row. */
     public function cacheInteractsWithHeaderActions(): void
