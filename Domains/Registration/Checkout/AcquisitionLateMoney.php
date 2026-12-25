@@ -22,10 +22,12 @@ final readonly class AcquisitionLateMoney
     {
         if(DB::transactionLevel()>0){return null;}
         try {
-            // One read for the acquisitions and every operation on their invoices.
+            // One read for the acquisitions and every other operation on their invoices. Each half reads its own index;
+            // an OR of the two read every operation.
             $acquisitions = static fn ($q) => $q->whereIn('domain_id', $domains)->whereIn('action', ['register', 'transfer']);
             $rows = Operation::withAcquisitionStep()->where($acquisitions)
-                ->orWhereIn('invoice_id', $acquisitions(Operation::query()->select('invoice_id')->whereNotNull('invoice_id')))->orderBy('id')->get();
+                ->unionAll(Operation::withAcquisitionStep()->whereNot($acquisitions)
+                    ->whereIn('invoice_id', $acquisitions(Operation::query()->select('invoice_id')->whereNotNull('invoice_id'))))->orderBy('id')->get();
             $ops = $rows->filter(fn ($op) => in_array((int) $op->domain_id, $domains) && in_array($op->action, ['register', 'transfer'], true))->values();
             Operation::loadAcquisitionAttempts($ops);
             return self::observations($ops, $rows->whereNotNull('invoice_id')) + ['operationsByDomain' => $ops->groupBy('domain_id')];
