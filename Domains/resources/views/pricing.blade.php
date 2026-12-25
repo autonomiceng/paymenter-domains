@@ -57,7 +57,7 @@
             <div id="domains-price-foot" class="domains-price-foot" hidden><span id="domains-price-count" role="status" aria-live="polite"></span><button id="domains-price-all" class="domains-btn domains-btn--secondary domains-btn--sm" type="button">Show all</button></div>
             @if ($fees || ($afterExpiry['emails'] ?? null))
                 <div class="domains-price-foot domains-price-notes">
-                    @if ($fees)<p>{{ \Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry::RESTORES }}</p>@endif
+                    @if ($fees)<p>{{ \Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry::RESTORES }} Check your domain’s page for the exact fee.</p>@endif
                     @if ($afterExpiry['emails'] ?? null)<p data-expiry-emails>{{ \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::LABEL }}: {{ \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::describe(...$afterExpiry['emails']) }}.</p>@endif
                 </div>
             @endif
