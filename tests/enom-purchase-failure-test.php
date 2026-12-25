@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationClaims, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountReadBudget, BalanceReads, WriteAcceptance, WriteFeatures,
+    AccountReadBudget, BalanceReads, ProviderSendGuard, WriteAcceptance, WriteFeatures,
 };
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
@@ -61,11 +61,14 @@ $release=static function($op)use($releaser,$clock):void {
 // Our send switch refuses a sealed Purchase: nothing is sent or counted, its message is not stored, and the request sends once later.
 $op=$new(placeholderComFixtureName('guard-held-placeholder.com'));$used=$sends();
 config(['domains.provider_send_guard'=>static function():void{throw new RuntimeException('PRIVATE-DEPLOYMENT-REASON');}]);
+$logged=[];\Illuminate\Support\Facades\Log::listen(static function($event)use(&$logged):void{$logged[]=[$event->message,$event->context];});
 resetWire();$result=$runRegistration($op)->fresh();
 same([[],$used,'held'],[$GLOBALS['enomWire']['forms'],$sends(),$result->state],'A refused Purchase sends nothing, uses no allowance and is held');
 $stored=json_encode([array_map(static fn($name)=>$result->getAttribute($name),array_keys($result->getAttributes())),
     DB::table(OperationSchema::EVIDENCE)->where('operation_id',$op->id)->pluck('evidence')->map(static fn($row)=>OperationAttempts::decodeEvidence($row))->all()],JSON_THROW_ON_ERROR);
 expect(!str_contains($stored,'PRIVATE-DEPLOYMENT-REASON'),'Nothing of the switch message is stored');
+$caught=[];foreach(['enom','namesilo'] as $registrar){try{ProviderSendGuard::beforeSend($registrar,'test','Purchase');}catch(Throwable $e){for(;$e!==null;$e=$e->getPrevious()){$caught[]=$e->getMessage();}}}
+expect(count($caught)>=2&&!str_contains(json_encode([$logged,$caught],JSON_THROW_ON_ERROR),'PRIVATE-DEPLOYMENT-REASON'),'The switch message reaches neither the log nor the refusal a caller gets');
 $release($result);config(['domains.provider_send_guard'=>null]);$clock->instant=$clock->now()->modify('+61 seconds');Cache::flush();
 resetWire(['reply'=>$accepts]);same('pending',$runRegistration($op->fresh())->state,'The released request sends once the switch is back');
 same(1,$purchaseForms(),'Exactly one Purchase across the refusal and the retry');
