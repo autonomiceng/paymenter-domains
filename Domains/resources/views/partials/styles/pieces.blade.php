@@ -119,7 +119,6 @@
 /* Notices */
 .domains .domains-notice { display: flex; align-items: flex-start; gap: .75rem; padding: .875rem 1rem; border-radius: .5rem; font-size: .875rem; line-height: 1.375rem;
     border: 1px solid var(--tone, var(--e-prog)); background: transparent; }
-.domains .domains-notice > svg { width: 1.25rem; height: 1.25rem; flex: none; color: var(--tone, var(--e-prog)); margin-top: .0625rem; }
 .domains .domains-notice--ok { --tone: var(--e-ok); }
 .domains .domains-notice--warn { --tone: var(--e-warn); }
 .domains .domains-notice--err { --tone: var(--e-err); }

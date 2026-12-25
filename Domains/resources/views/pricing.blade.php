@@ -23,7 +23,7 @@
     @include('domains::partials.store-head', ['title' => 'Domain prices'])
 
     @if (!$rows)
-        <div class="domains-notice domains-notice--warn" role="status"><x-ri-information-fill aria-hidden="true" /><div>Domain prices aren’t available right now. Please check back later.</div></div>
+        <x-domains::customer.notice tone="warn">Domain prices aren’t available right now. Please check back later.</x-domains::customer.notice>
     @else
         @include('domains::storefront.search-field', ['endings' => $rows, 'prices' => false])
 
