@@ -4,14 +4,13 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Dns\CompanyLabels, Renewal\BillingCalendar};
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalRepeatWait, RenewalRetries};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, NoInvoice, RenewalAutoPay, RenewalBillingSettings, RenewalCycles, RenewalRedemption, RenewalStop};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, NoInvoice, RenewalAutoPay, RenewalCycles, RenewalRedemption, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
-use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
 /** The one DomainStatus state for a customer domain. The Domains list, the domain page, the service card and
@@ -73,7 +72,7 @@ final class DomainStates
         $status = $policy === null ? ['needs_review', null] : OwnedDomains::orderStatus(self::managed($d, $op, $daysLeft), $d, $order);
         $renewal = $policy !== null && $d->status === 'active' ? ($off ? 'Off' : 'On') : '';
         $cycle = self::readCycle($d, $in, $now);
-        $next = DomainBilling::nextInvoice($stops, $in->owned($d), self::invoicesScheduled($d), $in->timing(), $now);
+        $next = DomainBilling::nextInvoice($stops, $in->owned($d), $in->invoicesScheduled($d), $in->timing(), $now);
         $imported = $d->provenance === 'adopted' && $renewal === 'On' && $d->provider_expires_at !== null && in_array($next->none, [NoInvoice::Undated, NoInvoice::Late], true);
         return new DomainState($status, $order, $op, $stops, $renewal, $off, $cycle['current'] ?? null, $cycle['retained'] ?? null, $cycle['due'] ?? null, $next, $imported, $daysLeft, self::renewalInvoice($d, $in, $now, $cycle));
     }
@@ -110,16 +109,6 @@ final class DomainStates
     {
         $state = self::managed($d, null, BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now))[0];
         return in_array($state, ['redemption', 'departure_suspected'], true) ? $state : null;
-    }
-    /** Whether renewal invoices go out by themselves on this registrar account. */
-    public static function invoicesScheduled(Domain $d): bool
-    {
-        return AccountPageReads::get(__METHOD__, (int) $d->server_id, static function () use ($d): bool {
-            try {
-                $account = Account::page((int) $d->server_id);
-                return $account && DomainBilling::sendsInvoices(RenewalBillingSettings::scheduled((int) $d->server_id), $account);
-            } catch (\DomainException) { return false; }
-        });
     }
     /** Whether the linked method covers the open renewal invoice. Null without a payable invoice or a linked method, or when it can't be read. */
     public static function autoPay(Domain $d, ?DomainState $state, Clock $clock): ?bool

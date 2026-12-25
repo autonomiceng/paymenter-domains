@@ -66,6 +66,8 @@ $data=$transfer(['name'=>'example','tld'=>['COM']]);
 same('Enter a domain like example.com.',$data['error'],'Non-string TLD input is ignored, not read as an ending');
 $data=$transfer(['name'=>'example']);
 same(['Enter a domain like example.com.','example',[]],[$data['error'],$data['name'],$data['results']],'A name without its TLD is never checked as .com');
+$data=$transfer(['name'=>'blog.example.com']);
+same([true,[]],[str_contains((string)$data['error'],' example.com.'),$data['results']],'A subdomain of an offered TLD names the domain to enter and checks nothing');
 $linked=storefrontDom($show('example','com'));
 same(['example.com',1],[$linked->evaluate('string(//form[@role="search"]//input[@name="name"]/@value)'),$linked->query('//form[@role="search"]//*[@name]')->length],'One field holds the whole name of an older link');
 // Remove only the online price. Staff still accept the ending, so this is a quote request.
@@ -78,6 +80,8 @@ same(null, $store->endings()[0]['transfer'], 'The native transfer price is no lo
 $pricing = storefrontDom(view('domains::pricing', ['rows' => $store->endings(), 'guest' => false, 'testEnvironment' => false])->render());
 same(1, $pricing->query('//tr[@data-tld="com"]/td[@data-label="Transfer"]//a[@href="'.route('domains.domains.transfer', ['tld' => 'com']).'"]')->length,
     'The price list leads to the same ending-specific transfer request');
+$data = $transfer(['name' => 'example']);
+same(['Enter a domain like example.com.', false], [$data['error'], $data['quote']], 'A quote request never fills in a missing TLD');
 $quote = $show('quote-placeholder.com');
 $refused = $show('example.net');
 same(1, storefrontDom($quote)->query('//a[@href="mailto:support@example.net"]')->length, 'An unpriced transfer uses the configured support destination');

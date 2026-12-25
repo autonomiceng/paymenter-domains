@@ -25,12 +25,12 @@ final readonly class OwnedTransferController
         $error = $parsed['error'];
         // The field holds the whole name, a link's own ending included.
         $name = $error === null && $parsed['sld'] !== null && $requested !== '' ? $parsed['sld'].'.'.$requested : $raw;
-        if ($online && $error === null && $parsed['sld'] !== null && $requested === '') {
+        if ($endings && $error === null && $parsed['sld'] !== null && $requested === '') {
             $error = StorefrontController::endingMissing($parsed['sld']);
         } elseif ($rows && $error === null && $requested !== '' && !isset($endings[$requested])) {
             $ending = strlen($requested) <= 190 && preg_match('/^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*$/D', $requested)
                 ? $requested : null;
-            $error = TransferWay::refusal($ending).' Contact support for help transferring this domain.';
+            $error = StorefrontController::subdomain($requested, $names) ?? TransferWay::refusal($ending).' Contact support for help transferring this domain.';
         }
 
         $preferred = isset($endings[$requested]) ? $requested : StorefrontController::defaultEnding(array_keys($online) ?: $names);

@@ -12,8 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalBillingSettings, RenewalCycles, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
@@ -26,6 +25,8 @@ final class DomainStateInputs
 {
     private Collection $acquisitions, $cycles, $invoices, $items, $transactions, $cancel, $servers, $accounts;
     private ?array $timing = null;
+    /** @var array<int,bool> invoicesScheduled() by server id. */
+    private array $sends = [];
     /** @var array<int,true> ownedCycles() of these domains. */
     private array $owned = [];
     /** Invoice IDs with a recorded or processing payment. */
@@ -155,6 +156,13 @@ final class DomainStateInputs
     public function money(?Collection $more = null): \Closure
     { $this->paid = $this->paid->concat($more ?? []); return InvoiceMoney::reader($this->paid, $this->projected); }
     public function account(Domain $d): ?Account { return $this->accounts->get($d->server_id)?->first(); }
+    /** Whether renewal invoices go out by themselves on this domain's registrar account. */
+    public function invoicesScheduled(Domain $d): bool
+    {
+        $server = $this->servers->get($d->server_id); $account = $this->account($d);
+        try { return $this->sends[(int) $d->server_id] ??= $server && $account && DomainBilling::sendsInvoices(RenewalBillingSettings::enabled($server->settings->pluck('value', 'key')), $account); }
+        catch (\DomainException) { return $this->sends[(int) $d->server_id] = false; }
+    }
     /** The renewal price the page shows (HolderPricing::shown). */
     public function price(Domain $d, \App\Models\Service $service, \DateTimeImmutable $now): string
     { $this->prices ??= HolderPricing::memo($this->domains); return HolderPricing::shown($d, $service, $now, $this->prices); }

@@ -53,9 +53,7 @@ final class StorefrontController extends Controller
         // With nothing to offer, or after a failed read, the page says only that and nothing about this TLD.
         if ($names && $parsed['ending'] !== null) {
             if (in_array($parsed['ending'], $names, true)) { $preferred = $parsed['ending']; }
-            elseif (self::endsWithAny($parsed['ending'], $names)) {
-                $parsed['error'] = 'Enter the name without a subdomain, for example '.$parsed['ending'].'.';
-            } else { $notice = '.'.$parsed['ending'].' isn’t available here. We offer '.self::listEndings($names).'.'; }
+            elseif (($parsed['error'] = self::subdomain($parsed['ending'], $names)) === null) { $notice = '.'.$parsed['ending'].' isn’t available here. We offer '.self::listEndings($names).'.'; }
         } elseif ($names && $chosen !== '' && !in_array($chosen, $names, true) && preg_match('/^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})?$/D', $chosen)) {
             // A link that names an ending we do not sell says so above the other endings.
             $notice = '.'.$chosen.' isn’t available here. We offer '.self::listEndings($names).'.';
@@ -315,6 +313,10 @@ final class StorefrontController extends Controller
     }
 
     public static function endingMissing(string $sld): string { return 'Enter a domain like '.$sld.'.com.'; }
+
+    /** A name typed with a subdomain of an ending we offer, such as blog.example.com: what to enter instead. */
+    public static function subdomain(string $ending, array $names): ?string
+    { return self::endsWithAny($ending, $names) ? 'Enter the name without a subdomain, for example '.$ending.'.' : null; }
 
     private static function endsWithAny(string $ending, array $names): bool
     {
