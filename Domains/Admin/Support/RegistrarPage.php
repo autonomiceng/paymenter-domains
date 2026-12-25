@@ -62,16 +62,14 @@ trait RegistrarPage
             AccountStatus::SET['connection_failed'][0] => State::ConnectionFailed, AccountStatus::SET['sales_off'][0] => State::NotSelling, default => State::Active,
         };
     }
-    /** Why the account is not simply Active, then the hold on its paid orders: the cause staff read first, said once. */
+    /** Why a connected account sells nothing, then the hold on its paid orders. */
     protected function notices(): array
     {
-        $status = $this->status();$sections = [];$a = $this->record();
-        // The head already says requests are off. Only the demo's own pause has a cause to add. With no TLD selected the Sales rows ask staff to choose.
-        $state = match ($status['label']) {
-            AccountStatus::SET['orders_paused'][0] => $a !== null && DemoData::paused($a) ? State::OrdersPaused : null, AccountStatus::SET['not_connected'][0] => State::NotConnected,
-            AccountStatus::SET['connection_failed'][0] => State::ConnectionFailed, AccountStatus::SET['not_selling'][0] => $status['reason'] === RegistrarFacts::NOTHING_SELECTED ? null : State::NotForSale, default => null,
-        };
-        if ($state !== null && $status['reason'] !== null) { $sections[] = Section::make('Account', [Row::notice('registrar-status', Value::state($state, Reader::Staff, $status['reason']))], null, 'account'); }
+        $status = $this->status();$sections = [];
+        // The head says every other state, and its reason.
+        if ($status['label'] === AccountStatus::SET['not_selling'][0] && $status['reason'] !== RegistrarFacts::NOTHING_SELECTED) {
+            $sections[] = Section::make('Account', [Row::notice('registrar-status', Value::state(State::NotForSale, Reader::Staff, $status['reason']))], null, 'account');
+        }
         $holds = array_map(fn (array $h): Row => Row::notice('paid-'.$h['server_id'], Value::state($h['state'], Reader::Staff, PaidUncertainty::line($h)),
             $h['url'] ? Sheet::go('paid_request_'.$h['server_id'], $h['label'], $h['url']) : null), PaidUncertainty::holds($this->account));
         return $holds === [] ? $sections : [...$sections, Section::make('Paid orders', $holds, null, 'paid-orders')];
