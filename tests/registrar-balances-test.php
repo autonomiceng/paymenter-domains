@@ -406,7 +406,8 @@ $before=$count($staff);BalanceReads::record($binding,new Money('999.00','USD'),$
 $notificationFailure=false;$clock->instant=$clock->now()->modify('+60 seconds');$balances->daily($a);
 same($before,$count($staff),'Sufficient verified balance ends pending delivery');
 $role=$staff->role;$role->update(['permissions'=>[]]);nextRequest();try{$balances->refresh($a->server_id);expect(false,'Permission revoked between renders must refuse');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(403,$e->getStatusCode(),'Current permission reloaded');}
-\Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::install();same('6.00',$row($a)->amount,'Schema reinstall retains balance');
+$kept=$row($a)->amount;same('999.00',$kept,'The last read balance is saved');
+\Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::install();same($kept,$row($a)->amount,'Schema reinstall retains balance');
 (new Domains([]))->uninstalled();
-same('6.00',$row($a)->amount,'Uninstall retains saved balance');
+same($kept,$row($a)->amount,'Uninstall retains saved balance');
 echo "Registrar balances, forecast, exact money, permissions, daily spacing and Filament rendering passed\n";$nativeSuccessful=true;
