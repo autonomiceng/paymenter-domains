@@ -47,6 +47,10 @@ $refused($dnsSend(['record'=>['type'=>'CNAME','name'=>'','value'=>'shop.example.
 // The same record again is refused before anything is queued, also as one pasted line. The form shows the record as it was read.
 $dom=$refused($dnsSend(['record'=>['type'=>'MX','name'=>'@','value'=>'10 https://Mail.Example.com/','priority'=>'20']]),'A record the list already has');
 same(['mail.example.com','10',$before],[$dom->query('//input[@name="record[value]"][@aria-invalid="true"]')->item(0)?->getAttribute('value'),$dom->query('//input[@name="record[priority]"]')->item(0)?->getAttribute('value'),Operation::count()],'A duplicate stops at its value and sends nothing');
+// A refused text comes back as it was typed. Its quotes keep the spaces inside, so correcting only the name saves the same text.
+$form=storefrontDom($dnsSend(['record'=>['type'=>'TXT','name'=>'a b','value'=>'"  kept  "']])->getContent());$value=$form->query('//*[@name="record[value]"]')->item(0);
+$dnsSend(['record'=>['type'=>'TXT','name'=>'kept','value'=>$value->getAttribute('value')?:$value->textContent]]);same('  kept  ',collect($sent($last()))->firstWhere('name','kept')['address'],'The corrected record keeps its spaces');$finish();
+$dnsSend(['key'=>$dnsKey('TXT','  kept  '),'do'=>'delete']);$finish();
 // SRV saves in its own list at this registrar, and the page hides that.
 $dnsSend(['record'=>['type'=>'SRV','service'=>'_xmpp._udp.chat','protocol'=>'tcp','name'=>'','value'=>'Chat','port'=>'5222','priority'=>'10','weight'=>'5']]);
 // The domain page's poll reloads for a change its status read doesn't name, so an SRV change waits under the DNS row's name.

@@ -126,7 +126,7 @@ final class DnsRecord
     private static function caa(string $tag, string $v): bool
     {
         if ($tag !== 'iodef') { return $v === ';' || str_contains($v, '.') && filter_var($v, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) !== false; }
-        return str_starts_with($v, 'mailto:') ? filter_var(substr($v, 7), FILTER_VALIDATE_EMAIL) !== false : rescue(fn () => self::value('URL', $v), report: false) !== null;
+        return stripos($v, 'mailto:') === 0 ? filter_var(substr($v, 7), FILTER_VALIDATE_EMAIL) !== false : rescue(fn () => self::value('URL', $v), report: false) !== null;
     }
     /** A checked row as the engine takes it. */
     public static function record(#[\SensitiveParameter] array $row): array
