@@ -102,6 +102,11 @@ foreach(['enom','namesilo'] as $provider){
     same(30,$catalogueCalls->usage($catalogueBinding)['used'],'Refused catalogue admission consumes no extra reservation');
     $catalogueCalls->reserve($catalogueBinding);
     same(31,$catalogueCalls->usage($catalogueBinding)['used'],'Ordinary '.$provider.' checkout keeps its full allowance after catalogue refusal');
+    // Live catalogue reads go through the feed's own scope: thirty of the hundred calls, then only customer work.
+    $share=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers::share($catalogueBinding,$identity);$read=0;
+    try{for(;$read<31;$read++){$share(fn()=>$catalogueCalls->reserve($catalogueBinding));}}catch(LiveReservationLimit){}
+    $catalogueCalls->reserve($catalogueBinding);
+    same([30,62],[$read,$catalogueCalls->usage($catalogueBinding)['used']],'Live catalogue work uses only its share of calls, and customer work goes on');
 }
 // A login finds its own account. Another Live account whose identity can't be read, here an older one, stops no check of it.
 $unreadable=$account('enom','unreadable-local-account');$second=$account('enom','second-local-account');
