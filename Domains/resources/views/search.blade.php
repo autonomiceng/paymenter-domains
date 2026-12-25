@@ -1,4 +1,3 @@
-@use('Paymenter\Extensions\Servers\Domains\Presentation\TermChoice')
 @use('Paymenter\Extensions\Servers\Domains\Storefront\Storefront')
 @php
     $replace ??= null;
@@ -20,7 +19,6 @@
         <x-domains::customer.head :title="$title" :crumbs="$crumbs" :test="Storefront::tagged($cartEnding, $testEnvironment)" />
         @if ($replace)
             <div class="domains-lede">
-                @if (isset($replace['price']))@if (!isset($replace['compare']))List price @endif{{ $replace['price'] }} for {{ TermChoice::years($replace['term']) }}.@endif
                 @if (view()->exists('components.domain-replacement-note'))
                     <x-dynamic-component component="domain-replacement-note" :domain="$replace['name']" />
                 @endif

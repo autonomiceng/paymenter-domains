@@ -32,7 +32,7 @@
     if (!$registration && in_array($state, ['error', 'transfer_unconfirmed'], true)) { $statusClass = 'domains-result-label'; }
     if ($state === 'idle') { $statusClass = 'domains-checking'; }
 @endphp
-<li class="domains-result {{ $asked ? 'is-asked' : '' }}" data-domains-result data-domain="{{ $result['domain'] }}" data-state="{{ $state }}" @if ($state === 'idle' && isset($result['term'])) data-term="{{ $result['term'] }}" @endif>
+<li class="domains-result {{ $asked ? 'is-asked' : '' }}" data-domains-result data-domain="{{ $result['domain'] }}" data-state="{{ $state }}" @if ($result['locked'] ?? false) data-locked @endif @if ($state === 'idle' && isset($result['term'])) data-term="{{ $result['term'] }}" @endif>
     <div class="domains-result__what">
         <div class="domains-result__name"><span>{{ $result['sld'] }}</span><wbr><span class="domains-tld">.{{ $result['tld'] }}</span>
             @if (\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::tagged($result, $testEnvironment ?? false))

@@ -6,8 +6,7 @@
 .domains .domains-price-filter .domains-input { width: min(18rem, 100%); }
 .domains.domains-registration :is([data-register-results], [data-register-none]), .domains .domains-results[data-mode="transfer"] { margin-top: 1.5rem; }
 .domains.domains-registration [data-register-results]:focus { outline: none; }
-/* A checked transfer already carries its price. Restore the preview while editing or retrying. */
-.domains form:has(+ [data-mode="transfer"]:not([hidden]) [data-state="transferable"]) .domains-endings { display: none; }
+.domains:has(.domains-results:not([hidden]) [data-locked]) .domains-steps2 > :first-child { display: none; }
 
 /* The card a search answers with: the name and what is known about it, then its price and the one button. */
 .domains .domains-results { container: domains-result / inline-size; margin: 0; padding: 0; border: 1px solid var(--e-line); border-radius: .875rem; background: var(--e-panel); list-style: none; }

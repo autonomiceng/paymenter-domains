@@ -44,6 +44,11 @@ $ports->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::override($bi
     $ports->readOffers($query,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
 $transfer=function(array $query)use($store){$r=Request::create('/domains/transfer','GET',$query);$r->setLaravelSession(app('request')->session());
     return (new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController($store))->show($r)->getData();};
+$show = static function (?string $name = null, ?string $tld = null) use ($store): string {
+    $request = Request::create('/domains/transfer', 'GET', array_filter(['name' => $name, 'tld' => $tld]));
+    $request->setLaravelSession(app('request')->session());
+    return (new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController($store))->show($request)->render();
+};
 $lower=$transfer(['name'=>'example','tld'=>'com']);
 same(null,$lower['error'],'Lowercase TLD link reaches a transfer check');
 same('example.com',$lower['results'][0]['domain']??null,'Lowercase TLD link checks the named domain');
@@ -58,18 +63,17 @@ foreach(['NET'=>'We don’t offer transfers for .net domains.','net'=>'We don’
     same([],$data['results'],'Unsold TLD link checks no other name: '.$tld);
 }
 $data=$transfer(['name'=>'example','tld'=>['COM']]);
-same(['com',null],[$data['preferred'],$data['error']],'Non-string TLD input is ignored, not read as an ending');
+same('Enter a domain like example.com.',$data['error'],'Non-string TLD input is ignored, not read as an ending');
+$data=$transfer(['name'=>'example']);
+same(['Enter a domain like example.com.','example',[]],[$data['error'],$data['name'],$data['results']],'A name without its TLD is never checked as .com');
+$linked=storefrontDom($show('example','com'));
+same(['example.com',1],[$linked->evaluate('string(//form[@role="search"]//input[@name="name"]/@value)'),$linked->query('//form[@role="search"]//*[@name]')->length],'One field holds the whole name of an older link');
 // Remove only the online price. Staff still accept the ending, so this is a quote request.
 $product = $native->product($tlds[0], 'transfer');
 $nativePrice = $product->plans()->sole()->prices()->sole()->getRawOriginal();
 DB::table('prices')->where('id', $nativePrice['id'])->delete();
 Cache::flush();
 config(['settings.tickets_disabled' => true, 'domains.support_url' => 'mailto:support@example.net']);
-$show = static function (?string $name = null) use ($store): string {
-    $request = Request::create('/domains/transfer', 'GET', $name === null ? [] : ['name' => $name]);
-    $request->setLaravelSession(app('request')->session());
-    return (new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController($store))->show($request)->render();
-};
 same(null, $store->endings()[0]['transfer'], 'The native transfer price is no longer an online offer');
 $pricing = storefrontDom(view('domains::pricing', ['rows' => $store->endings(), 'guest' => false, 'testEnvironment' => false])->render());
 same(1, $pricing->query('//tr[@data-tld="com"]/td[@data-label="Transfer"]//a[@href="'.route('domains.domains.transfer', ['tld' => 'com']).'"]')->length,

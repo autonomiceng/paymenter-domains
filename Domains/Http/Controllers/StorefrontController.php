@@ -25,21 +25,16 @@ final class StorefrontController extends Controller
 
     private function lines(): CartLines { return $this->cartLines ?? app(CartLines::class); }
 
-    /** Only compare unadjusted, like-for-like quotes. Coupon eligibility can change with the product. */
+    /** The line to replace, with its catalogue price and what the cart asks for it. */
     private function replacement(mixed $id): ?array
     {
         $line = $this->lines()->find($id);
         if (!$line) { return null; }
-        $cart = Cart::get();
-        $item = $cart->items->firstWhere('id', $line['id']);
+        $item = Cart::get()->items->firstWhere('id', $line['id']);
         $facts = $this->storefront->termFacts($item->product)['facts'];
         $total = $facts?->totals[$line['term']] ?? null;
         if ($total === null) { return $line; }
-        // Both sides use catalogue prices. Show a change to today's charge only for an unadjusted cart.
-        $price = MoneyDisplay::charge($total, $facts->currency);
-        $paid = TermChoice::cartTotal($item, $item->plan);
-        $compare = !$cart->coupon_id && $facts->currency === $cart->currency_code && $price === $paid;
-        return $line + ['facts' => $facts, 'price' => $price, 'paid' => $paid, 'compare' => $compare ? $total : null];
+        return $line + ['facts' => $facts, 'price' => MoneyDisplay::charge($total, $facts->currency), 'paid' => TermChoice::cartTotal($item, $item->plan)];
     }
 
     public function search(Request $request)
@@ -313,11 +308,13 @@ final class StorefrontController extends Controller
             return ['sld' => null, 'ending' => null, 'error' => 'Use only letters a–z, numbers and hyphens, without a hyphen at the start or end.'];
         }
         if ($ending !== null && !preg_match('/\A[a-z0-9]+(?:\.[a-z0-9]+)*\z/', $ending)) {
-            return ['sld' => $sld, 'ending' => null, 'error' => 'Enter a domain like '.$sld.'.com.'];
+            return ['sld' => $sld, 'ending' => null, 'error' => self::endingMissing($sld)];
         }
 
         return ['sld' => $sld, 'ending' => $ending, 'error' => null];
     }
+
+    public static function endingMissing(string $sld): string { return 'Enter a domain like '.$sld.'.com.'; }
 
     private static function endsWithAny(string $ending, array $names): bool
     {

@@ -23,7 +23,11 @@ final readonly class OwnedTransferController
         $chosen = is_string($chosen) ? strtolower(trim($chosen)) : '';
         $requested = $parsed['ending'] ?? $chosen;
         $error = $parsed['error'];
-        if ($rows && $error === null && $requested !== '' && !isset($endings[$requested])) {
+        // The field holds the whole name, a link's own ending included.
+        $name = $error === null && $parsed['sld'] !== null && $requested !== '' ? $parsed['sld'].'.'.$requested : $raw;
+        if ($online && $error === null && $parsed['sld'] !== null && $requested === '') {
+            $error = StorefrontController::endingMissing($parsed['sld']);
+        } elseif ($rows && $error === null && $requested !== '' && !isset($endings[$requested])) {
             $ending = strlen($requested) <= 190 && preg_match('/^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*$/D', $requested)
                 ? $requested : null;
             $error = TransferWay::refusal($ending).' Contact support for help transferring this domain.';
@@ -34,8 +38,8 @@ final readonly class OwnedTransferController
         $quote = $error === null && $selected && $selected['transfer'] === null;
         $results = $sld !== null && $error === null && isset($selected['transfer'])
             ? [['domain' => $sld.'.'.$preferred, 'sld' => $sld, 'tld' => $preferred, 'status' => 'idle', 'testEnvironment' => $selected['testEnvironment']]] : [];
-        return view('domains::transfer', compact('endings', 'online', 'rows', 'preferred', 'sld', 'error', 'quote', 'results') + [
-            'name' => $raw, 'testEnvironment' => $this->storefront->testMode(), 'checkKey' => FormKeys::issue($request, 'search'),
+        return view('domains::transfer', compact('endings', 'online', 'rows', 'name', 'preferred', 'sld', 'error', 'quote', 'results') + [
+            'testEnvironment' => $this->storefront->testMode(), 'checkKey' => FormKeys::issue($request, 'search'),
         ]);
     }
 }

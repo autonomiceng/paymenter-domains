@@ -39,7 +39,7 @@ foreach (['com', 'test'] as $ending) {
     $answers[$offer['domain']] = view('domains::partials.result', ['result' => $offer])->render();
     $answers['tile:'.$offer['domain']] = ['status' => 'available', 'html' => view('domains::partials.result', ['result' => $offer, 'tile' => true])->render()];
 }
-$replace = ['name' => 'example.com', 'id' => 41, 'term' => 1, 'price' => '$10.99', 'compare' => 1099,
+$replace = ['name' => 'example.com', 'id' => 41, 'term' => 1, 'price' => '$10.99',
     'facts' => storefrontTermFacts([1 => '10.99'])];
 $offers = [[...$typed, 'facts' => storefrontTermFacts([1 => '1.99', 2 => '12.98', 3 => '23.97'])], $suggested[0]];
 writeRenderArtifact($out.'/replace.html', view('domains::search', [...$registration, 'replace' => $replace, 'results' => array_slice($registration['results'], 0, 2)])->render());
@@ -67,7 +67,7 @@ $cases = [
     'setup' => ['domain' => $domain],
     'dns' => ['page'=>new DnsPage(new OwnedDomain(...[...get_object_vars($domain),'management'=>['dns'=>['url'=>'/domains/1/dns']]]),[],[],'',['A','SRV'],true,true,null,false,null),'form'=>['key'=>null,'row'=>DnsRecord::blank('A')],'keys'=>['dns'=>str_repeat('a',64)],'storeMode'=>false],
     'search' => $registration,
-    'transfer' => [...$transfer, 'sld' => 'example', 'results' => [[...$checked, 'status' => 'idle']]],
+    'transfer' => [...$transfer, 'name' => 'example.com', 'sld' => 'example', 'results' => [[...$checked, 'status' => 'idle']]],
     'pricing' => ['rows' => storefrontData()['endings'], 'guest' => true, 'testEnvironment' => false],
 ];
 $recordManagement=['nameservers'=>['label'=>'Nameservers','max'=>12,'letterEnding'=>false,'current'=>['ns1.example.com','ns2.example.com'],

@@ -1,6 +1,4 @@
 {{-- Enom 444f31c transfer view; MIT, Copyright (c) 2026 Autonomic Engineering. --}}
-@use('Paymenter\Extensions\Servers\Domains\Storefront\Storefront')
-@use('Paymenter\Extensions\Servers\Domains\Support\DemoData')
 @component('layouts.app', ['title' => ($online ?? $endings) ? 'Transfer - Get a domain' : 'Transfer a domain', 'sidebar' => auth()->check(), 'spa' => false])
 <div class="container mt-14"><div class="domains">
 @include('domains::partials.styles')
@@ -38,30 +36,12 @@
 </div>
 @endif
 @if ($online)
-@php($selected = collect($endings)->firstWhere('tld', $preferred))
 <form method="GET" action="{{ route('domains.domains.transfer') }}" role="search">
 <div class="domains-searchbar">
 <label for="domains-transfer-name" class="domains-sr">Domain name</label>
-<input id="domains-transfer-name" name="name" type="text" value="{{ $error ? $name : ($sld ?? $name) }}" placeholder="yourbusiness" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="253" required data-missing="Enter a domain name." pattern=".*\S.*" @if ($error) aria-invalid="true" aria-describedby="domains-transfer-error" @endif>
-<label for="domains-transfer-tld" class="domains-sr">TLD</label>
-<select id="domains-transfer-tld" name="tld" class="domains-input" aria-describedby="domains-transfer-price">
-    @foreach ($endings as $ending)
-        <option value="{{ $ending['tld'] }}" data-transfer="{{ $ending['transfer'] ?? 'By request' }}"
-            @if (Storefront::tagged($ending, $testEnvironment)) data-test @endif
-            @selected($ending['tld'] === $preferred)>.{{ $ending['tld'] }}</option>
-    @endforeach
-</select>
+<input id="domains-transfer-name" name="name" type="text" value="{{ $name }}" placeholder="example.com" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="253" required data-missing="Enter a domain name." pattern=".*\S.*" @if ($error) aria-invalid="true" aria-describedby="domains-transfer-error" @endif>
 <button type="submit" class="domains-btn {{ $quote || $results ? 'domains-btn--secondary' : 'domains-btn--primary' }}">Check</button></div>
 @if ($error)<p id="domains-transfer-error" class="domains-error" role="alert">{{ $error }}</p>@endif
-<div class="domains-endings domains-row">
-    <output for="domains-transfer-tld" id="domains-transfer-price">
-        <bdi class="domains-mono">.{{ $preferred }}</bdi>
-        @if ($testEnvironment === 'some')
-            <span data-test-tag @if (!Storefront::tagged($selected, $testEnvironment)) hidden @endif>{{ DemoData::label(false, true) }}</span>
-        @endif
-        transfer <b class="domains-num">{{ $selected['transfer'] ?? 'By request' }}</b>
-    </output>
-</div>
 </form>
 @if ($results)
 <ul class="domains-results" data-mode="transfer" data-support-url="{{ $desk }}" data-domains-results="{{ route('domains.domains.check') }}" data-request-key="{{ $checkKey }}">
@@ -69,30 +49,19 @@
         @include('domains::partials.result', ['result' => [...$result, 'transferPage' => true]])
     @endforeach
 </ul>
-@endif
 <script>
 (() => {
-    const picker = document.getElementById('domains-transfer-tld');
+    // A transfer offer applies only to the name that was checked, including after Back.
     const name = document.getElementById('domains-transfer-name');
-    const results = document.querySelector('[data-mode="transfer"]');
-    const price = document.getElementById('domains-transfer-price');
-    const tag = price.querySelector('[data-test-tag]');
-    const update = () => {
-        const option = picker.selectedOptions[0];
-        // A transfer offer applies only to the name that was checked, including after Back.
-        if (results) results.hidden = !option.defaultSelected || name.value.trim().toLowerCase() !== name.defaultValue;
-        price.querySelector('bdi').textContent = '.' + option.value;
-        price.querySelector('b').textContent = option.dataset.transfer;
-        if (tag) tag.hidden = !option.hasAttribute('data-test');
-    };
+    const update = () => { document.querySelector('[data-mode="transfer"]').hidden = name.value.trim().toLowerCase() !== name.defaultValue; };
     name.addEventListener('input', update);
-    picker.addEventListener('change', update);
     window.addEventListener('pageshow', update);
 })();
 </script>
+@endif
 <div class="domains-sheet" data-piece="sheet">
-<x-domains::customer.section id="domains-before" title="Before you start" note="Do these at your current registrar.">
-{{-- Steps to do, in order, so they are numbered (not a history trace). --}}
+<x-domains::customer.section id="domains-before" title="Before you start">
+{{-- Steps to do, in order, so they are numbered (not a history trace). The first one goes when the answer above says it. --}}
 <div class="domains-sec-body"><ol class="domains-steps2"><li>Turn off the transfer lock.</li><li>Get the auth code (also called EPP code). You’ll enter it after checkout.</li><li>Make sure the owner email address is current.</li></ol>
 <p class="domains-small domains-muted domains-fine">Domains registered or transferred in the last 60 days can’t be transferred yet. Most transfers finish within 5 to 7 days.</p></div>
 </x-domains::customer.section>

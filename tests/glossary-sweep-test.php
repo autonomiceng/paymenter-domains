@@ -44,17 +44,10 @@ $data['endings'][1]['transfer']='$0.00';
 $offer=[...$data['results'][1],'domain'=>'example.net','sld'=>'example','tld'=>'net','price'=>$data['endings'][1]['transfer']];
 $transfer=view('domains::transfer',[...$data,'results'=>[$offer]])->render();$dom=storefrontDom($transfer);
 expect(str_contains($plain($transfer),'Turn off the transfer lock. Get the auth code (also called EPP code). You’ll enter it after checkout.'),'Transfer steps');
-$price=$dom->query('//output[@for="domains-transfer-tld"]')->item(0)?->textContent ?? '';
-expect(str_contains($price,'.net') && str_contains($price,'$0.00'),'The selected free transfer shows its price');
 $result=$dom->evaluate('string(//*[@data-domain="example.net"])');
 expect(str_contains($result,'$0.00'),'The confirmed free transfer shows its price');
 same(['transfer','1'],[$dom->evaluate('string(//*[@data-domain="example.net"]//input[@name="action"]/@value)'),$dom->evaluate('string(//*[@data-domain="example.net"]//*[@data-term-line]/@data-term-line)')],'The confirmed transfer adds one year');
 same(0,$dom->query('//a[@href="'.route('domains.domains.pricing').'"]')->length,'Transfer keeps pricing in the selected term instead of a second navigation control');
-$data['endings'][1]['transfer']=null;
-$data['endings'][1]['transfersOn']=true;
-$request=storefrontDom(view('domains::transfer',[...$data,'results'=>[]])->render());
-$price=$request->query('//output[@for="domains-transfer-tld"]')->item(0)?->textContent ?? '';
-expect(str_contains($price,'.net') && str_contains($price,'By request') && !str_contains($price,'$'),'An unpriced transfer offers a request without quoting a price');
 $none($plain($transfer),['ending','Ending','transfer code','auth or EPP','registrar lock','includes 1 year'],'Transfer page');
 // Exercise the real controller and Blade with only the public display rows it consumes.
 // Catalogue policy/price writers are outside this copy regression and need no commerce fixture.

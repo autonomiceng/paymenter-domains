@@ -7,7 +7,7 @@
     $term = (int) ($result['term'] ?? 0);
     $available = $result['status'] === 'available' && isset($facts->totals[$term], $result['key']);
     $said = ['taken' => ['Taken', 'off'], 'in_cart' => ['In your cart', 'ok']][$result['status']] ?? null;
-    $verb = ($replace ?? null) ? 'Replace '.($replace['name'] ?? 'domain') : 'Add to cart';
+    $verb = ($replace ?? null) ? 'Replace' : 'Add to cart';
     // The button is named by its action, shown under the name; its price, term and Test tag are read after it.
     $id = 'domains-tile-'.str_replace('.', '-', $result['domain']);
     $test = \Paymenter\Extensions\Servers\Domains\Storefront\Storefront::tagged($result, $testEnvironment ?? false);
@@ -22,7 +22,7 @@
         <input type="hidden" name="action" value="register">
         <input type="hidden" name="term" value="{{ $term }}">
         <input type="hidden" name="quoted_total" value="{{ $line['cents'] }}">
-        <button type="submit" class="domains-tile__box" aria-label="{{ $verb }}{{ ($replace ?? null) ? ' with ' : ', ' }}{{ $result['domain'] }}" aria-describedby="{{ $id }}-price{{ $test ? ' '.$id.'-test' : '' }}">
+        <button type="submit" class="domains-tile__box" aria-label="{{ $verb }}{{ ($replace ?? null) ? ' '.($replace['name'] ?? 'domain').' with ' : ', ' }}{{ $result['domain'] }}" aria-describedby="{{ $id }}-price{{ $test ? ' '.$id.'-test' : '' }}">
             <span class="domains-tile__name"><span>{{ $result['sld'] }}</span><wbr><span class="domains-tld">.{{ $result['tld'] }}</span>
                 @if ($test)<span id="{{ $id }}-test">{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}</span>@endif</span>
             <span class="domains-tile__verb">{{ $verb }}</span>

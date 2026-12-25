@@ -6,14 +6,11 @@
 .domains .domains-searchbar:focus-within { border-color: var(--e-accent); }
 .domains .domains-searchbar > input { flex: 1 1 auto; min-width: 0; height: 2.5rem; border: 0; background: transparent; color: var(--e-fg); font-size: 1.0625rem; font-weight: 600; padding: 0 .75rem; }
 .domains .domains-searchbar > input::placeholder { color: var(--e-muted); font-weight: 400; }
-.domains .domains-searchbar > :is(input, select):is(:focus, :focus-visible) { outline: none; box-shadow: none; }
-.domains .domains-searchbar > select { flex: none; field-sizing: content; border: 0; border-left: 1px solid var(--e-line); border-radius: 0; background-color: transparent; color: var(--e-fg);
-    font-family: var(--e-mono); font-size: .9375rem; font-weight: 500; padding: 0 2.25rem 0 .75rem; min-height: 2.5rem; width: auto; }
+.domains .domains-searchbar > input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 .domains .domains-searchbar .domains-btn { min-height: 2.5rem; padding: 0 1rem; border-radius: .375rem; font-size: .875rem; }
 @media (max-width: 639px) {
     .domains .domains-searchbar { flex-wrap: wrap; }
     .domains .domains-searchbar > input { flex-basis: 100%; }
-    .domains .domains-searchbar > select { flex: 1 1 auto; border-left: 0; border-radius: .375rem; background-color: hsl(var(--color-background-secondary)); min-height: 2.75rem; }
     .domains .domains-searchbar .domains-btn { flex: 1 1 auto; min-height: 2.75rem; }
 }
 .domains .domains-endings { display: flex; flex-wrap: wrap; gap: .25rem .875rem; font-size: .8125rem; color: var(--e-muted); margin-top: .75rem; }
