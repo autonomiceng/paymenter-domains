@@ -16,6 +16,16 @@ builder = importlib.util.module_from_spec(spec); spec.loader.exec_module(builder
 
 
 class PackageTests(unittest.TestCase):
+    def test_symlink_and_existing_artifact_refused(self):
+        with tempfile.TemporaryDirectory(prefix='domains-package-links-') as temp:
+            source = Path(temp)/'Domains'; source.mkdir()
+            (source/'Domains.php').write_text("<?php #[ExtensionMeta(version: '0.2.6')]")
+            (source/'LICENSE').write_bytes((ROOT/'LICENSE').read_bytes())
+            (source/'linked.php').symlink_to(source/'Domains.php')
+            with self.assertRaises(ValueError): builder.runtime_members(source)
+            (source/'linked.php').unlink()
+            output = Path(temp)/'output'; builder.build(source, output)
+            with self.assertRaises(FileExistsError): builder.build(source, output)
     def test_release_contains_only_the_production_console(self):
         with tempfile.TemporaryDirectory(prefix='domains-console-') as temp:
             receipt = builder.build(ROOT/'Domains', Path(temp))
