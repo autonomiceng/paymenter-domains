@@ -166,6 +166,6 @@ $run = $renewal('renew-sent-then-threw-placeholder.com');
     'during' => static function (array $p): void { if ($p['Command'] === 'Extend') { throw new \Illuminate\Database\QueryException('sqlite', 'select 1', [], new PDOException('Synthetic lock timeout')); } }]);
 $sentOp = $run();
 same([['Extend'], 'uncertain', 'possibly_sent'], [$extends(), $sentOp->state, renewalAttempt($sentOp)?->sendState()?->value], 'An Extend that reached the registrar and then threw stays uncertain');
-$run(); same(['Extend'], $extends(), 'A renewal that may have been sent is never sent again.');
+$run(); same(['Extend'], $extends(), 'request.never-twice: A renewal that may have been sent is never sent again.');
 echo "Enom TEST multiyear native: ok\n";
 $nativeSuccessful = true;
