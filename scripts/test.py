@@ -20,6 +20,7 @@ import threading
 import time
 import php_suite
 from php_suite import runtime as prepare
+import mariadb_server
 import native
 import test_workers
 import test_scheduling
@@ -35,8 +36,6 @@ BROWSER_ENV = ['NODE_PATH', 'CHROME_BIN', 'PLAYWRIGHT_BROWSERS_PATH']
 # Tests named for a category must be listed there, so they never fall back to native.
 NAMED = [('mariadb', 'tests/test_*_mariadb.py'), ('runner', 'tests/test_runner*.py'), ('package', 'tests/test_package*.py')]
 WORKER_MEMORY_MIB = 1024
-# About 85 s alone; parallel load pushed it past the 120 s native limit.
-SLOW_NATIVE = {'native-paid-baseline-test.php', 'transfer-completion-test.php'}
 
 def kill_tree(pid):
     """Freeze parents before discovering children, including detached sessions."""
@@ -366,9 +365,7 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
         kind, argv = commands[index]
         started = time.monotonic()
         attempted[index] = (kind, argv, started, worker)
-        slow = Path(argv[-1]).name.startswith('test_installed_') or Path(argv[-1]).name in SLOW_NATIVE
-        timeout = (3000 if kind == 'mariadb' else 300 if kind == 'native' and slow
-                   else 120 if kind == 'native' else 180 if kind == 'ui' else 60)
+        timeout = test_scheduling.timeout(kind, argv[-1])
         bounded = bool((env or {}).get('DOMAINS_TEST_CGROUP'))
         phased = bounded and test_workers.installed_phases(argv[-1])
         local_budget = bounded and env.get('DOMAINS_TEST_BUDGET') == str(ROOT/'scripts/case_budget.py')
@@ -409,6 +406,8 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
             code, timed_out = 130 if isinstance(error, KeyboardInterrupt) else None, False
         seconds = time.monotonic() - started
         cancelled = interrupted is not None or index in processes.cancelled
+        if kind == 'mariadb' and shared_mariadb and not cancelled and (left := shared_mariadb()):
+            code, stderr = code or 1, stderr+f"\n{argv[-1]} left on the shared MariaDB server: {', '.join(left)}\n".encode()
         result = {'kind': kind, 'argv': argv, 'worker': worker, 'exit': code, 'timed_out': timed_out,
                   'time_limit': test_limits['wall_seconds'] if case_budget else timeout, 'cancelled': cancelled, 'peak_rss_kib': None, 'command_error': str(interrupted) if interrupted else None,
                   'runtime_unchanged': False, 'runtime_error': 'Integrity verification did not finish.',
@@ -475,7 +474,7 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
 
     runner_error, runner_error_detail = None, None
     try:
-        with timing('commands', timings):
+        with timing('commands', timings), mariadb_server.shared(env or {}, output) as shared_mariadb:
             if jobs == 1:
                 for index in range(len(commands)):
                     record(index, command(index, 0))

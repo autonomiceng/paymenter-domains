@@ -2,6 +2,7 @@
 import ast
 from collections import Counter
 import contextlib
+import importlib.util
 import io
 import itertools
 import json
@@ -16,6 +17,9 @@ import unittest
 from unittest import mock
 
 import test_schema_mariadb as schema_harness
+import mariadb_server
+spec = importlib.util.spec_from_file_location('domains_runner', schema_harness.ROOT/'scripts/test.py')
+runner = importlib.util.module_from_spec(spec); spec.loader.exec_module(runner)
 
 
 class MariaGuardTests(unittest.TestCase):
@@ -51,7 +55,7 @@ class MariaGuardTests(unittest.TestCase):
                     with mock.patch.dict(os.environ, environment, clear=True), \
                          mock.patch.object(schema_harness.shutil, 'which', return_value=None if outcome in ['skip', 'receipt_error'] else '/docker'), \
                          mock.patch.object(Path, 'write_text', side_effect=OSError('receipt failed')) if outcome == 'receipt_error' else contextlib.nullcontext(), \
-                         mock.patch.object(schema_harness.secrets, 'token_hex', side_effect=OSError('owner failed')) if outcome == 'owner_error' else contextlib.nullcontext(), \
+                         mock.patch.object(schema_harness.mariadb_server.secrets, 'token_hex', side_effect=OSError('owner failed')) if outcome == 'owner_error' else contextlib.nullcontext(), \
                          mock.patch.object(signal, 'signal', side_effect=install) if outcome == 'handler_setup_error' else contextlib.nullcontext(), \
                          contextlib.redirect_stdout(io.StringIO()):
                         if outcome == 'skip': self.assertIn('skipped', schema_harness.run())
@@ -121,6 +125,34 @@ class MariaGuardTests(unittest.TestCase):
                  self.assertRaisesRegex(ValueError, 'over 107 bytes: set TMPDIR to a shorter scratch root'):
                 schema_harness.run()
         self.assertEqual(calls, ['image'])
+
+    def test_a_file_that_leaves_anything_on_the_shared_server_fails_by_name_and_the_next_gets_a_fresh_one(self):
+        servers = []
+        class Server:
+            def __init__(self, command, docker, env, sock):
+                self.sock, self.found, self.stopped = sock, Counter(), 0; servers.append(self)
+            def held(self): return {'sock': str(self.sock)}
+            def start(self, image_id, level): self.started = (image_id, level)
+            def inventory(self): return Counter(self.found)
+            def stop(self): self.stopped += 1
+        def execute(argv, *, env, **options):
+            if argv[-1] == 'tests/test_leaves_mariadb.py':
+                servers[-1].found.update(['database\tschema_proof_0', 'connection\troot@localhost schema_proof_0'])
+            return b'', b'', 0 if json.loads(Path(env[mariadb_server.SHARED]).read_text()) == servers[-1].held() else 3, False
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); (root/'Domains').mkdir(); output = root/'output'; output.mkdir()
+            with mock.patch.object(runner, 'ROOT', root), mock.patch.object(runner, 'execute', side_effect=execute), \
+                 mock.patch.object(mariadb_server, 'Server', Server), mock.patch.object(mariadb_server.shutil, 'which', return_value='/docker'), \
+                 mock.patch.object(mariadb_server.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, b'[{"Id": "sha256:pinned"}]', b'')), \
+                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(runner.run([('mariadb', ['tests/test_leaves_mariadb.py']), ('mariadb', ['tests/test_clean_mariadb.py'])],
+                                            {'DOCKER_HOST': 'unix:///docker.sock'}, output, ['mariadb'], {}), 1)
+            self.assertEqual([row['exit'] for row in json.loads((output/'receipt.json').read_text())['results']], [1, 0])
+            left = (output/'000.stderr.txt').read_text()
+            for named in ('tests/test_leaves_mariadb.py', 'database\tschema_proof_0', 'connection\troot@localhost schema_proof_0'):
+                self.assertIn(named, left)
+            self.assertEqual([(server.started, server.stopped > 0) for server in servers], [(('sha256:pinned', 'REPEATABLE-READ'), True)]*2)
+            self.assertFalse((output/'mariadb').exists())
 
     def test_schema_remote_host_refuses_without_any_docker_call(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, self.environment(directory, DOCKER_HOST='tcp://remote.test'), clear=True), \

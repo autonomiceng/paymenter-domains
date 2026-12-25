@@ -4,8 +4,6 @@
 import json
 import os
 from pathlib import Path
-import re
-import secrets
 import shutil
 import signal
 import stat
@@ -17,18 +15,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'scripts'))
+import mariadb_server
+from mariadb_server import IMAGE, sealed_environment
 import native
 import php_suite
-
-# mariadb:11.4.5 by its registry digest; another local image under the same tag is refused, and nothing is pulled.
-IMAGE = 'mariadb@sha256:49117dcc565cf51aa57ac5fca59ab31213402ff0eae6ffc13c46a37b938f7e4b'
-
-
-def sealed_environment(scratch, **names):
-    """The whole environment of a Docker or PHP command: fixed locale, tool path and private home and temp roots in
-    SCRATCH, plus NAMES. Nothing comes from the caller, so host config, credentials or PHP settings cannot reach it."""
-    return dict(PATH='/usr/bin:/bin', LANG='C.UTF-8', LC_ALL='C.UTF-8', TZ='UTC', HOME=str(scratch/'home'),
-                TMPDIR=str(scratch/'tmp'), **names)
 
 
 def php_environment(scratch, app, socket, database, password, prefix):
@@ -75,10 +65,11 @@ def run(*, exercise=None, prefixes=BOTH_PREFIXES):
     scratch = Path(tempfile.mkdtemp(prefix='domains-schema-mariadb-', dir=scratch_root.resolve()))
     receipt = {'complete': False, 'real_provider_calls': 0, 'image': IMAGE, 'commands': [], 'runs': []}
     began = time.monotonic()
-    owner = secrets.token_hex(16)
-    container = 'dom-schema-'+owner[:12]
-    container_id = None
-    attempted = False
+    # The runner shares one server among the files of a run, and each drops the databases it creates; run alone, a file
+    # starts its own.
+    shared = os.environ.get(mariadb_server.SHARED)
+    server = None
+    databases = []
     docker_env = None
     docker = None
     original = None
@@ -102,9 +93,7 @@ def run(*, exercise=None, prefixes=BOTH_PREFIXES):
     try:
         for sig in previous:
             signal.signal(sig, terminate)
-        isolation = {'0': 'REPEATABLE-READ', '1': 'READ-COMMITTED'}.get(os.environ.get('DOMAINS_MARIADB_READ_COMMITTED', '0'))
-        if isolation is None: raise ValueError('DOMAINS_MARIADB_READ_COMMITTED must be 0 or 1.')
-        receipt['isolation'] = isolation
+        receipt['isolation'] = isolation = mariadb_server.isolation(os.environ)
         docker = shutil.which('docker')
         if not docker:
             receipt['skipped'] = 'Docker unavailable.'; return receipt
@@ -127,8 +116,8 @@ def run(*, exercise=None, prefixes=BOTH_PREFIXES):
             (scratch/private).mkdir(mode=0o700)
         # An empty client config: no caller context, credential helper, plugin or proxy setting reaches Docker.
         docker_env = sealed_environment(scratch, DOCKER_HOST=daemon, DOCKER_CONFIG=str(scratch/'docker'))
-        image = command('image', [docker, 'image', 'inspect', IMAGE], timeout=20, check=False)
-        if image.returncode:
+        image = None if shared else command('image', [docker, 'image', 'inspect', IMAGE], timeout=20, check=False)
+        if image and image.returncode:
             receipt['skipped'] = 'Pinned MariaDB image or local Docker unavailable; no pull attempted. Start Docker and run: docker pull '+IMAGE; return receipt
         php = os.environ.get('CONVERSION_MARIADB_PHP')
         source = os.environ.get('PAYMENTER_TEST_APP')
@@ -141,10 +130,9 @@ def run(*, exercise=None, prefixes=BOTH_PREFIXES):
         unshare = shutil.which('unshare')
         if not unshare:
             raise ValueError('Network namespace isolation requires unshare.')
-        # The PHP client reaches MariaDB through this socket, and the kernel caps a Unix socket path at 107 bytes.
-        sock = scratch/'sock'
-        if len(os.fsencode(sock/'mysqld.sock')) > 107:
-            raise ValueError(f'MariaDB socket path {sock}/mysqld.sock is over 107 bytes: set TMPDIR to a shorter scratch root.')
+        server = mariadb_server.Server(command, docker, docker_env,
+                                       **(json.loads(Path(shared).read_text()) if shared else {'sock': scratch/'sock'}))
+        receipt.update(container=server.name, owner=server.owner, shared_server=bool(shared))
         command('netns', [unshare, '--user', '--map-root-user', '--net', 'true'])
         (scratch/'client-root').mkdir(mode=0o700)
         command('php-driver', php_command(unshare, php, scratch)+
@@ -162,44 +150,17 @@ def run(*, exercise=None, prefixes=BOTH_PREFIXES):
             installed = app/'extensions/Servers'
             with zipfile.ZipFile(package/archive['archive']) as zipped:
                 zipped.extractall(installed)
-        sock.mkdir(mode=0o777); sock.chmod(0o777)
-        password = secrets.token_hex(24)
-        docker_env.update(MARIADB_ROOT_PASSWORD=password, MYSQL_PWD=password)
-        image_id = json.loads(image.stdout)[0]['Id']
-        receipt.update(image_id=image_id, container=container, owner=owner)
-        attempted = True
-        start = command('start', [docker, 'run', '--pull=never', '--rm', '-d', '--name', container,
-            '--label', 'domains-schema-rehearsal='+owner, '--network', 'none', '--memory=512m', '--cpus=1',
-            '--tmpfs', '/var/lib/mysql', '-v', str(sock)+':/run/mysqld', '-e', 'MARIADB_ROOT_PASSWORD',
-            '-e', 'MARIADB_INITDB_SKIP_TZINFO=1', image_id,
-            '--skip-networking', '--socket=/run/mysqld/mysqld.sock', '--innodb-buffer-pool-size=64M',
-            '--transaction-isolation='+isolation, '--binlog-format=ROW'])
-        container_id = start.stdout.decode().strip()
-        if not re.fullmatch('[a-f0-9]{64}', container_id):
-            container_id = None; raise ValueError('Owned immutable container ID unavailable.')
-        socket = sock/'mysqld.sock'
-        sql = [docker, 'exec', '-i', '-e', 'MYSQL_PWD', container_id, 'mariadb',
-               '--user=root', '--socket=/run/mysqld/mysqld.sock']
-        ready_by = time.monotonic()+90
-        while True:
-            if socket.exists():
-                ready = command('ready', sql+['--batch', '--skip-column-names', '-e', 'SELECT 1'], check=False, timeout=10)
-                if ready.returncode == 0 and ready.stdout.strip() == b'1':
-                    break
-            if time.monotonic() > ready_by:
-                raise RuntimeError('MariaDB socket not ready.')
-            time.sleep(0.1)
-        actual = command('isolation', sql+['--batch', '--skip-column-names', '-e', 'SELECT @@tx_isolation'])
-        if actual.stdout.decode().strip() != isolation:
-            raise RuntimeError('MariaDB did not start at the requested isolation level.')
+        if not shared:
+            receipt['image_id'] = image_id = json.loads(image.stdout)[0]['Id']
+            server.start(image_id, isolation)
         for index, prefix in enumerate(prefixes):
             work = scratch/('work-'+str(index))
             work.mkdir(mode=0o700)
             worker_logs(work).mkdir(mode=0o700)
             php_args = php_command(unshare, php, scratch, app, work, vendor=Path(source)/'vendor')
-            database = 'schema_proof_'+str(index)
-            command('database', sql, data=('CREATE DATABASE '+database+' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;').encode())
-            env = php_environment(scratch, app, socket, database, password, prefix)
+            databases.append(database := 'schema_proof_'+str(index))
+            server.sql('database', 'CREATE DATABASE '+database+' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;')
+            env = php_environment(scratch, app, server.socket, database, server.password, prefix)
             if installed is not None:
                 env['DOMAINS_SCHEMA_PACKAGE'] = str(installed/'Domains')
                 result = command('lifecycle-'+str(index), php_args+[str(ROOT/'tests/Support/mariadb-schema.php')], env=env, timeout=180)
@@ -216,23 +177,14 @@ def run(*, exercise=None, prefixes=BOTH_PREFIXES):
             for sig in previous:
                 signal.signal(sig, signal.SIG_IGN)
             try:
-                if attempted and container_id is None:
-                    probe = subprocess.run([docker, 'container', 'inspect', container], env=docker_env, capture_output=True, timeout=20)
-                    if probe.returncode == 0:
-                        info = json.loads(probe.stdout)[0]
-                        if info.get('Config', {}).get('Labels', {}).get('domains-schema-rehearsal') == owner:
-                            container_id = info['Id']
-                if container_id:
-                    # The database is on tmpfs and dies with the container, so there is nothing to shut down cleanly.
-                    result = subprocess.run([docker, 'stop', '-t', '0', container_id], env=docker_env, capture_output=True, timeout=30)
-                    removed_by = time.monotonic()+5
-                    while True:
-                        removed = subprocess.run([docker, 'container', 'inspect', container_id], env=docker_env, capture_output=True, timeout=20)
-                        if removed.returncode != 0 or time.monotonic() > removed_by: break
-                        time.sleep(0.2)
-                    receipt['container_removed'] = result.returncode == 0 and removed.returncode != 0
-                    if not receipt['container_removed']:
-                        receipt['complete'] = False
+                if not shared:
+                    if server and (removed := server.stop()) is not None:
+                        receipt['container_removed'] = removed
+                        if not removed:
+                            receipt['complete'] = False
+                elif databases:
+                    # Whatever this leaves on the shared server, the runner finds after the file and fails it.
+                    server.sql('drop', ''.join('DROP DATABASE IF EXISTS '+name+';' for name in databases), check=False)
                 if original is not None:
                     receipt['dependency_unchanged'] = native.verify(source)[1] == original
                     if not receipt['dependency_unchanged']:

@@ -110,9 +110,9 @@ and reference cleanup after success and schema drift run on `mariadb:11.4.5`, wi
 prefixed fixture migrates native tables first, renames them, then runs the Domains lifecycle. Use `TMPDIR=/private/scratch PAYMENTER_TEST_APP=/pristine/paymenter
 CONVERSION_MARIADB_PHP=/path/to/php-with-pdo_mysql python3 scripts/test.py --only tests/test_schema_mariadb.py`.
 The runner admits one Docker daemon, from `DOCKER_HOST` or the current Docker context (an absolute `unix://` socket), and records it; running the harness directly without `DOCKER_HOST` skips.
-It uses only an existing image and its own randomly named `dom-schema-*` container, with
-`--network none`, a Unix socket, a temporary data filesystem and network-isolated PHP.
-The receipt records runtime and confirms container removal and pristine dependency preservation.
+It uses only an existing image and a randomly named `dom-schema-*` container, the one the runner shares among a run's
+MariaDB files or its own when run directly, with `--network none`, a Unix socket, a temporary data filesystem and
+network-isolated PHP. The receipt records runtime and pristine dependency preservation, and container removal for its own container.
 The measured two-case run took 45 seconds, with a 512 MiB container; the suite slot,
 not a host-memory wait, admits it. It is omitted from default runs; no provider calls, ZIP-uploader, checkout/worker race or live
-acceptance is claimed. Its cost is one container startup and two fresh native lifecycle runs.
+acceptance is claimed. Its cost is two fresh native lifecycle runs, plus one container startup when run alone.
