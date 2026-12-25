@@ -27,9 +27,10 @@ final class HistoryWords
         'ds' => ['DS record %s', 'Changing DS records', 'DS records not changed', 'DS record change'],
         'glue' => ['Glue record %s', 'Changing glue records', 'Glue records not changed', 'Glue record change'],
     ];
+    public const UNREADABLE = 'Change we can’t read';
     /** What happened without a request, or what we can't read of one. */
     private const EVENTS = ['expiry' => 'Expiry changed', 'auto_renew' => 'Auto-renew turned %s', 'stop' => 'Auto-renew turned off', 'resume' => 'Auto-renew turned on',
-        'restored' => 'Domain restored', 'expired' => 'Domain expired', 'unreadable' => 'Change we can’t read'];
+        'restored' => 'Domain restored', 'expired' => 'Domain expired', 'unreadable' => self::UNREADABLE];
     private const FIELDS = ['first_name' => 'name', 'last_name' => 'name', 'organization_name' => 'organization', 'address1' => 'address', 'address2' => 'address', 'city' => 'address',
         'state_province' => 'address', 'postal_code' => 'address', 'country' => 'address', 'email_address' => 'email', 'phone' => 'phone', 'phone_ext' => 'phone', 'fax' => 'fax', 'job_title' => 'job title'];
     private const VALUE = 60;
