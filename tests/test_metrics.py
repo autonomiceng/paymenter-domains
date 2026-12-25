@@ -81,7 +81,6 @@ FROZEN_WAIT_SITES = {
         'unchecked commerceCheckout': 1, 'unchecked commerceLegacyCheckout': 1, 'unchecked execute': 1,
         'unchecked readyCheckout': 1, 'unchecked submitCode': 1,
     },
-    'Support/owned-tone-cases.php': {'seed': 2},
     'Support/paired-driver.php': {'unchecked commerceCheckout': 1},
     'Support/rate-limit-cases.php': {'unchecked execute': 5},
     'Support/renewal-attempts.php': {'ledger read': 7, 'ledger write': 9},
