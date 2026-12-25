@@ -76,7 +76,6 @@ FROZEN_WAIT_SITES = {
     'Support/namesilo-renewal-readback.php': {'ledger read': 1, 'ledger write': 2},
     'Support/native-commerce.php': {'input write': 1},
     'Support/native-paid-baseline-cases.php': {'unchecked commerceCheckout': 1, 'unchecked operation': 1},
-    'Support/native-paid-hooks-cases.php': {'unchecked operation': 3},
     'Support/operation-fixture.php': {
         'unchecked commerceCheckout': 1, 'unchecked commerceLegacyCheckout': 1, 'unchecked execute': 1,
         'unchecked readyCheckout': 1, 'unchecked submitCode': 1,
@@ -103,13 +102,12 @@ FROZEN_WAIT_SITES = {
     },
     'Support/transfer-input-evidence-ready.php': {'input write': 1, 'unchecked paymentAccepted': 1},
     'Support/transfer-input-fixture.php': {'unchecked commerceLegacyCheckout': 1},
-    'acquisition-retirement-cron-test.php': {'unchecked addPayment': 1, 'unchecked commerceCheckout': 2},
-    'acquisition-retirement-gateway-returns-test.php': {'ledger read': 1},
     'acquisition-retirement-refusals-test.php': {
         'unchecked addPayment': 3, 'unchecked commerceCheckout': 2, 'unchecked creditRetired': 1,
     },
-    'acquisition-retirement-reissue-rollback-test.php': {'unchecked commerceCheckout': 1},
-    'acquisition-retirement-review-test.php': {'ledger write': 1},
+    'acquisition-retirement-unpaid-test.php': {
+        'ledger read': 1, 'ledger write': 1, 'unchecked addPayment': 1, 'unchecked commerceCheckout': 3,
+    },
     'acquisition-retirement-test.php': {'unchecked addPayment': 1, 'unchecked commerceCheckout': 2},
     'cancelled-renewal-payment-test.php': {
         'unchecked addPayment': 15, 'unchecked creditRetired': 8, 'unchecked invoice': 9, 'unchecked retireUnpaid': 4,
@@ -131,7 +129,7 @@ FROZEN_WAIT_SITES = {
         'unchecked addPayment': 3, 'unchecked invoice': 5, 'unchecked run': 6,
     },
     'namesilo-profile-operations-test.php': {'ledger read': 1, 'ledger write': 1},
-    'native-paid-runtime-ports-test.php': {'unchecked operation': 1},
+    'native-paid-matrix-test.php': {'unchecked operation': 4},
     'observation-test.php': {'ledger write': 1},
     'offer-pay-check-test.php': {'unchecked commerceCheckout': 2, 'unchecked creditRetired': 2, 'unchecked stop': 9},
     'operation-writer-test.php': {'ledger read': 2, 'ledger write': 4},
@@ -201,9 +199,9 @@ FROZEN_WAIT_SITES = {
     'transfer-dispatch-refusals-test.php': {'unchecked execute': 9, 'unchecked run': 2, 'unchecked submitCode': 1},
     'transfer-input-contacts-test.php': {'unchecked paymentAccepted': 1, 'unchecked submitCode': 1},
     'transfer-inputs-test.php': {
+    'transfer-namesilo-completion-test.php': {'ledger write': 4},
         'input write': 2, 'unchecked commerceCheckout': 2, 'unchecked paymentAccepted': 5, 'unchecked submitCode': 11,
     },
-    'transfer-watch-deadline-test.php': {'ledger write': 4},
     'unpaid-hold-test.php': {
         'seed': 1, 'unchecked addPayment': 11, 'unchecked commerceCheckout': 2, 'unchecked creditRetired': 3,
         'unchecked execute': 1,

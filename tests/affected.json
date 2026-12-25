@@ -92,7 +92,7 @@
     "Domains/Money/Returns/DisputeRecoveries.php": ["tests/walk3-invoice-state-test.php"],
     "Domains/Presentation/OwnedDomain.php": ["tests/host-surface-test.php"],
     "Domains/Presentation/InvoiceOutcome.php": ["tests/host-surface-test.php"],
-    "Domains/Money/Returns/StaffRefund.php": ["tests/staff-payment-refund-test.php", "tests/native-paid-refunds-test.php"],
+    "Domains/Money/Returns/StaffRefund.php": ["tests/staff-payment-refund-test.php", "tests/native-paid-matrix-test.php"],
     "tests/Support/operation-fixture.php": ["tests/walk3-invoice-state-test.php"],
     "tests/Support/ready-checkout.php": [
       "tests/operation-claim-lifecycle-test.php",
@@ -123,12 +123,7 @@
     "tests/Support/hook-dispatcher.php": ["tests/test_hook_attribution.py"],
     "tests/Support/native-paid-cases.php": [
       "tests/native-paid-baseline-test.php",
-      "tests/native-paid-closure-test.php",
-      "tests/native-paid-contacts-test.php",
-      "tests/native-paid-hooks-test.php",
-      "tests/native-paid-refunds-test.php",
-      "tests/native-paid-retirement-test.php",
-      "tests/native-paid-staff-test.php"
+      "tests/native-paid-matrix-test.php"
     ],
     "tests/data/paymenter-upgrade-hashes.json": ["tests/paymenter-upgrade-tripwire-test.php"],
     "paymenter.version": [
