@@ -37,7 +37,7 @@ config(['domains.support_url'=>'https://support.example.com']);same(0,$problems(
 $limits=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::LIMITS;$observed=DB::table('domains_accounts')->where('server_id',$server->id)->value('balance_observation');
 config(['domains.enom_live.accounts.live-uid.daily_call_cap'=>null]);DB::table('domains_accounts')->where('server_id',$server->id)->update(['balance_observation'=>null]);$limitWire=count($GLOBALS['enomWire']['forms']);
 $refused('Missing daily limits',static function()use($write,$on,$server,&$said):void {
-    try{$write('processing',$on);}catch(DomainException $e){$said=Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal($e,'processing',[],(int)$server->id);throw $e;}
+    try{$write('processing',$on);}catch(DomainException $e){$said=Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals::refusal($e,'processing',[],(int)$server->id);throw $e;}
 });
 same([$limits,$limits,$limits,$limitWire],[EnomLiveActivation::problems($a->fresh(),EnomLiveActivation::features($binding))[0]??null,Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn($a->fresh()),$said,count($GLOBALS['enomWire']['forms'])],
     'Missing daily limits come before the balance in the row, the dialog and the refusal, and send nothing');

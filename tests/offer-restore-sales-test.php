@@ -6,7 +6,7 @@ require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Facts,FactsObserved,OfferState,Query,StaffCatalogue};
@@ -32,7 +32,7 @@ foreach([['register'],['renew'],['register','renew','transfer'],[]] as $stops){
 $set([]);$page->instance()->getRecord()->refresh();
 $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);same(false,$page->instance()->startSellingAction()->isVisible(),'Viewer cannot restore');
 $policyOnly=staffUser([Staff::VIEW,Staff::POLICY]);Auth::setUser($policyOnly);$set(['register']);$page->instance()->getRecord()->refresh();same(false,$page->instance()->startSellingAction()->isVisible(),'Policy alone cannot bypass settings permission');Auth::setUser($actor);
-$refusal=static fn(string $message,array $data=[])=>SettingsActions::refusal(new DomainException($message),'tld_settings',$data,(int)$t->server_id,(int)$t->id);
+$refusal=static fn(string $message,array $data=[])=>SettingsRefusals::refusal(new DomainException($message),'tld_settings',$data,(int)$t->server_id,(int)$t->id);
 same([1,3],array_map('intval',preg_split('/\D+/',$refusal('Explicit verified widening required.',['min_years'=>1,'max_years'=>10,'verified'=>true]),-1,PREG_SPLIT_NO_EMPTY)),'Refusal names independent account terms');
 same('Customers still own .com domains here, so renewals must stay on. Nothing was saved.',$refusal('Retained holders require annual renewal support.'),'Holder renewal guidance');
 $set([]);$nativeSuccessful=true;

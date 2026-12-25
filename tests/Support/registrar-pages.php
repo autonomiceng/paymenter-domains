@@ -335,7 +335,7 @@ $ordersOff=Paymenter\Extensions\Servers\Domains\Presentation\State::OrdersPaused
 $savedCache=config('cache.default');config(['cache.default'=>'array']);$cacheStep='Use a shared cache (database, Redis or Memcached), then try again.';
 $pausedHtml=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee($ordersOff)->assertSee($cacheStep)->html();
 same(1,substr_count($pausedHtml,$ordersOff)+substr_count($pausedHtml,rtrim(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::ORDERS_OFF,'.')),'Orders off shows once on the account page');unset($pausedHtml);
-same($cacheStep,\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException('Runtime acceptance and shared workers are required.'),'processing',[],(int)$silo->server_id),
+same($cacheStep,\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals::refusal(new DomainException('Runtime acceptance and shared workers are required.'),'processing',[],(int)$silo->server_id),
     'The Orders refusal names the same setup step as the row');
 config(['cache.default'=>$savedCache]);
 DB::table('domains_accounts')->where('server_id',$silo->server_id)->update(['processing_enabled'=>true]);

@@ -71,7 +71,7 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
         // Each Orders prerequisite has its own words, on the Off row and in the refusal toast. Staff read the row.
         $priorUser=Illuminate\Support\Facades\Auth::user();Illuminate\Support\Facades\Auth::setUser($staff);
         $ordersStep=static fn()=>array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($a->fresh(),['label'=>'Active','reason'=>null]),null,'label')['Registrar requests']['cause'];
-        $ordersToast=static fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException('Runtime acceptance and shared workers are required.'),'processing',[],(int)$a->server_id);
+        $ordersToast=static fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals::refusal(new DomainException('Runtime acceptance and shared workers are required.'),'processing',[],(int)$a->server_id);
         foreach([[['cache.default'=>'array'],'Use a shared cache (database, Redis or Memcached), then try again.'],
             [['cache.limiter'=>'array'],'Use a shared cache (database, Redis or Memcached), then try again.'],
             [['session.driver'=>'array'],'Use shared sessions (database, Redis or Memcached), then try again.'],

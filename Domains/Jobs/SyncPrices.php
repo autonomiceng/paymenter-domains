@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Jobs;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use App\Models\{Notification,User};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferScheduler,CatalogueActivation};
@@ -52,7 +52,7 @@ final class SyncPrices implements ShouldQueue,ShouldBeUnique
             throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE);
         }catch(\Throwable $error){
             UnexpectedError::log($error,'queued price sync',$this->server);
-            $this->notice("Couldn't sync prices",SettingsActions::refusal($error,'import',[],$this->server));
+            $this->notice("Couldn't sync prices",SettingsRefusals::refusal($error,'import',[],$this->server));
         }
     }
     public function failed(?\Throwable $error): void

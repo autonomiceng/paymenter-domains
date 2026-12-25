@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/FakeRegistrar.php';
 use Illuminate\Support\Facades\{Event,RateLimiter};
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\CatalogueImportFailure;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
@@ -18,9 +18,9 @@ foreach(['name_unavailable'=>'Not sent: name not available.','premium_name'=>'No
     same([$cause.' Cancel and refund.',$cause.' Cancel.'],[Labels::reason($code),Labels::reason($code,true)],'Refund words follow the funding: '.$code);
 }
 \Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::install();
-same('We stopped this before it reached Enom. Earlier reads may have been sent. Check API calls on the account page.',SettingsActions::refusal(new EnomTestCallLimit,'configure',['environment'=>'live']),'First Live configure refusal uses the submitted environment before an account row exists');
+same('We stopped this before it reached Enom. Earlier reads may have been sent. Check API calls on the account page.',SettingsRefusals::refusal(new EnomTestCallLimit,'configure',['environment'=>'live']),'First Live configure refusal uses the submitted environment before an account row exists');
 foreach([new DomainException('Catalogue import unavailable.'),...array_map(fn($code)=>new CatalogueImportFailure($code),ReadFailure::CODES)] as $failure){
-    $copy=SettingsActions::refusal($failure,'import');
+    $copy=SettingsRefusals::refusal($failure,'import');
     if(str_contains($copy,'No prices changed')||!str_contains($copy,'Check saved prices')){$problems[]='Incomplete import must direct staff to saved prices without an unchanged-price guarantee';}
 }
 // A readable count does not prove the attempt write is available.

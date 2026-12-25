@@ -126,7 +126,7 @@ final class SiteRuleActions
             $body=SettingsActions::republished($summary);
             Notification::make()->status($body===null?'success':'warning')->title('Saved')->body($body)->send();
         }catch(\Throwable $error){
-            UnexpectedError::log($error,$name.' setting');SettingsActions::refused($error,$name,$data,Review::ALL_ACCOUNTS,null)->send();
+            UnexpectedError::log($error,$name.' setting');SettingsRefusals::refused($error,$name,$data,Review::ALL_ACCOUNTS,null)->send();
         }
     }
     private static function can(string $name): bool
