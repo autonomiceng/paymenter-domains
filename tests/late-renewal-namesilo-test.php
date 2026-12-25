@@ -6,14 +6,14 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{LateRenewal, Profi
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 
 require __DIR__.'/Support/namesilo-renewal-fixture.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 require_once __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/registration-refusal-reply.php';
-$staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release','admin.domains.operations.refund','admin.invoices.update']);
+$staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release','admin.domains.operations.refund','admin.domains.operations.resume_reads','admin.invoices.update']);
 $clock->instant=$today=new DateTimeImmutable('2027-11-12T12:00:00Z');
 $observeRenewal();
 $lateBilling=new Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling($renewBindings,$guard,$clock,catalogue:$GLOBALS['caps']);
@@ -103,6 +103,13 @@ $sent();
 $wire->auto='Yes';$open=$completion->run($late->id);$wire->auto='No';
 same(['uncertain','actual_charge_changed','provider_auto_renew_unconfirmed',false],[$open->state,$open->safe_code,$open->policy['renewal_execution']['reason'],
     LateRenewal::accepted($binding)],'A different charge stops late renewals while registrar auto-renew is still on');
+// Turning auto-renew off follows this reason, so only a read that answered may replace it.
+HistoryAcceptances::save(new HistoryAcceptance($binding,'UTC',120,86400,'namesilo_renewal_v1'));$kept=[];$wire->commands=[];
+$completion->run($late->id);$kept['wait']=$late->fresh()->policy['renewal_execution']['reason'];
+$late->fresh()->update(['policy'=>['renewal_polls'=>5]+$late->fresh()->policy]);$completion->run($late->id);$kept['limit']=$late->fresh()->policy['renewal_execution']['reason'];
+$stopped=$late->fresh();$key=StaffOperationReview::ticket($staff->id,$holding->id,$late->id,'resume_reads',StaffOperationReview::stamp($stopped,$stopped->domain),$clock);
+(new StaffOperations($clock))->run($staff,$holding->id,$late->id,'resume_reads',$key,'Synthetic resume');$kept['resume']=$late->fresh()->policy['renewal_execution']['reason'];
+same([array_fill_keys(['wait','limit','resume'],'provider_auto_renew_unconfirmed'),[]],[$kept,$wire->commands],'What a read proved outlasts checks that read nothing');
 $sent();
 HistoryAcceptances::save(new HistoryAcceptance($binding,'UTC',120,86400,'namesilo_renewal_v1'));
 $window=renewalAttempt($late)->windowEnd();$clock->instant=$window->modify('+121 seconds');
