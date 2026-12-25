@@ -1,8 +1,10 @@
 # MIT, Copyright (c) 2026 Autonomic Engineering.
 """Affected-test selection for pull request CI: reach and the status check."""
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -46,6 +48,27 @@ class AffectedTests(unittest.TestCase):
         self.assertEqual(self.pick('Domains/Support/Clock.php'), (['tests/billing-test.php', 'tests/clock-test.php'], 2, []))
         self.assertEqual(self.pick('Domains/Support/Billing.php'),
                          (['tests/other-0-test.php', 'tests/billing-test.php'], 2, []))
+
+    def test_nightly_test_runs_when_it_changed_when_named_and_in_the_full_run(self):
+        spec = {**MAP, 'nightly': ['tests/billing-test.php', 'tests/other-0-test.php'], 'every_change': ['tests/other-0-test.php']}
+        select = lambda *files: affected.select(list(files), spec, self.tests, self.tests, 120)[0]
+        # billing-test names Billing.php and explicit names other-0-test for it: only the explicit entry picks a nightly test.
+        self.assertEqual(select('Domains/Support/Billing.php'), ['tests/other-0-test.php'])
+        self.assertFalse({'tests/billing-test.php', 'tests/other-0-test.php'} & set(select('scripts/test.py')))
+        self.assertEqual(select('tests/billing-test.php'), ['tests/billing-test.php'])
+        runner = mock.Mock(manifest=lambda: {'native': sorted(self.tests)}, test_scheduling=mock.Mock(SLOW_NATIVE=()))
+        with mock.patch.object(affected, 'load_runner', return_value=runner), \
+                mock.patch.object(affected, 'MAP', mock.Mock(read_text=lambda: json.dumps(spec))), \
+                mock.patch.object(sys, 'argv', ['affected.py', '--all']), mock.patch('builtins.print') as out:
+            affected.main()
+        self.assertIn('tests/billing-test.php', ' '.join(str(call.args[0]) for call in out.call_args_list))
+        with self.assertRaisesRegex(SystemExit, 'tests/gone-test.php'):
+            affected.select(['README.md'], {**spec, 'nightly': ['tests/gone-test.php']}, self.tests, self.tests, 120)
+        # The nightly run checks the list too, so a gone path cannot drop a test there unseen.
+        gone = mock.Mock(read_text=lambda: json.dumps({**spec, 'nightly': ['tests/gone-test.php']}))
+        with mock.patch.object(affected, 'load_runner', return_value=runner), mock.patch.object(affected, 'MAP', gone), \
+                mock.patch.object(sys, 'argv', ['affected.py', '--all']), self.assertRaisesRegex(SystemExit, 'tests/gone-test.php'):
+            affected.main()
 
     def test_shards_hold_each_test_once_and_spread_slow_tests(self):
         tests = [f'tests/t{n}-test.php' for n in range(10)] + ['tests/test_installed_a.py', 'tests/slow-test.php']
