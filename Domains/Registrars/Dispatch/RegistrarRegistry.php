@@ -23,6 +23,8 @@ final class RegistrarRegistry
     public const CREDENTIAL_MAX = 4096;
     public const CREDENTIAL_KEYS = ['enom' => ['uid', 'token'], 'namesilo' => ['api_key']];
 
+    /** Registrars whose driver is an AvailabilityList: one request reads several names. */
+    public const LISTS = ['namesilo'];
     /** Local settings remain readable after a provider's deployment is withdrawn. */
     public static function settings(AccountBinding $binding): Accounts
     {

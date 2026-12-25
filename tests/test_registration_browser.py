@@ -282,6 +282,12 @@ const localUrl = path => new URL(path, localOrigin).href;
         await replaceOrg.click();
         assert.deepEqual(await fields(submitted), ['example.org', '1', '1200'], 'A suggested name replaces at its shown total');
         assert.equal(new URLSearchParams((await submitted).postData()).get('replace'), '41', 'A suggestion retains the cart line too');
+        // Back shows this page as it was left, with the old line's name on every button.
+        const redrawn = page.waitForRequest(request => request.isNavigationRequest() && request.url() === localUrl('/replace'));
+        await page.evaluate(() => dispatchEvent(new Event('pageshow')));
+        await redrawn;
+        await page.waitForLoadState();
+        await replaceNet.waitFor();
 
         // A taken name gives its card to the name offered for it.
         await page.goto(localUrl('/taken'));

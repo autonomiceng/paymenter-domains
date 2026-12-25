@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
 
 use App\Models\CartItem;
 use App\Models\Plan;
+use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
@@ -44,6 +45,12 @@ final class TermChoice
             $totals[(int) $plan->billing_period] = PricingRule::minor($plan->price($item->cart?->currency_code)->price);
         }
         return TermFacts::savingForTotals($totals);
+    }
+
+    /** The saving's badge with no space around it, so a comma can follow: without the marks Livewire puts around a condition, trim() reaches it. */
+    public static function savingBadge(string $saving): HtmlString
+    {
+        return new HtmlString(trim(preg_replace('/<!--.*?-->/s', '', view('domains::storefront.saving', ['saving' => $saving])->render())));
     }
 
     /** The renewal price beside a registration, "$82.99 / year"; null unless TermFacts::higherRenewal() has one. */

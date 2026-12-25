@@ -26,7 +26,7 @@
         <select id="{{ $select['id'] }}" name="term" form="{{ $select['form'] }}" @if ($id) aria-describedby="{{ $id }}" @endif data-register-term>
             @foreach ($lines as $years => $line)
                 {{-- The commas read in a list the browser draws itself: "1 year, 80% off, $2.99". --}}
-                <option value="{{ $years }}" @selected($years === $term) data-total="{{ $line['total'] }}" data-cents="{{ $line['cents'] }}"><span>{{ TermChoice::years($years) }}</span><i>, </i>@if ($line['saving'] !== null)@include('domains::storefront.saving', ['saving' => $line['saving']])<i>, </i>@endif<span class="domains-years__total">{{ $line['total'] }}</span></option>
+                <option value="{{ $years }}" @selected($years === $term) data-total="{{ $line['total'] }}" data-cents="{{ $line['cents'] }}"><span>{{ TermChoice::years($years) }}</span><i>, </i>@if ($line['saving'] !== null){{ TermChoice::savingBadge($line['saving']) }}<i>, </i>@endif<span class="domains-years__total">{{ $line['total'] }}</span></option>
             @endforeach
         </select>
     @endif

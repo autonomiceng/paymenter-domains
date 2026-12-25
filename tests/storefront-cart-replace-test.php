@@ -209,14 +209,16 @@ same('$29.70', storefrontDom($check($first)->getData(true)['html'])->evaluate('s
 $cart->update(['coupon_id' => null]);
 
 // Change keeps the original cart line identifiable even after searching for another name.
-foreach ([$first, $second] as $name) {
-    $html = $controller->search($request('/domains/register', ['name' => $name, 'replace' => (string) $line->id], 'GET'))->render();
+[$sld, $tld] = explode('.', $first, 2);
+foreach ([['name' => $sld, 'tld' => $tld], ['name' => $first], ['name' => $second]] as $index => $query) {
+    $html = $controller->search($request('/domains/register', [...$query, 'replace' => (string) $line->id], 'GET'))->render();
     $dom = storefrontDom($html);
-    same(1, substr_count($dom->evaluate('string(//body)'), $first), 'The replacement names the current line once');
+    same(1, substr_count($dom->evaluate('string(//*[@data-domains-replacing])'), $first), 'The replacement names the current line once');
     same(1, $dom->query('//*[@data-domains-replacing]//a[@href="'.route('cart').'"]')->length, 'One link returns to the cart');
     same(1, $dom->query('//form[@role="search"]//input[@type="hidden"][@name="replace"][@value="'.$line->id.'"]')->length, 'A new search stays in replace mode');
-    same(0, $dom->query('//li[@data-domain="'.$first.'"]')->length, 'The current name is never offered back as a replacement');
-    if ($name === $second) {
+    // The cart's link opens on the name to replace. Back after a replace is a search for the name the line now has.
+    same([0, 1, 0][$index], $dom->query('//li[@data-domain="'.$first.'"]')->length, 'The current name has a card when it is searched, not when the cart opens the page');
+    if ($index > 0) {
         same((string) $line->id, $dom->query('//*[@data-domains-results]')->item(0)?->getAttribute('data-replace'), 'Checks carry the line being replaced');
     }
 }
