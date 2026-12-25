@@ -123,7 +123,7 @@ esac
                 self.assertEqual([(root/name).exists() for name in ('vendor-opcodes', php_suite.VENDOR_DIGESTS)], [False, False])
                 self.assertEqual((len(list(cache.glob('opcodes-*'))), digests.read_text()), (2, 'two'))
 
-    def test_runs_read_the_shared_vendor_tree_from_kept_opcodes_and_compile_it_once(self):
+    def test_named_runs_read_the_shared_vendor_tree_from_kept_opcodes_and_complete_runs_compile_their_own(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             vendor = root/'release/vendor'
@@ -155,15 +155,17 @@ esac
             link = output/'opcodes/system'/vendor.relative_to('/')
             self.assertEqual((link.readlink(), env['DOMAINS_TEST_OPCODES']), (kept/'system', str(output/'opcodes')))
             self.assertTrue((link/'autoload.php.bin').is_file())
+            self.assertEqual(prepare(False)[0].joinpath('opcodes/system', vendor.relative_to('/')).readlink(), kept/'system')
+            self.assertEqual(compiled, ['vendor'], 'A kept build is not compiled again')
             output, env = prepare(True)
-            self.assertEqual((output/'opcodes/system'/vendor.relative_to('/')).readlink(), kept/'system')
-            self.assertEqual(compiled, ['vendor', 'app'], 'A kept build is not compiled again')
+            self.assertFalse((output/'opcodes/system').exists(), 'A complete run never links a kept build')
+            self.assertEqual((compiled, env['DOMAINS_TEST_OPCODES']), (['vendor', ''], str(output/'opcodes')),
+                             'A complete run compiles the dependency from its own tree')
             (fixture/'vendor').unlink()
             (fixture/'vendor').mkdir()
             self.assertNotIn('DOMAINS_TEST_OPCODES', prepare(False)[1], 'A copied vendor tree has other paths')
-            prepare(True)
             prepare(True, shared=False)
-            self.assertEqual(compiled, ['vendor', 'app', '', ''])
+            self.assertEqual(compiled, ['vendor', '', ''])
 
 
 if __name__ == '__main__':

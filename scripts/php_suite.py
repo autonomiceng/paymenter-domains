@@ -133,8 +133,8 @@ def image_root(bundle):
 @contextmanager
 def kept_vendor(image, root, vendor, output, env, mounts):
     """Give the run, read-only, what earlier runs kept of the pinned Paymenter VENDOR tree: its opcodes, keyed by all
-    that compiles them (the image, the release at its path, and the PHP settings and file list of the runner's compile),
-    and its file digests, keyed by its path. What the run builds or updates in OUTPUT is kept after it when the run
+    that compiles them (the image, the release at its path, and the PHP settings and file list of the runner's compile)
+    and read only by runs of named tests, and its file digests, keyed by its path. What the run builds or updates in OUTPUT is kept after it when the run
     found the dependency unchanged."""
     import native  # Imported here because it loads this module.
     def key(*parts):

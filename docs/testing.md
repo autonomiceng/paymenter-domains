@@ -690,7 +690,8 @@ memory fails at setup. CPU-based defaults shrink to fit. `--jobs 1` keeps serial
 Each command starts with a fresh view of the shared app and its own temporary directory. An overlay keeps what it changes
 in its case root, which is removed with it; every command sees the app at the same path. Each worker owns its PHP runtime.
 Source and the shared app are checked before commands start and after the run. A full run compiles PHP and Blade sources once
-and commands read those opcodes; runs with `--only` compile their own.
+from its own tree and commands read those opcodes; runs with `--only` read the Paymenter dependency's opcodes kept from
+earlier named runs and compile the rest themselves.
 Console output prints each command's block as it completes; receipts keep scheduled
 plan order and indexed output files.
 Receipts add `jobs` and command `seconds` for concurrency and timing.

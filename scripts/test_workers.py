@@ -337,20 +337,22 @@ def prepare_databases(env, output, root):
 
 
 def prepare_opcodes(env, output, root, *, whole):
-    """Compile once the PHP and Blade sources native tests load, at the paths every command sees. The Paymenter
-    dependency's opcodes come from DOMAINS_TEST_VENDOR_OPCODES, kept between runs (see php_suite.kept_vendor), and
-    are compiled into it only when it has none yet. Unless WHOLE, the rest is left for each command to compile."""
+    """Compile once the PHP and Blade sources native tests load, at the paths every command sees. A WHOLE run compiles
+    everything from its own tree: a kept build is found by the dependency's path and pins, not its bytes, and a complete
+    run is signing evidence. A run of named tests takes the Paymenter dependency's opcodes from
+    DOMAINS_TEST_VENDOR_OPCODES, kept between runs (see php_suite.kept_vendor) and compiled into it only when it has
+    none yet, and leaves the rest for each command to compile."""
     opcodes = output/'opcodes'
     vendor = Path(env['PAYMENTER_TEST_FIXTURE'])/'vendor'
     # Opcodes name their source's path, so only a fixture reading the shared vendor tree can use kept ones.
-    if shared := bool(kept := os.environ.get('DOMAINS_TEST_VENDOR_OPCODES')) and vendor.is_symlink():
+    if shared := not whole and bool(kept := os.environ.get('DOMAINS_TEST_VENDOR_OPCODES')) and vendor.is_symlink():
         vendor = vendor.resolve(strict=True)
         build = vendor_opcodes(env, output, root, Path(kept), vendor)
         link = opcodes/build.name/vendor.relative_to('/')
         link.parent.mkdir(parents=True)
         link.symlink_to(build, target_is_directory=True)
     if whole:
-        compile_opcodes(env, output, root, opcodes, 'app' if shared else '')
+        compile_opcodes(env, output, root, opcodes, '')
     if shared or whole:
         env['DOMAINS_TEST_OPCODES'] = str(opcodes)
 
