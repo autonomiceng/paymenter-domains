@@ -72,20 +72,7 @@ final class RequestFacts
         $out=['reason'=>self::reason($op),'review_payment'=>$grants->reviewPayment,'orders'=>$grants->orders,'manage'=>$grants->manage,
             'release'=>$grants->releases($op)];
         try {
-            $blockedCode=false;
-            if($op->state==='held'&&$op->safe_code==='contact_details_required'){
-                try{
-                    $l=HeldRelease::readFacts($op);
-                    \Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery::requireReplacement($op,$l,
-                        \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::collect($l['user']),app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now());
-                    $out['contact_ready']=self::contactReady($op);
-                }catch(\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation $error){$out['contact_missing']='Ask the customer to add the missing '.implode(', ',str_replace('phone','phone number',$error->labels())).' on the order page.';}
-                catch(\DomainException $error){
-                    if($error->getMessage()===\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentitySource::EVIDENCE_UNAVAILABLE){throw $error;}
-                    $blockedCode=$error->getMessage()===ContactRecovery::INPUTS_REVIEW;
-                    $out['contact_recovery']=self::contactRecovery($error->getMessage());
-                }
-            }
+            ['facts'=>$contact,'blockedCode'=>$blockedCode]=self::contactHold($op); $out=[...$out,...$contact];
             $purchase=AcquisitionAttempt::key($op->action)!==null;
             $acquisition=$purchase?$op->acquisitionAttempt():null;
             if ($acquisition?->sealed() && $acquisition->hasOriginalClaim() && $acquisition->sealFunding()===null) {
@@ -137,28 +124,8 @@ final class RequestFacts
                 $out['auto_renew']='auto-renew is off at '.PaidUncertainty::registrar($op);
             }
             // The refund row appears once money is in question: a refund was recorded, one is possible, or a paid request ended.
-            $closed=$op->state==='rejected'; $neverPaid=UnpaidAcquisitionProof::neverPaid($op); $waits=false;
-            if ($neverPaid) { /* No money moved, so no refund row. */ }
-            elseif ($status=ReceiptReturns::status($op)) {
-                // A return to the card is a refund, not credit, so the row is named for what happened.
-                $returned=ReceiptReturns::words($status); $out['refund_label']=in_array($status[0],['credited','zero'],true)?'Credit':'Refund';
-                // The customer's words, with the recorded amounts. A finished card refund only says where the money went: its row is named Refund. A return under review gets the staff step.
-                [$out['refund'],$out['refund_sub']]=match($status[0]){'refunded'=>[MoneyDisplay::charge($status[1]).' to the original payment method',null],
-                    'review'=>[$returned[0],'Check the refund alert. Don’t refund it again.'],default=>$returned};
-            }
-            elseif ($op->moneyRecorded()) {
-                try{$money=\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id);
-                    [$out['refund'],$out['refund_sub']]=ReturnOutcome::of($op,$money)->pending()===0?self::creditWords($op,$money):self::CREDIT_CHECK;
-                }catch(\Throwable){[$out['refund'],$out['refund_sub']]=self::CREDIT_CHECK;}
-            }
-            elseif (RefundCandidates::matches($op) || ($p['renewal_execution']['refundable_later']??false)===true) {
-                $out['refund']='No credit added'; $out['refund_fix']=$op->state==='held' ? 'refund' : 'credit'; $waits=true;
-            }
-            elseif ($paid && $op->state==='rejected' && $op->funding_basis!=='paid_invoice') { [$out['refund'],$out['refund_sub']]=[null,Missing::NO_PAID_INVOICE]; }
-            elseif ($closed && $op->funding_basis==='paid_invoice') {
-                // Only the closed unpaid order sweep returns these; a rejected transfer gets no refund.
-                $out['refund']='No credit added'; $waits=$op->safe_code===\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE;
-            }
+            $closed=$op->state==='rejected'; $neverPaid=UnpaidAcquisitionProof::neverPaid($op);
+            ['facts'=>$row,'waits'=>$waits]=self::refundRow($op,$p,$paid,$closed,$neverPaid); $out=[...$out,...$row];
             if($closed&&$op->returnDecided()&&RefundCandidates::matches($op)){$out['refund_fix']='credit';}
             $none=($out['refund']??null)==='No credit added';
             if(!$neverPaid&&(!$none||$waits)&&($limit=self::refundLimit($op,$none))!==null){$out['refund_sub']=trim(($out['refund_sub']??'').' '.$limit);}
@@ -190,31 +157,7 @@ final class RequestFacts
             if ($grants->costs) {
                 $c=$op->cost??[];
                 $exact=static fn(mixed $amount, mixed $currency)=>is_string($amount)&&is_string($currency)&&ctype_digit($amount[0]??'') ? MoneyDisplay::exact($amount,$currency) : null;
-                $actual=$exact($c['actual']['amount']??null,$c['actual']['currency']??null);
-                // Renewals authorize a fresh registrar cost at the seal; checkout estimates stay a separate quote.
-                $quote=$op->action==='renew'
-                    ? (($cost=$r->authorizedCost())&&$cost->currency==='USD'&&($m=MoneyDisplay::exact($cost->amount)) ? 'Maximum cost: '.$m : null)
-                    : (($m=$exact($c['estimated']??null,$c['currency']??null)) && ($op->state!=='succeeded'||$m!==$actual) ? 'Estimated '.$m : null);
-                // Credit needs proof the request was never sent, so neither has a cost to miss.
-                if ($actual===null&&$op->state==='rejected'&&$op->moneyRecorded()) { [$actual,$quote]=['Not charged',null]; }
-                // A request never sent has no cost to miss. A renewal's saved cap is a spending limit, not a cost.
-                $unsent=$actual===null&&($untouched&&StaffReviewHistory::startedAt($op)===null&&$op->provider_order_id===null&&!array_key_exists('dispatch_attempted_at',$p)
-                    &&in_array($op->state,OperationEvent::UNSENT,true)
-                    ||($op->state==='queued'||$op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true))&&(ContactProfileHold::unsent($op)||ContactProfileHold::awaitingReadback($op)||ContactProfileHold::unanswered($op)));
-                if ($unsent) {
-                    $actual='Not charged yet';
-                    if ($op->action==='renew'&&($p['renewal']['cost_cap']['currency']??null)==='USD'&&($m=$exact($p['renewal']['cost_cap']['amount']??null,'USD'))) { $quote='Spending limit '.$m; }
-                    elseif($quote!==null){
-                        $cap=isset($p['account_complimentary'])&&isset($c['estimated'])?ComplimentaryCosts::cap($op,(string)$c['estimated']):null;
-                        $quote.=$cap!==null&&\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney::compare($cap,(string)$c['estimated'])>0
-                            ?', up to '.$exact($cap,'USD').' approved.'
-                            :', the most it can cost.';
-                    }
-                }
-                // An unpaid request closed with its unsent proof never cost anything.
-                $closedUnsent=$op->state==='rejected'&&in_array($op->safe_code,['renewal_cancelled_unpaid',UnpaidAcquisitionProof::CODE],true)&&($r?$r->closedUnsent():$purchase
-                    && OperationTerminalProof::acquisitionAuditMatches($op,'unpaid_closed',UnpaidAcquisitionProof::terminalEvidence($op))===true)&&!array_key_exists('dispatch_attempted_at',$p);
-                if ($actual===null&&$closedUnsent) { [$actual,$quote]=['Not charged',null]; }
+                [$actual,$quote]=self::costQuote($op,$r,$p,$c,$untouched,$purchase,$exact);
                 if ($paid||isset($c['actual'])) {
                     $out['cost']=$actual??($unknown&&$quote!==null?'Not confirmed':null);
                     $out['cost_sub']=$out['registrar_refund'] ?? $quote ?? ($actual===null ? 'No cost recorded. Check at the registrar.' : null);
@@ -243,6 +186,82 @@ final class RequestFacts
             }
         } catch (\Throwable $error) { $out['unreadable']=DomainDecisions::unreadable($error,(int)$op->id); }
         return $out;
+    }
+    /** A contact hold's state: ready with the updated details, details still missing, or its recovery step. */
+    private static function contactHold(Operation $op): array
+    {
+        $out=[]; $blockedCode=false;
+        if($op->state==='held'&&$op->safe_code==='contact_details_required'){
+            try{
+                $l=HeldRelease::readFacts($op);
+                \Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery::requireReplacement($op,$l,
+                    \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::collect($l['user']),app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now());
+                $out['contact_ready']=self::contactReady($op);
+            }catch(\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation $error){$out['contact_missing']='Ask the customer to add the missing '.implode(', ',str_replace('phone','phone number',$error->labels())).' on the order page.';}
+            catch(\DomainException $error){
+                if($error->getMessage()===\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentitySource::EVIDENCE_UNAVAILABLE){throw $error;}
+                $blockedCode=$error->getMessage()===ContactRecovery::INPUTS_REVIEW;
+                $out['contact_recovery']=self::contactRecovery($error->getMessage());
+            }
+        }
+        return ['facts'=>$out,'blockedCode'=>$blockedCode];
+    }
+    /** What the refund row says, and whether credit can still be added. */
+    private static function refundRow(Operation $op, array $p, bool $paid, bool $closed, bool $neverPaid): array
+    {
+        $out=[]; $waits=false;
+        if ($neverPaid) { /* No money moved, so no refund row. */ }
+        elseif ($status=ReceiptReturns::status($op)) {
+            // A return to the card is a refund, not credit, so the row is named for what happened.
+            $returned=ReceiptReturns::words($status); $out['refund_label']=in_array($status[0],['credited','zero'],true)?'Credit':'Refund';
+            // The customer's words, with the recorded amounts. A finished card refund only says where the money went: its row is named Refund. A return under review gets the staff step.
+            [$out['refund'],$out['refund_sub']]=match($status[0]){'refunded'=>[MoneyDisplay::charge($status[1]).' to the original payment method',null],
+                'review'=>[$returned[0],'Check the refund alert. Don’t refund it again.'],default=>$returned};
+        }
+        elseif ($op->moneyRecorded()) {
+            try{$money=\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id);
+                [$out['refund'],$out['refund_sub']]=ReturnOutcome::of($op,$money)->pending()===0?self::creditWords($op,$money):self::CREDIT_CHECK;
+            }catch(\Throwable){[$out['refund'],$out['refund_sub']]=self::CREDIT_CHECK;}
+        }
+        elseif (RefundCandidates::matches($op) || ($p['renewal_execution']['refundable_later']??false)===true) {
+            $out['refund']='No credit added'; $out['refund_fix']=$op->state==='held' ? 'refund' : 'credit'; $waits=true;
+        }
+        elseif ($paid && $op->state==='rejected' && $op->funding_basis!=='paid_invoice') { [$out['refund'],$out['refund_sub']]=[null,Missing::NO_PAID_INVOICE]; }
+        elseif ($closed && $op->funding_basis==='paid_invoice') {
+            // Only the closed unpaid order sweep returns these; a rejected transfer gets no refund.
+            $out['refund']='No credit added'; $waits=$op->safe_code===\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE;
+        }
+        return ['facts'=>$out,'waits'=>$waits];
+    }
+    /** The registrar cost shown and the quote beside it: what it cost, the most it can cost, or not charged. */
+    private static function costQuote(Operation $op, ?RenewalAttempt $r, array $p, array $c, bool $untouched, bool $purchase, \Closure $exact): array
+    {
+        $actual=$exact($c['actual']['amount']??null,$c['actual']['currency']??null);
+        // Renewals authorize a fresh registrar cost at the seal; checkout estimates stay a separate quote.
+        $quote=$op->action==='renew'
+            ? (($cost=$r->authorizedCost())&&$cost->currency==='USD'&&($m=MoneyDisplay::exact($cost->amount)) ? 'Maximum cost: '.$m : null)
+            : (($m=$exact($c['estimated']??null,$c['currency']??null)) && ($op->state!=='succeeded'||$m!==$actual) ? 'Estimated '.$m : null);
+        // Credit needs proof the request was never sent, so neither has a cost to miss.
+        if ($actual===null&&$op->state==='rejected'&&$op->moneyRecorded()) { [$actual,$quote]=['Not charged',null]; }
+        // A request never sent has no cost to miss. A renewal's saved cap is a spending limit, not a cost.
+        $unsent=$actual===null&&($untouched&&StaffReviewHistory::startedAt($op)===null&&$op->provider_order_id===null&&!array_key_exists('dispatch_attempted_at',$p)
+            &&in_array($op->state,OperationEvent::UNSENT,true)
+            ||($op->state==='queued'||$op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true))&&(ContactProfileHold::unsent($op)||ContactProfileHold::awaitingReadback($op)||ContactProfileHold::unanswered($op)));
+        if ($unsent) {
+            $actual='Not charged yet';
+            if ($op->action==='renew'&&($p['renewal']['cost_cap']['currency']??null)==='USD'&&($m=$exact($p['renewal']['cost_cap']['amount']??null,'USD'))) { $quote='Spending limit '.$m; }
+            elseif($quote!==null){
+                $cap=isset($p['account_complimentary'])&&isset($c['estimated'])?ComplimentaryCosts::cap($op,(string)$c['estimated']):null;
+                $quote.=$cap!==null&&\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney::compare($cap,(string)$c['estimated'])>0
+                    ?', up to '.$exact($cap,'USD').' approved.'
+                    :', the most it can cost.';
+            }
+        }
+        // An unpaid request closed with its unsent proof never cost anything.
+        $closedUnsent=$op->state==='rejected'&&in_array($op->safe_code,['renewal_cancelled_unpaid',UnpaidAcquisitionProof::CODE],true)&&($r?$r->closedUnsent():$purchase
+            && OperationTerminalProof::acquisitionAuditMatches($op,'unpaid_closed',UnpaidAcquisitionProof::terminalEvidence($op))===true)&&!array_key_exists('dispatch_attempted_at',$p);
+        if ($actual===null&&$closedUnsent) { [$actual,$quote]=['Not charged',null]; }
+        return [$actual,$quote];
     }
     /** Nothing retries while Orders are off, so that is the one line to show, on every page. A send in doubt still comes first. */
     private static function heldByOrders(?string $reason, Operation $op, ?Account $account, ?array $accounts=null): bool
