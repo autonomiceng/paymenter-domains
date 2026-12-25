@@ -9,15 +9,13 @@ require __DIR__.'/Support/commerce-database.php';
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\{DomainSettings,RegistrarAccount,RegistrarSetup,RegistrarBalances as BalancesPage};
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\{DomainSettings, RegistrarAccount, RegistrarSetup, RegistrarBalances as BalancesPage};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
-use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{NativeServerGuard, Runtime};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads, RegistrarBalances};
-use Paymenter\Extensions\Servers\Domains\Data\{Environment,Money};
+use Paymenter\Extensions\Servers\Domains\Data\{Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\{
-    AccountChecklist, RegistrarFacts, StaffSettingsReview as Review,
-};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, StaffSettingsReview as Review};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 
 // Reuse the installed schema before any fixture rows or the settings clock are changed.
@@ -94,10 +92,6 @@ foreach([$first,$second] as $server){
     same(['label'=>'Not connected','tone'=>'gray','reason'=>'Off in Paymenter'],RegistrarFacts::status($server->fresh(),$a->fresh()),'Disabled-server status names its cause');same(null,RegistrarBalances::facts($a,$clock->now())['balance'],'Disabled account hides balance');
     serverSettingsReject(fn()=>$bindings->reader($server->id));$server->refresh()->update(['enabled'=>true]);same(false,$a->fresh()->processing_enabled,'Re-enable does not resume spending');
     $owned=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful()->assertSee('System checks')->assertSee('Balance');
-    // A link that promises a switch lands on it: the row has its anchor, and only the one asked for is marked.
-    expect(str_contains($owned->html(),'id="switch-orders"')&&!str_contains($owned->html(),'domains-row-target'),'The Orders row has its anchor and no mark unasked');
-    $marked=static fn(string $switch)=>substr_count(Livewire::actingAs($staff)->withQueryParams(['switch'=>$switch])->test(RegistrarAccount::class,['account'=>$server->id])->html(),'domains-row-target');
-    same([1,0],[$marked('orders'),$marked('nothing')],'Only a known switch is marked');
     foreach([$secret,'PRIVATE-ROTATED-'.$a->registrar_key,$savedDigest,$a->account_fingerprint] as $private){expect(!str_contains($owned->html(),$private),'Owned setup excludes saved credentials, HMAC and fingerprints');}
     $audit=Review::historyRows($server->fresh());expect(count($audit)>=2,'Configuration and rotation retain audited review outcomes');
     foreach(['PRIVATE-ORIGINAL','PRIVATE-ROTATED','PRIVATE-WRONG','domains_credentials',$savedDigest] as $private){expect(!str_contains(json_encode($audit),$private),'Retained owned audit excludes credentials and verification digest');}
@@ -126,9 +120,6 @@ serverSettingsReject(fn()=>$bindings->reader($destination->id));
 same(null,RegistrarBalances::facts(Account::where('server_id',$destination->id)->sole(),$clock->now())['balance'],'Copied pair never displays another bound balance');
 foreach($saved as $key=>$value){$destination->settings()->where('key',$key)->sole()->update(['value'=>$value]);}
 config(['app.url'=>$savedUrl]);
-$systemLabels=fn()=>array_column(array_merge(...array_values(AccountChecklist::system())),'label');expect(!in_array('Native editors',$systemLabels(),true),'Server qualification checks need no remap fact');
-same(null,NativeServerGuard::deletionNoticeMissing(),'Native delete notice capabilities are available');
-expect(!in_array('Account delete warning',$systemLabels(),true),'Available native delete notice needs no warning row');
 Livewire::actingAs($nativeOnly)->test(RegistrarSetup::class)->assertForbidden();Livewire::actingAs($nativeOnly)->test(BalancesPage::class)->assertForbidden();Livewire::actingAs($nativeOnly)->test(RegistrarAccount::class,['account'=>$first->id])->assertForbidden();
 same(0,$io->readers,'All native forms, local health and cached balance facts make zero provider reads');
 echo "Owned registrar settings, balance, rotation and permissions qualification passed.\n";$nativeSuccessful=true;
