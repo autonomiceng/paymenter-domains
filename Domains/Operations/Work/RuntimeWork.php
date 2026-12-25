@@ -109,7 +109,7 @@ final readonly class RuntimeWork
         // Old blocked rows are the ring's: it still gives each row its turn.
         $fresh=FairDueScan::room()?(clone $q)->where('state','queued')->where('funding_basis','non_billable_management')
             ->where(fn($q)=>$q->whereNull('safe_code')->orWhere('safe_code','management_deferred'))->orderByDesc('created_at')->orderBy('id')->limit(25)->get():[];
-        foreach($fresh as $op){$this->attempt('operation',fn()=>app(RuntimeDispatch::class)->enqueue((int)$op->id),(int)$op->id);}
+        foreach($fresh as $op){if(!FairDueScan::room()){break;}$this->attempt('operation',fn()=>app(RuntimeDispatch::class)->enqueue((int)$op->id),(int)$op->id);}
         // Unreadable priority evidence cannot pin a page; the dispatch gate still checks the row.
         $priority=static function(Operation $op):array{try{return TransferPolling::priority($op);}catch(\Throwable){return [1,0,$op->id];}};
         foreach(FairDueScan::rows('operation',(int)$a->server_id,$q,25,$priority) as $op){

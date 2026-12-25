@@ -62,4 +62,11 @@ foreach(['renewal_definitely_unsent','registration_correction_required'] as $cod
     for($turn=0;$turn<3&&!in_array($id,$seen(),true);$turn++){Cache::flush();$clock->instant=$clock->now()->modify('+61 seconds');$runtime->tickOperations();}
     expect(in_array($id,$seen(),true),'Existing held renewal and correction work remain dispatchable');
 }
+// Changes that were never sent go first, and time can run out on them too. The next one waits for another pass.
+$free=array_map(static fn($i)=>DB::table('domains_operations')->insertGetId([...$original,'invoice_item_id'=>null,'operation_key'=>'free-'.$i,'state'=>'queued','safe_code'=>null,'funding_basis'=>'non_billable_management']),[0,1]);$entered=[];
+Operation::retrieved(static function($op)use($free,$clock,&$entered){
+    if(!in_array($op->id,[...array_diff($free,$entered)],true)||!in_array('enqueue',array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS,40),'function'),true)){return;}
+    $entered[]=$op->id;$clock->instant=$clock->now()->modify('+781 seconds');
+});
+Cache::flush();$clock->instant=$clock->now()->modify('+61 seconds');$runtime->tickOperations();same([$free[0]],$entered,'No change starts after the time ran out');
 $nativeSuccessful=true;echo "Bounded operations-only dispatch, missed paid hook, producer isolation passed.\n";
