@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Alerts;
 use Illuminate\Support\Facades\Log;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, ManagementReadRecovery, ManagementSequence};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, ManagementEvidence, ManagementReadRecovery, ManagementSequence};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -34,7 +34,7 @@ final class RequestAlerts
     {
         try{
             // Staff who mark a change as failed already know; History says who and why.
-            if(!isset($op->policy['management'])||ManagementEvidence::staffFailed($op)){return;}
+            if(!ChangeRequest::is($op)||ManagementEvidence::staffFailed($op)){return;}
             $status=RequestStatus::key(RequestStatus::readsAs($op->state,$op->safe_code));
             if(!isset(self::WORDS[$status])){return;}
             // Automatic checks and retries are still working on these, so staff have nothing to do yet.

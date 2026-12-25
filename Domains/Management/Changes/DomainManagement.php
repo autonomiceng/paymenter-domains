@@ -70,7 +70,7 @@ final class DomainManagement
         OperationClaims::outside(); $op = Operation::findOrFail($id);
         $seed = $op->domain()->firstOrFail();
         if (ManagementEvidence::recoverable($op)) { $op = $this->recoverAttempt($seed, $id, expire: false); }
-        if(!isset($op->policy['management'])){throw new \DomainException('Not a management operation.');}
+        if(!ChangeRequest::is($op)){throw new \DomainException('Not a management operation.');}
         if (Operations::claimEnded($op, $this->clock->now())) {
             return $this->recoverAttempt($seed, $id, expire: true);
         }
@@ -100,7 +100,7 @@ final class DomainManagement
                 $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action); $this->features->requireManagement();
                 // A DS record may have been read since the form. A correction brings back the order's own nameservers, so it is no switch.
                 if ($op->action === 'nameservers' && !isset($op->policy['management']['correction'])
-                    && OwnerNameservers::refusal($l['domain'], $op->policy['management']['input']['nameservers'] ?: (Profiles::of($op->registrar_key)?->nameservers??Profiles::FALLBACK_HOSTS))) { throw new ManagementStopped('nameservers_ds'); }
+                    && OwnerNameservers::refusal($l['domain'], ChangeRequest::nameservers($op) ?: (Profiles::of($op->registrar_key)?->nameservers??Profiles::FALLBACK_HOSTS))) { throw new ManagementStopped('nameservers_ds'); }
                 $driver->requireFrozen($op->action, $op->policy['management']['input'] ?? null, $prepared);
                 GlueRecords::prepared($l['domain'],$records,$this->clock->now());
                 Operations::apply($op, OperationEvent::Note, ['payload' => $prepared]);
@@ -232,7 +232,7 @@ final class DomainManagement
         return FreshTransaction::run(function () use ($seed, $id, $driver, $use, $authorize): mixed {
             $actor = Operation::findOrFail($id)->authorized_by; $l = HoldingLocks::take($seed, $actor);
             $op = $l['operations']->firstWhere('id', $id);
-            if (!$op || !isset($op->policy['management']) || $op->authority_generation !== $l['domain']->authority_generation
+            if (!$op || !ChangeRequest::is($op) || $op->authority_generation !== $l['domain']->authority_generation
                 || $op->account_fingerprint !== $l['domain']->account_fingerprint || $op->service_id !== $l['domain']->service_id
                 || $op->registrar_key !== $l['domain']->registrar_key || $op->server_id !== $l['domain']->server_id) { throw new \DomainException('Management binding changed.'); }
             if ($authorize) { ManagementSequence::requireCurrent($l, $op); $this->authority($l, (int)$op->authorized_by, $op->action, $driver, $op->policy['management']['correction'] ?? null);

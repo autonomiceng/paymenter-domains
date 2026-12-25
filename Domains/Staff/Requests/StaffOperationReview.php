@@ -22,6 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalProof, Renewa
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundProof, ReturnOutcome};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ChangeRequest;
 /** One-use, actor/action/domain-bound review. All mutation checks run under the writer's locks. */
 final class StaffOperationReview
 {
@@ -146,7 +147,7 @@ final class StaffOperationReview
             ...($this->action === 'replacement' ? ['auto_renew_off' => RenewalStop::offReason($l)] : []),
             ...($this->action==='recheck'&&$phase==='read_finished'&&in_array($op->action,['register','transfer','renew'],true)?['check'=>SavedCheck::forHistory($op)]:[]),
             // A change's check keeps its result, so History says what the registrar showed.
-            ...($this->action==='recheck'&&$phase==='read_finished'&&isset($op->policy['management'])?['management_check'=>['outcome'=>match($op->state){'succeeded'=>'confirmed','rejected'=>'failed',default=>'unconfirmed'}]]:[]),...($failure?['safe_code'=>OperationFailure::code($failure)]:[])];
+            ...($this->action==='recheck'&&$phase==='read_finished'&&ChangeRequest::is($op)?['management_check'=>['outcome'=>match($op->state){'succeeded'=>'confirmed','rejected'=>'failed',default=>'unconfirmed'}]]:[]),...($failure?['safe_code'=>OperationFailure::code($failure)]:[])];
         Operations::apply($op, OperationEvent::Note, ['policy'=>[...($op->policy??[]),'staff_actions'=>$history]]);
         if($phase==='completed'){StaffOperationNotices::completed($op,$d,end($history));}
     }
