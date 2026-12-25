@@ -113,68 +113,8 @@ final class DomainDecisions
                 self::ended($d)?null:(!$account->processing_enabled?self::ORDERS_OFF:(($policy['automatic_spend_paused']??false)?self::ORDERS_PAUSED:null))])),
             url:Facts::url(fn()=>RegistrarFacts::accountUrl((int)$d->server_id)),
             demo:DemoData::is($account)) : Facts::row(null,sub:$account?'Unknown registrar. Check Registrars.':self::NO_ACCOUNT);
-        if ($registered && $observation!==null) {
-            $facts=$observation['facts']??null;
-            $facts=is_array($facts)&&ObservationProjection::matches($d,$facts)?$facts:[];
-            $unread=StaffDomainSync::unread($d,$sync,$read);
-            // A current not-found read or ownership hold outranks older ownership facts; other read failures leave them as they were.
-            // A strictly newer ownership read of the same identity answers membership, while the hold keeps its own notice until records are read again.
-            // Retained renewal proof also checks the provider reference, unlike generic observation facts.
-            $drift=ObservationRecords::held($d)&&($observation['record_hold']['reason']??null)==='ownership_drift';
-            $absent=RenewalOwnership::blocked($d)||HoldingReadRetry::absent($d)
-                ||$drift&&!HoldingReadRetry::ownedAfter($d,$observation['record_hold']['at']??null);
-            $f['In registrar account']=Facts::row($absent?'No':Facts::flag($facts['owned']??null,'Yes','No'),sub:$absent||isset($facts['owned'])?null:$unread);
-            // Before the first registrar read, the customer page says Checking (RecordFamilies initial_read_pending); the staff row waits too.
-            try { $first=!$pending&&!$d->last_synced_at&&(($families??RecordFamilies::read($d,app(Clock::class)->now()))['initial_read_pending']??false); }
-            catch (\Throwable) { $first=false; }
-            try { $contact=SavedContacts::owner(SavedContacts::contacts($d)); $none=$pending?$unread:($first?Missing::fills('after the first registrar read'):(Staff::can('admin.domains.manage')?self::ADD_CONTACTS:'Ask the customer to add them on the domain page')); }
-            catch (\Throwable $error) { $contact=null; $none=self::nextStep(self::unreadable($error,(int)$d->id)); }
-            $f['Contacts']=Facts::row($contact['name']??null,sub:$contact['email']??$none);
-            $nameservers=OwnedDomains::storedNameservers($d);
-            $f['Nameservers']=Facts::row($nameservers,sub:$nameservers?null:$unread,demo:$nameservers&&$account&&DemoData::is($account));
-            try { $sections=ObservationProjection::sections($d); $records=OwnerRecords::forDomain($d,$sections); }
-            catch (\Illuminate\Contracts\Encryption\DecryptException) { $sections=$records=[]; }
-            $profile=Profiles::of($d->registrar_key);
-            if (isset($records['dns'])) {
-                $count=count($records['dns'])+count($records['dns_fixed']??[]);
-                $srv=$profile?->separateSrv?count($records['srv']??[]):0;
-                $partial=RecordFamilies::srvUnread($d->registrar_key,$records['srv']??null);$services=$srv?$srv.' SRV '.($srv===1?'record':'records').'.':null;$answers=RegistrationDns::registrarDns($d);$registrar=Accounts::displayName($d->registrar_key);$saved=$answers===false?$count+$srv:null;
-                $f['DNS records']=[...Facts::row($partial?Missing::NOT_READ:($saved!==null?DomainSheet::saved($saved):DomainSheet::saved($count).($answers?' at '.($registrar??'the registrar'):'')),sub:$saved!==null?null:$services),'asOf'=>$sections['dns']['at']??null,'saved'=>$saved,'total'=>$partial?Missing::NOT_READ:DomainSheet::saved($count+$srv)];
-            } elseif ($profile?->separateSrv) {
-                $limit=ObservationRecords::limitNotice($d);
-                $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??(empty($families['initial_read_pending'])&&Staff::can('admin.domains.manage')?'Use Sync now to read them.':null));
-            }
-            $p=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d)['forwarding']??[];
-            $forward=OwnerRecords::forwarding($d,$records,$p);
-            if (isset($records['dns']) && ($forward['blocked']??false)) { $f['DNS records']=Facts::row($count.' saved',sub:$profile->forwarding?'The customer must stop forwarding first.':'Stop forwarding at the registrar, then use Sync now.'); }
-            if ($forward['show']??false) {
-                $value=($p['unknown']??false) && $forward['state']!==true?'Status unknown':$forward['value'];
-                $f['Forwarding']=Facts::row(($p['pending']??false)&&empty($p['unknown'])&&!$forward['unread']?'Last confirmed · '.$value:$value,
-                    sub:($p['refused']??false)?'The registrar refused the change.':(empty($p['settled'])&&empty($p['unknown'])?($p['text']??null):null));
-            }
-            $glue=$records['glue']??[];
-            if ($glue) {
-                $at=\Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords::asOf($d,$sections);
-                $f['Glue records']=[...Facts::row(array_map(fn($row)=>$row['host'].' '.$row['ip'],$glue)),'asOf'=>$at?:null];
-            }
-            $locked=OwnedDomains::storedFlag($d,'lock','locked');
-            $f['Transfer lock']=Facts::row(Facts::flag($locked),sub:$locked!==null?null:$unread);
-            // Enom's privacy is not sold, so its row shows only on a domain that already has it. Other registrars keep theirs.
-            $privacy=OwnedDomains::storedFlag($d,'privacy','privacy');
-            if ($profile?->privacy!==PrivacyMode::Paid||$privacy===true) { $f['WHOIS privacy']=Facts::row(Facts::flag($privacy),sub:$privacy!==null?null:$unread); }
-            $renews=$facts['auto_renew']??null;
-            $f['Registrar auto-renew']=Facts::row(Facts::flag($renews),sub:match($renews) {null=>$unread,false=>null,default=>self::registrarRenews()});
-        }
-        $job=($id=ObservationWork::currentId($d))===null?null:DB::table('domains_observation_work')->find($id);
-        // An ended domain won't sync again, so it keeps its last read and shows no row without one.
-        if (!self::unconfirmedRegistration($d)&&($registered||$job||$d->last_synced_at)&&(!self::ended($d)||$d->last_synced_at)) { $f['Last sync']=match(true) {
-            $paused=>Facts::row('Paused',sub:'Demo registrar is off while Enom Test mode is on',tone:'warning'),
-            $sync==='failed'=>Facts::row($read->nextCheck!==null?StaffDomainSync::COULDNT_READ:'Read stopped',tone:'danger'),
-            default=>['at'=>$d->last_synced_at?->getTimestamp(),...Facts::row($d->last_synced_at ? StaffTime::at($d->last_synced_at->getTimestamp()) : null,
-                sub:$job&&HoldingObservationWork::reading($job,app(Clock::class)->now()->getTimestamp())
-                    ?($d->last_synced_at?'Syncing now':Missing::fills('when this sync finishes'))
-                    :($d->last_synced_at?null:Missing::fills('within a day')))],
-        }; }
+        if ($registered && $observation!==null) { $f=[...$f,...self::registrarRows($d,$observation,$sync,$read,$pending,$families,$account)]; }
+        if (($lastSync=self::lastSync($d,$registered,$paused,$sync,$read))!==null) { $f['Last sync']=$lastSync; }
         $user=$d->user;
         $f['Customer']=$user?Facts::row(trim($user->first_name.' '.$user->last_name)?:$user->email,sub:$user->email,
 url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. Check the Users page.');
@@ -238,6 +178,77 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
             }
         }
         return self::alerts($d,$f,$notice,$shownAlert);
+    }
+    /** The rows the registrar's last read answers: membership, contacts, nameservers, records, forwarding, lock, privacy and auto-renew. */
+    private static function registrarRows(Domain $d, array $observation, ?string $sync, ReadState $read, bool $pending, ?array $families, ?Account $account): array
+    {
+        $f=[];
+        $facts=$observation['facts']??null;
+        $facts=is_array($facts)&&ObservationProjection::matches($d,$facts)?$facts:[];
+        $unread=StaffDomainSync::unread($d,$sync,$read);
+        // A current not-found read or ownership hold outranks older ownership facts; other read failures leave them as they were.
+        // A strictly newer ownership read of the same identity answers membership, while the hold keeps its own notice until records are read again.
+        // Retained renewal proof also checks the provider reference, unlike generic observation facts.
+        $drift=ObservationRecords::held($d)&&($observation['record_hold']['reason']??null)==='ownership_drift';
+        $absent=RenewalOwnership::blocked($d)||HoldingReadRetry::absent($d)
+            ||$drift&&!HoldingReadRetry::ownedAfter($d,$observation['record_hold']['at']??null);
+        $f['In registrar account']=Facts::row($absent?'No':Facts::flag($facts['owned']??null,'Yes','No'),sub:$absent||isset($facts['owned'])?null:$unread);
+        // Before the first registrar read, the customer page says Checking (RecordFamilies initial_read_pending); the staff row waits too.
+        try { $first=!$pending&&!$d->last_synced_at&&(($families??RecordFamilies::read($d,app(Clock::class)->now()))['initial_read_pending']??false); }
+        catch (\Throwable) { $first=false; }
+        try { $contact=SavedContacts::owner(SavedContacts::contacts($d)); $none=$pending?$unread:($first?Missing::fills('after the first registrar read'):(Staff::can('admin.domains.manage')?self::ADD_CONTACTS:'Ask the customer to add them on the domain page')); }
+        catch (\Throwable $error) { $contact=null; $none=self::nextStep(self::unreadable($error,(int)$d->id)); }
+        $f['Contacts']=Facts::row($contact['name']??null,sub:$contact['email']??$none);
+        $nameservers=OwnedDomains::storedNameservers($d);
+        $f['Nameservers']=Facts::row($nameservers,sub:$nameservers?null:$unread,demo:$nameservers&&$account&&DemoData::is($account));
+        try { $sections=ObservationProjection::sections($d); $records=OwnerRecords::forDomain($d,$sections); }
+        catch (\Illuminate\Contracts\Encryption\DecryptException) { $sections=$records=[]; }
+        $profile=Profiles::of($d->registrar_key);
+        if (isset($records['dns'])) {
+            $count=count($records['dns'])+count($records['dns_fixed']??[]);
+            $srv=$profile?->separateSrv?count($records['srv']??[]):0;
+            $partial=RecordFamilies::srvUnread($d->registrar_key,$records['srv']??null);$services=$srv?$srv.' SRV '.($srv===1?'record':'records').'.':null;$answers=RegistrationDns::registrarDns($d);$registrar=Accounts::displayName($d->registrar_key);$saved=$answers===false?$count+$srv:null;
+            $f['DNS records']=[...Facts::row($partial?Missing::NOT_READ:($saved!==null?DomainSheet::saved($saved):DomainSheet::saved($count).($answers?' at '.($registrar??'the registrar'):'')),sub:$saved!==null?null:$services),'asOf'=>$sections['dns']['at']??null,'saved'=>$saved,'total'=>$partial?Missing::NOT_READ:DomainSheet::saved($count+$srv)];
+        } elseif ($profile?->separateSrv) {
+            $limit=ObservationRecords::limitNotice($d);
+            $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??(empty($families['initial_read_pending'])&&Staff::can('admin.domains.manage')?'Use Sync now to read them.':null));
+        }
+        $p=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d)['forwarding']??[];
+        $forward=OwnerRecords::forwarding($d,$records,$p);
+        if (isset($records['dns']) && ($forward['blocked']??false)) { $f['DNS records']=Facts::row($count.' saved',sub:$profile->forwarding?'The customer must stop forwarding first.':'Stop forwarding at the registrar, then use Sync now.'); }
+        if ($forward['show']??false) {
+            $value=($p['unknown']??false) && $forward['state']!==true?'Status unknown':$forward['value'];
+            $f['Forwarding']=Facts::row(($p['pending']??false)&&empty($p['unknown'])&&!$forward['unread']?'Last confirmed · '.$value:$value,
+                sub:($p['refused']??false)?'The registrar refused the change.':(empty($p['settled'])&&empty($p['unknown'])?($p['text']??null):null));
+        }
+        $glue=$records['glue']??[];
+        if ($glue) {
+            $at=\Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords::asOf($d,$sections);
+            $f['Glue records']=[...Facts::row(array_map(fn($row)=>$row['host'].' '.$row['ip'],$glue)),'asOf'=>$at?:null];
+        }
+        $locked=OwnedDomains::storedFlag($d,'lock','locked');
+        $f['Transfer lock']=Facts::row(Facts::flag($locked),sub:$locked!==null?null:$unread);
+        // Enom's privacy is not sold, so its row shows only on a domain that already has it. Other registrars keep theirs.
+        $privacy=OwnedDomains::storedFlag($d,'privacy','privacy');
+        if ($profile?->privacy!==PrivacyMode::Paid||$privacy===true) { $f['WHOIS privacy']=Facts::row(Facts::flag($privacy),sub:$privacy!==null?null:$unread); }
+        $renews=$facts['auto_renew']??null;
+        $f['Registrar auto-renew']=Facts::row(Facts::flag($renews),sub:match($renews) {null=>$unread,false=>null,default=>self::registrarRenews()});
+        return $f;
+    }
+    /** When the registrar was last read, or null when the row does not apply. */
+    private static function lastSync(Domain $d, bool $registered, bool $paused, ?string $sync, ReadState $read): ?array
+    {
+        $job=($id=ObservationWork::currentId($d))===null?null:DB::table('domains_observation_work')->find($id);
+        // An ended domain won't sync again, so it keeps its last read and shows no row without one.
+        if (!self::unconfirmedRegistration($d)&&($registered||$job||$d->last_synced_at)&&(!self::ended($d)||$d->last_synced_at)) { return match(true) {
+            $paused=>Facts::row('Paused',sub:'Demo registrar is off while Enom Test mode is on',tone:'warning'),
+            $sync==='failed'=>Facts::row($read->nextCheck!==null?StaffDomainSync::COULDNT_READ:'Read stopped',tone:'danger'),
+            default=>['at'=>$d->last_synced_at?->getTimestamp(),...Facts::row($d->last_synced_at ? StaffTime::at($d->last_synced_at->getTimestamp()) : null,
+                sub:$job&&HoldingObservationWork::reading($job,app(Clock::class)->now()->getTimestamp())
+                    ?($d->last_synced_at?'Syncing now':Missing::fills('when this sync finishes'))
+                    :($d->last_synced_at?null:Missing::fills('within a day')))],
+        }; }
+        return null;
     }
     public const ACCOUNT_RENEWALS_OFF='Registrar requests are off. No renewal invoice goes out.';
     /** No renewal invoice goes out for a billed domain's account: the same rule as the account's Managed domains waiting row. */
