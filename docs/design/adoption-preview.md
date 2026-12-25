@@ -44,8 +44,9 @@ TEST is rehearsal only; the import action and writer use the same current permis
 
 The native service must have null expiry, exact annual registration route, quantity one/USD and matching order owner.
 Pending IDs/dates must agree; competing registrar services, unresolved debt or operations without the existing bound
-definitive-unsent proof refuse. Ordinary no-server hosting and explicitly mapped hosting can coexist; known registrar
-extensions cannot use a hosting map to escape. Retained cancelled peers still require explicit qualification.
+definitive-unsent proof refuse. Another service with the name competes only when Domains sells it or a holding names
+it; hosting coexists, with or without a server, and so does another registrar's extension, which staff end first
+([imports](../adoption.md)). Retained cancelled peers still require explicit qualification.
 Current published renewal retail is grossed through the same native helper; retained/below-cost alerts are shown
 without a price floor. Billing and preview share the validated issue/due calendar (21/7 defaults). Existing native
 end-of-period cancellation forces effective DNR; the preview never creates or deletes one.

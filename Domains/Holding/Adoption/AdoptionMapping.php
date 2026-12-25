@@ -86,8 +86,8 @@ final class AdoptionMapping
             $departed = $departedServices[$peer->id] ?? null;
             if ($departed && ((int) $peer->user_id !== (int) $departed->user_id || $peer->status !== 'cancelled'
                 || Domain::where('service_id', $peer->id)->whereKeyNot($departed->id)->exists())) { throw new \DomainException(Review::COMPETING_HOLDING); }
-            if (!$departed && (!$p || $p->settings()->whereIn('key', SettingsInventory::MARKERS)->exists()
-                || $p->server_id !== null)) {
+            // Hosting and other services may carry the same name. Only a service Domains sells, or one a holding names, competes.
+            if (!$departed && ($p?->settings()->whereIn('key', SettingsInventory::MARKERS)->exists() || Domain::where('service_id', $peer->id)->exists())) {
                 throw new \DomainException(Review::COMPETING_HOLDING);
             }
             $peerStamps[] = self::stamp([$peer->getRawOriginal(), $p?->getRawOriginal(), $server?->getRawOriginal(), $peerNames->map(fn ($n) => $n->getRawOriginal())->all()]);
