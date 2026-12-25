@@ -557,9 +557,7 @@ unset($orders,$waiting);
 unset($page,$offRows);gc_collect_cycles();gc_mem_caches();
 }
 
-if ($registrarsPart === 'dns') {
-// Real Livewire actions prove permissions, reviewed settings persistence and audit together.
-
+if ($registrarsPart === 'account') {
 // Retired account defaults have no field; the site owns new-domain DNS.
 // The full fixture installation already owns the DNS-template schemas.
 // Global pricing saves reload Paymenter settings; keep this branding fixture in the same persisted source.
