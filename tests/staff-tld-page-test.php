@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';require_once __DIR__.'/Support/accounts.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\{ListTlds,TldHistory,ViewTld};
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld;
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceCatalogue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
@@ -35,9 +36,9 @@ Auth::setUser(staffUser([Staff::VIEW]));$withoutCosts=Staff::requireView();Auth:
 [$shown]=$detailRead($viewerGrants);expect($shown[0]['register']['cost']!==null,'Supplied cost grant keeps cost');
 
 // Without the costs permission no cost is shown.
-Livewire::actingAs($u)->test(ListTlds::class)->assertSuccessful()->assertSee('$8.00');
+Livewire::actingAs($u)->test(WhatYouSell::class)->assertSuccessful()->assertSee('$8.00');
 $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);
-$list=Livewire::actingAs($viewer)->test(ListTlds::class)->assertSuccessful()->assertDontSee('$8.00');
+$list=Livewire::actingAs($viewer)->test(WhatYouSell::class)->assertSuccessful()->assertDontSee('$8.00');
 $page=Livewire::actingAs($viewer)->test(ViewTld::class,['record'=>$silo->id])->assertSuccessful()->assertDontSee('$8.00')->assertDontSee('Restore fee');
 // A price below its cost tells staff why the TLD is not for sale.
 saveDefaultRule(['mode'=>'fixed','markup'=>'0','round_up'=>'none','fixed'=>array_fill_keys(['register','renew','transfer'],'1.00')],static fn($ending)=>activeFixtureRepublish($fixturePorts,$fixtureClock,$ending));
