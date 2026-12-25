@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{EnomTestManagement, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
@@ -26,8 +26,7 @@ app()->instance(Clock::class,$clock);
 // The holding is made under the default policy; the TEST policy applies only to the runs.
 [$d,$original]=$holding(fundedRegistrationFixtureName());$binding=$original->capabilities()->binding;
 enomTestSite();config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
-$setting=$product->server->settings()->firstOrNew(['key'=>EnomTestManagement::KEY]);$setting->encrypted=true;$setting->type='string';
-$setting->value=json_encode(['fingerprint'=>$binding->fingerprint,'feature'=>'management','version'=>1]);$setting->save();
+registrarFeaturesOn($product->server,'management');
 app()->instance(Runtime::class,new Runtime);app()->instance(ReadLimiter::class,new WireLimit(1000));
 $factory=RuntimeFactory::make($binding,$bindings,$clock,new WriteFeatures(management:true),new WriteAcceptance($binding,catalogue: $GLOBALS['caps']??null),new RenewalAcceptance($binding),
     new TransferPrecheck(new Rdap(static fn()=>null)),static fn()=>['uid'=>'account-enom','token'=>'synthetic-offline-token'],managementAccepted:true,testManagement:true);

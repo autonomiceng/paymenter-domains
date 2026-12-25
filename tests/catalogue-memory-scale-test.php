@@ -16,13 +16,11 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
 
 extract(commerceFixture(true, ending: 'net', registrars: ['enom']));
 $b = AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
 enomTestSite();
-App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key' => EnomTestTransfer::KEY],
-    ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $b->fingerprint, ...EnomTestTransfer::protocol($b)])]);
+registrarFeaturesOn($b->serverId, 'transfer');
 // The demo sells every term from 1 to 10 years plus a transfer; publish that shape once through the real writer.
 $terms = range(1, 10); $q = new Query($b, ['net'], 'register');
 $rev = fn () => $ports->readOffers($q, Context::Staff)[0]->revision;

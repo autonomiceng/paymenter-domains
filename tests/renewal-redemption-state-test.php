@@ -8,7 +8,6 @@ use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, DomainStatus, StaffTime};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates, DomainSummaries};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
@@ -32,7 +31,7 @@ $clock->instant=new DateTimeImmutable('2027-10-18T12:00:01Z');
 $cycles->expireUnpaid($d->id);
 app()->instance(Clock::class,$clock);
 enomTestSite();
-$product->server->settings()->create(['key'=>EnomTestRenewal::KEY,'type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$b->fingerprint,...EnomTestRenewal::protocol($b)])]);
+registrarFeaturesOn($product->server,'renewal');
 fixtureRules($product->server, ['late_renewal'=>true]);
 // What the customer's Domains list and domain page (one shared projection) and the staff page show, read days after expiry.
 $seen=static function()use($d,$clock):array{

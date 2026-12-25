@@ -12,7 +12,6 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 // Registration contracts remain in enom-test-registration.php. Seed only this renewal group.
@@ -29,7 +28,7 @@ if(is_file($receipt.'.renewal-holders')){
 }else{
 // Independent current annual evidence replaces the preceding transfer fixture's support.
 Auth::setUser($staff);enomTestSite();
-$write('test_renewal',['accept'=>true,'verified'=>true]);$write('test_transfer',['accept'=>false]);
+registrarFeaturesOn($server,'renewal');$write('test_transfer',['accept'=>false]);
 $tld=installedOfferEvidence($binding,$clock);
 $write('acceptance',['sell'=>['terms'=>['com'=>['longest'=>1,'transfer'=>false]]]]);
 $write('probe');$write('publish',[],$tld->id);

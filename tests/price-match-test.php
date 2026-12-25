@@ -9,13 +9,11 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 
 extract(commerceFixture(true, ending: 'net', registrars: ['enom']));
 $b = AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
 enomTestSite();
-App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key' => EnomTestRenewal::KEY],
-    ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $b->fingerprint, ...EnomTestRenewal::protocol($b)])]);
+registrarFeaturesOn($b->serverId, 'renewal');
 $offers = CallerRouting::resolve(AcquisitionOffers::class);
 $command = new Paymenter\Extensions\Servers\Domains\Console\PriceMatch;
 $console = new Symfony\Component\Console\Application; $console->add($command); $command->setLaravel(app());
@@ -44,7 +42,7 @@ Log::shouldNotHaveReceived('warning');
 same([], $offers->display(['net']), 'Storefront hides the setup fee term and the term below cost');
 $offers->display(['net']);
 Log::shouldHaveReceived('warning')->once();
-App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key'=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::KEY],['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$b->fingerprint,...Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::protocol($b)])]);
+registrarFeaturesOn($b->serverId,'transfer');
 $transferPrice=$native->product($tlds[0],'transfer')->plans()->where('billing_period',1)->sole()->prices()->where('currency_code','USD')->sole();
 DB::table('prices')->where('id',$transferPrice->id)->update(['price'=>'0.01']);
 same([], $offers->display(['net']), 'A native transfer price below cost closes the transfer');

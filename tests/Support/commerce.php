@@ -135,9 +135,7 @@ function fixtureTestTransfers(int|\App\Models\Server $server): void
     $binding = AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $server->id)->sole());
     if ($binding->registrarKey !== 'enom' || $binding->environment !== Environment::Test) { return; }
     fixtureTransferSite();
-    $type = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class;
-    $server->settings()->updateOrCreate(['key'=>$type::KEY],
-        ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...$type::protocol($binding)])]);
+    registrarFeaturesOn($server, 'transfer');
 }
 
 /** An operation write through its one writer, as production makes it. */

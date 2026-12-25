@@ -17,7 +17,6 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, StaffTime};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 
 [$d] = $make(placeholderComFixtureName('restore-fee-placeholder.com'), false);
@@ -64,7 +63,7 @@ $at = static function (string $now, bool $redemption) use (&$d, $clock): void {
 // Late renewal on at Enom, so an expired domain there still offers Renew now.
 enomTestSite();
 $enom = AccountBindings::binding(Account::where('registrar_key', 'enom')->firstOrFail());
-Server::findOrFail($enom->serverId)->settings()->updateOrCreate(['key' => EnomTestRenewal::KEY], ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $enom->fingerprint, ...EnomTestRenewal::protocol($enom)])]);
+registrarFeaturesOn($enom->serverId, 'renewal');
 fixtureRules($enom->serverId, ['late_renewal' => true]);
 // The price list promises late renewal only while the switch is on and an account that sells there accepts it.
 $lateTld = DB::table('domains_sales_policies')->where('server_id', $enom->serverId)->value('tld');

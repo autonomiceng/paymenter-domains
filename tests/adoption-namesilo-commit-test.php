@@ -85,7 +85,7 @@ $registry->register('namesilo',['api_key'],new AccountVerifier,static fn()=>thro
 // Normal active routing for the admitted read handle; pricing evidence is a separate module fixture.
 app()->instance(AccountBindings::class,$bindings);syntheticApproval($account);
 // Renewal invoices need the site's renewal switch and this account's saved choice, as on a real Live site.
-$server->settings()->create(['key'=>'domains_namesilo_renewal','type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,'enabled'=>true])]);
+registrarFeaturesOn($server,'renewal');
 \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class);\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
 $baseNative=new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue();
 $offerPorts=new \Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($baseNative),$clock,$bindings,static fn()=>null,static fn()=>true);

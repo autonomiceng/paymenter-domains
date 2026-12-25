@@ -33,9 +33,7 @@ same(['$7.80', '$10.40'], [$annualPublic['price'], $annualPublic['renew']], 'Ann
 $public = $annualPublic;
 // Fixture writes above are synthetic; customer checkout uses the actual installed permission callback.
 enomTestSite();
-$renewal = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class;
-App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key' => $renewal::KEY],
-    ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $binding->fingerprint, ...$renewal::protocol($binding)])]);
+registrarFeaturesOn($binding->serverId, 'renewal');
 \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();
 $offers = new AcquisitionOffers(\Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts::routed(), $bindings, $native);
 $admission->fixtureOffers = $eligibility->fixtureOffers = $offers;

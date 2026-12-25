@@ -20,7 +20,7 @@ require __DIR__.'/commerce.php';
 Runtime::register();app(Installation::class)->install();
 $receipt=tempnam(sys_get_temp_dir(),'refused-login');unlink($receipt);
 require __DIR__.'/enom-test-sales-fixture.php';
-$write('test_management',['accept'=>true,'verified'=>true]);
+registrarFeaturesOn($server,'management');
 // Two registered domains: one renews, one takes a lock change.
 $held=[];
 foreach(['renewal','lock'] as $use){

@@ -46,21 +46,17 @@ if (isset($tlds[0]) && ($transferEnvironment??Environment::Test)===Environment::
             'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'1000.00','evidence'=>$proof]]]);
     \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::install();
     $activation=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation(new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ActivationEvidence);
-    $transferClass=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class;
-    $key=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::key($live,$transferClass::KEY);
     $approveLiveHistory=static function(int $days)use($account,$activation,$live,$tlds):void{
         config(['domains.enom_live.accounts.'.$account->stable_identity.'.evidence.history.transfer.retention'=>$days*86400]);
         $tlds[0]->server->settings()->updateOrCreate(['key'=>$activation::KEY],
             ['type'=>'string','encrypted'=>true,'value'=>json_encode($activation->receiptFor($live),JSON_THROW_ON_ERROR)]);
     };
     $approveLiveHistory(1);
-    $tlds[0]->server->settings()->updateOrCreate(['key'=>$key],
-        ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$live->fingerprint,...$transferClass::protocol($live)],JSON_THROW_ON_ERROR)]);
+    registrarFeaturesOn($tlds[0]->server,'transfer');
     // A NameSilo seller sits inside the same Live site: listed, approved, with Transfers and DNS on.
     if (isset($tlds[1])) {
         approvedNameSiloLiveFixture($tlds[1]->server_id);
-        $tlds[1]->server->settings()->updateOrCreate(['key'=>'domains_namesilo_transfer'],
-            ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>AccountBindings::binding(Account::where('server_id',$tlds[1]->server_id)->sole())->fingerprint,'enabled'=>true],JSON_THROW_ON_ERROR)]);
+        registrarFeaturesOn($tlds[1]->server,'transfer');
     }
 }
 $rdap = new Rdap(static function ($url) use ($state): array {
