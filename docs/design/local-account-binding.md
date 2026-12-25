@@ -13,7 +13,7 @@ provider verification path.
 
 The account, registrar and environment remain immutable. Credentials, enrollment metadata and
 audit are encrypted. Rotation keeps the local identity, account fingerprint, holdings, budget
-lineage and confirmed live site, and leaves Orders as staff left them. The same currently enrolled key cannot
+lineage and confirmed live site, and leaves **Registrar requests** as staff left them. The same currently enrolled key cannot
 create another local account in the same environment. Because the provider supplies no identity
 proof, different keys cannot establish whether two local enrollments refer to the same provider
 account; operators must rotate an existing account rather than enroll it again.

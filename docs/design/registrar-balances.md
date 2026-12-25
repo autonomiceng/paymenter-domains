@@ -1,21 +1,19 @@
 # Registrar balances
 
 Staff with `admin.domains.view` see balances on **Domains → Settings → Registrars** and on each account's
-page, which also says when the balance was last checked. The old Registrar balances address opens
-Registrars. Balance facts never include credentials or provider response text.
+page, which also says when the balance was last checked. Balance facts never include credentials or provider response text.
 **Add funds** opens the official registrar site in a new tab. Enom uses its account home
 page because its public refill instructions do not publish a stable refill link.
 
 ## Reads and storage
 
-The existing scheduler attempts one balance read per account every 24 hours. **Check balance**
-allows one attempt per account every 60 seconds. Both use the existing provider-login wire
+The scheduler attempts one balance read per account every 24 hours. **Check balance**
+allows one attempt per account every 60 seconds. Both use the provider-login wire
 limiter and never wait. Configuration failures consume that attempt's cooldown. A local
 quota refusal preserves the last provider result; a daily attempt becomes eligible again
 after 60 seconds. Spending can remain paused while otherwise authorized reads run.
-The existing registration, transfer, renewal-admission and Enom management balance reads
-and staff connection checks also record their result. They make no additional provider requests and keep their existing
-spending checks. Only the existing balance commands are used.
+Registration, transfer, renewal-admission and Enom management balance reads and staff connection checks also
+record their result, with no extra provider request.
 
 The bound account stores exact decimal balance observations with currency, read time,
 source, attempt time and safe read-error category. Failed reads retain the last verified

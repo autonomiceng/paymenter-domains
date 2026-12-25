@@ -25,7 +25,7 @@ One word list for every page. Customers and staff see the same word for the same
 | Not read yet, Checking, Couldn't read, Not set, Not for sale, Not supported (a value we read) | Missing, Unknown, Unavailable, N/A |
 | Registrar account | server, Domains server, provider, seller account |
 | Registrar for new orders | seller, default seller |
-| Orders (on, off) | processing, purchases on |
+| Registrar requests (on, off) | Orders, processing, purchases on |
 | For sale | catalogue enabled, supported, accepted |
 | TLDs for sale (the page is TLDs & pricing) | What you sell, catalogue, supported TLDs, acceptance |
 | Sync prices | price import, catalogue refresh |
