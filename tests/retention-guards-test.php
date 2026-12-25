@@ -68,6 +68,9 @@ $pass=static function()use($expiry):int{$n=0;$on=true;DB::listen(static function
 $pass();$quiet=$pass();
 DB::transaction(static function()use($server,$old,$expiry):void{foreach(range(1,100) as $i){Audit::append($server->id,'catalogue_sync',[...$old,'key'=>'daily-'.$i,'action'=>'catalogue_feed','at'=>gmdate(DATE_ATOM,$expiry)]);}});
 same($quiet,$pass(),'Entries too young to move are never read');
+// Nor does old history of a kind the pass never moves: it would come round again every pass.
+DB::transaction(static function()use($server,$old):void{foreach(range(1,100) as $i){Audit::append($server->id,'synthetic_kept',[...$old,'key'=>'kept-'.$i]);}});
+same($quiet,$pass(),'Old entries of a kind that never moves are never read');
 };
 
 // Audit retention uses proven epochs, keeps ambiguous times and lists unreadable events.
