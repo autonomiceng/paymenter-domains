@@ -50,7 +50,9 @@ $cases['search-list'] = static function () use (&$store, &$offers, &$native, &$b
     $registry = (new ReflectionProperty($bindings, 'registry'))->getValue($bindings);
     $registry->registerBoundReader($seller, static fn ($binding) => new Driver(new Client($binding, 'synthetic-key', $wire), [], $clock));
     storefrontViews(); $controller = new StorefrontController($store); $session = app('request')->session();
-    $search = static function (array $names) use ($controller, $session): array {
+    $search = static function (array $names, bool $kept = false) use ($controller, $session, $store): array {
+        // Each search here sets its own registrar reply, so only the ones about kept answers may use them.
+        if (!$kept) { foreach ($names as $row) { $store->forgetAnswer($row['domain']); } }
         $request = Request::create('/domains/check', 'POST', ['names' => $names], server: ['REMOTE_ADDR' => '192.0.2.41']);
         $request->setLaravelSession($session); $request->request->set('_request_key', FormKeys::issue($request, 'search'));
         $response = $controller->check($request);
@@ -85,6 +87,18 @@ $cases['search-list'] = static function () use (&$store, &$offers, &$native, &$b
     same([array_fill(0, 4, 'available'), 1, 48], $after(46), 'Room for two requests checks all four names');
     same([['available', 'error', 'error', 'error'], 0, 48], $after(47),
         'Room for one request checks the first name and refuses the rest, unread');
+    Illuminate\Support\Facades\RateLimiter::clear($limit);
+    // A second search within five minutes asks no registrar and spends none of the visitor's searches.
+    $rows = $search($names); $wire->calls = [];
+    Illuminate\Support\Facades\RateLimiter::clear($limit);
+    $again = $search($names, kept: true);
+    same([array_column($rows, 'status'), [], 0], [array_column($again, 'status'), $wire->calls, Illuminate\Support\Facades\RateLimiter::attempts($limit)],
+        'A repeated search answers the same without a registrar request, uncounted');
+    // An answer the registrar never gave is asked again.
+    $wire->reply = ['available' => $wire->reply['available'], 'unavailable' => [['domain' => 'unasked.test']]];
+    same(['available', 'error', 'error', 'error'], array_column($search($names), 'status'), 'The group stays unchecked');
+    $wire->calls = []; $wire->reply = ['available' => $wire->reply['available']];
+    same([['available', 'available', 'available', 'available'], 1], [array_column($search($names, kept: true), 'status'), count($wire->calls)], 'An error is not kept');
     Illuminate\Support\Facades\RateLimiter::clear($limit);
     // OTE lists taken registration names as strings, without prices or premium flags.
     activeFixtureSeller($fixturePorts, 'com', (int) SalesPolicy::where('tld', 'com')->value('revision'), $seller->serverId, true, false);

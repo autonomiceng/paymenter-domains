@@ -52,7 +52,11 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
         $r->setLaravelSession($session); return $r;
     };
     $key = FormKeys::issue($req(), 'search');
-    $check = static fn (bool $transfer = true) => $controller->check($req(['domain' => 'transfer-placeholder.com', '_request_key' => $key, 'mode' => $transfer ? 'transfer' : 'register']))->getData(true);
+    // Reads live each time: the checks below change what the registrar and the registry say about one name.
+    $check = static function (bool $transfer = true) use ($controller, $store, $req, $key): array {
+        $store->forgetAnswer('transfer-placeholder.com');
+        return $controller->check($req(['domain' => 'transfer-placeholder.com', '_request_key' => $key, 'mode' => $transfer ? 'transfer' : 'register']))->getData(true);
+    };
     $assertRefusal = static function (array $result, string $reason) : void {
         expect(str_contains($result['html'], $reason), 'Transfer result explains: '.$reason.'; actual: '.strip_tags($result['html']));
         expect(!str_contains($result['html'], 'name="action"'), 'Refused transfer has no purchase action');
@@ -124,7 +128,15 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
     $transferTotal=storefrontDom($result['html'])->evaluate('string(//*[@data-register-total])');
     preg_match('/\$[\d,.]+/',storefrontDom($deferredRegister['html'])->evaluate('string(//a[contains(@href,"/transfer")])'),$asked);
     same([$transferTotal],$asked,'A registered name on Register shows the price its transfer costs on the Transfer page');
-    $limiter->calls=0;
+    // Its registration answer is kept and its transfer answer is not, so this search still asks the registrar and counts. As a suggestion it asks nothing.
+    $counted='domains.search.ip:'.hash('sha256','192.0.2.77');\Illuminate\Support\Facades\RateLimiter::clear($counted);
+    $search=static function(array $more=[]) use($controller,$req,$key,$limiter,$counted):array{
+        $from=$limiter->calls;$controller->check($req(['domain'=>'transfer-placeholder.com','_request_key'=>$key,...$more]));
+        return [$limiter->calls-$from,\Illuminate\Support\Facades\RateLimiter::attempts($counted)];
+    };
+    $limiter->calls=1;
+    same([[1,1],[0,1],[1,2],[0,2]],[$search(),$search(['tile'=>1]),$search(),$search()],'A search counts while the transfer check is still to be made, and is free once both answers are kept');
+    $limiter->calls=0; $store->forgetAnswer('transfer-placeholder.com');
     $tile=$controller->check($req(['domain'=>'transfer-placeholder.com','_request_key'=>$key,'tile'=>1]))->getData(true);
     same([1,'taken'],[$limiter->calls,$tile['status']],'A taken suggestion makes only its availability read, no transfer read');
     app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class);
