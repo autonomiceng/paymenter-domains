@@ -96,7 +96,6 @@ same(['com'], array_column($store->endings(), 'tld'), 'Only selected seller endi
 })();
 same(true, $store->endings()[0]['testEnvironment'], 'D7 public catalogue carries only a test boolean');
 same('$7.80', $store->endings()[0]['register'], 'Selected Enom retail, not cost or other account');
-// The unchanged one-query warm-display contract is isolated in storefront-warm-query-test.
 $displayRows = $store->endings(); Illuminate\Support\Facades\Cache::flush();
 $slowRows = (new \Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache($clock))->remember(function () use ($clock, $now, $displayRows) {
     $clock->instant = $now->modify('+31 seconds'); return $displayRows;

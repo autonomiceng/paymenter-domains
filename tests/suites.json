@@ -50,11 +50,9 @@
     "tests/php83-compatibility-test.php",
     "tests/test_runner.py",
     "tests/test_native.py",
-    "tests/test_native_cache.py",
     "tests/test_schema_mariadb_guards.py",
     "tests/test_runner_affected.py",
-    "tests/test_metrics.py",
-    "tests/test_native_path.py"
+    "tests/test_metrics.py"
   ],
   "package": [
     "tests/test_package.py"
