@@ -48,7 +48,7 @@ foreach([0,1]as$i){
         $session->forget('errors');app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
         $hosts=['ns1.example.com','ns2.example.com'];
         $r=$req($legacy->domain,'setup',['nameservers'=>implode("\n",$hosts)]);$action->setup($r,$legacy->domain_id);
-        same($hosts,$legacy->fresh()->policy['owner_setup']['desired']['nameservers'],'Valid owner nameservers resolve the setup refusal');
+        same($hosts,$legacy->fresh()->policy['owner_setup']['desired']['nameservers'],'Choose the nameservers of a new domain before it is registered.');
         DB::table('domains_tlds')->where('id',$tlds[$i]->id)->update(['catalogue_facts'=>Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json($facts)]);
     }
     if($i){

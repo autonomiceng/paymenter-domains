@@ -112,6 +112,12 @@ same('Example Hosting',CompanyLabels::company(),'Configured company');
 same('Example Hosting',CompanyLabels::company(' Example Hosting (local) '),'Environment suffix removed');
 same('Example Technologies',CompanyLabels::company('Example Technologies (staging)'),'Staging suffix removed');
 same('Example App',CompanyLabels::company('  '),'Empty company uses the trimmed app name');
+// The owner searches the list; another customer neither lists nor opens this domain.
+$as=static function(App\Models\User $who,array $query=[])use($request):Request{$r=$request->duplicate($query);$r->setUserResolver(fn()=>$who);return $r;};
+same([1,0],[$controller->index($as($user,['q'=>$d->domain]))->getData()['domains']->total(),$controller->index($as($user,['q'=>'no-such-name']))->getData()['domains']->total()],'Search the domains in the account.');
+$stranger=commerceUser();$opened=true;
+try{$controller->show($as($stranger),$d->id);}catch(Symfony\Component\HttpKernel\Exception\HttpException|Illuminate\Database\Eloquent\ModelNotFoundException){$opened=false;}
+same([true,0,false],[storefrontDom($controller->index($request)->render())->query('//tbody/tr')->length>0,storefrontDom($controller->index($as($stranger))->render())->query('//tbody/tr')->length,$opened],'Nobody sees a domain in another account.');
 config(['settings.company_name'=>null]);
 same('Example App',CompanyLabels::company(),'Unset company uses app name');
 config(['app.name'=>' (testing) ']);

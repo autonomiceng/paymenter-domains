@@ -17,6 +17,8 @@ expect($renewNow!=='$10.99','Fixture: the current renewal price differs from the
 same($renewNow,$owners->present($d->fresh())->renewalPrice,'The domain page shows the Renew now price');
 same($renewNow,(new DomainSummaries)->one($user,(int)$d->id,$clock->now()->getTimestamp())->renewalPrice,'The domain summary shows the Renew now price');
 same($renewNow,(new DomainSummaries)->listed($user,$clock->now()->getTimestamp())['managed:'.$d->id]->renewalPrice,'The Domains list shows the Renew now price');
+storefrontViews();$listed=Illuminate\Http\Request::create('/domains');$listed->setUserResolver(fn()=>$user);$listed->setLaravelSession(app('request')->session());
+expect(str_contains(preg_replace('/\s+/',' ',strip_tags((new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->index($listed)->render())),$renewNow.' / year'),'See what each domain costs to renew.');
 staffPanel();Illuminate\Support\Facades\Auth::setUser($staff);
 $staffPrice=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh())['Renewal price'];
 same($renewNow.' / year',$staffPrice['value'],'Staff quote the same next renewal price as the customer');

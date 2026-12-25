@@ -7,7 +7,12 @@ use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, ManagementRequest};
+use Paymenter\Extensions\Servers\Domains\Holding\{Customer\DomainStateInputs, History\DomainHistory};
+use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 [$d,$driver,$original]=$holding(placeholderComFixtureName('manage-basic-placeholder.com'));
+$history=static fn(Paymenter\Extensions\Servers\Domains\Models\Domain $of,Reader $reader)=>DomainHistory::entries($of->fresh(),DomainStateInputs::one($of->fresh()),$reader);
+$registered=$history($d,Reader::Customer)[0];
+same(['register','done',$original->invoice_id],[$registered['kind'],$registered['outcome'],$registered['invoice']?->id],'See what happened to the domain, with its invoices.');
 commerceReject(fn()=>$management->request(commerceUser(),$d->id,'lock',['locked'=>false],$key(),$driver));
 commerceReject(fn()=>$submit($d,$driver,'auth_code_display'));same([],$state->calls,'Unsupported/stranger actions do no I/O');
 $nonce=$key();$op=$management->request($user,$d->id,'lock',['locked'=>false],$nonce,$driver);
@@ -22,6 +27,9 @@ commerceReject(fn()=>operationWrite($op->fresh(),['policy'=>array_diff_key($op->
 $r=new ManagementRequest($driver->capabilities()->binding,'forged',$d->domain,'lock',['locked'=>true],'456');$ctx=new RequestContext($r->binding,RequestOrigin::Interactive,$clock->now()->modify('+100 seconds'),new RequestBudget(10),$clock);
 commerceReject(fn()=>$driver->perform($r,$ctx,$management));same($before,count($state->calls),'Forged descriptor no wire authority');
 Cache::flush();$ns=$submit($d,$driver,'nameservers',['nameservers'=>['NS3.Example.com.','ns4.example.com']]);same('succeeded',$management->run($ns->id,$driver)->state,'Canonical nameservers read back');
+Cache::flush();$state->fault='refused';$no=$submit($d,$driver,'nameservers',['nameservers'=>['ns7.example.net','ns8.example.net']]);same('rejected',$management->run($no->id,$driver)->state,'The registrar refuses a nameserver change');$state->fault='';
+$told=array_values(array_filter($history($d,Reader::Customer),static fn($e)=>$e['kind']==='nameservers'))[0];
+same(['refused',['ns7.example.net','ns8.example.net'],2],[$told['outcome'],$told['facts']['to'],count($told['lines'])],'Learn that the registrar refused a change, and what to do.');
 // A new-sales stop must leave the holder's renewal price and transfer-out tools usable.
 $stopped=Paymenter\Extensions\Servers\Domains\Models\Tld::where(['server_id'=>$d->server_id,'tld'=>$d->tld])->sole();
 $holderPrice=(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing())->renewal($d,'USD',$clock->now())->retail;
@@ -39,5 +47,10 @@ $ledger = \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAt
 expect($ledger !== null && $ledger->readToken === null, 'Management keeps the original sealed step and releases its read claim');
 [$d,$driver]=$holding(placeholderComFixtureName('manage-foreign-placeholder.com'));$state->fault='owner';$op=$submit($d,$driver,'lock',['locked'=>false]);same('held',$management->run($op->id,$driver)->state,'Foreign provider owner refuses send');same(['GetDomainInfo'],array_column($state->calls,0),'Private/write followups blocked');
 [$d,$driver]=$holding(placeholderComFixtureName('manage-permission-placeholder.com'));$role=Role::create(['name'=>'Manage staff','permissions'=>['admin.domains.manage']]);$staff=commerceUser();$staff->update(['role_id'=>$role->id]);$op=$management->request($staff,$d->id,'lock',['locked'=>false],$key(),$driver,'staff_correction');$role->update(['permissions'=>[]]);same('queued',$management->run($op->id,$driver)->state,'Fresh permission revocation refuses claim');same([],$state->calls,'Revoked staff no I/O');
+// Staff make a change: staff read their name, the customer reads Support.
+[$named]=$holding(placeholderComFixtureName('manage-staff-name-placeholder.com'));$role->update(['permissions'=>['admin.domains.manage']]);$staff->update(['first_name'=>'Alex','last_name'=>'Admin']);
+same('succeeded',$management->run($management->request($staff->fresh(),$named->id,'lock',['locked'=>false],$key(),$driver,'staff_correction')->id,$driver)->state,'A staff change completes');
+$told=static fn(Reader $reader)=>json_encode($history($named,$reader),JSON_THROW_ON_ERROR);
+expect(str_contains($told(Reader::Staff),'Alex Admin')&&!str_contains($told(Reader::Customer),'Alex')&&array_filter(array_column($history($named,Reader::Customer),'request'))===[],'A customer never sees a staff name.');
 [$d,$driver]=$holding(placeholderComFixtureName('manage-race-placeholder.com'));$op=$submit($d,$driver,'lock',['locked'=>false]);$state->during=static fn()=> $d->service->update(['status'=>'suspended']);same('held',$management->run($op->id,$driver)->state,'Native drift during preflight refuses seal');same(['GetDomainInfo'],array_column($state->calls,0),'Changed authority no send');
 $nativeSuccessful=true;echo "Native management scenario passed\n";

@@ -82,3 +82,8 @@ $key=StaffOperationReview::ticket($staff->id,$d->id,$op->id,'mark_failed',StaffO
 (new StaffOperations($clock))->run($staff,$d->id,$op->id,'mark_failed',$key,'Synthetic outcome');
 same([true,false],[ManagementProgress::for($d->fresh())['forwarding']['unknown'],ManagementProgress::for($d->fresh())['forwarding']['pending']],'The closed change blocks nothing');
 expect($paused&&$said()&&$said()!==$paused,'The row says something else once nothing is paused');
+// The owner changes the registrant, and the registrar's reply reads it back.
+Cache::flush();$changed=[...$registrant,'first_name'=>'Changed'];
+$controller->manage($post('contacts',['role'=>'all','contact'=>$changed]),$d->id,'contacts');
+$op=$d->operations()->where('action','contacts')->latest('id')->firstOrFail();
+same(['succeeded','Changed'],[$management->run($op->id,$driver)->state,Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::contacts($d->fresh())['registrant']['first_name']],'Change the owner\'s details.');

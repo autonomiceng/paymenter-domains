@@ -110,6 +110,15 @@ expect($notices->contains(fn($n)=>$n['title']==="Couldn't save"&&str_contains($n
 expect(!$notices->contains(fn($n)=>$n['title']==='Saved'),'A partially failed batch cannot report unqualified success');
 expect($notices->contains(fn($n)=>$n['title']==='Partly saved'&&$n['body']==='.com is no longer for sale. Other TLDs were not saved. See the errors below.'),'A mixed batch identifies exactly the saved endings');
 same(false,\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($t->fresh()->catalogue_intent)['sell'],'Valid sibling remains saved when reporting missing row');
+// Staff stop two TLDs in one edit, then choose what the TLDs they did not set do.
+$scale=Tld::where('server_id',$binding->serverId)->where('tld','like','scale%')->where('id','!=',$last->id)->orderBy('tld')->limit(3)->get();
+$sold=static fn()=>$scale->map(static fn($tld)=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($tld->fresh()->catalogue_intent)['sell'])->all();$before=$sold();
+\Livewire\Livewire::actingAs($actor)->test(OfferStaffPage::class,['account'=>$binding->serverId])->filterTable('for_sale',false)
+    ->callTableBulkAction('edit',[$scale[0]->id,$scale[1]->id],['choice'=>'skip','longest'=>'keep','transfer'=>'keep'])->assertHasNoTableBulkActionErrors();
+same([[true,true,$before[2]],[false,false,$before[2]]],[$before,$sold()],'Set several TLDs to be sold or not at once.');
+\Livewire\Livewire::actingAs($actor)->test(OfferStaffPage::class,['account'=>$binding->serverId])->callAction('rule',['sell_new'=>'yes','max_cost'=>null,'years'=>2,'transfers'=>true])->assertHasNoActionErrors();
+$defaults=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode(DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('catalogue_defaults'));
+same([true,2,true],[$defaults['defaultSell'],$defaults['defaultLongest'],$defaults['defaultTransfers']],'Choose if TLDs that staff did not set are sold, for how many years and with transfers.');
 $actor->role()->first()->update(['permissions'=>[Staff::VIEW]]);nextRequest();$redacted=$source->page(collect([$t->fresh()]));
 foreach($redacted[$t->id]['prices'] as $price){expect(!array_key_exists('cost',$price),'Revoked cost permission redacts snapshot');}
 $plain=new SellTable([$binding->serverId=>$binding],1,false,static fn()=>[],$source);

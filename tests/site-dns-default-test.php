@@ -152,6 +152,14 @@ same('Enom takes 2 to 12 nameservers. Update this nameserver template or choose 
 fixtureClearBusinessChoice(SiteDnsDefault::KEY);config(['domains.site_dns_default.nameservers'=>$hosts(2),'settings.company_name'=>'Example Hosting']);$before=DnsTemplate::count();
 SiteDnsDefault::ensure();
 same([$before,null],[DnsTemplate::count(),SiteDnsDefault::profile()],'A template already named after the company is kept, and staff choose the default');
+// Staff choose the DNS resolver and test it against a synthetic answer.
+$answer='{"Status":0,"Question":[{"name":"example.com","type":1}],"Answer":[{"name":"example.com","type":1,"TTL":60,"data":"192.0.2.1"}]}';
+$resolver=new \Paymenter\Extensions\Servers\Domains\Dns\DnsResolverSettings(new \Paymenter\Extensions\Servers\Domains\Dns\DohTransport(static fn($request,$options)=>(new \GuzzleHttp\Handler\MockHandler([new \GuzzleHttp\Psr7\Response(200,[],$answer)]))($request,$options)),new \Paymenter\Extensions\Servers\Domains\Dns\NativeDnsReader(static fn()=>[]));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Dns\DnsResolverSettings::class,$resolver);
+\Livewire\Livewire::actingAs($manager)->test($page)->mountAction(siteAction('resolver'))->setActionData(['resolver'=>'custom','host'=>'dns.example.net/proxy/dns-query','ip'=>\Paymenter\Extensions\Servers\Domains\Dns\DohEndpoint::IP])->callMountedAction()->assertHasNoActionErrors();
+same('https://dns.example.net/proxy/dns-query',$resolver->configuration()[0]?->url,'Choose the DNS resolver.');
+fixtureNotifications();\Livewire\Livewire::actingAs($manager)->test($page)->callAction(siteAction('check'));
+same(['success'],array_column(fixtureNotifications(),'status'),'Test the DNS resolver.');
 config(['settings.company_name'=>'','app.name'=>'']);SiteDnsDefault::ensure();
 same([$before+1,true],[DnsTemplate::count(),trim((string)SiteDnsDefault::profile()?->name)!==''],'A site without a name still gets a named template');
 $nativeSuccessful=true;echo "Site DNS installation default passed.\n";

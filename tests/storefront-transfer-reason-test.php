@@ -125,7 +125,7 @@ $public->states=['client transfer prohibited'];
 $public->created=$now->modify('-30 minutes')->format(DATE_ATOM);
 $recent=$check();$dom=storefrontDom($recent['html']);
 same('transfer_wait',$recent['status'],'A known registry lock is waiting, not an uncertain check');
-expect(str_contains($recent['html'],StaffTime::day(StaffTime::local($now->modify('-30 minutes')->modify('+60 days')->getTimestamp()))),'The customer sees the exact public lock end');
+expect(str_contains($recent['html'],StaffTime::day(StaffTime::local($now->modify('-30 minutes')->modify('+60 days')->getTimestamp()))),'Learn from which day a domain can be transferred.');
 same('Wait to transfer',trim($dom->query('//*[contains(@class,"domains-result__status")]')->item(0)->textContent),'The rendered status describes a dated wait');
 $failures=[];if(!str_contains($recent['html'],'Unlock this domain at your current registrar')){$failures[]='Dated wait must retain independent registrar unlock instruction';}
 fixtureRules($server, ['creation_lock_days'=>60]);
