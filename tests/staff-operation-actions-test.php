@@ -202,8 +202,7 @@ same([['held','held',true,$holdText.'. Check request #'.$paused->id.'.'],['relea
     $stages,'A staff hold keeps its alert; the release lets the request move and the next inspection closes the alert, until it is raised again');
 // Held while open, a request names its check once: on the status line, not again on the Registrar row.
 $run($paused->fresh(),'hold');same(false,str_contains((string)DomainDecisions::for($paused->domain->fresh())['Registrar']['sub'],'needs a check'),'Held request is named once, not again on the Registrar row');
-// A registration that settles with a below-cost charge keeps its alert. A request that succeeds clean closes its own alert:
-// management-correction-deferral-test.php.
+// A registration that settles with a below-cost charge keeps its alert.
 [$settling]=$prepare(placeholderComFixtureName('staff-settle-below-placeholder.com'));
 ObligationAlerts::record($settling->domain->fresh(),'operation_review',$clock->now()->getTimestamp(),(int)$settling->id);$settling=$reconcile->run($settling->id);
 same(['succeeded','below_cost',true],[$settling->state,$settling->policy['reconciliation']['reason'],DB::table('domains_obligation_alerts')->where('domain_id',$settling->domain_id)

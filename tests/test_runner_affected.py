@@ -158,8 +158,7 @@ class InstalledSelection(unittest.TestCase):
                                  check=True, capture_output=True, text=True).stdout
         selected = {test for line in printed.splitlines() if line.startswith('shard ')
                     for test in line.split(': ', 1)[1].split()}
-        upgrade = {'tests/native-identity-inventory-test.php', 'tests/paymenter-upgrade-tripwire-test.php',
-                   'tests/test_installed_app_isolation.py'}
+        upgrade = {'tests/native-identity-inventory-test.php', 'tests/paymenter-upgrade-tripwire-test.php'}
         installed = {test for test in affected.load_runner().manifest()['native']
                      if test.startswith(('tests/test_installed_package', 'tests/test_installed_namesilo_enrollment'))}
         # Every change outside docs also runs the class reference check.

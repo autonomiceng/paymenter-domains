@@ -245,8 +245,7 @@ foreach ([null,'rejected'] as $state) {
     [$kept,$keptOriginal]=$renewing($state); $apart($kept); $inspect($kept); $inspect($kept);
     $check('Unfinished fix stays open: '.($state??'none'),true,$open($kept,'operation_review',$keptOriginal->id));
 }
-// A correction moving, confirmed and closing its own alert: management-correction-deferral-test.php. A real staff hold and
-// release, and a below-cost registration keeping its alert on success: staff-operation-actions-test.php.
+// A real staff hold and release, and a below-cost registration keeping its alert on success: staff-operation-actions-test.php.
 $planned=$row('active',null,null,null,730); $apart($planned); $plannedRequest=$request($planned,'renew','waiting',$sent($planned));
 $plannedKey=ObligationAlerts::record($planned,'held_obligation',$timestamp,(int)$plannedRequest->id); $inspect($planned,[$plannedKey]);
 $check('Alert raised by this inspection stays open',true,$open($planned,'held_obligation',$plannedRequest->id));

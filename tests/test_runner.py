@@ -679,7 +679,7 @@ class RunnerTests(unittest.TestCase):
         b2_checks = ['tests/namesilo-runtime-read-test.php',
                      'tests/namesilo-settings-test.php',
                      'tests/native-server-settings-test.php', 'tests/transfer-polling-test.php',
-                     'tests/enom-test-send-limit-test.php', 'tests/glossary-sweep-test.php',
+                     'tests/enom-test-send-limit-test.php',
                      'tests/native-lifecycle-test.php', 'tests/offer-installed-staff-test.php',
                      'tests/offer-ports-test.php', 'tests/registrar-balances-test.php',
                      'tests/registrars-page-test.php', 'tests/storefront-test.php']

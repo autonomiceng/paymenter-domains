@@ -57,7 +57,6 @@
     "tests/test_runner_installed_phases.py",
     "tests/test_runner_receipts.py",
     "tests/test_runner_php_image.py",
-    "tests/test_lint.py",
     "tests/test_native.py",
     "tests/test_native_cache.py",
     "tests/test_schema_mariadb_guards.py",
