@@ -17,6 +17,22 @@ use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
+// A Live key rotation keeps the day's calls and spend, so a new key never gives back capacity already used.
+app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Tests\FakeClock(new DateTimeImmutable('2026-11-11T12:00:00Z')));
+$liveConfig=array_combine($keys=['domains.enom_identity.environment','domains.enom_live.accounts','domains.namesilo_live.accounts'],array_map(static fn($k)=>config($k),$keys));config(['domains.enom_identity.environment'=>'live']);
+foreach(['enom','namesilo'] as $provider){
+    $server=Server::create(['name'=>'Synthetic rotation account','type'=>'server','extension'=>'Domains','enabled'=>true]);$service=$provider==='enom'?$bindings:$local;
+    $configure=static fn(string $key)=>$service->configure($server->id,$provider,Environment::Live,$provider==='enom'?['uid'=>'account-a','token'=>$key]:['api_key'=>$key],$provider==='namesilo'?$review($server->id):null);
+    $binding=$configure($provider==='enom'?'A1':'placeholder-lineage-key-one');$identity=Account::where('server_id',$server->id)->sole()->stable_identity;
+    config(['domains.'.$provider.'_live.accounts'=>[$identity=>['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>3,'daily_spend_limit_usd'=>'1.00']]]);
+    $policy=$provider==='enom'?new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomLiveReservationPolicy:new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\NameSiloLiveReservationPolicy;
+    (new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations($policy))->reserve($binding,new \Paymenter\Extensions\Servers\Domains\Data\Money('0.75','USD'));
+    $rotated=$configure($provider==='enom'?'A2':'placeholder-lineage-key-two');
+    same(['used'=>1,'spend_micros'=>750000],(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations($policy))->usage($rotated),$provider.': a new key keeps the day\'s calls and spend');
+    $refused=false;try{(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations($policy))->reserve($rotated,new \Paymenter\Extensions\Servers\Domains\Data\Money('0.250001','USD'));}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit){$refused=true;}
+    same(true,$refused,$provider.': spend past the day\'s limit is refused after the rotation');
+}
+config($liveConfig);$wire->calls=[];app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class);
 foreach ([10, 11, 12] as $id) { Server::forceCreate(['id' => $id, 'name' => 'Local registrar', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]); }
 // Exercise the actual server query, including its prefix match and exact audit exception.
 expect(is_file(dirname(__DIR__).'/Domains/Staff/Settings/SettingsInventory.php'), 'Enrollment needs the settings inventory');
