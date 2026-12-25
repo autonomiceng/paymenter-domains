@@ -65,6 +65,8 @@ same(1, $wire->lists, 'The save reads the inventory once');
 same([],$wire->writes,'One save reads inventory but sends no mutation');
 $children=$d->operations()->where('action','dns')->orderBy('id')->get();same(2,$children->count(),'Update and add have separate durable grants');
 $wire->fault='lost';$management->run($op->id,$driver);same(['dnsUpdateRecord'],$wire->writes,'Lost update is sent only once');
+// Run on their own while that reply is unknown, neither step sends: not the update again, and not the add before it.
+$management->run($children->first()->id,$driver);$management->run($children[1]->id,$driver);same(['dnsUpdateRecord'],$wire->writes,'A change whose reply was lost is not sent again, and the next one waits for it');
 $wire->fault='';$ms->route='apibatch';$driver=new Management($binding,$dnsExchange);$management->run($op->id,$driver);
 same('succeeded',$children->first()->fresh()->state,'Unique new ID readback recovers the update without its response');same(['dnsUpdateRecord'],$wire->writes,'Recovery only reads');
 $proof=$children->first()->fresh()->managementAttempt()->reads;$latest=end($proof);same('made1',$latest['facts']['sequence_preimage']['records'][1]['record_id'],'Replacement ID is durably retained for remaining preimage');
