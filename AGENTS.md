@@ -10,7 +10,7 @@ One MIT Paymenter server extension that sells and manages domains through Enom a
   name only their own namespace and the shared types listed in `tests/test_registrar_api_imports.py`.
   Other code reaches providers through `Registrars/Dispatch/` and shares types in `Registrars/Contract/`.
 - AE Stripe is resolved and called only through `Domains/Money/StripeGateway.php` (checked by `tests/test_stripe_boundary.py`).
-- A directory holds at most 40 PHP files of its own (`tests/test_directory_sizes.py`, no exceptions). Split a full
+- A directory under `Domains/` holds at most 40 PHP files of its own (`tests/test_directory_sizes.py`, no exceptions). Split a full
   folder by job and add the new folder to the layout guide.
 - `tests/registrar-reverse-imports.json` lists today's direct provider references. It may only shrink: call
   `Registrars/Dispatch/` instead of adding an entry.

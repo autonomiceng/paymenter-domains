@@ -14,7 +14,7 @@ go in `Data/`.
 
 ## Rules
 
-- A directory holds at most 40 PHP files of its own (a test enforces it, no exceptions). Split a full
+- A directory under `Domains/` holds at most 40 PHP files of its own (a test enforces it, no exceptions). Split a full
   folder by job, not by class kind.
 - `Registrars/<Provider>/Api/` is wire protocol code. It names only its own namespace, global PHP names such as
   `\InvalidArgumentException` and the shared contract types listed in `tests/test_registrar_api_imports.py`.
