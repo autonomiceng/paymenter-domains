@@ -348,7 +348,7 @@ final readonly class OwnedDomains
         $test=$in->account($d)?->environment==='test';
         // Auto Pay is one account setting on the native Payment methods page.
         if ($service) { $actions['autoPay']=route('account.payment-methods'); }
-        if (OwnerAutoRenew::canKeep($renewalState,$state->calendar,$this->clock->now())) { $actions['keep']=route('domains.domains.keep',$d->id); }
+        if (OwnerAutoRenew::canKeep($renewalState,$state->next?->dates,$this->clock->now())) { $actions['keep']=route('domains.domains.keep',$d->id); }
         // Nothing but a restore helps in redemption: every row keeps its value and loses its change and its transfer date.
         if ($redemption=$state->status[0]==='redemption') { foreach ($management as &$section) { $section['actions']=[];unset($section['waiting'],$section['resumes'],$section['transferOutDate']); } unset($section,$actions['keep']); }
         try { $dnsCorrection=RegistrationDns::pending($op,$d); } catch (\Throwable) { $dnsCorrection=false; }

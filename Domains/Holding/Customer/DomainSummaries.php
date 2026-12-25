@@ -69,7 +69,7 @@ final class DomainSummaries
                 $invoiceMissing=$state->due===null && in_array($issued,['pending','paid'],true);
                 $invoicePaid=$issued==='paid' && !$invoiceMissing;
                 $goes=$invoicePaid?($invoice['goes']??null):null;
-            } elseif ($expiry && !$off && $state->calendar) { $invoiceMissing=BillingCalendar::passed($state->calendar['issue'],$at); }
+            } elseif ($expiry) { $invoiceMissing=$state->next?->missing($at)??false; }
             $order=$state->order;$managedStatus=$state->status;
             $url=route('domains.domains.show',$id);
             // The renewal invoice is due before expiry; once expiry has passed the list shows Expired instead. The detail page still says it was never issued.

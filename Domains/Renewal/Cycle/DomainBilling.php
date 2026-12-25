@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceDescription, Money
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{AccountCredit, Posting};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
@@ -204,6 +204,21 @@ final class DomainBilling
         };
     }
 
+    /** The next scheduled renewal invoice, or why there is none. Read-only: invoice() proves the same again under its locks.
+     * $owned: a renewal for this expiry exists that billing won't replace (RenewalCycles::replacementCandidate). $off: renewals are stopped.
+     * $sends: sendsInvoices(). $timing: the site's invoice days, null when they can't be read. $now: billing's clock, in its own time zone. */
+    public static function nextInvoice(Domain $d, bool $owned, bool $off, bool $sends, ?array $timing, \DateTimeImmutable $now): NextInvoice
+    {
+        $dates = $timing && $d->provider_expires_at ? BillingCalendar::dates($d->provider_expires_at, ...$timing) : null;
+        return new NextInvoice($dates, match (true) { $owned => NoInvoice::Owned, $off => NoInvoice::Off, $dates === null => NoInvoice::Undated,
+            BillingCalendar::reached($dates['due'], $now) => NoInvoice::Late, !$sends => NoInvoice::Paused, default => null });
+    }
+
+    /** Whether new renewal invoices go out on this registrar account. $switch: its Renewals switch, or the site's rule for an owner's early one.
+     * No new invoice for a renewal that can't go out, site gate and the other environment included. Issued invoices stay payable; paid renewals wait with their reason. */
+    public static function sendsInvoices(bool $switch, Account $account): bool
+    { return $switch && !Accounts::holdsRenewalInvoices(AccountBindings::binding($account)); }
+
     /** Validate retained debt without changing the invoice or operation. Writers pass their locked rows. */
     public static function existingInvoice(Operation $op, array $l, ?int $years = null, bool $allowCancelled = false): Invoice
     {
@@ -284,11 +299,7 @@ final class DomainBilling
         $expiry = $l['domain']->provider_expires_at ?? throw new RuntimeIneligible(RuntimeReason::MissingAnchor);
         $calendar = BillingCalendar::dates($expiry, ...$timing);
         $settings = $l['settings']->pluck('value', 'key');
-        if (!RenewalBillingSettings::enabled($settings, $manual)) {
-            throw new RuntimeIneligible(RuntimeReason::BillingOff);
-        }
-        // No new invoice for a renewal that can't go out, site gate and the other environment included. Issued invoices stay payable; paid renewals wait with their reason.
-        if (Accounts::holdsRenewalInvoices(AccountBindings::binding($l['account']))) { throw new RuntimeIneligible(RuntimeReason::BillingOff); }
+        if (!self::sendsInvoices(RenewalBillingSettings::enabled($settings, $manual), $l['account'])) { throw new RuntimeIneligible(RuntimeReason::BillingOff); }
         $now = $this->clock->now();
         $today = $now->format('Y-m-d');
         if (!$late && ($today > BillingCalendar::lastDay($l['domain'], $now->getTimezone()) || !$manual && ($today < $calendar['issue'] || $today >= $calendar['due']))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
