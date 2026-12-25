@@ -45,7 +45,7 @@ final class HoldingDeparture
     public static function preview(Domain $d,int $now): array
     {
         try{
-            $l=HoldingLocks::take($d,advisory:true);
+            $l=HoldingLocks::page($d);
             $ids=self::invoiceIds($l);
             $money=InvoiceMoney::projectBatch(Invoice::whereIn('id',$ids)->orderBy('id')->get(),
                 InvoiceTransaction::with('gateway')->whereIn('invoice_id',$ids)->orderBy('id')->get(),InvoiceMoney::peers($ids));

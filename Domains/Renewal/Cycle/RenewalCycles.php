@@ -354,17 +354,13 @@ final readonly class RenewalCycles
     /** Staff complimentary form: the owner's renewal years, each with its new expiry and the exact registrar cost we cover. */
     public function complimentaryOptions(int $domainId, User $actor): array
     {
-        $seed = Domain::findOrFail($domainId);
-        return DB::transaction(function () use ($seed, $actor): array {
-            $l = HoldingLocks::take($seed, (int) $actor->id, advisory: true); $staff = $l['staff']; $d = $l['domain'];
-            if (!$staff || !$staff->hasPermission('admin.domains.manage') || !$staff->hasPermission('admin.domains.fund')) { throw new \DomainException('Audited complimentary funding required.'); }
-            if (!$d->provider_expires_at) { throw new \DomainException('Complimentary lifecycle unavailable.'); }
-            $terms = DomainBilling::renewalTerms($l, $this->clock);
-            $offered = array_map(static fn (array $t) => array_intersect_key($t, ['years' => 1, 'expiry' => 1, 'cost' => 1]),
-                array_filter($terms, static fn (array $t) => $t['available']));
-            return ['terms' => $offered, 'max_years' => $offered === [] ? 0 : max(array_keys($offered)),
-                'horizon' => TermSupport::horizon($this->clock->now())->format('Y-m-d')];
-        });
+        $l = HoldingLocks::page(Domain::findOrFail($domainId), (int) $actor->id); $staff = $l['staff'];
+        if (!$staff || !$staff->hasPermission('admin.domains.manage') || !$staff->hasPermission('admin.domains.fund')) { throw new \DomainException('Audited complimentary funding required.'); }
+        if (!$l['domain']->provider_expires_at) { throw new \DomainException('Complimentary lifecycle unavailable.'); }
+        $offered = array_map(static fn (array $t) => array_intersect_key($t, ['years' => 1, 'expiry' => 1, 'cost' => 1]),
+            array_filter(DomainBilling::renewalTerms($l, $this->clock), static fn (array $t) => $t['available']));
+        return ['terms' => $offered, 'max_years' => $offered === [] ? 0 : max(array_keys($offered)),
+            'horizon' => TermSupport::horizon($this->clock->now())->format('Y-m-d')];
     }
     public static function virgin(Operation $op): bool
     {

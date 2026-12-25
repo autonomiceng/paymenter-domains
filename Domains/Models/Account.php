@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 
 class Account extends Model
 {
@@ -27,6 +28,10 @@ class Account extends Model
         if (!array_key_exists('environment', $this->attributes)) { throw new \LogicException('Load the whole account to read whether it sends.'); }
         return \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::sends($this, (bool) $saved);
     }
+
+    /** The account on this server, read once for the page being drawn. What saves or sends reads its own. */
+    public static function page(int $server): ?self
+    { return AccountPageReads::get(__METHOD__, $server, static fn () => self::where('server_id', $server)->first()); }
 
     /** One account row per registrar, environment and canonical login. */
     public static function identity(string $registrar, string $environment, #[\SensitiveParameter] string $identity): string

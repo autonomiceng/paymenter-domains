@@ -9,7 +9,7 @@ use Illuminate\Contracts\Queue\{ShouldQueue,ShouldBeUnique};
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\{InteractsWithQueue,SerializesModels};
 use Illuminate\Support\Facades\{Cache,DB,Route};
-use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\{AccountPageReads, Staff};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure};
@@ -37,7 +37,7 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
     public static function pending(Domain $d): bool
     {
         $job=new self(0,(int)$d->id,$d->authority_generation,$d->account_fingerprint);
-        return Cache::has($job->pendingKey())||HoldingObservationWork::leased($d,app(Clock::class)->now());
+        return AccountPageReads::get(__METHOD__,$job->uniqueId(),static fn()=>Cache::has($job->pendingKey())||HoldingObservationWork::leased($d,app(Clock::class)->now()));
     }
     /** Last bounded completion notice, also shown beside the facts it did or did not refresh. */
     public static function result(Domain $d): ?array

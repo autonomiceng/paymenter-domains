@@ -5,12 +5,16 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 use App\Models\ServiceCancellation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 /** Pure predicates; write callers hold HoldingLocks. Issued obligations retain authority. */
 final class RenewalStop
 {
     /** Read-only presentation state; writers use the locked cancellation set. */
     public static function read(Domain $d): array
-    {return ['domain'=>$d,'policy'=>self::policy($d),'cancel'=>NativeCancellation::withIntents(ServiceCancellation::where('service_id',$d->service_id)->get(),[(int)$d->service_id],true)];}
+    {
+        $cancel=AccountPageReads::get(__METHOD__,(int)$d->service_id,static fn()=>NativeCancellation::withIntents(ServiceCancellation::where('service_id',$d->service_id)->get(),[(int)$d->service_id],true));
+        return ['domain'=>$d,'policy'=>self::policy($d),'cancel'=>$cancel];
+    }
     /** Advisory reads retain unknown settings. Locked writers still use the strict encrypted cast. */
     public static function policy(Domain $d): ?array
     {try{return $d->renewal_policy??[];}catch(\Illuminate\Contracts\Encryption\DecryptException){return null;}}

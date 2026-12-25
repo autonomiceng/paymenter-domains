@@ -19,6 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Reader, RequestStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefusals;
 use Paymenter\Extensions\Servers\Domains\Renewal\{Cycle\DomainBilling, Execution\RenewalAttempt};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DepartedHistory, DomainQueries, StaffDomainStatus};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, RequestFacts, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
@@ -53,21 +54,21 @@ final class DomainHistory
     /** @param string $outcome done; queued or held (never sent); sent or review (at the registrar); refused, unsent or unconfirmed (closed); found at the registrar; cancelled */
     private function add(string $kind, string $outcome, ?\DateTimeInterface $at, array $facts = [], ?array $by = null, ?Operation $op = null, ?Invoice $invoice = null): void
     { $this->entries[] = compact('kind', 'outcome', 'facts', 'at', 'by', 'invoice') + ['request' => $op?->id]; }
-    /** This holding's newest requests and the steps of their plans, with everything read about them here in batches. @return array{0:Collection,1:Collection} */
-    private function load(): array
+    /** This holding's newest requests and the steps of their plans, with everything read about them here in batches, once for both readers. @return array{0:Collection,1:Collection,2:array<int,RenewalAttempt>,3:Collection} */
+    private static function load(Domain $d, array $policy): array
     {
-        $ops = DomainQueries::operations($this->d)->withAcquisitionStep()->whereNotLike('operation_key', '%:step:%')->whereNotLike('operation_key', '%:prerequisite')->orderByDesc('id')->limit(self::LIMIT)->get();
+        $ops = DomainQueries::operations($d)->withAcquisitionStep()->whereNotLike('operation_key', '%:step:%')->whereNotLike('operation_key', '%:prerequisite')->orderByDesc('id')->limit(self::LIMIT)->get();
         $steps = $ops->flatMap(static fn (Operation $op) => array_column(ManagementSequence::plan(rescue(static fn () => $op->policy['management'] ?? null, null, false))['steps'] ?? [], 'key'))->diff($ops->pluck('operation_key'));
-        $all = $steps->isEmpty() ? $ops : $ops->concat($this->d->operations()->whereIn('operation_key', $steps)->get());
-        $all->each(fn (Operation $op) => $op->setRelation('domain', $this->d));
-        Operation::loadManagementAttempts($all); Operation::loadAcquisitionAttempts($ops); $this->renewals = RenewalAttempt::loaded($ops);
-        $ids = [...$ops->pluck('invoice_id'), ...array_column($this->policy['departure']['invoices'] ?? [], 'invoice_id')];
-        $this->invoices = array_filter($ids) === [] ? collect() : Invoice::whereIn('id', array_filter($ids))->where('user_id', $this->d->user_id)->get()->keyBy('id');
-        return [$ops, $all];
+        $all = $steps->isEmpty() ? $ops : $ops->concat($d->operations()->whereIn('operation_key', $steps)->get());
+        $all->each(fn (Operation $op) => $op->setRelation('domain', $d));
+        Operation::loadManagementAttempts($all); Operation::loadAcquisitionAttempts($ops);
+        $ids = [...$ops->pluck('invoice_id'), ...array_column($policy['departure']['invoices'] ?? [], 'invoice_id')];
+        $invoices = array_filter($ids) === [] ? collect() : Invoice::whereIn('id', array_filter($ids))->where('user_id', $d->user_id)->get()->keyBy('id');
+        return [$ops, $all, RenewalAttempt::loaded($ops), $invoices];
     }
     private function requests(): void
     {
-        [$ops, $all] = $this->load(); $closed = DepartedHistory::closed($this->d);
+        [$ops, $all, $this->renewals, $this->invoices] = AccountPageReads::get(self::class, (int) $this->d->id, fn () => self::load($this->d, $this->policy)); $closed = DepartedHistory::closed($this->d);
         $money = $this->in->money($ops->filter->moneyRecorded()->pluck('invoice_id'));
         foreach ($ops as $op) {
             try {

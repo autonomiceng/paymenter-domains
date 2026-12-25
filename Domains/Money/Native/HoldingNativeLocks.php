@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Native;
 
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeCancellation, NativeUserDeletion};
 
@@ -111,12 +112,15 @@ final class HoldingNativeLocks
         return $rows;
     }
 
-    /** Native Settings::tax selection, using current locked rows rather than a cached read view. */
+    /** Native Settings::tax selection, using current locked rows rather than a cached read view. A page asks once per customer. */
     public static function tax(\App\Models\User $user, bool $advisory = true): TaxRate|int
     {
-        $country = $user->properties->where('key', 'country')->value('value');
-        if ($country) { $country = array_search($country, config('app.countries')) ?: $country; }
-        return TaxRate::whereIn('country', [$country, 'all'])->orderByRaw('country = ? desc', [$country])->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->first() ?? 0;
+        $read = static function () use ($user, $advisory): TaxRate|int {
+            $country = $user->properties->where('key', 'country')->value('value');
+            if ($country) { $country = array_search($country, config('app.countries')) ?: $country; }
+            return TaxRate::whereIn('country', [$country, 'all'])->orderByRaw('country = ? desc', [$country])->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->first() ?? 0;
+        };
+        return $advisory ? AccountPageReads::get(__METHOD__, (int) $user->id, $read) : $read();
     }
 
     /** Shared current-read prefix for mixed invoices. Never acquire an order after a service. */

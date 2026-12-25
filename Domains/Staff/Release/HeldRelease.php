@@ -2,7 +2,6 @@
 // Enom444f31c staff DomainOperations paths; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Release;
-use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{ContactSetup, NewAccountLimits};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
@@ -59,7 +58,7 @@ final class HeldRelease
     /** Read-only facts only; no locks, mutation, registrar exchange or spending grant. A request page reads them once. */
     public static function readFacts(Operation $op): array
     {
-        return RequestReads::releaseFacts($op,static fn():array=>HoldingLocks::take($op->domain, staffId:Auth::id(), advisory:true, completeInvoices:true));
+        return RequestReads::releaseFacts($op,static fn():array=>HoldingLocks::page($op->domain));
     }
     /** The offer: the signed-in staff member may release this request now. The writer repeats every check under its locks. */
     public static function offered(Operation $op,\DateTimeImmutable $now): bool

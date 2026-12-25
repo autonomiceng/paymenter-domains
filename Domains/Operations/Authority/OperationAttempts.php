@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 
 /** Reads steps, attempts and evidence. Callers that act on a result hold the operation lock. */
 final class OperationAttempts
@@ -192,6 +193,12 @@ final class OperationAttempts
     public static function latestAcquisitions(array $operationIds, bool $lock = false): array
     {
         if (!$operationIds) { return []; }
+        $read = static fn (): array => self::readAcquisitions($operationIds, $lock);
+        return $lock ? $read() : AccountPageReads::get(__METHOD__, implode(',', $operationIds), $read);
+    }
+
+    private static function readAcquisitions(array $operationIds, bool $lock): array
+    {
         $rows = DB::table(OperationSchema::STEPS.' as s')->join(OperationSchema::ATTEMPTS.' as a', 'a.step_id', '=', 's.id')
             ->join('domains_operations as o', 'o.id', '=', 's.operation_id')
             ->leftJoin(OperationSchema::EVIDENCE.' as e', fn ($join) => $join->on('e.attempt_id', '=', 'a.id')

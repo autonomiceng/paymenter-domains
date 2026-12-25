@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Concerns;
 use Filament\Actions\{Action, ActionGroup};
+use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\View;
@@ -26,7 +27,24 @@ trait RendersType
     /** The browser title when it must say more than the head, such as the record's account. Null uses the head. */
     protected function browserTitle(): ?string { return null; }
     /** Account and staff checks are read once while the page is drawn. A page's own rendering() calls this one first. */
-    public function rendering(): void { AccountPageReads::begin(); }
+    public function rendering(): void
+    {
+        AccountPageReads::open();
+        if (!$this->drawAgain) { return; }
+        $this->drawAgain = false; $this->cachedActions = []; $this->cachedHeaderActions = [];
+        $this->cacheInteractsWithHeaderActions();
+    }
+    private bool $drawAgain = false;
+    /** A save changed what the page shows. It is built again while it is drawn, so its reads are shared then and any other action in the request still reads afresh. */
+    final protected function redraw(): void
+    {
+        $this->drawAgain = true; unset($this->cachedSchemas['infolist'], $this->cachedSchemas['content']);
+        $this->forceRender();
+    }
+    /** Filament builds the header actions between mount and the drawing, so the first load's reads start here. A later request builds them on their own reads, runs its action, then reads for the drawing afresh. */
+    public function mountRendersType(): void { AccountPageReads::begin(); }
+    #[Unexposed]
+    public function cacheInteractsWithHeaderActions(): void { AccountPageReads::during(fn () => parent::cacheInteractsWithHeaderActions()); }
     public function rendered(): void { AccountPageReads::end(); }
     public function exception(): void { AccountPageReads::end(); }
 

@@ -159,10 +159,10 @@ class Storefront
         // Without an installed, readable catalogue nothing is on sale, as endings() reads it. Staff and owned-domain pages read
         // this mode for their tags, so a missing catalogue activation never stops those pages.
         try { if ($this->catalogue() === null) { return false; } } catch (\DomainException) { return false; }
-        $seen = SalesPolicy::query()->join('domains_accounts', 'domains_accounts.server_id', '=', 'domains_sales_policies.server_id')
+        $seen = AccountPageReads::get(__METHOD__, 'store', static fn () => SalesPolicy::query()->join('domains_accounts', 'domains_accounts.server_id', '=', 'domains_sales_policies.server_id')
             ->where(static fn ($q) => $q->where('domains_sales_policies.register_enabled', true)->orWhere('domains_sales_policies.transfer_enabled', true))
             ->selectRaw("MAX(CASE WHEN domains_accounts.environment = 'test' THEN 1 ELSE 0 END) AS test, MAX(CASE WHEN domains_accounts.environment = 'test' THEN 0 ELSE 1 END) AS live")
-            ->toBase()->first();
+            ->toBase()->first());
         return match (true) { !(int) ($seen->test ?? 0) => false, (bool) (int) ($seen->live ?? 0) => 'some', default => true };
     }
 

@@ -190,7 +190,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
             $off=match(true) {$renewal===null=>null,RenewalStop::adopted($renewal)=>'Set at import',$pending=>'Until import',
                 RenewalStop::blocksExisting($renewal)=>'Service cancellation pending',$cancel=>'Cancels at period end',
                 (bool)($policy['renewals_stopped']??false)=>'Stopped by staff',RenewalStop::ownerOff($renewal)=>self::OWNER_OFF,
-                self::accountRenewalsOff($d)=>self::ACCOUNT_RENEWALS_OFF,
+                self::accountRenewalsOff($d,$account)=>self::ACCOUNT_RENEWALS_OFF,
                 AdoptionRenewalEligibility::unproven($d)=>AdoptionRenewalEligibility::STAFF,default=>null};
             $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread):Facts::row($off?'Off':'On',sub:$off);
             $f['Renewal price']=self::price($d,$service,$observation);
@@ -440,7 +440,8 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
     public static function syncNow(Domain $d): bool { return Staff::can('admin.domains.manage')&&$d->status==='active'; }
     public static function account(Domain $d): ?Account
     {
-        return Account::where('server_id',$d->server_id)->where('registrar_key',$d->registrar_key)->where('account_fingerprint',$d->account_fingerprint)->first();
+        $account=Account::page((int)$d->server_id);
+        return $account?->registrar_key===$d->registrar_key&&$account?->account_fingerprint===$d->account_fingerprint?$account:null;
     }
     /** The annual price row and the amount of one scheduled payment. */
     private static function price(Domain $d, ?\App\Models\Service $service, ?array $observation): array
@@ -454,7 +455,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
         if ($d->price_mode==='complimentary') {
             $amount=MoneyDisplay::charge((string)$service->price,$service->currency_code ?: 'USD');
         } elseif ($service->currency_code==='USD') {
-            try { $amount=MoneyDisplay::charge(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing::shown($d,$service,app(Clock::class)->now())); } catch (\Throwable) {}
+            try { $amount=MoneyDisplay::charge(DomainStateInputs::one($d)->price($d,$service,app(Clock::class)->now())); } catch (\Throwable) {}
         }
         $annual=MoneyDisplay::perYear($amount);
         return Facts::row($d->price_mode==='complimentary'?\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL:$annual,

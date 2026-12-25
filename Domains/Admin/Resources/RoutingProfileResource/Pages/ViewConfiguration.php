@@ -40,7 +40,7 @@ class ViewConfiguration extends RecordDetailPage
     public function refreshTemplate(): void
     {
         $this->record=$this->getRecord()->fresh();$this->revision=(int)$this->record->revision;
-        unset($this->cachedSchemas['infolist'],$this->cachedSchemas['content']);$this->cachedActions=[];$this->cachedHeaderActions=[];$this->cacheInteractsWithHeaderActions();
+        $this->redraw();
     }
     public function enableAction(): Action{return DnsTemplateActions::enable($this->getRecord(),$this->revision);}
     public function disableAction(): Action{return DnsTemplateActions::disable($this->getRecord(),$this->revision);}

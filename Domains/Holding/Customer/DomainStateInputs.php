@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
+use Paymenter\Extensions\Servers\Domains\Staff\{Access\AccountPageReads, Settings\SiteRules};
 /** What DomainStates::project and OwnedDomains::pages read for a set of owned domains, in a fixed number of queries for up to 250 domains.
  * The Domains list loads a batch; the domain page loads its one domain and shares this reader between its parts, staff pages included.
  * It lives for one page. Reads only: no locks, writes or provider calls, and no check before a write asks it. */
@@ -40,8 +40,9 @@ final class DomainStateInputs
     public array $choices = [];
     /** @param array<int,Domain> $domains id => domain; @param array<int,\App\Models\Service> $services id => service */
     private function __construct(private array $domains, private array $services) {}
+    /** The page's one reader of this domain. */
     public static function one(Domain $d): self
-    { return self::of([$d]); }
+    { return AccountPageReads::get(__METHOD__, (int) $d->id, static fn () => self::of([$d])); }
     /** @param iterable<Domain> $domains */
     public static function of(iterable $domains): self
     { $domains = collect($domains)->keyBy('id'); return self::load($domains->all(), $domains->pluck('service')->filter()->keyBy('id')->all()); }

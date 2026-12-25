@@ -42,7 +42,7 @@ final class HoldingActions
     public static function make(Domain $d): array
     {
         if(!Staff::can('admin.domains.manage')){return [];}
-        try{$l=HoldingLocks::take($d,advisory:true);$stamp=StaffHoldingReview::stamp($l);$stopped=RenewalStop::blocked($l);
+        try{$l=HoldingLocks::page($d);$stamp=StaffHoldingReview::stamp($l);$stopped=RenewalStop::blocked($l);
             $renewal=$l['operations']->first(fn($op)=>RenewalCycles::offEffect($op,$l)!==null);$effect=RenewalCycles::offEffect($renewal,$l);}catch(\Exception){return [];}
         try{$restored=StaffHoldingReview::restorable($l,app(Clock::class)->now());}catch(\Exception){$restored=null;}
         $out=[];

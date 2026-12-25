@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Reminders;
 
 use App\Models\{Server,User};
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -18,9 +19,14 @@ final readonly class NoticeReviews
     public function __construct(private Clock $clock) {}
     public function offer(?User $actor,Domain $d): ?string
     {
-        try{return $actor?StaffHoldingReview::ticket((int)$actor->id,(int)$d->id,'notice_review',self::stamp($this->facts($d,(int)$actor->id,false)),$this->clock):null;}
-        catch(\Exception){return null;}
+        try{
+            // Most domains have nothing to review, and then nothing else is read.
+            if(!$actor||!self::alerts($d)->exists()&&!Audit::openNotices((int)$d->id,(int)$d->user_id)->exists()){return null;}
+            return StaffHoldingReview::ticket((int)$actor->id,(int)$d->id,'notice_review',self::stamp($this->facts($d,(int)$actor->id,false)),$this->clock);
+        }catch(\Exception){return null;}
     }
+    private static function alerts(Domain $d): Builder
+    { return DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('generation',$d->authority_generation)->whereIn('code',['template_failed','reminder_failed'])->whereNull('resolved_at'); }
     private function facts(Domain $seed,int $actor,bool $lock): array
     {
         $users=User::whereKey([$seed->user_id,$actor])->orderBy('id')->when($lock,fn($q)=>$q->lockForUpdate())->get()->keyBy('id');
@@ -30,8 +36,7 @@ final readonly class NoticeReviews
         $a=Account::where('server_id',$s->id)->when($lock,fn($q)=>$q->lockForUpdate())->firstOrFail();
         $d=Domain::whereKey($seed->id)->when($lock,fn($q)=>$q->lockForUpdate())->firstOrFail();
         if(!$s->enabled||$s->extension!=='Domains'||$d->server_id!==$seed->server_id||$d->user_id!==$seed->user_id||$d->account_fingerprint!==$a->account_fingerprint){throw new \DomainException('Holding identity changed.');}
-        $alerts=$staff->hasPermission(StaffSettingsReview::permission('alert_review'))?DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('generation',$d->authority_generation)
-            ->whereIn('code',['template_failed','reminder_failed'])->whereNull('resolved_at')->orderBy('id')->when($lock,fn($q)=>$q->lockForUpdate())->get()->all():[];
+        $alerts=$staff->hasPermission(StaffSettingsReview::permission('alert_review'))?self::alerts($d)->orderBy('id')->when($lock,fn($q)=>$q->lockForUpdate())->get()->all():[];
         $notices=$staff->hasPermission(StaffSettingsReview::permission('delivery_review'))?Audit::openNotices((int)$d->id,(int)$d->user_id)->orderBy('id')->when($lock,fn($q)=>$q->lockForUpdate())->get()->all():[];
         foreach($notices as $n){Audit::details($n);}
         if(!$alerts&&!$notices){throw new \DomainException('No current notices to review.');}

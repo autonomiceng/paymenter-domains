@@ -92,8 +92,7 @@ trait RegistrarPage
         parent::afterActionCalled($action);
         // Writers load their own models. Rebuild the page so the next change needs no reload.
         $this->status = null;$this->reviewStamp = StaffSettingsReview::stamp($this->account, null);
-        unset($this->cachedSchemas['content']);$this->cachedActions = [];$this->cachedHeaderActions = [];
-        $this->cacheInteractsWithHeaderActions();$this->forceRender();
+        $this->redraw();
     }
     /** @return list<NavigationItem> */
     public function getSubNavigation(): array

@@ -6,18 +6,27 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, MoneyLockContext};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Price, Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, ProfileAttempt};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 
 /** Internal billing/save prefix, joining exactly one caller-owned transaction. Never performs I/O. */
 final class HoldingLocks
 {
+    /** The holding with every line of its invoices, read once for the page being drawn (AccountPageReads), and now anywhere else. It offers and explains; what saves, prices or sends takes its own locks.
+     * $actor is the signed-in person unless named. Callers read the models and change none. */
+    public static function page(Domain $seed, ?int $actor = null, ?Capabilities $catalogue = null): array
+    {
+        $actor ??= Auth::id();
+        $read = static fn (): array => self::take($seed, $actor, advisory: true, completeInvoices: true, catalogue: $catalogue);
+        return $catalogue === null ? AccountPageReads::get(__METHOD__, $seed->id.'|'.$actor, $read) : $read();
+    }
     public static function take(Domain $seed, ?int $staffId = null, bool $advisory = false, array $additionalServices = [], bool $completeInvoices = false, bool $foreignInvoices = false, bool $released = false, ?\Closure $beforeCatalogue = null, ?Capabilities $catalogue = null, ?MoneyLockContext $money = null): array
     {
         $invoiceId = $money?->invoiceId();

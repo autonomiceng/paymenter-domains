@@ -15,6 +15,12 @@ final class AccountPageReads
         request()->attributes->set(self::class, new self);
     }
 
+    /** Goes on with the reads of a page already begun. */
+    public static function open(): void
+    {
+        if (!request()->attributes->get(self::class) instanceof self) { self::begin(); }
+    }
+
     public static function end(): void
     {
         request()->attributes->remove(self::class);

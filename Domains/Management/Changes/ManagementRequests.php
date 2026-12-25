@@ -27,7 +27,7 @@ trait ManagementRequests
     {
         if (!$actions) { return []; }
         try {
-            $l=HoldingLocks::take($seed,(int)$actor->id,true);
+            $l=HoldingLocks::page($seed,(int)$actor->id);
             $binding = AccountBindings::binding($l['account']);
             if (($this->localCheck && ($this->localCheck)($binding) !== true) || !$driver->acceptsChanges($binding)) { $refused = self::SWITCH_OFF; return []; }
             $blocked = $this->unresolved($l);
