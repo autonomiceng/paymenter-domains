@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{CustomerValues, DomainLis
 use App\Models\{CartItem,Invoice,Service,User};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,NativeIntent,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\InvoiceMoney, Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\InvoiceOutcome, Presentation\OwnedDomain};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, PayCheck, UnpaidAcquisitionProof};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionLateMoney, PayCheck, UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -110,7 +110,7 @@ final readonly class NativePresenter
             if($op->waiver_note_id!==null){
                 // An unreadable record keeps the line; outcomeMoney then says pending.
                 try{$projection??=InvoiceMoney::project($invoice);}catch(\Exception){$projection=[];}
-                if(AcquisitionRetirement::paidOtherLines($op,$projection)){continue;}
+                if(AcquisitionLateMoney::paidOtherLines($op,$projection)){continue;}
             }
             $terminal=$this->closedLine($op,$d,$renewals[$op->id]??null);$native=!$terminal&&$this->nativeAcquisitionClosed($op,$d);
             if(!$terminal&&!$native){continue;}

@@ -15,7 +15,7 @@ use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Credit, InvoiceTransaction};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionLateMoney, AcquisitionRetirement, UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Renewal\{Execution\RenewalAttempt, PaymentClearance, PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
@@ -123,7 +123,7 @@ final readonly class Refunds
                 // The scan has already moved past this row, so its domain is inspected inside the row, once per pass.
                 // The first inspection reads the whole page's history; a page that credits every row reads none.
                 if (!isset($inspected[(int) $op->domain_id])) { $inspected[(int) $op->domain_id] = true;
-                    $observations ??= AcquisitionRetirement::observe($domains); $retirement->inspect((int) $op->domain_id, $observations); }
+                    $observations ??= AcquisitionLateMoney::observe($domains); $retirement->inspect((int) $op->domain_id, $observations); }
             }
         } catch (\Throwable $e) { $failure ??= $e; }
         // Renewal receipts run even when a closed order failed above.

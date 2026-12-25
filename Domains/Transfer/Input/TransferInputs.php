@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof, Refunds};
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, ContactSetup};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionLateMoney, ContactSetup};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
     OperationClaims, OperationEvent, Operations, OperationWriter, Transition,
@@ -211,7 +211,7 @@ final class TransferInputs
             ]) !== Transition::Applied) { throw new \DomainException('Terminal proof already recorded.'); }
             ContactSetup::recoveryWrite(fn () => Operations::apply($op, OperationEvent::Close, ['safe_code' => 'transfer_code_timeout', 'completed_at' => $now]));
             if ($entered) { self::clearTerminalCode($op); }
-            AcquisitionRetirement::retainClosure($op,$l['transactions']->where('invoice_id',$op->invoice_id),
+            AcquisitionLateMoney::retainClosure($op,$l['transactions']->where('invoice_id',$op->invoice_id),
                 $l['invoices']->firstWhere('id',$op->invoice_id)?->status,$this->clock->now(),cancelled:true);
             $l['domain']->update(['status' => 'transfer_rejected']);
             NativeDomainGuard::terminal($l, $op);
