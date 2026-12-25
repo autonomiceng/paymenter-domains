@@ -85,4 +85,32 @@ foreach([fn()=>$dnsSend(['record'=>['type'=>'A','name'=>'x','value'=>'198.51.100
     try{$try();expect(false,'Another customer is refused');}catch(Illuminate\Database\Eloquent\ModelNotFoundException){}
 }
 same($before,Operation::count(),'Nothing is sent for another customer');
+// A form opened before a staff edit whose reply was lost waits for it: nothing is written, sent or closed, and no record is lost.
+$manager=staffUser(['admin.domains.view','admin.domains.manage']);$lists=static fn()=>[collect($state->dns)->pluck('type')->sort()->values()->all(),count($state->srv)];
+$staffSave=static function(string $value)use(&$d,$owners,$management,$ports,$manager):Operation {
+    $section=$owners->present($d->fresh())->management['dns'];$records=array_map(static fn($row,$i)=>DnsRecord::row($row)+['_source'=>(string)$i],$section['records'],array_keys($section['records']));
+    foreach($records as &$record){if($record['type']==='A'){$record['value']=$value;}}unset($record);
+    return (new ManagementForms($management,$ports))->submit($manager,$d->fresh(),'dns',['records'=>$records,'preimage_digest'=>$section['digest'],'confirmed'=>'1'],bin2hex(random_bytes(32)));
+};
+Cache::flush();$digest=$dnsOpen()->getOriginalContent()->getData()['page']->digest;$key=$dnsKey('A');$had=$lists();$waiting=$staffSave('198.51.100.1');
+$state->afterWrite=static function()use($state){$state->fault='GetHosts';};same('uncertain',$management->run($waiting->id,$driver)->state,'The staff edit is sent and not confirmed');Cache::flush();
+$now=[Operation::count(),$waiting->fresh()->state,$waiting->fresh()->safe_code];$calls=count($state->calls);
+$answer=$dnsSend(['key'=>$key,'digest'=>$digest,'record'=>['type'=>'A','name'=>'','value'=>'198.51.100.9']]);$refused($answer,'An open form waits for the staff edit');
+same(OwnerRecords::WAITS,$answer->getOriginalContent()->getData()['form']['said'],'The form says it waits for the staff edit');
+same([$now,$calls],[[Operation::count(),$waiting->fresh()->state,$waiting->fresh()->safe_code],count($state->calls)],'No request is made or closed, and nothing goes to the registrar');
+$state->fault='';Cache::flush();same('succeeded',$management->reconcile($waiting->id,$driver)->state,'The staff edit finishes');Cache::flush();
+same([$had,'198.51.100.1'],[$lists(),collect($state->dns)->firstWhere('type','A')['address']],'Every record is still there, with the staff value');
+// A form opened while the records were only saved, on other nameservers, is not applied once they answer: not by the customer, not by staff.
+$theirs=['ns1.customer.example','ns2.customer.example'];
+[$d,$driver]=$holding(placeholderComFixtureName('record-switch-placeholder.com'),NameserverEvidence::observed($theirs,'enom_getdns',$clock->now()));
+$state->dns=[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10]];$state->srv=[];$state->ds=[];
+same('refreshed',$observer->run($d->id),'Records are read on other nameservers too');Cache::flush();
+$later=$dnsOpen()->getOriginalContent()->getData()['page'];$typed=['digest'=>$later->digest,'live'=>'0','record'=>['type'=>'A','name'=>'later','value'=>'198.51.100.7']];
+$ours=['dns1.name-services.com','dns2.name-services.com'];$state->ns=$ours;
+ObservationProjection::save($d->fresh(),new DomainSnapshot(AccountBindings::binding(Account::where('server_id',$d->server_id)->sole()),$d->domain,true,nameservers:NameserverEvidence::observed($ours,'enom_getdns',$clock->now())),TransferStatus::Unknown,$clock->now());
+$before=Operation::count();$answer=$dnsSend($typed);$refused($answer,'A form for the saved list');
+same(OwnerRecords::NOW_LIVE,$answer->getOriginalContent()->getData()['form']['said'],'The form hears that the records came into use');
+try{[$action,$input]=$later->change(null,$typed['record']);(new ManagementForms($management,$ports))->submit($manager,$d->fresh(),$action,$input+['confirmed'=>'1'],bin2hex(random_bytes(32)));expect(false,'Staff are refused too');}
+catch(DomainException $error){same(ManagementForms::RECORDS_REQUIRED,$error->getMessage(),'Staff are refused too');}
+same($before,Operation::count(),'Nothing prepared for the saved list is sent');
 $nativeSuccessful=true;echo "DNS records page: edit, add, delete, a changed list and another customer passed.\n";
