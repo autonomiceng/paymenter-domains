@@ -169,7 +169,7 @@ final class ReviewedPublication
     {
         $review->lockActor();
         $native = $seeds ? $this->projection->lock($seeds) : null;
-        // Legacy reviewed publication takes this same native -> all servers/accounts prefix.
+        // Lock order: native rows, then all servers and accounts.
         $review->lockAccounts();
         if ($this->current) { ($this->current)(); } else { CatalogueActivation::active(CatalogueActivation::generation()); }
         $names = Tld::where('server_id', $review->serverId)->when($review->tldId !== null, fn ($q) => $q->whereKey($review->tldId))->pluck('tld')->all();

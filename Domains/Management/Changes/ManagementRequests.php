@@ -72,13 +72,13 @@ trait ManagementRequests
                 return $old;
             }
             $this->recordsFree($d,$action,$correction);
-            // The domain lock serializes both actors and also cleans up legacy duplicate queued choices.
+            // The domain lock serializes both actors, and a new choice replaces unsent ones for the same setting.
             $configuration=ManagementSequence::configuration($l);
             $pending=$l['operations']->sortByDesc('id')->filter(fn($peer)=>in_array($action,['lock','nameservers','contacts','contact_profile','dns','srv','auth_code_email'],true)
                 && isset($peer->policy['management']) && ManagementSequence::parentKey($peer->policy['management'] ?? null)===null && ManagementProgress::setting($peer->action)===ManagementProgress::setting($action)
                 && $peer->authority_generation===$d->authority_generation && $peer->account_fingerprint===$d->account_fingerprint
                 && (ManagementProgress::pending($peer,$d) || ManagementSequence::unsent($peer,$l['operations'],$configuration)));
-            // A claimed/sealed write owns the setting, even if an older release queued a newer unsent choice.
+            // A claimed/sealed write owns the setting, even if a newer unsent choice is queued.
             $unsent=fn($peer)=>!ManagementSequence::started($peer,$l['operations']) && ManagementEvidence::idle($peer) && !$peer->invoice_id && !$peer->managementAttempt()?->sealed();
             $keep=$pending->first(fn($peer)=>!$unsent($peer))
                 ?? $pending->first(static fn($peer)=>$peer->action===$action && !ManagementSequence::unsent($peer,$l['operations'],$configuration)

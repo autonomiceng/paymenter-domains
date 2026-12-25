@@ -96,7 +96,7 @@ final class Offers
     public static function catalogueExpected(AccountBinding $binding): bool
     { return $binding->registrarKey !== 'enom' || Enom\Catalogue::expected($binding); }
 
-    /** Legacy OTE balance enrollment is distinct from both an off deployment and unreadable credentials. */
+    /** A sandbox account enrolled for its balance only is distinct from both an off deployment and unreadable credentials. */
     public static function balanceOnly(int $server): bool
     {
         return self::balanceEnrolled(Account::where('server_id', $server)->sole())

@@ -5,7 +5,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const styles = fs.readFileSync(path.join(__dirname, '../Domains/resources/views/partials/styles.blade.php'), 'utf8')
+const view = (name) => fs.readFileSync(path.join(__dirname, '../Domains/resources/views', `${name.replaceAll('.', '/')}.blade.php`), 'utf8')
+    .replace(/\{\{--[\s\S]*?--\}\}\s*/g, '').replace(/@include\('domains::([\w.-]+)'\)/g, (_, part) => view(part));
+const styles = view('partials.styles')
     .replace(/^[\s\S]*?<style>/, '').replace(/<\/style>[\s\S]*$/, '');
 const help = '<span class="domains-help" data-help><button type="button" class="domains-help-btn">?</button></span>';
 const result = '<span class="domains-sub" role="status">Email request accepted. Check the registrant email.</span>';

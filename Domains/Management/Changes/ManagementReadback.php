@@ -35,7 +35,7 @@ trait ManagementReadback
     {
         return EntryDeadline::run($this->clock, fn ($deadline) => $this->reconcileEntered($id, $driver, $deadline), EntryDeadline::INTERACTIVE_SECONDS);
     }
-    /** Legacy reads require a current, one-use staff review; earlier usage remains unknown. */
+    /** A staff recheck: it needs a current, one-use staff review. */
     public function reconcileReviewed(int $id, ManagementProtocol|\Closure $driver, StaffOperationReview $review): Operation
     {
         $op=Operation::findOrFail($id);

@@ -404,7 +404,7 @@ class ViewDomain extends RecordDetailPage
                 return [$read['at'],$latest];
             }
         }
-        // A legacy or truncated history can retain a recheck after the first answer's date is gone.
+        // A truncated history can retain a recheck after the first answer's date is gone.
         return [null,$latest];
     }
     private function departureCheck(): array

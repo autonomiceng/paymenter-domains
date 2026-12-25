@@ -3,11 +3,13 @@
 declare(strict_types=1);
 // The real Livewire render listener and dispatch store establish whether the customer receives the notice.
 require __DIR__.'/native-app.php';
+require __DIR__.'/Support/storefront.php';
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartCheckoutRefresh, CartNotice};
 CartCheckoutRefresh::boot(new class extends CartAdmission { public function __construct() {} });
 $listeners = (new ReflectionProperty(Livewire\EventBus::class, 'listeners'))->getValue(app(Livewire\EventBus::class));
 $render = end($listeners['render']);
-$css = file_get_contents(dirname(__DIR__).'/Domains/resources/views/partials/styles.blade.php');
+storefrontViews();
+$css = view('domains::partials.styles')->render();
 foreach ([$css => true, '<section data-domains-cart-notice>message</section>' => false, '<div>message</div>' => true] as $html => $toast) {
     $cart = new App\Livewire\Cart;
     CartNotice::set($cart, 'Your cart changed', 'Review the total, then check out again.',

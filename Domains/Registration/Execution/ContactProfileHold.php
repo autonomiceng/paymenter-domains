@@ -62,7 +62,7 @@ final class ContactProfileHold
             || AcquisitionRetryProof::moneyRelease($op,$now))) { return null; }
         if ($op->state === 'held' && $op->safe_code === 'registrar_read_failed'
             && ($op->policy['read_retries'] ?? 0) >= BalanceRetries::READ_LIMIT) { return null; }
-        // Older holds have no schedule. Once a check is scheduled, only its admission or staff may restart it.
+        // Once a check is scheduled, only its admission or staff may restart it.
         if (self::registrationHold($op) && (AcquisitionResult::continuation($op, $lock)?->lane === AcquisitionLane::ContactWait
                 || ContactStepRetries::exhausted($op))) { return null; }
         return self::savedForRecovery($op, $lock);
@@ -173,7 +173,7 @@ final class ContactProfileHold
             ||array_key_exists('dispatch_attempted_at',$op->operationPolicy()));
     }
 
-    /** The order's contact step, when it belongs to this order. A missing step is not proof that the older direct sender sent nothing. */
+    /** The order's contact step, when it belongs to this order. A missing step is not proof that nothing was sent. */
     private static function boundRow(Operation $op,bool $checkPayload): ?ProfileAttempt
     {
         try{$row=self::row($op,DB::transactionLevel()>0);}

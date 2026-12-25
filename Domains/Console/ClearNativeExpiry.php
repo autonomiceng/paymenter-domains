@@ -21,7 +21,7 @@ final class ClearNativeExpiry extends \Illuminate\Console\Command
                 // Deliberately bypass native form validation, not model events. Other dirty
                 // attributes are absent and each classification is rechecked under its lock.
                 $s->expires_at=null;$s->saveOrFail();++$cleared;
-                logger()->notice('Managed domain legacy native expiry cleared.',['service_id'=>$s->id]);
+                logger()->notice('Managed domain native expiry cleared.',['service_id'=>$s->id]);
             });
         }
         $this->line("Managed domain services with a native expiry date: {$found}. Cleared: {$cleared}.");

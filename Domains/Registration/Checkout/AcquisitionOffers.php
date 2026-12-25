@@ -184,8 +184,8 @@ final class AcquisitionOffers
         }
     }
 
-    /** Contact validation consumes the independently observed registry schema, never old TLD facts.
-     * A transient copy keeps native contact/tax/owner validation intact without a legacy write. */
+    /** Contact validation consumes the independently observed registry schema, never the saved TLD facts.
+     * A transient copy keeps native contact/tax/owner validation intact without a write. */
     public function contactTld(Tld $tld): Tld
     {
         $facts = OfferState::facts($tld->catalogue_facts);

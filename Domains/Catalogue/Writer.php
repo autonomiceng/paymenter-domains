@@ -74,7 +74,7 @@ final class Writer
         });
     }
 
-    /** One global review saves once; each account then publishes independently, matching the legacy F51 result. */
+    /** One global review saves once; each account then publishes independently. */
     public function defaultPricing(StaffSettingsReview $review, array $rule, array $fee): array
     { return (new DefaultPricing($this, $this->current))->publish($review, $rule, $fee); }
 
