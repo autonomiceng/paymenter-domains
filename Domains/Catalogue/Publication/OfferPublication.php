@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{
-    CatalogueFreshness, Command, Edit, FeedObserved, Intent, OfferState, Pricing, Projection, Revision,
+    CatalogueFreshness, Command, Edit, FactsObserved, FeedObserved, Intent, OfferState, Pricing, Projection, Revision,
     StaffCommands,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -86,7 +86,7 @@ final class OfferPublication
         }
         $preserveRetained = $command instanceof Edit && ($command->kind === 'seller' || $command->kind === 'override'
             && ($command->rule === (OfferState::decode($target->catalogue_intent)['pricing_rule'] ?? null)));
-        $basis = $command instanceof FeedObserved ? self::basis($target, $offerPrices) : null;
+        $basis = $command instanceof FeedObserved || $command instanceof FactsObserved ? self::basis($target, $offerPrices) : null;
         $changed = (new OfferMutation($this->prices))->apply($command, $target, $targetPrices, $now) || $created;
         if (!$changed) { return $revision; }
         $policy = $this->select($command, $target, $policy, $revision, $now, $seller);
@@ -179,7 +179,7 @@ final class OfferPublication
     }
 
     /** Publish one offer's prices and native projection, then persist its checked revisions. Returns false for a published
-     * offer whose price read ($basis is what it held before) moved only ages: those are saved and nothing else is written.
+     * offer whose price or facts read ($basis is what it held before) moved only ages: those are saved and nothing else is written.
      * $locked holds the group's cost rows as the write locked them. Only a feed observation has saved costs since. */
     private function publish(Command $command, Tld $offer, array $servers, array $accounts, ?object $policy, ?array $native, bool $preserveRetained, \DateTimeImmutable $now, ?array $basis, Collection $locked): bool
     {
