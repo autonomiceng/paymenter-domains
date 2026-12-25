@@ -149,9 +149,7 @@ class ViewDomain extends RecordDetailPage
         return $this->sheet=DomainSheet::of(($this->status()['key']??null)===State::Redemption->value,$records,$facts['Open invoice']??null);
     }
     private function absenceReadAt(): ?int { return HoldingDeparture::absenceAt($this->getRecord()); }
-    /** The head's status line. The owner's contact step under the slots already says why, so the status reason goes. */
-    private function headLine(): array
-    { return $this->head??=DomainNotices::head($this->getRecord(),DomainPage::verification($this->verification(),Reader::Staff)===null?$this->status():[...$this->status(),'reason'=>null],$this->edits()['request'],$this->notice()); }
+    private function headLine(): array { return $this->head??=DomainNotices::head($this->getRecord(),$this->status(),$this->edits()['request'],$this->notice()); }
     /** The head's step as plain text, so rows and Activity can leave out what it already says. */
     private function said(): ?string
     { $step=$this->headLine()['step']; return $step===null?null:html_entity_decode(strip_tags($step instanceof Htmlable?$step->toHtml():$step),ENT_QUOTES|ENT_HTML5); }

@@ -170,7 +170,7 @@ final class DomainPage
     /** A reason stays unless the visible notice, head button or the owner's contact step under the head gives that same step. */
     public static function statusReason(OwnedDomain $d, ?array $notice, DomainSheet $sheet): ?string
     {
-        $contact = self::verification($d->verification, Reader::Customer) === null ? [] : ['verify_email', 'suspended'];
+        $contact = self::verification($d->verification, Reader::Customer) === null ? [] : DomainStatus::CONTACT;
         return in_array($d->statusReasonKey, [...($notice['covers'] ?? []), ...$sheet->headReasons, ...$contact], true) ? null : (self::stays($d) ?? $d->statusReason);
     }
     /** Where an ended order's payment went, said once: what happened, how much and to where. Null when nothing was paid or our team is checking it.

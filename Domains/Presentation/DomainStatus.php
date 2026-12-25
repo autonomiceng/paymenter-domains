@@ -38,6 +38,9 @@ final class DomainStatus
         // A confirmed departure: the saved departure record gives the reason (DomainStates::managed).
         'departed' => ['transferred_away', null], 'departed_deleted' => ['deleted', null],
     ];
+    /** States whose reason is the owner's contact step from the registrar's saved check. Each domain page says that step in full under its head,
+     * and the staff list's Note only when staff have nothing of their own on the row (DomainDecisions::note). */
+    public const CONTACT = ['verify_email', 'suspended'];
     /** A registrar suspension's saved cause (the read's verification.suspension) => the step its reason line names. Another cause has none. */
     public const SUSPENDED = ['email' => self::STATES['verify_email'][1], 'contacts' => 'Update contact details'];
     /** Ended domains: the customer list keeps them under Ended, outside the default list. */
