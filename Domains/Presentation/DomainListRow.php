@@ -34,32 +34,30 @@ final class DomainListRow
             default => null,
         };
     }
-    /** The list tab a row sits under, or null while its status is not resolved. */
-    public static function tab(DomainSummary $s): ?string
-    { return $s->statusState === null ? null : DomainStatus::tab(StatusPill::key($s->statusState)); }
-    /** The default tab and the dashboard both include pending orders and unresolved statuses. */
-    public static function current(DomainSummary $s): bool { return self::tab($s) !== 'inactive'; }
-    /** The status tabs as [label, count, url, selected]: Current, each tab with domains or selected, Ended last.
-     * $url takes the status query value. */
+    /** Whether the row's status is one of $keys. An unresolved status is none of them. */
+    private static function is(DomainSummary $s, array $keys): bool
+    { return $s->statusState !== null && in_array(StatusPill::key($s->statusState), $keys, true); }
+    /** The Current tab and the dashboard hold everything that has not ended, pending orders and unresolved statuses too. */
+    public static function current(DomainSummary $s): bool { return !self::is($s, DomainStatus::INACTIVE); }
+    /** The customer has the next step, so the row leads the default order. */
+    public static function needsCustomer(DomainSummary $s): bool { return self::is($s, DomainStatus::CUSTOMER); }
+    /** The tabs as [label, count, url, selected]: Current, then Ended once a domain has ended. $url takes the status query value. */
     public static function tabs(array $counts, string $filter, \Closure $url): array
     {
-        $tabs = ['' => ['Current', $counts[''] ?? 0, $url(null), $filter === '']];
-        foreach (DomainStatus::SET as $key => [$label]) {
-            $tab = DomainStatus::tab($key);
-            if (!isset($tabs[$tab]) && (($counts[$tab] ?? 0) > 0 || $filter === $tab)) { $tabs[$tab] = [$tab === 'inactive' ? 'Ended' : $label, $counts[$tab] ?? 0, $url($tab), $filter === $tab]; }
-        }
-        return array_values($tabs);
+        $ended = ($counts['inactive'] ?? 0) > 0 || $filter === 'inactive' ? [['Ended', $counts['inactive'] ?? 0, $url('inactive'), $filter === 'inactive']] : [];
+        return [['Current', $counts[''] ?? 0, $url(null), $filter === ''], ...$ended];
     }
-    /** The Expires column's name over the rows shown: Expired on only when every one is past its date, as in the Expired and Redemption tabs. */
+    /** The Expires column's name over the rows shown: Expired on only when every one is past its date. */
     public static function expiresHead(array $cells): string
     { $labels = array_unique(array_column($cells, 'expiresLabel')); return count($labels) === 1 ? reset($labels) : DomainPage::expiryLabel(null); }
-    /** Display values for one visible row. An ended domain has no expiry or auto-renew with us. */
+    /** Display values for one visible row. An ended domain keeps the expiry date on record and has no auto-renew: a value that does not apply leaves its cell empty. */
     public static function cells(DomainSummary $s): array
     {
         $cells = ['status' => CustomerValues::status($s->statusState, $s->statusReason), 'payment' => null, 'expiresLabel' => DomainPage::expiryLabel(null), 'expiresText' => null, 'fix' => null, 'invoice' => null, 'invoiceFix' => null, 'renewAt' => null];
-        if (self::tab($s) === 'inactive' || self::ended($s)) { return [...$cells, 'expires' => Value::plain(Plain::NotApplicable), 'renew' => Value::plain(Plain::NotApplicable)]; }
+        $day = Fact::day($s->expiry);
+        if (!self::current($s) || self::ended($s)) { return [...$cells, 'expiresLabel' => DomainPage::expiryLabel($day === null ? null : $s->daysLeft), 'expires' => $day === null ? null : Value::fact($day), 'renew' => null]; }
         $cells['payment'] = DomainPage::orderPayment($s->order);
-        $expires = self::expires($s); $renewal = self::renewal($s); $day = Fact::day($s->expiry);
+        $expires = self::expires($s); $renewal = self::renewal($s);
         $invoice = match (true) {
             $renewal['invoiceMissing'] => CustomerValues::notIssued(null),
             (bool) ($renewal['noteState'] ?? null) => Value::state(State::UnderReview, Reader::Customer),

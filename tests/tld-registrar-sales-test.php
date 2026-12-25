@@ -82,8 +82,8 @@ $selection = ['seller'=>$t->server_id, 'register'=>true, 'transfer'=>false];
 foreach ([true, false] as $canEditDns) {
     $actor->role->update(['permissions'=>array_values(array_diff(array_keys(Staff::permissions()), $canEditDns ? [] : [SiteDnsDefault::MANAGE]))]);
     $fix = SiteDnsDefault::fix($canEditDns);
-    expect(str_contains(TldRegistrar::choices($t->id, true, false)[$t->server_id]['reason'], $fix), 'Registrar choice names the available DNS template fix');
-    expect(str_contains(TldRegistrar::refusal($refusal, $selection, $t->id), $fix), 'Refused seller change names the available DNS template fix');
+    expect(str_contains(TldRegistrar::choices($t->id, true, false)[$t->server_id]['reason'], $fix), 'Registrar choice names the available nameserver template fix');
+    expect(str_contains(TldRegistrar::refusal($refusal, $selection, $t->id), $fix), 'Refused seller change names the available nameserver template fix');
 }
 $actor->role->update(['permissions'=>array_keys(Staff::permissions())]);
 $plan->prices()->where('currency_code', 'USD')->delete();

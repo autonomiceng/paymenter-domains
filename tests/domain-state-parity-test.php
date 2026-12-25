@@ -118,7 +118,7 @@ foreach ([null=>['action_required','warn'],'email'=>['suspended','err'],'contact
     $domain->update(['observation'=>['facts'=>$facts]]);
     $page=$owners->present($domain->fresh());$row=(new DomainSummaries)->one($user,(int)$d->id,$clock->now()->getTimestamp());
     $card=$presenter->listed($user)[$d->id]['status'];
-    same([$key,$key,$tone,$v['email'],$v['due']],[DomainListRow::tab($row),$card['key'],$card['tone'],$page->verification['email']??null,DomainPage::slots($page,$row,null)['verify_by']['date']??null],'Same current contact check for each reader');
+    same([$key,$key,$tone,$v['email'],$v['due']],[StatusPill::key($row->statusState),$card['key'],$card['tone'],$page->verification['email']??null,DomainPage::slots($page,$row,null)['verify_by']['date']??null],'Same current contact check for each reader');
     // The requirement and the address are separate facts: an unread address never hides the step, and is never guessed.
     foreach ([$page->verification,['email'=>null]+$page->verification] as $check) {
         foreach ([Reader::Customer,Reader::Staff] as $reader) {

@@ -38,7 +38,7 @@ class ViewTld extends RecordDetailPage
             $this->registrarBlocked()=>TldRegistrar::none(),
             default=>$this->settings()['seller']->isVisible()?self::CHOOSE_SELLER:TldFacts::ASK_SELLER};
         $dns=TldFacts::needsNameservers($snapshot['sales']['reason']) && Staff::canEditDefaultDns()
-            ?Sheet::button(Sheet::link('choose_dns_template','Choose a DNS template',DomainSettings::at(DomainSettings::NAMESERVERS)))
+            ?Sheet::button(Sheet::link('choose_dns_template','Choose a nameserver template',DomainSettings::at(DomainSettings::NAMESERVERS)))
                 ->extraAttributes(['class'=>'domains-choose-dns']):null;
         $sales=[...($reason===null?[]:[Row::noticeText('sales',Value::fact(Fact::entered($reason)),$dns)]),
             Row::make('Registrar for new orders',$seller?Value::fact(Fact::entered((string)\App\Models\Server::whereKey($sellerId)->value('name'))??Fact::count((int)$sellerId)):Value::state(State::NotSet,$staff,$choose))

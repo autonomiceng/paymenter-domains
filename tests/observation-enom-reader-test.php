@@ -82,6 +82,13 @@ $optional=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationR
 $clock->instant=$clock->now()->modify('+61 seconds');
 $code=(new DomainObservation($readBindings,$clock,$budget,observationReader:fn()=>$optional))->run($d->id);
 same([true,'refreshed',$clock->now()->format(DATE_ATOM),[]],[$deferred,$code,$d->fresh()->observation['records']['last_complete_at'],ObservationRecords::verification($d->fresh())],'Deferring verification preserves the finished refresh');
+$refresh=static function(?array $answer,bool $asked)use($d,$b,$clock):array {
+    ObservationProjection::save($d->fresh(),new DomainSnapshot($b,$d->domain,true),TransferStatus::Unknown,$clock->now(),$answer,$asked);
+    return ObservationRecords::verification($d->fresh());
+};
+$refresh(['required'=>true,'suspension'=>'email','email'=>'prior@example.com','due'=>null],true);
+same(['required'=>true,'suspension'=>'email','email'=>null,'due'=>null],$refresh(null,true),'A check without an answer lifts no suspension');
+same([],$refresh(null,false),'A refresh that asks nothing claims no suspension');
 $future=$d->fresh()->observation;$future['records']['at']=$clock->now()->modify('+1 hour')->format(DATE_ATOM);$d->update(['observation'=>$future]);
 same(null,ObservationRecords::current($d->fresh(),$clock->now()),'Future inventory grants no current authority');
 

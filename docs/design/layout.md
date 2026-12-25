@@ -71,7 +71,7 @@ its callers, and keep this list and that test together.
 | `Operations/Reconciliation` | Comparing an unclear outcome with the registrar: charge review, history, answers and proof |
 | `Operations/Work` | Due work: candidates, dispatch, deadlines, diagnostics and balance retries |
 | `Management/Changes` | Changes to an owned domain: request, approval, send, readback, corrections and owner form checks |
-| `Management/Records` | DNS templates, record inventory, record forms and nameserver hosts |
+| `Management/Records` | Nameserver templates, record inventory, record forms and nameserver hosts |
 | `Management/Contacts` | Contact values and their validation |
 | `Holding/Identity` | Domain name, owner, reservation, native service link, cancellation, expiry and user deletion |
 | `Holding/Adoption` | Importing domains already at a registrar |

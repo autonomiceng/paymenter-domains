@@ -8,16 +8,16 @@ use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
 use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\NewDomainDns;
 // Installation has no staff actor yet. Deployment supplies literal public names, never registrar credentials.
-config(['domains.site_dns_default.nameservers'=>['ns1.deployment.test','ns2.deployment.test']]);
+config(['domains.site_dns_default.nameservers'=>['ns1.deployment.test','ns2.deployment.test'],'settings.company_name'=>'Example Hosting']);
 extract(dnsFixture());
-same(1,DnsTemplate::where('name','Site DNS')->where('enabled',true)->count(),'Installation seeds one enabled deployment DNS template');
+same(['Example Hosting'],DnsTemplate::where('enabled',true)->pluck('name')->all(),'Installation seeds one enabled deployment nameserver template under the company\'s name');
 $default=SiteDnsDefault::profile();
 same(['ns1.deployment.test','ns2.deployment.test'],$default->nameservers,'Deployment owns the nameservers');
 same((int)$default->id,NewDomainDns::capture('register')['nameservers_origin']['profile_id'],'Site default works independently of registrar account');
 same([],NewDomainDns::capture('transfer'),'Site DNS default never supplies transfer nameservers');
 same('site_default',NewDomainDns::capture('register')['nameservers_origin']['source'],'Registration freezes site-default provenance');
 $entry->upgraded();same($default->id,SiteDnsDefault::profile()->id,'Upgrade keeps one stable default reference');
-same([1,1],[DnsTemplate::where('name','Site DNS')->count(),\Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites::inventoryRevision()],'Upgrade does not duplicate the deployment template or advance its inventory revision');
+same([1,1],[DnsTemplate::where('enabled',true)->count(),\Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites::inventoryRevision()],'Upgrade does not duplicate the deployment template or advance its inventory revision');
 $manager=staffUser(['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.new_domain_dns','admin.domains.dns.view','admin.domains.dns.manage']);
 \Illuminate\Support\Facades\Auth::setUser($manager);
 $viewer=staffUser(['admin.domains.view','admin.domains.dns.view','admin.domains.dns.manage']);
@@ -26,7 +26,7 @@ $replacement=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Explicit replac
 SiteDnsDefault::save($manager,$replacement->id);
 SiteDnsDefault::save($manager,$default->id);
 fixtureBusinessChoice(SiteDnsDefault::KEY,'0'.$default->id);
-same([$default->id,true,true],[SiteDnsDefault::profile()?->id,isset(SiteDnsDefault::marks()[$default->id]),SiteDnsDefault::uses($default->id)],'Saved reference selects, marks and protects the same template');
+same([$default->id,true,true],[SiteDnsDefault::profile()?->id,SiteDnsDefault::usesRefusal((int)$default->id)===SiteDnsDefault::REPLACE,SiteDnsDefault::uses($default->id)],'Saved reference selects, marks and protects the same template');
 DB::table('domains_dns_templates')->where('id',$default->id)->update(['enabled'=>false]);
 same([null,SiteDnsDefault::RETAINED],[SiteDnsDefault::profile(),SiteDnsDefault::usesRefusal($default->id)],'Unusable saved reference remains protected');
 SiteDnsDefault::save($manager,$replacement->id);same((string)$default->id,\Paymenter\Extensions\Servers\Domains\Audit\Audit::details(DB::table('domains_events')->where('kind','site_dns_default_changed')->latest('id')->first())['before_revision'],'Audit retains the prior unusable reference');
@@ -123,12 +123,12 @@ $picker=$empty->instance()->getSchema($empty->instance()->getMountedActionSchema
 same([],$picker->getOptions(),'Disabled templates cannot be chosen for new domains');
 $empty->callMountedAction()->assertHasActionErrors(['profile'=>'required']);
 config(['domains.site_dns_default.nameservers'=>['invalid host','ns2.example.test']]);
-expect(str_contains((string)SiteDnsDefault::refusal(),'Create and turn on a compatible DNS template'),'An unusable deployment seed does not tell staff to edit a nonexistent saved template');
+expect(str_contains((string)SiteDnsDefault::refusal(),'Create and turn on a compatible nameserver template'),'An unusable deployment seed does not tell staff to edit a nonexistent saved template');
 // Too many valid deployment hosts is a count problem, not a hostname problem; registrar limits still apply below it.
 $hosts=static fn(int $count)=>array_map(static fn($n)=>'ns'.$n.'.deployment.test',range(1,$count));
 config(['domains.site_dns_default.nameservers'=>$hosts(14)]);$limit=(string)SiteDnsDefault::refusal();
 expect(str_contains($limit,'more than 13 nameservers')&&!str_contains(strtolower($limit),'hostname'),'Fourteen valid deployment hosts report the 13-host limit: '.$limit);
-expect(str_contains($limit,'Create and turn on a compatible DNS template, then choose it for the default nameservers.'),'The limit keeps template-selection recovery');
+expect(str_contains($limit,'Create and turn on a compatible nameserver template, then choose it for the default nameservers.'),'The limit keeps template-selection recovery');
 config(['domains.site_dns_default.nameservers'=>[...$hosts(13),'bad host']]);
 expect(str_contains((string)SiteDnsDefault::refusal(),'hostnames are invalid'),'A malformed host among many is still a hostname problem');
 config(['domains.site_dns_default.nameservers'=>$hosts(13)]);
@@ -136,10 +136,17 @@ expect(str_starts_with((string)SiteDnsDefault::refusal(),'Enom takes 2 to 12 nam
 config(['domains.site_dns_default.nameservers'=>$hosts(12)]);same(null,SiteDnsDefault::refusal(),'Twelve valid hosts suit both connected registrars');
 // Read-only staff keep the cause and are sent to staff who can change the default.
 config(['domains.site_dns_default.nameservers'=>$hosts(14)]);
-\Livewire\Livewire::actingAs($viewer)->test($page)->assertSee('Deployment DNS default lists more than 13 nameservers.')->assertSee('Ask staff who can change the default nameservers.')->assertDontSee('Create and turn on a compatible DNS template');
-\Livewire\Livewire::actingAs($manager)->test($page)->assertSee('Create and turn on a compatible DNS template')->assertDontSee('Ask staff who can change the default nameservers.');
+\Livewire\Livewire::actingAs($viewer)->test($page)->assertSee('Deployment DNS default lists more than 13 nameservers.')->assertSee('Ask staff who can change the default nameservers.')->assertDontSee('Create and turn on a compatible nameserver template');
+\Livewire\Livewire::actingAs($manager)->test($page)->assertSee('Create and turn on a compatible nameserver template')->assertDontSee('Ask staff who can change the default nameservers.');
 DB::table('domains_dns_templates')->where('id',$thirteen->id)->update(['enabled'=>true]);
 fixtureBusinessChoice(SiteDnsDefault::KEY,(string)$thirteen->id);
-same('Enom takes 2 to 12 nameservers. Update this DNS template or choose another one.',SiteDnsDefault::refusal(),'Editors are told to update or replace a saved default');
-\Livewire\Livewire::actingAs($viewer)->test($page)->assertSee('Enom takes 2 to 12 nameservers. Ask staff who can change the default nameservers.')->assertDontSee('Update this DNS template or choose another one.');
+same('Enom takes 2 to 12 nameservers. Update this nameserver template or choose another one.',SiteDnsDefault::refusal(),'Editors are told to update or replace a saved default');
+\Livewire\Livewire::actingAs($viewer)->test($page)->assertSee('Enom takes 2 to 12 nameservers. Ask staff who can change the default nameservers.')->assertDontSee('Update this nameserver template or choose another one.');
+\Livewire\Livewire::actingAs($manager)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\ListConfiguration::class)->assertSee(SiteDnsDefault::refusal());
+// An installation never adds a second template of one name, and never one without a name.
+fixtureClearBusinessChoice(SiteDnsDefault::KEY);config(['domains.site_dns_default.nameservers'=>$hosts(2),'settings.company_name'=>'Example Hosting']);$before=DnsTemplate::count();
+SiteDnsDefault::ensure();
+same([$before,null],[DnsTemplate::count(),SiteDnsDefault::profile()],'A template already named after the company is kept, and staff choose the default');
+config(['settings.company_name'=>'','app.name'=>'']);SiteDnsDefault::ensure();
+same([$before+1,true],[DnsTemplate::count(),trim((string)SiteDnsDefault::profile()?->name)!==''],'A site without a name still gets a named template');
 $nativeSuccessful=true;echo "Site DNS installation default passed.\n";

@@ -48,13 +48,13 @@ $select=static function(DnsTemplate $profile,string $oldRule)use($staff,$row):vo
     expect(str_contains($dns['text'],$profile->nameservers[0])&&!str_contains($dns['text'],$oldRule),'With its nameservers and no old rule: '.$dns['text']);
 };
 $initial=SiteDnsDefault::profile()->id;
-$silo=$connect('namesilo');$siloRule='NameSilo takes 2 to 13 nameservers. Update this DNS template or choose another one.';
+$silo=$connect('namesilo');$siloRule='NameSilo takes 2 to 13 nameservers. Update this nameserver template or choose another one.';
 $assertMissing($siloRule);same($initial,SiteDnsDefault::profile()->id,'Incompatible reference remains saved');
 $domain=Domain::create(['server_id'=>$silo->server_id,'registrar_key'=>'namesilo','account_fingerprint'=>$silo->account_fingerprint,
     'domain'=>'example.com','sld'=>'example','tld'=>'com','user_id'=>$staff->id,'service_id'=>401,'status'=>'active',
     'observation'=>['facts'=>['nameservers'=>['ns1.customer.test','ns2.customer.test']]]]);
 $thirteen=$make(13);$select($thirteen,$siloRule);
-$enom=$connect('enom');$enomRule='Enom takes 2 to 12 nameservers. Update this DNS template or choose another one.';
+$enom=$connect('enom');$enomRule='Enom takes 2 to 12 nameservers. Update this nameserver template or choose another one.';
 $assertMissing($enomRule);
 same($thirteen->id,SiteDnsDefault::profile()->id,'Later Enom connection never replaces NameSilo-compatible default');
 $twelve=$make(12);$select($twelve,$enomRule);

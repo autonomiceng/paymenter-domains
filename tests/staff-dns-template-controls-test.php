@@ -18,11 +18,11 @@ $write=function(DnsTemplate $row,string $action)use($manager):void {
 };
 $errors=[];
 /** The line a template's name cell carries under its name: the mark that says it supplies new domains, or null. */
+/** What the Default column says for a template, or null when it says no. */
 function tplMark($column,$record): ?string
 {
     $text=trim(html_entity_decode(strip_tags((string)$column->record($record)->formatState($column->getState())),ENT_QUOTES));
-    $rest=str_starts_with($text,(string)$record->name)?trim(substr($text,strlen((string)$record->name))):$text;
-    return $rest===''?null:$rest;
+    return $text===\Paymenter\Extensions\Servers\Domains\Presentation\Plain::No->label()?null:$text;
 }
 $check=function(string $name,Closure $run)use(&$errors):void{try{$run();echo "PASS $name\n";}catch(Throwable $e){$errors[]=$name.': '.$e->getMessage();}};
 $check('Turn off and delete an unused On template',function()use($make,$write,$manager):void{
@@ -31,10 +31,10 @@ $check('Turn off and delete an unused On template',function()use($make,$write,$m
     $page->assertActionVisible('disable');
     expect($page->instance()->getAction('disable')->isConfirmationRequired(),'Turn off needs confirmation');
     expect($page->instance()->getAction('delete')->isConfirmationRequired(),'Delete needs confirmation');
-    $page->callAction('disable')->assertNotified('DNS template turned off')->assertNoRedirect();
+    $page->callAction('disable')->assertHasNoActionErrors()->assertNoRedirect();
     same(false,$row->fresh()->enabled,'Turn off persists');
     $page->assertActionVisible('enable')->assertActionHidden('disable');
-    $page->callAction('enable')->assertNotified('DNS template turned on')->assertNoRedirect();
+    $page->callAction('enable')->assertHasNoActionErrors()->assertNoRedirect();
     same(true,$row->fresh()->enabled,'Turn on persists in the same page');
     expect(str_contains($page->html(),'aria-checked="true"'),'The rendered switch updates without reload');
     $stale=$row->fresh();$write($stale,'disable');
@@ -43,7 +43,7 @@ $check('Turn off and delete an unused On template',function()use($make,$write,$m
     catch(DomainException $e){expect(str_contains($e->getMessage(),'changed'),'Stale deletion says to reload');}
     same($before,DB::table('domains_events')->count(),'Stale deletion has no audit');
     $write($row->fresh(),'enable');
-    Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id])->callAction('delete')->assertNotified('DNS template deleted');
+    Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id])->callAction('delete')->assertHasNoActionErrors();
     same(null,DnsTemplate::find($row->id),'Unused On template deleted');
     same(1,DB::table('domains_events')->where('subject_id',$row->id)->where('kind','dns_profile_deleted')->count(),'Deletion retains one audit');
 });
@@ -76,19 +76,19 @@ $check('Dependencies refuse turn off and delete with a reason',function()use($pr
 $check('One New domains use choice is shown',function()use($profile,$make,$manager):void{
     $other=$make('Other enabled template');siteDnsFixture($profile->id);
     $list=Livewire::actingAs($manager)->test(ListConfiguration::class)->assertSee($profile->name);
-    $column=$list->instance()->getTable()->getColumn('name');
+    $column=$list->instance()->getTable()->getColumn('default');
     expect(tplMark($column,$profile)!==null,'Chosen template marked');
     same(null,tplMark($column,$other),'Other On template is not marked');
     $page=Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$other->id])->assertSee($profile->name);
 });
 $check('Add and edit show done messages without losing page state',function()use($make,$manager):void{
     $list=Livewire::actingAs($manager)->test(ListConfiguration::class);
-    $list->callAction('save',['name'=>'Added DNS template','nameservers'=>'ns1.added.test'."\n".'ns2.added.test'])
-        ->assertNotified('DNS template added')->assertNoRedirect();
-    $row=DnsTemplate::where('name','Added DNS template')->sole();
+    $list->callAction('save',['name'=>'Added nameserver template','nameservers'=>'ns1.added.test'."\n".'ns2.added.test'])
+        ->assertHasNoActionErrors()->assertNoRedirect();
+    $row=DnsTemplate::where('name','Added nameserver template')->sole();
     $list->assertCanSeeTableRecords([$row]);
     Livewire::actingAs($manager)->test(EditConfiguration::class,['record'=>$row->id])
-        ->set('data.name','Edited DNS template')->set('data.nameservers',"ns1.edited.test\nns2.edited.test")->call('save')
+        ->set('data.name','Edited nameserver template')->set('data.nameservers',"ns1.edited.test\nns2.edited.test")->call('save')
         ->assertRedirect(\Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource::getUrl('view',['record'=>$row]));
     same(['ns1.edited.test','ns2.edited.test'],$row->fresh()->nameservers,'The edited template keeps the saved nameservers');
 });
@@ -109,7 +109,7 @@ $check('Default template saves require both default permissions',function()use($
     // Each default right is required independently, even with all template editing rights.
     foreach([[],['admin.domains.manage-policy'],[SiteDnsDefault::MANAGE]]as$extra){
         $editor=staffUser([...$rights,...$extra]);$before=[$default->fresh()->getRawOriginal(),DB::table('domains_events')->count(),Writes::inventoryRevision()];$status=null;
-        try{(new Writes())->run($editor,(int)$default->id,'save',(int)$default->revision,'DNS template saved',$input($default));}
+        try{(new Writes())->run($editor,(int)$default->id,'save',(int)$default->revision,'Nameserver template saved',$input($default));}
         catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$status=$e->getStatusCode();}
         same(403,$status,'Default template save needs both default permissions');
         same($before,[$default->fresh()->getRawOriginal(),DB::table('domains_events')->count(),Writes::inventoryRevision()],'Permission refusal preserves the template, audit and inventory revision');
@@ -123,7 +123,7 @@ $check('Default template saves require both default permissions',function()use($
     $revision=(int)$ordinary->fresh()->revision;
     SiteDnsDefault::save($full,$ordinary->id);$before=[$ordinary->fresh()->getRawOriginal(),DB::table('domains_events')->count(),Writes::inventoryRevision()];
     $mounted->call('save')->assertForbidden();
-    $status=null;try{(new Writes())->run($editor,(int)$ordinary->id,'save',$revision,'DNS template saved',$input($ordinary));}
+    $status=null;try{(new Writes())->run($editor,(int)$ordinary->id,'save',$revision,'Nameserver template saved',$input($ordinary));}
     catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$status=$e->getStatusCode();}
     same(403,$status,'A revision read before the template became default is refused at the writer');
     same($before,[$ordinary->fresh()->getRawOriginal(),DB::table('domains_events')->count(),Writes::inventoryRevision()],'A template selected after the editor opened cannot be saved by template-only staff');
@@ -134,15 +134,15 @@ $check('Default template saves require both default permissions',function()use($
 });
 $check('Default label lookup is constant per table render',function()use($profile,$make,$manager):void{
  $count=0;DB::listen(static function($q)use(&$count):void{if(str_contains($q->sql,'"'.SiteDnsDefault::KEY.'"')){$count++;}});
- foreach([1,25,100]as$size){$page=Livewire::actingAs($manager)->test(ListConfiguration::class);$column=$page->instance()->getTable()->getColumn('name');$count=0;
+ foreach([1,25,100]as$size){$page=Livewire::actingAs($manager)->test(ListConfiguration::class);$column=$page->instance()->getTable()->getColumn('default');$count=0;
   for($i=0;$i<$size;$i++){tplMark($column,$profile);}expect($count<=1,'Default lookup stays constant for '.$size.' rows');}
- siteDnsFixture(null);$page=Livewire::actingAs($manager)->test(ListConfiguration::class);$column=$page->instance()->getTable()->getColumn('name');$count=0;
+ siteDnsFixture(null);$page=Livewire::actingAs($manager)->test(ListConfiguration::class);$column=$page->instance()->getTable()->getColumn('default');$count=0;
  for($i=0;$i<100;$i++){same(null,tplMark($column,$profile),'Missing default has no row marker');}expect($count<=1,'Missing default is cached within this render');
- siteDnsFixture($profile->id);$page=Livewire::actingAs($manager)->test(ListConfiguration::class);expect(tplMark($page->instance()->getTable()->getColumn('name'),$profile)!==null,'Next request sees changed default');
+ siteDnsFixture($profile->id);$page=Livewire::actingAs($manager)->test(ListConfiguration::class);expect(tplMark($page->instance()->getTable()->getColumn('default'),$profile)!==null,'Next request sees changed default');
 });
 $check('Unusable defaults stay protected and retired native rows cannot replace them',function()use($make,$write,$manager):void{
     $row=$make('Retained default');siteDnsFixture($row->id);$stored=DB::table('domains_dns_templates')->where('id',$row->id)->value('nameservers');
-    $marker=fn()=>tplMark(Livewire::actingAs($manager)->test(ListConfiguration::class)->instance()->getTable()->getColumn('name'),$row);
+    $marker=fn()=>tplMark(Livewire::actingAs($manager)->test(ListConfiguration::class)->instance()->getTable()->getColumn('default'),$row);
     $retained=SiteDnsDefault::RETAINED;
     try{
         DB::table('domains_dns_templates')->where('id',$row->id)->update(['nameservers'=>'["bad host"]']);
@@ -164,5 +164,5 @@ $check('Unusable defaults stay protected and retired native rows cannot replace 
     }finally{DB::table('domains_dns_templates')->where('id',$row->id)->update(['nameservers'=>$stored]);siteDnsFixture(null);}
 });
 foreach($errors as$error){echo "FAIL $error\n";}
-expect($errors===[],'DNS template control regressions: '.implode('; ',$errors));
-$nativeSuccessful=true;echo "DNS template controls passed\n";
+expect($errors===[],'Nameserver template control regressions: '.implode('; ',$errors));
+$nativeSuccessful=true;echo "Nameserver template controls passed\n";

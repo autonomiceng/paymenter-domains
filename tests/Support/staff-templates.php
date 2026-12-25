@@ -1,5 +1,5 @@
 <?php
-// DNS template staff pages over synthetic registration settings.
+// Nameserver template staff pages over synthetic registration settings.
 declare(strict_types=1);
 require __DIR__.'/dns-template.php';require __DIR__.'/domain-name-cell.php';require __DIR__.'/storefront.php';
 use Illuminate\Support\Facades\{Auth,Crypt,DB,Route};

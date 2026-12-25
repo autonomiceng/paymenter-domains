@@ -1,10 +1,7 @@
-{{-- MIT, Copyright (c) 2026 Autonomic Engineering. In the customer editor's header actions: the one domain price action that applies, and its confirm. --}}
+{{-- MIT, Copyright (c) 2026 Autonomic Engineering. Under Email verified in the customer form: the Complimentary domains toggle and its confirm. --}}
 <div class="domains-comp">
     @if ($allowed)
-    {{-- A directly printed action renders even when hidden, so print only the visible one. --}}
-    @foreach ([$this->turnOnAction, $this->turnOffAction] as $action)
-        @if ($action->isVisible()){{ $action }}@endif
-    @endforeach
+    {{ $this->toggle }}
     <x-filament-actions::modals />
     @endif
 </div>

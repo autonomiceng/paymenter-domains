@@ -7,17 +7,17 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Offers, Profiles};
 use App\Models\User;
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Dns\RoutingProfile;
+use Paymenter\Extensions\Servers\Domains\Dns\{CompanyLabels, RoutingProfile};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,DnsTemplate};
-/** The DNS template selected for new registrations. */
+/** The nameserver template selected for new registrations. */
 final class SiteDnsDefault
 {
     public const KEY=SettingsInventory::SITE_DNS_TEMPLATE;
     public const MANAGE='admin.domains.settings.new_domain_dns';
-    public const NONE='New domains have no nameservers to use. Choose a DNS template in Domains > Settings.';
-    public const MISSING='Choose a default DNS template for new domains.';
+    public const NONE='New domains have no nameservers to use. Choose a nameserver template in Domains > Settings.';
+    public const MISSING='Choose a default nameserver template for new domains.';
     public const REPLACE='Choose another template in Default nameservers first.';
-    public const RETAINED='This template can’t be used. Choose another in Default nameservers.';
+    public const RETAINED='Can’t be used. Choose another template in Default nameservers.';
     public const ASK='Ask staff who can change the default nameservers.';
     private static function row(bool $lock=false): ?object
     { return BusinessSetting::row(self::KEY,$lock); }
@@ -47,14 +47,6 @@ final class SiteDnsDefault
         if(!self::saves($row,$id)){return null;}
         return self::usable($row,$lock)?->id===$id?self::REPLACE:self::RETAINED;
     }
-    /** DNS template list markers from one settings read. @return array<int,string> */
-    public static function marks(): array
-    {
-        $row=self::row();
-        $id=self::reference($row);
-        if($id===null){return [];}
-        return [$id=>self::usable($row)?->id===$id?'Default nameservers':'Saved for new domains but cannot be used'];
-    }
     /** Called only after lifecycle initialization has proved and installed the retained schema. */
     public static function ensure(): void
     {
@@ -65,9 +57,11 @@ final class SiteDnsDefault
                 $names=config('domains.site_dns_default.nameservers');
                 if(!is_array($names) || !$names){return false;}
                 try{$routing=new RoutingProfile($names);}catch(\InvalidArgumentException|\TypeError){return false;}
-                try{self::validateRegistrars($routing->nameservers);}catch(\DomainException){return false;}
+                $name=CompanyLabels::company()?:'Default';
+                // A site that already has a template of this name keeps it, and staff choose the default.
+                try{self::validateRegistrars($routing->nameservers);DnsTemplateWrites::requireUniqueName($name,lock:true);}catch(\DomainException){return false;}
                 // System installation has no staff actor. Quiet maintenance preserves normal staff validation.
-                $p=new DnsTemplate(['name'=>'Site DNS','nameservers'=>$routing->nameservers,'enabled'=>true,'edited_by'=>0,'reason'=>'Deployment DNS default']);
+                $p=new DnsTemplate(['name'=>$name,'nameservers'=>$routing->nameservers,'enabled'=>true,'edited_by'=>0,'reason'=>'Deployment DNS default']);
                 DnsTemplateWrites::advanceInventory();
                 $p->saveQuietly();
                 self::write($p);
@@ -87,7 +81,7 @@ final class SiteDnsDefault
             DB::transaction(static function()use($actor,$id):void {
                 self::authorize($actor);BusinessSetting::lock();
                 $p=DnsTemplate::whereKey($id)->lockForUpdate()->first();
-                if(!($p?->enabled && $p->readProfile() !== null)){throw new \DomainException('Choose an enabled DNS template.');}
+                if(!($p?->enabled && $p->readProfile() !== null)){throw new \DomainException('Choose an enabled nameserver template.');}
                 self::validateRegistrars($p->nameservers);
                 $before=self::reference(self::row(true));self::write($p);
                 Audit::append(0,'site_dns_default_changed',['actor_id'=>$actor->id,
@@ -99,7 +93,7 @@ final class SiteDnsDefault
     /** Paused processing still represents a connected registrar and must support the saved default. */
     public static function validateRegistrars(array $nameservers): void
     {
-        if($rule=self::rule($nameservers)){throw new \DomainException($rule.' Update this DNS template or choose another one.');}
+        if($rule=self::rule($nameservers)){throw new \DomainException($rule.' Update this nameserver template or choose another one.');}
     }
     /** Whether new registrations through this registrar can send the selected template's nameservers. Read once per batch. */
     public static function serves(string $registrar): bool
@@ -138,12 +132,12 @@ final class SiteDnsDefault
     {
         $row=self::row();
         $p=self::usable($row);
-        if($p){$cause=self::rule($p->nameservers);$fix='Update this DNS template or choose another one.';}
+        if($p){$cause=self::rule($p->nameservers);$fix='Update this nameserver template or choose another one.';}
         else{
             $names=config('domains.site_dns_default.nameservers');
             if(!is_array($names) || !$names){return null;}
             $names=self::deployment($names);
-            $cause=is_string($names)?$names:self::rule($names);$fix='Create and turn on a compatible DNS template, then choose it for the default nameservers.';
+            $cause=is_string($names)?$names:self::rule($names);$fix='Create and turn on a compatible nameserver template, then choose it for the default nameservers.';
         }
         // Staff without the settings permission keep the cause and are sent to someone who can fix it.
         return $cause===null?null:$cause.' '.($canEdit?$fix:self::ASK);

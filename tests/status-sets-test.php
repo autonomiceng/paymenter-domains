@@ -37,11 +37,9 @@ foreach ([
 same($pill('Under review','warning'),DomainStatus::for(null),'No domain state gives the customer no step of their own');
 same($pill('Under review','warning','Transfer on hold'),DomainStatus::for('held','Transfer on hold'),'The caller names the hold cause');
 
-// The customer list: ended statuses share the Ended tab, so an older ?status=cancelled link opens it; others keep their own tab.
-same(['inactive','inactive','inactive','inactive','active','failed',null],array_map(DomainStatus::tab(...),['cancelled','transferred_away','deleted','inactive','active','failed',null]),'Status to list tab');
-// Tabs show Current, each tab with domains or selected, then Ended last; ended statuses never get their own tab.
-same([[3,'current',false],[3,'active',false],[0,'expired',true],[2,'inactive',false]],
-    array_map(fn(array $tab)=>array_slice($tab,1),DomainListRow::tabs([''=>3,'active'=>3,'inactive'=>2],'expired',fn(?string $status)=>$status??'current')),'Customer list tabs');
+// The customer list has Current, and Ended once a domain has ended or its link is open. A status is never a tab.
+$tabs=fn(array $counts,string $filter)=>array_map(fn(array $tab)=>array_slice($tab,1),DomainListRow::tabs($counts,$filter,fn(?string $status)=>$status??'current'));
+same([[[3,'current',true],[2,'inactive',false]],[[3,'current',true]],[[3,'current',false],[0,'inactive',true]]],[$tabs([''=>3,'inactive'=>2],''),$tabs([''=>3,'inactive'=>0],''),$tabs([''=>3,'inactive'=>0],'inactive')],'Customer list tabs');
 // 2.2 Registrar request.
 // Only the customer can pay, so staff see a wait, not an action.
 same(['Unpaid','Action required','In progress','Under review','Completed','Failed','Cancelled'],array_column(RequestStatus::SET,0),'Request labels');

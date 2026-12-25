@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-// The customer header's Livewire actions replace the old POST route: permission, validation, save, repeat saves and a missing customer.
+// The customer form's Complimentary domains toggle and its confirm: permission, validation, cancel, save, repeat saves and a missing customer.
 require __DIR__.'/Support/operation-fixture.php';
 require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\DB;
@@ -9,7 +9,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\ComplimentaryAccountSetting;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 staffPanel();ComplimentaryAccountSetting::boot();
-$staff=staffUser(['admin.domains.fund']);$plain=staffUser(['admin.users.update']);
+$users=['admin.users.viewAny','admin.users.view','admin.users.update'];$staff=staffUser(['admin.domains.fund',...$users]);$plain=staffUser($users);
 $line=static fn($actor,int $target)=>Livewire::actingAs($actor)->test(ComplimentaryAccountSetting::class,['customer'=>$target]);
 // The last change as the next confirm shows it.
 $last=static function($test)use($user):string {$on=(bool)(ComplimentaryAccounts::current($user->id)['enabled']??false);return $test->instance()->{$on?'turnOffAction':'turnOnAction'}()->getModalDescription()->toHtml();};
@@ -30,20 +30,25 @@ foreach([['reason'=>'','error'=>'required'],['reason'=>'   ','error'=>'required'
     $line($staff,$user->id)->callAction('turnOn',['reason'=>$c['reason']])->assertHasActionErrors(['reason'=>$c['error']]);
 }
 $line($staff,$user->id)->assertActionVisible('turnOn')->assertActionHidden('turnOff');
-// Only the action that applies is in the header markup: Filament renders a hidden action's button when it is printed directly.
-$offered=static fn($test):array=>preg_match_all("/mountAction\\((?:'|&#0?39;)(turnOn|turnOff)\\b/",$test->html(),$m)?array_values(array_unique($m[1])):[];
-same(['turnOn'],$offered($line($staff,$user->id)),'Standard prices offer only the turn on button');
 ComplimentaryAccounts::set($user->id,$staff,false,'Invalid toggle',app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class),0);
 same($before,$rows(),'Invalid actions add no audit entries');
 $reason=str_repeat('界',500);
 $line($staff,$user->id)->callAction('turnOn',['reason'=>$reason])->assertHasNoErrors()->assertActionVisible('turnOff');
-same(['turnOff'],$offered($line($staff,$user->id)),'Complimentary domains offer only the turn off button');
 same($reason,ComplimentaryAccounts::current($user->id)['reason'],'500 Unicode characters retain the whole audit reason');
 $line($staff,$user->id)->callAction('turnOff',['reason'=>'Reset Unicode case'])->assertHasNoErrors();
 $before=$rows();
-// A valid save keeps the staff actor and reason and stays on the edited customer.
-$line($staff,$user->id)->callAction('turnOn',['reason'=>'Customer gift'])->assertHasNoErrors()->assertNoRedirect()
-    ->assertSet('customer',$user->id)->assertActionVisible('turnOff');
+// The toggle shows the stored setting. Asking for a change opens its confirm and writes nothing, and Cancel puts the toggle back.
+$asked=$line($staff,$user->id)->assertSet('on',false)->set('on',true)->assertActionMounted('turnOn');
+$asked->unmountAction()->assertSet('on',false);same($before,$rows(),'A cancelled change is not applied');
+// A confirmed change applies once, keeps the staff actor and reason and stays on the edited customer.
+$line($staff,$user->id)->set('on',true)->setActionData(['reason'=>'Customer gift'])->callMountedAction()->assertHasNoErrors()->assertNoRedirect()
+    ->assertSet('customer',$user->id)->assertSet('on',true)->assertActionVisible('turnOff');
+// Only staff with the permission get the toggle in the customer form and the renewal dialog's link to it.
+foreach([[$staff,true],[$plain,false]]as[$actor,$sees]){
+    $form=Livewire::actingAs($actor)->test(App\Admin\Resources\UserResource\Pages\EditUser::class,['record'=>$user->id]);
+    $sees?$form->assertSeeLivewire(ComplimentaryAccountSetting::class):$form->assertDontSeeLivewire(ComplimentaryAccountSetting::class);
+    same($sees,ComplimentaryAccountSetting::url($user)!==null,'The renewal dialog links to it only with the permission');
+}
 $current=ComplimentaryAccounts::current($user->id);same([$staff->id,true,'Customer gift'],[$current['actor'],$current['enabled'],$current['reason']],'The action retains the authenticated staff actor and reason');
 same(3,$current['revision'],'A valid toggle advances the setting revision once');
 // Repeating the enabled setting is idempotent: only Turn off is offered, and a same-state write over the seen row adds nothing.

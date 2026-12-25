@@ -41,7 +41,7 @@ class EditConfiguration extends RecordDetailPage
     private function detailUrl(): string { return RoutingProfileResource::getUrl('view', ['record' => $this->getRecord()]); }
     public function getBreadcrumbs(): array
     {
-        return [RoutingProfileResource::getUrl() => 'DNS templates', $this->detailUrl() => $this->getRecord()->name, 'Edit'];
+        return [RoutingProfileResource::getUrl() => 'Nameserver templates', $this->detailUrl() => $this->getRecord()->name, 'Edit'];
     }
     public function form(Schema $schema): Schema
     {
@@ -86,12 +86,12 @@ class EditConfiguration extends RecordDetailPage
         $data = $this->form->getState();
         $id = (int) $this->getRecord()->id;
         try {
-            (new Writes())->run(Auth::user(), $id, 'save', $this->revision, 'DNS template saved', $data, $this->defaultId);
+            (new Writes())->run(Auth::user(), $id, 'save', $this->revision, 'Nameserver template saved', $data, $this->defaultId);
         } catch (\DomainException|\InvalidArgumentException|\Illuminate\Database\QueryException|\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             DnsTemplateActions::failed($e, $id, 'save')->send();
             return;
         }
-        Notification::make()->success()->title('DNS template saved')->send();
+        Notification::make()->success()->title('Nameserver template saved')->send();
         $this->redirect($this->detailUrl());
     }
 }

@@ -20,7 +20,7 @@ final class StaffTabs
     public static function settings(string $active): array
     {
         return self::items($active,['Shared rules'=>[DomainSettings::canAccess(),fn()=>DomainSettings::getUrl()],'Registrars'=>[RegistrarSetup::canAccess(),fn()=>RegistrarSetup::getUrl()],
-            'DNS templates'=>[RoutingProfileResource::canViewAny(),fn()=>RoutingProfileResource::getUrl('index')]]);
+            'Nameserver templates'=>[RoutingProfileResource::canViewAny(),fn()=>RoutingProfileResource::getUrl('index')]]);
     }
     /** @return list<NavigationItem> */
     public static function tlds(string $active): array

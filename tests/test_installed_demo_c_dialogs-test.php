@@ -36,7 +36,7 @@ $d->update(['status'=>'active','billing_managed'=>true,'authority_generation'=>1
 app()->instance(RenewalCycles::class,new RenewalCycles($bindings,$clock));
 $options=app(RenewalCycles::class)->complimentaryOptions($d->id,$actor);
 same([1],array_keys($options['terms']),'Complimentary retains one evidenced year');
-$panel=Filament\Facades\Filament::getCurrentPanel();// The default DNS change moved the default DNS destination to DNS templates.
+$panel=Filament\Facades\Filament::getCurrentPanel();// The default DNS change moved the default DNS destination to nameserver templates.
 $panel->resources([DomainResource::class,RoutingProfileResource::class]);
 Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($panel){DomainResource::registerRoutes($panel);RoutingProfileResource::registerRoutes($panel);});
 app('router')->getRoutes()->refreshNameLookups();

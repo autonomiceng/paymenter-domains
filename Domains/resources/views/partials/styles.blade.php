@@ -199,7 +199,7 @@
     .domains .domains-ns-list .domains-ns-ip { display: block; margin: 0; }
 }
 /* Empty list: one line and the next step, left aligned inside the list's surface. */
-.domains .domains-list-empty { padding: 1rem 1.25rem; color: var(--e-muted); }
+.domains .domains-list-empty { padding: 1.5rem 1.25rem; color: var(--e-muted); }
 /* Notices */
 .domains .domains-notice { display: flex; align-items: flex-start; gap: .75rem; padding: .875rem 1rem; border-radius: .5rem; font-size: .875rem; line-height: 1.375rem;
     border: 1px solid var(--tone, var(--e-prog)); background: transparent; }
@@ -278,11 +278,21 @@
 .domains .domains-tbl th { text-align: left; font-weight: 600; font-size: .75rem; color: var(--e-muted); padding: .625rem 1rem; border-bottom: 1px solid var(--e-line); white-space: nowrap; }
 .domains .domains-tbl th a { display: inline-flex; align-items: center; gap: .25rem; color: inherit; }
 .domains .domains-tbl th a:hover, .domains .domains-tbl th[aria-sort$="ending"] a { color: var(--e-fg); }
-.domains .domains-tbl th[aria-sort$="ending"] a::after { content: ""; border-inline: .25rem solid transparent; }
-.domains .domains-tbl th[aria-sort="ascending"] a::after { border-bottom: .3125rem solid; }
-.domains .domains-tbl th[aria-sort="descending"] a::after { border-top: .3125rem solid; }
-.domains .domains-list th:nth-child(1) { width: 38%; }
-.domains .domains-list th:nth-child(2), .domains .domains-list th:nth-child(3) { width: 22%; }
+.domains .domains-tbl th a svg { width: .625rem; height: .875rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
+.domains .domains-tbl th[aria-sort$="ending"] a svg { opacity: 1; }
+.domains .domains-tbl th[aria-sort="ascending"] .down, .domains .domains-tbl th[aria-sort="descending"] .up { display: none; }
+/* The customer list keeps the host's list measures: 1040px wide, 36px heads at 12.5px, the name 42% so Status starts at one place, 20px from the edges. */
+.domains:has(> [data-piece="table"]) { max-width: 65rem; }
+.domains .domains-list th { height: 2.25rem; padding-block: 0; font-size: .78125rem; font-weight: 500; color: var(--fg-3, var(--e-muted)); }
+/* Every column but the last has its share, so a tab, a search or one row leaves each where Current has it. */
+.domains .domains-list th:first-child { width: 42%; }
+.domains .domains-list th:nth-child(2) { width: 23.1%; }
+.domains .domains-list th:nth-child(3) { width: 18.4%; }
+@media (min-width: 640px) { .domains .domains-list :is(th, td):first-child { padding-left: 1.25rem; } }
+/* A tab or search without rows: the heads stay and the one row is the empty line, its link quiet as in the host's lists. */
+.domains .domains-list tr > .domains-list-none, .domains .domains-list tr:hover > .domains-list-none { padding: 0; background: none; }
+.domains .domains-list-none .domains-a { font-size: .8125rem; }
+.domains .domains-list-none .domains-a:not(:hover) { text-decoration: none; }
 .domains .domains-tbl td { padding: .875rem 1rem; border-bottom: 1px solid var(--e-line); vertical-align: middle; }
 .domains .domains-tbl tbody tr:last-child td { border-bottom: 0; }
 .domains .domains-tbl tbody tr:hover td { background: color-mix(in srgb, var(--e-line) 22%, transparent); }
@@ -293,7 +303,8 @@
 @media (max-width: 719px) {
     .domains table.domains-tbl.domains-stackable, .domains .domains-stackable tbody { display: block; }
     .domains .domains-stackable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-    .domains .domains-list thead { display: none; }
+    .domains .domains-list thead, .domains .domains-list td:empty { display: none; }
+    .domains .domains-list-none .domains-list-empty { padding: 0; }
     .domains .domains-stackable tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .375rem .75rem; padding: .875rem 1rem; border-bottom: 1px solid var(--e-line); }
     .domains .domains-stackable tbody tr:last-child { border-bottom: 0; }
     .domains .domains-stackable td { display: block; padding: 0; border: 0; }
@@ -455,7 +466,9 @@
 }
 
 /* Toolbar, tabs and pager */
-.domains .domains-toolbar { display: flex; gap: 1rem; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+.domains .domains-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; min-height: 3.5rem; padding: 0 1.25rem; border-bottom: 1px solid var(--e-line); }
+.domains .domains-toolbar .domains-tabs { align-self: stretch; border-bottom: 0; }
+.domains .domains-toolbar .domains-tab { padding-block: 0; }
 .domains .domains-tabs { display: flex; flex: 1; gap: 1.5rem; min-width: 0; border-bottom: 1px solid var(--e-line); overflow-x: auto; scrollbar-width: none; }
 .domains .domains-tab { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: .5rem; min-width: 2.75rem; padding: .5625rem 0; font-size: .875rem; font-weight: 500; color: var(--e-muted); white-space: nowrap; }
 .domains .domains-tab:hover, .domains .domains-tab[aria-current="true"] { color: var(--e-fg); }
@@ -464,7 +477,7 @@
    Muted text moves a little toward the foreground so the small count keeps 4.5:1 on the fill in both themes. */
 .domains .domains-tab small { min-width: 1.25rem; height: 1.25rem; padding: 0 .375rem; border-radius: 999px; background: color-mix(in srgb, var(--e-fg) 8%, transparent); font-size: .75rem; font-weight: 500; line-height: 1.25rem; font-variant-numeric: tabular-nums; text-align: center; color: color-mix(in srgb, var(--e-muted) 85%, var(--e-fg)); }
 .domains .domains-tab[aria-current="true"] small { background: color-mix(in srgb, var(--e-fg) 14%, transparent); color: var(--e-fg); }
-.domains .domains-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: .625rem 1rem; border-top: 1px solid var(--e-line); font-size: .8125rem; color: var(--e-muted); }
+.domains .domains-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; min-height: 3.5rem; padding: .625rem 1.25rem; border-top: 1px solid var(--e-line); font-size: .8125rem; color: var(--fg-3, var(--e-muted)); }
 .domains .domains-per { display: inline-flex; align-items: center; gap: .5rem; white-space: nowrap; }
 .domains .domains-per .domains-input { width: auto; min-height: 1.875rem; }
 .domains .domains-pages { display: inline-flex; gap: .125rem; }
@@ -472,15 +485,14 @@
 .domains .domains-pages a:hover, .domains .domains-pages a[aria-current] { color: var(--e-fg); }
 .domains .domains-pages a[aria-current] { box-shadow: inset 0 -2px 0 var(--e-accent); }
 @media (max-width: 639px) {
-    .domains .domains-toolbar { flex-direction: column; align-items: stretch; }
-    .domains .domains-tabs { flex: none; }
+    .domains :is(.domains-toolbar, .domains-foot, .domains-list-empty) { padding-inline: 1rem; }
+    .domains .domains-toolbar .domains-tabs { flex-basis: calc(100% + 2rem); min-height: 3rem; margin-inline: -1rem; padding-inline: 1rem; border-bottom: 1px solid var(--e-line); }
     .domains .domains-pages > * { min-width: 2.75rem; height: 2.75rem; }
 }
-.domains .domains-filter { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-.domains .domains-filter .domains-input { min-height: 2.25rem; width: 13.75rem; max-width: 100%; }
-@media (max-width: 639px) { .domains .domains-filter, .domains .domains-filter .domains-input { width: 100%; } }
-.domains .domains-filter > .domains-input { max-width: 100%; }
-@media (max-width: 639px) { .domains .domains-filter > .domains-input { width: 100%; } }
+.domains .domains-filter { position: relative; width: 16rem; max-width: 100%; margin-block: .75rem; }
+.domains .domains-filter .domains-input { width: 100%; min-height: 2rem; padding-block: 0; padding-left: 2rem; background: var(--e-bg); }
+.domains .domains-filter svg { position: absolute; left: .625rem; top: 50%; width: .875rem; height: .875rem; transform: translateY(-50%); fill: none; stroke: var(--e-muted); stroke-width: 1.5; stroke-linecap: round; pointer-events: none; }
+@media (max-width: 639px) { .domains .domains-filter { flex-basis: 100%; } }
 
 /* Record editors share the table overflow and input focus rules. */
 .domains .domains-dns-row { display: grid; grid-template-columns: minmax(0, 5fr) 4.5rem minmax(0, 6fr) 4rem; gap: .25rem 1rem; align-items: center; min-height: 3.25rem; padding: .625rem 1.5rem; border-top: 1px solid var(--e-line); font-size: .875rem; }

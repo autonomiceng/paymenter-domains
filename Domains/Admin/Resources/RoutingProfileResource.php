@@ -11,14 +11,14 @@ class RoutingProfileResource extends DomainReadResource
 {
     public static function canViewAny(): bool{return Staff::can(DnsTemplateWrites::VIEW);}
     protected static ?string $model=DnsTemplate::class;
-    protected static ?string $navigationLabel='DNS templates';
+    protected static ?string $navigationLabel='Nameserver templates';
     protected static string|\BackedEnum|null $navigationIcon='heroicon-o-document-duplicate';
     protected static bool $shouldRegisterNavigation=false;
     /** Resource pages take the tab position from here, not from a page property. Top, as on the plain pages of the area. */
     protected static ?\Filament\Pages\Enums\SubNavigationPosition $subNavigationPosition=\Filament\Pages\Enums\SubNavigationPosition::Top;
-    protected static ?string $modelLabel='DNS template';
-    protected static ?string $pluralModelLabel='DNS templates';
-    protected static ?string $breadcrumb='DNS templates';
-    protected static ?string $slug='dns-templates';
+    protected static ?string $modelLabel='Nameserver template';
+    protected static ?string $pluralModelLabel='Nameserver templates';
+    protected static ?string $breadcrumb='Nameserver templates';
+    protected static ?string $slug='nameserver-templates';
     public static function getPages(): array{return ['index'=>ListConfiguration::route('/'),'view'=>ViewConfiguration::route('/{record}'),'edit'=>EditConfiguration::route('/{record}/edit')];}
 }

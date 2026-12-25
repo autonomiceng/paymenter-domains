@@ -126,7 +126,7 @@ final class ObservationRecords
     public static function limitNotice(Domain $d): ?string
     {
         return self::held($d)&&($d->observation['record_hold']['reason']??null)==='child_host_limit'
-            ? "Missing: more than ".GlueDiscoveryLimit::HOSTS." child hosts to check. Ask your site admin to remove unused entries from this domain's saved discovery data, registrar nameservers and DNS templates so at most ".GlueDiscoveryLimit::HOSTS." child hosts remain, then use Sync now." : null;
+            ? "Missing: more than ".GlueDiscoveryLimit::HOSTS." child hosts to check. Ask your site admin to remove unused entries from this domain's saved discovery data, registrar nameservers and nameserver templates so at most ".GlueDiscoveryLimit::HOSTS." child hosts remain, then use Sync now." : null;
     }
     /** $detail is ReadFailure::detail: a failed read's fixed cause, or an unexpected error's class and place, saved only to diagnose it. */
     public static function hold(Domain $d, string $reason, \DateTimeImmutable $now, ?string $code=null, ?string $family=null, ?string $detail=null): void

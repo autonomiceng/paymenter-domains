@@ -24,6 +24,12 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 
 trait ManagementReadback
 {
+    /** The registrar checks the registrant's address, or the address privacy puts in its place. */
+    private static function movesVerification(Operation $op): bool
+    {
+        return in_array($op->action,['privacy_enable','privacy_disable'],true)
+            || $op->action==='contacts' && in_array($op->payload['role']??null,['registrant','all'],true);
+    }
     /** Explicit read-only reconciliation. Never calls prepare or perform, and cannot retry a write/email. */
     public function reconcile(int $id, ManagementProtocol $driver): Operation
     {
@@ -132,7 +138,7 @@ trait ManagementReadback
             }
             if ($known || $privacy && $terminal) {
                 // The change may have met the requirement, but only a fresh registrar check can lift a suspension.
-                if ($known && isset($projection['facts']['verification']) && in_array($op->action,self::MOVES_VERIFICATION,true)) {
+                if ($known && isset($projection['facts']['verification']) && self::movesVerification($op)) {
                     $projection['facts']['verification']=['required'=>null,'suspension'=>$projection['facts']['verification']['suspension']??null];
                 }
                 $section = ManagementProgress::setting($op->action);

@@ -713,7 +713,7 @@ freshness transitions. RDAP and DNS reservations precede wire attempts; local de
 fresh facts. Delegation tests cover TTL-spaced classification confirmation and overflow cohorts.
 
 
-Domain summary tests check batched native and ledger ownership, registrar nameserver evidence and bounded query counts. DNS template actions check staff authorization, optimistic revisions and replay protection.
+Domain summary tests check batched native and ledger ownership, registrar nameserver evidence and bounded query counts. Nameserver template actions check staff authorization, optimistic revisions and replay protection.
 
 ### Focused iteration and timing evidence
 

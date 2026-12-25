@@ -130,7 +130,7 @@ class DomainSettings extends SettingsPage
         $problem=SiteDnsDefault::refusal($canEdit)??($default?null:($canEdit?SiteDnsDefault::MISSING:SiteDnsDefault::ASK));
         $value=match(true){$problem===null=>Value::fact(Fact::names([$default->name]),DefaultNameservers::summary((array)$default->nameservers)),
             $default!==null=>Value::state(State::NeedsReview,Reader::Staff,$default->name.'. '.$problem),default=>Value::state(State::NotSet,Reader::Staff,$problem)};
-        $rows=[SettingsRow::make('Default nameservers',$value)->help('New registrations use this DNS template unless the customer chooses other nameservers.')->actions(DefaultNameservers::choose())->target($this->row===self::NAMESERVERS)];
+        $rows=[SettingsRow::make('Default nameservers',$value)->help('New registrations use this nameserver template unless the customer chooses other nameservers.')->actions(DefaultNameservers::choose())->target($this->row===self::NAMESERVERS)];
         if(!Staff::can(DnsTemplateWrites::VIEW)){return $rows;}
         [$endpoint,$reason,$forced]=app(DnsResolverSettings::class)->configuration();
         // No saved resolver is a choice, not a fault: checks use the server's resolver. Only unreadable settings warn.

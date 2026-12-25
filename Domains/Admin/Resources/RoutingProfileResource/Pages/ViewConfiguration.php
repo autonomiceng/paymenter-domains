@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailP
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateWrites, SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-/** A DNS template: its nameservers and availability for new registrations. Edit and Delete are
+/** A nameserver template: its nameservers and availability for new registrations. Edit and Delete are
  * the page's native header actions. */
 class ViewConfiguration extends RecordDetailPage
 {
@@ -28,7 +28,7 @@ class ViewConfiguration extends RecordDetailPage
     {
         return Head::make((string)$this->getRecord()->name,Reader::Staff);
     }
-    public function getBreadcrumbs(): array{return [RoutingProfileResource::getUrl()=>'DNS templates',$this->getTitle()];}
+    public function getBreadcrumbs(): array{return [RoutingProfileResource::getUrl()=>'Nameserver templates',$this->getTitle()];}
     protected function actions(): array
     {
         $profile = $this->getRecord();

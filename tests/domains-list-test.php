@@ -68,11 +68,11 @@ $rows=[
     [$dto('renewal-review.example',['expiry'=>'2029-11-05','daysLeft'=>1095,'renewalPrice'=>'$10.99','statusState'=>'active','renewalInvoiceReview'=>true]),State::UnderReview,null],
 ];
 $page=new LengthAwarePaginator(array_column($rows,0),count($rows),25);
-$html=view('domains::index',['domains'=>$page,'filterCounts'=>[''=>count($rows),'active'=>2,'under_review'=>1,'expired'=>1]])->render(); $dom=storefrontDom($html);
+$html=view('domains::index',['domains'=>$page,'filterCounts'=>[''=>count($rows),'inactive'=>1]])->render(); $dom=storefrontDom($html);
 same(4,$dom->query('//thead/tr/th')->length,'Four columns, no Actions column');
 same(0,$dom->query('//*[contains(@class,"domains-lede")]')->length,'No lede: the All tab shows the count');
 same(0,$dom->query('//form[contains(@class,"domains-filter")]//button')->length,'No Apply button: search runs on Enter');
-same(['none','ascending'],array_map(fn($th)=>$th->value,iterator_to_array($dom->query('//thead/tr/th/@aria-sort'))),'Soonest expiry first is not the name order, and the head says so') ;
+same(['none','none'],array_map(fn($th)=>$th->value,iterator_to_array($dom->query('//thead/tr/th/@aria-sort'))),'The default order is no one column, and no head claims it');
 same(0,$dom->query('//section[contains(@class,"domains-related")]')->length,'No separate hosting section');
 foreach ($rows as $i=>[$summary,$invoice,$tag]) {
     $name=$summary->name; $row=$dom->query('//tbody/tr')->item($i);
@@ -100,7 +100,8 @@ same(0,$emptyTransfer->query('//*[@data-piece="head"]//a')->length,'Empty list w
 same([$search,$transfer],array_map(fn($a)=>$a->value,iterator_to_array($emptyTransfer->query('//*[@data-piece="list-empty"]//a/@href'))),'Empty list names both paths when transfers are offered');
 same(1,$dom->query('//*[@data-piece="head"]//a[@href="'.$search.'"]')->length,'A list with domains keeps the header button');
 $filtered=view('domains::index',['domains'=>new LengthAwarePaginator([],0,25),'filterCounts'=>[''=>3],'search'=>'zz'])->render();
-expect(str_contains((string)$norm(storefrontDom($filtered)->query('//div[@class="domains"]')->item(0)),'No domains match "zz".'),'Filtered empty uses straight quotes');
+$filtered=storefrontDom($filtered);
+same([4,1],[$filtered->query('//thead//th')->length,$filtered->query('//tbody//*[@data-piece="list-empty"]//a')->length],'A search without a match keeps the column heads over one line with one link');
 
 // Configured names, application fallback and environment suffixes share one rule.
 config(['settings.company_name'=>'Example Hosting','app.name'=>'Example App (testing)']);

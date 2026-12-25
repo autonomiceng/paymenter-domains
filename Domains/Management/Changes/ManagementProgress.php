@@ -141,7 +141,7 @@ final class ManagementProgress
             $row['redirecting']=$row['stopped'] && $op->updated_at->getTimestamp()>now()->getTimestamp()-72*3600;
         }
         if ($privacy || $op->action==='forwarding') {
-            $row['unknown']=$op->state==='uncertain'||$op->safe_code==='management_unconfirmed'||ManagementEvidence::staffFailed($op);
+            $row['unknown']=$op->state==='uncertain'||$op->safe_code==='management_unconfirmed'||ManagementEvidence::staffFailed($op)&&!($privacy&&self::privacyReadSince($op,$d));
             $row['refused']=$op->safe_code==='management_provider_refused' && !$pending;
         }
         return $row;
@@ -220,6 +220,7 @@ final class ManagementProgress
         if (!ManagementEvidence::idle($op) || $verified && $op->state==='rejected') { return $row; }
         if ($verified) { return [...$row,'text'=>'Contact details saved. Applying them to the domain.']; }
         $row=[...self::row($step,$d),'id'=>(int)$op->id];
+        if ($row['pending'] && !$row['slow'] && !$row['sent'] && $step->state==='queued' && Operations::unclaimed($step)) { $row['queued']=1; }
         if ($step->state==='uncertain' && $step->managementAttempt()?->sealed()
             && !isset($step->managementAttempt()?->ack['profile_id'])) {
             $row['text']="We couldn't confirm the new contact details. Nothing else was changed. Contact support and we'll sort it out.";
@@ -240,6 +241,12 @@ final class ManagementProgress
     {
         try { $current=ObservationProjection::nameservers($d); } catch (\Exception) { return false; }
         return $current!==null && $current->state==='observed' && $current->at!==null && new \DateTimeImmutable($current->at)>$op->updated_at;
+    }
+    private static function privacyReadSince(Operation $op, Domain $d): bool
+    {
+        $read=$d->observation['sections']['privacy']??null;
+        return is_array($read) && ObservationProjection::matches($d,$read) && is_bool($read['facts']['enabled']??null)
+            && new \DateTimeImmutable($read['at'])>$op->completed_at;
     }
     private static function nameserversChanged(Operation $op, Domain $d): bool
     {

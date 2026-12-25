@@ -65,7 +65,8 @@ def main():
         unknown = InlineScripts()
         rendered = (Path(temporary)/'show-privacy-unknown.html').read_text()
         unknown.feed(rendered)
-        assert 'data-privacy-unknown' in rendered and pending.scripts[-1] == unknown.scripts[-1], 'Unknown privacy keeps polling'
+        assert 'data-management-pending="privacy" data-operation="42" data-privacy-unknown' in rendered, 'Unknown privacy keeps its polling hooks'
+        assert pending.scripts[-1] == unknown.scripts[-1], 'Unknown privacy keeps polling'
         checked = subprocess.run([node, str(ROOT/'tests/Support/management-poll.js')],
                                  input=pending.scripts[-1], capture_output=True, text=True, timeout=10)
         assert checked.returncode == 0, checked.stdout + checked.stderr
