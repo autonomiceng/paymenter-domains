@@ -4,7 +4,7 @@
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Disposition, Environment, ExpiryPrecision, Query, RequestBudget, RequestContext, RequestOrigin, SendState, Support};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand, ResponseParser, Transport, Environment as EnomEnvironment};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, ResponseParser, Transport, Environment as EnomEnvironment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Driver, Expiry, ReadAdapter};
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney;
@@ -252,6 +252,8 @@ same(Disposition::Unknown, $driver->availability(new Query('example.com', Action
 $wire->payloads['Attributes'] = '<Attributes>'.str_replace('<Requires><Attribute><Name>country_detail</Name></Attribute></Requires>', '<Requires/>', $field).$child.'</Attributes>';
 same([], $driver->registrySchema('com', $context())->facts()['fields'][0]['options'][0]['requires'], 'Explicit empty dependencies retained');
 
+$wire->payloads['Info'] = str_replace('DomainNameID="123"', 'DomainNameID="123" domainnameid="456"', $info);
+same(Disposition::Unknown, $driver->readDomain('example.com', $context())->disposition, 'Case-folded duplicate provider attributes cannot overwrite identity');
 
 $wire->payloads['Attributes'] = '<ResponseCount>0</ResponseCount><MinPeriod>1</MinPeriod><MaxPeriod>10</MaxPeriod>';
 $emptySchema = $driver->registrySchema('com', $context());
