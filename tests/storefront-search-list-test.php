@@ -105,5 +105,6 @@ Account::where('server_id', $tlds[0]->server_id)->toBase()->update(['environment
 same('some', $store->testMode(), 'The store sells through a test and a live account');
 $wire->reply = ['unavailable' => ['example.com'], 'available' => $free('org', 'net')];
 $asked = $search([['domain' => 'example.com'], ...$tiles('org', 'net')])[0]['html'];
-same([1, 1], [storefrontDom($asked)->query('//li[@class="domains-asked"]')->length, storefrontDom($asked)->query('//li//span[contains(@class,"domains-demo-tag--test")]')->length], 'The typed name keeps its Test mark');
+$answer = storefrontDom($asked)->query('//li[@data-domains-result][@data-domain="example.com"][@data-state="taken"]')->item(0);
+expect(str_contains($answer?->textContent ?? '', 'Test'), 'The typed name keeps its Test mark');
 $nativeSuccessful = true; echo "One search request and the NameSilo list call passed.\n";
