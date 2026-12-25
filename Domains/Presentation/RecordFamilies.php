@@ -168,7 +168,7 @@ final class RecordFamilies
         return array_map(static fn(array $place):array=>$place+['actions'=>$place['key']==='registrar','under'=>match($place['key']){'ours'=>($row['suspended']??false)?self::SUSPENDED:null,'registrar'=>$under??($place['in_use']?$row['counted']:null),default=>null}],$row['places']??[]);
     }
     /** Where the customer manages the hosting's DNS: the server's own button, named Control panel, or the service itself while it is suspended. Function buttons must run on the service page.
-     * A server that can open its panel signed in gives sign_in, where a form posts; url is then the panel's login page.
+     * A server that can open its panel signed in gives sign_in, a route on this site that takes the form's POST; url is then the panel's login page.
      * Staff who may open the service get the same button (ViewDomain), and their own page for the service where the customer gets it. */
     public static function panel(Service $hosting): ?array
     {
