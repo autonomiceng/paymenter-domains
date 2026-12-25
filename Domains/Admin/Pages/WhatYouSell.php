@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\{Admin\Resources\TldResource, Catalogue
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{
     CatalogueSalesNotice, HelpHint, LineColumn, Sheet, StatusMark, TableColumns,
 };
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\{SellHere,SettingsActions};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{PriceList, SellTable, TldFacts, TldTerms};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -64,6 +64,8 @@ class WhatYouSell extends Page implements HasTable
     #[Url(as:'filters')] public ?array $tableFilters=null;
     public string $newEnding='';
     #[Locked] public string $reviewStamp='';
+    /** The open Sell here dialog: each price choice with its amounts and review. */
+    #[Locked] public array $move=[];
     /** One request only, so a long list stays out of the page state. */
     private ?SellTable $reads=null;
     /** True only while warningQuery() builds its query. */
@@ -480,22 +482,31 @@ class WhatYouSell extends Page implements HasTable
             $column($this->lines($action.'_profit','Profit',$amount('profit')))->headerTooltip($action==='register'?'Price minus the registrar’s cost and the card fee. Green is the highest of the registrars, red is a loss.':null),
         ])->extraHeaderAttributes(['class'=>'domains-sell-'.$action]);
     }
-    /** One registrar's place in the Status column: the TLD's sale state, or an empty mark. */
+    /** One registrar's place in the Status column: the TLD's sale state, or the mark that moves its new orders there. */
     private function statusLine(OfferRow $record,Tld $line): HtmlString
     {
         $state=$this->reads()->main($record)?->is($line)?$this->reads()->status($record,$this->moneyFields()):$this->reads()->other($line);
-        if($state===null){return self::sellMark();}
+        if($state===null){return $this->sellMark($line);}
         $badge=$this->badges[$state['tone'].':'.$state['label']]??=view('filament::components.badge',['color'=>$state['tone'],'size'=>'sm','slot'=>new HtmlString(e($state['label']))])->render();
         $url=match($state['step']['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$line->id]),'account'=>RegistrarAccount::getUrl(['account'=>$line->server_id]),default=>null};
         if($url!==null){$badge='<a href="'.e($url).'">'.$badge.'</a>';}
         $html='<span class="domains-sell-state" '.(new \Illuminate\View\ComponentAttributeBag(StatusMark::attributes($state['tone'],'sell-'.SellTable::key($line))))->toHtml().'>'.$badge.'</span>';
         return ($state['why']??null)===null?new HtmlString($html):HelpHint::beside($html,$state['why'],'Why .'.$line->tld.' is '.lcfirst($state['label']));
     }
+    private ?bool $maySell=null;
     /** Each status is drawn once a page. @var array<string,string> */
     private array $badges=[];
-    /** An empty mark where the seller has a filled one. */
-    private static function sellMark(): HtmlString
-    { return new HtmlString('<span class="domains-sell-mark"><svg viewBox="0 0 16 18" aria-hidden="true"><path d="M8 1 15 5v8l-7 4-7-4V5z"/></svg><span class="domains-sr">Not the registrar for new orders</span></span>'); }
+    /** An empty mark where the seller has a filled one. Staff who can't move orders see it without its button. */
+    private function sellMark(Tld $line): HtmlString
+    {
+        $mark='<svg viewBox="0 0 16 18" aria-hidden="true"><path d="M8 1 15 5v8l-7 4-7-4V5z"/></svg>';
+        if(!($this->maySell??=SellHere::allowed())){return new HtmlString('<span class="domains-sell-mark">'.$mark.'<span class="domains-sr">Not the registrar for new orders</span></span>');}
+        return new HtmlString('<button type="button" class="domains-sell-mark" aria-label="Sell .'.e($line->tld).' at '.e($this->reads()->name($line)).'" wire:click="mountAction(\'sellHere\','
+            .e(\Illuminate\Support\Js::from(['tld'=>$line->tld,'server'=>(int)$line->server_id])).')">'.$mark.'<span>Sell here</span></button>');
+    }
+    public function sellHereAction(): Action {return SellHere::action();}
+    /** Another registrar sells a TLD now, so its row reads afresh. */
+    public function movedOrders(): void {$this->move=[];$this->reload();}
     /** Bulk edit's fields. With one TLD they say what that TLD has now, since this is also how a single row is edited. */
     private function editFields(OfferRow|null $one): array
     {

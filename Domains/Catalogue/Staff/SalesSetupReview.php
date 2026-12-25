@@ -100,16 +100,19 @@ final class SalesSetupReview
             return State::ForSale;
         }
         foreach (array_diff_key($row['prices'], ['renew:1' => true]) as $price) {
-            if (in_array($price['reason'], ['unknown_facts', 'stale_facts'], true)) {
+            if (self::waits($price['reason'])) {
                 return State::Checking;
             }
         }
         return State::NotForSale;
     }
 
+    /** Only a read of the registrar's terms stands between this term and its sale. */
+    public static function waits(?string $reason): bool { return in_array($reason, ['unknown_facts', 'stale_facts'], true); }
+
     public static function termsCheck(array $row, bool $saved): string
     {
-        if (!$saved) { return 'The registrar check is queued after saving. Sales start when the checks pass.'; }
+        if (!$saved) { return 'Sales start when the registrar checks pass.'; }
         return ($row['facts_state'] ?? null) === 'stale'
             ? 'The registrar’s terms expired. Sales wait for a new check.'
             : 'Sales wait for the registrar check.';

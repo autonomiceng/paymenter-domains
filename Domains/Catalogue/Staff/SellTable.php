@@ -165,7 +165,7 @@ final class SellTable
     private static function twoYears(string $tld): array
     { return ['label'=>'2 years minimum','tone'=>'gray','why'=>'.'.$tld." is sold two years at a time and we bill one year at a time, so it can't be sold yet.",'step'=>[]]; }
     public function name(Tld $line): string {return TldFacts::registrar((string)$line->registrar_key);}
-    /** What stands on another account's line, or null when it offers the TLD too. */
+    /** What stands on another account's line, or null when it offers the TLD and Sell here can open there. */
     public function other(Tld $line): ?array
     {
         if($this->offersNothing($line)){return ['label'=>StaffCatalogue::NOT_OFFERED,'tone'=>'gray','why'=>null];}

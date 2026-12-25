@@ -82,6 +82,13 @@ final class Evaluator
         if (!$facts->fresh($now)) { return 'stale_facts'; }
         if (!$facts->safeRenewal() || !$facts->saleInputs($query->binding->registrarKey, $offer->feed->tld(), $action)) { return 'unsupported_facts'; }
         if (!TermSupport::annualBilling($offer->feed->tld()) || !$facts->supports($action, $term) || !$facts->supports('renew', 1)) { return 'unsupported_term'; }
+        return $this->costReason($offer, $query, $now);
+    }
+
+    /** Why saved costs and prices refuse a term. This holds whatever the registrar's terms say, so it also counts before they are read. */
+    public function costReason(Snapshot $offer, Query $query, \DateTimeImmutable $now): ?string
+    {
+        $intent = $offer->intent; $action = $query->action; $term = $query->term;
         // A new acquisition always has a current annual renewal path, on this same account.
         foreach (Retail::terms($action, $term) as [$needed, $years]) {
             $key = $needed.':'.$years;
@@ -96,7 +103,7 @@ final class Evaluator
         // The limit is on what a registration and its renewals cost. A transfer above it stops transfers alone.
         if ($intent->maxAnnualCost !== null) {
             foreach ($offer->costs as $cost) {
-                $offered = $facts->supports($cost->action, $cost->term)
+                $offered = ($offer->facts?->supports($cost->action, $cost->term) ?? true)
                     && ($cost->action !== 'register' || $cost->term <= ($intent->longest ?? $intent->defaultLongest))
                     && ($cost->action !== 'transfer' || $action === 'transfer')
                     && ($cost->action === 'renew' || !in_array($cost->action, $intent->stops, true));

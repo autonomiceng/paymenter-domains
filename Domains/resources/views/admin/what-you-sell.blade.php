@@ -27,6 +27,7 @@
         .domains-sell-state,.domains-sell-table td .domains-help-beside{display:inline-flex;flex:none;align-items:center;gap:4px;padding:0}.domains-sell-table .fi-ta-table .fi-ta-row td.fi-ta-cell :is(.fi-badge,.fi-badge *,.domains-help){flex:none;max-width:none;overflow:visible}
         /* An empty status mark, in the same place as the filled one. */
         .domains-sell-mark{display:inline-flex;flex:none;align-items:center;gap:7px;height:26px;margin-inline-start:-6px;padding:0 8px 0 6px;border-radius:6px;font-weight:500;color:var(--sell-quiet)}.domains-sell-mark svg{width:14px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round}
+        button.domains-sell-mark:is(:hover,:focus-visible){background:color-mix(in srgb,var(--sell-quiet) 16%,transparent);color:var(--sell-strong)}button.domains-sell-mark:focus-visible{outline:2px solid var(--primary-500)}
         .domains-sell-table .fi-ta-table :is(.domains-sell-register,.domains-sell-renew,.domains-sell-transfer).domains-sell-price,.domains-sell-table .fi-ta-table .fi-ta-header-group-cell{border-inline-start:1px solid var(--sell-rule)}
         .domains-sell-table .fi-ta-table tr>:first-child{padding-inline-start:var(--sell-edge)}.domains-sell-table .fi-ta-table thead tr>:last-child,.domains-sell-table .fi-ta-row>:last-child .domains-account-line{padding-inline-end:14px}.domains-sell-table thead .fi-ta-selection-cell{text-align:start}.domains-sell-table .fi-ta-table-head-groups-row{border:0}
         /* The tick box and the TLD stay in view while a narrow screen scrolls the amounts. */
@@ -71,8 +72,17 @@
             .domains-sell-table .domains-sell-more .domains-account-line{grid-column:1/-1;justify-content:space-between;gap:12px;font-size:13px}.domains-sell-table .domains-sell-more .domains-account-line::before{content:attr(data-label)}
             .domains-sell-table .fi-ta-cell-account-name .domains-account-line{grid-row:calc(4 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-holders .domains-account-line{grid-row:calc(5 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-terms .domains-account-line{grid-row:calc(6 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-three-years .domains-account-line{grid-row:calc(7 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-restore-cost .domains-account-line{grid-row:calc(8 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-privacy .domains-account-line{grid-row:calc(9 + 10*var(--nth,0))}
             .domains-sell-table .fi-ta-cell-pricing .domains-account-line{grid-row:200}
-            .domains-sell-mark{height:22px}
+            .domains-sell-mark{position:relative;height:22px}button.domains-sell-mark::after{content:"";position:absolute;inset:-11px 0}
         }
+        .domains-move{--move-rule:var(--gray-200);--move-quiet:var(--gray-600);display:grid;gap:10px;font-size:14px;line-height:20px;color:var(--gray-950)}.dark .domains-move{--move-rule:#ffffff1f;--move-quiet:var(--panel-fg-2,var(--gray-400));color:#fff}
+        .fi-btn-group.domains-move-choice{width:100%;padding:3px;border:1px solid var(--gray-300);box-shadow:none}.dark .fi-btn-group.domains-move-choice{border-color:#ffffff33}
+        .domains-move-choice input+.fi-btn.fi-color.fi-btn-group-btn{border-color:transparent;border-radius:6px;background:none;color:inherit;box-shadow:none}.domains-move-choice input:checked+.fi-btn.fi-color.fi-btn-group-btn{background:color-mix(in srgb,var(--primary-500) 30%,transparent)}.domains-move-choice input:focus-visible+.fi-btn.fi-color.fi-btn-group-btn{outline:2px solid var(--primary-500);outline-offset:1px}
+        /* Fixed widths leave room for a struck old price, so the switch moves nothing. */
+        .domains-move table{width:100%;table-layout:fixed;font-variant-numeric:tabular-nums}.domains-move :is(th,td){padding:10px 0 10px 12px;border-bottom:1px solid var(--move-rule);text-align:end;font-weight:400;color:var(--move-quiet)}.domains-move td:nth-child(2){color:inherit;word-spacing:5px}
+        .domains-move thead th{width:24%;padding-top:0;font-size:13px;vertical-align:bottom}.domains-move thead th:first-child{width:21%}.domains-move thead th:nth-child(2){width:31%}
+        .domains-move tr>:first-child{padding-inline-start:0;text-align:start}.domains-move s{color:var(--move-quiet)}.domains-move p{color:var(--move-quiet)}.domains-move p.domains-status{display:flex;align-items:flex-start;color:inherit;font-weight:600;text-wrap:balance}.domains-move p.domains-status::before{margin-top:2px}
+        .domains-move td.domains-amount-success{color:var(--success-600);font-weight:600}.domains-move td.domains-amount-danger{color:var(--danger-600)}.dark .domains-move td.domains-amount-success{color:var(--success-400)}.dark .domains-move td.domains-amount-danger{color:var(--danger-400)}
+        @media(max-width:40rem){.domains-move table{font-size:13px}.domains-move :is(th,td){padding-inline-start:8px}.domains-move thead th{width:19%;font-size:12.5px}.domains-move thead th:first-child{width:24%}.domains-move thead th:nth-child(2){width:33%}.domains-move thead th:last-child{width:24%}}
     </style>
     <div class="domains-sell">
         @if($this->canEdit() && $this->binding() !== null && !$this->readable())

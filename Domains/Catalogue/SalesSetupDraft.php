@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, Dispatch\Accounts, Dispatch\Offers};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SalesSetupReview;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication, OfferReader, OfferTerms, SellerAvailability};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, NativeCatalogue, PricingRules};
@@ -307,9 +308,9 @@ final readonly class SalesSetupDraft
             $row['prices'][$key] = ['before' => $before->retail[$key] ?? null, 'after' => $term['retail'],
                 'available' => $term['available'], 'reason' => $term['reason']];
             if ($showCosts) {
-                $cost = $after->costs[$key]->total ?? null;
+                $cost = $after->costs[$key]->total ?? null; $current = StaffCatalogue::currentCost($after->costs[$key] ?? null);
                 $row['prices'][$key]['cost'] = $cost;
-                $row['prices'][$key]['profit'] = $cost === null || $term['retail'] === null ? null : CardFee::profit($term['retail'], $cost, $fee);
+                $row['prices'][$key]['profit'] = $current === null || $term['retail'] === null ? null : CardFee::profit($term['retail'], $current, $fee);
             }
         }
         if ($block !== null) { return [$row, null]; }
@@ -324,13 +325,14 @@ final readonly class SalesSetupDraft
     /** Same action and annual renewal gates as acquisition. A prospective publication supplies its own native plans. */
     private function terms(Snapshot $s, array $ready, \DateTimeImmutable $now, ?array $native, ?string $block = null): array
     {
-        $terms = [];
+        $terms = []; $evaluator = new Evaluator;
         foreach (['renew','register','transfer'] as $action) {
             foreach (TermSupport::saleYears($action) as $term) {
                 $key = $action.':'.$term;
                 $q = new Query($s->feed->binding(), [$s->feed->tld()], $action, $term);
                 $retail = $s->retail[$key] ?? null;
-                $reason = $block ?? ($ready[$action] ? (new Evaluator)->evaluate($s, $q, Context::Staff, $now)->reason : 'account_unavailable');
+                $reason = $block ?? ($ready[$action] ? $evaluator->evaluate($s, $q, Context::Staff, $now)->reason : 'account_unavailable');
+                if (SalesSetupReview::waits($reason)) { $reason = $evaluator->costReason($s, $q, $now) ?? $reason; }
                 if ($action !== 'renew') {
                     $reason ??= $terms['renew:1']['reason'];
                     if ($native !== null && $reason === null) {

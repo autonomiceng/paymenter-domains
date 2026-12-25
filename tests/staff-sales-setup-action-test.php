@@ -175,6 +175,55 @@ same(1, $cheaper(), 'A current lower cost is cheaper elsewhere');
 $cost->update(['observed_at' => $now->modify('-20 days'), 'fresh_until' => $now->modify('-13 days')]);
 same(0, $cheaper(), 'An old cost is never the cheaper one');
 $cost->update($saved);
+// Sell here on the TLD list: the other registrar takes new orders, and customers keep paying the same.
+$paid = static fn($tld) => array_map(static fn($sale) => $sale['price'] === null ? null : round((float) $sale['price'], 2),
+    array_intersect_key(StaffCatalogue::routed()->matrix(collect([$tld->fresh()]), 1)['rows'][0]['prices'], ['renew' => 1, 'transfer' => 1]));
+$seller = static fn() => (int) DB::table('domains_sales_policies')->where('tld', 'com')->value('server_id');
+$sellerNow = AccountBindings::binding(Account::where('server_id', $target->server_id)->sole());
+$ports->apply(Edit::seller($sellerNow, 'com', ['register', 'transfer']), $ports->readOffers(new Query($sellerNow, ['com'], 'register'), Context::Staff)[0]->revision);
+$today = $paid($target);
+expect(!in_array(null, $today, true) && $today !== $paid($other), 'The two registrars start with different prices');
+// Three years: today a single yearly rate, at the other registrar the first year and two renewals.
+foreach ([1, 3] as $term) {
+    DB::table('domains_prices')->where(['server_id' => $target->server_id, 'tld' => 'com', 'action' => 'register', 'term' => $term])->update(['source' => 'enom_bulk_bucket_'.($term === 1 ? 1 : 2)]);
+}
+$year = DB::table('domains_prices')->where(['server_id' => $other->server_id, 'tld' => 'com', 'action' => 'register', 'term' => 1])->first();
+DB::table('domains_prices')->insert([...array_diff_key((array) $year, ['id' => 1]), 'term' => 3, 'wholesale' => '18.0000']);
+DB::table('domains_tlds')->where('tld', 'com')->update(['catalogue_facts' => str_replace('"register":[1]', '"register":[1,3]', $other->fresh()->catalogue_facts)]);
+DB::table('domains_sales_policies')->where('tld', 'com')->update(['register_enabled' => true]);
+(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue)->publish($target->id, $now);
+$three = static fn($tld) => StaffCatalogue::routed()->matrix(collect([$tld->fresh()]), 3)['rows'][0]['prices']['register']['price'];
+$todayThree = $three($target);
+$open = static fn() => Livewire::actingAs($staff)->withQueryParams([])->test(WhatYouSell::class)
+    ->mountAction('sellHere', ['tld' => 'com', 'server' => (int) $other->server_id]);
+$first = DB::table('domains_prices')->where(['server_id' => $other->server_id, 'tld' => 'com', 'action' => 'register', 'term' => 1]);
+$first->update(['wholesale' => '9.0000']);
+same(['New registrations are 3 years only.'], $open()->get('move.choices.keep.warnings'), 'Losing the 1-year registration is a warning');
+$first->update(['wholesale' => '6.0000']);
+// A transfer over the account's cost limit isn't sold there, whether or not the registrar's terms are read.
+$limited = DB::table('domains_accounts')->where('server_id', $other->server_id);
+$defaults = $limited->value('catalogue_defaults');
+$limited->update(['catalogue_defaults' => OfferState::json([...OfferState::decode($defaults), 'maxAnnualCost' => '8.00'])]);
+DB::table('domains_prices')->where(['server_id' => $other->server_id, 'tld' => 'com', 'action' => 'transfer'])->update(['wholesale' => '8.5000']);
+foreach ([null, $other->fresh()->catalogue_facts] as $facts) {
+    DB::table('domains_tlds')->where('id', $other->id)->update(['catalogue_facts' => $facts]);
+    $refused = $open()->get('move.choices.keep');
+    same(['New transfers stop after the move: over the cost limit.'], $refused['warnings'], 'A refused transfer is a warning');
+    same([null, State::NotForSale->label()], [$refused['prices']['transfer']['to'], $refused['prices']['transfer']['refused']], 'A refused transfer earns nothing');
+}
+$limited->update(['catalogue_defaults' => $defaults]);
+$move = $open();
+DB::table('domains_prices')->where('server_id', $other->server_id)->where('tld', 'com')->where('action', 'transfer')
+    ->increment('revision', 1, ['wholesale' => '7.7500']);
+$keep = $move->get('move.choices.keep');
+expect(in_array('Prices change for 3 years.', $keep['notes'], true), 'The dialog says that a longer registration costs another amount: '.json_encode($keep));
+expect(!in_array('Prices change for 3 years.', $move->get('move.choices.default.notes'), true), 'A new 1-year price in the table already says that prices change');
+$move->callMountedAction()->assertSet('move.changed', true);
+same((int) $target->server_id, $seller(), 'A cost that changed behind the dialog moves nothing');
+$move->callMountedAction();
+same((int) $other->server_id, $seller(), 'The second click moves new orders');
+same($today, $paid($other), 'Keep prices leaves what customers pay as it was');
+expect($three($other) !== null && $three($other) !== $todayThree, 'Three years sell at the price the dialog spoke of');
 same(0, $reads->calls, 'Staff setup uses saved prices and terms');
 $nativeSuccessful = true;
 echo "Single and bulk sales setup pages require a matching review.\n";
