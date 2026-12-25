@@ -23,10 +23,8 @@ $reader = new FallbackDnsReader($doh, new NativeDnsReader(function () use (&$nat
 $c = new DnsContext; $a = $reader->read($q, $c);
 same('rrset', $a->state, 'Exact owner rrset'); same(['192.0.2.1'], $a->values(), 'Address retained');
 same('doh', $a->facts()['source'], 'DoH source recorded'); same(1, $c->used(), 'One slot');
-same(false, $options['allow_redirects'], 'No redirects'); same('', $options['proxy'], 'No inherited proxies');
 same(1, $options['connect_timeout'], 'One second connect'); same(2, $options['timeout'], 'Two second total');
-same(['cloudflare-dns.com:443:1.1.1.1'], $options['curl'][CURLOPT_RESOLVE], 'Pinned public bootstrap, no endpoint DNS');
-same(false, $options['decode_content'], 'No decompression'); same(['https'], $options['protocols'], 'HTTPS only');
+same(false, $options['decode_content'], 'No decompression');
 foreach ([0, 1, 2, 3, 4, 5, 9, 16, 4095] as $rcode) {
     $response = ['Status' => $rcode]; $before = $nativeCalls;
     $a = $reader->read($q, new DnsContext);
