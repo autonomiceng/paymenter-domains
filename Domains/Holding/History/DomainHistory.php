@@ -21,7 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefu
 use Paymenter\Extensions\Servers\Domains\Renewal\{Cycle\DomainBilling, Execution\RenewalAttempt};
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DepartedHistory, DomainQueries, StaffDomainStatus};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, RequestFacts, StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, RequestFacts, StaffActions, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 /** What happened to one domain, newest first, for staff and its customer alike. An entry is its kind, how it ended (outcome), the
  * facts saved about it, who asked and when; HistoryWords words it. Only who, and the request and invoice behind it, depend on
@@ -152,8 +152,8 @@ final class DomainHistory
         try { $money = $moneyFor((int) $op->invoice_id); $return = ReturnOutcome::of($op, $money); [$card, $credit] = [$return->refunded(), $return->credited()]; }
         catch (\DomainException) { return; }
         if ($card + $credit === 0) { return; }
-        $staff = collect($op->policy['staff_actions'] ?? [])->where('action', 'refund')->last()['actor_id'] ?? null; $moved = $return->movedAt();
-        $this->add('refund', 'done', $moved === null ? $op->completed_at : new \DateTimeImmutable('@'.$moved), ['action' => $op->action, 'card' => $card, 'credit' => $credit], $staff === null ? null : [(int) $staff, true], $op, $this->invoices->get($op->invoice_id));
+        $staff = StaffActions::refundedBy($op); $moved = $return->movedAt();
+        $this->add('refund', 'done', $moved === null ? $op->completed_at : new \DateTimeImmutable('@'.$moved), ['action' => $op->action, 'card' => $card, 'credit' => $credit], $staff === null ? null : [$staff, true], $op, $this->invoices->get($op->invoice_id));
     }
     private function staffChanges(): void
     {

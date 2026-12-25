@@ -86,7 +86,7 @@ final class RequestOffers
         if($op->state!=='rejected'||$op->completed_at!==null||\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::closed($op->state,$op->safe_code)||!($d=$op->domain)){return false;}
         try {
             return (OperationTerminalProof::safe($op,$d)||ManagementEvidence::resolved($op,$d))
-                &&!collect($op->policy['staff_actions']??[])->contains(fn($row)=>($row['action']??null)==='disposition'&&($row['phase']??null)==='completed');
+                &&StaffActions::completed($op, 'disposition')===[];
         } catch (\Exception) { return false; }
     }
     public static function transferCutoff(Operation $op): bool

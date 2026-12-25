@@ -89,12 +89,8 @@ final class Labels
     /** The stored display name on the latest hold in the request's staff history. Like StaffReviewHistory, actor_id is never resolved for display. */
     private static function holdActor(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): ?string
     {
-        try { $history=$op->policy['staff_actions']??[]; } catch (\Throwable) { return null; }
-        if (!is_array($history)) { return null; }
-        foreach (array_reverse($history) as $entry) {
-            if (is_array($entry)&&($entry['action']??null)==='hold') { $name=$entry['actor_name']??null; return is_string($name)&&trim($name)!==''?trim($name):null; }
-        }
-        return null;
+        try { $name=StaffActions::latest($op, 'hold')['actor_name']??null; } catch (\Throwable) { return null; }
+        return is_string($name)&&trim($name)!==''?trim($name):null;
     }
     /** Details the registrar did not take as ordered, from the attempt and later reads. */
     public static function corrections(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): string

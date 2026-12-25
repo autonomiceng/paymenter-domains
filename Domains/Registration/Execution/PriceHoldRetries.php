@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffActions;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
@@ -24,14 +25,10 @@ final class PriceHoldRetries
     public static function schedule(Operation $op, \DateTimeImmutable $now): bool
     {
         if (!self::candidate($op)) { return false; }
-        $tries=0;$automaticTries=0;$history=$op->policy['staff_actions']??[];
         // Retained History also needs room for staff Release, its return hold, and Cancel and refund.
-        if(!is_array($history)||!array_is_list($history)||count($history)>=95){return false;}
-        foreach($history as $event){
-            if(($event['action']??null)!=='release'||($event['phase']??null)!=='completed'
-                ||($event['before']['reason']??null)!=='registrar_price_increased'){continue;}
-            $tries++;if(($event['automatic']??false)===true){$automaticTries++;}
-        }
+        if(!StaffActions::readable($op)||StaffActions::count($op)>=95){return false;}
+        $tries=StaffActions::releasedFrom($op, 'registrar_price_increased');
+        $automaticTries=StaffActions::releasedFrom($op, 'registrar_price_increased',automatic:true);
         $delay = $tries === 0 ? 900 : ($tries === 1 ? 3600 : 21600);
         $retry = $automaticTries < self::MAX_AUTOMATIC_TRIES;
         AcquisitionResult::schedule($op, $retry ? AcquisitionLane::PriceWait : null, $retry ? $now->getTimestamp() + $delay : null);

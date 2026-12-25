@@ -20,6 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, O
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry,ReadStates};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffActions;
 /** Safe durable staff inbox; expiry/account/generation/obligation distinguish once-only alerts. */
 final class ObligationAlerts
 {
@@ -299,9 +300,8 @@ final class ObligationAlerts
     /** Staff's latest action was a release, the request is moving, and no check has raised the alert since. */
     private static function released(Operation $op,int $lastSeen):bool
     {
-        $history=$op->policy['staff_actions']??[];$last=$history?end($history):[];
-        return in_array($op->state,self::IN_FLIGHT,true)&&($last['action']??null)==='release'&&($last['phase']??null)==='completed'
-            &&is_string($last['at']??null)&&$lastSeen<strtotime($last['at']);
+        $at=StaffActions::releasedAt($op);
+        return in_array($op->state,self::IN_FLIGHT,true)&&$at!==null&&$lastSeen<$at;
     }
     /** Resolve only after a successful, complete inspection, retaining all historical rows. */
     public static function finish(Domain $d,array $active,int $now):void

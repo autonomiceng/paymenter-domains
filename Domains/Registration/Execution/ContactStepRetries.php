@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffActions;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
@@ -31,9 +32,7 @@ final class ContactStepRetries
     /** Automatic tries spent on causes other than Orders off. */
     public static function tries(Operation $op): int
     {
-        $history=$op->policy['staff_actions']??[];
-        if(!is_array($history)){return PHP_INT_MAX;}
-        return count(array_filter($history,static fn($e)=>is_array($e)&&($e['automatic']??false)===true&&($e['before']['reason']??null)!=='processing'));
+        return StaffActions::readable($op)?StaffActions::automaticTriesExcept($op, 'processing'):PHP_INT_MAX;
     }
     public static function exhausted(Operation $op): bool { return self::tries($op)>=count(self::WAITS); }
     /** The current contact hold schedules its next check once. Orders gates that check without changing it. */
