@@ -149,6 +149,11 @@ $stoppedPage=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$chec
 same([],$more($check),'Stopped domain work adds no request action');
 foreach(array_keys(StaffOperationReview::ACTIONS) as $action){if($action!=='resume_observation'){commerceReject(fn()=>$run($check->fresh(),$action));}}
 $stoppedPage->callAction('resume_observation')->assertNotified('Sync resumed');
+expect(str_contains($stoppedPage->html(),'wire:poll.2s.keep-alive="pollManagement"'),'An open page follows the resumed scheduler read');
+DB::table('domains_observation_work')->where('id',$stopped)->update(['safe_code'=>'refreshed']);
+$stoppedPage->call('pollManagement');
+expect(!str_contains($stoppedPage->html(),'wire:poll.'),'Completed scheduled read stops polling');
+DB::table('domains_observation_work')->where('id',$stopped)->update(['safe_code'=>null]);
 same(1,(int)DB::table('domains_observation_work')->where('id',$stopped)->value('resumes'),'Stopped domain work remains resumable after purchase completion');
 same([],$more($check),'Resumed domain work adds no request action');
 commerceReject(fn()=>$run($check->fresh(),'resume_observation'));
@@ -167,6 +172,13 @@ same(2,(int)DB::table('domains_observation_work')->where('id',$stopped)->value('
 DB::table('domains_observation_work')->where('id',$stopped)->delete();ObservationRecords::hold($check->domain->fresh(),'records_unavailable',$clock->now());
 $noRow=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$check->domain_id])->assertActionHidden('resume_observation');
 $noRow->assertActionEnabled('sync_now');
+$noticeRecovery=static function(string $html,string $action): void {
+    $dom=new DOMDocument;@$dom->loadHTML($html);$xpath=new DOMXPath($dom);
+    $buttons='//button[@*[name()="wire:click"][contains(.,"sync_now") or contains(.,"resume_observation")]]';
+    same(1,$xpath->query($buttons)->length,'The domain offers one read recovery');
+    same(1,$xpath->query('//*[@data-piece="notice"]'.$buttons.'[contains(@*[name()="wire:click"],"'.$action.'")]')->length,'The stopped read offers '.$action);
+};
+$noticeRecovery($noRow->html(),'sync_now');unset($noRow);
 // Any domain can stop syncing. One with no request resumes on its own page, through the same writer, audited in its history.
 [$solo]=$prepare(placeholderComFixtureName('staff-solo-placeholder.com'));$run($solo,'recheck');$soloDomain=$solo->domain->fresh();
 DB::table('domains_observation_work')->where('domain_id',$soloDomain->id)->delete();$removeFixtureRequest($solo->id);
@@ -184,9 +196,14 @@ same(5,(int)DB::table('domains_observation_work')->where('id',$soloWork)->value(
 commerceReject(fn()=>app(ObservationWork::class)->resume($soloWork,'staff_review',new StaffSyncReview((int)$staff->id,(int)$soloDomain->id,'stale',StaffOperationReview::ACTIONS['resume_observation'],$clock)));
 commerceReject(fn()=>app(ObservationWork::class)->resume($soloWork,'staff_review',new StaffSyncReview((int)$staff->id+1,(int)$soloDomain->id,StaffSyncReview::stamp($soloDomain->fresh()),StaffOperationReview::ACTIONS['resume_observation'],$clock)));
 same(0,(int)DB::table('domains_observation_work')->where('id',$soloWork)->value('resumes'),'A stale or foreign review resumes nothing');
+// Resuming a sync needs no manage right; without it Resume sync is the stopped read's only recovery.
+$staff->role->update(['permissions'=>array_values(array_diff($all,['admin.domains.manage']))]);unset($soloPage);
+$soloPage=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$soloDomain->id])->assertActionVisible('resume_observation');
+$noticeRecovery($soloPage->html(),'resume_observation');
 $soloPage->callAction('resume_observation')->assertNotified('Sync resumed');
 same(1,(int)DB::table('domains_observation_work')->where('id',$soloWork)->value('resumes'),'No-request domain resumes');
 same(false,$domainResume($soloDomain),'A resumed no-request domain offers no second resume');
+$staff->role->update(['permissions'=>$all]);unset($soloPage);
 // Read resume retains original attempt/funding; limits and current generation remain engine-owned.
 [$resume]=$prepare(placeholderComFixtureName('staff-resume-placeholder.com'));
 // A registration switches from Recheck to Resume at the fifth poll.
