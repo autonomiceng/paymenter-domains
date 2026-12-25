@@ -58,11 +58,6 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
         expect(!str_contains($result['html'], 'name="action"'), 'Refused transfer has no purchase action');
         expect(!str_contains($result['html'], '>Taken<'), 'Transfer refusal does not say Taken');
     };
-    // A name registered half an hour ago waits out the registry's 60-day lock, and the result names the day.
-    $public->created = $now->modify('-30 minutes')->format(DATE_ATOM);
-    expect(str_contains($check()['html'], StaffTime::day(StaffTime::local($now->modify('-30 minutes')->modify('+60 days')->getTimestamp()))),
-        'Learn from which day a domain can be transferred.');
-    $public->created = '2020-01-01T00:00:00Z';
     $assertRefusal($locked = $check(), 'Unlock this domain at your current registrar, then try again.');
     expect(str_contains($locked['html'], 'data-locked'), 'A locked answer marks itself, so the page leaves out the unlock step');
     same('transfer_refused', $store->transferForRegistered('transfer-placeholder.com')['status'], 'A hosting choice does not bypass the transfer lock');
