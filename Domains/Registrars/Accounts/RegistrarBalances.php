@@ -59,6 +59,8 @@ final readonly class RegistrarBalances
         $namesilo=$environment==='live'?\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Live:\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Sandbox;
         return match($registrar){'enom'=>'https://cp.enom.com/','namesilo'=>$namesilo->origin().'/cart/add-funds',default=>throw new \DomainException('Unknown registrar.')};
     }
+    /** The step after a check that failed for no named reason. A row that carries the Check balance button leaves it out. */
+    public const RECHECK='Last check failed. Use Check balance.';
     /** $paused: one connection problem stops every call, and the page says so once, so the last amount stays and no cause shows. */
     public static function facts(Account $a,\DateTimeImmutable $now,bool $paused=false): array
     {
@@ -74,7 +76,7 @@ final readonly class RegistrarBalances
         $cause=match(true){$paused=>null,!$available=>"Couldn't load the account's settings. Use Edit API credentials.",
             $code==='configuration_unavailable'=>"The last check couldn’t load the account settings. Use Check balance.",
             $code==='rate_limited'=>'Check delayed. Try again in a minute.',
-            $code!==null=>'Last check failed. Use Check balance.',!$row?->read_at||$row->amount===null=>null,$unknown=>'Balance is not in USD. Ask the registrar to switch this account to USD.',default=>null};
+            $code!==null=>self::RECHECK,!$row?->read_at||$row->amount===null=>null,$unknown=>'Balance is not in USD. Ask the registrar to switch this account to USD.',default=>null};
         return ['status'=>$unknown?\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL:($low?'Low balance':'OK'),'low'=>$low,'missing'=>$unknown?self::missing($row):null,
             'balance'=>$unknown?null:MoneyDisplay::exact($row->amount,$row->currency),'checked'=>$unknown?null:(int)$row->read_at,'attempted'=>$row->attempted_at??null,
             'cause'=>$cause,'total'=>MoneyDisplay::exact($forecast['total'],$forecast['currency']),'unknown'=>$forecast['unknown'],'unreadable'=>$forecast['unreadable'],'unpriced'=>$forecast['unpriced'],'unobserved'=>$forecast['unobserved']];

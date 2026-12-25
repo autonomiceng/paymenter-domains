@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{
 };
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{FieldRules, HelpHint};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PriceCatalogue, PricingRule, PricingRules};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, IdentityRefused};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, IdentityRefused, LiveActivation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{CatalogueImportFailure, SalesSetupReview, SettingsCatalogue, TldFacts, TldRegistrar};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferTerms, ReviewedPublication};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -353,8 +353,8 @@ final class SettingsActions
                 ||($name==='configure'&&!app(StaffSettingsWrites::class)->connectionAvailable($registrar()))||($name==='probe'&&!app(StaffSettingsWrites::class)->connectionAvailable((string)$registrar()))||($name==='call_limits'&&$registrar()!=='enom');
             $turn=fn()=>self::switchOn($id,$server)?'Turn off':'Turn on';
             $label=$setup?fn()=>self::setupLabel($name,$registrar()!==null):Review::ACTIONS[$name];
-            // Filament adds its own sentence to a confirmation with no description, so those dialogs open as plain forms.
-            $confirm=match(true){$name==='call_limits'=>false,$switch=>$popup?fn()=>self::switchWarning($id,$server)!==null:false,$name==='probe'=>fn()=>$registrar()==='namesilo',default=>self::description($name)!==null};
+            // Filament adds its own sentence to a confirmation with no description, so those dialogs open as plain forms. Turning requests on is no warning either.
+            $confirm=match(true){$name==='call_limits'=>false,$switch=>$popup?fn()=>$name!=='processing'||self::switchOn($id,$server):false,$name==='probe'=>fn()=>$registrar()==='namesilo',default=>self::description($name)!==null};
             $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()?'danger':'gray')->modalWidth(match($name){'call_limits'=>null,'default_pricing'=>Width::Screen,default=>'lg'})
                 ->visible(fn()=>!($setup&&$blocked())&&(!in_array($name,Review::PUBLISHES,true)||self::canSee(Review::permission('publish')))&&self::canSee(Staff::POLICY)&&(collect(Review::rights($name))->every(fn($right)=>self::canSee($right))||($name==='override'&&self::canSee(Review::permission('remove_override'))))&&self::featureSwitch($server,$name,visibility:true))
                 ->requiresConfirmation($confirm)->modalAlignment($popup?\Filament\Support\Enums\Alignment::Center:null)->modalFooterActionsAlignment($popup?\Filament\Support\Enums\Alignment::Center:null)->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHidden($switch&&!$popup)->modalHeading($setup?fn()=>$popup?$turn().' '.self::POPUPS[$id].'?':self::setupHeading($name,$registrar()!==null):$label)
@@ -381,7 +381,7 @@ final class SettingsActions
                         $words=UnexpectedError::explain($error,$name.' setting',$tld??$server);
                         if($name==='call_limits'){Notification::make()->danger()->title("Couldn't save call limits")->body($words)->send();return;}
                         $notice=self::refused($error,$name,$data,$server,$tld);
-                        if($setup&&$name!=='probe'){$notice->title(in_array($notice->getBody(),[self::SAVED_OUTCOME_UNKNOWN,self::GENERIC_OUTCOME_UNKNOWN],true)?"Couldn't confirm the connection":"Couldn't save");}
+                        if($setup&&$name!=='probe'&&$notice->getTitle()!==self::KEY_NOT_SAVED){$notice->title(in_array($notice->getBody(),[self::SAVED_OUTCOME_UNKNOWN,self::GENERIC_OUTCOME_UNKNOWN],true)?"Couldn't confirm the connection":"Couldn't save");}
                         $notice->send();}
                     finally{$livewire->mountedActions=[];}
                 });
@@ -652,7 +652,9 @@ final class SettingsActions
     private static function registrarName(array $data): string { return Accounts::NAMES[$data['registrar']??'']??'The registrar'; }
     /** Only our own rules refuse a change. Any other error means it couldn't be saved. */
     public static function refused(\Throwable $error,string $name,array $data,int $server,?int $tld): Notification
-    { return Notification::make()->danger()->title(match(true){$name==='probe'=>$error->getMessage()===StaffSettingsWrites::NOT_VERIFIED?'Couldn’t verify balance':'Connection test failed',$error instanceof \DomainException=>'Change refused',default=>"Couldn't save"})->body(self::refusal($error,$name,$data,$server,$tld)); }
+    { return Notification::make()->danger()->title(match(true){$name==='probe'=>$error->getMessage()===StaffSettingsWrites::NOT_VERIFIED?'Couldn’t verify balance':'Connection test failed',in_array($error->getMessage(),[AccountBindings::KEY_ELSEWHERE,AccountBindings::KEY_UNANSWERED],true)=>self::KEY_NOT_SAVED,$error instanceof \DomainException=>'Change refused',default=>"Couldn't save"})->body(self::refusal($error,$name,$data,$server,$tld)); }
+    /** A refused NameSilo key says so in its title, and its sentence says why. */
+    private const KEY_NOT_SAVED='Key not saved';
     /** Staff text for a refused settings change; never echoes unrecognized exception text. */
     public static function refusal(\Throwable $error,string $name,array $data=[],int $server=0,?int $tld=null): string
     {
@@ -667,7 +669,7 @@ final class SettingsActions
         if($error instanceof EnomTestCallLimit&&(Account::where('server_id',$server)->value('environment')??($data['environment']??null))==='live'){return 'We stopped this before it reached Enom. Earlier reads may have been sent. Check API calls on the account page.';}
         return $error instanceof EnomTestCallLimit?self::testRefusal($error,$name,$server,$data)
                 :match($error->getMessage()){\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE=>\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::STAFF,PricingRule::TOO_LARGE=>'This makes a price too large to save. Lower the markup or the card fee. Nothing was changed.',StaffSettingsWrites::PROCESSING_UNCHANGED=>'Orders are already set that way. Nothing changed.',
-                AccountBindings::KEY_ELSEWHERE,AccountBindings::KEY_UNANSWERED=>$error->getMessage(),
+                AccountBindings::KEY_ELSEWHERE,AccountBindings::KEY_UNANSWERED,LiveActivation::LIMITS,LiveActivation::UNLISTED=>$error->getMessage(),
                 CardFee::INVALID=>'Enter a card fee from 0% to 99.99% and a fixed amount from $0 to $100,000, with up to two decimal places. Nothing was changed.',
                 OfferTerms::HIDDEN=>"That TLD isn't offered here. Nothing was saved.",
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::NO_SELLER=>'No registrar takes its new orders yet, so Sell would do nothing. Use Start selling on its TLD page to choose one. Nothing was saved.',

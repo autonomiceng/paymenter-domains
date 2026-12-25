@@ -97,6 +97,7 @@ class StaffSettingsWrites
             $account=Account::where('server_id',$r->serverId)->sole();
             if($enabled&&$account->environment==='live'){
                 if(!$this->connectionAvailable($account->registrar_key)){throw new \DomainException(self::CHECKS_OFF);}
+                EnomLiveActivation::requireSiteEntry($account); // Needs no call, so it refuses before the balance read. approve() asks again under the lock.
                 $this->afterBalanceRead($r,$clock,$now,'processing','Couldn’t read the balance. Try again.',function(bool $read)use($r,$write):void {if($read){$write();$r->record();}});
             }else{$r->local($write);}
             return null;

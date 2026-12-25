@@ -11,7 +11,7 @@ use Filament\Facades\Filament;
 use Illuminate\Support\Facades\{Auth,DB,Route};
 use Livewire\Livewire;
 use Filament\Actions\Testing\TestAction;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\{ActivationStatus,RegistrarAccount,RegistrarBalances as BalancesPage,RegistrarHistory,RegistrarSetup};
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,RegistrarBalances as BalancesPage,RegistrarHistory,RegistrarSetup};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
@@ -70,7 +70,7 @@ $off=App\Models\Server::create(['name'=>'Old account','extension'=>'Domains','ty
 $demoId=(int)App\Models\Server::max('id')+1;fixtureAccount($demoId,'namesilo','demo-namesilo');$demo=Account::where('server_id',$demoId)->sole();
 App\Models\Server::whereKey($demo->server_id)->update(['name'=>'Demo NameSilo']);
 Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__,2).'/Domains/resources/views');
-staffPanel();$panel=Filament::getCurrentPanel();$pages=[RegistrarSetup::class,RegistrarAccount::class,RegistrarHistory::class,BalancesPage::class,ActivationStatus::class];$panel->pages($pages);
+staffPanel();$panel=Filament::getCurrentPanel();$pages=[RegistrarSetup::class,RegistrarAccount::class,RegistrarHistory::class,BalancesPage::class];$panel->pages($pages);
 Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($panel,$pages){foreach($pages as $page){$page::registerRoutes($panel);}});app('router')->getRoutes()->refreshNameLookups();
 $staff=staffUser([Staff::VIEW]);Auth::setUser($staff);
 $sync=\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::lastSync((int)$enom->server_id);
@@ -98,9 +98,8 @@ $siloRows=static fn()=>array_column(\Paymenter\Extensions\Servers\Domains\Staff\
 if ($registrarsPart === 'list') {
 // Navigation: one Registrars entry; Balances and Activation leave the menu and Balances redirects.
 same('Registrars',RegistrarSetup::getNavigationLabel(),'Registrars navigation label');
-foreach([BalancesPage::class,ActivationStatus::class,RegistrarAccount::class] as $page){expect(!$page::shouldRegisterNavigation(),$page.' is not in navigation');}
+foreach([BalancesPage::class,RegistrarAccount::class] as $page){expect(!$page::shouldRegisterNavigation(),$page.' is not in navigation');}
 Livewire::actingAs($staff)->test(BalancesPage::class)->assertRedirect(RegistrarSetup::getUrl());
-Livewire::actingAs($staff)->test(ActivationStatus::class)->assertRedirect(RegistrarSetup::getUrl());
 Livewire::actingAs(staffUser([]))->test(RegistrarSetup::class)->assertForbidden();
 // List page.
 $list=Livewire::actingAs($staff)->test(RegistrarSetup::class)->assertSuccessful()->assertSee('Registrars')->assertActionDoesNotExist('add_account');
@@ -328,8 +327,7 @@ DB::table('domains_accounts')->where('server_id',$silo->server_id)->update(['pro
 $ordersOff=Paymenter\Extensions\Servers\Domains\Presentation\State::OrdersPaused->label();
 // The head says Orders off, so the Orders row (Off) gives only the actual setup step, the same one the refusal toast names.
 $savedCache=config('cache.default');config(['cache.default'=>'array']);$cacheStep='Use a shared cache (database, Redis or Memcached), then try Orders again.';
-$pausedHtml=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee($ordersOff)->assertSee('Turned off by staff')
-    ->assertSee($cacheStep)->html();
+$pausedHtml=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee($ordersOff)->assertSee($cacheStep)->html();
 same(1,substr_count($pausedHtml,$ordersOff)+substr_count($pausedHtml,'Orders are off'),'Orders off shows once on the account page');unset($pausedHtml);
 same($cacheStep,\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException('Runtime acceptance and shared workers are required.'),'processing',[],(int)$silo->server_id),
     'The Orders refusal names the same setup step as the row');
@@ -382,6 +380,13 @@ Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->serv
     ->tap(fn($t)=>same(['Turn on registrar requests?',''],[$t->instance()->getMountedAction()->getModalHeading(),trim(strip_tags((string)$t->instance()->getMountedAction()->getModalDescription()))],'A TEST account spends nothing, so its turn-on dialog has no body'))
     ->callMountedAction()->assertHasNoActionErrors()->assertNotified("Couldn't save");
 same(false,(bool)Account::findOrFail($enom->id)->processing_enabled,'A refused resume keeps orders paused');
+// The dialog says that waiting work returns to the queue only when some waits.
+$turnOn=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id));
+DB::beginTransaction();$requests=DB::table('domains_operations')->where('server_id',$enom->server_id);
+(clone $requests)->update(['state'=>'completed','safe_code'=>null]);same(null,$turnOn(),'With nothing waiting the TEST dialog stays empty');
+(clone $requests)->limit(1)->update(['state'=>'queued']);expect($turnOn()!==null,'A queued request adds the waiting line');
+(clone $requests)->update(['state'=>'held','safe_code'=>'processing']);expect($turnOn()!==null,'A paid order held while requests were off adds it too');
+DB::rollBack();
 Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>999999])->assertNotFound();
 Livewire::actingAs(staffUser([]))->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertForbidden();
 }
@@ -439,22 +444,30 @@ $approve($site);expect($activationClass::current($liveBinding),'The saved approv
 config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence.sha256'=>str_repeat('b',64)]);
 expect($activationClass::current($liveBinding),'Changed proof alone never withdraws the approval');
 // Each state of the page around the switch, by its keys: the head's tone, the switch, the link to this account's open requests and the failing System checks.
+$tlds=\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource::class;
+Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>$tlds::registerRoutes($panel));app('router')->getRoutes()->refreshNameLookups();
 $tone=static fn(string $state)=>constant(\Paymenter\Extensions\Servers\Domains\Presentation\State::class.'::'.$state)->tone(\Paymenter\Extensions\Servers\Domains\Presentation\Reader::Staff)->value;
-$switchPage=static function()use($admin,$enom):array {
-    $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id]);$html=$page->html();
+$switchPage=static function(?App\Models\User $staff=null)use($admin,$enom,$tlds):array {
+    $page=Livewire::actingAs($staff??$admin)->test(RegistrarAccount::class,['account'=>$enom->server_id]);$html=$page->html();
     preg_match('/data-domains-tone="([a-z_-]+)"[^>]*data-domains-key="status"/',(string)$page->instance()->getSubheading(),$head);
     preg_match('/role="switch"[^>]*aria-checked="(true|false)"[^>]*aria-label="Registrar requests"/',$html,$switch);
     // The fixture moved the site address, so the link is compared from its path on.
     $link=e((string)strstr((string)RegistrarFacts::requestsUrl((int)$enom->server_id,RegistrarFacts::OPEN_REQUESTS),'/admin/'));
-    return ['head'=>$head[1]??null,'switch'=>$switch[1]??null,'open'=>substr_count($html,$link)>0&&str_contains($html,'aria-label="View open registrar requests"'),
+    return ['head'=>$head[1]??null,'switch'=>$switch[1]??null,'open'=>substr_count($html,$link)>0&&str_contains($html,'aria-label="'.($open=RegistrarFacts::requests((int)$enom->server_id)['open']).' open registrar '.($open===1?'request':'requests').'"'),
+        'notice'=>str_contains($html,'sales-cause'),'choose'=>str_contains($html,e((string)strstr($tlds::getUrl('index',['account'=>$enom->server_id]),'/admin/'))),
         'checks'=>array_column($page->instance()->checks()['failing'],'label'),'id'=>str_contains($html,AccountBindings::binding(Account::findOrFail($enom->id))->fingerprint)];
 };
 $savedOn=static fn(bool $on)=>DB::table('domains_accounts')->where('id',$enom->id)->update(['processing_enabled'=>$on]);
 $shown=static fn(array $page)=>[$page['head'],$page['switch'],$page['open'],$page['id']];
 $savedOn(true);$on=$switchPage();same([$tone('Active'),'true',true,true],$shown($on),'Live on: the head is Active, the switch is on and the count links to the requests');
 expect(in_array('Transfers',$on['checks'],true),'An answer that says nothing about transfers is a failing System check, and requests stay on');
+same([false,true,false],[$on['notice'],$on['choose'],$switchPage(staffUser([Staff::VIEW]))['choose']],'With no TLD selected the Sales section has no notice, and the TLDs row links to the list for staff who can set up sales');
+expect(!str_contains(Livewire::actingAs($admin)->test(RegistrarHistory::class,['account'=>$enom->server_id])->html(),'registrar-status'),'With no TLD selected the History tab adds no notice either');
 $history=['timezone'=>'America/Los_Angeles','lag'=>60,'retention'=>86400];config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence.history.transfer'=>$history]);
 expect(!in_array('Transfers',$switchPage()['checks'],true),'With the transfer answer the check goes');
+$entry='domains.enom_live.accounts.'.$enom->stable_identity;$saved=config($entry);config(['domains.enom_live.transfer'=>true,$entry.'.daily_spend_limit_usd'=>'25.00']);
+$money=static fn(bool $answered)=>$activationClass::charges(Account::findOrFail($enom->id),$answered);
+expect($money(true)!==$money(false),'The charge line names transfers only when the recorded reply covers them');config(['domains.enom_live.transfer'=>null,$entry=>$saved]);
 config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence'=>$liveEvidence]);
 $savedOn(false);same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Live off: the head says requests are off and the count still links');
 $savedOn(true);$approve('https://elsewhere.example.invalid');$reads=$switchPage();
@@ -462,18 +475,43 @@ same([$tone('OrdersPaused'),'false',true,true],$shown($reads),'Saved on but read
 Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertActionExists(TestAction::make('processing_'.$enom->server_id)->schemaComponent('sheet','content'));
 $activation->delete();same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Never turned on: off, with the Live account ID to copy');
 $stops=$activationClass::problems(Account::findOrFail($enom->id),$activationClass::features($liveBinding));
-expect(in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::SETUP,$stops,true),'Missing daily limits stop the switch with the site admin\'s step');
+expect(in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::LIMITS,$stops,true),'Missing daily limits stop the switch with the site admin\'s step');
+$siteOff=array_map(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::siteOff(...),['catalogue','registration','management','renewal','transfer']);
+same([1,3],[count(array_unique(array_slice($siteOff,0,3))),count(array_unique($siteOff))],'A Live feature the site has not turned on is asked for by name: sales, renewals or transfers');
 same($stops[0],\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id)),'A stopped turn-on dialog gives the first reason alone, with no money line');
 $listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$unlisted=$switchPage();
-same(['false',true,[]],[$unlisted['switch'],$unlisted['id'],array_values(array_intersect(['Transfers'],$unlisted['checks']))],'An account outside the site\'s list stays off, shows its ID and has no answer check');
+same(['false',true,['Site setup']],[$unlisted['switch'],$unlisted['id'],array_values(array_intersect(['Transfers','Site setup'],$unlisted['checks']))],'An account outside the site\'s list stays off, shows its ID, fails Site setup and has no answer check');
+expect(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id))!==$stops[0],'An unlisted account asks to be added, not for limits alone');
 config(['domains.enom_live.accounts'=>$listed]);$savedOn(false);$approve($site);
 $approve('https://elsewhere.example.invalid');$assertOff('Another site\'s');gc_collect_cycles();gc_mem_caches();$activation->delete();
 same(['Off',null],[$checklist()['Renewals']['value'],$checklist()['Renewals']['action']],'A Live feature has no switch before requests are approved');
+same($checklist()['Renewals']['cause'],$checklist()['DNS, nameservers and contacts']['cause'],'Before requests are on, the DNS row gives the same first step as the Renewals row');
 $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSee($checklist()['Renewals']['cause'])
     ->assertSee('Managed domains waiting')->assertSee('Open domain')->assertDontSee('attention while this is off')->assertActionDoesNotExist(setupAction('live_renewal',(int)$enom->server_id));
 \Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::setup((int)$enom->server_id,$page->instance()->reviewStamp,'live_renewal')->getActionFunction()([],$page->instance());
 same(0,App\Models\Server::findOrFail($enom->server_id)->settings()->where('key','domains_enom_live_renewal')->count(),'A Live switch with empty form data creates no acceptance');
 unset($page);gc_collect_cycles();gc_mem_caches();
+// A copy of another site. The switch row and Site setup name the first site. A row the copy stops keeps its word alone, and Balance its time, with nothing to press.
+$attempted=json_encode(['source'=>'manual','attempted_at'=>$clock->now()->getTimestamp(),'last_error_code'=>'configuration_unavailable','amount'=>null,'currency'=>null,'read_at'=>null],JSON_THROW_ON_ERROR);
+DB::table('domains_accounts')->where('id',$enom->id)->update(['balance_observation'=>$attempted]);
+$rowParts=static function()use($admin,$enom):array {
+    \Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads::end();$page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id]);$parts=[];
+    foreach(explode('wire:partial="schema-component::content.',$page->html()) as $part){$parts[(string)strtok($part,'"')]=$part;}
+    $setup=collect($page->instance()->checks()['failing'])->firstWhere('label','Site setup');
+    return [$parts,(string)($setup['cause']??'')];
+};
+$line=static fn(array $parts,string $key)=>preg_match('/data-piece="sub">([^<]*)</',$parts[$key]??'',$m)?trim($m[1]):null;
+[$own]=$rowParts();
+DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>'https://first.example.invalid']);[$copy,$setup]=$rowParts();
+expect(str_contains($copy['sheet.account.switch-orders']??'','first.example.invalid')&&str_contains($setup,'first.example.invalid'),'On a copy the switch row and Site setup name the first site');
+config(['domains.enom_live.accounts'=>[]]);[$bare,$bareSetup]=$rowParts();config(['domains.enom_live.accounts'=>$listed]);
+expect(str_contains($bare['sheet.account.switch-orders']??'','first.example.invalid')&&str_contains($bareSetup,'first.example.invalid'),'A copy that lists no Live account still names the first site in both rows');unset($bare);
+same([],array_values(array_filter(['sheet.account.row-api-connection','sheet.account.row-api-calls','sheet.sales.row-transfers-experimental','sheet.renewal.row-renewals','sheet.renewal.switch-dns','sheet.usage.balance'],
+    static fn(string $key)=>!isset($copy[$key])||str_contains($copy[$key],'<button')||($key!=='sheet.usage.balance'&&$line($copy,$key)!==null))),'On a copy each stopped row shows its word alone, with nothing to press');
+expect($line($copy,'sheet.usage.balance')!==null&&$line($copy,'sheet.usage.balance')!==$line($own,'sheet.usage.balance')&&str_ends_with((string)$line($own,'sheet.usage.balance'),(string)$line($copy,'sheet.usage.balance')),
+    'On a copy Balance keeps the time of its last attempt and drops the step');
+expect(!str_contains($copy['sheet.account.row-api-user']??'<button','<button'),'On a copy the API user has no Edit');
+DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>$site,'balance_observation'=>null]);unset($own,$copy);gc_collect_cycles();gc_mem_caches();
 DB::table('domains_accounts')->where('id',$enom->id)->update(['environment'=>'test','live_site'=>null,'account_fingerprint'=>(new AccountBinding('enom',(int)$enom->server_id,Environment::Test,$enom->stable_identity))->fingerprint,
     'identity_fingerprint'=>hash('sha256',json_encode(['enom','test',$enom->stable_identity],JSON_THROW_ON_ERROR))]);
 $bindings->configure((int)$enom->server_id,'enom',Environment::Test,['token'=>$enom->stable_identity]);
@@ -493,6 +531,10 @@ foreach(['Renewals'=>'test_renewal','DNS, nameservers and contacts'=>'test_manag
     // The row stays one plain line; System checks lists the managed domains that wait.
     same([null,1],[$offRows[$label]['tone'],$offRows[$label]['paused']['count']??null],$label.' leaves its managed domain to System checks');
 }
+// The rows already say Off. Staff who can turn DNS on read what Transfers says, who turned it off. Staff who can't read whom to ask.
+$acting=Auth::user();$dnsLine=static function(App\Models\User $as)use($checklist):array {Auth::login($as);$rows=$checklist();return [$rows['DNS, nameservers and contacts']['cause'],$rows['Transfers (Experimental)']['cause']];};
+[$mine,$transfers]=$dnsLine($admin);[$theirs]=$dnsLine(staffUser([Staff::VIEW]));$acting===null?Auth::logout():Auth::login($acting);
+same([true,true],[$mine===$transfers,trim((string)$theirs)!==''&&$theirs!==$mine],'An Off DNS switch names who turned it off, or whom to ask');
 $pausedChecks=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks($offRows);
 same(1,count($pausedChecks),'One System checks row covers every Off switch');$waiting=$pausedChecks[0];
 same(['1','warning','Open domain'],[$waiting['value'],$waiting['tone'],$waiting['buttons'][0]->getLabel()],'System checks names the waiting domain and the Off switches');

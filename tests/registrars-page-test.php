@@ -20,6 +20,9 @@ $note=static function()use($staff,$server):string {
 };
 $shown=$note();
 expect($cause!==null&&str_contains($shown,$cause),'Failed balance check names its recovery step');
+// The account page has the button in the row, so the step isn't said twice there.
+$onPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful()->assertActionVisible('checkBalance');
+expect(!str_contains(html_entity_decode($onPage->html()),$cause),'The Balance row with the button leaves the step out');
 // A past settings failure on a now matched account needs a new check, not a credential change.
 $attempt=$clock->now()->getTimestamp()+120;
 fixtureBalance((int)$server->id,['last_error_code'=>'configuration_unavailable','attempted_at'=>$attempt]);

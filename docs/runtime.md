@@ -58,7 +58,6 @@ The native producer seam is owned at registration and runs independent holding a
 Each registrar account page (Domains → Settings → Registrars) shows its go-live facts in the Setup checklist
 and System checks, from saved local facts only, without constructing provider readers or
 executors. Registration, transfer, renewal and management acceptance remain independent.
-The old Activation status address redirects to Registrars.
 Runtime diagnostics use bounded reasons and numeric locators. Expected ineligibility uses an
 atomic per-producer/reason UTC-day slot on supported shared cache stores; local or unavailable
 stores keep these notices quiet. Unexpected failures remain warnings. Candidate filters exclude
@@ -83,7 +82,7 @@ These deployment and request checks have no page; review them before turning pro
 - Reminder delivery: approve the optional reminder schedule and verify native channels, templates and preferences. Required paid-code and account-credit notices remain active; uncertain handoffs need staff inspection.
 - Domain imports require verified native prerequisites, ownership, provenance and reviewed adoption proof before enabling `domains.adoption.enabled`.
 - Enom identity: set `domains.enom_identity.environment` to `test` or `live` before extension boot to allow identity and balance reads. This does not turn on prices or processing.
-- NameSilo: set `domains.namesilo_account.environment` to `test` or `live` before extension boot, then use Connect. NameSilo does not confirm account ownership. See [local enrollment](design/local-account-binding.md) and, for Live, [live activation](design/live-activation.md).
+- NameSilo: set `domains.namesilo_account.environment` to `test` or `live` before extension boot, then use Connect. NameSilo does not confirm account ownership. See [local enrollment](design/local-account-binding.md) and, for Live, [Live approval](design/live-activation.md).
 
 Domains publishes `Renewal/Cycle/AutoPayAuthorization`: `renewalAutoPayContext(invoiceId)`
 returns integer `service_id`, `agreement_id`, `operation_id`, `generation`, string

@@ -159,8 +159,7 @@ EnomLiveCalls::reserve($liveBinding);
 foreach([null,0,'invalid'] as $badCap){
     config(['domains.enom_live.accounts.live-cap-uid.daily_call_cap'=>$badCap]);
     $facts=\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::calls($live);
-    same('Our saved daily call limit is missing or 0. Ask your site admin to set a limit above 0 using Edit on API calls.',
-        $facts['sub'],'An unusable Live call limit names the settings fix instead of waiting for reset');
+    same([null,\Paymenter\Extensions\Servers\Domains\Presentation\State::Failed],[$facts['value'],$facts['state']],'An unusable Live call limit is Failed with no count, instead of waiting for reset');
     try{EnomLiveCalls::reserve($liveBinding);expect(false,'Unusable Live cap allowed a call');}catch(EnomTestCallLimit){}
 }
 config(['domains.enom_live.accounts.live-cap-uid.daily_call_cap'=>6]);

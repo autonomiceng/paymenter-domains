@@ -50,7 +50,6 @@ DATABASE = {
     'NameSilo/CredentialAuthenticator.php': (1, 'As above.'),
     'Enom/Accounts/ApiCallLimits.php': (2, 'Unknown limits show as unknown; sends check their own.'),
     'Enom/Accounts/EnomBillZones.php': (1, 'An unsaved sample is logged and taken again.'),
-    'Enom/Accounts/EnomLiveCalls.php': (1, 'Says that the limits could not be read; sends are refused.'),
     'Enom/Accounts/EnomTestSendLimit.php': (2, 'An unreadable count refuses the send.'),
     'Enom/Driver.php': (1, 'Keeps only a used-up budget; every subclass, so a database error, is thrown on.'),
     'Enom/EnomAdoptionReader.php': (1, 'An import check that fails imports nothing.'),

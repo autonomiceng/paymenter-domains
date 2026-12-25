@@ -402,7 +402,7 @@ $page=$caseList();
 $notes=$page->instance()->getTable()->getColumns()['note'];$built=$page->instance()->getTableRecords()->keyBy('id');
 foreach([$queuedOff,...$moreOff] as $d){$notes->record($built[$d->id])->getState();}
 $switches=array_values(array_filter(DB::getQueryLog(),static fn(array $q)=>str_contains($q['query'],'domains_accounts')&&str_contains($q['query'],'processing_enabled')));DB::disableQueryLog();
-$perRow=array_filter(array_column($switches,'query'),static fn(string $sql)=>!str_contains($sql,'limit '.(\Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries::SNAPSHOT_LIMIT+1)));
+$perRow=array_filter(array_column($switches,'query'),static fn(string $sql)=>!str_contains($sql,'environment'));
 expect($switches!==[],'The list reads the Orders switches');
 same([],array_values($perRow),'Three queued registrations read the Orders switches from the list snapshot, never per row');
 $accounts->update(['processing_enabled'=>true]);

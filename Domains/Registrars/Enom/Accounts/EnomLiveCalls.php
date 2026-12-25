@@ -14,28 +14,21 @@ final class EnomLiveCalls
 {
     private static function reservations(): LiveReservations {return new LiveReservations(new EnomLiveReservationPolicy);}
     public static function reserve(AccountBinding $b,?Money $cost=null): string
+    {OperationClaims::outside();return self::refusing(static fn():string=>self::reservations()->reserve($b,$cost));}
+    /** A reservation that can't be made is the typed refusal of a call that was never sent. */
+    private static function refusing(\Closure $reserve): string
     {
-        OperationClaims::outside();
-        try{return self::reservations()->reserve($b,$cost);}catch(\PDOException $error){throw $error;}
+        try{return $reserve();}catch(\PDOException $error){throw $error;}
         catch(LiveReservationLimit $limit){EnomTestCalls::refuse($limit->dailyCap===null?'send_check':'over_limit');}catch(\Throwable){EnomTestCalls::refuse();}
-    }
-    public static function facts(AccountBinding $b): string
-    {
-        try {
-            $config=EnomLive::account($b);$row=self::reservations()->usage($b);$amount=bcdiv((string)$row['spend_micros'],'1000000',6);
-            return $row['used'].' / '.($config['daily_call_cap']??0).' calls under our daily call cap; $'.$amount.' / $'.($config['daily_spend_limit_usd']??'0.00').' reserved today (UTC). Failed and unsent reservations remain counted.';
-        }catch(\Throwable){return 'Our live account safety limits could not be read; sends are refused.';}
     }
     public static function read(string $uid): string
     {
-        // Identity-only deployments retain their existing read-only behavior.
-        if(!EnomLive::requested()){return '';}
-        $uid=strtolower($uid);$held=false;
-        foreach(Account::where('registrar_key','enom')->where('environment','live')->get() as $a){
-            try{$binding=AccountBindings::binding($a);$held=$held||$a->stable_identity===$uid;if($a->stable_identity===$uid&&EnomLive::enabled($binding,'catalogue')){return self::reserve($binding);}}catch(\PDOException|EnomTestCallLimit $error){throw $error;}catch(\Throwable){continue;}
-        }
-        // A login no account holds yet gets its first check when the site's list names it. Later reads count against that entry.
-        if(!$held&&array_key_exists($uid,(array)config('domains.enom_live.accounts',[]))){return '';}
-        EnomTestCalls::refuse();
+        $uid=strtolower($uid);
+        // A login the site's list doesn't name keeps the identity-only read of a deployment with no Live action on.
+        if(!array_key_exists($uid,(array)config('domains.enom_live.accounts',[]))){if(EnomLive::requested()){EnomTestCalls::refuse();}return '';}
+        // A listed login is held to its entry whatever is turned on: through its account, or by itself before an account holds it.
+        $holder=Account::where('registrar_key','enom')->where('environment','live')->get()->first(static fn(Account $a):bool=>$a->stable_identity===$uid);
+        return self::refusing(static fn():string=>$holder!==null?self::reservations()->reserve(AccountBindings::binding($holder))
+            :LiveReservations::reserveLogin('enom',$uid,EnomLive::entry($uid)));
     }
 }

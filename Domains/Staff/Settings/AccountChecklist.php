@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,TldResource};
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\SetUpSales;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{
     CatalogueFreshness, Facts, Intent, StaffCatalogue,
 };
@@ -72,20 +73,28 @@ final class AccountChecklist
                 $switch===null=>[...self::unavailable($label,$help),'cause'=>'Restore the API connection first.'],
                 !$switch['available']=>self::unavailable($label,self::siteOff($a)),
                 default=>self::writeSwitch($a,$label,$key,$switch['on'],$help)};
-            $rows[]=$key==='management'&&$switch!==null&&($switch['available']||!$paused)?[...$row,'cause'=>!$paused&&($pause=self::managementPause($a))?ucfirst($pause[0]).'. '.ucfirst($pause[1]).'.':null,'help'=>$help]:$row;
+            $rows[]=$key==='management'&&$switch!==null&&($switch['available']||!$paused)?[...$row,'cause'=>$row['cause']??($paused?null:self::managementLine($a)),'help'=>$help]:$row;
         }
         if($binding!==null&&($late=self::lateRenewal($a,$binding))!==null){$rows[]=$late;}
-        if($binding!==null&&$a->environment==='live'&&($missing=self::transferAnswer($binding))!==null){$rows[]=self::answer('Transfers',$missing);}
+        if($binding!==null&&$a->environment==='live'&&!self::transfersAnswered($binding)){$rows[]=self::answer($a,'Transfers');}
         return $rows;
     }
-    /** A dated answer the site admin still owes this account. It stops its own feature only, so it is a System check and the switch stays available. */
-    private static function answer(string $label,string $ask): array { return [...self::row($label,'Not set','warning',$ask),'check'=>true]; }
-    /** The words for a Live account whose dated answer says nothing about transfers. Null when it does, or with no answer at all: the switch says that. */
-    private static function transferAnswer(AccountBinding $b): ?string
+    /** The registrar's reply the site admin still owes this account, named by the row's label. It stops its own feature only, so it is a System check and the switch stays available. */
+    private static function answer(Account $a,string $label): array
+    { return [...self::row($label,'Not set','warning',LiveActivation::replyMissing(TldFacts::registrar($a->registrar_key))),'check'=>true]; }
+    /** False for a Live account whose recorded reply says nothing about transfers. True when it does, or with no reply at all: the switch says that. */
+    private static function transfersAnswered(AccountBinding $b): bool
     {
         $engine=EnomLiveActivation::engine($b);
-        try{$e=$engine->evidence($b);}catch(\DomainException){return null;}
-        try{$engine->history($b,$e,'transfer');return null;}catch(\DomainException $missing){return $missing->getMessage();}
+        try{$e=$engine->evidence($b);}catch(\DomainException){return true;}
+        try{$engine->history($b,$e,'transfer');return true;}catch(\DomainException){return false;}
+    }
+    /** A Live account the site's list of Live accounts doesn't name. Its site admin adds it by the Live account ID. */
+    public static function unlisted(Account $a): bool
+    {
+        if($a->environment!=='live'){return false;}
+        $listed=config('domains.'.$a->registrar_key.'_live.accounts');
+        return !collect(is_array($listed)?$listed:[])->contains('fingerprint',$a->account_fingerprint);
     }
     /** The site allows late renewal and this account can't do it yet, with why. Null when it can, or while the site rule is off. */
     private static function lateRenewal(Account $a,AccountBinding $binding): ?array
@@ -96,7 +105,7 @@ final class AccountChecklist
             return self::row('Late renewal','Paused',null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('actual_charge_changed'));
         }
         if(RegistrarRegistry::settings($binding)->lateRenewalAvailable()){return null;}
-        return RegistrarRegistry::settings($binding)->purchaseAccepted('renewal')?self::answer('Late renewal',EnomLiveActivation::engine($binding)->answer('late renewal')):self::row('Late renewal','Paused',null,'Turn on Renewals first.');
+        return RegistrarRegistry::settings($binding)->purchaseAccepted('renewal')?self::answer($a,'Late renewal'):self::row('Late renewal','Paused',null,'Turn on Renewals first.');
     }
     /** Live stays off until activation; sent transfers keep reconciling after revocation. */
     private static function transfers(Account $a,?object $binding,?bool $gate,\Closure $off): array
@@ -114,27 +123,38 @@ final class AccountChecklist
             default=>'Set domains.enom_writes.transfer to true in the site config, then turn on Transfers here.'};
         return $gate===true?self::row(self::TRANSFER_LABEL,'On','success',self::transferCause(true),null,self::TRANSFERS):self::unavailable(self::TRANSFER_LABEL,$help);
     }
+    private const OFF='Turned off by staff.';
+    private const REQUESTS_FIRST='Turn Registrar requests on first.';
     private static function transferCause(bool $on): ?string
     {
-        return $on?null:'Turned off by staff. Review transfer readiness, then turn on when ready.';
+        return $on?null:self::OFF;
     }
     /** A Live feature needs Registrar requests approved first. Renewals also start invoices, so a bad calendar stops them turning on. */
     private static function writeSwitch(Account $a,string $label,string $key,bool $on,string $help): array
     {
         $live=$a->environment==='live';$action=($live?'live_':'test_').$key;
         $row=self::paused($a,match(true){$on=>self::row($label,'On','success',$key==='transfer'?self::transferCause(true):null,$action,$help),
-            $live&&!EnomLiveActivation::current(AccountBindings::binding($a))=>self::row($label,'Off',null,'Turn Registrar requests on first.',null,$help),
+            $live&&!EnomLiveActivation::current(AccountBindings::binding($a))=>self::row($label,'Off',null,self::REQUESTS_FIRST,null,$help),
             $key==='renewal'&&SiteRules::read('renewal_billing')===null=>self::row($label,'Off',null,'Renewal billing is paused. Save the invoice days in Domains > Settings first.',null,$help),
             default=>self::row($label,'Off',null,$key==='transfer'?self::transferCause(false):null,$action,$help)});
         return $row;
     }
-    /** Why DNS, nameservers and contacts changes are paused, first closure first: site or account setup, Live approval, then consent. A saved On can outlive all three. Null only when approved; a failed read is never approval. */
-    public static function managementPause(Account $a): ?array
+    /** Why DNS, nameservers and contacts changes are paused, first closure first: 'setup' (site or account setup), 'requests' (a Live account
+     * not turned on), then 'off' (the switch). A saved On can outlive the first two. Null only when changes are sent; a failed read ('unread') never is. */
+    public static function managementPause(Account $a): ?string
     {
         try{$b=AccountBindings::binding($a);$settings=RegistrarRegistry::settings($b);
-            return match(true){$settings->managementAccepted()=>null,!$settings->managementEnabled()=>['changes are paused by site or account setup','ask your site admin to check setup'],
-                $a->environment==='live'&&!EnomLiveActivation::current($b)=>['Live setup approval is not current','ask staff who approve Live spending to review setup'],
-                default=>['changes are paused','ask staff who manage registrar settings to review management approval']};}catch(\Throwable){return ['management readiness could not be read','ask your site admin to check setup'];}
+            return match(true){$settings->managementAccepted()=>null,!$settings->managementEnabled()=>'setup',
+                $a->environment==='live'&&!EnomLiveActivation::current($b)=>'requests',default=>'off'};}catch(\Throwable){return 'unread';}
+    }
+    /** A pause only the site admin can lift, as [cause, fix] for a sentence that says why nothing was sent. */
+    public const SITE_PAUSES=['setup'=>['changes are paused by site or account setup','ask your site admin to check setup'],'unread'=>['management readiness could not be read','ask your site admin to check setup']];
+    /** The DNS row's line. The row already says Off, so staff who can turn it on only read who turned it off. */
+    private static function managementLine(Account $a): ?string
+    {
+        return match($pause=self::managementPause($a)){null=>null,'requests'=>self::REQUESTS_FIRST,
+            'off'=>Staff::can(Staff::POLICY)&&Staff::can(StaffSettingsReview::permission(($a->environment==='live'?'live_':'test_').'management'))?self::OFF:'Ask staff who manage registrar settings to turn this on.',
+            default=>ucfirst(self::SITE_PAUSES[$pause][0]).'. '.ucfirst(self::SITE_PAUSES[$pause][1]).'.'};
     }
     /** One switch stops or starts every registrar request on this account, and on a Live account turning it on is the approval.
      * Off names what blocks it, or what Off means. On has no next step, so it skips the setup checks, which can build the order runtime. */
@@ -150,16 +170,18 @@ final class AccountChecklist
     {
         $money=null;
         if($a->environment==='live'){
-            try{if(($stops=self::blocked($a))!==null){return $stops;}$money=EnomLiveActivation::charges($a);}catch(\DomainException $refused){return $refused->getMessage();}
+            try{if(($stops=self::blocked($a))!==null){return $stops;}$money=EnomLiveActivation::charges($a,self::transfersAnswered(AccountBindings::binding($a)));}catch(\DomainException $refused){return $refused->getMessage();}
         }
         // Unsent work: queued for a worker, or a paid order held while requests were off.
         $waits=Operation::where('server_id',$a->server_id)->where(fn($q)=>$q->where('state','queued')->orWhere(fn($q)=>$q->where('state','held')->where('safe_code','processing')))->exists();
         return implode(' ',array_filter([$money,$waits?'Waiting orders, renewals and changes return to the queue.':null]))?:null;
     }
-    /** The first thing that stops this account turning on, in the words the writer refuses with. Null when nothing does. */
+    /** The first thing that stops this account turning on: a copied site, a Live account the site doesn't list, then the words the writer refuses with. Null when nothing does. */
     public static function blocked(Account $a): ?string
     {
         try{
+            if(($copy=LiveActivation::copyStops($a))!==null){return $copy;}
+            if(self::unlisted($a)){return LiveActivation::UNLISTED;}
             if($a->environment==='live'){return EnomLiveActivation::problems($a,EnomLiveActivation::features(AccountBindings::binding($a)))[0]??null;}
             return app(AccountBindings::class)->configurationAvailable((int)$a->server_id)?StaffSettingsWrites::processingBlocker($a):LiveActivation::loginRefused($a->registrar_key);
         }catch(\PDOException $error){throw $error;}catch(\Exception){return LiveActivation::loginRefused($a->registrar_key);}
@@ -200,12 +222,14 @@ final class AccountChecklist
                     });
             }
         } catch (\Throwable $error) { $endings=[];$chosen=[];$failed=DomainDecisions::unreadable($error,(int)$a->server_id); }
-        try { $url=WhatYouSell::salesUrl(['account'=>$a->server_id]); } catch (\Throwable) { $url=null; }
         // Orders off or a connection problem pauses sales but keeps the saved choices, so the row counts both.
         $paused=!$endings&&$chosen&&(!$a->processing_enabled||$connectionPaused);
-        $cause=match(true){$failed!==null=>$failed,$paused=>number_format(count($chosen)).' selected',(bool)$endings=>null,default=>'Choose the TLDs you sell.'};
+        // With nothing for sale the For sale list is empty, so Choose opens every TLD of the account, for staff who can set up sales.
+        $choose=!$endings&&!$paused&&$failed===null;
+        try { $url=match(true){!$choose=>WhatYouSell::salesUrl(['account'=>$a->server_id]),SetUpSales::canAccess()=>TldResource::getUrl('index',['account'=>$a->server_id]),default=>null}; } catch (\Throwable) { $url=null; }
+        $cause=match(true){$failed!==null=>$failed,$paused=>number_format(count($chosen)).' selected',(bool)$endings=>null,default=>$url===null?'Choose the TLDs you sell.':null};
         return [...self::row('TLDs for sale',$endings?number_format(count($endings)):($paused?'None':null),null,$cause),
-            'buttons'=>[Action::make('what_you_sell_'.$a->server_id)->label($endings||$paused||$failed!==null?'Change':'Choose')->link()->size('sm')->url($url)->visible($url!==null)]];
+            'selected'=>(bool)$chosen,'buttons'=>[Sheet::link('what_you_sell_'.$a->server_id,$choose?'Choose':'Change',$url)]];
     }
     /** The TLDs people know first, then a count. The full list is in TLDs & pricing. */
     private static function sample(array $endings): string
@@ -297,7 +321,7 @@ final class AccountChecklist
     private static function supportContact(): array
     {
         if(Missing::supportUrl()!==null){return self::row('Support contact','OK',null,null,null,'Where customers go when they need help: the ticket form, or a link your site admin sets.');}
-        $cause=config('settings.tickets_disabled',false)?"Tickets are off and no working contact is set, so customers can't reach you. Turn tickets on, or ask your site admin to set a support link."
+        $cause=config('settings.tickets_disabled',false)?'Your site admin can set a support link.'
             :"The ticket form is missing on this site and no working contact is set, so customers can't reach you. Ask your site admin to set a support link.";
         return self::row('Support contact',null,'danger',$cause,null,'It takes an http:, https:, mailto: or tel: link.');
     }
@@ -305,10 +329,11 @@ final class AccountChecklist
     public static function runtime(Account $a): array
     {
         $help='Checks the registrar runtime is registered on this site. API connection checks the saved credentials separately.';
+        if(($host=LiveActivation::copyOf($a))!==null){return self::row('Site setup',null,'danger','Manage registrar requests at '.$host.'.',null,$help);}
         if(app(RuntimePorts::class)->registered($a)){return self::row('Site setup','OK',null,null,null,$help);}
-        $cause=\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox::enrolled($a)
-            ?'This account uses the old balance-only TEST connection. Connect an authenticated TEST account.'
-            :"The registrar connection isn't set up on this site. Check the registrar's site settings, then connect the account again.";
+        $cause=match(true){self::unlisted($a)=>'This Live account isn’t listed.',
+            \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox::enrolled($a)=>'This account uses the old balance-only TEST connection. Connect an authenticated TEST account.',
+            default=>"The registrar connection isn't set up on this site. Check the registrar's site settings, then connect the account again."};
         return self::row('Site setup',null,'danger',$cause,null,$help);
     }
     /** Domains on this account with an open alert, linked to the filtered list. */

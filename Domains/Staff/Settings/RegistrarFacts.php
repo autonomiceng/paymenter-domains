@@ -95,6 +95,8 @@ final class RegistrarFacts
     /** Why an account sells no TLD to new customers, with the fix, or null while it sells one (or its sales can't be read).
      * Only TLDs whose new orders go to this account can sell, so only those are read, and the first one for sale ends the read.
      * The most common reason names the cause; its fix is the one the TLD page gives. */
+    /** No TLD is selected for this account. The TLDs for sale row asks staff to choose, so the account pages add no notice. */
+    public const NOTHING_SELECTED='No TLDs are for sale. Choose the TLDs you sell, or turn Orders off.';
     public static function notSelling(Account $account, ?\Closure $sales = null): ?string
     {
         $selling=false;$reasons=[];
@@ -117,7 +119,7 @@ final class RegistrarFacts
         } catch (\Exception) { return null; }
         if ($selling) { return null; }
         // A standby account that takes orders has a second fix: turn its Orders off.
-        if ($reasons===[]) { return 'No TLDs are for sale. Choose the TLDs you sell, or turn Orders off.'; }
+        if ($reasons===[]) { return self::NOTHING_SELECTED; }
         uasort($reasons,static fn(array $x,array $y)=>count($y)<=>count($x));
         $label=(string)array_key_first($reasons);
         return 'No TLDs are for sale. '.$label.' for '.\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($reasons[$label]).'. '.(TldFacts::FIXES[$label]??'Open the TLD to see what it needs.');
@@ -211,6 +213,7 @@ final class RegistrarFacts
     public static function testCallFacts(?Account $account): string
     {return EnomTestSendLimit::facts($account ? EnomTestSendLimit::login($account) : null);}
 
+    private const LIMIT_UNSET='Daily call limit not set.';
     /** Each Enom login shares our saved cap; TEST uses a 24-hour window and Live resets at UTC midnight. A reached limit reads Paused,
      * because calls resume by themselves; a missing or 0 limit stays Failed, because staff must fix it.
      * @return ?array{value:?string,tone:?string,state:?\Paymenter\Extensions\Servers\Domains\Presentation\State,sub:?string,help:?string} */
@@ -220,8 +223,7 @@ final class RegistrarFacts
             $counts = self::nameSiloCalls($account);
             if ($counts === null) { return ['value'=>null, 'tone'=>null, 'state'=>null, 'sub'=>"Couldn't read our call count or limit.", 'help'=>null]; }
             $off = !is_int($counts['limit']) || $counts['limit'] < 1;
-            if ($off) { return ['value'=>number_format($counts['used']).' of 0', 'tone'=>'danger', 'state'=>null,
-                'sub'=>'NameSilo requests are off. Ask your site admin to set a positive daily call limit in the site configuration.', 'help'=>null]; }
+            if ($off) { return ['value'=>null, 'tone'=>'danger', 'state'=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Failed, 'sub'=>self::LIMIT_UNSET, 'help'=>null]; }
             $full = $counts['used'] >= $counts['limit'];
             return ['value'=>number_format($counts['used']).' of '.number_format($counts['limit']), 'tone'=>null, 'state'=>$full ? \Paymenter\Extensions\Servers\Domains\Presentation\State::Paused : null,
                 'sub'=>($full ? 'Limit reached. ' : '').'Resets at midnight UTC', 'help'=>null];
@@ -234,7 +236,7 @@ final class RegistrarFacts
             } catch (\Throwable) { $u=null; }
             if ($u===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>"Couldn't read our call count or limit. Check the API credentials and Live account setup.",'help'=>null]; }
             $full=$u['used']>=$u['limit'];$off=$u['limit']===0;
-            return ['value'=>$u['used'].' of '.$u['limit'],'tone'=>$off?'danger':null,'state'=>$full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null,'sub'=>$off?'Our saved daily call limit is missing or 0. Ask your site admin to set a limit above 0 using Edit on API calls.':($full?'Limit reached. ':'').'Resets at midnight UTC','help'=>'Failed and unsent calls count.'];
+            return ['value'=>$off?null:number_format($u['used']).' of '.number_format($u['limit']),'tone'=>$off?'danger':null,'state'=>match(true){$off=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Failed,$full=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused,default=>null},'sub'=>$off?self::LIMIT_UNSET:($full?'Limit reached. ':'').'Resets at midnight UTC','help'=>'Failed and unsent calls count.'];
         }
         $uid=EnomTestSendLimit::login($account);$u=EnomTestSendLimit::usage((string)$uid);
         if ($uid===null||$u['day_limit']===null||$u['minute_limit']===null||$u['day']===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>EnomTestSendLimit::facts($uid),'help'=>null]; }

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Auth,DB,Route};
 use Livewire\Livewire;
 use Filament\Facades\Filament;
 use Filament\Navigation\NavigationItem;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\{ActivationStatus,DnsResolver,DomainSettings,RegistrarAccount,RegistrarBalances,RegistrarSetup,WhatYouSell};
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\{DnsResolver,DomainSettings,RegistrarAccount,RegistrarBalances,RegistrarSetup,WhatYouSell};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource,RoutingProfileResource,TldResource};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Dns\{DnsResolverSettings, DohEndpoint};
@@ -19,7 +19,7 @@ Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($
 // Three pages in one Domains group, in the planned order: Domains, TLDs & pricing, Settings. Registrar requests is a tab of
 // Domains; Registrars and DNS templates are tabs of Settings. Every other page leaves the menu but keeps its route.
 $all=[DomainResource::class,OperationResource::class,TldResource::class,RegistrarSetup::class,RoutingProfileResource::class,
-    RegistrarAccount::class,RegistrarBalances::class,ActivationStatus::class,DomainSettings::class,DnsResolver::class];
+    RegistrarAccount::class,RegistrarBalances::class,DomainSettings::class,DnsResolver::class];
 same([DomainResource::class,TldResource::class,DomainSettings::class],array_values(array_filter($all,fn($c)=>$c::shouldRegisterNavigation())),'Registrars, requests and DNS templates have no menu item of their own');
 $menu=array_values(array_filter($all,fn($c)=>$c::shouldRegisterNavigation()));usort($menu,fn($a,$b)=>[$a::getNavigationSort()??PHP_INT_MAX]<=>[$b::getNavigationSort()??PHP_INT_MAX]);
 same([DomainResource::class,TldResource::class,DomainSettings::class],$menu,'Three staff pages in order');

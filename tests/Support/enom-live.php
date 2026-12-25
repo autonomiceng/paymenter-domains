@@ -107,6 +107,21 @@ foreach(['renewal'=>'Extend','management'=>'SetRegLock'] as $role=>$command){$ty
 config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_call_cap'=>0]]]);
 $typedRefusal(fn()=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter::transport()->send(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment::Live,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Balance,[],'live-uid','LIVE-SECRET-TOKEN',25000));
 config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);$typedRefusal(fn()=>EnomLiveCalls::read('unbound-live-uid'));
+// A listed login no account holds yet: its first check is on this Live site and takes a call of the limit the list sets. Zero sends nothing.
+$firstCheck=static fn(int $limit)=>config(['domains.enom_live.accounts.first-live-uid'=>[...$accountConfig,'daily_call_cap'=>$limit]]);
+$counters=Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::TABLE;$counted=DB::table($counters)->pluck('account');
+$firstCheck(0);$typedRefusal(fn()=>EnomLiveCalls::read('first-live-uid'));
+$firstCheck(1);$liveSite=config('domains.enom_live.site');config(['domains.enom_live.site'=>'https://copied.example.com']);$typedRefusal(fn()=>EnomLiveCalls::read('first-live-uid'));config(['domains.enom_live.site'=>$liveSite]);
+same(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations::day(),EnomLiveCalls::read('first-live-uid'),'The first check takes one call of the login’s daily limit');
+$typedRefusal(fn()=>EnomLiveCalls::read('first-live-uid'));config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
+same(1,DB::table($counters)->whereNotIn('account',$counted)->delete(),'The first check leaves one counter, for its own login');
+// Every Live action off, as while the site is being set up: a listed login is still held to its entry, and a login no list names keeps the identity-only read.
+$liveConfig=config('domains.enom_live');$heldCalls=static fn():int=>(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations(new Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomLiveReservationPolicy))->usage($binding)['used'];
+foreach(['catalogue','registration','transfer','renewal','management'] as $action){config(['domains.enom_live.'.$action=>false]);}
+$firstCheck(0);$typedRefusal(fn()=>EnomLiveCalls::read('first-live-uid'));$heldBefore=$heldCalls();
+same(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations::day(),EnomLiveCalls::read('live-uid'),'With every Live action off a listed login still reads under its entry');
+same($heldBefore+1,$heldCalls(),'That read takes one call of its daily limit');same('',EnomLiveCalls::read('unbound-live-uid'),'A login no list names keeps the identity-only read');
+config(['domains.enom_live'=>$liveConfig]);
 same($wireBefore,count($GLOBALS['enomWire']['forms']),'Physical guards send no fake requests');
 
 // The LIVE reservation is booked before the guard, but expires if UTC rolls after timeout configuration.

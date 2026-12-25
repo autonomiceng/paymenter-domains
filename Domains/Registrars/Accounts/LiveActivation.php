@@ -17,11 +17,26 @@ final class LiveActivation
 {
     public const KEY=SettingsInventory::LIVE_ACTIVATION;
     public const FEATURES=['registration','renewal','management','transfer'];
-    public const SETUP='Ask your site admin to set up this Live account and its daily limits.';
+    /** The site has not turned this Live feature on. */
+    public static function siteOff(string $feature): string
+    {return 'Ask your site admin to turn on '.match($feature){'renewal'=>'Live renewals','transfer'=>'Live transfers',default=>'Live sales'}.' for this site.';}
+    /** The site lists this account without a daily call or spend limit. */
+    public const LIMITS='Ask your site admin to set this account’s daily limits.';
     public static function loginRefused(string $registrar): string
     {return $registrar==='namesilo'?'NameSilo refused the API key. Choose More → Edit API credentials.':'The registrar refused the saved login. Edit the API user.';}
-    public function answer(string $about): string
-    {return 'Ask your site admin to add '.$this->provider->label().'’s dated answer about '.$about.'.';}
+    /** The site's list has no row for this Live account. The page and a refused write say the same. */
+    public const UNLISTED='Ask your site admin to add this Live account and set its daily limits.';
+    /** The registrar's dated reply is missing or says nothing about what is asked. The page and a refused write say the same.
+     * $about names the subject where no heading does. */
+    public static function replyMissing(string $registrar,?string $about=null): string
+    {return 'Ask your site admin to record '.$registrar.'’s reply'.($about===null?'':' about '.$about).' and its date.';}
+    private const HISTORY='order history';
+    /** The one question about a copied site: the host this Live account was connected on, when this site is another. Null on its own site. */
+    public static function copyOf(Account $a): ?string
+    {return app(AccountBindings::class)->configurationStatus((int)$a->server_id)==='site_mismatch'?(string)parse_url((string)$a->live_site,PHP_URL_HOST):null;}
+    /** What a copy says before any other cause, whatever its own Live list holds. */
+    public static function copyStops(Account $a): ?string
+    {return ($host=self::copyOf($a))===null?null:'This is a copy of '.$host.'. Requests stay off here.';}
     public function __construct(private readonly LiveActivationEvidence $provider) {}
     private function balance(Account $a): ?object
     {return ($saved=Account::whereKey($a->id)->value('balance_observation'))===null?null:(object)$saved;}
@@ -36,7 +51,7 @@ final class LiveActivation
         $e=$this->provider->account($b)['evidence']??null;
         if(!is_array($e)||($e['fingerprint']??null)!==$b->fingerprint||($e['site']??null)!==$this->provider->site()||!$this->dated($e)
             ||($e['currency']??null)!=='USD'||($e['complete_history']??null)!==true){
-            throw new \DomainException($this->answer('order history'));
+            throw new \DomainException(self::replyMissing($this->provider->label(),self::HISTORY));
         }
         $this->provider->requireControls($e);
         return $e;
@@ -54,7 +69,7 @@ final class LiveActivation
         try{
             if(!is_array($h)||!is_string($h['timezone']??null)||!is_int($h['lag']??null)||!is_int($h['retention']??null)){throw new \DomainException;}
             return new HistoryAcceptance($b,$h['timezone'],$h['lag'],$h['retention'],$b->registrarKey.'_'.$feature.'_v1');
-        }catch(\Throwable){throw new \DomainException($this->answer($feature==='transfer'?'transfers':'order history'));}
+        }catch(\Throwable){throw new \DomainException(self::replyMissing($this->provider->label(),self::HISTORY));}
     }
     /** TEST history values cannot overwrite a separately confirmed Live contract. */
     public function requireHistory(HistoryAcceptance $h): void
@@ -95,20 +110,27 @@ final class LiveActivation
     }
     private function approval(AccountBinding $b): array
     {return ['fingerprint'=>$b->fingerprint,'environment'=>$b->environment->value,'login'=>$this->provider->login($b),'site'=>$this->provider->site()];}
+    /** The site's entry for this account and its daily call and spend limits. Reading them sends nothing, so they are asked
+     * before any check that needs a call. */
+    public function limits(AccountBinding $b): void
+    {
+        $c=$this->provider->account($b);$calls=$c['daily_call_cap']??null;$spend=$c['daily_spend_limit_usd']??null;
+        if(!is_int($calls)||$calls<1||!is_string($spend)||!preg_match('/^(?:0|[1-9][0-9]{0,8})\.[0-9]{1,6}$/D',$spend)||(float)$spend<=0){throw new \DomainException(self::LIMITS);}
+    }
     /** Rechecked inside the review mutex. This also drives the page, so every refusal has a next step. */
     public function problems(Account $a,array $features,\Closure $priceReadiness): array
     {
+        if(($copy=self::copyStops($a))!==null){return [$copy];}
         $status=app(AccountBindings::class)->configurationStatus((int)$a->server_id);
-        if($status==='site_mismatch'){return ['This is a copy of '.parse_url((string)$a->live_site,PHP_URL_HOST).'. Requests stay off here.'];}
         $missing=[];$check=static function(\Closure $work)use(&$missing):void {try{$work();}catch(\DomainException $e){$missing[]=$e->getMessage();}};
         if(Missing::supportUrl()===null){$missing[]='Customers have no support contact. Turn tickets on.';}
         $b=AccountBindings::binding($a);$now=app(Clock::class)->now();
-        $check(function()use($b):void {$this->provider->account($b);});
+        $check(function()use($b):void {$this->limits($b);});
         $check(function()use($b):void {$this->provider->login($b);});
         if($status!=='matched'){$missing[]=self::loginRefused($b->registrarKey);}
         $check(function()use($a,$b,$features):void {
             foreach(['catalogue',...($b->registrarKey==='namesilo'&&(($features['registration']??false)||($features['transfer']??false))?['management']:[]),...array_keys(array_filter($features))] as $feature){
-                if(!$this->provider->enabled($b,$feature)){throw new \DomainException(self::SETUP);}
+                if(!$this->provider->enabled($b,$feature)){throw new \DomainException(self::siteOff($feature));}
             }
             if(!app(RuntimePorts::class)->accepted($a)){throw new \DomainException('Your site admin must finish Site setup.');}
         });
@@ -119,10 +141,6 @@ final class LiveActivation
         if(!Currency::where('code','USD')->exists()){$missing[]='Add USD in Currencies.';}
         $balance=$this->balance($a);
         if(!$balance||$balance->currency!=='USD'||$balance->amount===null||$balance->last_error_code!==null||!$balance->read_at||(int)$balance->read_at>$now->getTimestamp()||(int)$balance->read_at<$now->getTimestamp()-86400){$missing[]='Couldn’t read the balance. Try again.';}
-        $check(function()use($b):void {
-            $c=$this->provider->account($b);$calls=$c['daily_call_cap']??null;$spend=$c['daily_spend_limit_usd']??null;
-            if(!is_int($calls)||$calls<1||!is_string($spend)||!preg_match('/^(?:0|[1-9][0-9]{0,8})\.[0-9]{1,6}$/D',$spend)||(float)$spend<=0){throw new \DomainException(self::SETUP);}
-        });
         if(($features['renewal']??false)&&SiteRules::read('renewal_billing')===null){$missing[]='Set '.SiteRules::LABELS['renewal_billing'].' in Domains > Settings.';}
         $check(function()use($b,$features):void {
             $e=$this->evidence($b);

@@ -15,22 +15,22 @@ Owner JSON code rejection scrubs the request and preserves saved transfer data; 
 
 Live uses the same bounded protocol with its own strict `domains.enom_live.transfer` flag,
 site/account binding, `domains_enom_live_transfer` route/fingerprint acceptance and Live call/spend
-guard. The native socket-free Live regression checks default-off and strict flags, refusal of
-settings-based activation, separation from TEST acceptance, TLDs for sale fallback only after
+guard. The native socket-free Live regression checks default-off and strict flags, refusal while
+Registrar requests are off, separation from TEST acceptance, TLDs for sale fallback only after
 acceptance, native funding/code, missing configuration/acceptance,
 call/spend refusals before seal, one live-route TP_CreateOrder, original history/status/expiry
 completion after opt-out and no replay on unknown status or duplicate completion.
-Reviewed Live activation includes transfers for a new account without requiring a
-paid pilot packet; saved account/TLD Off remains Off. No upgrade-time activation
-is added.
+Transfers turn on with their own switch once Registrar requests are on, without a
+paid pilot packet; saved account/TLD Off remains Off. Nothing turns on at upgrade.
 
 ## Paired offline guards
 
-`enom-live-transfer-test.php` activates without a pilot packet and checks saved
-account/TLD Off. Its runtime companion proves one send and completion after
-revocation. `live-activation-namesilo-test.php` checks proposed defaults, retained
-Off and dated history; `namesilo-test-activation-test.php` uses reviewed TEST
-switches and Orders. Missing Live runtime still refuses NameSilo activation.
+`enom-live-transfer-test.php` turns transfers on without a pilot packet, checks saved
+account/TLD Off and that a removed dated transfer answer closes transfer checkout. Its
+runtime companion proves one send and completion after revocation.
+`live-activation-namesilo-test.php` checks what the approval names, retained Off and dated
+history; `namesilo-test-activation-test.php` uses the TEST switches. A NameSilo Live account
+outside the site's Live runtime reads off.
 
 Both transfer-dispatch files share native account, Orders, selected-seller,
 funding, reservation, exact-term cost, balance and deployment refusal cases.

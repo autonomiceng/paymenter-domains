@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus, Reader, State};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, StaffSettingsReview};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty;
@@ -62,10 +63,11 @@ trait RegistrarPage
     /** Why the account is not simply Active, then the hold on its paid orders: the cause staff read first, said once. */
     protected function notices(): array
     {
-        $status = $this->status();$sections = [];
+        $status = $this->status();$sections = [];$a = $this->record();
+        // The head already says requests are off. Only the demo's own pause has a cause to add. With no TLD selected the Sales rows ask staff to choose.
         $state = match ($status['label']) {
-            AccountStatus::SET['orders_paused'][0] => State::OrdersPaused, AccountStatus::SET['not_connected'][0] => State::NotConnected,
-            AccountStatus::SET['connection_failed'][0] => State::ConnectionFailed, AccountStatus::SET['not_selling'][0] => State::NotForSale, default => null,
+            AccountStatus::SET['orders_paused'][0] => $a !== null && DemoData::paused($a) ? State::OrdersPaused : null, AccountStatus::SET['not_connected'][0] => State::NotConnected,
+            AccountStatus::SET['connection_failed'][0] => State::ConnectionFailed, AccountStatus::SET['not_selling'][0] => $status['reason'] === RegistrarFacts::NOTHING_SELECTED ? null : State::NotForSale, default => null,
         };
         if ($state !== null && $status['reason'] !== null) { $sections[] = Section::make('Account', [Row::notice('registrar-status', Value::state($state, Reader::Staff, $status['reason']))], null, 'account'); }
         $holds = array_map(fn (array $h): Row => Row::notice('paid-'.$h['server_id'], Value::state($h['state'], Reader::Staff, PaidUncertainty::line($h)),
@@ -79,9 +81,12 @@ trait RegistrarPage
         // The API user row has its own Edit. The status is asked while the page is drawn, when its reads are shared.
         return [...(Accounts::usesApiUser($a->registrar_key) ? [] : [Sheet::more([$setup('configure')->hidden(fn () => !$this->editsLogin())])])];
     }
-    /** The connection notice has Edit API credentials when that is the fix, and a site that is off allows no edit. Otherwise the page keeps its own. */
+    /** The connection notice has Edit API credentials when that is the fix, and a site that is off or a copy of another allows no edit. Otherwise the page keeps its own. */
     protected function editsLogin(): bool
-    { $status = $this->status(); return !($status['paused'] ?? false) || $status['act'] && $status['step'] !== null; }
+    {
+        $status = $this->status();$a = $this->record();
+        return ($a === null || LiveActivation::copyOf($a) === null) && (!($status['paused'] ?? false) || $status['act'] && $status['step'] !== null);
+    }
     protected function afterActionCalled(Action $action): void
     {
         parent::afterActionCalled($action);

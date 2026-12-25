@@ -11,7 +11,7 @@ Live authority is explicit in `domains.namesilo_live`:
 - `accounts[stable_identity]`: current `fingerprint`, `currency: USD`, `balance_funding: true`,
   positive integer `daily_call_cap` and exact decimal string `daily_spend_limit_usd`.
 
-[Live activation](live-activation.md) lists the evidence that goes with them. TEST settings are in
+[Live approval](live-activation.md) lists the evidence that goes with them. TEST settings are in
 [NameSilo TEST runtime](../namesilo-test-runtime.md). These are deployment controls, not provider evidence.
 The shared engines keep ownership, funding, balance, profile, expiry and auto-renew readback checks.
 

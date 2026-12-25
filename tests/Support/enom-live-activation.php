@@ -33,7 +33,15 @@ App\Models\Setting::updateOrCreate(['key'=>'tickets_disabled','settingable_type'
 $accountConfig['evidence']=$syntheticEvidence;config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig],'settings.tickets_disabled'=>true,'domains.support_url'=>null]);
 same(1,$problems(),'Only the support contact is missing');$refused('No support contact');
 config(['domains.support_url'=>'https://support.example.com']);same(0,$problems(),'The account is ready');
-config(['domains.enom_live.accounts.live-uid.daily_call_cap'=>null]);$refused('Missing daily limits');config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
+// Missing daily limits need no call. With no current balance either, the row, the dialog and the refusal all give the site admin's step, and no balance is read.
+$limits=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::LIMITS;$observed=DB::table('domains_accounts')->where('server_id',$server->id)->value('balance_observation');
+config(['domains.enom_live.accounts.live-uid.daily_call_cap'=>null]);DB::table('domains_accounts')->where('server_id',$server->id)->update(['balance_observation'=>null]);$limitWire=count($GLOBALS['enomWire']['forms']);
+$refused('Missing daily limits',static function()use($write,$on,$server,&$said):void {
+    try{$write('processing',$on);}catch(DomainException $e){$said=Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal($e,'processing',[],(int)$server->id);throw $e;}
+});
+same([$limits,$limits,$limits,$limitWire],[EnomLiveActivation::problems($a->fresh(),EnomLiveActivation::features($binding))[0]??null,Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn($a->fresh()),$said,count($GLOBALS['enomWire']['forms'])],
+    'Missing daily limits come before the balance in the row, the dialog and the refusal, and send nothing');
+DB::table('domains_accounts')->where('server_id',$server->id)->update(['balance_observation'=>$observed]);config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 $GLOBALS['enomWire']['initFail']=true;$refused('A failed balance read');$GLOBALS['enomWire']['initFail']=false;
 // The dialog belongs to the person who opened it, and turning a Live account on keeps its own right.
 $dialog=static fn(App\Models\User $actor,?App\Models\User $opener=null)=>new Review($actor->id,$server->id,null,'processing',
