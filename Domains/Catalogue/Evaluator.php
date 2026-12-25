@@ -93,11 +93,12 @@ final class Evaluator
             if ($retail === null || PricingRule::units($retail, 2) < 1) { return 'unpublished_price'; }
             if ($action !== 'renew' && $key === $action.':'.$term && !PricingRule::covers($retail, $cost->total)) { return 'below_cost'; }
         }
+        // The limit is on what a registration and its renewals cost. A transfer above it stops transfers alone.
         if ($intent->maxAnnualCost !== null) {
             foreach ($offer->costs as $cost) {
                 $offered = $facts->supports($cost->action, $cost->term)
                     && ($cost->action !== 'register' || $cost->term <= ($intent->longest ?? $intent->defaultLongest))
-                    && ($cost->action !== 'transfer' || ($intent->transfers ?? $intent->defaultTransfers))
+                    && ($cost->action !== 'transfer' || $action === 'transfer')
                     && ($cost->action === 'renew' || !in_array($cost->action, $intent->stops, true));
                 if ($cost->enabled && $offered && PricingRule::units($cost->total) > PricingRule::units($intent->maxAnnualCost) * $cost->term) { return 'cost_limit'; }
             }
