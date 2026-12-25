@@ -248,9 +248,8 @@
     "Domains/Catalogue/Staff/SellTable.php": ["tests/sale-filter-budget-test.php"],
     "Domains/Holding/Observation/HoldingReadRetry.php": ["tests/self-heal-retry-test.php"],
     "Domains/Registrars/NameSilo/Glue.php": ["tests/management-glue-namesilo-test.php"],
-    "Domains/Renewal/Reminders/*": ["tests/reminder-required-states-test.php", "tests/reminder-review-test.php"],
+    "Domains/Renewal/Reminders/*": ["tests/reminder-review-test.php"],
     "Domains/Staff/Alerts/ObligationAlerts.php": ["tests/closed-renewal-margin-alert-test.php"],
-    "tests/Support/required-notices.php": ["tests/reminder-required-states-test.php", "tests/reminder-review-test.php"],
     "Domains/Holding/Customer/DomainSummaries.php": ["tests/domains-list-test.php"],
     "Domains/Registration/Execution/DomainOperations.php": ["tests/write-preflight-test.php"],
     "Domains/Staff/Requests/StaffOperations.php": ["tests/management-staff-check-test.php"],
@@ -260,7 +259,16 @@
     "Domains/resources/views/transfer.blade.php": ["tests/storefront-transfer-reason-test.php"],
     "Domains/Presentation/RecordFamilies.php": ["tests/owner-management-test.php"],
     "Domains/resources/views/partials/help.blade.php": ["tests/owner-management-test.php"],
-    "Domains/Http/Controllers/OwnerActionController.php": ["tests/owner-management-test.php"]
+    "Domains/Http/Controllers/OwnerActionController.php": ["tests/owner-management-test.php"],
+    "Domains/Admin/Actions/SiteRuleActions.php": ["tests/staff-dialog-errors-test.php"],
+    "Domains/Renewal/Reminders/ReminderSchedules.php": ["tests/staff-dialog-errors-test.php"],
+    "Domains/Renewal/BillingCalendar.php": ["tests/staff-dialog-errors-test.php"],
+    "Domains/Staff/Holdings/DomainDecisions.php": ["tests/staff-domain-account-renewals-test.php"],
+    "Domains/Admin/Resources/DomainResource/Pages/ListDomains.php": ["tests/staff-domain-account-renewals-test.php"],
+    "Domains/Registrars/Dispatch/Accounts.php": ["tests/staff-domain-account-renewals-test.php"],
+    "Domains/Catalogue/StaffCommands.php": ["tests/tld-stop-keeps-transfers-test.php"],
+    "Domains/Admin/Resources/TldResource/Pages/Concerns/TldSalesPage.php": ["tests/tld-stop-keeps-transfers-test.php"],
+    "Domains/Catalogue/Publication/OfferMutation.php": ["tests/tld-stop-keeps-transfers-test.php"]
   },
   "no_tests": ["*.md", "LICENSE", "scripts/check-row-labels.cjs", "*.png", "*.svg", "tests/Support/registrar-transfer-render.php", "tests/Support/dns-template-render.php", "tests/Support/request-order-unproven-render.php", "tests/Support/owner-record-render.php", "tests/observation-records-render.php"],
   "nightly": [
@@ -268,7 +276,11 @@
     "tests/doh-reader-test.php",
     "tests/management-glue-namesilo-test.php",
     "tests/management-staff-check-test.php",
+    "tests/reminder-review-test.php",
     "tests/sale-filter-budget-test.php",
-    "tests/self-heal-retry-test.php"
+    "tests/self-heal-retry-test.php",
+    "tests/staff-dialog-errors-test.php",
+    "tests/staff-domain-account-renewals-test.php",
+    "tests/tld-stop-keeps-transfers-test.php"
   ]
 }
