@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
+use Paymenter\Extensions\Servers\Domains\Staff\{Access\AccountPageReads, Settings\SettingsInventory};
 use App\Models\{Server, Setting};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
@@ -49,8 +49,9 @@ final class CatalogueActivation
         return $state;
     }
 
-    /** Advisory mode selection never takes the gate ahead of a caller's native/account prefix. */
-    public static function routeState(): array { return self::executable(self::state(self::query()->get())); }
+    /** Advisory mode selection never takes the gate ahead of a caller's native/account prefix. One page reads it once. */
+    public static function routeState(): array
+    { return self::executable(AccountPageReads::get(__METHOD__, self::KEY, static fn (): array => self::state(self::query()->get()))); }
     /** Caller already owns its complete native/server/account prefix. */
     public static function currentRouteState(): array
     { if (DB::transactionLevel() === 0) { throw new \LogicException('Current routing requires the owned prefix.'); } return self::executable(self::state()); }

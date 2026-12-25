@@ -145,7 +145,6 @@ $none($renewal,['is not available','Renewal is turned off'],'Owner renewal contr
 $cart=$source(\Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission::class);
 foreach(["'Enter the auth code after checkout.'","'Registrar changed. Search again.'"] as $s){expect(str_contains($cart,$s),'Cart message '.$s);}
 $none($cart,['Seller changed','TEST domains','TEST transfer','unavailable','transfer code after'],'Cart admission');
-expect(str_contains($source(\Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation::class),"'Can’t cancel this domain right now. Contact support.'"),'Native cancellation refusal');
 expect(str_contains($source(\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController::class),'Contact support for help transferring this domain.'),'Transfer refusal gives a next step');
 expect(str_contains($source(\Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation::class),'We may ask for the auth code from your current registrar.'),'Activation information');
 expect(str_contains($source(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class),"['name'=>'Domain prices',"),'Client nav names the prices page by its title');

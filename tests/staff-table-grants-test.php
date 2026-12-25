@@ -67,7 +67,7 @@ foreach([[Staff::VIEW],[Staff::VIEW,Staff::COSTS],[Staff::VIEW,Staff::METADATA],
 }
 // The account summaries also resolve grants once before mapping their rows.
 foreach(['for','reviews'] as $method){
-    DB::enableQueryLog();DB::flushQueryLog();PaidUncertainty::$method($held);$queries=DB::getQueryLog();DB::disableQueryLog();
+    nextRequest();DB::enableQueryLog();DB::flushQueryLog();PaidUncertainty::$method($held);$queries=DB::getQueryLog();DB::disableQueryLog();
     same(1,count(array_filter($queries,fn($q)=>str_contains($q['query'],'from "users"'))),'Account '.$method.' reloads user once');
 }
 DB::table('roles')->where('id',$viewer->role_id)->update(['permissions'=>'[]']);

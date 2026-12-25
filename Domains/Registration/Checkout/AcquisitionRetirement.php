@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use App\Models\{Invoice,InvoiceTransaction,Server,Service,ServiceCancellation,User};
 use App\Enums\InvoiceTransactionStatus as PaymentStatus;
-use Illuminate\Support\Facades\{DB,Log,Schema};
+use Illuminate\Support\Facades\{DB,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
@@ -327,7 +327,7 @@ final readonly class AcquisitionRetirement
     {
         $service=Service::whereKey($seed->service_id)->value('status');
         $cancelled=ServiceCancellation::where('service_id',$seed->service_id)->exists()
-            ||(Schema::hasTable('domains_native_intents')&&DB::table('domains_native_intents')->where('service_id',$seed->service_id)->exists());
+            ||DB::table('domains_native_intents')->where('service_id',$seed->service_id)->exists();
         // Batch the preliminary history reads only outside transactions. The authoritative path below
         // still takes the native prefix and rereads each operation before recording any alert.
         $observed=DB::transactionLevel()===0;

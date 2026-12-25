@@ -45,7 +45,7 @@ $nativePrice=static function(string $action,?string $price)use($t):void{
 $clearPrice=static fn()=>$nativePrice('register',null);
 function nextTable(): array
 {
-    global $source,$binding;
+    global $source,$binding;nextRequest();
     $page=[];$table=new SellTable([$binding->serverId=>$binding],1,true,static function()use(&$page){return $page;},$source);
     $page=$table->rows('com')->get()->all();return [$table,$page[0]];
 }

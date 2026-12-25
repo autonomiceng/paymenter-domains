@@ -21,20 +21,21 @@ final class BalanceForecast
         $catalogue ??= \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed();
         try{$binding=$catalogue?AccountBindings::binding($account):null;}catch(\Throwable){$binding=null;}
         Domain::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
-            ->whereIn('status',['active','expired','grace'])->with(['service','operations.item'])->chunkById(500,function($domains)use($now,$timing,&$priced,&$unknown,&$count,&$unreadable):void {
+            ->whereIn('status',['active','expired','grace'])->with(['service','operations'=>fn($q)=>$q->where('action','renew')
+                ->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)->with('item')])->chunkById(500,function($domains)use($now,$timing,&$priced,&$unknown,&$count,&$unreadable):void {
             $serviceIds=$domains->pluck('service_id')->all();
             $cancel=NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id',$serviceIds)->get(),$serviceIds,true)->groupBy('service_id');
             $invoices=Invoice::whereKey($domains->flatMap(fn($d)=>$d->operations->pluck('invoice_id'))->filter()->unique())->get()->keyBy('id');
             // The chunk's renewal seals, replies and observations come from two reads; no read per renewal.
             // A renewal whose evidence no longer decrypts is left out and reads below as possibly spent.
-            $attempts = RenewalAttempt::loaded($domains->flatMap(fn ($d) => $d->operations->where('action', 'renew')));
+            $attempts = RenewalAttempt::loaded($domains->flatMap->operations);
             foreach($domains as $d){
                 if(!$d->billing_managed||!$d->service||$d->service->status!=='active'){continue;}
                 $policy=RenewalStop::policy($d);if($policy===null){$unknown++;$count++;$unreadable++;continue;}
                 if($policy['automatic_spend_paused']??false){continue;}
                 $stop=['domain'=>$d,'cancel'=>$cancel->get($d->service_id,collect())];if(RenewalStop::blocksRenewal($stop)){continue;}
-                $ops=$d->operations->filter(fn($o)=>$o->action==='renew'&&$o->account_fingerprint===$d->account_fingerprint
-                    &&$o->registrar_key===$d->registrar_key&&(int)$o->server_id===(int)$d->server_id&&$o->authority_generation===$d->authority_generation);
+                $ops=$d->operations->filter(fn($o)=>$o->account_fingerprint===$d->account_fingerprint
+                    &&$o->registrar_key===$d->registrar_key&&$o->authority_generation===$d->authority_generation);
                 $open=$ops->filter(fn($o)=>in_array($o->state,['waiting','queued','held'],true)
                     &&$o->safe_code!=='renewal_cancelled_unpaid'&&!RenewalReplacements::reviewed($o,$d)&&!$o->returnDecided()&&!self::cancelledInvoice($o,$invoices)&&!self::sent($o,$d,$attempts[$o->id]??null));
                 // Forecast the earlier known invoice due date or confirmed registrar expiry. Unsent open

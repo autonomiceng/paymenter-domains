@@ -46,7 +46,6 @@ final class HoldingReadRetry
     /** Records a completed Sync now read (HoldingObservationWork::record) on idle current work or its own manual lease, never another live lease or financial job. */
     public static function completedManually(Domain $seed, string $code='refreshed', ?string $claim=null, ?string $credential=null): void
     {
-        if(!\Illuminate\Support\Facades\Schema::hasTable('domains_observation_work')){return;}
         FreshTransaction::run(function()use($seed,$code,$claim,$credential):void {
             $locked=HoldingLocks::take($seed);$d=$locked['domain'];
             if(ObservationRecords::identity($seed)!==ObservationRecords::identity($d)){return;}

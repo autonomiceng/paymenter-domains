@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, RegistrarDown};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffAlert;
@@ -22,8 +22,7 @@ final readonly class RegistrarBalances
         Staff::requireView();OperationClaims::outside();
         $a=Account::where('server_id',$serverId)->sole();
         if(!AccountReadBudget::claimBalance($a,'manual_due_at',$this->clock,60)){return 'rate_limited';}
-        // Recheck current permission after the durable claim, immediately before any provider read.
-        Staff::requireView();return $this->read($a,'manual',RequestOrigin::Interactive);
+        return $this->read($a,'manual',RequestOrigin::Interactive);
     }
     public function daily(Account $account): void
     {
@@ -102,7 +101,7 @@ final readonly class RegistrarBalances
     /** The verified read, not a later delivery retry, owns the episode boundary. Called with the account locked. */
     public static function observe(Account $a,string $amount,\DateTimeImmutable $at): void
     {
-        if(!Schema::hasTable(Audit::TABLE)||TestCatalogue::testDeployment(AccountBindings::binding($a))
+        if(TestCatalogue::testDeployment(AccountBindings::binding($a))
             ||!app(AccountBindings::class)->configurationAvailable((int)$a->server_id)){return;}
         $forecast=BalanceForecast::for($a,$at);
         $episode=Audit::rows('account',$a->id,null,1,true)->first();
@@ -115,7 +114,7 @@ final readonly class RegistrarBalances
     private static function alert(Account $account,\DateTimeImmutable $at): void
     {
         try{
-            if(!Schema::hasTable(Audit::TABLE)||!Audit::rows('account',$account->id,'notice_open',1)->first()){return;}
+            if(!Audit::rows('account',$account->id,'notice_open',1)->first()){return;}
             DB::transaction(static function()use($account,$at):void {
                 $a=Account::whereKey($account->id)->lockForUpdate()->sole();
                 AccountBindings::binding($account)->requireMatch(AccountBindings::binding($a));

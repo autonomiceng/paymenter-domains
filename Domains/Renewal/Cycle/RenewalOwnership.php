@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
-use Illuminate\Support\Facades\Schema;
 use Paymenter\Extensions\Servers\Domains\Data\DomainSnapshot;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -52,7 +51,6 @@ final class RenewalOwnership
     /** Staff must verify departure; absence alone cannot safely settle existing money or release a name. */
     public static function review(Domain $d, int $now): ?string
     {
-        if (!Schema::hasTable('domains_obligation_alerts')) { return null; }
         if (HoldingReadRetry::absent($d) && $d->status !== 'departed') {
             [$key,$since]=ObligationAlerts::recordOpening($d,self::REVIEW,$now); $id=(int)$d->id; $body=$d->domain.' is not in our registrar account.';
             // A review that opens again is a new one, so its opening names the notice. Each staff member's receipt keeps a delivered notice silent, so every look at an open review sends only what failed before.

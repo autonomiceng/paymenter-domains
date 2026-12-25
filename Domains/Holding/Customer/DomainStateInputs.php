@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
+use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Credit, Invoice, InvoiceItem, InvoiceTransaction, Server, ServiceCancellation};
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Collection;
@@ -9,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
@@ -73,7 +75,7 @@ final class DomainStateInputs
             ->orWhereIn('id', DB::query()->fromSub($renewals, 'renewals')->select('invoice_id'))->get()->keyBy('id');
         $in->paid = $in->acquisitions->filter(OwnedDomains::readsOrderMoney(...))->concat($in->cycles->filter->moneyRecorded())->pluck('invoice_id');
         // An unpaid order's payments too: a cancelled order says nothing was charged only when no payment came in or is on its way.
-        $ordered = $in->acquisitions->filter(Operations::waitsForPayment(...))->pluck('invoice_id')->filter()->all();
+        $ordered = $in->acquisitions->filter(fn ($op) => Operations::waitsForPayment($op) || $op->safe_code === UnpaidAcquisitionProof::CODE)->pluck('invoice_id')->filter()->all();
         $bills = array_values(array_unique([...$cycleInvoices, ...$ordered]));
         $in->items = InvoiceItem::whereIn('invoice_id', $bills)->get();
         $in->transactions = InvoiceTransaction::whereIn('invoice_id', $bills)->get();
@@ -124,16 +126,16 @@ final class DomainStateInputs
     { $invoice = $this->invoices->get($id); return $invoice && (int) $invoice->user_id === (int) $d->user_id ? $invoice : null; }
     /** The newest payment attempt, from the same transaction batch as the renewal ledger. */
     public function paymentDeclined(Operation $cycle, Invoice $invoice): bool
-    { return ($this->latestAttempts[$invoice->id]??null)===\App\Enums\InvoiceTransactionStatus::Failed; }
+    { return ($this->latestAttempts[$invoice->id]??null)===InvoiceTransactionStatus::Failed; }
     /** A payment for this invoice is on its way, so there is nothing to pay again. */
     public function paymentProcessing(Invoice $invoice): bool
     { return self::processing($this->transactions,$invoice); }
     /** When the payment on its way was made, null without one. */
     public function paymentSubmitted(Invoice $invoice): ?\Carbon\CarbonInterface
-    { return $this->transactions->where('invoice_id',$invoice->id)->firstWhere('status',\App\Enums\InvoiceTransactionStatus::Processing)?->created_at; }
+    { return $this->transactions->where('invoice_id',$invoice->id)->firstWhere('status',InvoiceTransactionStatus::Processing)?->created_at; }
     /** The same rule on rows the caller read or locked. */
     public static function processing(Collection $transactions, Invoice $invoice): bool
-    { return $transactions->where('invoice_id',$invoice->id)->contains('status',\App\Enums\InvoiceTransactionStatus::Processing); }
+    { return $transactions->where('invoice_id',$invoice->id)->contains('status',InvoiceTransactionStatus::Processing); }
     /** What an invoice still asks for, as its own page counts it, from the batch. */
     public function left(Invoice $invoice): string
     {
@@ -142,6 +144,9 @@ final class DomainStateInputs
     }
     /** Invoice ids with a payment that succeeded or is processing, for OwnedDomains::order. */
     public function paying(): array { return $this->paying; }
+    /** Whether an unpaid or closed order's invoice was paid or took a payment, from the batch. */
+    public function paid(Operation $op): bool
+    { return $this->invoices->get($op->invoice_id)?->status === 'paid' || $this->transactions->where('invoice_id', $op->invoice_id)->contains('status', InvoiceTransactionStatus::Succeeded); }
     /** Money of the orders and renewals that recorded a return, and of $more invoices, each read once for the page (InvoiceMoney::reader). */
     public function money(?Collection $more = null): \Closure
     { $this->paid = $this->paid->concat($more ?? []); return InvoiceMoney::reader($this->paid, $this->projected); }

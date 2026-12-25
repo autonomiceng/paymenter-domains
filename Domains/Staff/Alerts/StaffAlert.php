@@ -16,7 +16,6 @@ final class StaffAlert
         // Check once per alert, never once per recipient. Older/absent native inboxes stay silent.
         if (!class_exists(Notification::class) || !Schema::hasTable('notifications')
             || !Schema::hasColumns('notifications',['user_id','title','body','url','created_at','updated_at'])) { return false; }
-        if($deliveryKey!==null&&!Schema::hasTable(Audit::TABLE)){return false;}
         $url=Route::has($route)?route($route,$parameters):null;
         $complete=true;
         foreach (User::whereHas('role')->with('role')->lazyById(100) as $staff) {

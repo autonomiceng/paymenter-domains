@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Actions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
-use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{
@@ -55,20 +54,8 @@ final class SettingsActions
             return $value;
         };
     }
-    /** Visibility only: reuse the current actor's role for this request. Writers authorize afresh. */
-    private static function canSee(string $permission): bool
-    {
-        $actor=Auth::user();
-        if(!$actor instanceof User){return false;}
-        $request=request();$key=self::class.'.staff_visibility';
-        $snapshot=$request->attributes->get($key);
-        if($snapshot===null||$snapshot['actor']!==$actor->getKey()){
-            $snapshot=['actor'=>$actor->getKey(),'user'=>Staff::viewer($actor)];
-            $request->attributes->set($key,$snapshot);
-        }
-        $current=$snapshot['user'];
-        return $current!==null&&$current->hasPermission(Staff::VIEW)&&$current->hasPermission($permission);
-    }
+    /** Visibility only. Writers authorize afresh. */
+    private static function canSee(string $permission): bool { return Staff::can($permission); }
     /** Why a margin can't be used, or null when it can. Matches the field's own rules so the preview never shows a price for it.
      * The server takes the exact text, so a sign or spaces around the number are refused here too. The limit applies to a new
      * margin only: a larger saved one, which the server takes, stays usable for other edits in its own mode (800% is not $800). */

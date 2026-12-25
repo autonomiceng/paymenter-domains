@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\BackgroundReads;
 use Illuminate\Contracts\Encryption\DecryptException;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
@@ -31,7 +31,7 @@ final class HoldingObservationWork
     /** Called under the holding locks when registration or transfer becomes active. Never replaces existing work. */
     public static function queueInitial(Domain $d, \DateTimeImmutable $now): void
     {
-        if (!in_array($d->status,['active','grace','expired'],true)||!Schema::hasTable('domains_observation_work')) { return; }
+        if (!in_array($d->status,['active','grace','expired'],true)) { return; }
         DB::table('domains_observation_work')->insertOrIgnore(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,
             'domain_id'=>$d->id,'generation'=>$d->authority_generation,'phase'=>self::phase($d),'due_at'=>$now->getTimestamp(),
             'safe_code'=>self::firstRecordRead($d)?self::INITIAL_READ:null]);
@@ -39,7 +39,6 @@ final class HoldingObservationWork
     /** Bring forward the next routine read after a change to discovery data. */
     public static function expedite(Domain $d, \DateTimeImmutable $now): void
     {
-        if (!Schema::hasTable('domains_observation_work')) { return; }
         self::queueInitial($d, $now);
         self::idle(self::current($d), $now->getTimestamp())->where('tries', 0)
             ->where('due_at', '>', $now->getTimestamp())->update(['due_at'=>$now->getTimestamp()]);
@@ -48,7 +47,7 @@ final class HoldingObservationWork
     /** Under holding locks, read again after the renewal settled this identity's expiry drift, with the normal retries for a failed read. */
     public static function renewed(Domain $d, \DateTimeImmutable $now): void
     {
-        if(!Schema::hasTable('domains_observation_work')||ObservationRecords::held($d)){return;}
+        if(ObservationRecords::held($d)){return;}
         $job=self::current($d)->lockForUpdate()->first();
         if(!$job||$job->safe_code!=='budget_exhausted'||self::reading($job,$now->getTimestamp())||$job->resumes>=20){return;}
         self::current($d)->where('id',$job->id)->update(['tries'=>0,'resumes'=>$job->resumes+1,
@@ -62,7 +61,6 @@ final class HoldingObservationWork
      */
     public static function nextRead(Domain $d): ?array
     {
-        if (!Schema::hasTable('domains_observation_work')) { return null; }
         return self::nextReadFrom($d,Account::where('server_id',$d->server_id)->first(),
             fn():bool=>\App\Models\Server::whereKey($d->server_id)->where('enabled',true)->where('extension','Domains')->exists(),
             fn():?object=>self::current($d,true)->orderByDesc('id')->first());
@@ -113,12 +111,12 @@ final class HoldingObservationWork
     public static function discardUnsent(Domain $d, \DateTimeImmutable $now, ?\Illuminate\Support\Collection $operations=null): bool
     {
         if (ObservationEligibility::allows($d,$operations)) { return false; }
-        if (Schema::hasTable('domains_observation_work')) { self::idle(self::current($d),$now->getTimestamp())->delete(); }
+        self::idle(self::current($d),$now->getTimestamp())->delete();
         return true;
     }
     /** A live claim means a scheduled or manual registrar read for this holding is running now. */
     public static function leased(Domain $d, \DateTimeImmutable $now): bool
-    { return Schema::hasTable('domains_observation_work')&&self::current($d,true)->whereNotNull('claim')->where('lease_until','>',$now->getTimestamp())->exists(); }
+    { return self::current($d,true)->whereNotNull('claim')->where('lease_until','>',$now->getTimestamp())->exists(); }
     /**
      * A read is running only while a claim holds a live lease. An unclaimed live lease is the retry delay after a local
      * deferral: only claim() waits for it. Status, Sync now and staff actions treat that job as idle.
@@ -134,7 +132,6 @@ final class HoldingObservationWork
      */
     public static function claimManual(Domain $d, \DateTimeImmutable $now, int $seconds): ?array
     {
-        if (!Schema::hasTable('domains_observation_work')) { return [0,'']; }
         return DB::transaction(function()use($d,$now,$seconds): ?array {
             self::lockAccount((int)$d->server_id);
             self::queueInitial($d,$now);
@@ -197,10 +194,13 @@ final class HoldingObservationWork
                 ->where('lease_until','>',$this->clock->now()->getTimestamp());
             if(!(DB::transactionLevel()>0?$q->lockForUpdate():$q)->exists()){throw new ReadDeferred('Stale observation work.');}
         };
-        if($job->safe_code==='departure_registry'&&empty(Domain::findOrFail($job->domain_id)->observation['departure_check']['rechecked'])&&$this->clock->now()->getTimestamp()>=(Domain::findOrFail($job->domain_id)->observation['departure_check']['at']??PHP_INT_MAX)+86400){$job->safe_code='departure_recheck';}
         if($job->safe_code==='departure_registry'){
-            $done=FairDueScan::room(45)&&app(DepartureChecks::class)->registry(Domain::findOrFail($job->domain_id));
-            return $this->finish($job,$done?'departure_recheck':'read_deferred',$current);
+            $d=Domain::findOrFail($job->domain_id);$check=$d->observation['departure_check']??[];
+            if(!empty($check['rechecked'])||$this->clock->now()->getTimestamp()<($check['at']??PHP_INT_MAX)+86400){
+                $done=FairDueScan::room(45)&&app(DepartureChecks::class)->registry($d);
+                return $this->finish($job,$done?'departure_recheck':'read_deferred',$current);
+            }
+            $job->safe_code='departure_recheck';
         }
         $credential=null;
         try{return BackgroundReads::run($b,function()use($job,$current,&$credential):string{return $this->observer->run((int)$job->domain_id,(int)$job->generation,$job->account_fingerprint,readRecords:true,current:$current,

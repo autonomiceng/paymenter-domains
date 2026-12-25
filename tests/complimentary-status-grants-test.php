@@ -34,7 +34,7 @@ $cases=['view'=>[Staff::VIEW],'fund'=>[Staff::VIEW,'admin.domains.fund'],
     'all'=>$all,'revoked'=>[Staff::VIEW,'admin.domains.manage','admin.domains.fund']];
 foreach($cases as $role=>$permissions){
     // Keep the authenticated model's loaded role stale when permissions change; readers must reload the current grant.
-    $actor->role()->first()->update(['permissions'=>$permissions]);Auth::setUser($actor);
+    $actor->role()->first()->update(['permissions'=>$permissions]);nextRequest();Auth::setUser($actor);
     $costs=in_array(Staff::COSTS,$permissions,true);$approve=$costs&&in_array('admin.domains.manage',$permissions,true)&&in_array('admin.domains.fund',$permissions,true);
     $sources=[
         'shared reason'=>static fn()=>Labels::requestStatus($op->fresh())['reason'],

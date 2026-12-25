@@ -127,9 +127,7 @@ final class RenewalExecution
             || !OperationAttempts::attempt($token, true)?->claiming($this->clock->now()) || !RenewalDecision::awaitsAdmission($op->state) || !RenewalCycles::registrarVirgin($op)) { throw new \DomainException('Renewal changed.'); }
         $funding = $this->standing->current($op, $l); $writer->requirePolicy($binding, $this->features, $this->accepted);
         // Both admissions proved sufficient registrar funds; a later hold has its own cause.
-        if(\Illuminate\Support\Facades\Schema::hasTable('domains_obligation_alerts')){
-            ObligationAlerts::resolveOperation((int)$op->id,['renewal_funds'],$this->clock->now()->getTimestamp());
-        }
+        ObligationAlerts::resolveOperation((int)$op->id,['renewal_funds'],$this->clock->now()->getTimestamp());
         $cap = $op->policy['renewal']['cost_cap'] ?? null;
         if(isset($op->policy['account_complimentary'])&&$cap){
             try{ComplimentaryCosts::require($op,$ready->cost,$cap['amount']);}catch(WriteHeld){$this->hold($op->refresh(),$l,'registrar_price_increased');return null;}
@@ -264,7 +262,7 @@ final class RenewalExecution
     }
     private function hold(Operation $op, array $l, string $reason, bool $retry = false, array $facts = []): void
     {
-        if($reason===RenewalCode::Balance->value&&\Illuminate\Support\Facades\Schema::hasTable('domains_obligation_alerts')){ObligationAlerts::record($op->domain,'renewal_funds',$this->clock->now()->getTimestamp(),(int)$op->id);}
+        if($reason===RenewalCode::Balance->value){ObligationAlerts::record($op->domain,'renewal_funds',$this->clock->now()->getTimestamp(),(int)$op->id);}
         $hold = RenewalDecision::hold($reason, $retry, !$retry && $this->hasPayment($op, $l));
         // Ending a live pre-seal claim is itself a transition.
         $released = ($claim = OperationAttempts::current((int) $op->id, StepKey::renew(), true)) && $this->attempts->releasePreSeal($claim->token) === Transition::Applied;

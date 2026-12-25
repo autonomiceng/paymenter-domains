@@ -18,10 +18,11 @@ final class ReminderSchema extends TableSchema
                 $t->unsignedBigInteger('domain_id')->index();
                 $t->unsignedBigInteger('generation');
                 $t->string('code', 40);
-                $t->unsignedBigInteger('operation_id')->nullable();
+                $t->unsignedBigInteger('operation_id')->nullable()->index();
                 $t->unsignedBigInteger('first_seen');
                 $t->unsignedBigInteger('last_seen');
                 $t->unsignedBigInteger('resolved_at')->nullable();
+                $t->index(['resolved_at', 'code']);
             },
         ];
     }

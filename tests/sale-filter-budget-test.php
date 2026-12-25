@@ -78,7 +78,7 @@ $fresh=new SellTable([$b->serverId=>$b],1,true,static fn()=>[],$source);
 same(1500,$fresh->forSale($fresh->rows(null))->count(),'Restored intents restore membership');
 same(0,$fresh->forSale($fresh->rows(null)->where('id','<',0))->count(),'An empty candidate scope keeps no rows');
 $calls=$reads->calls;$clock->instant=$now->modify('+2 days');pinStaffClock($clock->now());same([],$focused(),'Elapsed freshness cannot reuse sale membership');same($calls,$reads->calls,'Filter never reads a provider');
-DB::table('roles')->where('id',$actor->role_id)->update(['permissions'=>'[]']);
+DB::table('roles')->where('id',$actor->role_id)->update(['permissions'=>'[]']);nextRequest();
 try{$focused();expect(false,'Fresh filter requires current grants');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(403,$e->getStatusCode(),'Revoked staff view refuses');}
 echo json_encode(compact('queries','againQueries','smallQueries','maxNames'))."\n";
 expect($queries<=100&&$againQueries<=100&&$smallQueries<=75,'Total local query budget is bounded by three 500-identity loads, or two for 1,000 candidates');

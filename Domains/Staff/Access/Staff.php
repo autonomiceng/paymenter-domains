@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Access;
 use App\Models\User;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\{Auth, DB};
 /** Permission catalogue. Runtime registers these with Paymenter's permissions event. */
 final class Staff
 {
@@ -36,14 +36,19 @@ final class Staff
     }
     public static function allows(?User $user, string $permission = self::VIEW): bool
     {
-        // Reload the role: long-lived components must not retain revoked rights.
         $current = self::viewer($user);
         return $current !== null && $current->hasPermission(self::VIEW) && $current->hasPermission($permission);
     }
+    /** Reads the role again: a component kept between requests must not keep revoked rights. The signed-in staff member
+     * is read once per request. Anyone else, and any check inside a transaction, is read now. */
     public static function viewer(?User $user): ?User
     {
         $id = $user?->getKey();
-        return $id === null ? null : AccountPageReads::get(__METHOD__, $id, fn () => User::with('role')->find($id));
+        if ($id === null) { return null; }
+        if (DB::transactionLevel() > 0 || $id !== Auth::id()) { return User::with('role')->find($id); }
+        $request = request()->attributes; $key = __METHOD__.'.'.$id;
+        if (!$request->has($key)) { $request->set($key, User::with('role')->find($id)); }
+        return $request->get($key);
     }
     public static function can(string $permission = self::VIEW): bool
     {

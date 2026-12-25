@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, WriteMoney};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use App\Enums\InvoiceTransactionStatus;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationAttempts, OperationWriter, StepKey, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof, Refunds};
@@ -120,8 +120,7 @@ final class FundsWaits
     }
     public static function sweep(Account $a,\DateTimeImmutable $now): void
     {
-        $alerts=Schema::hasTable('domains_obligation_alerts');
-        if($alerts){ObligationAlerts::resolveRenewalFunds((int)$a->server_id,$now->getTimestamp());}
+        ObligationAlerts::resolveRenewalFunds((int)$a->server_id,$now->getTimestamp());
         $q=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
             ->where(fn($q)=>$q->where(fn($renew)=>$renew->where('action','renew')->whereIn('state',['held','queued','waiting']))
                 ->orWhere(fn($purchase)=>$purchase->whereIn('action',['register','transfer'])->whereIn('state',['held','queued'])
@@ -129,7 +128,7 @@ final class FundsWaits
         $failure=null;
         foreach(FairDueScan::rows('funds_wait',(int)$a->server_id,$q,100) as $op){try {
             if($op->action==='renew'){
-                if($alerts&&$op->safe_code==='registrar_balance_insufficient_or_unknown'){
+                if($op->safe_code==='registrar_balance_insufficient_or_unknown'){
                     DB::transaction(function()use($op,$now):void {
                         $d=$op->domain()->lockForUpdate()->firstOrFail();$current=Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();
                         if(!in_array($current->state,['held','queued','waiting'],true)||$current->safe_code!=='registrar_balance_insufficient_or_unknown'){return;}
@@ -138,13 +137,13 @@ final class FundsWaits
                     });
                 }
             }
-            self::close($op,$now,$alerts);
+            self::close($op,$now);
         }catch(\Throwable $error){$failure??=$error;}}
         if($failure!==null){throw $failure;}
     }
     /** One elapsed wait through the money runner. Contention twice leaves it due with no review; a real failure keeps
      * today's funds_wait_review. A review that cannot be written throws, so the next scan can revisit the operation. */
-    private static function close(Operation $op,\DateTimeImmutable $now,bool $alerts): void
+    private static function close(Operation $op,\DateTimeImmutable $now): void
     {
         try{
             if(!self::due($op,$now)){return;}
@@ -184,11 +183,11 @@ final class FundsWaits
             if($decision->value!==true){return;}
             // A complimentary receipt has no customer payment to return.
             if($op->funding_basis!=='complimentary'){app(Refunds::class)->creditRejected((int)$op->id);}
-            if($alerts){ObligationAlerts::resolveOperation((int)$op->id,['funds_wait_review'],$now->getTimestamp());}
+            ObligationAlerts::resolveOperation((int)$op->id,['funds_wait_review'],$now->getTimestamp());
         }catch(\Throwable){
-            if($alerts){DB::transaction(function()use($op,$now):void {
+            DB::transaction(function()use($op,$now):void {
                 $d=$op->domain()->lockForUpdate()->firstOrFail();ObligationAlerts::record($d,'funds_wait_review',$now->getTimestamp(),(int)$op->id);
-            });}
+            });
         }
     }
 }

@@ -55,7 +55,7 @@ foreach(['64:ff9b:0:ffff::1','64:ff9b:2::1','2606:4700:4700::1111'] as $ip){
 
 staffPanel(); $panel = Filament::getCurrentPanel();
 $rights = [Staff::VIEW, Rights::VIEW, Rights::MANAGE]; $staff = staffUser($rights); Auth::setUser($staff);
-$setRights = function ($permissions) use ($staff) { $staff->role()->first()->update(['permissions' => $permissions]); };
+$setRights = function ($permissions) use ($staff) { $staff->role()->first()->update(['permissions' => $permissions]); nextRequest(); };
 $setRights([]); Livewire::actingAs($staff)->test(Page::class)->assertForbidden();
 $setRights([Staff::VIEW, Rights::MANAGE]); same(null, panelRowText(Livewire::actingAs($staff)->test(Page::class)->html(), 'DNS resolver'), 'Manage alone cannot view the resolver');
 $setRights([Staff::VIEW, Rights::VIEW]);

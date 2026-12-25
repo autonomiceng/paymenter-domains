@@ -84,6 +84,6 @@ echo "NameSilo enrollment setting queries in the account render: $reads\n";
 expect($reads > 0 && $reads <= 24, 'The NameSilo render reuses verified enrollment when reading its features');
 $roleReads = count(array_filter($manyRefusals, static fn (array $query): bool => str_contains($query['query'], 'from "roles"')));
 echo "Staff role queries in the account render: $roleReads\n";
-expect($roleReads <= 4, 'The NameSilo render reuses its staff role across control visibility checks');
+expect($roleReads <= 1, 'The NameSilo render reuses its staff role across control visibility checks');
 
 $nativeSuccessful=true;

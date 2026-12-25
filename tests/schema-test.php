@@ -45,10 +45,10 @@ app(Illuminate\Database\Migrations\Migrator::class)->run([dirname(__DIR__).'/Dom
 try { ObservationSchema::verify(); expect(false, 'Missing account/due index accepted after migration skip'); }
 catch (RuntimeException $error) { same('Retained Domains schema mismatch: domains_observation_work', $error->getMessage(), 'Missing account/due index refuses retained verification'); }
 Schema::table('domains_observation_work', static fn (Blueprint $t) => $t->index($accountDue[0]['columns'], $accountDue[0]['name']));
-Schema::table('domains_observation_work', static fn (Blueprint $t) => $t->dropIndex(['due_at']));
+Schema::table('domains_observation_work', static fn (Blueprint $t) => $t->dropUnique(['domain_id', 'generation', 'phase']));
 try { ObservationSchema::install(); expect(false, 'Other retained observation mismatch accepted'); }
 catch (RuntimeException $error) { same('Retained Domains schema mismatch: domains_observation_work', $error->getMessage(), 'Other retained mismatch still refuses'); }
-Schema::table('domains_observation_work', static fn (Blueprint $t) => $t->index('due_at'));
+Schema::table('domains_observation_work', static fn (Blueprint $t) => $t->unique(['domain_id', 'generation', 'phase']));
 ObservationSchema::verify();
 $binding = fixtureAccount(1, 'enom', 'synthetic-account');
 $account = Account::where('server_id', 1)->firstOrFail();

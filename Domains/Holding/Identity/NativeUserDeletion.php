@@ -4,9 +4,9 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use App\Models\{Invoice,Order,Service,User};
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
+use Paymenter\Extensions\Servers\Domains\Installation\{Registry, Runtime\HookRegistration};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 
 /** A short transaction records intent before native deletion can cascade a later checkout. */
@@ -23,7 +23,6 @@ final class NativeUserDeletion
     /** Caller already holds native users, before any holding or reservation locks. */
     public static function requireOwner(int $id): void
     {
-        if(!Schema::hasTable(UserDeletionSchema::TABLE)){throw new \DomainException('Domain checkout is unavailable until the Domains update is finished.');}
         if(DB::table(UserDeletionSchema::TABLE)->where('user_id',$id)->lockForUpdate()->exists()) {logger()->warning('Domains customer acquisition refused after deletion was requested.',['user_id'=>$id]);throw new \DomainException(self::PENDING);}
     }
     private static function deleting(User $user): void
@@ -31,7 +30,6 @@ final class NativeUserDeletion
         if(DB::transactionLevel()>1){self::refuse($user,'Customer deletion requires the outer database transaction.');}
         $write=static function()use($user):void {
             $ids=array_values(array_unique(array_filter([$user->getRawOriginal('id'),$user->id])));sort($ids,SORT_NUMERIC);
-            if(!Schema::hasTable(UserDeletionSchema::TABLE)){self::refuse($user,'Customer deletion is unavailable until the Domains update is finished.');}
             // Owner first, as native checkout holds it before inserting its invoice. A new owner invoice then waits on this
             // row through its foreign key, so the current read below sees every invoice under any isolation level and snapshot.
             User::whereKey($ids)->orderBy('id')->lockForUpdate()->get();
@@ -45,16 +43,19 @@ final class NativeUserDeletion
             }
             $orders=Order::whereIn('user_id',$ids)->orderBy('id')->lockForUpdate()->get(['id']);
             $services=Service::where(fn($q)=>$q->whereIn('user_id',$ids)->orWhereIn('order_id',$orders->pluck('id')))->orderBy('id')->lockForUpdate()->get();
-            $domains=Domain::where(fn($q)=>$q->whereIn('user_id',$ids)->orWhereIn('service_id',$services->pluck('id')))->orderBy('id')->lockForUpdate()->get(['id']);
-            $operations=Operation::where(fn($q)=>$q->whereIn('domain_id',$domains->pluck('id'))->orWhereIn('service_id',$services->pluck('id'))->orWhereIn('invoice_id',$invoices->pluck('id')))->orderBy('id')->lockForUpdate()->get(['id']);
             // Native user deletion cascades invoices. No core schema change is permitted here, so retain the owner.
             if($invoices->isNotEmpty()){self::refuse($user,self::RETAINED);}
-            if($domains->isNotEmpty()||$operations->isNotEmpty()||$services->contains(fn($s)=>NativeIdentity::routed($s))){self::refuse($user,self::RETAINED);}
             $owner=(int)($user->getRawOriginal('id')??$user->id);
-            if(!DB::table(UserDeletionSchema::TABLE)->where('user_id',$owner)->lockForUpdate()->exists()){
-                DB::table(UserDeletionSchema::TABLE)->insert(['user_id'=>$owner,'created_at'=>now()]);
-            }
-            \Paymenter\Extensions\Servers\Domains\Audit\Audit::eraseOwner($owner);
+            // Half an install can't find this customer's domains or erase their history, so nobody goes until it is finished.
+            if(Registry::installed()){
+                $domains=Domain::where(fn($q)=>$q->whereIn('user_id',$ids)->orWhereIn('service_id',$services->pluck('id')))->orderBy('id')->lockForUpdate()->get(['id']);
+                $operations=Operation::where(fn($q)=>$q->whereIn('domain_id',$domains->pluck('id'))->orWhereIn('service_id',$services->pluck('id')))->orderBy('id')->lockForUpdate()->get(['id']);
+                if($services->contains(fn($s)=>NativeIdentity::routed($s))||$domains->isNotEmpty()||$operations->isNotEmpty()){self::refuse($user,self::RETAINED);}
+                if(!DB::table(UserDeletionSchema::TABLE)->where('user_id',$owner)->lockForUpdate()->exists()){
+                    DB::table(UserDeletionSchema::TABLE)->insert(['user_id'=>$owner,'created_at'=>now()]);
+                }
+                \Paymenter\Extensions\Servers\Domains\Audit\Audit::eraseOwner($owner);
+            }elseif(Registry::tables()!==[]){self::refuse($user,'Customer deletion is unavailable until the Domains update is finished.');}
             User::find($owner)?->properties()->whereIn('key', [...ContactDetails::REQUIRED_PROPERTIES, 'company_name', 'address2'])->delete();
         };
         if(DB::transactionLevel()===0){DB::transaction($write);}else{$write();}

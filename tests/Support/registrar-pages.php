@@ -233,6 +233,9 @@ $check=static fn(string $label)=>$checks($page)[$label];
 $page->assertSeeHtml('data-piece="trace"')->assertSeeHtml('<li class="domains-panel-step"');
 same(['Delayed','warning'],[$check('Payment events')['value'],$check('Payment events')['tone']],'Missing paid listener delays paid orders');
 same([null,'danger'],[$check('Background worker')['value'],$check('Background worker')['tone']],'A stopped worker is danger');
+Illuminate\Support\Facades\Schema::rename('domains_runtime_turns','saved_runtime_turns');nextRequest();
+same('danger',array_column(array_merge(...array_values(Livewire::test(RegistrarAccount::class,['account'=>$enom->server_id])->instance()->checks())),null,'label')['Background worker']['tone'],'An unfinished setup still draws its checks');
+Illuminate\Support\Facades\Schema::rename('saved_runtime_turns','domains_runtime_turns');nextRequest();
 unset($short,$worker);gc_collect_cycles();gc_mem_caches();
 // Open domain alerts: a count row per account that links to the Domains list filtered to those domains.
 same('OK',$check('Domain alerts')['value'],'No open domain alerts');
