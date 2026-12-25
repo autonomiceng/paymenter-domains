@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\NewDomainDns;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, OrderContact};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\NameHosting;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{DomainReservations, NativeIdentity};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
@@ -113,7 +113,7 @@ final class InvoiceBinding
             $product = Product::findOrFail($line['product_id']); $annual = $this->native->annualPlan($product);
             $price = new \App\Classes\Price(['price' => $renew->retail, 'currency' => $order->currency],
                 apply_exclusive_tax: true, tax: \App\Classes\Settings::tax($order->user));
-            $defaults=NewDomainDns::capture($s->action,$tld,$line['hosting']||RecordFamilies::hosted((int)$order->user_id,$line['name']));
+            $defaults=NewDomainDns::capture($s->action,$tld,$line['hosting']||NameHosting::active((int)$order->user_id,$line['name']));
             try{if($defaults){Offers::purchaseNameservers($s->registrar,$defaults['nameservers'],$line['name']);}}
             catch(\InvalidArgumentException){throw new \App\Exceptions\DisplayException('The default nameservers cannot be used for '.$line['name'].'. Ask support to choose nameservers outside this domain before payment.');}
             $this->prepared[$line['item_id']] = ['annual_plan_id' => $annual->id, 'annual_price' => RetailLine::decimal($price->price), 'renewal' => self::price($renew), 'default_dns'=>$defaults];

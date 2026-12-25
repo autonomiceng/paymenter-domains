@@ -4,15 +4,15 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use App\Helpers\ExtensionHelper;
 use App\Models\Service;
-use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementNameservers,ManagementProgress,OwnerNameservers};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,SiteDnsDefault};
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\NameHosting;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
     ObservationProjection, ObservationRecords, ReadProjection,
@@ -145,17 +145,9 @@ final class RecordFamilies
     /** The customer's hosting for this domain, whoever answers for it: active before suspended, a plan with a server first. The editor and the records row must agree on the same service during this page read. */
     private static function hosting(Domain $d): ?Service
     {
-        return AccountPageReads::get(__METHOD__,$d->user_id.':'.$d->domain,fn()=>self::services($d->user_id,$d->domain)
+        return AccountPageReads::get(__METHOD__,$d->user_id.':'.$d->domain,fn()=>NameHosting::services($d->user_id,$d->domain)
             ->whereIn('status',[Service::STATUS_ACTIVE,Service::STATUS_SUSPENDED])->orderBy('status')
             ->withExists(['product as has_server'=>fn($q)=>$q->whereNotNull('server_id')])->orderByDesc('has_server')->first());
-    }
-    /** Whether the customer has active hosting on a server for this name, so new DNS starts with us (NewDomainDns). An unpaid order has no DNS zone yet and may never get one. */
-    public static function hosted(int $user,string $domain): bool
-    { return self::services($user,$domain)->where('status',Service::STATUS_ACTIVE)->whereHas('product',fn($q)=>$q->whereNotNull('server_id'))->exists(); }
-    private static function services(?int $user,string $domain): Builder
-    {
-        return Service::where('user_id',$user)->whereHas('product',fn($q)=>$q->whereNull('server_id')->orWhereNotIn('server_id',Account::select('server_id')))
-            ->whereHas('properties',fn($q)=>$q->where('key','domain')->whereRaw('lower(trim(value)) = ?',[$domain]));
     }
     private static function serves(?Service $hosting): bool { return $hosting?->status===Service::STATUS_ACTIVE&&$hosting->has_server; }
     /** The places that keep this domain's DNS records, the one in use first: another provider when it answers, our own DNS while we answer or the hosting is active, then the registrar.
