@@ -248,6 +248,7 @@
   "nightly": [
     "tests/closed-renewal-margin-alert-test.php",
     "tests/doh-reader-test.php",
+    "tests/management-glue-namesilo-test.php",
     "tests/sale-filter-budget-test.php",
     "tests/self-heal-retry-test.php"
   ]
