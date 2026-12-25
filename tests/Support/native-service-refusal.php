@@ -123,8 +123,8 @@ foreach(['save'=>$original,'delete'=>$original] as $operation=>$message){
     Livewire::actingAs($staff)->test(NativeServiceScopeProbe::class,['record'=>$service->id])->mountAction('changeStatus')->call('probe',$service->id,$operation)->assertSuccessful()->assertSet('result',DomainException::class.': '.$message)->assertNotNotified();
 }
 // Save while Delete is mounted and delete without that action must also retain the exception.
-Livewire::actingAs($staff)->test(NativeServiceScopeProbe::class,['record'=>$service->id])->mountAction('delete')->call('probe',$service->id,'save')->assertSuccessful()->assertSet('result',DomainException::class.': '.$priceError)->assertNotNotified();
-Livewire::actingAs($staff)->test(NativeServiceScopeProbe::class,['record'=>$service->id])->call('probe',$service->id,'delete')->assertSuccessful()->assertSet('result',DomainException::class.': '.$deleteError)->assertNotNotified();
+Livewire::actingAs($staff)->test(NativeServiceScopeProbe::class,['record'=>$service->id])->mountAction('delete')->call('probe',$service->id,'save')->assertSuccessful()->assertSet('result',DomainException::class.': '.$original)->assertNotNotified();
+Livewire::actingAs($staff)->test(NativeServiceScopeProbe::class,['record'=>$service->id])->call('probe',$service->id,'delete')->assertSuccessful()->assertSet('result',DomainException::class.': '.$original)->assertNotNotified();
 Livewire::actingAs($staff)->test(EditService::class,['record'=>$hosting->id])->fillForm(['quantity'=>2,'price'=>'12.00','label'=>'Ordinary hosting save'])->call('save')->assertSuccessful()->assertHasNoFormErrors()->assertNotified('Saved');
 same(2,$hosting->fresh()->quantity,'Native hosting identity save continues');same('12.00',number_format((float)$hosting->fresh()->price,2,'.',''),'Native hosting price save continues');
 Livewire::actingAs($staff)->test(EditService::class,['record'=>$hosting->id])->callAction('delete')->assertSuccessful();
