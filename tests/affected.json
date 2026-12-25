@@ -247,6 +247,8 @@
   },
   "no_tests": ["*.md", "LICENSE", "scripts/check-row-labels.cjs", "*.png", "*.svg", "tests/Support/registrar-transfer-render.php", "tests/Support/dns-template-render.php", "tests/Support/request-order-unproven-render.php", "tests/Support/owner-record-render.php", "tests/observation-records-render.php"],
   "nightly": [
+    "tests/closed-renewal-margin-alert-test.php",
+    "tests/doh-reader-test.php",
     "tests/self-heal-retry-test.php"
   ]
 }

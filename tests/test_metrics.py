@@ -198,7 +198,6 @@ FROZEN_WAIT_SITES = {
         'unchecked submitCode': 1,
     },
     'test_installed_comp_account_transfer-test.php': {'unchecked execute': 4},
-    'test_installed_customer_renewal_options-test.php': {'seed': 1, 'unchecked invoice': 2, 'unchecked run': 1},
     'test_installed_registrar_account_counts-test.php': {'seed': 1},
     'transfer-ceiling-test.php': {'unchecked execute': 2},
     'transfer-completion-test.php': {
