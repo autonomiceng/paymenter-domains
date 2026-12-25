@@ -66,6 +66,20 @@ class AffectedTests(unittest.TestCase):
         self.assertEqual(ranked[count:], ['tests/other-2-test.php'])
         self.assertIn('shared (4 of 9 tests within 2 hops); widened', notes[0])
 
+    def test_nightly_test_runs_only_when_it_changed_and_in_the_full_run(self):
+        spec = {**MAP, 'nightly': ['tests/billing-test.php', 'tests/other-0-test.php'], 'every_change': ['tests/other-0-test.php']}
+        select = lambda *files: affected.select(list(files), spec, self.tests, self.tests, 120)[0]
+        self.assertEqual(select('Domains/Support/Billing.php'), [])
+        self.assertNotIn('tests/billing-test.php', select('scripts/test.py'))
+        self.assertEqual(select('tests/billing-test.php'), ['tests/billing-test.php'])
+        runner = mock.Mock(manifest=lambda: {'native': sorted(self.tests)}, test_scheduling=mock.Mock(SLOW_NATIVE=()))
+        with mock.patch.object(affected, 'load_runner', return_value=runner), \
+                mock.patch.object(sys, 'argv', ['affected.py', '--all']), mock.patch('builtins.print') as out:
+            affected.main()
+        self.assertIn('tests/billing-test.php', ' '.join(str(call.args[0]) for call in out.call_args_list))
+        with self.assertRaisesRegex(SystemExit, 'tests/gone-test.php'):
+            affected.select(['README.md'], {**spec, 'nightly': ['tests/gone-test.php']}, self.tests, self.tests, 120)
+
     def test_cap_keeps_the_nearest_tests_and_says_what_it_left(self):
         self.assertEqual(affected.capped(['b', 'a'], 1, 5), (['a', 'b'], None))
         tests, note = affected.capped(['c', 'a', 'b', 'd'], 1, 2)

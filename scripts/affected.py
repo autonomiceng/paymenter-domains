@@ -6,7 +6,8 @@ mention (followed `depth` hops, from tests/affected.json), or is listed under `e
 tests run on top of the cap for any change but a docs-only one, `no_tests` files included. A core file, or a
 shared file that reaches more than a quarter of all tests within two hops, widens the slice: every test of
 the suite for a core file, every test within two hops for a shared one. Widened slices are capped, keeping
-the narrow slice first and then the nearest hops; the scheduled full run covers the rest.
+the narrow slice first and then the nearest hops; the scheduled full run covers the rest. `nightly` tests
+run only in that full run (`--all`), and for a change only when that very test file changed.
 """
 # MIT, Copyright (c) 2026 Autonomic Engineering.
 import argparse
@@ -217,8 +218,20 @@ def capped(ranked, affected, cap):
                                   f'widened), nearest first; the scheduled full run covers the other {len(ranked)-cap}')
 
 
+def nightly(spec):
+    """Tests kept for the full run only. A listed path that is gone would hide a typo, so it stops the plan."""
+    listed = spec.get('nightly', [])
+    gone = [path for path in listed if not (ROOT/path).is_file()]
+    if gone:
+        raise SystemExit(f'tests/affected.json lists nightly tests that do not exist: {", ".join(gone)}. '
+                         'Remove them from "nightly" or restore the files.')
+    return set(listed)
+
+
 def select(files, spec, all_tests, suite_tests, cap):
-    """The capped affected plan plus `every_change` tests, which run for any change but a docs-only one."""
+    """The capped affected plan plus `every_change` tests, which run for any change but a docs-only one.
+    A `nightly` test is never picked, by reference, `core`, `explicit` or `every_change`, unless it changed itself."""
+    suite_tests = suite_tests - (nightly(spec) - set(files))
     ranked, affected, notes = pick(files, spec, all_tests, suite_tests)
     tests, note = capped(ranked, affected, cap)
     every = [] if all(is_doc(path) for path in files) else spec.get('every_change', [])

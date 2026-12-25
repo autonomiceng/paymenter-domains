@@ -1,5 +1,5 @@
 {
-  "_doc": "Change-to-test map for scripts/affected.py. Tests within `depth` hops of a changed file are affected. A `core` file, or one that reaches more than a quarter of all tests within two hops, widens the slice; `explicit` adds tests no file reference finds; `every_change` tests run on top of the cap for any change but a docs-only one; `no_tests` files never reach tests.",
+  "_doc": "Change-to-test map for scripts/affected.py. Tests within `depth` hops of a changed file are affected. A `core` file, or one that reaches more than a quarter of all tests within two hops, widens the slice; `explicit` adds tests no file reference finds; `every_change` tests run on top of the cap for any change but a docs-only one; `no_tests` files never reach tests; `nightly` tests run only in the full run (`--all`) or when that test file itself changed.",
   "scan": ["Domains", "tests", "scripts"],
   "covers": ["*"],
   "depth": 1,
@@ -245,5 +245,6 @@
     "scripts/php-test": ["tests/test_runner.py"],
     "tests/Support/run-script.php": ["tests/test_native_failure.py"]
   },
-  "no_tests": ["*.md", "LICENSE", "scripts/check-row-labels.cjs", "*.png", "*.svg", "tests/Support/registrar-transfer-render.php", "tests/Support/dns-template-render.php", "tests/Support/request-order-unproven-render.php", "tests/Support/owner-record-render.php", "tests/observation-records-render.php"]
+  "no_tests": ["*.md", "LICENSE", "scripts/check-row-labels.cjs", "*.png", "*.svg", "tests/Support/registrar-transfer-render.php", "tests/Support/dns-template-render.php", "tests/Support/request-order-unproven-render.php", "tests/Support/owner-record-render.php", "tests/observation-records-render.php"],
+  "nightly": []
 }
