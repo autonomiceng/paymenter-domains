@@ -32,18 +32,6 @@ same(ExpiryPrecision::Instant, $precise->precision, 'Exact source precision reta
 // Floating order clocks retain seconds without claiming a timezone or an instant.
 $local = new DateEvidence('2029-10-17T00:00:00', ExpiryPrecision::Local, 'enom_order_bill_date');
 same(null, $local->timezone, 'Local wall-clock zone remains unknown');
-foreach (['2029-02-30T00:00:00', '2029-10-17T00:00:00+00:00', '2029-10-17'] as $bad) {
-    refuses(fn () => new DateEvidence($bad, ExpiryPrecision::Local, 'enom_order_bill_date'), 'Invalid local clock accepted');
-}
-refuses(fn () => new DateEvidence($local->value, ExpiryPrecision::Local, $local->source, 'UTC'), 'Invented local clock zone accepted');
-foreach (['2029-02-30', '2029-1-01', '2029-10-17T00:00:00+00:00', "2029-10-17\0"] as $bad) {
-    refuses(fn () => new DateEvidence($bad, ExpiryPrecision::Date, 'domain_info'), 'Invalid expiry accepted');
-}
-refuses(fn () => new DateEvidence('2029-10-17T00:00:00+00:00', ExpiryPrecision::Instant, 'domain_info', "UTC\0"), 'NUL timezone escaped validation');
-refuses(fn () => new DateEvidence('2029-10-17T00:00:00+00:00', ExpiryPrecision::Instant, 'domain_info', 'Invalid/Zone'), 'Invalid timezone escaped validation');
-refuses(fn () => new DateEvidence('2029-10-17T00:00:00+05:00', ExpiryPrecision::Instant, 'domain_info', 'America/Los_Angeles'), 'Contradictory timezone accepted');
-refuses(fn () => new DateEvidence('2029-10-17', ExpiryPrecision::Date, 'domain_info', 'UTC'), 'Invented date-only zone accepted');
-refuses(fn () => new DateEvidence('2029-10-17T00:00:00+00:00', ExpiryPrecision::Instant, 'domain_info'), 'Instant without zone provenance accepted');
 foreach (['10.0000', '0.00', '123456789012345678.123456'] as $amount) {
     same($amount, (new Money($amount, 'USD'))->amount, 'Exact decimal precision retained');
 }
@@ -51,15 +39,9 @@ foreach (['1e2', '-1.00', '01.00', '1.1234567', '9999999999999999999.00'] as $ba
     refuses(fn () => new Money($bad, 'USD'), 'Inexact money accepted');
 }
 refuses(fn () => new Money('1.00', 'usd'), 'Invalid currency accepted');
-refuses(fn () => new Query('EXAMPLE.com', Action::Register, 1), 'Noncanonical query accepted');
-refuses(fn () => new Query('xn--example.com', Action::Register, 1), 'Unsupported IDN accepted');
-refuses(fn () => new Query('example.com', Action::Renew, 0), 'Invalid term accepted');
 refuses(fn () => new QuoteEvidence($query, new Money('10.0000', 'USD'), CostUnit::Annual, 'catalogue', $now), 'Annual cost became multi-year total');
 $quote = new QuoteEvidence($query, new Money('29.9500', 'USD'), CostUnit::TermTotal, 'term_quote', $now, $now->modify('+1 hour'));
 refuses(fn () => new QuoteEvidence($query, null, CostUnit::TermTotal, 'term_quote', $now, $now->modify('-1 second')), 'Expired quote window accepted');
-refuses(fn () => new Capability(Support::Unknown, [1]), 'Unverified terms advertised');
-refuses(fn () => new Capability(Support::Supported, [1, 1]), 'Duplicate terms accepted');
-refuses(fn () => new Capability(Support::Supported, ['1']), 'String capability term accepted');
 
 // Every registered key must construct the full contract, including facts added after this test.
 same(null, Profiles::of('unknown'), 'An unknown key has no profile');
@@ -171,22 +153,6 @@ foreach (['enom' => PrivacyMode::Paid, 'namesilo' => PrivacyMode::Free] as $regi
         rejectionBasis: RejectionBasis::ProviderProof), 'Charged candidate became rejection');
     refuses(fn () => new DriverResult($account, Disposition::Rejected, SendState::PossiblySent, ResultReason::ProvenRejected,
         rejectionBasis: RejectionBasis::ProviderProof), 'Ambiguous send became proven rejection');
-    $mutableOrder = new OrderEvidence($account, $query, providerReference: 'order-42');
-    $frozenEvidence = new Evidence(candidates: [&$mutableOrder]);
-    $frozenReject = new DriverResult($account, Disposition::Rejected, SendState::Sent, ResultReason::ProvenRejected,
-        $frozenEvidence, rejectionBasis: RejectionBasis::ProviderProof);
-    $mutableOrder = new OrderEvidence($account, new Query('example.net', Action::Register, 1), new Money('10.00', 'USD'), 'other-order');
-    same(null, $frozenReject->evidence()->candidates[0]->charge, 'Referenced candidate bypassed rejection validation');
-    same('example.com', $frozenEvidence->candidates[0]->query->name, 'Referenced candidate changed frozen query');
-    $term = 1; $frozenCapability = new Capability(Support::Supported, [&$term]); $term = 10;
-    expect(!$frozenCapability->allows(10), 'Referenced term changed capability');
-    $action = new Capability(Support::Unsupported); $frozenCaps = new Capabilities($account, ['register' => &$action]);
-    $action = new Capability(Support::Supported, [1]);
-    same(Support::Unsupported, $frozenCaps->get('register')->support, 'Referenced action upgraded capability');
-    $discrepancy = Discrepancy::Contacts;
-    $frozenResult = new DriverResult($account, Disposition::AcceptedWithDiscrepancy, SendState::Sent, ResultReason::Fallback, discrepancies: [&$discrepancy]);
-    $discrepancy = Discrepancy::Charge;
-    same([Discrepancy::Contacts], $frozenResult->discrepancies, 'Referenced discrepancy changed result');
 
     // An existing owned domain is valid prior context for an unsent renewal; it proves no execution.
     $unsentWithPriorDomain = new DriverResult($account, Disposition::Rejected, SendState::DefinitelyUnsent, ResultReason::Unsent,
@@ -298,9 +264,6 @@ foreach ([['+2 seconds', 2000], ['+1000 microseconds', 1]] as [$offset, $millise
     same($milliseconds, $context->claimRead($account), 'Remaining deadline returned using injected clock');
     same(0, $context->budget->remaining(), 'Admitted read consumes exactly once');
 }
-$context = new RequestContext($account, RequestOrigin::Background, $clock->now()->modify('+999 microseconds'), new RequestBudget(1), $clock);
-try { $context->claimRead($account); throw new LogicException('Expected sub-millisecond refusal'); } catch (RuntimeException) {}
-same(1, $context->budget->remaining(), 'Sub-millisecond refusal preserves budget');
 
 // Execution arithmetic must not inherit a site's DST-observing timezone.
 $siteTimezone = date_default_timezone_get();

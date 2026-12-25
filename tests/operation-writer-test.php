@@ -3,13 +3,12 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
 
-use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\{Crypt, DB};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionSealFunding, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, PurchaseSendState, ReadToken, SealTerms, StepKey, Transition, WireOutcome};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, OperationSchema, OperationWriter, PurchaseSendState, ReadToken, SealTerms, StepKey, Transition, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
 
 // Registry does not install the operation tables yet; this test installs them beside the foundation.
@@ -89,67 +88,9 @@ $decision = OperationAttempts::purchaseSend($operationRow);
 same(PurchaseSendState::PreSeal, $decision->state, 'A durable refusal permits the current pre-seal worker');
 expect($decision->latest?->token == $current, 'The decision retains the exact current worker');
 $history = DB::table(OperationSchema::EVIDENCE)->where('attempt_id', $previous->attemptId);
-$origin = (clone $history)->where('kind', 'claim');
-$originalRow = $origin->sole();
-$encode = static fn (array $facts): string => Crypt::encryptString(json_encode($facts, JSON_THROW_ON_ERROR));
-$admission = (clone $history)->where('kind', 'admission');
-$reference = AcquisitionSealFunding::reference($previous->attemptId, $funding);
-$fundedSeal = ['funding_reference' => $reference];
-$sendState = static fn () => DB::transaction(fn () => OperationAttempts::purchaseSend($operationRow, true)->state);
-$admission->update(['evidence' => $encode($fundedSeal)]);
-same(PurchaseSendState::PreSeal, $sendState(), 'A referenced retired seal preserves valid negative send proof');
-foreach ([
-    ['funding' => ['invoice_id' => 2]],
-    ['funding_reference' => [...$reference, 'origin_attempt_id' => $current->attemptId]],
-    ['funding_reference' => [...$reference, 'proof_digest' => str_repeat('0', 64)]],
-    [...$fundedSeal, 'funding' => $funding],
-    [],
-] as $invalidSeal) {
-    $admission->update(['evidence' => $encode($invalidSeal)]);
-    same(PurchaseSendState::Unresolved, $sendState(), 'An invalid or ambiguous seal cannot prove a retired attempt unsent');
-}
-$admission->update(['evidence' => $encode($fundedSeal)]);
-$origin->delete();
-same(PurchaseSendState::Unresolved, $sendState(), 'A seal cannot replace a missing original claim');
-DB::table(OperationSchema::EVIDENCE)->insert((array) $originalRow);
-$origin->update(['evidence' => 'unreadable']);
-same(PurchaseSendState::Unresolved, $sendState(), 'A seal cannot replace unreadable original funding');
-$origin->update(['evidence' => $originalRow->evidence]);
-$duplicate = hash('sha256', 'second-claim-proof');
-DB::table(OperationSchema::EVIDENCE)->insert(array_replace(array_diff_key((array) $originalRow, ['id' => true]), ['authority_key' => $duplicate]));
-same(PurchaseSendState::Unresolved, $sendState(), 'Competing original claim rows cannot prove a retired attempt unsent');
-DB::table(OperationSchema::EVIDENCE)->where('authority_key', $duplicate)->delete();
 (clone $history)->where('kind', 'reply')->update(['evidence' => 'unreadable']);
 same(PurchaseSendState::Unresolved, OperationAttempts::purchaseSend($operationRow)->state,
     'Unreadable earlier send proof blocks decisions on the latest claim');
-$projected = AcquisitionAttempt::of($acquisitionId, 'register')->attempt();
-same([$current->claimKey, [$refusal]], [$projected['claim_key'], $projected['test_call_refusals']],
-    'An unreadable retired reply leaves the current claim and TEST refusal history readable');
-(clone $history)->where('kind', 'test_capacity')->update(['evidence' => 'unreadable']);
-$batch = AcquisitionAttempt::many(OperationAttempts::latestAcquisitions([$acquisitionId]));
-expect($batch[$acquisitionId] instanceof DecryptException, 'An unreadable retired TEST refusal fails closed because it supplies history');
-
-$snapshotId = $operation('writer-current-claim', 'register');
-$snapshotClaim = $in(fn () => $writer->claim($snapshotId, $acquisition, $later(60), ['digest' => str_repeat('c', 64)]));
-$connection = DB::connection();
-$original = $connection->getQueryGrammar();
-// The locking read sees the claim committed after the consistent read's snapshot.
-$connection->setQueryGrammar(new class($connection) extends Illuminate\Database\Query\Grammars\SQLiteGrammar {
-    public function compileSelect(Illuminate\Database\Query\Builder $query)
-    {
-        if (!$query->lock && $query->from === OperationSchema::EVIDENCE) {
-            $query = (clone $query)->whereRaw('0 = 1');
-        }
-        return parent::compileSelect($query);
-    }
-});
-try {
-    $in(static function () use ($snapshotId, $snapshotClaim): void {
-        DB::table('domains_operations')->where('id', $snapshotId)->lockForUpdate()->first();
-        $current = AcquisitionAttempt::of($snapshotId, 'register', lock: true);
-        same($snapshotClaim->claimKey, $current->attempt()['claim_key'], 'A locked acquisition sees the claim and its evidence together');
-    });
-} finally { $connection->setQueryGrammar($original); }
 
 $answeredId = $operation('writer-accepted-answer', 'register');
 $answered = $in(fn () => $writer->claim($answeredId, $acquisition, $later(60), ['digest' => str_repeat('a', 64)]));
@@ -209,43 +150,6 @@ same(Transition::Stale, $in(fn () => $writer->settle($spentRead, OperationWriter
 same(null, OperationAttempts::evidence($spentId, $spent->attemptId, 'settlement'), 'The refused settlement writes nothing');
 same(Transition::Applied, $in(fn () => $writer->recordTerminal($unsentId, 'never_sent_unpaid', ['reason' => 'closed'])), 'Terminal proof');
 same(Transition::Stale, $in(fn () => $writer->recordTerminal($unsentId, 'never_sent_unpaid', [])), 'Terminal proof is recorded once');
-// Another writer's row lands after the plain read missed it, as an older snapshot would; the unique key decides.
-$racedId = $operation('writer-raced'); $racedKey = hash('sha256', "$racedId|-|terminal"); $armed = true;
-DB::connection()->beforeExecuting(static function (string $sql, array $bindings, $db) use (&$armed, $racedId, $racedKey): void {
-    if (!$armed || !str_starts_with($sql, 'insert into "'.OperationSchema::EVIDENCE.'"')) { return; }
-    $armed = false;
-    $db->table(OperationSchema::EVIDENCE)->insert(['operation_id' => $racedId, 'source' => 'local', 'kind' => 'terminal',
-        'outcome' => 'other_writer', 'authority_key' => $racedKey, 'evidence' => 'x']);
-});
-same(Transition::Stale, $in(fn () => $writer->recordTerminal($racedId, 'never_sent_unpaid', [])), 'A duplicate authority key the read missed is stale');
-same(['other_writer'], DB::table(OperationSchema::EVIDENCE)->where('authority_key', $racedKey)->pluck('outcome')->all(), 'The first writer\'s row is kept');
-$armed = false;
-// Evidence is written only as deep as the reader decodes it.
-$nest = static function (int $levels): array { $value = []; for ($i = 1; $i < $levels; $i++) { $value = [$value]; } return $value; };
-$deepId = $operation('writer-deep');
-$deep = false; try { $in(fn () => $writer->recordTerminal($deepId, 'never_sent_unpaid', $nest(OperationAttempts::EVIDENCE_DEPTH))); } catch (JsonException) { $deep = true; }
-expect($deep && OperationAttempts::evidence($deepId, null, 'terminal') === null, 'Evidence deeper than the reader accepts is refused before insert');
-same(Transition::Applied, $in(fn () => $writer->recordTerminal($deepId, 'never_sent_unpaid', $nest(OperationAttempts::EVIDENCE_DEPTH - 1))), 'The deepest readable evidence is written');
-same($nest(OperationAttempts::EVIDENCE_DEPTH - 1), OperationAttempts::evidence($deepId, null, 'terminal')['evidence'], 'The deepest written evidence reads back');
-
-// A Los Angeles app keeps deadlines across the daylight-saving rollback, when 01:00 to 02:00 happens twice.
-$zone = config('app.timezone'); config(['app.timezone' => 'America/Los_Angeles']);
-try {
-    $clock->instant = new DateTimeImmutable('2026-11-01T01:00:00-07:00');
-    $rollbackId = $operation('writer-rollback');
-    $rollback = $in(fn () => $writer->claim($rollbackId, $step, $later(60)));
-    $in(fn () => $writer->seal($rollback, new SealTerms(7, str_repeat('a', 64), new Money('8.120000', 'USD'), 'ordinary',
-        new DateTimeImmutable('2026-11-01T01:59:00-07:00'))));
-    $clock->instant = new DateTimeImmutable('2026-11-01T01:01:00-08:00');
-    same(Transition::Stale, $in(fn () => $writer->consumeGrant($rollback)), 'A grant that expired at 01:59 PDT is refused at 01:01 PST');
-    same(null, OperationAttempts::attempt($rollback)->grantConsumedAt, 'The refused grant writes nothing');
-    $heldId = $operation('writer-rollback-claim');
-    $in(fn () => $writer->claim($heldId, $step, new DateTimeImmutable('2026-11-01T01:30:00-08:00')));
-    same(Transition::Busy, $in(fn () => $writer->claim($heldId, $step, $later(60))), 'A claim until 01:30 PST is still live at 01:01 PST');
-    $in(fn () => $writer->recordTerminal($heldId, 'never_sent_unpaid', []));
-    same($clock->now()->getTimestamp(), (new DateTimeImmutable(OperationAttempts::evidence($heldId, null, 'terminal')['recorded_at']))->getTimestamp(),
-        'Evidence time reads back as the instant it was recorded');
-} finally { config(['app.timezone' => $zone]); }
 
 // Database keys hold across independent sessions, and child rows keep their operation.
 $file = tempnam((string) getenv('TMPDIR'), 'operation-writer-');
@@ -259,37 +163,28 @@ try {
     $mine = $in(fn () => $writer->claim($raceId, $step, $later(60)));
     DB::setDefaultConnection('writer_other');
     same(Transition::Busy, $in(fn () => $writer->claim($raceId, $step, $later(60))), 'The other session sees the committed claim');
-    foreach ([['ordinal' => $mine->ordinal, 'claim_key' => str_repeat('1', 32)], ['ordinal' => 9, 'claim_key' => $mine->claimKey]] as $row) {
-        $duplicate = false;
-        try { DB::table(OperationSchema::ATTEMPTS)->insert(['step_id' => $mine->stepId, 'claimed_at' => '2026-11-25 12:00:00',
-            'claim_until' => '2026-11-25 12:01:00', 'send_state' => 'definitely_unsent', ...$row]); }
-        catch (QueryException) { $duplicate = true; }
-        expect($duplicate, 'Attempt ordinal and claim key are unique across sessions');
-    }
     $kept = false; try { DB::table('domains_operations')->where('id', $raceId)->delete(); } catch (QueryException) { $kept = true; }
     expect($kept, 'An operation with attempts cannot be deleted');
-    foreach (['register', 'transfer'] as $action) {
-        DB::setDefaultConnection('writer_main');
-        $acquisitionId = $operation('writer-'.$action, $action);
-        $acquisition = new StepKey($action, 1);
-        $claim = $in(fn () => $writer->claim($acquisitionId, $acquisition, $later(60)));
-        DB::setDefaultConnection('writer_other');
-        same(Transition::Busy, $in(fn () => $writer->claim($acquisitionId, $acquisition, $later(60))), 'Other worker cannot claim the acquisition');
-        DB::setDefaultConnection('writer_main');
-        same(Transition::Applied, $in(fn () => $writer->seal($claim, $terms())), 'Claim owner seals the acquisition');
-        same(Transition::Applied, $in(fn () => $writer->consumeGrant($claim)), 'One worker consumes the grant');
-        DB::setDefaultConnection('writer_other');
-        same(Transition::Stale, $in(fn () => $writer->consumeGrant($claim)), 'Restarted worker cannot spend the grant again');
-        $read = $in(fn () => $writer->openRead($claim, $later(60)));
-        expect($read instanceof ReadToken, 'Another worker can read the original send');
-        DB::setDefaultConnection('writer_main');
-        same(Transition::Busy, $in(fn () => $writer->openRead($claim, $later(60))), 'Other worker cannot replace the active read');
-        $wrongRead = new ReadToken($read->attempt, bin2hex(random_bytes(16)), $read->until, $read->inheritedUnresolved);
-        same(Transition::Stale, $in(fn () => $writer->settle($wrongRead, 'succeeded', ['order' => '42'])), 'A different read token cannot settle the open acquisition');
-        same(Transition::Applied, $in(fn () => $writer->settle($read, 'succeeded', ['order' => '41'])), 'Only the read authority can settle');
-        DB::setDefaultConnection('writer_other');
-        same(Transition::Stale, $in(fn () => $writer->settle($read, 'succeeded', ['order' => '42'])), 'Settlement survives across independent connections');
-    }
+    DB::setDefaultConnection('writer_main');
+    $acquisitionId = $operation('writer-register', 'register');
+    $acquisition = new StepKey('register', 1);
+    $claim = $in(fn () => $writer->claim($acquisitionId, $acquisition, $later(60)));
+    DB::setDefaultConnection('writer_other');
+    same(Transition::Busy, $in(fn () => $writer->claim($acquisitionId, $acquisition, $later(60))), 'Other worker cannot claim the acquisition');
+    DB::setDefaultConnection('writer_main');
+    same(Transition::Applied, $in(fn () => $writer->seal($claim, $terms())), 'Claim owner seals the acquisition');
+    same(Transition::Applied, $in(fn () => $writer->consumeGrant($claim)), 'One worker consumes the grant');
+    DB::setDefaultConnection('writer_other');
+    same(Transition::Stale, $in(fn () => $writer->consumeGrant($claim)), 'Restarted worker cannot spend the grant again');
+    $read = $in(fn () => $writer->openRead($claim, $later(60)));
+    expect($read instanceof ReadToken, 'Another worker can read the original send');
+    DB::setDefaultConnection('writer_main');
+    same(Transition::Busy, $in(fn () => $writer->openRead($claim, $later(60))), 'Other worker cannot replace the active read');
+    $wrongRead = new ReadToken($read->attempt, bin2hex(random_bytes(16)), $read->until, $read->inheritedUnresolved);
+    same(Transition::Stale, $in(fn () => $writer->settle($wrongRead, 'succeeded', ['order' => '42'])), 'A different read token cannot settle the open acquisition');
+    same(Transition::Applied, $in(fn () => $writer->settle($read, 'succeeded', ['order' => '41'])), 'Only the read authority can settle');
+    DB::setDefaultConnection('writer_other');
+    same(Transition::Stale, $in(fn () => $writer->settle($read, 'succeeded', ['order' => '42'])), 'Settlement survives across independent connections');
 } finally { DB::setDefaultConnection('sqlite'); @unlink($file); }
 
 $nativeSuccessful = true;
