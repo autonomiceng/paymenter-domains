@@ -235,7 +235,7 @@ same(0,$forecast()['count'],'Stopped holding excludes unissued renewals');$issue
 same(1,$forecast()['count'],'Stopped holding counts its issued unsent obligation exactly once');same('8.000000',$forecast()['total'],'Issued obligation retains its expected spending');
 DB::table('invoices')->where('id',$issued->invoice_id)->update(['status'=>'cancelled']);
 same(0,$forecast()['count'],'Cancelled invoice cannot spend even while its issued operation remains held on a stopped holding');
-$stopped->update(['renewal_policy'=>[]]);same(0,$forecast()['count'],'Cancelled invoice cycle cannot be counted again as an unissued renewal');
+$stopped->update(['renewal_policy'=>[]]);same(0,$forecast()['count'],'A cancelled invoice whose renewal is still open is not counted: billing issues nothing beside it');
 $stopped->update(['renewal_policy'=>['renewals_stopped'=>true]]);
 $issued->update(['state'=>'succeeded']);$stopped->update(['provider_expires_at'=>'2027-11-20']);
 same(0,BalanceForecast::for($a,$clock->now()->modify('+1 year'))['count'],'Next cycle within its next-year window is not forecast on stopped holding');$stopped->update(['billing_managed'=>false]);
@@ -268,6 +268,11 @@ for($i=25;$i<101;$i++){$h=$make(placeholderComFixtureName('forecast-bounded-'.$i
 expect($queryCount()<=2*$manyChunk+2,'Forecast read count grows by chunks across the 100-domain boundary');
 same(94,$forecast()['count'],'The next chunk includes every additional open obligation exactly once');
 DB::rollBack();same(0,$forecast()['count'],'Forecast fixture rollback preserves prior holdings');
+// Renewals not invoiced yet ask billing's checks on rows and settings read once.
+DB::beginTransaction();
+$make(placeholderComFixtureName('forecast-unissued-0-placeholder.com'));$oneUnissued=$queryCount();
+for($i=1;$i<6;$i++){$make(placeholderComFixtureName('forecast-unissued-'.$i.'-placeholder.com'));}
+same($oneUnissued,$queryCount(),'Renewals not invoiced yet add no forecast reads');same(6,$forecast()['count'],'Each renewal not invoiced yet is counted');DB::rollBack();
 // Several valid prewire refusals in one chunk read their attempt facts from the loaded rows, with no reads of their own.
 DB::beginTransaction();
 $first=$make(placeholderComFixtureName('forecast-refusal-0-placeholder.com'));$renew($first,'held',$validProof);$oneRefusal=$queryCount();

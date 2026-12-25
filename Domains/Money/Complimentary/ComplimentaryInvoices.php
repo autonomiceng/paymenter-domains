@@ -30,9 +30,7 @@ final class ComplimentaryInvoices
         if($op->invoice_id!==null){InvoiceScope::cover($l,(int)$op->invoice_id);} // A scope miss is never a changed receipt.
         $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);$item=$l['items']->firstWhere('id',$op->invoice_item_id);
         $items=$l['items']->where('invoice_id',$op->invoice_id);
-        if($op->domain_id!==$l['domain']->id||$op->service_id!==$l['domain']->service_id||$op->server_id!==$l['domain']->server_id
-            ||$op->registrar_key!==$l['domain']->registrar_key||$op->account_fingerprint!==$l['domain']->account_fingerprint||$op->authority_generation!==$l['domain']->authority_generation
-            ||$op->funding_basis!=='complimentary'||!$invoice||!$item||$invoice->status!=='paid'
+        if(!$op->names($l['domain'])||$op->funding_basis!=='complimentary'||!$invoice||!$item||$invoice->status!=='paid'
             ||(int)$invoice->user_id!==(int)$l['service']->user_id||$invoice->currency_code!=='USD'||(int)$item->invoice_id!==$op->invoice_id
             ||!self::receipt($op,$invoice,$item,$items,$l['transactions']->where('invoice_id',$op->invoice_id),$l['credit']??null,locked:!($l['advisory']??false))) {throw new \DomainException('Complimentary receipt authority changed.');}
         return ['basis'=>'complimentary','authorization'=>$a,'invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id];

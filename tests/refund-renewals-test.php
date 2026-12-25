@@ -113,6 +113,18 @@ foreach(['reply_lost','fallback','possible_send','observed','missing_funding'] a
 }
 $before=$credit(); $refunds->refundHeld($staff,$op->id,'service_cancelled');
 same($before+PricingRule::minor($op->amount),$credit(),'Proven prewire refusal credited'); same($attempt,renewalRecord($op),'Sealed audit untouched');
+// The balance forecast counts a renewal closed unpaid until the day its replacement would be due, but not while a payment on it is going back.
+[$early,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('refund-forecast-placeholder.com'),false);$cycles->retireUnpaid($early->id);
+$account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id)->sole();
+$counted=static fn(string $day):int=>array_sum(array_map(static function(bool $managed)use($account,$d,$day):int {
+    DB::table('domains_domains')->where('id',$d->id)->update(['billing_managed'=>$managed]);
+    return ($managed?1:-1)*\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceForecast::for($account,new DateTimeImmutable($day.'T12:00:00Z'))['count'];
+},[false,true]));
+$due=$bill->fresh()->due_at->format('Y-m-d');$dayBefore=$bill->fresh()->due_at->subDay()->format('Y-m-d');
+same([1,0],[$counted($dayBefore),$counted($due)],'Billing replaces it until its due day');
+DB::transaction(fn()=>InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>$early->amount,'fee'=>'0.00','status'=>'succeeded']));
+same(0,$counted($dayBefore),'Billing issues nothing while the payment is going back');
+$refunds->creditRejected($early->id);same(1,$counted($dayBefore),'It counts again once the payment is back');
 // Retired cancelled debt is never dispatched on late payment. Credit once to resolve financial conflict.
 [$retired,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('refund-late-retired-placeholder.com'),false); $cycles->retireUnpaid($retired->id);
 expect(\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::retired($retired->fresh(),$d->fresh()),'An unpaid closure stays retired on its rows');

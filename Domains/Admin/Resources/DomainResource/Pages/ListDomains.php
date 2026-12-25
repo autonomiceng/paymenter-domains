@@ -94,7 +94,9 @@ class ListDomains extends RecordListPage
     {
         parent::rendering();
         $this->getTable()->getColumn('note')->extraAttributes(['class'=>'domains-note-two'],merge:true)->formatStateUsing(function(?string $state,Domain $record) {
-            if (!\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($record)) {
+            $suspected=self::suspected($record);
+            if ($suspected===null) { return DomainDecisions::UNREADABLE; }
+            if (!$suspected) {
                 $clause=\Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote::clause($state,$this->status($record)['request']??null); $next=$this->note($record)['next'];
                 return $next===null?$clause:new \Illuminate\Support\HtmlString(e($clause).'. '.view('domains::components.panel.fact',['fact'=>Fact::date($next,Reader::Staff,'Next check')])->render());
             }
@@ -122,13 +124,17 @@ class ListDomains extends RecordListPage
         $cause = DomainDecisions::unread($d, $this->row($d)['sync'], $this->row($d)['read']);
         return Value::state(Missing::needsNothing($cause) ? State::NotReadYet : State::CouldntRead, Reader::Staff);
     }
+    /** Whether the domain may have left the registrar account, or null when its saved registrar data can't be read: one such row must not close the list. */
+    private static function suspected(Domain $d): ?bool
+    { try { return \Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d); } catch (\Illuminate\Contracts\Encryption\DecryptException) { return null; } }
     /** Renewal applies until the domain has ended, so pending and under-review rows show it too. A pending import bills nothing until import. */
     private function renewal(Domain $d): ?Value
     {
         if (DomainDecisions::ended($d)) { return null; }
-        if (\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d)) { return Value::state(State::Paused,Reader::Staff); }
+        $suspected = self::suspected($d);
+        if ($suspected) { return Value::state(State::Paused,Reader::Staff); }
         $row = $this->row($d);
-        if ($row['off'] === null) { return Value::state(State::CouldntRead, Reader::Staff); }
+        if ($suspected === null || $row['off'] === null) { return Value::state(State::CouldntRead, Reader::Staff); }
         if (!$d->adoptionPending() && !$row['off'] && !$row['accountOff']) { return Value::plain(Plain::On); }
         // Why it is off (the account's switch, or a pending import) is on the domain page.
         return Value::plain(Plain::Off);

@@ -4,13 +4,14 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 
 use Illuminate\Contracts\Encryption\DecryptException;
-use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{Money, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptFacts, OperationAttempts, StepKey, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{FundsWaits, RenewalReservation};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 
 /**
  * The attempt facts of one renewal, read from its sealed attempt row and evidence rows. Read-only: it never grants a
@@ -188,6 +189,17 @@ final readonly class RenewalAttempt
     /** The safe facts of a send that failed without a reply; null when none were recorded. */
     public function sendFailure(): ?array
     { $failure = $this->replyEvidence()['send_failure'] ?? null; return is_array($failure) ? $failure : null; }
+
+    /** Whether this renewal may have spent money at the registrar. A sealed local refusal, or the registrar's refusal of our
+     * account, is still unsent, but only with the full retained proof. */
+    public function maybeSpent(Operation $op, Domain $domain): bool
+    {
+        if ($op->state === 'held' && in_array($op->safe_code, ['renewal_definitely_unsent', ...ResultReason::REFUSED_HOLDS], true)) {
+            try { RefundProof::requireUnsent($op, $domain, $this); return false; } catch (\DomainException) {}
+        }
+        return in_array($op->state, ['pending', 'uncertain', 'succeeded'], true) || $this->sealed() || $this->replyOutcome() !== null
+            || array_key_exists('actual', $op->cost ?? []);
+    }
 
     /** The recorded wire outcome: a registrar disposition, unsent (local refusal) or unknown; null when no reply was recorded. */
     public function replyOutcome(): ?string { return $this->evidence['reply']['outcome'] ?? null; }

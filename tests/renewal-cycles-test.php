@@ -64,12 +64,13 @@ $cases['unpaid']=static function()use($fixed):void {extract($fixed);
         $snapshot=static fn()=>serialize([$unpaid->fresh()->getRawOriginal(),$unpaidInvoice->fresh()->getRawOriginal()]);
         $clock->instant=new DateTimeImmutable('2027-10-17T23:59:59Z');$before=$snapshot();
         $cycles->expireUnpaid($expiredDomain->id);same($before,$snapshot(),'Day before expiry preserves '.$case);
-        $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');$calls=$state->calls;$writes=$state->writes;
+        // One cleanup runs late, the day after expiry.
+        $clock->instant=new DateTimeImmutable($case==='manual_off'?'2027-10-19T00:00:00Z':'2027-10-18T00:00:00Z');$calls=$state->calls;$writes=$state->writes;
         $cycles->expireUnpaid($expiredDomain->id);
         if(in_array($case,['manual_on','manual_off','scheduled_on','scheduled_off'],true)){
             same(['cancelled','rejected','renewal_cancelled_unpaid'],[$unpaidInvoice->fresh()->status,$unpaid->fresh()->state,$unpaid->fresh()->safe_code],'Expiry cancels unpaid '.$case);
             $audit=$unpaid->fresh()->policy['unpaid_retirement'];
-            same(['Domain expired',$unpaidInvoice->id,['invoice'=>'pending','operation'=>'waiting'],['invoice'=>'cancelled','operation'=>'rejected']],
+            same([$case==='manual_off'?'Domain expired':'Unpaid on expiry day',$unpaidInvoice->id,['invoice'=>'pending','operation'=>'waiting'],['invoice'=>'cancelled','operation'=>'rejected']],
                 [$audit['reason'],$audit['invoice_id'],$audit['before'],$audit['after']],'Cancellation retains financial audit');
         }else{same($before,$snapshot(),'Expiry skips '.$case);}
         $after=$snapshot();$cycles->expireUnpaid($expiredDomain->id);same($after,$snapshot(),'Repeated expiry cleanup is a no-op: '.$case);
@@ -167,6 +168,11 @@ $cases['early']=static function()use($fixed):void {extract($fixed);
     $pin();
     // An early renewal nobody pays closes after a week with nothing sent, and the scheduled invoice still comes.
     [$early,$earlyDomain,,$earlyInvoice]=$earlyRenewal('renew-early-placeholder.com','2027-08-01T12:00:00Z');$sent=[$state->calls,$state->writes];
+    // Only this domain's own renewal, on its registrar account, can be cancelled unpaid.
+    $held=\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::page($earlyDomain->fresh());
+    $retires=static function(array $change)use($early,$held):bool { $op=$early->fresh();foreach($change as $field=>$value){$op->$field=$value;}
+        return \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::canRetireUnpaid($op,$held); };
+    same([true,false,false,false],array_map($retires,[[],['server_id'=>$early->server_id+1],['registrar_key'=>'other'],['account_fingerprint'=>str_repeat('e',64)]]),'A renewal of another registrar account is not this one to cancel');
     $clock->instant=$at('2027-08-08T11:59:00Z');$cycles->closeEarlyUnpaid($earlyDomain->id);same('pending',$earlyInvoice->fresh()->status,'The week is not up yet');
     $clock->instant=$at('2027-08-08T12:00:00Z');$cycles->closeEarlyUnpaid($earlyDomain->id);$early=$early->fresh();
     same(['cancelled','rejected','renewal_cancelled_unpaid','Early renewal not paid'],[$earlyInvoice->fresh()->status,$early->state,$early->safe_code,$early->policy['unpaid_retirement']['reason']],'Unpaid early renewal closes');

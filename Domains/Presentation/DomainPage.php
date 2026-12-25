@@ -115,11 +115,16 @@ final class DomainPage
     /** Past expiry only support can say what is still possible. */
     public const LATE = 'check whether you can still renew this domain.', RESTORE = 'check whether this domain can still be restored.';
     /** The ticket link stands beside the line. With nowhere to link, the line itself says to contact support. */
-    private static function supportCheck(string $check, ?string $support): array
+    public static function supportCheck(string $check, ?string $support): array
     { return ['tone' => 'prog', 'text' => ($support === null ? 'Contact support to ' : 'We can ').$check, 'action' => Missing::ticket($support)]; }
-    /** An expired domain with no button to renew or pay, and no payment on its way or under review. */
+    /** An expired domain with nothing to renew or pay, and no payment on its way or under review. */
     private static function late(OwnedDomain $d, DomainSheet $sheet): bool
-    { return $d->status === State::Expired->label() && $sheet->head === null && !in_array(self::invoiceState($d), ['processing', 'paid', 'review'], true); }
+    { return $d->status === State::Expired->label() && self::noRenewal($d, $sheet); }
+    /** The expiry day, once ordinary renewal has closed. The Auto-renew row says so, with the way to reach us. */
+    public static function renewalClosed(OwnedDomain $d, DomainSheet $sheet): bool
+    { return $d->daysLeft === 0 && !$d->departureSuspected && self::noRenewal($d, $sheet); }
+    private static function noRenewal(OwnedDomain $d, DomainSheet $sheet): bool
+    { return $sheet->head === null && !in_array(self::invoiceState($d), ['processing', 'paid', 'review'], true); }
     /** A notice for work that is ours: blue, with the way to reach us. */
     private static function ours(string $text, ?array $contact): array
     { return ['tone' => 'prog', 'text' => $text, 'action' => $contact]; }
@@ -273,7 +278,7 @@ final class DomainPage
         if ($state === null) { return null; }
         $goes = $d->renewNow['goes'] ?? $d->renewalInvoice['goes'] ?? null; $word = self::invoiceWord($state); $name = $d->invoiceLink['name'] ?? null;
         if (($d->order['state'] ?? null) === 'unpaid') { return ['label' => 'Invoice', 'state' => $state, 'value' => CustomerValues::invoice($name), 'url' => $d->invoiceLink['url']]; }
-        return ['state' => $state, 'value' => $name === null ? $word : CustomerValues::invoice($name).' ('.$word.')', 'url' => in_array($action, ['pay', 'open'], true) ? $d->invoiceLink['url'] : null, 'support' => $action === 'support' && !self::late($d, $sheet), ...match ($state) {
+        return ['state' => $state, 'value' => $name === null ? $word : CustomerValues::invoice($name).' ('.$word.')', 'url' => in_array($action, ['pay', 'open'], true) ? $d->invoiceLink['url'] : null, 'support' => $action === 'support' && !self::late($d, $sheet) && !self::renewalClosed($d, $sheet), ...match ($state) {
             'pending' => $action === 'pay' && ($d->renewNow['declined'] ?? false) ? ['note' => self::DECLINED] : [],
             'processing', 'closed', 'cancelled' => [],
             'paid' => $goes ? ['note' => RenewalRepeatWait::GOES, 'at' => $goes] : [],

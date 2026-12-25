@@ -19,17 +19,11 @@ final class RefundPayment
     public static function requireLine(Operation $op, array $l): array
     {
         $d = $l['domain']; $s = $l['service']; InvoiceScope::cover($l, (int) $op->invoice_id);
-        $invoice = $l['invoices']->firstWhere('id', $op->invoice_id); $item = $l['items']->firstWhere('id', $op->invoice_item_id);
-        if (!in_array($op->action, ['register', 'renew', 'transfer'], true) || $op->domain_id !== $d->id || $op->service_id !== $d->service_id
-            || $op->server_id !== $d->server_id || $op->registrar_key !== $d->registrar_key || $op->account_fingerprint !== $d->account_fingerprint
-            || $op->authority_generation < 1 || $op->authority_generation !== $d->authority_generation || $op->term < TermSupport::MIN_YEARS || $op->term > TermSupport::MAX_YEARS
-            || $op->funding_basis !== 'paid_invoice' || !$invoice || !$item || (int) $invoice->user_id !== (int) $s->user_id || $invoice->currency_code !== 'USD'
-            || (int) $item->invoice_id !== (int) $invoice->id || (string) $item->quantity !== '1'
-            || PricingRule::minor($item->price) <= 0 || ($op->action === 'renew' && !DomainBilling::issuedLine($op, $item))) {
-            throw new OperationRefused(OperationFailure::NoPaidLine);
-        }
-        if (in_array($op->action, ['register', 'transfer'], true)) { InvoiceBinding::requireIdentity($op, $d, $s, $invoice, $item, $l['product']); }
-        elseif ($op->action === 'renew') {
+        $line = $op->authority_generation < 1 || $op->term < TermSupport::MIN_YEARS || $op->term > TermSupport::MAX_YEARS ? null
+            : match ($op->action) { 'renew' => DomainBilling::renewalLine($op, $l, alone: false), 'register', 'transfer' => self::acquisitionLine($op, $l), default => null };
+        [$invoice, $item] = $line ?? throw new OperationRefused(OperationFailure::NoPaidLine);
+        if ($op->action !== 'renew') { InvoiceBinding::requireIdentity($op, $d, $s, $invoice, $item, $l['product']); }
+        else {
             $r = $op->policy['renewal'] ?? [];
             foreach (['user_id', 'order_id', 'product_id'] as $key) {
                 if (($r[$key] ?? null) !== (int) $s->$key) { throw new \DomainException('Renewal route changed.'); }
@@ -38,11 +32,18 @@ final class RefundPayment
                 || !$op->base_expires_at || !$op->expected_expires_at
                 || $op->expected_expires_at->format('Y-m-d') !== TermSupport::extend($op->base_expires_at, (int) $op->term)->format('Y-m-d')
                 || $invoice->due_at?->format('Y-m-d') !== ($op->policy['calendar']['due'] ?? null)
-                || $item->reference_type !== null || $item->reference_id !== null || $l['items']->where('invoice_id', $invoice->id)->count() !== 1) {
+                || $l['items']->where('invoice_id', $invoice->id)->count() !== 1) {
                 throw new \DomainException('Renewal line changed.');
             }
-        } else { throw new \DomainException('This action has no refund authority.'); }
+        }
         return [$invoice, $item];
+    }
+    private static function acquisitionLine(Operation $op, array $l): ?array
+    {
+        $invoice = $l['invoices']->firstWhere('id', $op->invoice_id); $item = $l['items']->firstWhere('id', $op->invoice_item_id);
+        return $op->names($l['domain']) && $op->funding_basis === 'paid_invoice' && $invoice && $item
+            && (int) $invoice->user_id === (int) $l['service']->user_id && $invoice->currency_code === 'USD'
+            && (int) $item->invoice_id === (int) $invoice->id && (string) $item->quantity === '1' && PricingRule::minor($item->price) > 0 ? [$invoice, $item] : null;
     }
     /** Retired debt can stop blocking a replacement only while its exact full credit still covers all activity. */
     public static function retiredSettled(Operation $op, array $l): bool

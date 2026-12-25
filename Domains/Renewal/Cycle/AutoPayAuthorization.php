@@ -15,7 +15,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RenewalAuthority};
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingLocks, NativeCancellation};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingIdentitySource, HoldingNativeIdentity};
 
@@ -109,8 +108,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
 
     private function context(Operation $op,array $l,bool $lock): ?array
     {
-        if(!self::granted($op)||!RenewalBillingSettings::scheduled((int)$op->server_id,$lock)
-            ||Accounts::holdsRenewalInvoices(AccountBindings::binding($l['account']))
+        if(!self::granted($op)||!DomainBilling::sendsInvoices(RenewalBillingSettings::scheduled((int)$op->server_id,$lock),$l['account'])
             ||($l['domain']->renewal_policy['automatic_spend_paused']??false)){return null;}
         app(AccountBindings::class)->requireProcessingLocked($l['server'],$l['account'],!$lock);
         RenewalFunding::requireAuthority($op,$l);

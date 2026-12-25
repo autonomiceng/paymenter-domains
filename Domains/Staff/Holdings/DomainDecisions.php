@@ -218,7 +218,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
             }
             elseif (!$fenced&&($shared['due']??null)!==null) { $f['Next invoice']=['due'=>$shared['due'],...Facts::row(StaffTime::due($shared['due'],StaffTime::pastDue($shared['due'],$now)))]; }
             // An invoice whose day passed was not issued.
-            elseif (!$fenced&&!$off&&!$expired&&$state?->renewal==='On'&&$state->cycle===null&&BillingCalendar::passed($state->calendar['issue']??null,$now->setTimezone(new \DateTimeZone('UTC')))) { $f['Next invoice']=Facts::row(null,sub:'Not issued. Check Renewals on the registrar account.'); }
+            elseif (!$fenced&&!$off&&!$expired&&$state?->renewal==='On'&&$state->next?->missing($now->setTimezone(new \DateTimeZone('UTC')))) { $f['Next invoice']=Facts::row(null,sub:'Not issued. Check Renewals on the registrar account.'); }
             // The customer's page shows the same: a restore fee instead of the renewal rows in redemption.
             if (DomainStates::managed($d,null,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now()))[0]==='redemption') {
                 unset($f['Renewal'],$f['Renewal price'],$f['Next invoice']);

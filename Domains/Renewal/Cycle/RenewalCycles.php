@@ -34,6 +34,7 @@ final readonly class RenewalCycles
     private const EARLY_DAYS = 7;
     private const EARLY_REASON = 'Early renewal not paid';
     private const OFF_REASON = 'Auto-renew turned off';
+    private const EXPIRY_DAY_REASON = 'Unpaid on expiry day';
     public const OFF_REFUSED = 'We couldn’t cancel the renewal invoice. Auto-renew is still on. Try again or contact support.';
     public function __construct(private AccountBindings $bindings, private Clock $clock) {}
     public static function key(Domain $d): string { return 'renew:'.$d->id.':g'.$d->authority_generation.':'.$d->provider_expires_at->format('Y-m-d'); }
@@ -225,7 +226,8 @@ final readonly class RenewalCycles
         if (!DomainBilling::expired($seed, $now)) { return; }
         // Expired holdings stay in the cursor; take row locks only when an unpaid renewal may remain.
         if (!$seed->operations()->where('action', 'renew')->whereIn('state', OperationEvent::UNSENT)->exists()) { return; }
-        self::retirePicked($seed, static fn ($op, $l) => DomainBilling::expired($l['domain'], $now) && self::expiredInvoice($op, $now), 'Domain expired', $this->clock);
+        self::retirePicked($seed, static fn ($op, $l) => DomainBilling::expired($l['domain'], $now) && self::expiredInvoice($op, $now),
+            BillingCalendar::passed($seed->provider_expires_at->format('Y-m-d'), $now) ? 'Domain expired' : self::EXPIRY_DAY_REASON, $this->clock);
     }
     /** Late invoices keep their own precise deadline, rather than immediately closing at the old expiry. */
     public static function expiredInvoice(Operation $op, \DateTimeImmutable $now): bool
@@ -272,15 +274,9 @@ final readonly class RenewalCycles
     /** Read-only eligibility proof, independent of expiry. Writes require the current locked ledger. */
     public static function canRetireUnpaid(?Operation $op, array $l): bool
     {
-        $invoice = $l['invoices']->firstWhere('id', $op?->invoice_id); $item = $l['items']->firstWhere('id', $op?->invoice_item_id);
-        return !(!$op || $op->action !== 'renew' || $op->funding_basis !== 'paid_invoice' || !$invoice || !$item
-                || $op->service_id !== $l['domain']->service_id || $op->authority_generation !== $l['domain']->authority_generation
-                || (int) $invoice->user_id !== (int) $l['service']?->user_id || $invoice->currency_code !== 'USD'
-                || (int) $item->invoice_id !== (int) $invoice->id
-                || !in_array($invoice->status, ['pending', 'cancelled'], true) || self::moneyMoved($l, (int) $invoice->id)
-                || $l['items']->where('invoice_id', $invoice->id)->count() !== 1 || $item->reference_type !== null || $item->reference_id !== null
-                || !DomainBilling::issuedLine($op, $item) || (string) $item->quantity !== '1'
-                || !in_array($op->state, OperationEvent::UNSENT, true) || !self::virgin($op));
+        [$invoice] = $op ? DomainBilling::renewalLine($op, $l) ?? [null] : [null];
+        return $invoice && in_array($invoice->status, ['pending', 'cancelled'], true) && !self::moneyMoved($l, (int) $invoice->id)
+            && in_array($op->state, OperationEvent::UNSENT, true) && self::virgin($op);
     }
     /** Departure confirmation only: the caller's money decision already holds the full locks. */
     public static function retireDeparted(Operation $op, array $l, string $reason, Clock $clock): Operation
@@ -329,7 +325,7 @@ final readonly class RenewalCycles
                 return $existing;
             }
             if(RenewalStop::stopped($l)){throw new \DomainException('Future renewals are stopped for this domain.');}
-            $terms = DomainBilling::renewalTerms($l, $this->clock);
+            $terms = DomainBilling::renewalTerms($l, $this->clock->now());
             TermSupport::cap($terms, $years);
             $term = $terms[$years]['rule'];
             if ($term !== null) {
@@ -358,7 +354,7 @@ final readonly class RenewalCycles
         if (!$staff || !$staff->hasPermission('admin.domains.manage') || !$staff->hasPermission('admin.domains.fund')) { throw new \DomainException('Audited complimentary funding required.'); }
         if (!$l['domain']->provider_expires_at) { throw new \DomainException('Complimentary lifecycle unavailable.'); }
         $offered = array_map(static fn (array $t) => array_intersect_key($t, ['years' => 1, 'expiry' => 1, 'cost' => 1]),
-            array_filter(DomainBilling::renewalTerms($l, $this->clock), static fn (array $t) => $t['available']));
+            array_filter(DomainBilling::renewalTerms($l, $this->clock->now()), static fn (array $t) => $t['available']));
         return ['terms' => $offered, 'max_years' => $offered === [] ? 0 : max(array_keys($offered)),
             'horizon' => TermSupport::horizon($this->clock->now())->format('Y-m-d')];
     }

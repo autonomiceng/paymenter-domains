@@ -45,7 +45,8 @@ same($before,$nativeMoney(),'Cutoff returns no money and invents no payment');
 \Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::sweep($account,$clock->now());same($before,$nativeMoney(),'Repeat cutoff is money-idempotent');
 require __DIR__.'/Support/owner-pages.php';
 $dto=$owners->present($d->fresh());$next=Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($dto,null,'/support')['invoice']??null;
-same(['closed',true],[$next['state']??null,$next['support']??false],'Closed complimentary renewal is an outcome with support, not a pending check');
+// On the expiry day the Auto-renew row carries the page's one link to us.
+same(['closed',true],[$next['state']??null,Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::renewalClosed($dto,Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($dto,'/support'))],'Closed complimentary renewal is an outcome with support, not a pending check');
 $summary=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->one($user,$d->id,$clock->now()->getTimestamp());
 expect($summary!==null,'Native list summary exists');same([true,false],[$summary->renewalClosed,$summary->renewalInvoiceReview],'List and page share the closed outcome');
 $page=domainPage(view('domains::management.owner-slots',['domain'=>$dto,'summary'=>$summary,'support'=>'/support','keys'=>['auto-renew'=>'synthetic','renew'=>'synthetic']])->render());same('closed',$page['invoice']['state'],'Native owner Blade uses the terminal renewal outcome');

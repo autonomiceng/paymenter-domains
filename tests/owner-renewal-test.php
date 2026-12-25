@@ -148,7 +148,8 @@ $refused($d,['years'=>'2'],OwnerRenewalController::CANCELLED);same($cancelled,$l
 DB::table('invoice_transactions')->insert(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
 same(['status'=>'review'],$cycle(),'Retired cycle with payment history shows review');DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();
 $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible after cutoff');
-$shows('cancelled',$support,'Retired cutoff page');
+$shows('cancelled',[],'Retired cutoff page');
+same(1,storefrontDom($page($d))->query('//*[@id="auto-renew"]//a[@href="'.$support[0].'"]')->length,'The Auto-renew row leads to support instead');
 $clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');$setting('early_renewal',false);
 same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible with requests off');$setting('early_renewal',true);
 fixtureRules($server, ['due_days'=>'invalid']);same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible with invalid calendar');fixtureRules($server, ['due_days'=>null]);

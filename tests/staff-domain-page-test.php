@@ -510,6 +510,15 @@ Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($active->doma
 DB::table('domains_domains')->where('id',$long->id)->update(['observation'=>'not-encrypted']);
 same(["Can't read saved data. Ask your site admin to check the encryption key.",'danger'],[DomainNotices::notice($long->fresh())['title'],DomainNotices::notice($long->fresh())['tone']],'Encryption failure notice');
 $unread=DomainDecisions::status($long->fresh());same(['under_review',true],[$unread['key'],$unread['act']],'A domain whose saved reads cannot be decrypted is under review, for staff');
+// A registered row like that keeps the list open and says what its page says.
+$kept=DB::table('domains_domains')->where('id',$active->id)->value('observation');DB::table('domains_domains')->where('id',$active->id)->update(['observation'=>'not-encrypted']);
+$said=DomainNotices::notice($active->fresh())['title'];
+$listed=Livewire::actingAs($viewer)->test(ListDomains::class)->assertSuccessful()->assertCanSeeTableRecords([$active,$long])->instance();
+$cell=static function(string $name) use ($listed,$active): string { $column=$listed->getTable()->getColumn($name)->record($listed->getTableRecords()->firstWhere('id',$active->id));
+    return html_entity_decode((string)$column->formatState($column->getState()),ENT_QUOTES|ENT_HTML5); };
+expect(str_contains($cell('note'),$said),'The Note of an unreadable row is its page notice');
+expect(str_contains($cell('auto_renew'),State::CouldntRead->label()),'Its Auto-renew is unread, never On or Off');
+DB::table('domains_domains')->where('id',$active->id)->update(['observation'=>$kept]);
 
 // The Registrar row leaves out only what the head says about orders.
 foreach([['Not sent: orders paused for this domain',true],['Turn Orders on to send it',false]] as [$said,$kept]){
