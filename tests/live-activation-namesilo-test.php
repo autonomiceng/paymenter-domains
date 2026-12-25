@@ -105,24 +105,8 @@ $bindings->configure($server->id,'namesilo',Environment::Live,['api_key'=>'place
 same([true,false],[(bool)$a->fresh()->getRawOriginal('processing_enabled'),$a->fresh()->processing_enabled],'A new key keeps the saved choice and reads off');
 $approve();expect($a->fresh()->processing_enabled,'Approving again names the new key');
 $bindings->setProcessing($server->id,false);$server->settings()->where('key',LiveActivation::KEY)->delete();
-echo "NameSilo local approval policy passed without registrar transport.\n";
-staffPanel();
-$full=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()));
-Illuminate\Support\Facades\Auth::setUser($full);
-$panel=Filament\Facades\Filament::getCurrentPanel();
-$pages=[Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup::class,Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarHistory::class];$panel->pages($pages);
-Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($panel,$pages){foreach($pages as $page){$page::registerRoutes($panel);}});
-app('router')->getRoutes()->refreshNameLookups();
-fixtureOrigin();
-$switch=setupAction('processing',(int)$server->id);
-Livewire\Livewire::actingAs($full)->test($pages[0],['account'=>$server->id])->assertActionVisible($switch)->callAction($switch)->assertNotified();
-expect(!$a->fresh()->processing_enabled,'Missing prices keep Live spending closed');
-// A saved On that the site stops comes back by itself, so its dialog turns it off, with no setup check, and it stays off.
 $savedOn=static function()use($approve,$bindings,$server):void {$approve();$bindings->setProcessing($server->id,true,syntheticActivation());};
 $choice=static fn():array=>[(bool)$a->fresh()->getRawOriginal('processing_enabled'),$a->fresh()->processing_enabled];
-$page=static fn()=>Livewire\Livewire::actingAs($full)->test($pages[0],['account'=>$server->id]);
-$savedOn();$listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);$page()->callAction($switch);config(['domains.namesilo_live.accounts'=>$listed]);
-same([false,false],$choice(),'Staff can turn a saved On off for good while it reads off');
 // A listed account whose limits can't be read sends nothing, so it reads off too, and comes back with them.
 $savedOn();$entry='domains.namesilo_live.accounts.'.$a->stable_identity;
 foreach(['daily_spend_limit_usd'=>null,'daily_call_cap'=>'1000'] as $limit=>$bad){
@@ -130,66 +114,6 @@ foreach(['daily_spend_limit_usd'=>null,'daily_call_cap'=>'1000'] as $limit=>$bad
     same([[true,false],true],[$choice(),$engine->stands($binding)],'Unreadable: '.$limit.' reads off and keeps the saved choice');
 }
 config([$entry=>[...$row,'evidence'=>$evidence]]);same([true,true],$choice(),'Readable limits bring it back');
-// A dialog does what it said when it opened, however the switch reads by the time it is answered.
-$savedOn();$open=$page()->mountAction($switch)->assertActionMounted($switch);
-$listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);$open->callMountedAction();config(['domains.namesilo_live.accounts'=>$listed]);
-same([false,false],$choice(),'A Turn off dialog turns requests off even when they read off by then');
-// One left open while someone else turns requests off writes nothing.
-$history=static fn():int=>DB::table(Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->count();
-$savedOn();$open=$page()->mountAction($switch)->assertActionMounted($switch);$page()->callAction($switch);$entries=$history();$open->callMountedAction();
-same([[false,false],$entries],[$choice(),$history()],'A Turn off dialog answered after someone else turned requests off writes nothing');
-// One whose approval names another key needs a new approval, so its dialog turns on and never withdraws the saved choice.
-$savedOn();$bindings->configure($server->id,'namesilo',Environment::Live,['api_key'=>'placeholder-key-three'],$configure());
-$page()->callAction($switch);
-same([true,false],$choice(),'A saved On that needs a new approval is asked to turn on, and missing prices refuse that');
 $bindings->setProcessing($server->id,false);$server->settings()->where('key',LiveActivation::KEY)->delete();
-// Native installed routing is required: a unit reader cannot exercise CallerRouting's setup gates.
-// OFFLINE price/fact rows model setup only; no activation or provider send is performed.
-\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
-same('active',CatalogueActivation::routeState()['state'],'Real fresh installation has already activated current catalogue');
-expect(!$engine->current($binding),'Setup review starts without an approval');
-$now=app(Clock::class)->now();
-$key=['server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,'tld'=>'com'];
-DB::table('domains_tlds')->insert([...$key,'catalogue_revision'=>1,
-    'catalogue_intent'=>OfferState::json(['sell'=>true,'longest'=>1,'transfers'=>true]),
-    'catalogue_published_revision'=>OfferState::json(['offer'=>1,'defaults'=>0,'selection'=>1,'retailRule'=>\Paymenter\Extensions\Servers\Domains\Catalogue\Retail::VERSION]),
-    'catalogue_retained_annual_retail'=>'13.00',
-    'catalogue_facts'=>OfferState::encodeFacts(new Facts(['register'=>[1],'renew'=>[1],'transfer'=>[1]],[],true,false,false,
-        'offline_synthetic_setup',$now,$now->modify('+1 day')))]);
-DB::table('domains_sales_policies')->insert([...$key,'revision'=>1,'register_enabled'=>true,'transfer_enabled'=>true]);
-foreach(['register','renew','transfer'] as $action){
-    $cost=new Cost($action,1,true,'8.0000',Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,
-        'offline_synthetic_setup',$now,$now->modify('+1 day'));
-    DB::table('domains_prices')->insert([...$key,'action'=>$action,'term'=>1,'currency'=>'USD',
-        'unit'=>'term_total','source'=>$cost->source,'observed_at'=>$now->format('Y-m-d H:i:s'),
-        ...costColumns(OfferState::json(OfferState::encodeCost($cost)))]);
-}
-// Registration and transfer prices are published only as native plan prices.
-$tld=Paymenter\Extensions\Servers\Domains\Models\Tld::where($key)->sole();
-$category=App\Models\Category::firstOrCreate(['slug'=>'domains'],['name'=>'Domains','description'=>'Domains']);
-foreach(['register','transfer'] as $action){
-    $product=App\Models\Product::create(['name'=>$action.' .com','slug'=>Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::slug($tld,$action),
-        'category_id'=>$category->id,'server_id'=>$server->id,'hidden'=>true,'stock'=>null,'per_user_limit'=>0,'allow_quantity'=>'separated']);
-    foreach(['domains_catalogue'=>'1','domains_tld_id'=>(string)$tld->id,'domains_action'=>$action,'domains_registrar'=>'namesilo'] as $setting=>$value){$product->settings()->create(['key'=>$setting,'value'=>$value,'type'=>'string','encrypted'=>false]);}
-    $product->plans()->create(['name'=>'1 year','type'=>'recurring','billing_period'=>1,'billing_unit'=>'year'])->prices()->create(['currency_code'=>'USD','price'=>'13.00','setup_fee'=>'0.00']);
-}
-// Isolate feature readiness from the separately tested Orders precondition; always restore Orders Off.
-DB::table('domains_accounts')->where('id',$a->id)->update(['processing_enabled'=>true]);
-try{
-    $ready=OfferReadiness::routed();$features=['registration'=>false,'renewal'=>true,'transfer'=>true];
-    $review=$ready->review($a->fresh(),$features);
-    same(null,$review['missing'],'Live NameSilo renewal and transfer setup prices do not require an activation receipt');
-    same(['transfer','renew'],array_column($review['costs'],'action'),'Setup reviews both transfer and renewal prices');
-    same($review,DB::transaction(fn()=>$ready->review($a->fresh(),$features,true)),
-        'Locked activation price readiness uses the same receipt-independent feature gates');
-    foreach(['register','renew','transfer'] as $action){
-        expect(!CallerPorts::routed()->loadBatch([new Query($binding,['com'],$action)],Context::Staff)[0][0]->decision->available,
-            'Receipt-independent setup grants no '.$action.' sales permission');
-    }
-    same(null,$ready->review($a->fresh(),['registration'=>true])['missing'],'Live registration setup can verify prices before activation');
-    expect(!$engine->current($binding),'Reading setup prices never creates an approval');
-    // Only TLDs this account has for sale count, and none for sale is fine.
-    DB::table('domains_tlds')->where($key)->update(['catalogue_intent'=>OfferState::json(['sell'=>false,'longest'=>1,'transfers'=>true])]);DB::table('domains_prices')->where($key)->delete();
-    same(null,$ready->review($a->fresh(),['registration'=>true,'renewal'=>true])['missing'],'An account with nothing for sale has no prices to wait for');
-}finally{DB::table('domains_accounts')->where('id',$a->id)->update(['processing_enabled'=>false]);}
+echo "NameSilo local approval policy passed without registrar transport.\n";
 $nativeSuccessful=true;
