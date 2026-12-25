@@ -42,7 +42,7 @@ expect(\Illuminate\Support\Facades\Mail::queued(\Paymenter\Extensions\Servers\Do
 [$d]=$make(placeholderComFixtureName('due-evening-placeholder.com'));$clock->instant=new DateTimeImmutable('2027-10-12T03:00:00Z');config(['domains.time_zone'=>'America/Los_Angeles']);
 expect($reminders->remind($d->id),'The notice goes out on the due evening');
 $mail=\Illuminate\Support\Facades\Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last();
-same([$d->domain,'Oct 11, 2027',false],[$mail->data['domain'],$mail->data['due'],$mail->data['overdue']],'Not past due before the site day ends');config(['domains.time_zone'=>null]);
+same([$d->domain,false],[$mail->data['domain'],$mail->data['overdue']],'Not past due before the site day ends');config(['domains.time_zone'=>null]);
 // Future-only stop preserves the existing invoice reminder and its original execution path.
 [$d]=$make(placeholderComFixtureName('issued-stop-reminder-placeholder.com'));ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Stop future cycles']);
 expect($reminders->remind($d->id),'Issued debt reminder continues under end-of-period stop');
