@@ -88,16 +88,18 @@ $page($staff, $first)->assertSee('$321.00'); $page($noCosts, $first)->assertDont
 $history = static function ($user) use ($first): array { Auth::login($user); return TldFacts::accountHistory($first); };
 expect(str_contains(json_encode($history($staff)), '$321.00'), 'History shows the change to staff who can see costs');
 same(count($history($staff)) - 1, count($history($noCosts)), 'History leaves the change out for other staff');
-// One entry that does not decrypt, and one in a shape we no longer write, are a line each. The rest stay readable.
+// An entry that does not decrypt, one in a shape we no longer write and one with only an amount are a line each. The rest stay readable.
 $events = static fn () => DB::table('domains_events')->where('subject_type', 'server')->where('subject_id', $first)->where('kind', 'staff_settings');
 $kept = (array) $events()->orderByDesc('id')->first(); unset($kept['id']);
 $shape = [...$saved, 'before' => ['restore_cost' => null]];
-foreach (['not encrypted', Illuminate\Support\Facades\Crypt::encryptString(json_encode($shape))] as $i => $details) {
+$unreadable = static fn (): int => count(array_filter($history($staff), static fn (array $row): bool => !str_contains($row['reason'], '$')));
+[$lines, $before] = [count($history($staff)), $unreadable()];
+foreach (['not encrypted', ...array_map(static fn (array $entry): string => Illuminate\Support\Facades\Crypt::encryptString(json_encode($entry)), [$shape, ['cost' => '1.00']])] as $i => $details) {
     DB::table('domains_events')->insert([...$kept, 'details' => $details, 'notice_key' => str_repeat((string) $i, 64)]);
 }
-$changes = array_count_values(array_column($history($staff), 'change'));
-same([2, 1], [$changes['Change we can’t read'] ?? 0, $changes['Restore cost changed'] ?? $changes['Edit restore cost'] ?? 0], 'Unreadable entries hide no others');
-$events()->whereIn('notice_key', [str_repeat('0', 64), str_repeat('1', 64)])->delete();
+same([$lines + 3, $before + 3, 1], [count($history($staff)), $unreadable(), count(array_filter($history($staff), static fn (array $row): bool => str_contains($row['reason'], '$321.00')))],
+    'Unreadable entries hide no others');
+$events()->whereIn('notice_key', [str_repeat('0', 64), str_repeat('1', 64), str_repeat('2', 64)])->delete();
 Auth::login($noCosts);
 commerceReject(static fn () => app(StaffSettingsWrites::class)->run(new Review($noCosts->id, $first, null, 'restore_cost',
     Review::ticket($noCosts->id, $first, null, 'restore_cost', Review::stamp($first, null)), 'Synthetic restore cost'), ['cost' => '5']));

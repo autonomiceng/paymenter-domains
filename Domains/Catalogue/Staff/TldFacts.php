@@ -268,9 +268,9 @@ final class TldFacts
         $rows=array_filter($rows,fn($r)=>$r['phase']!=='catalogue_imported');
         $names=Staff::can('admin.users.view')?\App\Models\User::whereIn('id',array_column($rows,'actor_id'))->get(['id','first_name','last_name','email'])->mapWithKeys(fn($u)=>[$u->id=>trim($u->first_name.' '.$u->last_name)?:$u->email])->all():[];
         $by=static fn($r)=>$r['actor_id']===null?'System':($names[$r['actor_id']]??'Staff #'.$r['actor_id']);
-        $at=static function($r):string {try{return \Carbon\CarbonImmutable::parse((string)$r['at'])->utc()->toIso8601String();}catch(\Throwable){return (string)$r['at'];}};
+        $at=static fn($r):string=>\Carbon\CarbonImmutable::parse($r['at'])->toIso8601String();
         $line=static function($r)use($tldId,$ending,$by,$at){
-            $change=self::CHANGES[$r['action']]??$r['action'];
+            $change=self::CHANGES[$r['action']]??($r['action']?:HistoryWords::UNREADABLE);
             if($r['action']==='Sync TLD prices'&&is_string($r['input']['ending']??null)){$change.=' for .'.$r['input']['ending'];}
             $detail=[];
             if($r['action']===self::SALES_SWITCH){[$change,$detail]=self::salesSwitch($r['input'],$ending);}
@@ -325,13 +325,9 @@ final class TldFacts
      * row with a count, so they don't push staff changes off the first page. */
     public static function accountHistory(int $serverId): ?array
     {
-        $rows=self::history($serverId);if($rows===null){return null;}
-        usort($rows,static fn(array $a,array $b)=>self::historyTime($b['time'])<=>self::historyTime($a['time']));
-        return self::group($rows);
+        $rows=self::history($serverId);
+        return $rows===null?null:self::group($rows);
     }
-    /** Unparseable retained times sort after dated rows, with their details intact. */
-    private static function historyTime(string $time): int
-    { $at=trim($time)===''?false:strtotime($time);return $at===false?PHP_INT_MIN:$at; }
     /** Seconds between two rows of one system run. Runs further apart, such as daily ones, stay separate rows. */
     private const RUN_GAP=60;
     /** Rows newest first. A run of system rows of one kind, one per TLD, becomes one row naming the TLDs. */
