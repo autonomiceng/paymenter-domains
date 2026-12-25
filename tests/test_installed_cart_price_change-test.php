@@ -142,7 +142,8 @@ $ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3,
 $cart = commerceCart($user); commerceAdd($cart, $com, 'themed-notice-placeholder.com', 3);
 $page = $open($cart); same('33.00', $total($page), 'Themed page shows the held total');
 $ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3, transfers: true), [...PricingRule::DEFAULT, 'markup' => '70.00']), $rev());
-$checkout($page, $cart); $dom = storefrontDom($page->html());
+$before = $counts(); $checkout($page, $cart); $dom = storefrontDom($page->html());
+same($before, $counts(), 'Themed price change places no order');
 same(['Was $33.00', true], [trim($dom->query('//*[@class="line"]/s')->item(0)?->textContent ?? ''),
     str_contains($dom->query('//*[@class="line"]')->item(0)->textContent, '$'.$total($page))], 'See the old and the new price when a price in the cart changed.');
 

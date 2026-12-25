@@ -1,5 +1,5 @@
 <?php
-// Seller switch lifecycle: one send without replay, Enom registration and NameSilo transfer; MIT, Copyright (c) 2026 Autonomic Engineering.
+// Seller switch lifecycle: one send without replay for each registrar and action; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/seller-switch-lifecycle.php';
@@ -46,6 +46,14 @@ $cases['enom-register'] = static function () use (&$sellerLifecycle): void {
 $cases['namesilo-transfer'] = static function () use (&$sellerLifecycle): void {
     $sellerLifecycle(1, 'transfer');
     echo "Namesilo transfer seller-switch lifecycle passed\n";
+};
+$cases['enom-transfer'] = static function () use (&$sellerLifecycle): void {
+    $sellerLifecycle(0, 'transfer');
+    echo "Enom transfer seller-switch lifecycle passed\n";
+};
+$cases['namesilo-register'] = static function () use (&$sellerLifecycle): void {
+    $sellerLifecycle(1, 'register');
+    echo "Namesilo register seller-switch lifecycle passed\n";
 };
 nativeFixtureCases($cases);
 $nativeSuccessful = true;
