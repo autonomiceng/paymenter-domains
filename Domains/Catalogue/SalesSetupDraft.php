@@ -157,11 +157,11 @@ final readonly class SalesSetupDraft
                 if (isset($accountErrors[$this->serverId])) {
                     throw new \DomainException($accountErrors[$this->serverId]);
                 }
-                $availability = SellerAvailability::state($account, $t);
+                $source = $prices[$this->serverId.':'.$name] ?? collect();
+                $availability = SellerAvailability::state($account, $t, $source);
                 if ($availability !== SellerAvailability::READY) {
                     throw new \DomainException($availability === SellerAvailability::UNREADABLE ? StaffCommands::PRICE_UNREADABLE : StaffCommands::PRICE_MISSING);
                 }
-                $source = $prices[$this->serverId.':'.$name] ?? collect();
                 $before = $this->snapshot($binding, $t, $account, $policy, $source, $retail[$t->id], $freshness);
                 $evidence[] = [$name, $before->facts?->fresh($now), array_map(static fn ($c) => $c->fresh($now), $before->costs)];
                 $intent = $before->intent->forSeller($this->actions, get_object_vars($before->intent));
