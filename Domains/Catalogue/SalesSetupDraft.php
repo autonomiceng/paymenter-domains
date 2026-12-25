@@ -89,7 +89,7 @@ final readonly class SalesSetupDraft
         $rule = $this->pricing === 'custom' ? StaffCommands::rule($this->ruleFields,
             ($this->ruleFields['mode'] ?? null) === 'markup_fee_percent' ? $fee : CardFee::NONE) : null;
         $groups = Tld::whereIn('tld', $this->suffixes)->orderBy('id')->get();
-        $native = app(NativeCatalogue::class)->displayBatch($groups->all());
+        [$native, $claimed] = app(NativeCatalogue::class)->claimedBatch($groups->all());
         $retail = NativeCatalogue::retail($groups);
         $prices = OfferState::prices()->whereIn('tld', $this->suffixes)->orderBy('id')->get();
         $policies = DB::table('domains_sales_policies')->whereIn('tld', $this->suffixes)->orderBy('tld')->get()->keyBy('tld');
@@ -192,7 +192,7 @@ final readonly class SalesSetupDraft
                             $publishes = $this->outgoingPrices($offer, $accounts[$id], $source, $policy,
                                 $freshness, $defaultRule, $fee, $now);
                         }
-                        $evidence[] = Projection::publicationEvidence($offer, $native[$offer->id] ?? null, $publishes);
+                        $evidence[] = Projection::publicationEvidence($offer, $native[$offer->id] ?? null, $claimed[$offer->id] ?? 0, $publishes);
                         unset($row['problem_account']);
                     }
                 }
