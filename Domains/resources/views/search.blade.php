@@ -34,16 +34,7 @@
     @if (!$endings)
         <x-domains::customer.notice tone="warn">Domain registration isn’t available right now. Please check back later.</x-domains::customer.notice>
     @else
-        <form method="GET" action="{{ route('domains.domains.search') }}" role="search" id="domains-register-search" data-register-search>
-            @if ($replace)<input type="hidden" name="replace" value="{{ $replace['id'] }}">@endif
-            <div class="domains-searchbar">
-                <label for="domains-name" class="domains-sr">Domain name</label>
-                <input id="domains-name" name="name" type="text" value="{{ $nameValue }}" placeholder="yourbusiness" autocomplete="off" autocapitalize="none"
-                    spellcheck="false" maxlength="253" required data-missing="Enter a domain name." @if ($error || $errors->has('domain')) aria-invalid="true" aria-describedby="domains-name-error" @endif @if (!$results) autofocus @endif>
-                <button type="submit" class="domains-btn domains-btn--{{ $results ? 'secondary' : 'primary' }}"><x-ri-search-line class="domains-i" aria-hidden="true" />Search</button>
-            </div>
-            @if ($error || $errors->has('domain'))<p id="domains-name-error" class="domains-error" role="alert">{{ $error ?? $errors->first('domain') }}</p>@endif
-        </form>
+        @include('domains::storefront.search-field', ['value' => $nameValue, 'error' => $error ?? ($errors->first('domain') ?: null), 'focus' => !$results])
 
         @if ($notice)
             <x-domains::customer.notice tone="warn">{{ $notice }}</x-domains::customer.notice>
@@ -82,8 +73,6 @@
                     @include('domains::storefront.ending-prices')
                 </div>
             </section>
-        @else
-            @include('domains::storefront.ending-prices')
         @endif
     @endif
 </div>

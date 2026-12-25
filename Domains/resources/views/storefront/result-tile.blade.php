@@ -1,12 +1,12 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. The name under another TLD. An available one is a button that adds it, or puts it in
-     the replaced line's place, for the term it shows. A taken one and one in the cart only say so. Until its check returns, the tile is
+     the replaced line's place, for the term it shows. A registered one and one in the cart only say so. Until its check returns, the tile is
      an empty placeholder in its own place, so the grid never reorders. --}}
 @use('Paymenter\Extensions\Servers\Domains\Presentation\TermChoice')
 @php
     $facts = $result['facts'] ?? null;
     $term = (int) ($result['term'] ?? 0);
     $available = $result['status'] === 'available' && isset($facts->totals[$term], $result['key']);
-    $said = ['taken' => ['Taken', 'off'], 'in_cart' => ['In your cart', 'ok']][$result['status']] ?? null;
+    $said = ['taken' => ['Already registered', 'off'], 'in_cart' => ['In your cart', 'ok']][$result['status']] ?? null;
     $verb = ($replace ?? null) ? 'Replace' : 'Add to cart';
     // The button is named by its action, shown under the name; its price, term and Test tag are read after it.
     $id = 'domains-tile-'.str_replace('.', '-', $result['domain']);

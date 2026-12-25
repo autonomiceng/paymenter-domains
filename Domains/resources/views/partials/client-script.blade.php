@@ -330,7 +330,7 @@
             const template = document.createElement('template'); template.innerHTML = data.html.trim();
             const next = template.content.firstElementChild;
             if (registration && !tile && data.status === 'in_cart') next.querySelector('.domains-result__name').replaceWith(row.querySelector('.domains-result__name'));
-            // The name offered for a taken one leaves the grid for the card, under the name that was typed.
+            // The name offered for a registered one leaves the grid for the card, under the line that answers the typed name.
             if (data.offer) { row.remove(); list.querySelector('[data-register-found]').append(next); } else row.replaceWith(next);
         };
         const tooMany = 'Too many searches. Wait a minute, then retry.';
