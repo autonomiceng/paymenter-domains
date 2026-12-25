@@ -12,5 +12,5 @@ Public material uses synthetic examples: reserved names (`example.com`, `example
 evidence out of git. Check the full staged diff before you commit: `.gitignore` does not stop `git add -f`.
 
 Before a commit, run the tests the change affects ([testing](docs/testing.md)). In the pull request, say what was
-wrong, what it does now, which checks you ran and which you did not. Use Conventional Commits and the
+wrong, what it does now, which checks you ran and which you did not. Give each commit a short subject that says what changes, and use the
 maintainer-configured author, committer and signing settings. Keep existing MIT notices in adapted source.

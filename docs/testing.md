@@ -46,7 +46,10 @@ Pass the paths it prints to `scripts/test.py --only`. `tests/affected.json` driv
 - A changed test, and tests that reach a changed file within `depth` hops, are picked.
 - `explicit` adds tests no file reference finds. `core` files and files that reach a quarter of all tests widen the
   pick. `every_change` tests run for any change but a docs-only one. `no_tests` files reach no test.
-- `nightly` tests run only with `--all` or when that test file changed.
+- `nightly` tests run only with `--all` or when that test file changed. A test belongs there when its failure is real
+  but smaller breakage: not wrong money, a lost or wrongly renewed domain, a repeated registrar order or charge, wrong
+  access or a leaked secret, lost data, a broken install, upgrade or restore, or a weekly flow that stops working. Add
+  its path to `nightly`; a listed path that no longer exists stops the plan.
 
 A new test file is native unless it is listed in its `tests/suites.json` category.
 

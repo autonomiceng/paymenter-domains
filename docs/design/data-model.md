@@ -171,7 +171,8 @@ Reviewed catalogue publication (`Catalogue/Publication/ReviewedPublication::lock
 1. Staff user and role (`StaffSettingsReview::lockActor`).
 2. When the edit has product seeds, the native Domains category, products, plans and plan prices (`Projection::lock`).
 3. Every Domains server, then their accounts (`StaffSettingsReview::lockAccounts`).
-4. Sales policies by ending, offers (`domains_tlds`), Domains prices, then the settings of every Domains server.
+4. Sales policies by ending, offers (`domains_tlds`), Domains prices (`OfferPublication::lock`), then the settings of
+   every Domains server.
 
 Server settings come before offers and prices in the first sequence (without step 2) and after them in the second.
 Both sequences lock the server row first, so they wait on it rather than cross.
