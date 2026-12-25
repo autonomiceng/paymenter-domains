@@ -113,8 +113,9 @@ final class ReviewedPublication
         foreach ($entries as $i => [$command, $expected]) {
             $t = Tld::where('server_id', $command->binding()->serverId)->where('tld', $command->tld())->sole();
             $d = $this->defaults($command, $t);
-            OfferState::revision($t, $d, DB::table('domains_sales_policies')->where('tld', $t->tld)->first())->requireMatch($expected);
-            $reason = OfferTerms::intentRefusal($command, $t, $d, $this->clock->now());
+            $policy = DB::table('domains_sales_policies')->where('tld', $t->tld)->first();
+            OfferState::revision($t, $d, $policy)->requireMatch($expected);
+            $reason = OfferTerms::intentRefusal($command, $t, $policy, $d, $this->clock->now());
             if ($command->kind === 'override' && in_array('renew', $command->intent->stops, true)
                 && Domain::where('server_id', $t->server_id)->where('tld', $t->tld)
                     ->where('account_fingerprint', $t->account_fingerprint)->whereNotNull('reservation_name')->lockForUpdate()->exists()) {

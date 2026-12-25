@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 
-use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Edit, Facts, Intent, OfferState};
@@ -15,7 +14,8 @@ final class OfferTerms
     public const WIDENING_REQUIRED='Explicit verified widening required.';
     public const PRICE_CHANGED='Price binding changed.';
     /** Staff may record pending intent; the evaluator still requires independent evidence before selling. */
-    public static function intentRefusal(Edit $edit, Tld $t, array $defaults, \DateTimeImmutable $now): ?string
+    /** $policy: the TLD's seller row as the caller read it, null when it has none. */
+    public static function intentRefusal(Edit $edit, Tld $t, ?object $policy, array $defaults, \DateTimeImmutable $now): ?string
     {
         if ($edit->kind !== 'override' && !(in_array($edit->kind, ['seller','sales_setup'], true) && $edit->intent !== null)) { return null; }
         $old = OfferState::decode($t->catalogue_intent); $new = $edit->intent;
@@ -23,7 +23,6 @@ final class OfferTerms
         $longest = $new->longest ?? ($defaults['defaultLongest'] ?? 1);
         $intended = static fn (array|Intent $i): bool => Intent::transfersOn((array) $i, $defaults);
         // Seller row transfers for this offer's account, before and after the edit.
-        $policy = DB::table('domains_sales_policies')->where('tld', $t->tld)->first();
         $selected = $policy && (int) $policy->server_id === (int) $t->server_id
             && $policy->account_fingerprint === $t->account_fingerprint && $policy->registrar_key === $t->registrar_key;
         $sellerBefore = $selected && (bool) $policy->transfer_enabled;

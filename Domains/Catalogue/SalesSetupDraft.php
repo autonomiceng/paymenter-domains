@@ -174,7 +174,7 @@ final readonly class SalesSetupDraft
                     'unsupported_facts' => OfferTerms::unsupportedCause($facts, $binding->registrarKey, $name),
                     default => self::TERMS_UNSUPPORTED,
                 };
-                [$row, $command] = $this->propose($row, $t, $before, $intent, $block, $rule, $defaultRule, $fee, $showCosts,
+                [$row, $command] = $this->propose($row, $t, $policy, $before, $intent, $block, $rule, $defaultRule, $fee, $showCosts,
                     $readiness[$this->serverId], $now, $native[$t->id] ?? []);
                 if ($command || $row['status'] === 'unchanged' && $this->pricing !== 'keep') {
                     // Seller changes also republish this suffix's other accounts. Price-only edits touch the target.
@@ -257,7 +257,7 @@ final readonly class SalesSetupDraft
         return $terms;
     }
 
-    private function propose(array $row, Tld $t, Snapshot $before, Intent $intent, ?string $block, ?array $rule, array $defaultRule, array $fee,
+    private function propose(array $row, Tld $t, ?object $policy, Snapshot $before, Intent $intent, ?string $block, ?array $rule, array $defaultRule, array $fee,
         bool $showCosts, array $ready, \DateTimeImmutable $now, array $native): array
     {
         $binding = $before->feed->binding();
@@ -315,7 +315,7 @@ final readonly class SalesSetupDraft
         if ($block !== null) { return [$row, null]; }
         $row['status'] = $needsWrite ? 'ready' : 'unchanged';
         $command = $needsWrite ? Edit::setup($binding, $t->tld, $intent, $this->actions, $this->pricing, $rule, $changedSeller, $changedRule, $this->move) : null;
-        if ($command && ($reason = OfferTerms::intentRefusal($command, $t, get_object_vars($oldIntent), $now)) !== null) {
+        if ($command && ($reason = OfferTerms::intentRefusal($command, $t, $policy, get_object_vars($oldIntent), $now)) !== null) {
             throw new \DomainException($reason);
         }
         return [$row, $command];
