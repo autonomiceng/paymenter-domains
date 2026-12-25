@@ -118,6 +118,16 @@ same([1,0],[$controller->index($as($user,['q'=>$d->domain]))->getData()['domains
 $stranger=commerceUser();$opened=true;
 try{$controller->show($as($stranger),$d->id);}catch(Symfony\Component\HttpKernel\Exception\HttpException|Illuminate\Database\Eloquent\ModelNotFoundException){$opened=false;}
 same([true,0,false],[storefrontDom($controller->index($request)->render())->query('//tbody/tr')->length>0,storefrontDom($controller->index($as($stranger))->render())->query('//tbody/tr')->length,$opened],'Nobody sees a domain in another account.');
+// Another customer's holding, service or order never enters the owner's populated list or its counts; a wholly owned copy does.
+$listed=static function()use($controller,$as,$user):array{$data=$controller->index($as($user))->getData();return [$data['domains']->total(),$data['filterCounts']['']];};$before=$listed();
+$copy=static function(string $table,int $id,array $changes):int{$row=(array)DB::table($table)->where('id',$id)->first();unset($row['id']);return (int)DB::table($table)->insertGetId([...$row,...$changes]);};
+foreach(['owned','ledger','service','order'] as $boundary){
+    $order=$copy('orders',(int)$d->service->order_id,['user_id'=>$boundary==='order'?$stranger->id:$user->id]);
+    $service=$copy('services',(int)$d->service_id,['user_id'=>$boundary==='service'?$stranger->id:$user->id,'order_id'=>$order]);
+    $copy('domains_domains',(int)$d->id,['user_id'=>$boundary==='ledger'?$stranger->id:$user->id,'service_id'=>$service,
+        'domain'=>$boundary.'-copy.example.com','reservation_name'=>$boundary.'-copy.example.com','sld'=>$boundary.'-copy','tld'=>'example.com']);
+}
+same([$before[0]+1,$before[1]+1],$listed(),'The owner lists and counts only domains whose holding, service and order are theirs');
 config(['settings.company_name'=>null]);
 same('Example App',CompanyLabels::company(),'Unset company uses app name');
 config(['app.name'=>' (testing) ']);
