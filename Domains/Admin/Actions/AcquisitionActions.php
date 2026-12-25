@@ -38,7 +38,7 @@ final class AcquisitionActions
     public static function make(Domain $d): array
     {
         if(!Staff::can('admin.domains.manage')||!Staff::can(AcquisitionRetirement::PERMISSION)
-            ||!in_array($d->status,['registration_pending','transfer_pending'],true)){return [];}
+            ||!in_array($d->status,Domain::PENDING,true)){return [];}
         // A paid order goes through Cancel and refund on its request.
         try{$l=HoldingLocks::take($d,advisory:true);$stamp=StaffHoldingReview::stamp($l);if(UnpaidAcquisitionProof::paid($l)){return [];}}catch(\Exception){return [];}
         return [Action::make('retire_unpaid')->label('Cancel order')->color('danger')->requiresConfirmation()

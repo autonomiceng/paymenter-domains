@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderDelivery, Reminders};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
@@ -36,7 +36,6 @@ final class HoldingDeparture
     public const FRESH=86400;
     /** Blocking lines in check order (mock 06c). */
     public const UNREADABLE=1, OWNER_HOLD=2, DISPUTE=3, OVERDRAWN=4, RETURN_SENDING=5, PAYMENT_PROCESSING=6, AT_REGISTRAR=7, RENEWAL_REVIEW=8, STALE=9;
-    private const OPEN=['waiting','queued','held'], TERMINAL=['rejected'];
     public const REASON_MISSING='Choose a reason.';
     public function __construct(private readonly Clock $clock){}
 
@@ -220,14 +219,14 @@ final class HoldingDeparture
             }
             $generation=$op->authority_generation===$d->authority_generation&&(int)$op->service_id===(int)$d->service_id;
             if($op->state==='succeeded'){$kept[]=$op;continue;}
-            if(!in_array($op->state,[...self::OPEN,...self::TERMINAL],true)||Operations::worker($op)!==null){$block(self::AT_REGISTRAR,$invoice,(int)$op->id);continue;}
-            if(in_array($op->state,self::OPEN,true)&&$generation&&RenewalCycles::canRetireUnpaid($op,$l)){$close[]=$op;continue;}
-            if(in_array($op->state,self::OPEN,true)&&$generation&&$r!==null&&self::paidUnsent($op,$l)){$credit[]=$op;continue;}
+            if(!in_array($op->state,[...OperationEvent::UNSENT,'rejected'],true)||Operations::worker($op)!==null){$block(self::AT_REGISTRAR,$invoice,(int)$op->id);continue;}
+            if(in_array($op->state,OperationEvent::UNSENT,true)&&$generation&&RenewalCycles::canRetireUnpaid($op,$l)){$close[]=$op;continue;}
+            if(in_array($op->state,OperationEvent::UNSENT,true)&&$generation&&$r!==null&&self::paidUnsent($op,$l)){$credit[]=$op;continue;}
             // Closed earlier with nothing left on its invoice, or only a deficit judged above: history, not part of this closure.
-            if(in_array($op->state,self::TERMINAL,true)&&$r!==null&&(InvoiceMoney::settled($r)||$r['overdrawn']&&$r['T']===0)){continue;}
+            if($op->state==='rejected'&&$r!==null&&(InvoiceMoney::settled($r)||$r['overdrawn']&&$r['T']===0)){continue;}
             // Closed unsent earlier with money still free on its invoice: the same credit closure, without closing it again.
             if($op->state==='rejected'&&$generation&&$r!==null&&self::closedUnsent($op,$l)){$credit[]=$op;continue;}
-            if(in_array($op->state,self::TERMINAL,true)&&$invoice===null){continue;}
+            if($op->state==='rejected'&&$invoice===null){continue;}
             $block(self::RENEWAL_REVIEW,$invoice,(int)$op->id);
         }
         // Acquisitions keep their completed history and an adoption's proved history; one that never finished is not a departure.

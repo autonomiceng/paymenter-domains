@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountSpendingHol
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
 /** Read-only projection, never a settlement or spending-release authority. */
@@ -21,7 +21,7 @@ final class PaidUncertainty
     public static function summary(Operation $op, ?StaffGrants $grants = null): ?string
     {
         $grants ??= Staff::requireView();
-        if ($op->funding_basis!=='paid_invoice' || (!in_array($op->state,['pending','uncertain'],true) && Operations::worker($op)===null
+        if ($op->funding_basis!=='paid_invoice' || (!in_array($op->state,OperationEvent::UNCONFIRMED,true) && Operations::worker($op)===null
             && !in_array($op->safe_code,['transfer_provider_rejected','transfer_needs_action','management_provider_refused'],true))) { return null; }
         return self::title($op);
     }
@@ -138,7 +138,7 @@ final class PaidUncertainty
     public static function reviews(Domain $d): array
     {
         $grants=Staff::requireView();
-        return self::rows(OperationQueries::paidUncertainty(Operation::where('account_fingerprint',$d->account_fingerprint))->whereNotIn('state',['pending','uncertain'])->whereNot(fn($q)=>Operations::whereClaimed($q)),fn($op)=>self::summary($op,$grants)?'Request #'.$op->id.' unconfirmed':null);
+        return self::rows(OperationQueries::paidUncertainty(Operation::where('account_fingerprint',$d->account_fingerprint))->whereNotIn('state',OperationEvent::UNCONFIRMED)->whereNot(fn($q)=>Operations::whereClaimed($q)),fn($op)=>self::summary($op,$grants)?'Request #'.$op->id.' unconfirmed':null);
     }
     private static function rows(\Illuminate\Database\Eloquent\Builder $query,\Closure $summary): array
     {

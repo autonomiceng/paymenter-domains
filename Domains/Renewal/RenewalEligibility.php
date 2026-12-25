@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Profiles};
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
@@ -26,7 +26,7 @@ final class RenewalEligibility
         ?RenewalRequest $request = null): RenewalCode|HoldingAnchor
     {
         $d = $l['domain'];
-        if (!in_array($d->status, ['active', 'expired', 'grace'], true)
+        if (!in_array($d->status, Domain::REGISTERED, true)
             || $phase !== RenewalPhase::Settlement && ($l['service']->status !== 'active'
                 || ($obligation !== null ? RenewalStop::blocksRenewal($l) : ($manual ? RenewalStop::blocked($l) : RenewalStop::stopped($l))))
             || $phase === RenewalPhase::Issue && !($d->price_mode === 'standard'

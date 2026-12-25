@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
-    AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationClaims, Operations,
+    AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationClaims, OperationEvent, Operations,
 };
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
@@ -35,7 +35,7 @@ final readonly class RuntimeDispatch
     public function current(Operation $op, ?Account $account = null): bool
     {
         $d=Domain::find($op->domain_id);$a=$account ?? Account::where('server_id',$op->server_id)->first();
-        if ($d && $op->action === 'renew' && in_array($op->state, ['waiting', 'queued'], true) && RenewalCycles::registrarVirgin($op) && RenewalStop::adopted(RenewalStop::read($d))) { ObligationAlerts::record($d, 'operation_review', $this->clock->now()->getTimestamp(), (int) $op->id); return false; }
+        if ($d && $op->action === 'renew' && in_array($op->state, OperationEvent::CLAIMABLE, true) && RenewalCycles::registrarVirgin($op) && RenewalStop::adopted(RenewalStop::read($d))) { ObligationAlerts::record($d, 'operation_review', $this->clock->now()->getTimestamp(), (int) $op->id); return false; }
         if (self::matchesHolding($op, $d, $a)) { return true; }
         if($d){ObligationAlerts::record($d,'operation_review',$this->clock->now()->getTimestamp(),(int)$op->id);}return false;
     }
@@ -138,6 +138,6 @@ final readonly class RuntimeDispatch
 
     private static function statusWork(Operation $op): bool
     {
-        return in_array($op->state, ['pending','uncertain'], true) || Operations::worker($op) !== null || TransferPolling::applies($op);
+        return in_array($op->state, OperationEvent::UNCONFIRMED, true) || Operations::worker($op) !== null || TransferPolling::applies($op);
     }
 }

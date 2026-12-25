@@ -155,7 +155,7 @@ final class Operations
     /** Work nobody has picked up: waiting or queued, with no worker on the ledger. */
     public static function unclaimed(Operation $op): bool
     {
-        return in_array($op->state, ['waiting', 'queued'], true) && self::worker($op) === null;
+        return in_array($op->state, OperationEvent::CLAIMABLE, true) && self::worker($op) === null;
     }
 
     /** SQL form of worker() before the seal: a queued request whose own step has a current, unreleased, unsealed claim. */

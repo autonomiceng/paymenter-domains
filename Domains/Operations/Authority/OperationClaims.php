@@ -136,7 +136,7 @@ final class OperationClaims
             $this->retireExpiredWorker($route);
             return null;
         }
-        if (!$recover && !in_array($route->state, ['queued', 'waiting'], true)) { return null; }
+        if (!$recover && !in_array($route->state, OperationEvent::CLAIMABLE, true)) { return null; }
         return $this->locked($id, function ($op, $domain, $all, $funding, $server, $account) use ($startedAt, $recover): ?array {
             $op->setRelation('domain', $domain);
             $routeAt = $this->clock->now();
@@ -150,7 +150,7 @@ final class OperationClaims
                 if (!$recover) { $this->authority->expire($op, $routeAt); }
                 return null;
             }
-            if (!in_array($op->state, ['queued', 'waiting'], true)) { return null; }
+            if (!in_array($op->state, OperationEvent::CLAIMABLE, true)) { return null; }
             $continuation = AcquisitionResult::continuation($op, true);
             if (in_array($continuation->lane, [AcquisitionLane::BalanceWait, AcquisitionLane::FundsWait,
                 AcquisitionLane::PriceWait, AcquisitionLane::ContactWait], true)) { return null; }
@@ -587,7 +587,7 @@ final class OperationClaims
                 }
             } elseif (Operations::worker($op) !== null) {
                 $this->authority->expire($op, $now);
-            } elseif (in_array($op->state, ['queued', 'waiting'], true)) {
+            } elseif (in_array($op->state, OperationEvent::CLAIMABLE, true)) {
                 $window = ($continuation ?? AcquisitionResult::continuation($op, true))?->window;
                 $prior = $op->acquisitionAttemptFacts();
                 if (AcquisitionResult::unclaimed($op)

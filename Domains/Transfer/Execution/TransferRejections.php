@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoic
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Accounts\WriteMoney, Dispatch\Accounts, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{PurchaseEvidence, PurchaseFinalAnswer, OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, PurchaseEvidence, PurchaseFinalAnswer, Operations};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\TransferState;
 use Paymenter\Extensions\Servers\Domains\Data\TransferStatus;
 /** One finally failed transfer, with an audited account-specific answer. Never a no-send proof or retry authority. */
@@ -32,7 +32,7 @@ final class TransferRejections
         return Accounts::known($op->registrar_key)&&$op->term===1
             &&$attempt?->sealed()&&PurchaseFinalAnswer::reviewable($attempt->facts)&&Operations::worker($op)===null
             &&(!self::numbered($op->registrar_key)||is_string($attempt->reply()['evidence']['evidence']['transferReference']??null))
-            &&($op->state==='rejected'&&$op->safe_code==='transfer_provider_rejected'||in_array($op->state,['pending','uncertain','held'],true)
+            &&($op->state==='rejected'&&$op->safe_code==='transfer_provider_rejected'||in_array($op->state,OperationEvent::SENT,true)
                 &&($op->policy['reconciliation']['transfer_status']??null)==='rejected'
                 &&in_array($op->policy['reconciliation']['reason']??null,['transfer_rejection_unreconciled','transfer_status_unavailable','transfer_deadline_passed','transfer_rejection_contradiction'],true))
             &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&$attempt->facts->purchaseEvidence->ownership==='none'

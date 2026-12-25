@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/operation-row.php';
 require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/adoption-confirm.php';
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 extract(adoptionCommitFixture());
@@ -42,7 +42,16 @@ $row=Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::expires($e
 DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>$expiresAt]);
 DB::table('services')->where('id',$d->service_id)->update(['status'=>$serviceStatus]);
 DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'active']);
-foreach(['expired','grace','redemption'] as $status){DB::table('domains_operations')->where('id',$acq->id)->update(['state'=>'succeeded']);DB::table('domains_domains')->where('id',$d->id)->update(['status'=>$status]);$entry=$r->one($owner,$d->id,$now+62);$key=$status==='redemption'?'domain.redemption':'domain.expired';expect(in_array($key,$entry->stateKeys,true),'Known lifecycle expiry remains distinct from registry boundary');same('err',\Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::summary($entry)['tone'],'D3 known expired/grace/redemption is bad');}
+// The two saved words, and the redemption a registrar read leaves beside a passed expiry.
+DB::table('domains_operations')->where('id',$acq->id)->update(['state'=>'succeeded']);$kept=(array)DB::table('domains_domains')->where('id',$d->id)->first(['status','provider_expires_at','observation']);
+$passed=(new DateTimeImmutable('@'.$now))->modify('-40 days')->format('Y-m-d');
+$redemption=['redemption'=>['identity'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($d->fresh()),'expiry'=>$passed]];
+foreach([['domain.expired',['status'=>'expired']],['domain.expired',['status'=>'grace']],
+    ['domain.redemption',['status'=>'active','provider_expires_at'=>$passed,'observation'=>Crypt::encryptString(json_encode($redemption))]]] as [$key,$saved]){
+    DB::table('domains_domains')->where('id',$d->id)->update([...$kept,...$saved]);$entry=$r->one($owner,$d->id,$now+62);
+    expect(in_array($key,$entry->stateKeys,true),'The list tells '.$key.' from the other: '.implode(', ',$entry->stateKeys));same('err',\Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::summary($entry)['tone'],'D3 known expired/grace/redemption is bad');
+}
+DB::table('domains_domains')->where('id',$d->id)->update($kept);
 DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'active']);
 // Native and ledger owners are both required, even for a signed-in staff user.
 DB::table('services')->where('id',$d->service_id)->update(['user_id'=>$staff->id]);same(null,$r->one($owner,$d->id,$now+22),'Moved native owner refuses ledger owner');same(null,$r->one($staff,$d->id,$now+22),'Moved native owner cannot claim foreign ledger');

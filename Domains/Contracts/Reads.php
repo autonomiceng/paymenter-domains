@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 
 /** Published reads for native consumers: native keys in, plain values out. No tables, models or policy cross this line. */
 final class Reads
@@ -69,7 +70,7 @@ final class Reads
     public static function transferAwaitsCode(Service $service): bool
     {
         $op=Operation::where('service_id',$service->id)->where('action','transfer')->latest('id')->first(['id','state','payload']);
-        return $op!==null&&in_array($op->state,['waiting','queued','held'],true)&&!TransferInputs::validCode($op->payload['epp']??null);
+        return $op!==null&&in_array($op->state,OperationEvent::UNSENT,true)&&!TransferInputs::validCode($op->payload['epp']??null);
     }
     /** The stock notification templates Domains installs, as template key => field => default value. Needs no database.
      * @return array<string,array<string,mixed>> */

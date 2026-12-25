@@ -23,7 +23,6 @@ final class TransferInputs
 {
     private static bool $writing = false;
     private static ?Operation $clearing = null;
-    private const OPEN = ['waiting', 'queued', 'held'];
     public function __construct(private readonly Clock $clock, private readonly Refunds $refunds) {}
     public static function validCode(#[\SensitiveParameter] mixed $code): bool
     {
@@ -123,7 +122,7 @@ final class TransferInputs
     }
     private static function open(Operation $op, array $l): void
     {
-        if ($op->action !== 'transfer' || $op->term !== 1 || !in_array($op->state, self::OPEN, true)
+        if ($op->action !== 'transfer' || $op->term !== 1 || !in_array($op->state, OperationEvent::UNSENT, true)
             || $op->completed_at !== null || $op->acquisitionStart() !== null || $op->acquisitionAttempt()?->digest() !== null
             || $l['domain']->status !== 'transfer_pending' || !in_array($l['service']->status, ['pending', 'active'], true)
             || $l['cancel']->contains('service_id', $l['service']->id) || $op->returnDecided() || $op->closeAuthority() !== null

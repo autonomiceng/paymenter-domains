@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Evidence,RequestContext};
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Operation, Presentation\Reader, Presentation\StaffTime};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, PurchaseReadOutcome, ReadToken, Operations, OperationEvent};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, OperationWriter, PurchaseReadOutcome, ReadToken, Operations};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadFailed, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Profiles};
@@ -267,7 +267,7 @@ final class RegistrarCheck
     public static function status(Operation $op, ?array $known = null, ?RenewalAttempt $renewal = null): ?array
     {
         $check = $op->policy['status_check'] ?? null;
-        $unresolved = in_array($op->state, ['pending', 'uncertain', 'held'], true);
+        $unresolved = in_array($op->state, OperationEvent::SENT, true);
         if ($unresolved && ($check['outcome'] ?? null) === 'awaiting_answer'
             && in_array($op->action, ['register', 'transfer'], true) && !self::answerAttempt($op)) {
             return ['outcome' => 'unavailable', 'reason' => self::ADOPTION_REFUSED, 'next_at' => null];
@@ -283,9 +283,9 @@ final class RegistrarCheck
         if (($check['reason'] ?? null) === self::ADOPTION_REFUSED) { return $unresolved ? $check : null; }
         if ($check !== null && TransferPolling::applies($op)) { $check['next_at'] = self::nextAt($op); }
         // An Enom lost reply is read before staff ask Enom for a case.
-        if ($op->action==='register'&&self::readBeforeAnswer($op->registrar_key)&&in_array($op->state,['pending','uncertain'],true)
+        if ($op->action==='register'&&self::readBeforeAnswer($op->registrar_key)&&in_array($op->state,OperationEvent::UNCONFIRMED,true)
             &&RegistrarAnswers::eligible($op,app(Clock::class)->now())&&!self::attempted($op)) { return ['outcome'=>'not_checked']; }
-        if ($op->action !== 'renew' || !in_array($op->state, ['pending', 'uncertain'], true)
+        if ($op->action !== 'renew' || !in_array($op->state, OperationEvent::UNCONFIRMED, true)
             || isset($op->policy['enom_answer'])) { return $check; }
         try { $renewal ??= RenewalAttempt::of($op); }
         catch (DecryptException) { return null; }
@@ -312,7 +312,7 @@ final class RegistrarCheck
     public static function scheduled(Operation $op, ?array $known = null, ?RenewalAttempt $renewal = null): bool
     {
         // Most requests have no saved next check; only those pay for the full status read.
-        if (!in_array($op->action,['register','renew'],true) || !in_array($op->state,['pending','uncertain'],true) || !isset($op->policy['status_check']['next_at'])) { return false; }
+        if (!in_array($op->action,['register','renew'],true) || !in_array($op->state,OperationEvent::UNCONFIRMED,true) || !isset($op->policy['status_check']['next_at'])) { return false; }
         $check=self::status($op,$known,$renewal);
         // A deferral by our own limit or sending settings keeps its own cause on the page.
         $outcome=$check['outcome']??null;
@@ -321,7 +321,7 @@ final class RegistrarCheck
     /** Checks of this attempt have stopped: a read happened and none is scheduled. Staff now record the registrar's answer. */
     public static function stopped(Operation $op): bool
     {
-        if (!in_array($op->action,['register','renew'],true) || !in_array($op->state,['pending','uncertain'],true)) { return false; }
+        if (!in_array($op->action,['register','renew'],true) || !in_array($op->state,OperationEvent::UNCONFIRMED,true)) { return false; }
         $check=self::status($op);
         return in_array($check['outcome']??null,['checked','deferred'],true) && !isset($check['next_at']);
     }

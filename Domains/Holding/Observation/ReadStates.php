@@ -33,7 +33,7 @@ final class ReadStates
             ->filter(fn(object $r)=>HoldingObservationWork::isCurrent($r,$this->domains[(int)$r->domain_id],$facts[(int)$r->domain_id]['phase']??null))->keyBy('domain_id');
         // Requests, accounts and servers are read only for stopped work that asks about them.
         $stopped=$jobs->filter(HoldingReadRetry::stopped(...));
-        $pending=$this->domains->only($stopped->keys()->all())->whereIn('status',['registration_pending','transfer_pending'])->keys();
+        $pending=$this->domains->only($stopped->keys()->all())->whereIn('status',Domain::PENDING)->keys();
         $operations=$pending->isEmpty()?collect():Operation::whereIn('domain_id',$pending)->whereIn('action',['register','transfer'])->get()->groupBy('domain_id');
         $servers=$this->domains->only($stopped->whereIn('safe_code',HoldingReadRetry::TRANSIENT)->keys()->all())->pluck('server_id')->unique()->values();
         $accounts=$servers->isEmpty()?collect():Account::whereIn('server_id',$servers)->get()->keyBy('server_id');
@@ -61,7 +61,7 @@ final class ReadStates
      * A held registration or transfer still in progress counts too: its records wait for the acquisition, and the page says so (ObservationWork::resumeBlocked). */
     private static function unscheduled(Domain $d, ?object $job, bool $absent): bool
     {
-        return !in_array($d->status,array_diff(HoldingObservationWork::READ_STATUSES,['registration_pending','transfer_pending']),true)||$d->adoptionPending()
+        return !in_array($d->status,Domain::REGISTERED,true)||$d->adoptionPending()
             ||$job===null||HoldingReadRetry::stopped($job)
             // HoldingReadRetry::status keeps next_read for active holdings even when record reads are disabled.
             ||$job->safe_code==='records_disabled'&&$d->status!=='active'||$absent;

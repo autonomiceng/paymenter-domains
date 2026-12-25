@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationClaims};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationClaims, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{HookRegistration, Runtime};
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
@@ -27,7 +27,6 @@ class PayCheck
     { return CallerRouting::resolve(AcquisitionOffers::class) ?? throw new \DomainException(FreshInstallation::MESSAGE); }
 
     /** States of an order nobody has sent or set aside. */
-    public const OPEN=['waiting','queued'];
     private const CACHE_SECONDS=60;
     private const READ_SECONDS=5;
     private const CLEAR='clear';
@@ -125,7 +124,7 @@ class PayCheck
             foreach ($selections as $s) { $offers->validate($s); }
             $deadline = $this->clock->now()->modify('+'.self::READ_SECONDS.' seconds');
             foreach ($ops->values() as $i => $op) {
-                if (!in_array($op->state, self::OPEN, true)) { continue; }
+                if (!in_array($op->state, OperationEvent::CLAIMABLE, true)) { continue; }
                 $stamp = hash('sha256', json_encode(get_object_vars($selections[$i]), JSON_THROW_ON_ERROR));
                 $answer = $this->answer($op, $deadline, $stamp);
                 // A cached clear/taken answer has exactly the same local post-read guard.
@@ -157,7 +156,7 @@ class PayCheck
 
     private function orders(Invoice $invoice): Collection
     {
-        return Operation::with('domain')->withAcquisitionStep()->where('invoice_id',$invoice->id)->whereIn('action',['register','transfer'])->whereIn('state',[...self::OPEN,'held'])
+        return Operation::with('domain')->withAcquisitionStep()->where('invoice_id',$invoice->id)->whereIn('action',['register','transfer'])->whereIn('state',OperationEvent::UNSENT)
             ->orderBy('id')->get();
     }
     /** A temporary Live opt-out stops payment without cancelling an invoice or a retained attempt. */

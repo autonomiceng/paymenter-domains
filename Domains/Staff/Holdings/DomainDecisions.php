@@ -28,6 +28,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Support\{DemoData, UnexpectedError};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 /** Staff domain page rows and the status, sync and alert decisions behind them. Request-local allowlisted projection. Never cache across actors, call providers or serialize models.
  * Each fact is ['value'=>string|list<string>|null,'sub'=>?string,'url'=>?string,'tone'=>?string,'help'=>?string,'demo'=>bool], and 'at' (a timestamp) on a time the page shows in the viewer's zone.
  * A null value is Missing; a row that does not apply is absent. */
@@ -88,9 +89,8 @@ final class DomainDecisions
     /** The next step alone, for a row whose state already says "Couldn't read". Null for any other sentence. */
     public static function nextStep(?string $said): ?string
     { return match($said){self::UNREADABLE=>self::CHECK_KEY,self::READ_FAILED=>self::LATER,default=>null}; }
-    /** Statuses where the registration exists, so its dates and registrar settings apply. */
-    private const REGISTERED=['active','expired','grace','redemption'];
-    public static function registered(Domain $d): bool { return $d->adoptionPending()||in_array($d->status,self::REGISTERED,true); }
+    /** The registration exists, so its dates and registrar settings apply. */
+    public static function registered(Domain $d): bool { return $d->adoptionPending()||in_array($d->status,Domain::REGISTERED,true); }
     /** Nothing renews on these, so renewal facts do not apply. A cancellation's saved intent stays as a guard and is not shown. */
     public static function ended(Domain $d): bool { return in_array($d->status,['cancelled','registration_rejected','transfer_rejected'],true); }
     /** $notice is the page's notice (notice()) when the page already read it, false when not. $edits is the page's DomainEditActions::for(), whose Auto Pay answer and reader are used again. */
@@ -370,7 +370,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
     }
     /** The acquisition request owns recovery until this registration has been confirmed. */
     public static function unconfirmedRegistration(Domain $d): bool
-    { return $d->status==='registration_pending'&&$d->latestAcquisition?->action==='register'&&in_array($d->latestAcquisition->state,['pending','uncertain'],true); }
+    { return $d->status==='registration_pending'&&$d->latestAcquisition?->action==='register'&&in_array($d->latestAcquisition->state,OperationEvent::UNCONFIRMED,true); }
     public static function recordHold(Domain $d): ?string { return self::hold($d)['text']??null; }
     public static function hold(Domain $d, ?array $read=null): ?array
     {

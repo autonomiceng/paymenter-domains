@@ -82,7 +82,7 @@ final class NewAccountLimits
     public static function candidate(Operation $op): bool
     {
         return $op->funding_basis==='paid_invoice' && in_array($op->action,['register','transfer'],true)
-            && in_array($op->state,['waiting','queued','held'],true) && $op->completed_at===null
+            && in_array($op->state,OperationEvent::UNSENT,true) && $op->completed_at===null
             && AcquisitionRetryProof::virgin($op);
     }
 

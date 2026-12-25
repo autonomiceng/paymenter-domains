@@ -100,7 +100,7 @@ final readonly class AcquisitionRetirement
         if($review){$this->reviewUnpaid($a);}
         $cut=\DateTimeImmutable::createFromInterface($this->clock->now())->modify('-'.UnpaidHoldSetting::minutes().' minutes')
             ->setTimezone(new \DateTimeZone(date_default_timezone_get()));
-        $q=Operation::where('server_id',$a->server_id)->whereIn('action',['register','transfer'])->whereIn('state',PayCheck::OPEN)
+        $q=Operation::where('server_id',$a->server_id)->whereIn('action',['register','transfer'])->whereIn('state',OperationEvent::CLAIMABLE)
             ->where('created_at','<',$cut)
             ->whereIn('invoice_id',Invoice::select('id')->where('status','pending')->whereDoesntHave('transactions',fn($t)=>$t->whereIn('status',InvoiceMoney::MOVING)))
             ->whereNotIn('domain_id',DB::table('domains_obligation_alerts')->select('domain_id')->where('code','acquisition_retirement_review')->whereNull('resolved_at'))
@@ -249,10 +249,10 @@ final readonly class AcquisitionRetirement
             if ($saved !== null && !InvoiceFunding::sameFunding($saved,$paid)) { return false; }
         }
         if($op->state==='succeeded'){
-            return in_array($d->status,['active','expired','grace'],true)&&RenewalAuthority::completed($op,$d,$binding);
+            return in_array($d->status,Domain::REGISTERED,true)&&RenewalAuthority::completed($op,$d,$binding);
         }
         if($l['operations']->count()!==1||$d->status!==($op->action==='transfer'?'transfer_pending':'registration_pending')
-            ||!in_array($op->state,['waiting','queued','held','pending','uncertain'],true)
+            ||!in_array($op->state,OperationEvent::OPEN,true)
             ||$d->provider_domain_id!==null||$d->provider_expires_at!==null
             ||$op->provider_order_id!==null||$op->confirmed_expires_at!==null){return false;}
         if(!$attempt?->sealed()){RefundProof::requireUnsent($op,$d);return true;}
@@ -308,7 +308,7 @@ final readonly class AcquisitionRetirement
             }
             if($d->operations()->where('safe_code',UnpaidAcquisitionProof::CODE)->exists()){return;}
             $service=Service::find($d->service_id);
-            if($d->reservation_name===null||!in_array($d->status,['registration_pending','transfer_pending'],true)||!$service
+            if($d->reservation_name===null||!in_array($d->status,Domain::PENDING,true)||!$service
                 ||(!$d->operations()->whereIn('action',['register','transfer'])->whereIn('invoice_id',Invoice::select('id')->where('status','cancelled'))->exists()
                     &&$service->status!=='cancelled'&&!($service->status==='pending'&&$service->created_at<$this->clock->now()->modify('-'.max(0,(int)config('settings.cronjob_order_cancel',7)).' days')))){return;}
             try{$this->retire($id);}catch(\DomainException){$this->askStaff($d);}
@@ -401,7 +401,7 @@ final readonly class AcquisitionRetirement
         if($op->closeAuthority()!==null){return true;}
         if($op->state==='succeeded'){return false;}
         return $op->safe_code===UnpaidAcquisitionProof::CODE||$op->returnDecided()
-            ||(($service==='cancelled'||$cancelled)&&in_array($d->status,['registration_pending','transfer_pending','cancelled'],true));
+            ||(($service==='cancelled'||$cancelled)&&in_array($d->status,[...Domain::PENDING,'cancelled'],true));
     }
     private static function needsSnapshot($op,?string $service): bool
     {return $service==='cancelled'&&$op->safe_code!==UnpaidAcquisitionProof::CODE&&!$op->returnDecided()&&(!isset($op->policy['native_acquisition_closure'])||!isset($op->policy['native_acquisition_cancelled_at']));}

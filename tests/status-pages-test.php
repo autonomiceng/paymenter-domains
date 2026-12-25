@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, RequestStatus};
 
@@ -18,6 +19,8 @@ $request=static function(array $query=[])use($session,$user){$r=Request::create(
 $text=static fn(DOMXPath $dom,string $class,$context=null)=>array_map(fn($n)=>trim($n->textContent),iterator_to_array($dom->query('.//*[contains(concat(" ",normalize-space(@class)," ")," '.$class.' ")]',$context??$dom->document->documentElement)));
 $day=static fn(int $days)=>$clock->now()->setTimezone(new DateTimeZone('UTC'))->modify(($days<0?'':'+').$days.' days')->format('Y-m-d 00:00:00');
 $off=Crypt::encryptString(json_encode(['owner_auto_renew'=>false]));
+// Redemption is read from the registrar and kept with the expiry it was read for.
+$redemption=static fn(string $expiry)=>Crypt::encryptString(json_encode(['redemption'=>['identity'=>ObservationRecords::identity($d->fresh()),'expiry'=>substr($expiry,0,10)]]));
 // case => [domain columns, acquisition columns, label, reason]
 $cases=[
     'payment'=>[[],StoredWait::seed('payment'),'Unpaid',null],
@@ -36,14 +39,14 @@ $cases=[
     'past-expiry'=>[['status'=>'active','provider_expires_at'=>$day(-1)],['state'=>'succeeded'],'Expired',null],
     'expired'=>[['status'=>'expired','provider_expires_at'=>$day(-5)],['state'=>'succeeded'],'Expired',null],
     'grace'=>[['status'=>'grace','provider_expires_at'=>$day(-5)],['state'=>'succeeded'],'Expired',null],
-    'redemption'=>[['status'=>'redemption','provider_expires_at'=>$day(-40)],['state'=>'succeeded'],'Redemption',null],
+    'redemption'=>[['status'=>'active','provider_expires_at'=>$day(-40),'observation'=>$redemption($day(-40))],['state'=>'succeeded'],'Redemption',null],
     'review'=>[['status'=>'needs_review'],['state'=>'succeeded'],'Under review',null],
     'registration-rejected'=>[['status'=>'registration_rejected'],['action'=>'register','state'=>'rejected'],'Failed','Registration did not finish'],
     'transfer-rejected'=>[['status'=>'transfer_rejected'],['state'=>'rejected'],'Failed','Transfer did not finish'],
     'cancelled'=>[['status'=>'cancelled'],['state'=>'rejected','safe_code'=>'acquisition_cancelled_unpaid'],'Cancelled',null],
     'adoption'=>[['status'=>'adoption_pending'],['state'=>'succeeded'],'Under review','Import not confirmed'],
 ];
-$base=['status'=>'transfer_pending','provider_expires_at'=>null,'renewal_policy'=>null];
+$base=['status'=>'transfer_pending','provider_expires_at'=>null,'renewal_policy'=>null,'observation'=>$d->getRawOriginal('observation')];
 foreach ($cases as $case=>[$domain,$acquisition,$label,$reason]) {
     DB::table('domains_domains')->where('id',$d->id)->update([...$base,...$domain]);
     DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer','safe_code'=>null,...$acquisition]);
@@ -84,7 +87,7 @@ config(['settings.tickets_disabled'=>true]);
 same(['expired',[],[]],$expired(),'Tickets off: the same state, with no link to a 404');
 config(['settings.tickets_disabled'=>false]);
 // Redemption has no renewal route, so its next step is restoration through support, not a renewal check.
-DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'redemption','provider_expires_at'=>$day(-40)]);
+DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'active','provider_expires_at'=>$day(-40),'observation'=>$redemption($day(-40))]);
 same(['redemption',[route('tickets.create')],[route('tickets.create')]],$expired(),'Redemption is its own state and asks support for the restoration');
 // Saving a paid transfer code updates every customer status before a worker picks up the request.
 foreach ([0,1] as $registrar) {

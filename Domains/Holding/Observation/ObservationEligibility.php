@@ -11,7 +11,7 @@ final class ObservationEligibility
     public static function allows(Domain $d, ?Collection $operations=null): bool
     {
         if ($d->status==='departed') { return false; }
-        if (!in_array($d->status,['registration_pending','transfer_pending'],true)
+        if (!in_array($d->status,Domain::PENDING,true)
             || $d->provider_domain_id!==null || $d->provider_expires_at!==null) { return true; }
         $facts=$d->observation['facts']??null;
         if (is_array($facts) && ObservationProjection::matches($d,$facts) && ($facts['owned']??null)===true) { return true; }

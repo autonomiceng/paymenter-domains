@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, OperationQuerie
 final class StaffDomainStatus
 {
     /** Domain statuses that wait on the latest acquisition request. */
-    public const ACQUIRING = ['registration_pending', 'transfer_pending', 'needs_review'];
+    public const ACQUIRING = [...Domain::PENDING, 'needs_review'];
     /** Request states that move on their own. */
     public const MOVING = ['queued', 'pending'];
     /** Same words as the request page (RequestStatus). */

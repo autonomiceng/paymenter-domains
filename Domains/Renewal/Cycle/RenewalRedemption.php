@@ -41,7 +41,7 @@ final class RenewalRedemption
     public static function registry(Domain $seed, Rdap $rdap, \DateTimeImmutable $now): void
     {
         OperationClaims::outside();
-        if (!in_array($seed->status, ['active', 'grace', 'expired'], true) || !DomainBilling::expired($seed, $now) || RenewalOwnership::blocked($seed) || ObservationProjection::restored($seed, $now) !== null
+        if (!in_array($seed->status, Domain::REGISTERED, true) || !DomainBilling::expired($seed, $now) || RenewalOwnership::blocked($seed) || ObservationProjection::restored($seed, $now) !== null
             || self::lateOpen($seed->operations()->where(['action' => 'renew', 'state' => 'waiting'])->get(), $now) || !FairDueScan::room(20)) { return; }
         $day = 'domains.registry-status:'.$seed->id.':'.$now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d');
         if (!Cache::add($day, true, 86400)) { return; }

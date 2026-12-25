@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord, OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent, Operations};
 use App\Models\{Invoice,User};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,Support};
@@ -85,7 +85,7 @@ final readonly class OwnedDomains
             return ['state'=>'cancelled','kind'=>$kind,...($pending?['money'=>['pending',0,0,PricingRule::minor($op->amount)]]:$added)];
         }
         if ($late) { return ['state'=>'cancelled','kind'=>$kind,...$added]; }
-        if (!in_array($d->status,['registration_pending','transfer_pending'],true)) { return []; }
+        if (!in_array($d->status,Domain::PENDING,true)) { return []; }
         if ($op->state==='rejected') { return RequestStatus::closed($op->state,$op->safe_code)?[]:['state'=>'failed','kind'=>$kind]; }
         // A closed service cancels work nobody has picked up; a worker's claim is still being finished.
         if ($closed && Operations::unclaimed($op)) { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
@@ -97,10 +97,10 @@ final readonly class OwnedDomains
             $op->state==='held'&&in_array($op->safe_code,self::OWNER_HOLDS,true) => 'setup_required',
             $op->action==='transfer'&&!TransferInputs::validCode($op->payload['epp']??null) => 'awaiting_code',
             // With default nameservers the registration goes ahead without the owner: choosing them is optional, never Action required.
-            !Profiles::of($d->registrar_key)?->implicitNameservers&&!isset($op->policy['owner_setup'])&&in_array($op->state,['waiting','queued'],true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
+            !Profiles::of($d->registrar_key)?->implicitNameservers&&!isset($op->policy['owner_setup'])&&in_array($op->state,OperationEvent::CLAIMABLE,true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
             default => null,
         };
-        return $invoice?->status==='paid'&&in_array($op->state,['waiting','queued','pending','held','uncertain'],true)?['state'=>'paid','kind'=>$kind,'next'=>$next,'progress'=>$op->state,'retrying'=>$retrying,...($op->safe_code==='new_account_review_required'?['confirmation'=>true]:[]),...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
+        return $invoice?->status==='paid'&&in_array($op->state,OperationEvent::OPEN,true)?['state'=>'paid','kind'=>$kind,'next'=>$next,'progress'=>$op->state,'retrying'=>$retrying,...($op->safe_code==='new_account_review_required'?['confirmation'=>true]:[]),...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
     }
     /** Credit a lost dispute removed from this order's receipt cannot be spent, even when another order recorded the removal. */
     private static function creditUnsafe(Operation $op, array $money): bool
@@ -196,10 +196,10 @@ final readonly class OwnedDomains
         $profile=Profiles::of($d->registrar_key);
         $setup=['contacts'=>false,'required'=>false,'nameservers'=>false,'defaults'=>$profile?->implicitNameservers??false,'defaultNameservers'=>NewDomainDns::label([])];
         if ($caps && $op && ($op->state!=='held'||in_array($op->safe_code,['contact_details_required','transfer_setup_review_required','nameservers_required'],true))
-            && in_array($op->state,['waiting','queued','held'],true) && AcquisitionRetryProof::virgin($op)
+            && in_array($op->state,OperationEvent::UNSENT,true) && AcquisitionRetryProof::virgin($op)
             && $op->completed_at===null
             && in_array($service?->status,['pending','active'],true) && !$service->cancellation
-            && in_array($d->status,['registration_pending','transfer_pending'],true)) {
+            && in_array($d->status,Domain::PENDING,true)) {
             try { $defaults=NewDomainDns::forOperation($op);$setup['defaultNameservers']=NewDomainDns::label($op->payload??[]); } catch (\Throwable) { $defaults=[]; }
             $setup['defaults']=AcquisitionSetup::ownerDefaults($d,$op,$defaults);
             $setup['nameservers']=$op->action==='register'||$profile?->transferCustomNameservers;
@@ -207,7 +207,7 @@ final readonly class OwnedDomains
         }
         if ($caps && $op?->state==='held' && $op->safe_code==='contact_details_required' && ContactRecovery::provenUnsent($op)
             && in_array($service?->status,['pending','active'],true) && !$service->cancellation
-            && in_array($d->status,['registration_pending','transfer_pending'],true)) { $setup['contacts']=true; }
+            && in_array($d->status,Domain::PENDING,true)) { $setup['contacts']=true; }
         if ($setup['required']||$setup['contacts']) { $actions['setup']=route('domains.domains.setup',$d->id); }
         $transfer=['open'=>false,'received'=>false,'paid'=>false,'deadline'=>null,'held'=>false,'unchecked'=>false,'phase'=>'held'];
         if ($op?->action==='transfer' && $d->status==='transfer_pending') {
@@ -216,7 +216,7 @@ final readonly class OwnedDomains
             $transfer['paid']=$in->invoice($op->invoice_id,$d)?->status==='paid';
             $deadline=TransferInputs::deadline($op,$this->clock->now());
             $transfer['deadline']=$deadline?TransferInputs::lastDay($deadline,$this->clock->now()):null;
-            $transfer['open']=in_array($op->state,['waiting','queued','held'],true)
+            $transfer['open']=in_array($op->state,OperationEvent::UNSENT,true)
                 && AcquisitionRetryProof::virgin($op)
                 && (!$transfer['paid']||$deadline!==null&&$this->clock->now()<$deadline)
                 && ($op->state!=='held'||TransferInputs::holdTakesCode($op));

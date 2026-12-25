@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates};
 use Paymenter\Extensions\Servers\Domains\{Staff\Access\Staff, Holding\Identity\HoldingIdentitySource, Holding\Identity\HoldingNativeIdentity, Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\Missing, Presentation\RequestStatus, Presentation\State, Registrars\Dispatch\RegistrarFactories};
 use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, Operations, PurchaseFinalAnswer};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationEvent, Operations, PurchaseFinalAnswer};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
     CapturedChargeReview, OperationTerminalProof, RegistrarAnswers, RegistrarCheck,
 };
@@ -198,7 +198,7 @@ final class RequestFacts
                 if ($actual===null&&$op->state==='rejected'&&$op->moneyRecorded()) { [$actual,$quote]=['Not charged',null]; }
                 // A request never sent has no cost to miss. A renewal's saved cap is a spending limit, not a cost.
                 $unsent=$actual===null&&($untouched&&StaffReviewHistory::startedAt($op)===null&&$op->provider_order_id===null&&!array_key_exists('dispatch_attempted_at',$p)
-                    &&in_array($op->state,['waiting','queued','held'],true)
+                    &&in_array($op->state,OperationEvent::UNSENT,true)
                     ||($op->state==='queued'||$op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true))&&(ContactProfileHold::unsent($op)||ContactProfileHold::awaitingReadback($op)||ContactProfileHold::unanswered($op)));
                 if ($unsent) {
                     $actual='Not charged yet';

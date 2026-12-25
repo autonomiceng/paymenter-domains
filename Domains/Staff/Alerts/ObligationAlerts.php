@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementCorrections, ManagementEvidence};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry,ReadStates};
@@ -212,7 +212,7 @@ final class ObligationAlerts
         }
         $review=$op->policy['reconciliation']??[];$read=$review['read_at']??TransferPolling::start($op);
         $first=TransferPolling::firstPoll($op);
-        return in_array($op->state,['pending','uncertain'],true)&&$op->safe_code==='reconciliation_required'
+        return in_array($op->state,OperationEvent::UNCONFIRMED,true)&&$op->safe_code==='reconciliation_required'
             &&(TransferPolling::expected($op)||$first)&&$now<TransferPolling::deadline($op)
             &&empty($review['read_failed'])&&$read>$now-self::READ_STALE_SECONDS
             &&(($review['transfer_status']??null)==='pending'||$first);

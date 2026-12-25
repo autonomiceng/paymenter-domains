@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
@@ -41,7 +41,7 @@ final class RuntimeCandidates
     }
     public static function transfer(Builder $q): Builder
     {
-        return self::invoiceAuthority($q)->where('action','transfer')->whereIn('state',['waiting','queued','held']);
+        return self::invoiceAuthority($q)->where('action','transfer')->whereIn('state',OperationEvent::UNSENT);
     }
     public static function billing(Builder $q): Builder
     {
@@ -76,7 +76,7 @@ final class RuntimeCandidates
             if(TransferPolling::applies($op)){return TransferPolling::due($op,$now->getTimestamp())?'reconciliation':null;}
             $handler='reconciliation';
         }else{return null;}
-        if(!$worker&&!in_array($op->state,['pending','uncertain'],true)){return null;}
+        if(!$worker&&!in_array($op->state,OperationEvent::UNCONFIRMED,true)){return null;}
         if($handler==='management_read'){
             $attempt=$op->managementAttempt();$n=$attempt?->observations??0;
             $last=$attempt?->lastRead()?->getTimestamp()??0;
@@ -88,13 +88,13 @@ final class RuntimeCandidates
     public static function inputsReady(Operation $op): bool
     {
         return !(Operations::waitsForPayment($op)&&InvoiceMoney::status($op->invoice_id)!=='paid')
-            && !($op->action==='transfer'&&in_array($op->state,['waiting','queued'],true)&&!TransferInputs::validCode($op->payload['epp']??null));
+            && !($op->action==='transfer'&&in_array($op->state,OperationEvent::CLAIMABLE,true)&&!TransferInputs::validCode($op->payload['epp']??null));
     }
     public static function transferReason(Operation $op): ?RuntimeReason
     {
         if($op->funding_basis==='offline_demo'){return RuntimeReason::OfflineProvenance;}
         if(!self::invoiceAuthority(Operation::whereKey($op->id))->exists()){return RuntimeReason::NoInvoiceAuthority;}
-        return in_array($op->state,['waiting','queued','held'],true)?null:RuntimeReason::LifecycleNotReady;
+        return in_array($op->state,OperationEvent::UNSENT,true)?null:RuntimeReason::LifecycleNotReady;
     }
     public static function billingReason(Domain $d): ?RuntimeReason
     {

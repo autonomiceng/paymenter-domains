@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,OperationAttempts,StepKey};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,OperationAttempts,OperationEvent,StepKey};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
@@ -30,7 +30,7 @@ final class EnomTestRegistration
     public static function recoveryEnabled(AccountBinding $binding): bool
     {
         if(!TestCatalogue::enabled($binding)){return false;}
-        $open=Operation::where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)->whereIn('state',['pending','uncertain']);
+        $open=Operation::where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)->whereIn('state',OperationEvent::UNCONFIRMED);
         // Renewals and purchases read seals from the ledger.
         if(OperationAttempts::sealedMany((clone $open)->where('action','renew')->pluck('id')->all(),StepKey::renew())!==[]){return true;}
         foreach($open->where('action','!=','renew')->cursor() as $op){
@@ -45,8 +45,8 @@ final class EnomTestRegistration
     public static function applies(Operation $operation): bool
     {
         return $operation->registrar_key === 'enom' && match ($operation->action) {
-            'register' => self::deploymentEnabled() && in_array($operation->state, ['queued', 'waiting'], true),
-            'transfer' => EnomTestTransfer::deploymentEnabled() && in_array($operation->state, ['queued', 'waiting'], true),
+            'register' => self::deploymentEnabled() && in_array($operation->state, OperationEvent::CLAIMABLE, true),
+            'transfer' => EnomTestTransfer::deploymentEnabled() && in_array($operation->state, OperationEvent::CLAIMABLE, true),
             default => false,
         };
     }

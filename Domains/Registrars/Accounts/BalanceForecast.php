@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{PriceCatalogue, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 final class BalanceForecast
 {
     public static function for(Account $account, \DateTimeImmutable $now, ?\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities $catalogue=null): array
@@ -21,7 +22,7 @@ final class BalanceForecast
         $catalogue ??= \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed();
         try{$binding=$catalogue?AccountBindings::binding($account):null;}catch(\Throwable){$binding=null;}
         Domain::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
-            ->whereIn('status',['active','expired','grace'])->with(['service','operations'=>fn($q)=>$q->where('action','renew')
+            ->whereIn('status',Domain::REGISTERED)->with(['service','operations'=>fn($q)=>$q->where('action','renew')
                 ->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)->with('item')])->chunkById(500,function($domains)use($now,$timing,&$priced,&$unknown,&$count,&$unreadable):void {
             $serviceIds=$domains->pluck('service_id')->all();
             $cancel=NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id',$serviceIds)->get(),$serviceIds,true)->groupBy('service_id');
@@ -36,7 +37,7 @@ final class BalanceForecast
                 $stop=['domain'=>$d,'cancel'=>$cancel->get($d->service_id,collect())];if(RenewalStop::blocksRenewal($stop)){continue;}
                 $ops=$d->operations->filter(fn($o)=>$o->account_fingerprint===$d->account_fingerprint
                     &&$o->registrar_key===$d->registrar_key&&$o->authority_generation===$d->authority_generation);
-                $open=$ops->filter(fn($o)=>in_array($o->state,['waiting','queued','held'],true)
+                $open=$ops->filter(fn($o)=>in_array($o->state,OperationEvent::UNSENT,true)
                     &&$o->safe_code!=='renewal_cancelled_unpaid'&&!RenewalReplacements::reviewed($o,$d)&&!$o->returnDecided()&&!self::cancelledInvoice($o,$invoices)&&!self::sent($o,$d,$attempts[$o->id]??null));
                 // Forecast the earlier known invoice due date or confirmed registrar expiry. Unsent open
                 // obligations count even outside 30 days; overdue unsent renewals count as due now.

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, Reader, StatusPill};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainSummaries, NativePresenter};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 
 [$d,$invoice,$cycle]=$make(placeholderComFixtureName('state-parity-placeholder.com'));
 $user=$d->service->user;$op=Operation::where('domain_id',$d->id)->whereIn('action',['register','transfer'])->sole();
@@ -79,7 +80,8 @@ $cases=[
     'unreadable renewal settings, renewal paid'=>function()use($d,$invoice,$cycle){DB::table('domains_domains')->where('id',$d->id)->update(['renewal_policy'=>'not-encrypted']);
         DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);DB::table('domains_operations')->where('id',$cycle->id)->update(['state'=>'queued']);},
     'expired'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'expired']),
-    'redemption'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'redemption']),
+    'redemption'=>function()use($d,$clock,$expiry){$clock->instant=(new DateTimeImmutable($expiry.'T12:00:00Z'))->modify('+40 days');
+        DB::table('domains_domains')->where('id',$d->id)->update(['observation'=>Crypt::encryptString(json_encode(['redemption'=>['identity'=>ObservationRecords::identity($d),'expiry'=>$expiry]]))]);},
     'cancelled'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'cancelled']),
     'needs review'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'needs_review']),
     'renewal retired unpaid, renewals by request off'=>function()use($retire,$requests){$retire();$requests(false);},

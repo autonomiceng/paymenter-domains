@@ -46,7 +46,7 @@ final class OwnerSetup
             $l=HoldingLocks::take($seed); $d=$l['domain'];
             $op=OwnedDomains::acquisition($l['operations'],$d);
             if ((int)$actor->id!==(int)$l['user']->id || !$op || !$port->bindsTo(AccountBindings::binding($l['account']))
-                || !in_array($op->state,['waiting','queued','held'],true) || !AcquisitionRetryProof::virgin($op)
+                || !in_array($op->state,OperationEvent::UNSENT,true) || !AcquisitionRetryProof::virgin($op)
                 || $op->completed_at!==null || $l['cancel']->contains('service_id',$d->service_id) || !in_array($l['service']->status,['pending','active'],true)
                 || ($op->funding_basis==='complimentary' && ($op->returnDecided() || $op->closeAuthority()!==null))
                 || $op->state==='held'&&!in_array($op->safe_code,['contact_details_required','transfer_setup_review_required','nameservers_required'],true)) {

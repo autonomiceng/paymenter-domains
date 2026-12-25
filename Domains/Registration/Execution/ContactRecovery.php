@@ -8,7 +8,7 @@ use App\Models\{Product, Server, Service, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationAttempts, OperationSchema, OperationWriter, PurchaseSendState, OperationEvent, Operations, StepKey, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationAttempts, OperationEvent, OperationSchema, OperationWriter, PurchaseSendState, Operations, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
@@ -46,7 +46,7 @@ final class ContactRecovery
             $funding = InvoiceFunding::lock($hint->invoice_id);
             [$domain, $operations] = self::lock($hint, $funding); $op = $operations->firstWhere('id', $hint->id);
             self::paidIdentity($funding, $op, $domain); self::unsent($op);
-            if (!in_array($op->action, ['register', 'transfer'], true) || !in_array($op->state, ['waiting', 'queued', 'held'], true)
+            if (!in_array($op->action, ['register', 'transfer'], true) || !in_array($op->state, OperationEvent::UNSENT, true)
                 || ($op->state === 'held' && !in_array($op->safe_code, ['contact_details_required', 'registry_details_unsupported'], true))
                 || $domain->status !== ($op->action === 'register' ? 'registration_pending' : 'transfer_pending')
                 || $domain->provider_domain_id !== null || $domain->provider_expires_at !== null) {
