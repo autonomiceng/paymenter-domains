@@ -137,11 +137,14 @@ final class TldFacts
         return ['value'=>$invalid?\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL:($notOffered?$cause:($value??($missing?\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL:'Not for sale'))),
             'cause'=>$notOffered&&!$invalid?null:$cause,'tone'=>$missing||($value!==null&&self::costNote($row))?'danger':null,'missing'=>$missing,'money'=>!$invalid&&!$notOffered&&$value!==null];
     }
+    /** Every account's row of this TLD, with its server's name, read once for a page. */
+    public static function accountRows(Tld $t): \Illuminate\Support\Collection
+    { return AccountPageReads::get(__METHOD__, $t->tld, static fn () => self::bound(Tld::query()->where('tld',$t->tld))->with('server:id,name')->orderBy('server_id')->get()); }
     /** Every account's row of this TLD and their snapshots, read once for a page. A snapshot row depends only on its own TLD row. */
     private static function accountsPage(Tld $t, StaffGrants $grants): array
     {
         return AccountPageReads::get(__METHOD__, $t->tld, static function () use ($t, $grants): array {
-            $rows=self::bound(Tld::query()->where('tld',$t->tld))->with('server:id,name')->orderBy('server_id')->get();
+            $rows=self::accountRows($t);
             return [$rows,$rows->isEmpty()?[]:self::page($rows,$grants)];
         });
     }
