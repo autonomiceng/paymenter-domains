@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementNameserve
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles,RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
     ObservationProjection, ObservationRecords, ReadProjection,
@@ -261,7 +261,7 @@ final class RecordFamilies
                 if($cancelled){$rows[$index]['value']='Not applicable';}
                 // The names we can stand behind: the nameservers that answer, or a full read's.
                 if($kind==='glue'){ $rows[$index]['hosts']=$state==='complete'?array_keys($f['records']??[]):[]; }
-                if($kind==='contacts'){ $rows[$index]['owner']=$state==='complete'?OwnedDomains::owner($f['facts']['contacts']??[]):null; }
+                if($kind==='contacts'){ $rows[$index]['owner']=$state==='complete'?SavedContacts::owner($f['facts']['contacts']??[]):null; }
                 if($kind==='nameservers'){ $rows[$index]['hosts']=$observed||$state==='complete'?$f['facts']['nameservers']??[]:[]; }
                 if($limited){
                     $rows[$index]+=['limited'=>true,'known_glue'=>$f['records']];

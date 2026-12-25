@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin,
 };
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{CorrectionWork, ManagementRequest};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
@@ -154,6 +154,6 @@ for($step();$change=CorrectionWork::produce($d,$management,$driver);$step()){sam
 same(ContactDetails::ROLES,$d->operations()->where('action','contacts')->orderBy('id')->get()->map(fn($op)=>$op->payload['role'])->all(),'Each role is a change of its own');
 $state->fault='GetHosts';$observer->run($d->id,readRecords:true);$state->fault='';
 $row=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['contacts'];
-same([true,OwnedDomains::owner($original->payload['contacts'])],[$row['read_failed'],$row['confirmed']['value']??null],'The last confirmed owner is still shown');
+same([true,SavedContacts::owner($original->payload['contacts'])],[$row['read_failed'],$row['confirmed']['value']??null],'The last confirmed owner is still shown');
 
 $nativeSuccessful=true;echo "Exact operation-history boundary, matched sections, fresh glue and non-resurrecting deletes passed.\n";

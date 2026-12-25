@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
     HoldingReadRetry, ObservationProjection, ObservationWork, ReadProjection, ReadState, ReadStates,
 };
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates, OwnedDomains, PendingOrder};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
@@ -126,7 +127,7 @@ final class DomainDecisions
             // Before the first registrar read, the customer page says Checking (RecordFamilies initial_read_pending); the staff row waits too.
             try { $first=!$pending&&!$d->last_synced_at&&(($families??RecordFamilies::read($d,app(Clock::class)->now()))['initial_read_pending']??false); }
             catch (\Throwable) { $first=false; }
-            try { $contact=OwnedDomains::owner(OwnedDomains::contacts($d)); $none=$pending?$unread:($first?Missing::fills('after the first registrar read'):(Staff::can('admin.domains.manage')?self::ADD_CONTACTS:'Ask the customer to add them on the domain page')); }
+            try { $contact=SavedContacts::owner(SavedContacts::contacts($d)); $none=$pending?$unread:($first?Missing::fills('after the first registrar read'):(Staff::can('admin.domains.manage')?self::ADD_CONTACTS:'Ask the customer to add them on the domain page')); }
             catch (\Throwable $error) { $contact=null; $none=self::nextStep(self::unreadable($error,(int)$d->id)); }
             $f['Contacts']=Facts::row($contact['name']??null,sub:$contact['email']??$none);
             $nameservers=OwnedDomains::storedNameservers($d);

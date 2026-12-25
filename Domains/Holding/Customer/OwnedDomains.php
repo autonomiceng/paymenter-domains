@@ -22,7 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{
 };
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, SavedContacts};
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
     AcquisitionSetup, ContactRecovery, NewDomainDns, RegistrationDns,
@@ -60,7 +60,7 @@ final readonly class OwnedDomains
     public static function authCodeRecipient(Domain $d): string
     {
         $role=Profiles::of($d->registrar_key)?->authCodeTo??'registrant'; $admin=$role==='admin';
-        try { $address=self::contacts($d)[$role]['email_address']??null; } catch (\Throwable) { $address=null; }
+        try { $address=SavedContacts::contacts($d)[$role]['email_address']??null; } catch (\Throwable) { $address=null; }
         if (!filled($address)) { return $admin?'the admin contact’s email address':'the domain owner’s email address'; }
         return $address;
     }
@@ -154,7 +154,7 @@ final readonly class OwnedDomains
         $bill=$in->invoice($op?->invoice_id,$d);
         if ($state->status[0]==='needs_review' && in_array($order['state']??null,['cancelled','failed'],true)) { $order['reviewInvoice']=CustomerValues::invoiceLink($bill); }
         if ($caps) { $setup['maxNameservers']=$profile?->maxNameservers??Profiles::MAX_NAMESERVERS; }
-        try { $contactOperations=$forms?self::pageContactOperations($d,$entries):collect(); $contacts=self::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
+        try { $contactOperations=$forms?SavedContacts::pageContactOperations($d,$entries):collect(); $contacts=SavedContacts::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
         $progressBySetting=$forms?ManagementProgress::forCustomer($d):[];
         if ($forms) {
             $labels=['glue'=>'Glue records','nameservers'=>'Nameservers','contacts'=>'Contacts','lock'=>'Transfer lock','privacy'=>'WHOIS privacy','auto_renew_off'=>'Renewal settings','auth_code_email'=>'Auth code'];
@@ -185,7 +185,7 @@ final readonly class OwnedDomains
                     $management['nameservers']['current']=$now=self::storedNameservers($d);$site=$choice['servers'];
                     // The set that answers now: the registrar's own, the site's, or the customer's.
                     $management['nameservers']['inUse']=match(true){$inUse===true=>'registrar',!$now=>null,!array_diff($now,$site)&&!array_diff($site,$now)=>'site',default=>'custom'}; }
-                if (isset($management['contacts'])) { $management['contacts']+=self::contactForm($d,$contacts)+['digest'=>self::contactsFormDigest($d,$contactOperations)]; }
+                if (isset($management['contacts'])) { $management['contacts']+=self::contactForm($d,$contacts)+['digest'=>SavedContacts::contactsFormDigest($d,$contactOperations)]; }
                 if (isset($management['auth_code_email'])) { $to=self::authCodeRecipient($d); $management['auth_code_email']['route']=self::authCodeSender($d).' emails it to '.$to.'.'; $management['auth_code_email']['recipient']=self::authCodeRoute($to); }
                 if (isset($management['lock']) && ($opens = self::transferOutWindow($op, $this->clock->now()))) { $management['lock']['transferOutDate'] = $opens; }
                 // Lock and privacy as last read from the registrar, null until read.
@@ -282,53 +282,14 @@ final readonly class OwnedDomains
             renewalOff:$renewal==='Off'?RenewalStop::offReason($renewalState):null,
             autoRenew:$forms&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState),'invoice'=>($state->invoiceLink['open']??false)?rescue(fn()=>RenewalCycles::offEffect($in->cycle($d),$in->ledger($d,collect([$in->cycle($d)]))),null,false):null]:[],
             verification:$forms && in_array($state->status[0],['verify_email','suspended'],true)?ObservationRecords::verification($d):[],
-            dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], rejectedAcquisition:$rejected, statusReasonKey:DomainStates::reasonKey($state->status[0],$order,$rejected), demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:self::owner($contacts??[]),
+            dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], rejectedAcquisition:$rejected, statusReasonKey:DomainStates::reasonKey($state->status[0],$order,$rejected), demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:SavedContacts::owner($contacts??[]),
             departureSuspected:DepartureChecks::suspected($d), restoreFee:$forms?AfterExpiry::fee($d):null, redemption:$redemption, invoiceLink:$invoiceLink, registrar:$renewal===''?null:Accounts::displayName($d->registrar_key), renewBy:BillingCalendar::passed($last,$this->clock->now())?null:$last, complimentary:$d->price_mode==='complimentary', dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
         return \Paymenter\Extensions\Servers\Domains\Presentation\DsState::owner($page,$d,$forms&&$caps!==null);
-    }
-    /** The requests contacts() reads, and how many of them: the newest by id. */
-    public const CONTACT_ACTIONS = ['register', 'transfer', 'contacts'];
-    public const CONTACT_LIMIT = 100;
-    private static function contactOperations(Domain $d): \Illuminate\Support\Collection
-    { return $d->operations()->whereIn('action', self::CONTACT_ACTIONS)->where('authority_generation', $d->authority_generation)->where('account_fingerprint', $d->account_fingerprint)->orderByDesc('id')->limit(self::CONTACT_LIMIT)->get(); }
-    /** The same requests from the page's own, which are the last changed ones: at the limit those can be others than the newest, so they are read again. */
-    private static function pageContactOperations(Domain $d, \Illuminate\Support\Collection $entries): \Illuminate\Support\Collection
-    { return $entries->whereIn('action', self::CONTACT_ACTIONS)->count() < self::CONTACT_LIMIT ? $entries : self::contactOperations($d); }
-    /** Details by role as last stored: the registration request, then confirmed contact changes in order. Throws on unreadable data. Shared by the customer and staff domain pages. */
-    public static function contacts(Domain $d, ?\Illuminate\Support\Collection $operations = null): array
-    {
-        $ops = $operations ?? self::contactOperations($d);
-        $ops = $ops->filter(fn($op) => in_array($op->action, self::CONTACT_ACTIONS, true) && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->take(self::CONTACT_LIMIT);
-        $saved = array_intersect_key(self::acquisition($ops, $d)?->payload['contacts'] ?? [], array_flip(ContactDetails::ROLES));
-        foreach ($ops->where('action', 'contacts')->where('state', 'succeeded')->sortBy('id') as $change) {
-            $role = $change->payload['role'] ?? null;
-            foreach ($role === 'all' ? ContactDetails::ROLES : array_intersect([$role], ContactDetails::ROLES) as $target) { $saved[$target] = $change->payload['contact'] ?? null; }
-        }
-        return array_filter($saved, 'is_array');
-    }
-    /** The saved details a contacts form opened on. The customer and staff editors refuse a save when it no longer matches. */
-    public static function contactsDigest(array $contacts): string
-    { return hash('sha256', json_encode($contacts, JSON_THROW_ON_ERROR)); }
-    /** Includes the latest intent so another tab cannot replace a save that has not reached the registrar yet. */
-    public static function contactsFormDigest(Domain $d, ?\Illuminate\Support\Collection $operations = null): string
-    {
-        $operations ??= self::contactOperations($d);
-        $latest = $operations->filter(fn($op) => $op->action === 'contacts' && isset($op->policy['management'])
-            && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->first();
-        return hash('sha256', json_encode([self::contactsDigest(self::contacts($d, $operations)), $latest?->id], JSON_THROW_ON_ERROR));
     }
     /** The editor: one form for the whole domain, prefilled from the owner, the role every registrar reads back. */
     private static function contactForm(Domain $d, array $saved): array
     {
         return ['staged' => Profiles::of($d->registrar_key)?->stateRequired??false, 'limits' => ContactDetails::limits($d->registrar_key), 'saved' => $saved['registrant'] ?? []];
-    }
-    /** The owner's name and email from contacts(), or null. */
-    public static function owner(array $contacts): ?array
-    {
-        $contact = $contacts['registrant'] ?? null;
-        if (!is_array($contact) || !filled($contact['email_address'] ?? null)) { return null; }
-        $name = trim(($contact['first_name'] ?? '').' '.($contact['last_name'] ?? ''));
-        return ['name' => $name !== '' ? $name : (string) ($contact['organization_name'] ?? ''), 'email' => (string) $contact['email_address']];
     }
     /** Existing cycle visibility is independent of eligibility to request a new invoice. The form replaces a settled invoice's status. */
     private function renewNow(Domain $d, bool $forms, DomainState $state, DomainStateInputs $in): array

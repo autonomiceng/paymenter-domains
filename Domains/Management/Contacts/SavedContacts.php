@@ -1,0 +1,50 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Management\Contacts;
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+/** A domain's contacts as last stored: the registration request, then its confirmed contact changes. The customer and
+ * staff pages show them, and the editors refuse a save made on details that changed. */
+final class SavedContacts
+{
+    /** The requests contacts() reads, and how many of them: the newest by id. */
+    public const CONTACT_ACTIONS = ['register', 'transfer', 'contacts'];
+    public const CONTACT_LIMIT = 100;
+    private static function contactOperations(Domain $d): \Illuminate\Support\Collection
+    { return $d->operations()->whereIn('action', self::CONTACT_ACTIONS)->where('authority_generation', $d->authority_generation)->where('account_fingerprint', $d->account_fingerprint)->orderByDesc('id')->limit(self::CONTACT_LIMIT)->get(); }
+    /** The same requests from the page's own, which are the last changed ones: at the limit those can be others than the newest, so they are read again. */
+    public static function pageContactOperations(Domain $d, \Illuminate\Support\Collection $entries): \Illuminate\Support\Collection
+    { return $entries->whereIn('action', self::CONTACT_ACTIONS)->count() < self::CONTACT_LIMIT ? $entries : self::contactOperations($d); }
+    /** Details by role as last stored: the registration request, then confirmed contact changes in order. Throws on unreadable data. Shared by the customer and staff domain pages. */
+    public static function contacts(Domain $d, ?\Illuminate\Support\Collection $operations = null): array
+    {
+        $ops = $operations ?? self::contactOperations($d);
+        $ops = $ops->filter(fn($op) => in_array($op->action, self::CONTACT_ACTIONS, true) && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->take(self::CONTACT_LIMIT);
+        $saved = array_intersect_key(OwnedDomains::acquisition($ops, $d)?->payload['contacts'] ?? [], array_flip(ContactDetails::ROLES));
+        foreach ($ops->where('action', 'contacts')->where('state', 'succeeded')->sortBy('id') as $change) {
+            $role = $change->payload['role'] ?? null;
+            foreach ($role === 'all' ? ContactDetails::ROLES : array_intersect([$role], ContactDetails::ROLES) as $target) { $saved[$target] = $change->payload['contact'] ?? null; }
+        }
+        return array_filter($saved, 'is_array');
+    }
+    /** The saved details a contacts form opened on. The customer and staff editors refuse a save when it no longer matches. */
+    public static function contactsDigest(array $contacts): string
+    { return hash('sha256', json_encode($contacts, JSON_THROW_ON_ERROR)); }
+    /** Includes the latest intent so another tab cannot replace a save that has not reached the registrar yet. */
+    public static function contactsFormDigest(Domain $d, ?\Illuminate\Support\Collection $operations = null): string
+    {
+        $operations ??= self::contactOperations($d);
+        $latest = $operations->filter(fn($op) => $op->action === 'contacts' && isset($op->policy['management'])
+            && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->first();
+        return hash('sha256', json_encode([self::contactsDigest(self::contacts($d, $operations)), $latest?->id], JSON_THROW_ON_ERROR));
+    }
+    /** The owner's name and email from contacts(), or null. */
+    public static function owner(array $contacts): ?array
+    {
+        $contact = $contacts['registrant'] ?? null;
+        if (!is_array($contact) || !filled($contact['email_address'] ?? null)) { return null; }
+        $name = trim(($contact['first_name'] ?? '').' '.($contact['last_name'] ?? ''));
+        return ['name' => $name !== '' ? $name : (string) ($contact['organization_name'] ?? ''), 'email' => (string) $contact['email_address']];
+    }
+}

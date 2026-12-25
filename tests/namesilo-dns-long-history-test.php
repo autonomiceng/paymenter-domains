@@ -6,7 +6,7 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation,ObservationSchema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
@@ -38,14 +38,14 @@ $names=fn()=>array_column(array_column($dnsOpen()->getOriginalContent()->getData
 $finished(3);$opened();$few=$opened();$finished(297);$many=$opened();same([200,200],[$few[0],$many[0]],'The DNS page opens');expect($many[1]<=$few[1],'300 finished changes cost the DNS page no more than 3: '.json_encode([$few,$many]));
 $dnsSend($new);same('succeeded',$drive()->state,'A record is saved');same(['','new','shop'],$names(),'The confirmed change shows before the next sync');
 $finished(100,'contacts');$contact=[...$d->operations()->where('action','transfer')->sole()->payload['contacts']['registrant'],'city'=>'New City'];
-$r=Request::create('/domains/'.$d->id.'/manage/contacts','POST',['role'=>'all','contact'=>$contact,'opened_contacts_digest'=>OwnedDomains::contactsFormDigest($d->fresh())]);
+$r=Request::create('/domains/'.$d->id.'/manage/contacts','POST',['role'=>'all','contact'=>$contact,'opened_contacts_digest'=>SavedContacts::contactsFormDigest($d->fresh())]);
 $r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);$r->request->set('_request_key',FormKeys::issue($r,'owner:'.$d->id.':contacts'));
 expect(isset($owners->present($d->fresh())->management['contacts']['actions']['contacts']),'The contacts form is open');same(302,$controller->manage($r,$d->id,'contacts')->getStatusCode(),'The contacts are sent');
 $op=$d->operations()->where('action','contacts')->latest('id')->first();for($i=0;$i<4&&$op->fresh()->state==='queued';$i++){Cache::flush();$management->run($op->id,$driver);}
-same(['succeeded','New City'],[$op->fresh()->state,OwnedDomains::contacts($d->fresh())['registrant']['city']],'The contacts are saved');
+same(['succeeded','New City'],[$op->fresh()->state,SavedContacts::contacts($d->fresh())['registrant']['city']],'The contacts are saved');
 // Those 100 older contact requests are retired after the newer change. The form still opens on what a save checks it against.
 $d->operations()->where(['action'=>'contacts','state'=>'rejected'])->update(['updated_at'=>$op->fresh()->updated_at->addMinute()]);
-$locked=FreshTransaction::run(fn()=>OwnedDomains::contactsFormDigest($d->fresh(),HoldingLocks::take($d->fresh(),(int)$user->id)['operations']));$shown=$owners->present($d->fresh())->management['contacts'];
+$locked=FreshTransaction::run(fn()=>SavedContacts::contactsFormDigest($d->fresh(),HoldingLocks::take($d->fresh(),(int)$user->id)['operations']));$shown=$owners->present($d->fresh())->management['contacts'];
 same(['New City',$locked],[$shown['saved']['city']??null,$shown['digest']],'The page shows the confirmed contacts, and a save from it is not out of date');
 ObservationSchema::install();$observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),observationReader:static fn($b)=>new ObservationReader($b,$dnsExchange,records:true));
 $wire->records[]=['name'=>'elsewhere','record_id'=>'elsewhere']+$a;$clock->instant=$clock->now()->modify('+61 seconds');$ms->route='apibatch';Cache::flush();

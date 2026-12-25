@@ -6,6 +6,7 @@ require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress, OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 $transferEnvironment=Environment::Live;
@@ -230,7 +231,7 @@ $management->run($op->id,$driver);Cache::flush();same('succeeded',$management->r
 $staleOps=$d->operations()->where('action','contacts')->count();
 $response=$controller->manage($post([...$original->payload['contacts']['registrant'],'city'=>'Stale City'],$opened),$d->id,'contacts');
 same($staleOps,$d->operations()->where('action','contacts')->count(),'A form opened before a newer save queues nothing');
-same('Changed',OwnedDomains::contacts($d->fresh())['registrant']['first_name'],'The newer saved details stay');
+same('Changed',SavedContacts::contacts($d->fresh())['registrant']['first_name'],'The newer saved details stay');
 same([302,\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale::MESSAGE,null],[$response->getStatusCode(),$session->get('errors')?->first('owner_action'),$session->get('_old_input.contact')],'The owner is told why, and nothing typed is kept');
 $controller->manage($post($changed,null),$d->id,'contacts');
 same($staleOps,$d->operations()->where('action','contacts')->count(),'A form without the opened details queues nothing');
@@ -242,7 +243,7 @@ foreach (['queued','completed'] as $race) {
     $first=null;$before=null;$entered=false;
     $firstInput=['role'=>'all','contact'=>[...$raceOriginal->payload['contacts']['registrant'],'first_name'=>'First']];
     if ($race==='completed') {$first=$management->request($user,$raceDomain->id,'contacts',$firstInput,hash('sha256','first-'.$race),$raceDriver);}
-    $raceDigest=OwnedDomains::contactsFormDigest($raceDomain);
+    $raceDigest=SavedContacts::contactsFormDigest($raceDomain);
     $racePorts=new OwnerPorts(function($b)use(&$first,&$before,&$entered,$race,$raceDomain,$raceDriver,$firstInput,$management,$user):Management {
         if (!$entered) {
             $entered=true;

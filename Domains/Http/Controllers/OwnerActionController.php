@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DsState,StaffTime,TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecordDraft;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
@@ -77,7 +78,7 @@ final readonly class OwnerActionController
             $d=$this->owners->owned($request->user(),$domain); $p=$request->request->all();
             $contactsDigest=$action==='contacts'&&is_string($p['opened_contacts_digest']??null)?$p['opened_contacts_digest']:null;
             // Like the staff editor, the form carries the saved details it opened on, so a newer save is never overwritten.
-            if ($action==='contacts' && !hash_equals(OwnedDomains::contactsFormDigest($d),$contactsDigest??'')) {
+            if ($action==='contacts' && !hash_equals(SavedContacts::contactsFormDigest($d),$contactsDigest??'')) {
                 throw new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale;
             }
             // A ready set is read when the form arrives. Its confirmation counts only for the hosts it showed.

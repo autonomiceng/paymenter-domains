@@ -7,6 +7,7 @@ use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{EntryDeadline, RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -58,7 +59,7 @@ trait ManagementRequests
         if ($existing) { return $existing; }
         return FreshTransaction::run(function () use ($seed, $actor, $action, $payload, $nonce, $driver, $reason, $correction, $recordIdentity, $plan, $sequenceStamp, $contactsDigest): Operation {
             $l = HoldingLocks::take($seed, (int) $actor->id); $d = $l['domain']; $this->authority($l, (int) $actor->id, $action, $driver, correction: $correction);
-            if ($action === 'contacts' && $contactsDigest !== null && !hash_equals(OwnedDomains::contactsFormDigest($d, $l['operations']), $contactsDigest)) {
+            if ($action === 'contacts' && $contactsDigest !== null && !hash_equals(SavedContacts::contactsFormDigest($d, $l['operations']), $contactsDigest)) {
                 throw new OwnerFormStale;
             }
             if ($sequenceStamp!==null && $sequenceStamp!==$l['stamp']) { throw new \DomainException('Management changed while reading inventory.'); }
@@ -105,7 +106,7 @@ trait ManagementRequests
     private static function from(Domain $d, string $action, #[\SensitiveParameter] array $input, \Illuminate\Support\Collection $operations): array
     {
         if ($action === 'contacts') {
-            $saved = OwnedDomains::contacts($d, $operations); $saved = $input['role'] === 'all' ? array_values($saved) : array_filter([$saved[$input['role']] ?? null]);
+            $saved = SavedContacts::contacts($d, $operations); $saved = $input['role'] === 'all' ? array_values($saved) : array_filter([$saved[$input['role']] ?? null]);
             $fields = array_keys(array_filter($input['contact'], static fn ($value, $field) => array_filter($saved, static fn ($old) => ($old[$field] ?? '') !== $value) !== [], ARRAY_FILTER_USE_BOTH));
             return $fields ? ['fields' => $fields] : [];
         }
