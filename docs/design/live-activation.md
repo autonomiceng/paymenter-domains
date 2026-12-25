@@ -31,7 +31,7 @@ Enom, whose account ID is its API user, and the saved key's revision for NameSil
 
 Every reader asks the same question through `Account::processing_enabled`: saved On and, on a
 Live account, an approval that still names the account, read inside the site's Live runtime.
-A Live account outside that runtime never sends, whatever was saved. A saved On that reads
+A Live account outside that runtime, or whose daily limits can't be read, never sends, whatever was saved. A saved On that reads
 off can be turned on again or off.
 
 Registration and changes to DNS, nameservers and contacts have no answer of their own at send

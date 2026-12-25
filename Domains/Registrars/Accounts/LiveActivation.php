@@ -87,11 +87,11 @@ final class LiveActivation
         if([$h->timezone,$h->lagSeconds,$h->retentionSeconds]!==[$expected->timezone,$expected->lagSeconds,$expected->retentionSeconds]){throw new \DomainException('Live history changed. Ask your site admin to check the dated '.$this->provider->label().' answer before saving.');}
     }
     /** The saved approval still names this account, mode, login and site. A change to any of them reads as off,
-     * and so does an account outside the site's Live runtime. */
+     * and so does an account outside the site's Live runtime or one whose daily limits can't be read: it could send nothing. */
     public function current(AccountBinding $b): bool
     {
         if(!$this->provider->deployment($b)){return false;}
-        try{return $this->names($b,$this->approval($b));}catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
+        try{$this->limits($b);return $this->names($b,$this->approval($b));}catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
     }
     /** Whether a saved On comes back by itself once what stops it is gone. An approval that names another login or site
      * does not: staff approve again. What can't be read can't say so, and staff can still turn that off. */

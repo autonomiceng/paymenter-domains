@@ -423,7 +423,7 @@ $noKeys=function()use($checklist,$enom){foreach([...array_values($checklist()),.
 $site='https://billing.example.com';config(['app.url'=>$site,'domains.enom_live.accounts'=>[]]);
 $noKeys();
 $noKeys();
-config(['domains.enom_live.accounts'=>[$enom->stable_identity=>['fingerprint'=>$liveBinding->fingerprint]]]);DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>$site,'processing_enabled'=>false]);
+config(['domains.enom_live.accounts'=>[$enom->stable_identity=>['fingerprint'=>$liveBinding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'25.00']]]);DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>$site,'processing_enabled'=>false]);
 // Verified Live credentials and a saved site do not replace current activation.
 $bindings->configure((int)$enom->server_id,'enom',Environment::Live,['token'=>$enom->stable_identity]);
 $liveEvidence=['fingerprint'=>$liveBinding->fingerprint,'site'=>$site,'confirmed_on'=>$clock->now()->format('Y-m-d'),
@@ -467,19 +467,19 @@ same([false,true,false],[$on['notice'],$on['choose'],$switchPage(staffUser([Staf
 expect(!str_contains(Livewire::actingAs($admin)->test(RegistrarHistory::class,['account'=>$enom->server_id])->html(),'registrar-status'),'With no TLD selected the History tab adds no notice either');
 $history=['timezone'=>'America/Los_Angeles','lag'=>60,'retention'=>86400];config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence.history.transfer'=>$history]);
 expect(!in_array('Transfers',$switchPage()['checks'],true),'With the transfer answer the check goes');
-$entry='domains.enom_live.accounts.'.$enom->stable_identity;$saved=config($entry);config([$entry.'.daily_spend_limit_usd'=>'25.00']);
 $money=static fn(bool $answered)=>$activationClass::charges(Account::findOrFail($enom->id),$answered);
-expect($money(true)!==$money(false),'The charge line names transfers only when the recorded reply covers them');config([$entry=>$saved]);
+expect($money(true)!==$money(false),'The charge line names transfers only when the recorded reply covers them');
 config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence'=>$liveEvidence]);
 $savedOn(false);same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Live off: the head says requests are off and the count still links');
 $savedOn(true);$approve('https://elsewhere.example.invalid');$reads=$switchPage();
 same([$tone('OrdersPaused'),'false',true,true],$shown($reads),'Saved on but reading off shows as off');
 Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertActionExists(TestAction::make('processing_'.$enom->server_id)->schemaComponent('sheet','content'));
 $activation->delete();same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Never turned on: off, with the Live account ID to copy');
+$limit='domains.enom_live.accounts.'.$enom->stable_identity.'.daily_spend_limit_usd';config([$limit=>null]);
 $stops=$activationClass::problems(Account::findOrFail($enom->id),$activationClass::features($liveBinding));
 expect(in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::LIMITS,$stops,true),'Missing daily limits stop the switch with the site admin\'s step');
 same($stops[0],\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id)),'A stopped turn-on dialog gives the first reason alone, with no money line');
-$listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$unlisted=$switchPage();
+config([$limit=>'25.00']);$listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$unlisted=$switchPage();
 same(['false',true,['Site setup']],[$unlisted['switch'],$unlisted['id'],array_values(array_intersect(['Transfers','Site setup'],$unlisted['checks']))],'An account outside the site\'s list stays off, shows its ID, fails Site setup and has no answer check');
 expect(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id))!==$stops[0],'An unlisted account asks to be added, not for limits alone');
 config(['domains.enom_live.accounts'=>$listed]);$savedOn(false);$approve($site);
