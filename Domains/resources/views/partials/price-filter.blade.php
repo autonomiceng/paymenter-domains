@@ -1,7 +1,7 @@
 <script>
 (() => {
     const rows = document.querySelectorAll('#domains-price-rows tr');
-    // On a phone a row shows the first year and the renewal, and opens for the rest.
+    // In a narrow list a row shows the first year and the renewal, and opens for the rest.
     document.getElementById('domains-pricelist').classList.add('is-folded');
     rows.forEach(row => {
         const more = document.createElement('button');
