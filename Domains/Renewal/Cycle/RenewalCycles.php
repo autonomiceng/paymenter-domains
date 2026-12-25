@@ -272,15 +272,9 @@ final readonly class RenewalCycles
     /** Read-only eligibility proof, independent of expiry. Writes require the current locked ledger. */
     public static function canRetireUnpaid(?Operation $op, array $l): bool
     {
-        $invoice = $l['invoices']->firstWhere('id', $op?->invoice_id); $item = $l['items']->firstWhere('id', $op?->invoice_item_id);
-        return !(!$op || $op->action !== 'renew' || $op->funding_basis !== 'paid_invoice' || !$invoice || !$item
-                || $op->service_id !== $l['domain']->service_id || $op->authority_generation !== $l['domain']->authority_generation
-                || (int) $invoice->user_id !== (int) $l['service']?->user_id || $invoice->currency_code !== 'USD'
-                || (int) $item->invoice_id !== (int) $invoice->id
-                || !in_array($invoice->status, ['pending', 'cancelled'], true) || self::moneyMoved($l, (int) $invoice->id)
-                || $l['items']->where('invoice_id', $invoice->id)->count() !== 1 || $item->reference_type !== null || $item->reference_id !== null
-                || !DomainBilling::issuedLine($op, $item) || (string) $item->quantity !== '1'
-                || !in_array($op->state, OperationEvent::UNSENT, true) || !self::virgin($op));
+        [$invoice] = $op ? DomainBilling::renewalLine($op, $l) ?? [null] : [null];
+        return $invoice && in_array($invoice->status, ['pending', 'cancelled'], true) && !self::moneyMoved($l, (int) $invoice->id)
+            && in_array($op->state, OperationEvent::UNSENT, true) && self::virgin($op);
     }
     /** Departure confirmation only: the caller's money decision already holds the full locks. */
     public static function retireDeparted(Operation $op, array $l, string $reason, Clock $clock): Operation

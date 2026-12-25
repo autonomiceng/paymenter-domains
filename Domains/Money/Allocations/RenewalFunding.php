@@ -22,9 +22,7 @@ final class RenewalFunding
     {
         $d = $l['domain']; $s = $l['service']; $r = $op->policy['renewal'] ?? [];
         $binding = AccountBindings::binding($l['account']);
-        if ($op->action !== 'renew' || $op->domain_id !== $d->id || $op->service_id !== $d->service_id
-            || $op->server_id !== $d->server_id || $op->registrar_key !== $d->registrar_key
-            || $op->account_fingerprint !== $d->account_fingerprint || $op->authority_generation !== $d->authority_generation
+        if ($op->action !== 'renew' || !$op->names($d)
             || !TermSupport::valid((int) $op->term)
             || $op->base_expires_at?->format('Y-m-d') !== $d->provider_expires_at?->format('Y-m-d')
             || $op->expected_expires_at?->format('Y-m-d') !== TermSupport::extend($op->base_expires_at, (int) $op->term)?->format('Y-m-d')
@@ -58,11 +56,8 @@ final class RenewalFunding
                 || !is_int($a['actor'] ?? null) || ($a['reason'] ?? null) !== $op->funding_reason) { throw new \DomainException('Complimentary authority unavailable.'); }
             return ['basis' => 'complimentary', 'authorization' => $a];
         }
-        $invoice = $l['invoices']->firstWhere('id', $op->invoice_id); $item = $l['items']->firstWhere('id', $op->invoice_item_id);
-        if ($op->funding_basis !== 'paid_invoice' || !$invoice || !$item
-            || (int) $invoice->user_id !== (int) $l['service']->user_id || $invoice->currency_code !== 'USD'
-            || (int) $item->invoice_id !== (int) $invoice->id || $item->reference_type !== null || $item->reference_id !== null
-            || (string) $item->quantity !== '1' || !DomainBilling::issuedLine($op, $item)) { throw new \DomainException('Renewal invoice authority changed.'); }
+        // Another line refuses an unsent renewal below, by its total. A sent one is still settled.
+        [$invoice, $item] = DomainBilling::renewalLine($op, $l, alone: false) ?? throw new \DomainException('Renewal invoice authority changed.');
         $refusal = RenewalDecision::invoiceRefusal($invoice->due_at?->format('Y-m-d'), $op->policy['calendar']['due'] ?? null, $invoice->status);
         if ($refusal !== null) { throw new RenewalHold($refusal, 'Renewal invoice authority changed.'); }
         $allocations = [];

@@ -167,6 +167,11 @@ $cases['early']=static function()use($fixed):void {extract($fixed);
     $pin();
     // An early renewal nobody pays closes after a week with nothing sent, and the scheduled invoice still comes.
     [$early,$earlyDomain,,$earlyInvoice]=$earlyRenewal('renew-early-placeholder.com','2027-08-01T12:00:00Z');$sent=[$state->calls,$state->writes];
+    // Only this domain's own renewal, on its registrar account, can be cancelled unpaid.
+    $held=\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::page($earlyDomain->fresh());
+    $retires=static function(array $change)use($early,$held):bool { $op=$early->fresh();foreach($change as $field=>$value){$op->$field=$value;}
+        return \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::canRetireUnpaid($op,$held); };
+    same([true,false,false,false],array_map($retires,[[],['server_id'=>$early->server_id+1],['registrar_key'=>'other'],['account_fingerprint'=>str_repeat('e',64)]]),'A renewal of another registrar account is not this one to cancel');
     $clock->instant=$at('2027-08-08T11:59:00Z');$cycles->closeEarlyUnpaid($earlyDomain->id);same('pending',$earlyInvoice->fresh()->status,'The week is not up yet');
     $clock->instant=$at('2027-08-08T12:00:00Z');$cycles->closeEarlyUnpaid($earlyDomain->id);$early=$early->fresh();
     same(['cancelled','rejected','renewal_cancelled_unpaid','Early renewal not paid'],[$earlyInvoice->fresh()->status,$early->state,$early->safe_code,$early->policy['unpaid_retirement']['reason']],'Unpaid early renewal closes');

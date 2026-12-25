@@ -38,6 +38,12 @@ class Operation extends Model
     protected $hidden = ['profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'transition_revision', 'funding_reason', 'authorized_by', ...self::SCHEDULE_FIELDS];
     protected $casts = ['transition_revision' => 'integer', 'waiver_note_id' => 'integer', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'completed_at' => 'immutable_datetime'];
 
+    /** Whether this request was made for this domain as it is held now: its service, registrar account and generation. */
+    public function names(Domain $d): bool
+    {
+        return $this->domain_id === $d->id && $this->service_id === $d->service_id && $this->server_id === $d->server_id && $this->registrar_key === $d->registrar_key
+            && $this->account_fingerprint === $d->account_fingerprint && $this->authority_generation === $d->authority_generation;
+    }
     /** Requests that can still hold a change or concern money. A free change that ended is kept for History alone. */
     public function scopeOpenOrFunded(Builder $query): Builder
     { return $query->where(fn ($q) => $q->where('funding_basis', '!=', 'non_billable_management')->orWhereNotIn('state', RequestStatus::FINISHED)); }

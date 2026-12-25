@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 
-use App\Models\{Invoice, User};
+use App\Models\{Invoice, InvoiceItem, User};
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Pricing, Pricing\CurrentCost, Retail, TermSupport};
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Renewal\BillingCalendar, Renewal\PaymentClearance, Renewal\PaymentClearanceFailure};
@@ -226,13 +226,9 @@ final class DomainBilling
             if($years!==null&&$years!==(int)$op->term){throw new \DomainException('Complimentary term is fixed.');}
             ComplimentaryInvoices::require($op,$l);return $l['invoices']->firstWhere('id',$op->invoice_id);
         }
-        $invoice = $l['invoices']->firstWhere('id', $op->invoice_id); $item = $l['items']->firstWhere('id', $op->invoice_item_id); $d = $l['domain'];
-        if (!$invoice || !$item || !$invoice->due_at || !$op->base_expires_at || !$op->expected_expires_at || $l['items']->where('invoice_id', $op->invoice_id)->count() !== 1 || $op->action !== 'renew' || $op->funding_basis !== 'paid_invoice' || ($years !== null && (int) $op->term !== $years)
-            || $op->service_id !== $d->service_id || $op->server_id !== $d->server_id || $op->registrar_key !== $d->registrar_key
-            || $op->account_fingerprint !== $d->account_fingerprint || $op->authority_generation !== $d->authority_generation
-            || (!$allowCancelled && $invoice->status === Invoice::STATUS_CANCELLED) || (int) $invoice->user_id !== (int) $l['service']?->user_id || $invoice->currency_code !== 'USD'
-            || (int) $item->invoice_id !== (int) $invoice->id || $item->reference_type !== null || $item->reference_id !== null
-            || (string) $item->quantity !== '1' || !self::issuedLine($op, $item)
+        [$invoice] = self::renewalLine($op, $l) ?? [null];
+        if (!$invoice?->due_at || !$op->base_expires_at || !$op->expected_expires_at || ($years !== null && (int) $op->term !== $years)
+            || (!$allowCancelled && $invoice->status === Invoice::STATUS_CANCELLED)
             || $op->base_expires_at?->format('Y-m-d') !== ($op->policy['calendar']['expiry'] ?? null)
             || $op->expected_expires_at?->format('Y-m-d') !== TermSupport::extend($op->base_expires_at, (int) $op->term)?->format('Y-m-d')
             || $invoice->due_at?->format('Y-m-d') !== ($op->policy['calendar']['due'] ?? null)) { throw new \DomainException(self::OBLIGATION_REVIEW); }
@@ -251,8 +247,19 @@ final class DomainBilling
             'retained' => false, 'staff_alert' => PricingRule::covers($total, $cost->total) ? null : 'below_cost'];
     }
 
+    /** The invoice and line this renewal was issued as, null when either no longer belongs to it, to its domain or to its customer, or the amount changed.
+     * Callers add what they need of dates, status and money. $alone: the invoice has no other line. @return ?array{Invoice, InvoiceItem} */
+    public static function renewalLine(Operation $op, array $l, bool $alone = true): ?array
+    {
+        $invoice = $l['invoices']->firstWhere('id', $op->invoice_id); $item = $l['items']->firstWhere('id', $op->invoice_item_id);
+        return $op->action === 'renew' && $op->funding_basis === 'paid_invoice' && $op->names($l['domain']) && $invoice && $item
+            && (int) $invoice->user_id === (int) $l['service']?->user_id && $invoice->currency_code === 'USD'
+            && (int) $item->invoice_id === (int) $invoice->id && $item->reference_type === null && $item->reference_id === null && (string) $item->quantity === '1'
+            && (!$alone || $l['items']->where('invoice_id', $invoice->id)->count() === 1) && self::issuedLine($op, $item) ? [$invoice, $item] : null;
+    }
+
     /** The renewal line still owes what was issued: the frozen annual price times the term, positive. */
-    public static function issuedLine(Operation $op, \App\Models\InvoiceItem $item): bool
+    private static function issuedLine(Operation $op, InvoiceItem $item): bool
     { try { return PricingRule::minor($item->price) > 0 && PricingRule::minor($item->price) === PricingRule::minor(PricingRule::total((string) ($op->policy['price']['annual_gross'] ?? ''), (int) $op->term)); } catch (\InvalidArgumentException|\RuntimeException) { return false; } }
 
     /** Owner renewal form lines: each offered year with its total, first-year and later-year price, and new expiry.
