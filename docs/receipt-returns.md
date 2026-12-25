@@ -57,7 +57,7 @@ provider-safe boundary from admission (the exact Enom expiry, or NameSilo's exis
 They may retry until that boundary, regardless of elapsed days. At the boundary a paid, definitely-unsent
 funds-short renewal closes, cancels its invoice to fence collection, and uses the same once-only return path.
 Unknown attempts or missing retained deadline evidence stay in review. This does not authorize a replacement
-cycle or a later grace renewal; P07/P22 must decide those separately. No grace deadline is invented here.
+cycle or a later grace renewal. No grace deadline is invented here.
 
 Expiry-retired renewals return incremental positive net settlements, less earlier local credits, completed
 native returns and pending receipt allocations. A reversal beyond the remaining funds needs repair, never an

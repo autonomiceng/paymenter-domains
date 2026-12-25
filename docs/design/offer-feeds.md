@@ -1,7 +1,7 @@
 # Offer feeds
 
-`Registrars/Enom/OfferFeed` and `Registrars/NameSilo/OfferFeed` implement the [offer contract](offer-contract.md)'s `Feed` via
-`PricedFeed`; `priceReads()` supplies the bounded physical read count without registrar branching.
+`Registrars/Enom/OfferFeed` and `Registrars/NameSilo/OfferFeed` implement `Catalogue/PricedFeed`; `priceReads()`
+supplies the bounded physical read count without registrar branching.
 The shared account worker invokes them through the checked catalogue routing.
 
 Enom reads the suffix list and four reseller price brackets. The
@@ -60,8 +60,8 @@ and lists no automatic-only exception in that guidance.
 
 [NameSilo](https://www.namesilo.com/blog/en/domain-names/what-happens-to-io-domains-the-chagos-agreement-and-your-options)
 and [Enom](https://support.enom.com/support/solutions/articles/201000107528--ai-domain-policies)
-require at least two years for .ai registration and renewal. The [scheduler](demo-c-terms.md)
-can only bill a year at a time. Both catalogues therefore exclude .ai, including its subdomains,
+require at least two years for .ai registration and renewal. The scheduler
+bills one year at a time. Both catalogues therefore exclude .ai, including its subdomains,
 and billing skips those holdings.
 
 The registrar account Overview shows “Prices stay current for”, in hours (default 48, range

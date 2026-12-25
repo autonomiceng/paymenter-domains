@@ -1,6 +1,6 @@
 # Native runtime
 
-For how native service states relate to registrar states, see the [Option E native lifecycle contract](design/native-lifecycle.md).
+For how native service states relate to registrar states, see the [native lifecycle](design/native-lifecycle.md).
 
 Install `Domains/` as the native `Servers/Domains` extension. Run the native extension install/upgrade lifecycle before adding registrar accounts. Installation verifies every retained schema after migration; incomplete history or shape requires restoring the original database and migration history. Rollback and uninstall retain financial records, global reservations, templates and accounts. No automatic retained-data adoption or repair exists.
 

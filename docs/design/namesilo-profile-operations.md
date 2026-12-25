@@ -25,7 +25,7 @@ for the selected domain and roles. It never updates a shared profile in place.
 
 Unknown execution (a sealed attempt with no reply, or the worker's unknown reply) holds because no returned ID exists.
 A paid registration whose contactAdd got the worker's unknown reply retries once, a day later
-(`ContactStepRetries`, Ilya Dec 17). `OperationWriter::retryProfile` saves the one retry row,
+(`ContactStepRetries`). `OperationWriter::retryProfile` saves the one retry row,
 retires the unanswered attempt with its evidence and claims the next. That worker first reads
 `contactList` and adopts a non-default contact with exactly the order's details, so a lost reply
 never leaves a duplicate; only when none matches does it send `contactAdd` again. A second unknown

@@ -13,9 +13,9 @@ named below; read them for exact types. History of how the model got here lives 
   shape that prefix leaves. With no recorded history (a fresh install, or one that stopped before the baseline was
   recorded) there is nothing to compare yet: the baseline verifies the tables after creating or resuming them.
   The process is in the [release runbook](../release-runbook.md#schema-steps-after-launch).
-- Turning on Orders in `StaffSettingsWrites` calls `Verification::forOrders` to check the live tables against the
-  current shape with `SchemaVerifier` when needed, while `EnomLiveActivation::review` enables processing directly.
-  Each order checks only that every step is recorded (`Verification::recorded`, one read,
+- Turning on **Registrar requests** in `StaffSettingsWrites` calls `Verification::forOrders` to check the live tables
+  against the current shape with `SchemaVerifier` when needed. On a Live account the same switch is the approval
+  (`EnomLiveActivation::approve`). Each order checks only that every step is recorded (`Verification::recorded`, one read,
   no table check), so orders are refused while a step is pending. One exception: inside the install run that owns an
   interrupted fresh install (`Installer::recovering`), a table whose columns match may get its missing indexes and
   foreign keys added before the comparison (`resumeIndexes`); a missing primary key is still refused.
@@ -138,11 +138,11 @@ Settings live in five stores. The class named owns the key and its default.
 
 | Store | Keys and owner |
 | --- | --- |
-| `domains_business_choices` row | Default pricing rule (`PricingRules`), card fee (`CardFee`), site nameserver template (`SiteDnsDefault`). The rules every registrar account shares, saved by `SiteRules`: `price_age_hours` (`CatalogueFreshness`), `unpaid_minutes` (`UnpaidHoldSetting`), `invoice_days` (`BillingCalendar`), `early_renewal` (`DomainBilling`), `late_renewal` (`LateRenewal`), `reminders` (`ReminderSchedules`). `transfer_lock_days` (`TransferPrecheck`) has no form |
+| `domains_business_choices` row | Default pricing rule (`PricingRules`), card fee (`CardFee`), site nameserver template (`SiteDnsDefault`). The rules every registrar account shares, saved by `SiteRules`: `price_age_hours` (`CatalogueFreshness`), `unpaid_minutes` (`UnpaidHoldSetting`), `invoice_days` (`BillingCalendar`), `early_renewal` (`DomainBilling`), `late_renewal` (`LateRenewal`), `reminders` (`ReminderSchedules`), `registrar_privacy` (`SiteRules::privacy`). `transfer_lock_days` (`TransferPrecheck`) has no form |
 | Paymenter site settings (no `settingable`) | `domains_schema_verified` (`Installation/Verification`), `domains_catalogue_activation` (`Catalogue/CatalogueActivation`), `domains_new_account_limits` (`Registration/Checkout/NewAccountLimits`), `domains_suggested_endings` (`Storefront/Search/SuggestedEndings`), `domains_dns_resolver` (`DnsResolverSettings`) |
 | Paymenter server settings, per Domains server | Credentials: `domains_credentials` (encrypted), `domains_verified_credentials`, `domains_setup_note` (`AccountBindings`). Enrolment: `domains_local_account_enrollment` (`LocalAccountEnrollment`), `domains_namesilo_sandbox_enrollment` (`NameSiloSandbox`). Write acceptance: `domains_live_activation` (`LiveActivation`), `domains_history_acceptance*` (`HistoryAcceptances`), `domains_enom_bill_zone` (`EnomBillZones`). Renewals, their scheduled invoices and transfers save nothing of their own: they follow Registrar requests (`Accounts`). Others: `domains_restore_cost` (`Catalogue/Pricing/RestoreCost`, for TLDs without a `restore` cost), `domains_staff_settings_audit*` (`StaffSettingsReview`) |
 | Native product, service and user rows | Product settings `domains_catalogue`, `domains_tld_id`, `domains_action`, `domains_registrar` mark a Domains product (`Catalogue/Projection` writes them; `NativeCatalogue` reads them). Invoice property `domains_pre_cancel_note_id`: the highest adjustment note ID when the invoice was cancelled, written by `NativeDomainGuard` (staff cancel) and `AcquisitionRetirement::reissue` (if not yet set) and read by `AcquisitionRetirement` and `UnpaidAcquisitionProof`. User property `domains_dispute_release:<key>` (`AccountMoneyHolds`) |
-| Laravel config `domains.*` | Deployment choices, not staff settings: adoption, provider environments and write switches, send limits, support URL, time zone, hidden endings. Listed with defaults in the [release runbook](../release-runbook.md) |
+| Laravel config `domains.*` | Deployment choices, not staff settings: adoption, registrar environments and Live account lists, TEST send limits, the provider send guard, support URL, time zone, site DNS default. Listed with defaults in the [release runbook](../release-runbook.md) |
 
 `AccountBindings` treats a server as fresh only if it has no `domains_*` server setting outside a short list, so a
 new server key changes that check.

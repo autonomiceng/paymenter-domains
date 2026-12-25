@@ -44,7 +44,7 @@ requests) and merge known glue hosts; unknown/missing sections are never invente
 
 `AccountReadBudget` is an optional per-wire RequestContext port used by both read clients
 and named management reads. Durable account-locked admission shares a local 60-wire/minute
-ceiling across origins. NameSilo support's 2026-10-18 statement additionally caps `/api`
+ceiling across origins. NameSilo support additionally caps `/api`
 at one active request and one-second start spacing, `/apibatch` at two active requests.
 Enom uses a conservative local serial ceiling, with no new vendor rate claim. One storefront
 search is the exception: its lease holds that slot until shortly after the search deadline
@@ -71,7 +71,7 @@ domain and record reads together; the runtime schedule (`Installation/Runtime/Ru
 CheckNSStatus parsers from frozen 444f31c. NameSilo (`Registrars/NameSilo/ObservationReader::discover`) reads
 nameservers, flags, contacts and its complete registered nameserver list (`listRegisteredNameServers`); it reads
 DNS records (`dnsListRecords`) and DS records (`dnsSecListRecords`) on any nameservers, since NameSilo keeps both
-while others answer (measured on 2026-12-22). At both registrars one family's answer says nothing about another: an
+while others answer (measured on OTE). At both registrars one family's answer says nothing about another: an
 answer we can't use leaves only that family unread, holds the domain with the first such failure, and the other
 families are still read and kept (`ReadFailure::family`). A lost connection, a refused account or a used up budget
 ends the read. CAA records at Enom keep DNS unread until they are gone, so another family's failure, which is retried,

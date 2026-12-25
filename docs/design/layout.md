@@ -29,7 +29,7 @@ go in `Data/`.
 
 ## Names that are stored or used outside
 
-- Queued jobs in `Jobs/`, models in `Models/` and casts in `Casts/` keep their names: queued jobs and saved rows hold them.
+- Queued jobs in `Jobs/` and models in `Models/` keep their names: queued jobs and saved rows hold them.
 - `Catalogue/CallerRouting` hashes the short names of the classes it wires. Installed sites store that hash, so these
   classes may move but not change name. `tests/offer-contract-admission-test.php` checks it.
 - `scripts/build.py` packs a top folder only when `Domains.php`, `Admin/` or a folder they reach names it.
@@ -117,6 +117,6 @@ its callers, and keep this list and that test together.
 - `Presentation/`: customer and staff view values. New ones take their facts as arguments instead of querying.
 - `Dns/`: resolvers, resolver settings and neutral DNS types.
 - `Support/`: the clock, demo data, the fresh transaction helper and the log of unexpected errors. Nothing about domains.
-- `Http/`, `Jobs/`, `Mail/`, `Console/`, `Models/`, `Policies/`, `Casts/`, `routes/`, `database/`: Laravel roles.
+- `Http/`, `Jobs/`, `Mail/`, `Console/`, `Models/`, `Policies/`, `routes/`, `database/`: Laravel roles.
 - `resources/views/`: `admin/` staff pages, `storefront/` search and cart, `management/` the owner's domain page and
   forms, `components/` Blade components, `partials/` parts used by more than one of these.

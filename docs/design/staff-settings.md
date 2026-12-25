@@ -65,8 +65,6 @@ the authorized price alerts staff and stops further late renewals on that accoun
 At Enom, the expired list, exact expiry, TLD lifecycle and matching prices must agree.
 Live also requires normal activation and dated account evidence. See the release runbook.
 
-Rows left by older versions under `domains_lifecycle.<tld>` are ignored. Their
-audit history still shows on the TLD page as "Grace and redemption changed".
 Cancellation/refund GracePeriod is never a post-expiry renewal window. The reader
 uses fresh GetTLDDetails Renewal DeleteDay only with supported reactivation flags;
 its expiry offset and fee semantics require confirmation before Live enablement.
@@ -121,7 +119,7 @@ it shows saved exact-term prices, never a recalculated or invented multi-year pr
 with registrar costs and estimated profit after the account's current card fee. Gray
 1-year Register prices are estimates and stay out of the CSV. The fixed fee counts once
 per chosen term. Each TLD shows Default or Custom pricing in the Pricing column. The Show
-filter and CSV use the same matrix. All accounts is view only. `/price-list` redirects here. Loss after fees is a separate flag from
+filter and CSV use the same matrix. All accounts is view only. Loss after fees is a separate flag from
 below registrar cost. The explanation names the current rule;
 a missed publication can leave a saved price on an earlier rule. Issued invoices never
 change. These are estimates: international cards, refunds and shared payments differ.

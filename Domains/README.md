@@ -17,8 +17,8 @@ and transfer codes out of logs. Follow the [API contract](../docs/design/api-con
 [NameSilo facts](../docs/design/namesilo-provider-facts.md) for uncertain outcomes. An acknowledgement alone cannot
 prove completion or justify another send.
 
-Registrar writes default to off. See [operator enablement](../README.md#operator-enablement) for
-the account and deployment requirements and [verification](../docs/testing.md) for offline checks.
+Registrar writes default to off. See [Turn on](../README.md#turn-on) for
+the account and deployment requirements and [testing](../docs/testing.md) for offline checks.
 The distributable license is [MIT](LICENSE).
 
 ## TLDs for sale

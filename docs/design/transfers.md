@@ -144,10 +144,10 @@ combined with owned readback or any charge candidate remains uncertain with a co
 ## NameSilo terminal vocabulary
 
 Provenance: [official WHMCS module namesilo.php](https://github.com/namesilo/whmcs/blob/5afe3fa4657e9c6d28235f73035eaff7b4ebc53b/namesilo.php),
-commit `5afe3fa4657e9c6d28235f73035eaff7b4ebc53b` (2026-10-01), TransferSync.
+commit `5afe3fa4657e9c6d28235f73035eaff7b4ebc53b`, TransferSync.
 Facts only, no code copied. NameSilo has not confirmed the final status list.
 
-The NameSilo transfer status list (account popup, captured 2026-10-18) supplies 28 exact
+The NameSilo transfer status list (account popup) supplies 28 exact
 strings, retained alone in the test fixture: 9 pending, 1 completion candidate, 5 needs-action,
 10 rejected and 3 deliberately unknown. `Transfer Completed` remains only a candidate.
 `Wait Authorization Code` requires the owner to supply an authorization code;

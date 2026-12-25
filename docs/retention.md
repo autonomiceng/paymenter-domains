@@ -1,6 +1,6 @@
 # Domains retention
 
-Policy approved 2026-11-11. Money, tax and registrar-operation evidence is retained for at least seven years and never deleted automatically. The sweep has no financial-table deletion path.
+Money, tax and registrar-operation evidence is retained for at least seven years and never deleted automatically. The sweep has no financial-table deletion path.
 
 The runtime examines at most 100 events using its own native setting cursor, resumes by primary key and wraps. Each cold transition or payload expiry commits in a row transaction.
 
