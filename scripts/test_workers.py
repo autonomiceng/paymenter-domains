@@ -31,6 +31,9 @@ RUNNER_INPUTS = {'PAYMENTER_TEST_APP', 'DOMAINS_TEST_AE', 'DOMAINS_HOSTED_RUNC',
 SNAPSHOTS = {'tests/native-database.php': ['PAYMENTER_TEST'], 'tests/commerce-database.php': ['PAYMENTER_TEST_COMMERCE'],
              'tests/Support/export-catalogue.php': ['PAYMENTER_TEST_CATALOGUE'],
              'tests/Support/export-funded-registration.php': ['PAYMENTER_TEST_OPERATION', 'PAYMENTER_TEST_FUNDED']}
+# A run of named tests prepares them too once it names this many native files. Preparing costs about 2 s once, and each
+# file that restores a database instead of migrating and installing saves about 0.4 s. Fewer files install their own.
+SNAPSHOT_FILES = 6
 RUNNER_OUTPUTS = {'DOMAINS_TEST_RECEIPTS', 'DOMAINS_TEST_OPCODES', *('PAYMENTER_TEST_'+name for name in (
     'PHP CURL_EXTENSION FIXTURE NATIVE_EXTENSIONS').split()),
     *(name+suffix for names in SNAPSHOTS.values() for name in names for suffix in ('_DATABASE', '_DATABASE_SHA256'))}

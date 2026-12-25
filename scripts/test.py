@@ -742,7 +742,7 @@ def main(*, launch=False):
         if fixture:
             env.update(PAYMENTER_TEST_FIXTURE=str(fixture), PAYMENTER_TEST_NATIVE_EXTENSIONS=str(extension.parent),
                        LD_LIBRARY_PATH=str(runtime/'usr/lib/x86_64-linux-gnu'))
-            if not args.only:
+            if not args.only or len(requested.intersection(suites['native'])) >= test_workers.SNAPSHOT_FILES:
                 with timing('databases', timings):
                     test_workers.prepare_databases(env, output, ROOT)
             with timing('opcodes', timings):
