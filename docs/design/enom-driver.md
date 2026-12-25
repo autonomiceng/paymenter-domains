@@ -34,47 +34,46 @@ An acknowledgement never establishes completion, no-charge proof, ordinary renew
 
 Private contacts/expiry/renewal-info reads first obtain fresh GetDomainInfo ownership proof with
 that same context budget; unknown or another owner blocks the follow-up request. Returned facts
-include the proven name and provider reference. No ownership cache is introduced. The frozen
-no-Attributes/ResponseCount=0 envelope is a supported empty schema; the count alone does not
+include the proven name and provider reference; ownership is never cached. The
+no-Attributes, ResponseCount=0 envelope is a supported empty schema; the count alone does not
 prove emptiness when Attributes are present. Enom TEST GetTLDList mixes in IDN and numeric endings; those are
-skipped, and a list with no supported ending stays unavailable. Registry flag requirements are stricter than the source fallback.
+skipped, and a list with no supported ending stays unavailable.
 This server-only bag cannot authorize writes. Registration status comes from the request ledger and reconciliation; owned=true by itself never
 establishes registration completion.
 
 ## Price and order evidence
 
-`catalogueRate` retains selected-term annual registration rates and annual renewal/transfer,
-using source USD semantics. `quote` exposes exact term totals, advisory for acquisition:
+Catalogue rates keep the selected-term annual registration rate and the annual renewal and transfer rates, in USD.
+`quote` exposes exact term totals, advisory for acquisition:
 ordinary/premium/availability acceptance remains separate. A failed neutral quote never means
 no-price. Only successful explicit `ProductEnabled=false/0` supplies null
 catalogue rates, whatever the precision or currency fields say; for other successful replies,
-unsupported decimal precision/currency fails instead. Live prices retain the source four-decimal limit; extra precision fails the read
+unsupported decimal precision/currency fails instead. Live prices keep Enom's four-decimal limit; extra precision fails the read
 instead of withdrawing a prior price. Only database padding is trimmed when excess digits
 are zero (shared pricing code owns that mapping). No floats or rounding are used.
 `Cost::advisory` validates account, query, units, precision and observation dates before using the exact total.
-Persisted PriceSnapshot contracts remain unchanged. Quotes use a local age
+Quotes use a local age
 (default 300 seconds, maximum one day), not a provider charge guarantee. Catalogue reads
-require a separate age, set from the account's price freshness (24 to 168 hours, default 48; `Catalogue/CatalogueFreshness`). The source daily sync did not expire prices;
-this explicit policy is required by the neutral catalogue contract.
-RequestContext's additive `now()` accessor uses its accepted deadline clock for these checks.
+use a separate age, the site rule `price_age_hours` (24 to 168 hours, default 48; `Catalogue/CatalogueFreshness`).
+`RequestContext::now()` uses the context's deadline clock for these checks.
 
 Renewal assessment authenticates membership then reads GetExtendInfo/Check and, if expired,
 GetExpiredDomains using precise instant comparison. Complete quotes require matching ordinary-name prices/currency, term limits,
-known hold and corroborated precise expiry. Only the frozen scalar US local-date shape reconciles
+known hold and corroborated precise expiry. Only the scalar US local-date shape reconciles
 against a scalar authenticated precise Pacific expiry across UTC dates; attributed authenticated
-expiration shapes fail closed as in the frozen source. Date-only/unknown/restorable
+expiration shapes fail closed. Date-only/unknown/restorable
 facts never infer grace. Grace requires one matching Expired row and one year; restoration is
 not authorized. Missing cost stays unknown independently of ordinary provider state. Failed required reads
-return Unknown. Unobserved redemption vocabulary stays Unknown; Ineligible reflects the
-source term/hold refusals without granting admission. Expired inventory is capped at 200 rows.
+return Unknown. Unobserved redemption vocabulary stays Unknown; Ineligible reflects Enom's
+term and hold refusals without granting admission. Expired inventory is capped at 200 rows.
 
 OrderCharge reads GetOrderDetail for a captured ID and requires a retained successful matching
 Purchase/Register or Extend/Renew execution plus one exact successful closed item. Equal header
-and item amounts prove USD using source OrderBillAmount semantics; different authorized charge
+and item amounts prove USD (`orderbillamount`); different authorized charge
 is retained as a discrepancy. Split/unknown/pending orders and UpdateExpiredDomains remain
 unconfirmed. Captured-ID BillDate retains local wall-clock seconds with unknown timezone;
 a matching retained execution permits the original window widened by -12h/+14h. History
-candidates keep Pacific provenance and the strict window; expiry parsing is unchanged. This is read evidence,
+candidates keep Pacific provenance and the strict window. This is read evidence,
 not completion, no-charge proof, unique attempt correlation, replay/refund or spending authority.
 The execution input is the request's persisted execution record (`PersistedExecution`) and attempt
 evidence; reconciliation decides unique original-attempt charge
