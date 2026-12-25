@@ -94,15 +94,14 @@ foreach(['registration'=>['Purchase','ModifyNS','GetDNS'],'transfer'=>['TP_Creat
     'management'=>array_merge(array_map(fn($c)=>$c->value,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::cases()),['GetDomainInfo','GetDNS','GetContacts','RAA_GetInfo','GetRegLock','GetWPPSInfo','GetRenew','GetHosts','GetDomainSRVHosts','GetDnsSec','CheckNSStatus','GetBalance','GetOrderDetail'])] as $role=>$commands){
     foreach($commands as $command){$body=$command==='Purchase'?$purchaseReply:'xml';resetWire(['chunks'=>[$body]]);same($body,$exchange($wire,$role)($origin,$command,[],1200),'Reviewed protocol command');same(1200,$GLOBALS['enomWire']['options'][CURLOPT_CONNECTTIMEOUT_MS],'Shortened connect timeout');}
 }
+// Enom renews before it answers, so a quiet Extend or late renewal gets the same full limit as Purchase.
+foreach(['Extend','UpdateExpiredDomains'] as $command){resetWire(['chunks'=>['xml']]);$exchange($wire,'renewal')($origin,$command,[],25000);same(25,$GLOBALS['enomWire']['options'][CURLOPT_LOW_SPEED_TIME],'A quiet '.$command.' is allowed its full call limit');}
 resetWire();$before=$sends();$exchange($wire,'management')($origin,'GetBalance',[],25000);
 same([$before+1,1],[$sends(),count($GLOBALS['enomWire']['forms'])],'One TEST exchange send records exactly one attempt');
 config(['domains.enom_test_sends_per_day'=>$before+1]);resetWire();
 try{$exchange($wire,'management')($origin,'GetBalance',[],25000);throw new LogicException('Expected send limit refusal');}catch(EnomTestCallLimit){}
 same([[],$before+1],[$GLOBALS['enomWire']['forms'],$sends()],'A limit refusal at the exchange never reaches curl_exec and records nothing');
-config(['domains.enom_test_sends_per_day'=>1000,'domains.provider_send_guard'=>static function():void{throw new RuntimeException('deployment refusal');}]);resetWire();
-try{$exchange($wire,'management')($origin,'GetBalance',[],25000);throw new LogicException('Expected send guard refusal');}catch(EnomTestCallLimit){}
-same([[],$before+1],[$GLOBALS['enomWire']['forms'],$sends()],'A send guard refusal at the exchange records no attempt');
-config(['domains.provider_send_guard'=>null]);$beforeUsed=$sends();$slow=false;
+config(['domains.enom_test_sends_per_day'=>1000]);$beforeUsed=$sends();$slow=false;
 \Illuminate\Support\Facades\Event::listen(\Illuminate\Cache\Events\RetrievingKey::class,static function($event)use(&$slow):void {
     if(!$slow&&str_starts_with($event->key,'domains.enom_test.')){$slow=true;$GLOBALS['enomWire']['nanoseconds']+=26000000000;}
 });

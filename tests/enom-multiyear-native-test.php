@@ -3,6 +3,8 @@
 declare(strict_types=1);
 require __DIR__.'/Support/renewal-execution.php';
 require __DIR__.'/Support/staff-panel.php';
+require __DIR__.'/Support/enom-wire.php';
+require __DIR__.'/Support/WireLimit.php';
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Illuminate\Support\Facades\{Cache, DB};
@@ -46,8 +48,6 @@ $state->fail = null;
 Cache::flush();
 same('pending', $engine->run($op->id, $writer)->state, 'Paid two-year renewal sends at the unchanged bracket');
 same(2, $state->lastWrite[1]['NumYears'], 'Extend sends two years');
-$writes = $state->writes; Cache::flush(); $engine->run($op->id, $writer);
-same($writes, $state->writes, 'A renewal that may have been sent is never sent again.');
 config(['domains.enom_identity.environment' => null]);
 [$op, $d, $b] = $makeRenewal(placeholderComFixtureName('multiyear-increase-placeholder.com'), true, 2, beforeBill: $review);
 config(['domains.enom_identity.environment' => 'test']);
@@ -126,5 +126,32 @@ foreach (['changed' => ['20.00', 'actual_charge_changed'], 'overrun' => ['14.00'
 
 same([], $unreadable, 'Unreadable renewal attempt must not break staff action evaluation: '.implode(', ', $unreadable));
 same([], $unavailable, 'Captured holds need audited Check status below the poll limit: '.implode(', ', $unavailable));
+// An Extend that reached the registrar and then threw stays uncertain through the real exchange, and it is never sent again.
+config(['domains.enom_test_sends_per_day' => 1000, 'domains.enom_test_sends_per_minute' => 100000, 'domains.enom_identity.environment' => null]);
+[$sentOp, , $sentBinding] = $makeRenewal(placeholderComFixtureName('renew-sent-then-threw-placeholder.com'));
+config(['domains.enom_identity.environment' => 'test']);
+$accepted = new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($sentBinding, true, true, 25);
+$features = new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures(renewal: true);
+$factory = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::make($sentBinding, $bindings, $clock, $features,
+    new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance($sentBinding, catalogue: $GLOBALS['caps'] ?? null), $accepted,
+    new \Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap(static fn () => null)),
+    static fn () => ['uid' => 'account-enom', 'token' => 'synthetic-offline-token']);
+$wire = (new ReflectionFunction($factory))->getStaticVariables()['wire'];
+$sentEngine = new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution($renewBindings, $authority,
+    new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission($authority, $renewBindings, $accepted, $clock), $accepted, $features, $clock);
+$sentWriter = new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter($sentBinding, $features, $accepted, fn () => $sentEngine,
+    (new ReflectionMethod($wire, 'exchange'))->invoke($wire, 'renewal'));
+$run = static function () use ($sentEngine, $sentWriter, $sentOp) {
+    app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class, new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime);
+    app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class, new WireLimit(1000));
+    try { Cache::flush(); return $sentEngine->run($sentOp->id, $sentWriter)->fresh(); }
+    finally { app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class); }
+};
+$extends = static fn (): array => array_values(array_filter(array_column($GLOBALS['enomWire']['forms'], 'Command'), static fn ($c) => $c === 'Extend'));
+\Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire(['reply' => static fn (array $p): string => '<interface-response><Command>'.$p['Command'].'</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode><OrderID>9002</OrderID></interface-response>',
+    'during' => static function (array $p): void { if ($p['Command'] === 'Extend') { throw new \Illuminate\Database\QueryException('sqlite', 'select 1', [], new PDOException('Synthetic lock timeout')); } }]);
+$sentOp = $run();
+same([['Extend'], 'uncertain', 'possibly_sent'], [$extends(), $sentOp->state, renewalAttempt($sentOp)?->sendState()?->value], 'An Extend that reached the registrar and then threw stays uncertain');
+$run(); same(['Extend'], $extends(), 'A renewal that may have been sent is never sent again.');
 echo "Enom TEST multiyear native: ok\n";
 $nativeSuccessful = true;
