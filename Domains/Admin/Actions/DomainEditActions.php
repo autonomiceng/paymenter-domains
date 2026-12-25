@@ -21,9 +21,9 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     DomainManagement, ManagementForms, ManagementProgress, OwnerFormStale, OwnerFormValidation, OwnerNameservers,
 };
 use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage,DsState};
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, RegistrarFacts};
 /** Staff edits on the domain page: the owner's form path and every check it runs, credited to the staff member. */
 final class DomainEditActions
 {
@@ -84,21 +84,10 @@ final class DomainEditActions
             \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::policy($d)===null=>$plain(DomainDecisions::UNREADABLE),
             !is_int($refused)&&!Account::page((int)$d->server_id)?->processing_enabled=>[...$plain('Orders are off for this registrar account. Turn Orders on in Registrars to make changes.',first:'Orders are off. Turn them on in Registrars'),'note'=>null,'paused'=>'Turn Registrar requests on to make changes.'],
             (bool)($d->renewal_policy['automatic_spend_paused']??false)=>$plain('Changes are on hold: orders are paused for this domain. Check the alerts on this page.'),
-            $refused===DomainManagement::SWITCH_OFF=>self::switchOff($d),
+            $refused===DomainManagement::SWITCH_OFF=>$plain(ucfirst(AccountChecklist::SITE_PAUSES['setup'][0]).'. '.ucfirst(AccountChecklist::SITE_PAUSES['setup'][1]).'.'),
             is_int($refused)=>$plain('On hold until request #'.$refused.' is checked.',$refused,'Wait until request #'.$refused.' is checked'),
             default=>$plain(self::FAILURES[$refused]??self::HELD),
         };
-    }
-    private static function switchOff(Domain $d): array
-    {
-        $off='Changes are on hold: DNS, nameservers and contacts are Off for this registrar account.';
-        $environment=Account::where('server_id',$d->server_id)->value('environment');
-        $canEnable=in_array($environment,['test','live'],true) && Staff::can(Staff::POLICY)
-            && Staff::can(StaffSettingsReview::permission($environment.'_management'));
-        $url=$canEnable?RegistrarFacts::accountUrl((int)$d->server_id,'dns'):null;
-        if ($url===null) { $held=$off.' Ask staff who can change registrar accounts.'; return ['held'=>$held,'note'=>$held,'request'=>null,'first'=>null]; }
-        $held=$off.' Reload this page after turning them on.';
-        return ['held'=>$held,'note'=>new HtmlString(e($held).' '.DomainNotices::requestLink($url,RegistrarFacts::OPEN)),'request'=>null,'first'=>null];
     }
     private static function nameservers(Domain $d, array $m): Action
     {

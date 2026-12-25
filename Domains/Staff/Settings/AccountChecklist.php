@@ -44,7 +44,6 @@ final class AccountChecklist
     private const NOT_YET='Not available yet';
     private const TRANSFERS='Lets customers move a domain here with an auth code, for TLDs with Transfers on in TLDs & pricing. Orders must be on too.';
     private const RENEWALS='Can issue renewal invoices, use customer credit, try saved Auto Pay and send paid renewals. Off: no new invoices. Issued invoices stay payable, and paid renewals wait.';
-    private const MANAGEMENT='Sends changes to DNS records, nameservers and contact details to the registrar. Off: those changes are not sent.';
     private static function row(string $label,?string $value,?string $tone=null,string|Htmlable|null $cause=null,?string $action=null,?string $help=null): array
     { return compact('label','value','tone','cause','action','help'); }
     private static function unavailable(string $label,string $why): array { return self::row($label,self::NOT_YET,null,null,null,$why); }
@@ -67,15 +66,11 @@ final class AccountChecklist
         $off=fn(?bool $gate)=>match(true){$gate===null=>'Not set up on this site yet. See System checks.',default=>self::siteOff($a)};
         // Off on this site stops transfers too, and the notice already says who can turn it on. A refused login leaves the switch and its own step.
         $rows[]=$paused&&!$status['act']?[...self::row(self::TRANSFER_LABEL,'Paused',null,null,null,self::TRANSFERS),'quiet'=>true]:self::transfers($a,$binding,$gates['transfer'],$off);
-        $settings=$binding?RegistrarRegistry::settings($binding):null;
-        foreach(['renewal'=>['Renewals',self::RENEWALS],'management'=>['DNS, nameservers and contacts',self::MANAGEMENT]] as $key=>[$label,$help]){
-            $switch=$switches[$key]=$settings?->switch($key);
-            $row=match(true){
-                $switch===null=>[...self::unavailable($label,$help),'cause'=>'Restore the API connection first.'],
-                !$switch['available']=>self::unavailable($label,self::siteOff($a)),
-                default=>self::writeSwitch($a,$label,$key,$switch['on'],$help)};
-            $rows[]=$key==='management'&&$switch!==null&&($switch['available']||!$paused)?[...$row,'cause'=>$row['cause']??($paused?null:self::managementLine($a)),'help'=>$help]:$row;
-        }
+        $switch=$binding?RegistrarRegistry::settings($binding)->switch('renewal'):null;
+        $rows[]=match(true){
+            $switch===null=>[...self::unavailable('Renewals',self::RENEWALS),'cause'=>'Restore the API connection first.'],
+            !$switch['available']=>self::unavailable('Renewals',self::siteOff($a)),
+            default=>self::writeSwitch($a,'Renewals','renewal',$switch['on'],self::RENEWALS)};
         if($binding!==null&&($late=self::lateRenewal($a,$binding))!==null){$rows[]=$late;}
         if($binding!==null&&$a->environment==='live'&&!self::transfersAnswered($binding)){$rows[]=self::answer($a,'Transfers');}
         return $rows;
@@ -138,23 +133,14 @@ final class AccountChecklist
             default=>self::row($label,'Off',null,$key==='transfer'?self::transferCause(false):null,$action,$help)});
         return $row;
     }
-    /** Why DNS, nameservers and contacts changes are paused, first closure first: 'setup' (site or account setup), 'requests' (a Live account
-     * not turned on), then 'off' (the switch). A saved On can outlive the first two. Null only when changes are sent; a failed read ('unread') never is. */
+    /** Why DNS, nameservers and contacts changes are paused on an account that sends: 'setup' (site or account setup).
+     * Null when changes are sent; a failed read ('unread') never is. */
     public static function managementPause(Account $a): ?string
     {
-        try{$b=AccountBindings::binding($a);$settings=RegistrarRegistry::settings($b);
-            return match(true){$settings->managementAccepted()=>null,!$settings->managementEnabled()=>'setup',
-                $a->environment==='live'&&!EnomLiveActivation::current($b)=>'requests',default=>'off'};}catch(\Throwable){return 'unread';}
+        try{return RegistrarRegistry::settings(AccountBindings::binding($a))->managementAccepted()?null:'setup';}catch(\Throwable){return 'unread';}
     }
     /** A pause only the site admin can lift, as [cause, fix] for a sentence that says why nothing was sent. */
     public const SITE_PAUSES=['setup'=>['changes are paused by site or account setup','ask your site admin to check setup'],'unread'=>['management readiness could not be read','ask your site admin to check setup']];
-    /** The DNS row's line. The row already says Off, so staff who can turn it on only read who turned it off. */
-    private static function managementLine(Account $a): ?string
-    {
-        return match($pause=self::managementPause($a)){null=>null,'requests'=>self::REQUESTS_FIRST,
-            'off'=>Staff::can(Staff::POLICY)&&Staff::can(StaffSettingsReview::permission(($a->environment==='live'?'live_':'test_').'management'))?self::OFF:'Ask staff who manage registrar settings to turn this on.',
-            default=>ucfirst(self::SITE_PAUSES[$pause][0]).'. '.ucfirst(self::SITE_PAUSES[$pause][1]).'.'};
-    }
     /** One switch stops or starts every registrar request on this account, and on a Live account turning it on is the approval.
      * Off names what blocks it, or what Off means. On has no next step, so it skips the setup checks, which can build the order runtime. */
     private static function orders(Account $a,bool $paused): array

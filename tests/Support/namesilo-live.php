@@ -112,7 +112,7 @@ $engine=new LiveActivation(new ActivationEvidence);
 $receipt=static function(bool $approved=true)use($save,$engine,$binding,$server):void {$approved?$save(LiveActivation::KEY,$engine->receiptFor($binding)):$server->settings()->where('key',LiveActivation::KEY)->delete();};
 $toggleFeature=static fn(string $feature)=>static fn(bool $on)=>$save('domains_namesilo_'.$feature,['fingerprint'=>$binding->fingerprint,'enabled'=>$on]);
 // Staff turned requests on with this key, and every feature is on.
-$turnOn=static function()use($receipt,$toggleFeature):void {$receipt();foreach(['renewal','transfer','management'] as $feature){$toggleFeature($feature)(true);}};
+$turnOn=static function()use($receipt,$toggleFeature):void {$receipt();foreach(['renewal','transfer'] as $feature){$toggleFeature($feature)(true);}};
 // The account's price list, .com for up to ten years and the nameservers a new domain gets.
 $publishPrices=static function()use($user,$native,$clock,$bindings,$binding,$context):CallerPorts {
     $template=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Synthetic defaults','enabled'=>true,

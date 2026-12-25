@@ -122,7 +122,7 @@ $results=[];
 foreach ([
     'registration'=>['registerDomain',$purchaseParams+['years'=>1],$receipt,new Money('1.00','USD')],
     'transfer'=>['transferDomain',$purchaseParams,$toggleFeature('transfer'),new Money('1.00','USD')],
-    'management'=>['contactAdd',$contactParams,$toggleFeature('management'),null],
+    'management'=>['contactAdd',$contactParams,$receipt,null],
 ] as $feature=>[$command,$params,$toggle,$cost]) {
     if($feature==='management'){$toggleFeature('transfer')(false);}
     // Measure the last credential query on this route, then withdraw there during a fresh final check.
@@ -147,9 +147,9 @@ $closedResults=$expectedClosures=[];
 $GLOBALS['liveProfileReply']=$profileReply;
 foreach($orders as $action=>$scenarios){
     $parent=$action==='register'?$receipt:$toggleFeature('transfer');
-    // Acquisition contacts accept the parent action with staff Management Off. Transfers can be off alone; registrations stop only with the switch.
+    // Transfers can be off alone; registrations stop only with the switch.
     $other=$action==='register'?$toggleFeature('transfer'):static fn(bool $on=true)=>null;
-    $other(false);$toggleFeature('management')(false);
+    $other(false);
     foreach($scenarios as $scenario=>$id){
         $profiles=$profilesFor();$claim=$claims->claim($id);
         expect($claim!==null,'A funded '.$action.' receives its installed parent claim');
@@ -207,7 +207,7 @@ foreach($orders as $action=>$scenarios){
         same($physical,array_slice($GLOBALS['liveCalls'],$before),'Staff disposition and retry checks make no extra registrar calls');
         same([$row->state(),$row->facts->token->attemptId,$row->facts->sendState],[ProfileAttempt::load($id)->state(),ProfileAttempt::load($id)->facts->token->attemptId,ProfileAttempt::load($id)->facts->sendState],'Staff disposition retains the original contact evidence');
     }
-    $parent(true);$other(true);$toggleFeature('management')(true);
+    $parent(true);$other(true);
 }
 unset($GLOBALS['liveProfileReply']);$GLOBALS['finishFinalCheck']=null;
 $expected=array_fill_keys([
@@ -225,14 +225,10 @@ $guarded=$composition();
 $owner=77;$domain=new \Paymenter\Extensions\Servers\Domains\Models\Domain(['user_id'=>$owner,'status'=>'active']);
 $holding=['domain'=>$domain,'account'=>$account->fresh(),'server'=>$server,'staff'=>null,'service'=>new \App\Models\Service(['user_id'=>$owner,'status'=>'active']),'user'=>(new \App\Models\User)->forceFill(['id'=>$owner]),'cancel'=>collect()];
 $authority=new \ReflectionMethod($guarded['management'],'authority');
+// Changes have nothing saved of their own: the approval and the switch are all they ask.
 foreach(['lock','privacy_enable','glue_add'] as $action){
     $authority->invoke($guarded['management'],$holding,$owner,$action,$guarded['management_protocol'],null,true);
 }
-$save('domains_namesilo_management',['fingerprint'=>$binding->fingerprint,'enabled'=>false]);
-foreach(['lock','privacy_enable','glue_add'] as $action){
-    $deny(fn()=>$authority->invoke($guarded['management'],$holding,$owner,$action,$guarded['management_protocol'],null,true));
-}
-$save('domains_namesilo_management',['fingerprint'=>$binding->fingerprint,'enabled'=>true]);
 $server->settings()->where('key',LiveActivation::KEY)->delete();
 $deny(fn()=>$authority->invoke($guarded['management'],$holding,$owner,'lock',$guarded['management_protocol'],null,true));
 $receipt();DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);

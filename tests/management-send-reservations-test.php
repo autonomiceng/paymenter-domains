@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{EnomTestManagement, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
@@ -29,10 +29,6 @@ $reservation = static function (string $action, array $payload) use ($holding, $
     [$d, $original] = $holding(placeholderComFixtureName('bound-native-'.$action.'-placeholder.com'));
     config($nativePolicy);
     $binding = $original->capabilities()->binding;
-    $setting = $product->server->settings()->firstOrNew(['key' => EnomTestManagement::KEY]);
-    $setting->encrypted = true; $setting->type = 'string';
-    $setting->value = json_encode(['fingerprint' => $binding->fingerprint, 'feature' => 'management', 'version' => 1]);
-    $setting->save();
     app()->instance(Runtime::class, new Runtime);
     app()->instance(ReadLimiter::class, new WireLimit(1000));
     $factory = RuntimeFactory::make($binding, $bindings, $clock, new WriteFeatures(management: true),
@@ -64,9 +60,9 @@ $reservation = static function (string $action, array $payload) use ($holding, $
     // Nothing can run: the engine says why, so no page has to guess.
     $refused = null; same([], $engine->available($user, $d->fresh(), $driver, [$action], $refused), 'An unresolved request blocks edits');
     same((int) $op->id, $refused, 'The refusal names the request that blocks');
-    $setting->value = json_encode(null); $setting->save();
-    $refused = null; same([], $engine->available($user, $d->fresh(), $driver, [$action], $refused), 'The Off switch blocks edits');
-    same(Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::SWITCH_OFF, $refused, 'The refusal names the switch, not the request');
+    config(['domains.enom_identity.environment' => null]);
+    $refused = null; same([], $engine->available($user, $d->fresh(), $driver, [$action], $refused), 'A site outside Test mode blocks edits');
+    same(Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::SWITCH_OFF, $refused, 'The refusal names the site pause, not the request');
     app()->offsetUnset(Runtime::class);
     config($previousPolicy);
 };

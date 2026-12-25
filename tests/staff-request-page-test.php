@@ -270,8 +270,7 @@ $namesilo=(clone $unsent)->forceFill($heldOp->only(['server_id','registrar_key',
 same([['warning','registrars',null],['warning','registrars',null]],[$step($unsent),$step($namesilo)],'Paused Enom and NameSilo changes send staff to the account, never to a switch');
 $flags=['domains.enom_identity.environment'=>'test'];$flagsWere=array_map('config',array_combine(array_keys($flags),array_keys($flags)));config($flags);
 $b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('account_fingerprint',$unsent->account_fingerprint)->sole());
-$consent=App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key'=>\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement::KEY],['encrypted'=>true,'type'=>'string','value'=>json_encode(['fingerprint'=>$b->fingerprint,'feature'=>'management','version'=>1])]);
-expect(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement::accepted($b),'TEST management is approved for the matching Enom account, so only Orders can stop the change');
+expect(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement::accepted($b),'A Test Enom account on a Test site needs nothing saved to send changes, so only the switch can stop the change');
 $line=static fn(Operation $op)=>Labels::requestStatus($op)['reason'];
 same($title,$line($unsent),'Held and never sent reads Not sent');
 foreach([false,true] as $on){
@@ -279,7 +278,7 @@ foreach([false,true] as $on){
 }
 $spent=$manageRow([]);fixtureManagementDeferrals($spent,array_map(static fn(int $i)=>$fixtureNow->modify('-'.(300-$i).' seconds'),range(0,4)));$spent=$spent->fresh();
 same([['warning',null,null],['warning','registrars',null],['info',null,null],['warning','domain',null]],$steps=[$step($wrong),...$steps,$step($spent)],'No matching account, then Orders off, is the step; an approved change asks nothing; spent tries send staff to the domain: '.json_encode($steps));
-config($flagsWere);$consent->delete();foreach($ordersWere as $server=>$on){Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->update(['processing_enabled'=>$on]);}
+config($flagsWere);foreach($ordersWere as $server=>$on){Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->update(['processing_enabled'=>$on]);}
 $sealed=$manageRow([]);fixtureManagementSeal($sealed,$fixtureNow->modify('-120 seconds'));$sealed=$sealed->fresh();
 same('Registrar has not confirmed the result',$line($sealed),'Only a change that may have gone out is unknown');
 same('Under review',RequestFacts::status((clone $sealed)->forceFill(['state'=>'succeeded','completed_at'=>now()])->setRelation('domain',$unsent->domain))['label'],'The request list and page read it the same');

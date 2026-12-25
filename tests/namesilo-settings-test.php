@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 $writes->run($review('processing'),['enabled'=>false,'confirmed'=>true]);
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful();
@@ -36,15 +35,15 @@ foreach([[false,false],[true,false],[false,true],[true,true]] as [$scheduled,$ma
 // Start the existing toggle/rotation cases from an explicitly reviewed On choice.
 $writes->run($review('test_renewal'),['accept'=>true,'verified'=>true]);
 $failures=[];
-foreach(['transfer','renewal','management'] as $feature){
+foreach(['transfer','renewal'] as $feature){
     try{
         $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id]);
         $action=setupAction('test_'.$feature,(int)$server->id);
         $page->assertActionVisible($action)->callAction($action)->assertNotified('Saved');
         $rows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Active','reason'=>null]),null,'label');
-        $label=['transfer'=>'Transfers (Experimental)','renewal'=>'Renewals','management'=>'DNS, nameservers and contacts'][$feature];
+        $label=['transfer'=>'Transfers (Experimental)','renewal'=>'Renewals'][$feature];
         same('Off',$rows[$label]['value'],$label.' can be turned off');
-        $class=['transfer'=>EnomTestTransfer::class,'renewal'=>EnomTestRenewal::class,'management'=>EnomTestManagement::class][$feature];
+        $class=['transfer'=>EnomTestTransfer::class,'renewal'=>EnomTestRenewal::class][$feature];
         expect(!$class::accepted(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account->fresh())),$label.' Off closes the sending gate');
         unset($page);gc_collect_cycles();gc_mem_caches();
         $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id]);

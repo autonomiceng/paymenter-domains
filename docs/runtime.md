@@ -58,7 +58,7 @@ The native producer seam is owned at registration and runs independent holding a
 
 Each registrar account page (Domains → Settings → Registrars) shows its go-live facts in the Setup checklist
 and System checks, from saved local facts only, without constructing provider readers or
-executors. Registration, transfer, renewal and management acceptance remain independent.
+executors. Transfer and renewal acceptance remain independent. Registration and management follow Registrar requests.
 Runtime diagnostics use bounded reasons and numeric locators. Expected ineligibility uses an
 atomic per-producer/reason UTC-day slot on supported shared cache stores; local or unavailable
 stores keep these notices quiet. Unexpected failures remain warnings. Candidate filters exclude
@@ -79,7 +79,7 @@ These deployment and request checks have no page; review them before turning pro
 - Checkout and funding: require a fresh eligibility token, current seller and native mapping, one name in USD with no options, and the exact fully paid native invoice line. Display fixtures and offline provenance cannot fund work.
 - Transfer policy and codes: verify accepted transfer endings, one-year terms, provider transferability and RDAP age/lock policy. The owner submits the code via POST. After 30 days, only definitely-unsent missing-code work can time out and credit once.
 - Prior outcomes and history: validate current claim, seal, funding and generation. Reconcile possibly sent work using accepted action-specific history, unique original charge and owned expiry; at most five covered polls. Never replay an unresolved purchase.
-- Renewal and management acceptance: independently accept renewal USD/route/interval and any grace capability. Require owned expiry, known cost and registrar balance. Management needs accepted engine/protocol, active authority and complete readback.
+- Renewal acceptance: independently accept renewal USD/route/interval and any grace capability. Require owned expiry, known cost and registrar balance. Management has no acceptance of its own: it needs Registrar requests on, the composed engine/protocol, active authority and complete readback.
 - Reminder delivery: approve the optional reminder schedule and verify native channels, templates and preferences. Required paid-code and account-credit notices remain active; uncertain handoffs need staff inspection.
 - Domain imports require verified native prerequisites, ownership, provenance and reviewed adoption proof before enabling `domains.adoption.enabled`.
 - Enom identity: set `domains.enom_identity.environment` to `test` or `live` before extension boot to allow identity and balance reads. This does not turn on prices or processing.

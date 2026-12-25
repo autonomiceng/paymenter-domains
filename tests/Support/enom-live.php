@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomTestManagement};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
@@ -172,7 +172,7 @@ $write('probe');
 require_once __DIR__.'/installed-offer-evidence.php';
 $tld=installedOfferEvidence($binding,$clock);
 $write('acceptance',['sell'=>['terms'=>['com'=>['longest'=>1,'transfer'=>false]]]]);
-foreach(['renewal'=>EnomTestRenewal::class,'management'=>EnomTestManagement::class] as $action=>$class){
+foreach(['renewal'=>EnomTestRenewal::class] as $action=>$class){
     $server->settings()->create(['key'=>$class::KEY,'encrypted'=>true,'type'=>'string','value'=>json_encode(['fingerprint'=>$binding->fingerprint,...$class::protocol($binding)])]);
     expect(!$class::accepted($binding),'A TEST acceptance row with even the live fingerprint and route grants no live authority');
     $deny(fn()=>$write('test_'.$action,['accept'=>true,'verified'=>true]));
@@ -197,7 +197,7 @@ require __DIR__.'/enom-live-activation.php';
 $observations=app(ObservationWork::class);$q=DB::table('domains_accounts')->where('server_id',$server->id);$work=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($q->value('offer_work'));$work['feed_due']=$clock->now()->getTimestamp()+86400;$work['credential_revision']=$bindings->offerCredentialRevision($binding);$work['catalogue_generation']=\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation();$q->update(['offer_work'=>json_encode($work,JSON_THROW_ON_ERROR)]);$before=count($GLOBALS['enomWire']['forms']);$observations->tick();same($before,count($GLOBALS['enomWire']['forms']),'Not-due active catalogue keeps this financial turn off wire');same(null,DB::table('domains_accounts')->where('server_id',$server->id)->value('offer_feed_failure'),'No spurious automatic catalogue failure');
 $listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$observations->tick();same($before,count($GLOBALS['enomWire']['forms']),'An unlisted account sends no scheduled refresh');same(null,DB::table('domains_accounts')->where('server_id',$server->id)->value('offer_feed_failure'),'An unlisted account creates no false failure');config(['domains.enom_live.accounts'=>$listed]);
 $accountPage=Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])
-    ->assertSeeInOrder(['Sales','Renewals','On','DNS, nameservers and contacts','On'])->assertSee(['Live account ID',$binding->fingerprint])->assertDontSee('LIVE-SECRET-TOKEN');
+    ->assertSeeInOrder(['Sales','Renewals','On'])->assertSee(['Live account ID',$binding->fingerprint])->assertDontSee('LIVE-SECRET-TOKEN');
 $accountHtml=new DOMDocument();@$accountHtml->loadHTML($accountPage->html());
 $copy=(new DOMXPath($accountHtml))->query('//*[@data-copy and normalize-space(.)="Copy"]')->item(0);
 expect($binding->fingerprint===$copy?->getAttribute('data-copy'),'Copy uses the displayed Live account ID');
@@ -294,6 +294,9 @@ foreach(['calls','spend'] as $limit){
 $d=$op->domain()->firstOrFail();$engine=$ports->managementEngine($binding);$driver=$ports->management($binding);
 $ask=static fn(bool $locked)=>$engine->request($user,$d->id,'lock',['locked'=>$locked],bin2hex(random_bytes(32)),$driver);
 $listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$before=count($GLOBALS['enomWire']['forms']);$deny(fn()=>$ask(false));same($before,count($GLOBALS['enomWire']['forms']),'An unlisted account refuses even a cached engine');config(['domains.enom_live.accounts'=>$listed]);
+// Changes have no switch of their own: Registrar requests off refuses one before any call, and on again asks nothing else.
+DB::table('domains_accounts')->where('server_id',$server->id)->update(['processing_enabled'=>false]);$before=count($GLOBALS['enomWire']['forms']);$deny(fn()=>$ask(false));
+same($before,count($GLOBALS['enomWire']['forms']),'Registrar requests off refuses a Live change before any call');DB::table('domains_accounts')->where('server_id',$server->id)->update(['processing_enabled'=>true]);
 $s=(object)['locked'=>true,'fault'=>''];
 $manageReply=static function(array $p)use($s,$d,$reply):string {
     same('https://reseller.enom.com/interface.asp',$GLOBALS['enomWire']['options'][CURLOPT_URL],'Live management endpoint');

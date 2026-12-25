@@ -26,7 +26,6 @@ app()->instance(Clock::class,$clock);
 // The holding is made under the default policy; the TEST policy applies only to the runs.
 [$d,$original]=$holding(fundedRegistrationFixtureName());$binding=$original->capabilities()->binding;
 enomTestSite();config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
-registrarFeaturesOn($product->server,'management');
 app()->instance(Runtime::class,new Runtime);app()->instance(ReadLimiter::class,new WireLimit(1000));
 $factory=RuntimeFactory::make($binding,$bindings,$clock,new WriteFeatures(management:true),new WriteAcceptance($binding,catalogue: $GLOBALS['caps']??null),new RenewalAcceptance($binding),
     new TransferPrecheck(new Rdap(static fn()=>null)),static fn()=>['uid'=>'account-enom','token'=>'synthetic-offline-token'],managementAccepted:true,testManagement:true);

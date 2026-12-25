@@ -23,7 +23,7 @@ $staff->update(['role_id'=>Role::create(['name'=>'Domain management','permission
 $callCounts=static function () use (&$binding): array {
     return (new LiveReservations(new NameSiloLiveReservationPolicy))->dailyCalls($binding)['consumers'];
 };
-foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','interactive'] as $mode){
+foreach(['unlock','nameservers','email','unsent','lost','cap','off','paused','drift','interactive'] as $mode){
     [$d,,$original]=$holding('admitted-'.$mode);$ms->route='apibatch';$transport=nsWriteTransport($binding,$clock);
     $driver=new Management($binding,$transport->exchange());$driver->useReservation($transport->reservation);
     commerceReject(fn()=>$driver->useReservation($transport->reservation));
@@ -42,6 +42,7 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','int
     if($mode==='lost'){$ms->fault='lost';}
     if($mode==='cap'){config([$GLOBALS['nsAccountKey'].'.daily_call_cap'=>$before['used']+1]);}
     if($mode==='off'){$row=config($GLOBALS['nsAccountKey']);config([$GLOBALS['nsAccountKey']=>null]);} // The site list no longer names the account.
+    if($mode==='paused'){DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['processing_enabled'=>false]);} // Registrar requests off: changes have no switch of their own.
     if($mode==='drift'){$ms->during=static fn()=>DB::table('services')->where('id',$d->service_id)->update(['status'=>'cancelled']);}
     $result=$management->run($op->id,$driver,$mode==='interactive'?RequestOrigin::Interactive:RequestOrigin::Background);
     if($mode==='off'){config([$GLOBALS['nsAccountKey']=>$row]);}
@@ -66,6 +67,7 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','int
     if($mode==='off'){config([$GLOBALS['nsAccountKey']=>null]);}
     $physical=$physicalWrites();$management->run($result->id,$driver,RequestOrigin::Background);same($physical,$physicalWrites(),'No duplicate mutation on later run');
     if($mode==='off'){config([$GLOBALS['nsAccountKey']=>$row]);}
+    if($mode==='paused'){DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['processing_enabled'=>true]);}
     if($mode==='cap'){config([$GLOBALS['nsAccountKey'].'.daily_call_cap'=>1000]);} // The next transfer check needs its half of the day's calls.
 }
 // A funded acquisition correction receives its own durable operation and own grant.

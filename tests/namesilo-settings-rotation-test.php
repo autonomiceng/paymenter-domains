@@ -6,12 +6,11 @@ require __DIR__.'/Support/namesilo-settings-fixture.php';
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement;
 fixtureRules($server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
 // A real staff action, encrypted key rotation and fresh installed composition exercise the public send gates.
 $rotationFailures=[];
 foreach([false,true] as $on){
-    foreach(['transfer','renewal','management'] as $feature){
+    foreach(['transfer','renewal'] as $feature){
         $writes->run($review('test_'.$feature),['accept'=>$on,'verified'=>true]);
     }
     $bindings=app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class);
@@ -26,8 +25,8 @@ foreach([false,true] as $on){
     if(!$orders){$page->assertActionVisible($switch=setupAction('processing',(int)$server->id))->callAction($switch)->assertNotified();}
     expect($account->fresh()->processing_enabled,'The switch resumes requests after key rotation');
     $rows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Active','reason'=>null]),null,'label');
-    foreach(['transfer'=>'Transfers (Experimental)','renewal'=>'Renewals','management'=>'DNS, nameservers and contacts'] as $feature=>$label){
-        $class=['transfer'=>EnomTestTransfer::class,'renewal'=>EnomTestRenewal::class,'management'=>EnomTestManagement::class][$feature];
+    foreach(['transfer'=>'Transfers (Experimental)','renewal'=>'Renewals'] as $feature=>$label){
+        $class=['transfer'=>EnomTestTransfer::class,'renewal'=>EnomTestRenewal::class][$feature];
         foreach([
             'retains its displayed value'=>$rows[$label]['value']===($on?'On':'Off'),
             'retains its saved choice'=>$class::stored($binding)===$on,

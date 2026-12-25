@@ -91,7 +91,8 @@ app(Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations::class)-
 same('queued',$sealedLimitOp->fresh()->state,'Staff can release the post-seal unsent cap hold');
 same(1,count(($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals']??[]),'Release preserves capacity deferrals alongside refusal history');
 fixtureScan('operation',(int)$server->id);
-Cache::flush();Queue::fake();$before=count($GLOBALS['enomWire']['forms']);app(RuntimeWork::class)->tick();
+// The order's dispatch alone: a full turn also runs domain checks, which follow Registrar requests.
+Cache::flush();Queue::fake();$before=count($GLOBALS['enomWire']['forms']);app(RuntimeWork::class)->tickOperations();
 Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$sealedLimitOp->id);
 same($before,count($GLOBALS['enomWire']['forms']),'Runtime scheduler queues released TEST write without provider traffic');
 $rolloverStart=$clock->at;$rolloverUsed=enomTestSendCount();
