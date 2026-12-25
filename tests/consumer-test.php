@@ -1,12 +1,11 @@
 <?php
-// Consumer fixture: checkout, synthetic registrar, reader, retained purchase, scheduled lock and the full walk; MIT, Copyright (c) 2026 Autonomic Engineering.
+// Consumer fixture: checkout, synthetic registrar, reader and scheduled lock; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require_once __DIR__.'/Support/ConsumerFixtures.php';
 require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/FakeRegistrar.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
-$demoConsole = require __DIR__.'/Support/demo-console.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use App\Helpers\ExtensionHelper;
 use App\Models\Invoice;
@@ -16,7 +15,6 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
@@ -27,16 +25,11 @@ use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Data\Evidence;
 use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
-use Paymenter\Extensions\Servers\Domains\Domains;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
 use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Models\Price;
-use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\RegistrarBalances;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
@@ -103,7 +96,7 @@ $cases['checkout'] = static function () use (&$cartOffer, &$product, &$user, &$c
     echo "Consumer checkout passed.\n";
 };
 // A consumer's synthetic registrar and staged send counts load only through the fixture adapter, only in memory.
-$cases['fixture-registrar'] = static function () use (&$demoConsole, &$verifier, &$environment, &$credentials, &$driver, &$b, &$c, &$disk, &$e, &$registry, &$binding, &$identity, &$usage, &$artisan, &$server, &$account, &$facts, &$local, &$enrollment, &$enom, &$origin, &$never, &$declared, &$untrusted, &$orphan, &$what, &$fix, &$step, &$refused, &$error, &$id, &$users, &$text, &$stream, &$input, &$signature, &$description, &$staff, &$bindings, &$review, &$registrar, &$same, &$stored, &$endings, &$token, &$m, &$name, &$sellers, &$ending, &$sold, &$changed, &$rule, &$before, &$catalogue, &$units, &$checks, &$check, &$ok, &$setup, &$scheduler, &$generation, &$feed, &$blocker, &$settings, &$nameSilo, &$refresh, &$syncing, &$now, &$fresh, &$until, &$seller, &$action, &$out, &$problems, &$servers, &$proof, &$accounts, &$extra, &$offer, &$rows, &$q, &$status, &$reads, &$domains, &$domain, &$register, &$op, &$historical, &$candidate, &$console, &$command): void {
+$cases['fixture-registrar'] = static function () use (&$verifier, &$environment, &$credentials, &$driver, &$b, &$c, &$disk, &$e, &$registry, &$binding, &$identity, &$usage, &$artisan, &$server, &$account, &$facts, &$local, &$enrollment, &$enom, &$origin, &$never, &$declared, &$untrusted, &$orphan, &$what, &$fix, &$step, &$refused, &$error, &$id, &$users, &$text, &$stream, &$input, &$signature, &$description, &$staff, &$bindings, &$review, &$registrar, &$same, &$stored, &$endings, &$token, &$m, &$name, &$sellers, &$ending, &$sold, &$changed, &$rule, &$before, &$catalogue, &$units, &$checks, &$check, &$ok, &$setup, &$scheduler, &$generation, &$feed, &$blocker, &$settings, &$nameSilo, &$refresh, &$syncing, &$now, &$fresh, &$until, &$seller, &$action, &$out, &$problems, &$servers, &$proof, &$accounts, &$extra, &$offer, &$rows, &$q, &$status, &$reads, &$domains, &$domain, &$register, &$op, &$historical, &$candidate, &$console, &$command): void {
     $verifier=new class implements AccountVerifier {
         public function verify(Environment $environment,#[SensitiveParameter] array $credentials): string
         { if($environment!==Environment::Test||$credentials!==['api_key'=>'synthetic-only']){throw new DomainException('Synthetic only.');} return 'synthetic-account'; }
@@ -138,7 +131,7 @@ $cases['fixture-registrar'] = static function () use (&$demoConsole, &$verifier,
     try{Fixtures::recordEnomTestSends('fixture-uid',1,new DateTimeImmutable);expect(false,'The real limit refuses a send over it');}
     catch(DomainException $e){expect(str_contains($e->getMessage(),EnomTestSendLimit::PER_MINUTE),'The over-limit refusal names the setting to raise');}
     same(['day'=>5,'minute'=>2],$usage(),'A refused send is not counted');
-    $artisan = $demoConsole();
+    $artisan = (require __DIR__.'/Support/demo-console.php')();
     same(1,$artisan->call('domains:test-facts'),'Site facts refuse outside TEST');
     config(['domains.enom_identity.environment'=>'test']);
     same(0,$artisan->call('domains:test-facts'),'Site facts read before the first server exists');
@@ -270,30 +263,6 @@ $cases['reader'] = static function () use (&$credentials, &$verifier, &$expected
     same(4, $wire->calls, 'Enom balance stays local too');
     echo "Consumer reader probes passed.\n";
 };
-$cases['retained-purchase'] = static function () use (&$demoConsole, &$name, &$held, &$purchase, &$domain, &$key, &$console, &$proof, &$receipt, &$what, &$fix, &$step, &$refused, &$error, &$id, &$server, &$users, &$text, &$account, &$stream, &$input, &$signature, &$description, &$staff, &$bindings, &$credentials, &$review, &$registrar, &$same, &$stored, &$endings, &$token, &$m, &$sellers, &$ending, &$sold, &$changed, &$rule, &$identity, &$before, &$catalogue, &$units, &$binding, &$facts, &$checks, &$check, &$ok, &$setup, &$scheduler, &$generation, &$feed, &$blocker, &$settings, &$nameSilo, &$refresh, &$syncing, &$now, &$fresh, &$until, &$seller, &$action, &$out, &$problems, &$c, &$servers, &$registry, &$accounts, &$extra, &$offer, &$rows, &$enom, &$q, &$status, &$reads, &$domains, &$register, &$op, &$historical, &$candidate, &$command): void {
-    $name = placeholderComFixtureName('retained-placeholder.com');
-    $held = placeholderComFixtureName('held-placeholder.com');
-    $purchase = Fixtures::retainedPurchase($name, 'held', $held);
-    same('2026-10-18T12:01:01+00:00', $purchase['now'], 'The retained clock advances beyond the short wait');
-    same($purchase['now'], app(Clock::class)->now()->format(DATE_ATOM), 'Reload can use the saved instant');
-    $domain = Domain::where('service_id', $purchase['service_id'])->sole();
-    same(['dns1.name-services.com','dns2.name-services.com'], ObservationProjection::registrationNameservers($domain)?->nameservers,
-        'Retain observed nameservers from registration');
-    foreach (['invoice_id', 'paid_renewal_invoice_id', 'held_invoice_id'] as $key) {
-        same('paid', Invoice::findOrFail($purchase[$key])->status, 'All three native receipts are settled');
-    }
-    (new Domains)->installed(checkOnly:true);
-    config(['domains.enom_identity.environment'=>'test']);
-    $console = $demoConsole();
-    same(0, $console->call('domains:test-proof', ['server'=>$purchase['server_id'], '--observe'=>true]), 'No scheduler work');
-    $proof = json_decode($console->output(), true, 16, JSON_THROW_ON_ERROR);
-    same(true, collect($proof['requests'])->sole('request', $purchase['held_request'])['never_sent'], 'Paid hold remains unsent');
-    same(0, $console->call('domains:test-purchase', ['name'=>$held, 'user'=>$purchase['user_id']]), 'Held purchase is readable');
-    $receipt = json_decode($console->output(), true, 16, JSON_THROW_ON_ERROR);
-    same(['stopped', $purchase['held_request'], $purchase['held_invoice_id'], null],
-        [$receipt['outcome'], $receipt['candidate']['request'], $receipt['candidate']['invoice_id'], $receipt['proof']], 'Staff hold has no completion proof');
-    echo "Consumer paid hold passed.\n";
-};
 $cases['scheduled-lock'] = static function () use (&$start, &$event, &$money, &$table, &$before, &$tick, &$done): void {
     $start = Fixtures::scheduledLock();
     same(['queued', true, null, []], [$start['state'], $start['locked'], $start['due'], $start['reads']], 'Established holding with one queued unlock');
@@ -328,28 +297,6 @@ $cases['scheduled-lock'] = static function () use (&$start, &$event, &$money, &$
     same(0, Artisan::call('queue:work', ['--stop-when-empty'=>true, '--tries'=>1, '--sleep'=>0]), 'The next worker takes over');
     same([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()], 'A killed job leaves nothing for staff');
     echo "Consumer scheduled lock passed.\n";
-};
-$cases['walk'] = static function () use (&$demoConsole, &$name, &$purchase, &$console, &$receipt, &$key, &$seller, &$transfer, &$priced, &$other, &$what, &$fix, &$step, &$refused, &$error, &$id, &$server, &$users, &$text, &$account, &$stream, &$input, &$signature, &$description, &$staff, &$bindings, &$credentials, &$review, &$registrar, &$same, &$stored, &$endings, &$token, &$m, &$sellers, &$ending, &$sold, &$changed, &$rule, &$identity, &$before, &$catalogue, &$units, &$binding, &$facts, &$checks, &$check, &$ok, &$setup, &$scheduler, &$generation, &$feed, &$blocker, &$settings, &$nameSilo, &$refresh, &$syncing, &$now, &$fresh, &$until, &$action, &$out, &$problems, &$c, &$servers, &$proof, &$registry, &$accounts, &$extra, &$offer, &$rows, &$enom, &$q, &$status, &$reads, &$domains, &$domain, &$register, &$op, &$historical, &$candidate, &$command): void {
-    $name = placeholderComFixtureName('retained-placeholder.com');
-    $purchase = Fixtures::retainedPurchase($name, 'walk');
-    (new Domains)->installed(checkOnly:true);
-    config(['domains.enom_identity.environment'=>'test']);
-    $console = $demoConsole();
-    same(0, $console->call('domains:test-purchase', ['name'=>$name, 'user'=>$purchase['user_id']]), 'Read saved purchase');
-    $receipt = json_decode($console->output(), true, 16, JSON_THROW_ON_ERROR);
-    same(['completed', $purchase['service_id'], $purchase['invoice_id'], $purchase['order_id'], '2028-10-18'],
-        [$receipt['outcome'], $receipt['proof']['service_id'], $receipt['proof']['invoice_id'], $receipt['proof']['order_id'],
-            $receipt['proof']['expires']], 'Registration and renewal both have sealed receipts');
-    same([$purchase['paid_renewal_invoice_id'], $purchase['renewal_invoice_id']], $receipt['renewal_invoice_ids'], 'Renewals in issue order');
-    same(['paid', 'paid', 'pending'], array_map(fn($key)=>Invoice::findOrFail($purchase[$key])->status,
-        ['invoice_id', 'paid_renewal_invoice_id', 'renewal_invoice_id']), 'Only the walk renewal remains payable');
-    foreach (Tld::where('tld', 'com')->get() as $seller) {
-        $transfer = app(NativeCatalogue::class)->product($seller, 'transfer');
-        $priced = Price::where('server_id', $seller->server_id)->where('action', 'transfer')->exists();
-        $other = $purchase['server_id'] !== $seller->server_id;
-        same([$other, $other], [$transfer !== null, $priced], 'Only the purchased seller is register-only');
-    }
-    echo "Consumer retained walk passed.\n";
 };
 nativeFixtureCases($cases);
 $nativeSuccessful = true;

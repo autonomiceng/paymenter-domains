@@ -30,7 +30,7 @@
     "tests/Support/consumer-checkout.php": ["tests/consumer-test.php"],
     "tests/Support/consumer-service.php": ["tests/consumer-service-test.php"],
     "tests/Support/consumer-scheduled-lock.php": ["tests/consumer-test.php"],
-    "tests/Support/consumer-retained-purchase.php": ["tests/consumer-test.php"],
+    "tests/Support/consumer-retained-purchase.php": ["tests/consumer-retained-purchase-test.php", "tests/consumer-walk-test.php"],
     "Domains/Operations/Authority/OperationInvariants.php": ["tests/settings-inventory-test.php"],
     "Domains/Staff/Settings/SettingsInventory.php": ["tests/binding-local-enrollment-test.php", "tests/settings-inventory-test.php"],
     "scripts/metrics.py": ["tests/test_metrics.py"],
