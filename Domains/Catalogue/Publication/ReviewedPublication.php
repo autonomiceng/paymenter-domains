@@ -196,9 +196,7 @@ final class ReviewedPublication
         if ($this->current) { ($this->current)(); } else { CatalogueActivation::active(CatalogueActivation::generation()); }
         $names = Tld::where('server_id', $review->serverId)->when($review->tldId !== null, fn ($q) => $q->whereKey($review->tldId))->pluck('tld')->all();
         $names = array_values(array_unique([...$names, ...$endings])); sort($names, SORT_STRING);
-        DB::table('domains_sales_policies')->whereIn('tld', $names)->orderBy('tld')->lockForUpdate()->get();
-        Tld::whereIn('tld', $names)->orderBy('id')->lockForUpdate()->get();
-        DB::table('domains_prices')->whereIn('tld', $names)->orderBy('id')->lockForUpdate()->get();
+        $this->publication->lock($names);
         DB::table('settings')->where('settingable_type', (new Server)->getMorphClass())
             ->whereIn('settingable_id', Server::where('extension', 'Domains')->pluck('id'))->orderBy('id')->lockForUpdate()->get();
         return $native;
