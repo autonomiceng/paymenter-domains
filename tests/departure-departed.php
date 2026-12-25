@@ -5,6 +5,7 @@ require __DIR__.'/departure-credit.php';
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainSync;
 use Paymenter\Extensions\Servers\Domains\Presentation\{State,StatusPill};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
 
@@ -40,7 +41,7 @@ Livewire\Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])-
     // Nothing on the page changes the departed domain: no registrar read, departure step or free renewal is offered.
     ->assertActionHidden('sync_now')->assertActionHidden('check_departure')->assertActionHidden('confirm_departure')
     ->assertActionHidden('resume_observation')->assertActionHidden('complimentary_renewal');
-same([false,[]],[DomainDecisions::syncNow($d->fresh()),array_values(array_filter(\Paymenter\Extensions\Servers\Domains\Admin\Actions\HoldingActions::make($d->fresh()),fn($a)=>$a->isVisible()))],
+same([false,[]],[StaffDomainSync::syncNow($d->fresh()),array_values(array_filter(\Paymenter\Extensions\Servers\Domains\Admin\Actions\HoldingActions::make($d->fresh()),fn($a)=>$a->isVisible()))],
     'A departed domain offers no sync and no renewal invoice action');
 // History leads with the departure, and has the credit it gave.
 same(['departed','refund'],array_slice(array_column(domainHistory($d),'kind'),0,2),'The departure, then its credit');

@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccoun
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, PaidUncertainty};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{
-    DomainDecisions, DomainNotices, DomainQueries, StaffDomainInputs,
+    DomainDecisions, DomainNotices, DomainQueries, StaffDomainInputs, StaffDomainSync,
 };
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage, Section};
@@ -121,7 +121,7 @@ class ListDomains extends RecordListPage
     {
         if (($day = Fact::day($d->provider_expires_at)) !== null) { return Value::fact($day); }
         if (!DomainDecisions::registered($d)) { return null; }
-        $cause = DomainDecisions::unread($d, $this->row($d)['sync'], $this->row($d)['read']);
+        $cause = StaffDomainSync::unread($d, $this->row($d)['sync'], $this->row($d)['read']);
         return Value::state(Missing::needsNothing($cause) ? State::NotReadYet : State::CouldntRead, Reader::Staff);
     }
     /** Whether the domain may have left the registrar account, or null when its saved registrar data can't be read: one such row must not close the list. */
@@ -140,7 +140,7 @@ class ListDomains extends RecordListPage
         return Value::plain(Plain::Off);
     }
     /** 'off': true when automatic renewal is off, null when its saved data cannot be read. 'accountOff': the account's Renewals
-     * switch is off. 'sync': DomainDecisions::sync(). 'read': its ReadState. 'noAccount': no registrar account matches. 'status' and 'note': DomainDecisions::status() and note(). */
+     * switch is off. 'sync': StaffDomainSync::sync(). 'read': its ReadState. 'noAccount': no registrar account matches. 'status' and 'note': DomainDecisions::status() and note(). */
     private function row(Domain $record): array
     {
         $records = $this->getTableRecords();
@@ -159,7 +159,7 @@ class ListDomains extends RecordListPage
                 $byServer = $accounts->first(fn (Account $a) => (int) $a->server_id === (int) $d->server_id && $a->registrar_key === $d->registrar_key);
                 $off = $d->billing_managed && $byServer ? ($accountOff[$byServer->id] ??= DomainDecisions::accountRenewalsOff($d, $byServer)) : false;
                 $read = $inputs[$d->id]['reads']->of($d);
-                $sync = DomainDecisions::sync($d, $account, $read->stopped, accountLoaded: true);
+                $sync = StaffDomainSync::sync($d, $account, $read->stopped, accountLoaded: true);
                 $status = DomainDecisions::status($d, $inputs[$d->id]);
                 // The short Note shows one clause. A general reason like “Order cancelled” would hide the open review.
                 $noted = in_array($status['alert'] ?? null, ['departure_review', 'acquisition_late_money'], true)

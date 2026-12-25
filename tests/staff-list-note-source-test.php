@@ -6,7 +6,7 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth, DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffDomainInputs};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffDomainInputs, StaffDomainSync};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 staffPanel(); [, $seed]=staffData();
 Auth::setUser(staffUser([Staff::VIEW]));
@@ -35,11 +35,11 @@ expect(str_contains((string)$note,'Check request #'.$request.'.'),'The list Note
 $inputs['alerts']=[['code'=>'operation_review','request'=>null],['code'=>'unknown_cost','request'=>null]];
 same('unknown_cost',DomainDecisions::status($d,$inputs)['alert'],'Without a request the danger alert still leads');
 // A stopped sync still shows on a registered domain.
-same('failed',DomainDecisions::sync($d,null,true,accountLoaded:true),'A stopped sync on a registered domain says so');
+same('failed',StaffDomainSync::sync($d,null,true,accountLoaded:true),'A stopped sync on a registered domain says so');
 // Domain 50: the registration is unconfirmed, so its request owns recovery. The page has no Resume sync, and the list does not say Sync stopped.
 $pending=$row('registration_pending','uncertain');
-same(null,DomainDecisions::sync($pending,null,true,accountLoaded:true),'An unconfirmed registration has no stopped sync in the list or the page');
-$note=(string)DomainDecisions::note(DomainDecisions::status($pending),DomainDecisions::sync($pending,null,true,accountLoaded:true),false,$pending)['text'];
+same(null,StaffDomainSync::sync($pending,null,true,accountLoaded:true),'An unconfirmed registration has no stopped sync in the list or the page');
+$note=(string)DomainDecisions::note(DomainDecisions::status($pending),StaffDomainSync::sync($pending,null,true,accountLoaded:true),false,$pending)['text'];
 expect(!str_contains($note,'Sync stopped'),'The list Note does not say Sync stopped: '.$note);
 echo "List note source passed.\n";
 $nativeSuccessful=true;

@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices, DomainSlots, StaffDomainStatus};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices, DomainSlots, StaffDomainStatus, StaffDomainSync};
 use Paymenter\Extensions\Servers\Domains\Holding\History\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
@@ -264,7 +264,7 @@ class ViewDomain extends RecordDetailPage
     {
         // Record reads use registrar calls; Sync now lets staff request them only when needed. Under review it queues the
         // same departure read as Check again, so the two share one pending read.
-        return Action::make('sync_now')->label('Sync now')->color('gray')->disabled(fn()=>\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::pending($this->getRecord()))->visible(fn()=>DomainDecisions::syncNow($this->getRecord()))
+        return Action::make('sync_now')->label('Sync now')->color('gray')->disabled(fn()=>\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::pending($this->getRecord()))->visible(fn()=>StaffDomainSync::syncNow($this->getRecord()))
             ->action(function():void {
                 if (!Staff::can('admin.domains.manage')) { abort(403); }
                 try {
@@ -337,12 +337,12 @@ class ViewDomain extends RecordDetailPage
         $readAt=$late?$read['last_complete_at']:$read['at'];
         // Last sync beside a read time that shows the same minute says nothing new.
         if ($readAt&&isset($facts['Last sync']['at'])&&$facts['Last sync']['sub']===null&&$facts['Last sync']['value']===\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)strtotime($readAt))) { unset($facts['Last sync']); }
-        if ($readNotice&&in_array($facts['Last sync']['value']??null,[null,'Read stopped',DomainDecisions::COULDNT_READ],true)) { unset($facts['Last sync']); }
+        if ($readNotice&&in_array($facts['Last sync']['value']??null,[null,'Read stopped',StaffDomainSync::COULDNT_READ],true)) { unset($facts['Last sync']); }
         if (!DomainDecisions::ended($d)&&!$read['last_complete_at']&&!$read['read_failed']&&!$read['cancelled_without_records']) {
             foreach (self::READ_FACTS as $label) {
                 if (!isset($facts[$label])||$facts[$label]['value']!==null) { continue; }
                 $facts[$label]['value']=\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ;
-                if (($facts[$label]['sub']??null)===DomainDecisions::NOT_RETURNED) { $facts[$label]['sub']=null; }
+                if (($facts[$label]['sub']??null)===StaffDomainSync::NOT_RETURNED) { $facts[$label]['sub']=null; }
             }
         }
         foreach (self::ROWS as $label=>$row) { if (!$this->sheet()->shows($row)) { unset($facts[$label]); } }
@@ -520,7 +520,7 @@ class ViewDomain extends RecordDetailPage
             if ($notice['restart']??false) {
                 $resume=$this->getAction('resume_observation',false);
                 if ($resume?->isVisible()) { $action=$resume; }
-                else { $notice['body']=trim(($notice['body']??'').' '.DomainDecisions::restart($d,false)); }
+                else { $notice['body']=trim(($notice['body']??'').' '.StaffDomainSync::restart($d,false)); }
             }
             $state=($notice['resume']??false)?($this->familyState()['notice']??$state):$state;
             if (!$readNotice) { $items[]=[$state,implode(' ',array_filter([$notice['title']??null,$notice['body']??null])),$action]; }

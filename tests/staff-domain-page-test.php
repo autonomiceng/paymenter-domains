@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Actions\{AcquisitionActions, Doma
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices, StaffDomainSync};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, DomainSnapshot, ExpiryPrecision, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
@@ -138,7 +138,7 @@ Auth::setUser(staffUser([Staff::VIEW,'admin.domains.manage']));same([Missing::NO
 same([null,'Registrar did not return it. Check the domain at the registrar.'],[$value($active,'Nameservers'),$sub($active,'Nameservers')],'Unread core facts keep their own recovery guidance');
 same('not_read_yet',domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html())['dns']['state'],'The page says so too');
 // A persistent record limit names the condition and a next step that changes it.
-ObservationRecords::hold($active->fresh(),'child_host_limit',new DateTimeImmutable('2026-10-20T15:05:00+00:00'));$next=(string)DomainDecisions::recordHold($active->fresh());
+ObservationRecords::hold($active->fresh(),'child_host_limit',new DateTimeImmutable('2026-10-20T15:05:00+00:00'));$next=(string)StaffDomainSync::recordHold($active->fresh());
 same([true,null,$next],[str_contains($next,'50'),$value($active,'DNS records'),$sub($active,'DNS records')],'Missing DNS gives the recovery the notice gives');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee($next);
 $active->fresh()->update(['observation'=>$coreObservation]);
@@ -460,7 +460,7 @@ expect($value($active,'Last sync')!=='Read stopped','An ended domain does not as
 // Retained failure evidence is history even after the domain ends; it never schedules another read.
 $endedPage=$view()->assertActionHidden('resume_observation')->assertActionHidden('sync_now')->html();
 same([1,1,false],[substr_count(html_entity_decode(strip_tags($endedPage),ENT_QUOTES),(string)$shared()['staff_hold']),substr_count($endedPage,'datetime="'.$endedReadAt.'"'),isset(domainPage($endedPage)['last_sync'])],'The ended page keeps the saved cause and read time once');
-same(null,DomainDecisions::sync($active->fresh()),'The list reads the same');
+same(null,StaffDomainSync::sync($active->fresh()),'The list reads the same');
 $active->fresh()->update(['observation'=>$beforeEnded]);
 DB::table('domains_domains')->where('id',$active->id)->update(['status'=>'active']);
 DB::table('domains_obligation_alerts')->where('domain_id',$active->id)->delete();
