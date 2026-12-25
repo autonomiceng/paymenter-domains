@@ -49,7 +49,7 @@ $app=require $fixture.'/bootstrap/app.php';$logs=[];$artisanStarts=0;
 require_once __DIR__.'/FakeRegistrar.php';
 $clock=new Paymenter\Extensions\Servers\Domains\Tests\FakeClock(new DateTimeImmutable('2026-10-18T12:10:00Z'));
 $app->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-$_SERVER['argv']=['artisan','--env','staging','schedule:work','--token=PRIVATE-ARGUMENT','PRIVATE-CUSTOMER'];
+$_SERVER['argv']=['artisan','schedule:work','--env','staging','--token=PRIVATE-ARGUMENT','PRIVATE-CUSTOMER'];
 $request=Illuminate\Http\Request::create('/domains/pricing?token=PRIVATE-QUERY');
 if($mode==='http'){$app->instance('request',$request);}
 $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::class,static function():void{
@@ -97,6 +97,12 @@ if($phase==='missing'){
 }else{
     same([],NativePaidHooks::serviceMissing(),'Healthy full boot has required Service hooks');
     same([],$warnings,'Healthy full boot emits no hook warning');
+}
+if($mode==='console'){
+    // Anything before the command may be an option's value, so it names no command.
+    $argv=$_SERVER['argv'];$_SERVER['argv']=['artisan','--unknown','PRIVATE-OPTION','schedule:work'];
+    try{same(null,Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookDiagnostics::context([])['command'],'An argument before the command names no command');}
+    finally{$_SERVER['argv']=$argv;}
 }
 same(0,$artisanStarts,'Diagnostics do not start Artisan or command registration callbacks');
 if($mode==='http'){

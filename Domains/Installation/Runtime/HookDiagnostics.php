@@ -35,25 +35,9 @@ final class HookDiagnostics
         catch(\Throwable){ /* A broken cache must not suppress the hook diagnostic. */ }
         logger()->warning('Domains hook unavailable.',['feature'=>$feature,'notice'=>$notice,...$context]);
     }
+    /** The artisan command, only when it is the first argument: anything before it may be an option's value. */
     private static function command(): ?string
-    {
-        // Symfony globals plus Laravel's optional --env value, without starting Artisan.
-        $definition=(new \Symfony\Component\Console\Application)->getDefinition();
-        $definition->addOption(new \Symfony\Component\Console\Input\InputOption('env',null,\Symfony\Component\Console\Input\InputOption::VALUE_OPTIONAL));
-        $prefix=[];
-        foreach($_SERVER['argv']??[] as$token){
-            if(!is_string($token)){return null;}
-            $prefix[]=$token;
-            $input=new \Symfony\Component\Console\Input\ArgvInput($prefix);
-            try{$input->bind($definition);}
-            // Unknown or malformed options make the following values unsafe to attribute.
-            catch(\Symfony\Component\Console\Exception\RuntimeException){return null;}
-            $command=$input->getArgument('command');
-            // Stop before command-specific options and customer arguments are parsed.
-            if($command!==null){return $command;}
-        }
-        return null;
-    }
+    { $first=$_SERVER['argv'][1]??null; return is_string($first)&&!str_starts_with($first,'-')?$first:null; }
     public static function deferred(int $operation,array $missing): void
     {
         if(isset(self::$deferred[$operation])){return;}
