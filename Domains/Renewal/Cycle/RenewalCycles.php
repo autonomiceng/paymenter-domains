@@ -34,6 +34,7 @@ final readonly class RenewalCycles
     private const EARLY_DAYS = 7;
     private const EARLY_REASON = 'Early renewal not paid';
     private const OFF_REASON = 'Auto-renew turned off';
+    private const EXPIRY_DAY_REASON = 'Unpaid on expiry day';
     public const OFF_REFUSED = 'We couldn’t cancel the renewal invoice. Auto-renew is still on. Try again or contact support.';
     public function __construct(private AccountBindings $bindings, private Clock $clock) {}
     public static function key(Domain $d): string { return 'renew:'.$d->id.':g'.$d->authority_generation.':'.$d->provider_expires_at->format('Y-m-d'); }
@@ -225,7 +226,8 @@ final readonly class RenewalCycles
         if (!DomainBilling::expired($seed, $now)) { return; }
         // Expired holdings stay in the cursor; take row locks only when an unpaid renewal may remain.
         if (!$seed->operations()->where('action', 'renew')->whereIn('state', OperationEvent::UNSENT)->exists()) { return; }
-        self::retirePicked($seed, static fn ($op, $l) => DomainBilling::expired($l['domain'], $now) && self::expiredInvoice($op, $now), 'Domain expired', $this->clock);
+        self::retirePicked($seed, static fn ($op, $l) => DomainBilling::expired($l['domain'], $now) && self::expiredInvoice($op, $now),
+            BillingCalendar::passed($seed->provider_expires_at->format('Y-m-d'), $now) ? 'Domain expired' : self::EXPIRY_DAY_REASON, $this->clock);
     }
     /** Late invoices keep their own precise deadline, rather than immediately closing at the old expiry. */
     public static function expiredInvoice(Operation $op, \DateTimeImmutable $now): bool

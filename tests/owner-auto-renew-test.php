@@ -55,6 +55,15 @@ expect(isset(domainPage($page($d))['renew']),'Late owner page offers renewal');
 $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');$late=domainPage($page($d));
 expect(!isset($owners->present($d->fresh())->renewNow['url']),'Cutoff hides manual renewal');
 same([['2027-10-18'],false],[$late['expires']['dates'],isset($late['renew'])],'After the cutoff the expiry remains visible and no renewal is offered');
+// On the expiry day alone the Auto-renew row says renewal is closed and opens one ticket. Billing refuses the order then too.
+$closed=static function(string $at,array $with=[])use($clock,$owners,$d):bool {
+    $clock->instant=new DateTimeImmutable($at);$owned=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owners->present($d->fresh())),...$with]);
+    return Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::renewalClosed($owned,Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($owned,'/support')); };
+$tickets=static fn():int=>storefrontDom($page($d))->query('//*[@id="auto-renew"]//a[contains(@href,"tickets")]')->length;
+foreach(['2027-10-17T23:59:59Z'=>[false,0],'2027-10-18T00:00:00Z'=>[true,1],'2027-10-18T23:59:59Z'=>[true,1],'2027-10-19T00:00:00Z'=>[false,0]] as $at=>$expected){same($expected,[$closed($at),$tickets()],'Renewal closed, and its ticket link, at '.$at);}
+same([false,false],[$closed('2027-10-18T12:00:00Z',['renewNow'=>['status'=>'paid']]),$closed('2027-10-18T12:00:00Z',['departureSuspected'=>true])],'A paid renewal or a suspected departure is not a closed renewal');
+$refused=null;try{$billing->invoice($d->id,$user,1);}catch(RuntimeIneligible $e){$refused=$e->reason;}
+same(RuntimeReason::OutsideCalendar,$refused,'Billing refuses a renewal ordered on the expiry day');
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');
 $summary=(new DomainSummaries)->one($user,$d->id);expect($summary->renewalOff,'List summary also shows Off');
 $before=Invoice::count();same(null,$billing->invoice($d->id),'Off skips scheduled invoice');same($before,Invoice::count(),'Off creates no invoice');

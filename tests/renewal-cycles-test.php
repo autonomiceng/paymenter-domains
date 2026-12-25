@@ -64,12 +64,13 @@ $cases['unpaid']=static function()use($fixed):void {extract($fixed);
         $snapshot=static fn()=>serialize([$unpaid->fresh()->getRawOriginal(),$unpaidInvoice->fresh()->getRawOriginal()]);
         $clock->instant=new DateTimeImmutable('2027-10-17T23:59:59Z');$before=$snapshot();
         $cycles->expireUnpaid($expiredDomain->id);same($before,$snapshot(),'Day before expiry preserves '.$case);
-        $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');$calls=$state->calls;$writes=$state->writes;
+        // One cleanup runs late, the day after expiry.
+        $clock->instant=new DateTimeImmutable($case==='manual_off'?'2027-10-19T00:00:00Z':'2027-10-18T00:00:00Z');$calls=$state->calls;$writes=$state->writes;
         $cycles->expireUnpaid($expiredDomain->id);
         if(in_array($case,['manual_on','manual_off','scheduled_on','scheduled_off'],true)){
             same(['cancelled','rejected','renewal_cancelled_unpaid'],[$unpaidInvoice->fresh()->status,$unpaid->fresh()->state,$unpaid->fresh()->safe_code],'Expiry cancels unpaid '.$case);
             $audit=$unpaid->fresh()->policy['unpaid_retirement'];
-            same(['Domain expired',$unpaidInvoice->id,['invoice'=>'pending','operation'=>'waiting'],['invoice'=>'cancelled','operation'=>'rejected']],
+            same([$case==='manual_off'?'Domain expired':'Unpaid on expiry day',$unpaidInvoice->id,['invoice'=>'pending','operation'=>'waiting'],['invoice'=>'cancelled','operation'=>'rejected']],
                 [$audit['reason'],$audit['invoice_id'],$audit['before'],$audit['after']],'Cancellation retains financial audit');
         }else{same($before,$snapshot(),'Expiry skips '.$case);}
         $after=$snapshot();$cycles->expireUnpaid($expiredDomain->id);same($after,$snapshot(),'Repeated expiry cleanup is a no-op: '.$case);

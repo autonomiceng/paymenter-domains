@@ -41,7 +41,7 @@ final class ReminderTemplates
         $paid="@if(\$renewal['card'])We hadn't renewed the domain, so we started a {{ \$renewal['card'] }} refund to your original payment method.@if(\$renewal['credit']) We added {{ \$renewal['credit'] }} to your account credit.@endif @elseif(\$renewal['credit'])"
             ."We hadn't renewed yet, so the {{ \$renewal['amount'] }} you paid is now account credit.@endif ";
         // True in every state without invoice or auto-renew facts, so it names neither. While renewal invoices are paused it says so.
-        $plain=static fn(string $line,string $end=''):string=>'@elseif($plain ?? false)'.$line."This domain hasn't been renewed yet.@if(\$paused ?? false) ".RenewalPayment::PAUSED.'@endif '.self::RENEW.$end;
+        $plain=static fn(string $line,string $end=''):string=>'@elseif($plain ?? false)'.$line."@if(\$paused ?? false)Your domain hasn't been renewed yet. ".RenewalPayment::PAUSED." To renew now, visit the domain page or open a ticket.@else This domain hasn't been renewed yet. ".self::RENEW.'@endif'.$end;
         return [
             // ICANN requires both expiry notices, so customers can't turn off their email.
             'domains_domain_expiring'=>array_replace($common,['mail_enabled'=>'force','name'=>'Domain expiring soon','subject'=>'{{ $domain }} expires on {{ $expires }}',

@@ -189,7 +189,7 @@ app(RuntimeWork::class)->tick();same([$expiryDebts[0][0]->id],array_keys($expiry
 foreach($expiryDebts as [$holding,$debt]){
     same('cancelled',$debt->fresh()->status,'Existing scheduled work cancels expired renewal debt');
     $retired=Operation::where('invoice_id',$debt->id)->sole();same('renewal_cancelled_unpaid',$retired->safe_code,'Scheduled work retains terminal proof');
-    same('Domain expired',$retired->policy['unpaid_retirement']['reason'],'Scheduled cancellation is audited');
+    same('Unpaid on expiry day',$retired->policy['unpaid_retirement']['reason'],'Scheduled cancellation is audited');
 }
 $closed=serialize(array_map(fn($pair)=>[$pair[1]->fresh()->getRawOriginal(),Operation::where('invoice_id',$pair[1]->id)->sole()->getRawOriginal()],$expiryDebts));
 $clock->instant=$clock->now()->modify('+122 seconds');app(RuntimeWork::class)->tick();

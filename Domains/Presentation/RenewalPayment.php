@@ -7,10 +7,14 @@ use Illuminate\Support\HtmlString;
 final class RenewalPayment
 {
     public const PAUSED = 'Auto-renew resumes when we restart renewal invoices.';
-    /** The owner's line. link: the words in it that open Payment methods, null for none.
-     * @return array{text:string,link:?string} */
-    public static function ownerLine(OwnedDomain $domain, bool $on): array
+    /** The owner's line. link: the words in it that open url, or Payment methods without one; null for none.
+     * @return array{text:string,link:?string,url?:string} */
+    public static function ownerLine(OwnedDomain $domain, bool $on, DomainSheet $sheet, ?string $support): array
     {
+        if (DomainPage::renewalClosed($domain, $sheet)) {
+            ['text' => $text, 'action' => $ticket] = DomainPage::supportCheck(DomainPage::LATE, $support);
+            return ['text' => rtrim('Online renewal is closed. '.$text.' '.($ticket['label'] ?? '')), 'link' => $ticket['label'] ?? null, 'url' => $ticket['url'] ?? null];
+        }
         if ($on && !$domain->invoicesScheduled) { return ['text' => self::PAUSED, 'link' => null]; }
         // An issued invoice says in its own slots how it is paid.
         if (!$on || $domain->complimentary || DomainPage::invoiceState($domain) !== null) { return ['text' => '', 'link' => null]; }
@@ -33,10 +37,11 @@ final class RenewalPayment
             default => 'Auto Pay uses '.self::method(trim($method), $whose).'.',
         };
     }
-    /** What turning Auto-renew off does, for its dialog. After expiry it says when the domain expired and no longer asks to renew it. */
+    /** What turning Auto-renew off does, for its dialog. From the expiry day on it no longer asks to renew it. */
     public static function offRisk(OwnedDomain $domain): string|HtmlString
     {
-        $invoice = CustomerValues::invoice($domain->invoiceLink['name'] ?? ''); $past = $domain->daysLeft < 0; $expires = $domain->name.($past ? ' expired' : ' expires').($domain->expiry ? ' on '.StaffTime::day($domain->expiry) : '');
+        $invoice = CustomerValues::invoice($domain->invoiceLink['name'] ?? ''); $past = $domain->daysLeft < 0; $today = $domain->daysLeft === 0;
+        $expires = $domain->name.($past ? ' expired' : ' expires').($today ? ' today' : ($domain->expiry ? ' on '.StaffTime::day($domain->expiry) : ''));
         $link = static fn (string $text, ?string $url): string => $url === null ? e($text) : '<a class="domains-a" href="'.e($url).'">'.e($text).'</a>';
         return match (true) {
             ($domain->autoRenew['invoice'] ?? null) === 'cancel' => $past ? $expires.'. We’ll cancel '.$invoice.'.' : 'We’ll cancel '.$invoice.'. '.$expires.'.',
@@ -44,7 +49,7 @@ final class RenewalPayment
                 .StaffTime::day($domain->invoiceLink['until']).'. If it fails, we’ll cancel the invoice.',
             ($domain->autoRenew['invoice'] ?? null) === 'partial' => new HtmlString($link((string) $invoice, $domain->invoiceLink['url']).' is partly paid. '.$link('Contact support', Missing::supportUrl()).' to turn off Auto-renew.'),
             ($domain->invoiceLink['status'] ?? null) === 'paid' => 'Your paid renewal will still go ahead.',
-            default => $expires.($past ? '.' : ' unless you renew it.'),
+            default => $expires.($past || $today ? '.' : ' unless you renew it.'),
         };
     }
     /** Only a card gives its last four digits. */
