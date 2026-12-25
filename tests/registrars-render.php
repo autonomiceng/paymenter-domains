@@ -27,7 +27,7 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettin
 $full=staffUser([Staff::VIEW,Staff::POLICY,Staff::COSTS,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
 \Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::registerRoutes(Filament::getCurrentPanel());app('router')->getRoutes()->refreshNameLookups();
 // Healthy accounts: the site offers everything, prices were read an hour ago and Enom's login is saved.
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true,'domains.enom_writes.management'=>true]);
+enomTestSite();
 $at=$clock->now()->getTimestamp();$generation=\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation();
 Illuminate\Support\Facades\DB::table('domains_accounts')->whereIn('id',[$enom->id,$silo->id])->update(['offer_work'=>json_encode(['pending'=>[],'feed_due'=>$at+82800,'catalogue_generation'=>$generation]),
     'offer_feed_tried_at'=>$at-3600,'offer_feed_succeeded_at'=>$at-3600,'offer_feed_failure'=>null]);
@@ -43,7 +43,7 @@ foreach(['enom'=>$enom,'namesilo'=>$silo] as $key=>$a){
     }
 }
 $save('list-login-refused',Livewire::actingAs($full)->test(RegistrarSetup::class));
-config(['domains.enom_identity.environment'=>null,'domains.enom_catalogue.enabled'=>false]);
+config(['domains.enom_identity.environment'=>null]);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings(new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry));
 $save('account-enom-off-on-site',Livewire::actingAs($full)->test(RegistrarAccount::class,['account'=>$enom->server_id]));
 $save('list-off-on-site',Livewire::actingAs($full)->test(RegistrarSetup::class));

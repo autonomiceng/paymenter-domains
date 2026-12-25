@@ -293,10 +293,7 @@ Sleep::whenFakingSleep(static fn () => DB::table('domains_read_budgets')->where(
 same([0, ['net']], [$run(TestCatalogue::class, $enroll)[0], $sold()], 'A rerun with an answer sells .net again after waiting for the read budget');
 Sleep::assertSleptTimes(1);
 Sleep::fake(false);
-[$code, $out] = $run(TestCatalogue::class, $configure);
-expect($code === 1 && str_contains($out, 'TEST transfer deployment is unavailable. Fix:'), 'Enom without the TEST transfer deployment refuses with the reason: '.trim($out));
-same($before, $state(), 'The refused Enom run changes nothing');
-config(['domains.namesilo_test.catalogue' => false]);
+config(['domains.namesilo_account.environment' => null]);
 same(1, $run(TestReadiness::class, $check)[0], 'A previously prepared account is unavailable without its TEST runtime');
 // Six runs check their endings in one list; the two silent runs then recheck each silent ending alone.
 same(['getPrices', ...array_fill(0, 9, 'checkRegisterAvailability')], $GLOBALS['nsPhysical'],

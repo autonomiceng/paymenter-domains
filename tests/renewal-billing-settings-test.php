@@ -124,14 +124,14 @@ same($saved,$state(),'Denied submissions write nothing');
 
 // The account's Renewals switch still starts and stops its own invoices, once the invoice days can be read.
 $writer->run($review(),$valid);
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.renewal'=>true]);
+enomTestSite();
 $switcher=staffUser([...$permissions,Review::permission('test_renewal')]);$renewals=setupAction('test_renewal',(int)$enom->id);$binding=AccountBindings::binding(Account::where('server_id',$enom->id)->sole());
 $page=static fn()=>Livewire::actingAs($switcher)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$enom->id])->mountAction($renewals)->assertActionMounted($renewals);
 $halves=static fn():array=>[EnomTestRenewal::accepted($binding),Billing::scheduled($enom->id)];
 $page()->callMountedAction();same([true,true],$halves(),'On allows renewals and issues invoices');
 $page()->callMountedAction();same([false,false],$halves(),'Off stops both');
 // A half left on reads On, so one click stops it, also after the site withdraws renewals.
-fixtureRules($enom,['scheduled_invoices'=>true]);config(['domains.enom_writes.renewal'=>false]);
+fixtureRules($enom,['scheduled_invoices'=>true]);config(['domains.enom_identity.environment'=>null]);
 $shown=function()use($enom,$binding,$switcher):array {
     Auth::setUser($switcher);$account=Account::where('server_id',$enom->id)->sole();
     $switches=array_column(AccountChecklist::setup($account,['label'=>'Active','reason'=>null]),'value','action');

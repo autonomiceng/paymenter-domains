@@ -73,8 +73,8 @@ foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice
         DB::table('domains_operations')->where('id',$row->id)->update($attrs);
     }
     if($fault==='expired-deadline'){$clock->instant=\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($row,$clock->now());}
-    Auth::setUser($staff);config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.transfer'=>true]);
-    if($fault==='retained-cap-disabled'){config(['domains.enom_catalogue.enabled'=>false,'domains.enom_writes.registration'=>false,'domains.enom_writes.transfer'=>false]);}
+    Auth::setUser($staff);enomTestSite();
+    if($fault==='retained-cap-disabled'){config(['domains.enom_identity.environment'=>null]);}
     if(in_array($fault,['permission','complimentary-permission'],true)){$staff->role->update(['permissions'=>array_values(array_diff($all,[$fault==='permission'?'admin.domains.manage':'admin.domains.fund']))]);}
     $row=$row->fresh();$before=$row->getRawOriginal();$io=$registrarIo();$reading=true;
     $visible=RequestOffers::relevant('release',$row);$notice=RequestFacts::notice($row);$reading=false;

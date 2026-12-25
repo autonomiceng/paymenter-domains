@@ -49,8 +49,8 @@ $refusals = [
 ];
 // The purchase switch guards only what runs inside: the fixture engine sends through its own transport.
 $on = static function (Closure $work): mixed {
-    config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true, 'domains.enom_writes.registration' => true]);
-    try { return $work(); } finally { config(['domains.enom_writes.registration' => false]); }
+    enomTestSite();
+    try { return $work(); } finally { config(['domains.enom_identity.environment' => null]); }
 };
 $wait = static function (int $seconds) use ($clock): void {
     $clock->instant = $clock->now()->modify('+'.$seconds.' seconds'); Carbon\Carbon::setTestNow($clock->now()); Carbon\CarbonImmutable::setTestNow($clock->now());

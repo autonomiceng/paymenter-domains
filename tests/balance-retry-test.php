@@ -102,12 +102,11 @@ $report=static function(array $failures):void{if($failures){throw new RuntimeExc
 // One held acquisition per retry kind: the first shortfall is proven unsent, then funds, pacing or a cap decide the send.
 $retry=static function(string $case,array &$failures)use($fixed):void {extract($fixed);
     $advance(61);$state->funds='1.00';$state->price='6.00';$noticeBefore=$notices();
-    config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.transfer'=>true]);
+    enomTestSite();
     // Each case starts a fresh checkout after the preceding case's multi-day backoff.
     activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$offerPorts);
     activeCommerceCostObservations($clock->now(),$clock->now()->modify('+30 days'),$offerPorts);
     $op=$new(placeholderComFixtureName('balance-'.str_replace('_','-',$case).'-placeholder.com'),true,true,$case==='transfer'?'transfer':'register');$state->query=OperationClaims::query($op,$op->domain);
-    config(['domains.enom_writes.registration'=>false]);
     $worker->operation($op->id);$held=$op->fresh();
     same(['held','registrar_balance_insufficient','absent'],[$held->state,$held->safe_code,($held->acquisitionAttempt()?->attempt() ?? [])['seal']],$case.': initial shortfall is proven unsent');
     same($noticeBefore+1,$notices(),'First shortfall alerts staff once');
@@ -117,7 +116,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
     $unread=static fn():int=>App\Models\Notification::where('user_id',$staff->id)->where('url',$alert->url)->whereNull('read_at')->count();
     // Another order of the same account that comes up short of the same funds.
     $short=static function(string $name)use($new,$state,$worker,$op) {
-        config(['domains.enom_writes.registration'=>true]);$other=$new(placeholderComFixtureName($name),true,true,'register');config(['domains.enom_writes.registration'=>false]);
+        $other=$new(placeholderComFixtureName($name),true,true,'register');
         $state->query=OperationClaims::query($other,$other->domain);Cache::flush();$worker->operation($other->id);$state->query=OperationClaims::query($op,$op->domain);
         return $other->fresh();
     };
@@ -208,7 +207,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 expect(Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->contains(fn($job)=>$job->operationId===$op->id),'Due held order enters the existing queue');
             }
             if(in_array($case,['read_cap','sealed_cap','sealed_error'],true)){
-                if($case!=='read_cap'){config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true]);}
+                if($case!=='read_cap'){enomTestSite();}
                 $state->cap=$case==='read_cap';$state->prewireCap=$case==='sealed_cap';$state->prewireError=$case==='sealed_error';
                 $worker->operation($op->id);
                 same(['held','write_rate_limited','absent'],[$op->fresh()->state,$op->fresh()->safe_code,($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']],'Our cap defers a proven-unsent retry');
@@ -224,7 +223,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 }
             }
             if($case==='sent_cap'){
-                config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true]);
+                enomTestSite();
                 $state->afterwireCap=true;
             }
             $worker->operation($op->id);$worker->operation($op->id);
@@ -257,7 +256,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
         }
     }catch(Throwable $e){$failures[]=$case.': '.$e->getMessage();}
     same($noticeBefore+$rang,$notices(),'Repeated retries do not spam the hold alert');
-    $state->cap=false;$state->prewireCap=false;$state->prewireError=false;$state->afterwireCap=false;config(['domains.enom_writes.registration'=>false]);
+    $state->cap=false;$state->prewireCap=false;$state->prewireError=false;$state->afterwireCap=false;
 };
 // Funds deadline, funds arriving and a long shortfall.
 $cases['funding']=static function()use($retry,$pin,$report):void {
@@ -287,9 +286,8 @@ $cases['caps']=static function()use($retry,$pin,$report):void {
 $cases['stored']=static function()use($fixed,$pin,$report):void {extract($fixed);
     $pin();$failures=[];
     foreach([['usd_balance_required',false],['enom_test_transfer_usd_balance_required',false],['usd_balance_required',true]] as [$oldCode,$claimed]){
-        $advance(61);config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.transfer'=>true]);
+        $advance(61);enomTestSite();
         $op=$new(placeholderComFixtureName('old-balance-'.($oldCode==='usd_balance_required'?'register':'transfer').'-'.($claimed?'claimed':'unclaimed').'-placeholder.com'),true,true,$oldCode==='usd_balance_required'?'register':'transfer');
-        config(['domains.enom_writes.registration'=>false]);
         $original=$claimed?$claims->claim($op->id)[0]:null;
         if($original){$claims->finish($original,null,$oldCode);$op=$op->fresh();}
         else{$op=$claims->holdUnclaimed($op->id,$oldCode);}$state->query=OperationClaims::query($op,$op->domain);$state->funds='100.00';$before=$state->sends;$first=count($state->readers);
@@ -302,8 +300,8 @@ $cases['stored']=static function()use($fixed,$pin,$report):void {extract($fixed)
         if($original){same(($original->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Stored claimed retry retains its original claim');}
         }catch(Throwable $e){$failures[]=$oldCode.': '.$e->getMessage();}
     }
-    $advance(61);config(['domains.enom_writes.registration'=>true]);$op=$new(placeholderComFixtureName('old-balance-low-placeholder.com'));
-    config(['domains.enom_writes.registration'=>false]);$op=$claims->holdUnclaimed($op->id,'usd_balance_required');
+    $advance(61);$op=$new(placeholderComFixtureName('old-balance-low-placeholder.com'));
+    $op=$claims->holdUnclaimed($op->id,'usd_balance_required');
     $state->query=OperationClaims::query($op,$op->domain);$state->funds='1.00';$before=$state->sends;
     try {
     $dispatch->enqueue($op->id);$advance(900);$worker->operation($op->id);
@@ -320,8 +318,8 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
     // A failed read or missing price retries the same way, with no click and no send, then runs the full fresh preflight.
     $retried=static fn($op)=>$op->fresh()->policy['read_retries']??0;
     foreach(['read'=>['available',null,true,'registrar_read_failed'],'price'=>['priced',false,true,'registrar_price_missing'],'balance_read'=>['funds',null,'100.00','registrar_read_failed']] as $case=>[$edge,$broken,$healthy,$code]){
-        $advance(61);config(['domains.enom_writes.registration'=>true]);$op=$new(placeholderComFixtureName('retry-'.str_replace('_','-',$case).'-placeholder.com'));
-        config(['domains.enom_writes.registration'=>false]);$state->query=OperationClaims::query($op,$op->domain);$state->funds='100.00';$state->price='6.00';$state->$edge=$broken;$noticeBefore=$notices();$before=$state->sends;
+        $advance(61);$op=$new(placeholderComFixtureName('retry-'.str_replace('_','-',$case).'-placeholder.com'));
+        $state->query=OperationClaims::query($op,$op->domain);$state->funds='100.00';$state->price='6.00';$state->$edge=$broken;$noticeBefore=$notices();$before=$state->sends;
         try {
         $worker->operation($op->id);$held=$op->fresh();
         same(['held',$code,'absent',1],[$held->state,$held->safe_code,($held->acquisitionAttempt()?->attempt() ?? [])['seal'],$retried($op)],$case.': refusal is proven unsent');
@@ -341,8 +339,8 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
     // Past the quick retries a failed read retries daily and pages nobody. Each try runs the full fresh preflight:
     // a healed price read sends once, and a name taken meanwhile meets its own refusal and is never sent.
     // A read that fails after a funds shortage starts its own streak: staff never see the shortage's date as the failure's start.
-    $advance(61);config(['domains.enom_writes.registration'=>true]);$op=$new(placeholderComFixtureName('retry-streak-placeholder.com'));
-    config(['domains.enom_writes.registration'=>false]);$state->query=OperationClaims::query($op,$op->domain);$state->price='6.00';
+    $advance(61);$op=$new(placeholderComFixtureName('retry-streak-placeholder.com'));
+    $state->query=OperationClaims::query($op,$op->domain);$state->price='6.00';
     try {
     $state->funds='1.00';$worker->operation($op->id);same('registrar_balance_insufficient',$op->fresh()->safe_code,'streak: the order first waits for funds');
     $state->funds='100.00';$state->priced=false;$advance(900);$worker->operation($op->id);$worker->operation($op->id);
@@ -369,8 +367,8 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
     // A healed quote above the paid price meets the price refusal.
     foreach(['price'=>['priced',false,true,'registrar_price_missing',1,'pending','6.00'],'taken'=>['available',null,false,'registrar_read_failed',0,'held','6.00'],
         'higher'=>['priced',false,true,'registrar_price_missing',0,'held','6.01']] as $case=>[$edge,$broken,$healed,$code,$sends,$end,$healedPrice]){
-        $advance(61);config(['domains.enom_writes.registration'=>true]);$op=$new(placeholderComFixtureName('retry-daily-'.$case.'-placeholder.com'));
-        config(['domains.enom_writes.registration'=>false]);$state->query=OperationClaims::query($op,$op->domain);$state->funds='100.00';$state->price='6.00';$noticeBefore=$notices();$before=$state->sends;
+        $advance(61);$op=$new(placeholderComFixtureName('retry-daily-'.$case.'-placeholder.com'));
+        $state->query=OperationClaims::query($op,$op->domain);$state->funds='100.00';$state->price='6.00';$noticeBefore=$notices();$before=$state->sends;
         try {
         $state->$edge=$broken;$worker->operation($op->id);$readAt=$clock->now()->getTimestamp();
         foreach(range(2,BalanceRetries::READ_LIMIT) as $count){$advance(21600);$worker->operation($op->id);same($count,$retried($op),$case.': each failed read counts');}
@@ -398,8 +396,8 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
     $state->available=true;
     // A check with no reply keeps checking at the cap after the quick checks, pages nobody, and sends once when it heals.
     $noReply=static function(string $name)use($advance,$new,$state,$worker):Paymenter\Extensions\Servers\Domains\Models\Operation {
-        $advance(61);config(['domains.enom_writes.registration'=>true]);$op=$new(placeholderComFixtureName($name));
-        config(['domains.enom_writes.registration'=>false]);$state->query=OperationClaims::query($op,$op->domain);$state->funds='100.00';$state->noReply=true;
+        $advance(61);$op=$new(placeholderComFixtureName($name));
+        $state->query=OperationClaims::query($op,$op->domain);$state->funds='100.00';$state->noReply=true;
         $worker->operation($op->id);return $op;
     };
     $op=$noReply('retry-no-reply-placeholder.com');$noticeBefore=$notices();$before=$state->sends;
@@ -426,7 +424,7 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
 $cases['acceptance']=static function()use($fixed,$pin,$report):void {extract($fixed);
     $pin();$failures=[];
     $heldForAcceptance=static function(string $name)use($new,$worker,$state,$advance,$clock):Paymenter\Extensions\Servers\Domains\Models\Operation {
-        $advance(61);config(['domains.enom_writes.registration'=>true]);$op=$new(placeholderComFixtureName($name));config(['domains.enom_writes.registration'=>false]);
+        $advance(61);$op=$new(placeholderComFixtureName($name));
         $state->query=OperationClaims::query($op,$op->domain);$state->available=null;$state->funds='100.00';$state->price='6.00';$worker->operation($op->id);$state->available=true;
         $old=$op->fresh();$policy=$old->policy;unset($policy['balance_retry'],$policy['read_retries']);$old->policy=$policy;
         DB::transaction(static function () use ($op,$old,$clock): void {

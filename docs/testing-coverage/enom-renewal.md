@@ -1,9 +1,8 @@
 # Enom TEST renewal composition
 
-Set `domains.enom_identity.environment` to `test`, `domains.enom_catalogue.enabled`
-and `domains.enom_writes.renewal` to boolean `true` before extension boot. Restart
-web and queue workers after changing deployment configuration. Registration has
-its own opt-in. Live or unset identity environments refuse TEST renewal. This
+Set `domains.enom_identity.environment` to `test` before extension boot. Restart
+web and queue workers after changing deployment configuration. Live or unset
+identity environments refuse TEST renewal. This
 configuration supplies no processing, catalogue or financial approval.
 
 Use the existing positively verified TEST account and accepted annual holder
@@ -11,7 +10,7 @@ renewal terms. In Registrars, the **Renewals** switch records an
 independent check of Extend, the TEST route, request interval and USD balance.
 The encrypted review binds to the immutable account fingerprint and exact protocol.
 Clearing it stops new writes; retained attempts still reconcile while the
-deployment opt-in stays on. Turning off the deployment opt-in pauses confirmation. It never permits resend or automatic credit.
+site stays in TEST identity mode. Leaving that mode pauses confirmation. It never permits resend or automatic credit.
 
 The **Renewals** switch writes acceptance and `domains_billing_enabled` together, and
 a paid-renewal request refuses without acceptance, so a customer cannot pay for a

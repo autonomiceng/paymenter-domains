@@ -8,6 +8,7 @@ Illuminate\Support\Facades\Queue::fake();
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 
@@ -24,7 +25,7 @@ $scenarioNew = static function (int $i, string $action, string $name, bool $paid
     $state->query = \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::query($op, $op->domain);
     return $paid ? scenarioFund($op) : $op->fresh();
 };
-$registrationExchange = static function ($origin, $command, $p, $timeout) use ($state, $exchange): string {
+$registrationExchange = static function ($origin, $command, $p, $timeout) use ($state, $exchange, &$binding): string {
     same(0, Illuminate\Support\Facades\DB::transactionLevel(), 'Every exchange outside locks');
     expect($timeout > 0 && $timeout <= 25000, 'Every exchange bounded');
     if (in_array($command, ['contactAdd', 'contactList'], true)) {
@@ -33,6 +34,8 @@ $registrationExchange = static function ($origin, $command, $p, $timeout) use ($
     }
     $state->calls[] = $command;
     if ($state->duringWrite) { ($state->duringWrite)($command); }
+    // The real wire spends the armed Test purchase before a byte leaves, so a reply lost after it is a possible send.
+    if ($command === 'Purchase' && EnomTestCalls::purchaseUnconsumed($binding->fingerprint)) { EnomTestCalls::authorizeSend($binding, true, EnomTestCalls::prepareSend($binding, true)); }
     if ($state->mode === 'lost') { throw new RuntimeException('Synthetic response loss'); }
     if (in_array($command, ['Purchase', 'ModifyNS', 'GetDNS'], true)) {
         same('https://resellertest.enom.com/interface.asp', $origin, 'Enom fixed origin');

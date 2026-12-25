@@ -24,6 +24,5 @@ final class EnomTestTransfer
         return self::accepted($b)?(Capabilities::routed()??throw new \DomainException(FreshInstallation::MESSAGE))->endings($b,'transfer'):[];
     }
     public static function deploymentEnabled(): bool
-    { return config('domains.enom_writes.transfer')===true&&config('domains.enom_identity.environment')==='test'&&config('domains.enom_catalogue.enabled')===true
-        ||config('domains.enom_identity.environment')==='live'&&config('domains.enom_live.transfer')===true; }
+    { return config('domains.enom_identity.environment')==='test'||config('domains.enom_identity.environment')==='live'&&config('domains.enom_live.transfer')===true; }
 }

@@ -19,9 +19,7 @@ final class TestRuntime
     {
         try {
             ActivationEvidence::testAccount($binding);
-            return config('domains.namesilo_test.catalogue',true)===true
-                &&($feature===null||in_array($feature,['registration','transfer','renewal','management'],true)
-                    &&config('domains.namesilo_test.'.$feature,true)===true);
+            return $feature===null||in_array($feature,['registration','transfer','renewal','management'],true);
         }catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
     }
     public static function factory(AccountBinding $binding): \Closure

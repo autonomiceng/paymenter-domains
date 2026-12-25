@@ -7,7 +7,6 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, IdentityRefused};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
@@ -66,7 +65,7 @@ $calls=count($GLOBALS['identityCalls']);$configure(['environment'=>'live'],false
 same($calls,count($GLOBALS['identityCalls']),'Staff environment refusal makes no call');
 $configure(['registrar'=>'namesilo','api_key'=>'synthetic-key'],false,'Connection checks are off on this site. Nothing was sent to the registrar.');
 }
-same(false,$a->fresh()->processing_enabled,'All attempts leave processing off');expect(!app(RuntimePorts::class)->accepted($a->fresh()),'Identity installs no write ports');
+same(false,$a->fresh()->processing_enabled,'All attempts leave processing off');
 try{app(AccountBindings::class)->requireProcessing(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a->fresh()));expect(false,'Processing guard required');}catch(DomainException){}
 try{app(AccountBindings::class)->reader($server->id);expect(false,'Catalogue acceptance still required');}catch(RuntimeException){}
 Log::shouldNotHaveReceived('warning');Log::shouldNotHaveReceived('error');
@@ -84,7 +83,7 @@ $calls=count($GLOBALS['identityCalls']);app(\Paymenter\Extensions\Servers\Domain
 same($calls,count($GLOBALS['identityCalls']),'Daily balance stays off wire even with accepted catalogue');
 // Keep unrelated public data updating socket-free while exercising the actual scheduler turn.
 app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class)->tick();
-same($calls,count($GLOBALS['identityCalls']),'Runtime turn cannot promote staff factory to background reads');
+same(['PE_GetRetailPricing'],array_column(array_slice($GLOBALS['identityCalls'],$calls),'Command'),'The worker turn reads prices for a connected Test account and nothing else');$calls=count($GLOBALS['identityCalls']);
 // The deployed Enom account offers Import domain through its own import reader; building it sends nothing.
 expect(array_key_exists($binding->serverId,Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\AdoptDomain::accountOptions()),'Import domain lists the deployed Enom account');
 expect(app(AccountBindings::class)->adoptionReader($binding,app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)) instanceof Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomAdoptionReader,'Deployed Enom builds its import reader');

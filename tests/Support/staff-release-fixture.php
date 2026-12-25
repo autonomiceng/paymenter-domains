@@ -19,7 +19,7 @@ $guidance=static function($row,array $notice,bool $visible):void{
     }
 };
 $all=[...$all,Staff::COSTS,Staff::METADATA];$staff->role->update(['permissions'=>$all]);
-$deployment=[];foreach(['domains.enom_identity.environment','domains.enom_catalogue.enabled','domains.enom_writes.registration','domains.enom_writes.transfer'] as $key){$deployment[$key]=config($key);}
+$deployment=[];foreach(['domains.enom_identity.environment'] as $key){$deployment[$key]=config($key);}
 DB::listen(static function($query)use(&$reading):void{
     if($reading){expect(DB::transactionLevel()===0&&preg_match('/^\s*select\b/i',$query->sql)&&!str_contains(strtolower($query->sql),'for update'),'Offer loads read-only facts without locks');}
 });

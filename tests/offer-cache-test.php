@@ -80,17 +80,12 @@ offerCommerceAsStaff(fn () => activeFixtureSeller($fixturePorts, 'com', $policy-
 CallerRouting::reset();
 $public = app(Storefront::class);
 $listed = fn () => array_column($public->endings(), null, 'tld')['com'] ?? null;
-$deployment = config('domains.namesilo_test');
-unset($deployment['registration']);
-config(['domains.namesilo_test' => $deployment]);
 $warm = $listed();
 same([1], $warm['terms'] ?? null, 'Installed list warms a NameSilo TEST registration offer');
-foreach ([false, null] as $disabled) {
-    config(['domains.namesilo_test.registration' => $disabled]);
-    commerceReject(fn () => $public->offer('com', 'register', 1));
-    same(null, $listed(), 'Warm public list withdraws NameSilo TEST registration when the deployment switch is '.var_export($disabled, true));
-    config(['domains.namesilo_test' => $deployment]);
-    same($warm, $listed(), 'Restoring the default restores the same public offer');
-}
+config(['domains.namesilo_account.environment' => null]);
+commerceReject(fn () => $public->offer('com', 'register', 1));
+same(null, $listed(), 'Warm public list withdraws NameSilo TEST registration when the site leaves Test mode');
+config(['domains.namesilo_account.environment' => 'test']);
+same($warm, $listed(), 'Back in Test mode the same public offer returns');
 $nativeSuccessful = true;
 echo "Offer cache: ok\n";

@@ -320,7 +320,7 @@ $page=$sales->instance();$record=$page->getTableRecords()->items()[0];
 foreach(['status','register_price'] as $column){
     same($url,$page->getTable()->getColumn($column)->record($record)->getUrl(),'Account recovery has an explicit destination in '.$column);
 }
-same(1,$xpath->query('//*[not(ancestor::table)][self::span or self::div][a[@href="'.$url.'"]][contains(.,"'.$setup.'")]')->length,'The account step shows once above the list, with its link');
+same(1,$xpath->query('//*[not(ancestor::table)][contains(concat(" ",@class," ")," fi-callout ")][.//a[@href="'.$url.'"]]')->length,'One warning above the list names the account that needs setup, with its link');
 expect($xpath->query('//td[contains(@class,"domains-sell-register")]//a[@href="'.$url.'" and contains(.,"Missing")]')->length>0,
     'The missing price links to the account that fixes setup');
 } catch (Throwable $error) {$failures[]='Account status link: '.$error->getMessage();}

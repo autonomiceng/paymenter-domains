@@ -36,8 +36,7 @@ final class ContactProfileHold
         $retry = self::unsent($op, retry: true);
         if ($retry) {
             $environment=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->value('environment');
-            $test=$environment==='test';
-            if(config('domains.namesilo_'.($test?'test':'live').'.management',$test)!==true){
+            if($environment!=='test'&&config('domains.namesilo_live.management')!==true){
                 return 'Contact creation is off on this site; the site administrator must enable NameSilo contact creation before this order can retry.';
             }
         }

@@ -207,7 +207,7 @@ foreach(['Catalogue acceptance','Account binding','Worker cadence','Native serve
     'Verify identity','Read balance','Enable processing','Pause processing','Missing Paymenter records','Start after payment','Change recorded','Confirm'] as $needle){
     expect(!str_contains($html,$needle),'Account page never shows: '.$needle);}
 // Legacy fixtures have no authenticated local NameSilo runtime. They cannot acquire send permission.
-config(['domains.namesilo_test.management'=>false,'domains.namesilo_test.renewal'=>false]);
+config(['domains.namesilo_account.environment'=>null]);
 $siloAccount=Account::where('server_id',$silo->server_id)->sole();$siloServer=(int)$silo->server_id;
 $siloRows=static fn()=>array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($siloAccount->fresh(),['label'=>'Active','reason'=>null]),null,'label');
 foreach(['test','live'] as $mode){
@@ -401,7 +401,7 @@ $liveBinding=new AccountBinding('enom',(int)$enom->server_id,Environment::Live,$
 DB::table('domains_accounts')->where('id',$enom->id)->update(['stable_identity'=>'broken ciphertext']);
 foreach(['test','live'] as $mode){
     DB::table('domains_accounts')->where('id',$enom->id)->update(['environment'=>$mode]);
-    config(['domains.enom_identity.environment'=>$mode,'domains.enom_writes.registration'=>true,'domains.enom_live.renewal'=>true,'domains.enom_live.management'=>true]);
+    config(['domains.enom_identity.environment'=>$mode,'domains.enom_live.renewal'=>true,'domains.enom_live.management'=>true]);
     $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful()
         ->assertActionVisible(setupAction('configure',(int)$enom->server_id));
     foreach(['live_renewal','live_management'] as $name){
@@ -518,12 +518,11 @@ DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>$site
 DB::table('domains_accounts')->where('id',$enom->id)->update(['environment'=>'test','live_site'=>null,'account_fingerprint'=>(new AccountBinding('enom',(int)$enom->server_id,Environment::Test,$enom->stable_identity))->fingerprint,
     'identity_fingerprint'=>hash('sha256',json_encode(['enom','test',$enom->stable_identity],JSON_THROW_ON_ERROR))]);
 $bindings->configure((int)$enom->server_id,'enom',Environment::Test,['token'=>$enom->stable_identity]);
-config(['domains.enom_identity.environment'=>'test','domains.enom_writes.renewal'=>true,'domains.enom_catalogue.enabled'=>false]);$noKeys();
-same('Not available yet',$checklist()['Transfers (Experimental)']['value'],'TEST site off shows no switch');
-config(['domains.enom_catalogue.enabled'=>true,'domains.enom_writes.transfer'=>true]);$noKeys();
+config(['domains.enom_identity.environment'=>null]);$noKeys();
+same('Not available yet',$checklist()['Transfers (Experimental)']['value'],'A site outside Test mode shows no switch');
+config(['domains.enom_identity.environment'=>'test']);$noKeys();
 same(['Off','test_transfer'],[$checklist()['Transfers (Experimental)']['value'],$checklist()['Transfers (Experimental)']['action']],'TEST transfers get a real switch once the site allows them');
 // Ready Off shapes explain the pause and retain the existing turn-on actions.
-config(['domains.enom_writes.management'=>true]);
 $offRows=$checklist();
 // DNS, nameservers and contacts reaches customers, so its switch asks first, as Orders and Renewals do.
 $popups=(new ReflectionClassConstant(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::class,'POPUPS'))->getValue();

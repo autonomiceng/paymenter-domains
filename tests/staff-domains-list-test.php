@@ -110,7 +110,7 @@ $demo=Domain::create([...fixtureAccount((int)App\Models\Server::max('id')+1,'eno
     'user_id'=>$viewer->id,'service_id'=>499,'status'=>'active','provider_expires_at'=>today()->addDays(200)->format('Y-m-d'),'snapshot'=>['offline_demo'=>true],
     'observation'=>['facts'=>[]],'renewal_policy'=>[]]);
 foreach (['test'=>true,'live'=>false] as $environment=>$paused) {
-    config(['domains.enom_identity.environment'=>$environment,'domains.enom_writes.registration'=>false,'domains.enom_writes.renewal'=>false]);
+    config(['domains.enom_identity.environment'=>$environment]);
     [$columns,$records]=$list();
     same($paused?'Sync paused.':null,$columns['note']->record($records[$demo->id])->getState(),'Demo list row says sync is paused: '.$environment);
     same($paused?'Paused':null,DomainDecisions::for($demo->fresh())['Last sync']['value']??null,'Staff page agrees: '.$environment);

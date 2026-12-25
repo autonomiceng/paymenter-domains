@@ -28,7 +28,7 @@ $registry->register('enom', ['token'], $verifier, static function ($binding, $cr
 $readBindings = new AccountBindings($registry);
 $reconcile = new OperationReconciliation($claims, $readBindings, $clock);
 $pending = function (string $label) use ($prepare, $reconcile, $observe, $clock, &$binding) {
-    config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true, 'domains.enom_writes.transfer' => true]);
+    enomTestSite();
     $op = $prepare(placeholderComFixtureName($label.'-placeholder.com'));
     $observe->charge = $op->acquisitionAttempt()->authorizedCost()['amount'];
     $observe->billDate = $op->acquisitionAttempt()->sentAt()->setTimezone(new DateTimeZone('America/Denver'))
@@ -146,7 +146,7 @@ same(null, $refunds->creditRejected($r->id), 'A rejection hint does not authoriz
 same([$sent, $before], [$state->calls, nativeFinancialSnapshot($r)], 'A rejection hint leaves payments, credits and sends unchanged');
 
 $op = $pending('overdue-disabled');
-config(['domains.enom_writes.transfer' => false]);
+config(['domains.enom_identity.environment' => null]);
 $r = $restart->run($op->id);
 same([], $observe->calls, 'Disabled TEST transfer reads stop at the installed reader guard');
 same(null, $view($r, $clock->now()->getTimestamp())['next_read_at'], 'The installed reader refusal needs review');

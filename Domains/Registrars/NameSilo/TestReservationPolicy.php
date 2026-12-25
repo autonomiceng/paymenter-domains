@@ -17,7 +17,6 @@ final class TestReservationPolicy implements LiveReservationPolicy
     {
         $account=ActivationEvidence::testAccount($binding);
         if(!in_array($feature,['catalogue','registration','transfer','renewal','management'],true)
-            ||config('domains.namesilo_test.'.$feature,true)!==true
             ||$feature!=='catalogue'&&!$account->processing_enabled){throw new \DomainException('TEST NameSilo feature off.');}
     }
 }

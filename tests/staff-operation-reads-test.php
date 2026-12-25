@@ -510,7 +510,7 @@ expect(str_contains($copied[0]??'','Account: Enom "Primary" &amp; <b>main</b>'),
 // An unreadable saved reply renders the request page without an answer form or a send.
 // A TEST catalogue account with every write off still recovers its sealed requests.
 $recovers=static function()use($binding):bool{
-    $set=['domains.enom_catalogue.enabled'=>true,'domains.enom_identity.environment'=>'test'];
+    $set=['domains.enom_identity.environment'=>'test'];
     $kept=array_combine(array_keys($set),array_map(static fn(string $key)=>config($key),array_keys($set)));
     config($set);
     try{return EnomTestRegistration::recoveryEnabled($binding);}finally{config($kept);}

@@ -23,8 +23,6 @@ $stopDomain=$op->domain()->firstOrFail();$stopReview=Paymenter\Extensions\Server
 $stopKey=$stopReview::ticket($staff->id,$stopDomain->id,'stop',$stopReview::stamp(Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($stopDomain,advisory:true)),$clock);
 (new $stopReview($clock))->run($staff,$stopDomain->id,'stop',$stopKey,'Stop future cycles and retain the paid issued renewal');
 $before=$money();same($op->invoice_id,$billing->invoice($stopDomain->id,$user)->id,'Future stop retains issued paid debt');
-config(['domains.enom_writes.renewal'=>false]);(new RuntimeWork($clock,new RuntimePorts))->operation($op->id);same([],$GLOBALS['enomWire']['forms'],'Off sends no requests');
-same(['queued','renewal_acceptance_required',false],[$op->fresh()->state,$op->fresh()->safe_code,\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op->fresh())->sealed()],'Read-only recovery keeps disabled renewal queued and unsealed: '.json_encode([$op->fresh()->state,$op->fresh()->safe_code]));same($before,$money(),'Disabled renewal preserves paid money');config(['domains.enom_writes.renewal'=>true]);
 $write('test_renewal',['accept'=>false]);Cache::flush();(new RuntimeWork($clock,new RuntimePorts))->operation($op->id);same([],$GLOBALS['enomWire']['forms'],'Missing action acceptance refuses before preflight');
 same(false,Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::scheduled($server->id),'Renewals off stops new invoices too');same('queued',$op->fresh()->state,'A paid renewal waits, it is not lost');
 $write('test_renewal',['accept'=>true,'verified'=>true]);

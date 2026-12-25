@@ -40,8 +40,7 @@ foreach($paths as $kind=>$samples){
     $op->update(['state'=>'held','safe_code'=>'staff_review_required']);
     Auth::setUser($staff);$restore=nativeFixtureCheckpoint();
     foreach([true,false] as $enabled){
-        config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>$enabled,
-            'domains.enom_writes.registration'=>$enabled,'domains.enom_writes.transfer'=>$enabled,'domains.enom_writes.renewal'=>$enabled]);
+        config(['domains.enom_identity.environment'=>$enabled?'test':null]);
         // Keep one holding read and set the result lane for the reason each copy represents.
         $restore();$held=$op->fresh();$l=HeldRelease::readFacts($held);
         foreach($codes as $code){

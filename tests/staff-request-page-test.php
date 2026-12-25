@@ -268,7 +268,7 @@ $title='Not sent. Nothing changed at the registrar.';
 $accounts=Paymenter\Extensions\Servers\Domains\Models\Account::query();$ordersWere=$accounts->toBase()->pluck('processing_enabled','server_id')->all();$accounts->update(['processing_enabled'=>true]);
 $namesilo=(clone $unsent)->forceFill($heldOp->only(['server_id','registrar_key','account_fingerprint']));$wrong=(clone $unsent)->forceFill(['account_fingerprint'=>str_repeat('0',64)]);
 same([['warning','registrars',null],['warning','registrars',null]],[$step($unsent),$step($namesilo)],'Paused Enom and NameSilo changes send staff to the account, never to a switch');
-$flags=['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.management'=>true];$flagsWere=array_map('config',array_combine(array_keys($flags),array_keys($flags)));config($flags);
+$flags=['domains.enom_identity.environment'=>'test'];$flagsWere=array_map('config',array_combine(array_keys($flags),array_keys($flags)));config($flags);
 $b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('account_fingerprint',$unsent->account_fingerprint)->sole());
 $consent=App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key'=>\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement::KEY],['encrypted'=>true,'type'=>'string','value'=>json_encode(['fingerprint'=>$b->fingerprint,'feature'=>'management','version'=>1])]);
 expect(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement::accepted($b),'TEST management is approved for the matching Enom account, so only Orders can stop the change');

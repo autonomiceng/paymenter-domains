@@ -23,10 +23,10 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalExecution, RenewalRetries};
 app()->instance(Clock::class,$clock);
-$checkoutPolicy=['domains.enom_identity.environment'=>config('domains.enom_identity.environment'),'domains.enom_catalogue.enabled'=>config('domains.enom_catalogue.enabled')];
+$checkoutPolicy=['domains.enom_identity.environment'=>config('domains.enom_identity.environment')];
 // An explicitly supplied pre-existing runtime keeps its transient-cap behavior with opt-in off.
 [$op,$d,$b]=$makeRenewal(placeholderComFixtureName('renew-off-cap-placeholder.com'));[$engine,$writer]=$compose($b);
-config(['domains.enom_writes.renewal'=>false,'domains.enom_test_sends_per_day'=>0]);
+config(['domains.enom_test_sends_per_day'=>0]);
 $state->during=static fn()=>EnomTestSendLimit::admit(Environment::Test,'account-enom','GetDomainInfo');
 same('queued',$engine->run($op->id,$writer)->state,'Off preserves retryable normalized reads');same('renewal_reads_unavailable',$op->fresh()->safe_code,'Off retains original reason');
 config(['domains.enom_test_sends_per_day'=>1000]);Cache::flush();same('pending',$engine->run($op->id,$writer)->state,'Off runtime recovers without a new release predicate');
@@ -53,13 +53,12 @@ $termAdmission=new RenewalAdmission($authority,$renewBindings,new RenewalAccepta
 same('renewal_term_refused',$termAdmission->check($termRequest)->code->value,'Opt-out explicit runtime refuses retained longer debt');
 same([],$state->calls,'Opt-out longer debt never reaches provider reads');
 
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true]);
-foreach([false,'true',1,null] as $off){config(['domains.enom_writes.renewal'=>$off]);expect(!EnomTestRenewal::enabled($b),'Strict boolean opt-in');}
-config(['domains.enom_writes.renewal'=>true]);expect(EnomTestRenewal::enabled($b),'TEST opt-in opens');
+config(['domains.enom_identity.environment'=>'test']);
+expect(EnomTestRenewal::enabled($b),'A Test site opens renewals');
 $foreign=new AccountBinding('enom',$b->serverId,Environment::Test,'foreign');$live=new AccountBinding('enom',$b->serverId,Environment::Live,'live');
 expect(!EnomTestRenewal::enabled($live),'Live binding refused');
 foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$env]);expect(!EnomTestRenewal::enabled($b),'Explicit TEST identity required');}
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>false]);expect(!EnomTestRenewal::enabled($b),'Catalogue gate required');config(['domains.enom_catalogue.enabled'=>true]);
+config(['domains.enom_identity.environment'=>'test']);
 same('held',$termEngine->run($termOp->id,$termWriter)->state,'TEST composition refuses a fixed multi-year term');same('renewal_term_refused',$termOp->fresh()->safe_code,'Annual-only guard precedes provider reads');same([],$state->calls,'Annual-only guard sends nothing');
 $state->name=$onCapDomain->domain;$state->afterWrite=static fn()=>throw new EnomTestCallLimit;Cache::flush();
 same('held',$onCapEngine->run($onCapOp->id,$onCapWriter)->state,'Active reserved runtime retains proven unsent wire refusal');same('renewal_definitely_unsent',$onCapOp->fresh()->safe_code,'Only reserved cap refusal can be proven unsent');

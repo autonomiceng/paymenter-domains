@@ -52,7 +52,7 @@ $registry->register('enom',['token'],new class implements AccountVerifier { publ
     static fn(AccountBinding $b,array $c)=>new FakeRegistrar($b,new Capabilities($b,[]),new DriverResult($b,Disposition::Accepted,SendState::Sent,ResultReason::Acknowledged,new Evidence(balance:new Money('100.00','USD')))));
 app()->instance(AccountBindings::class,new AccountBindings($registry));
 $account=Account::where('server_id',$tlds[0]->server_id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.transfer'=>true]);
+enomTestSite();
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
 app()->offsetUnset(RuntimePorts::class);Runtime::register();
 app()->instance(OperationClaims::class, $claims);
@@ -66,13 +66,12 @@ $advance = static function (int $seconds) use ($clock): void {
 };
 $scheduled = static function (int $seconds) use ($advance): void {
     $advance($seconds);
-    config(['domains.enom_writes.registration' => true]);
+    config(['domains.enom_identity.environment'=>'test']);
     Queue::fake();
     app(RuntimeWork::class)->tickOperations();
 };
 $runCase = static function (Closure $case) use ($clock, $claims, $binding, $staff, $writer): void {
     nativeCaseUlids('00');
-    config(['domains.enom_writes.transfer' => false]);
     Auth::setUser($staff);
     Queue::fake();
     FakeRegistrar::$readClaims = [];
@@ -105,7 +104,6 @@ $runCase = static function (Closure $case) use ($clock, $claims, $binding, $staf
 
 $cases = [
     'paused checks' => static function () use ($account, $held, $open, $claims, $run, $staff): void {
-        config(['domains.enom_writes.transfer' => true]);
         // Stored pre-claim checks share automatic recovery, including pause words and stale-action rejection.
         DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
         foreach(['usd_balance_required','enom_test_transfer_usd_balance_required'] as $code){
@@ -133,10 +131,9 @@ $cases = [
         DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
     },
     'balance release' => static function ($writer, $lowEngine, $registrar) use ($new, $open, $run, $clock, $advance, $claims, $account, $binding, $observation, $reconcile): void {
-        config(['domains.enom_writes.transfer' => true]);
         // Real preflight shortfall, automatic funding retry, retained claim, then no duplicate send.
         $low=$new(placeholderComFixtureName('truth-low-placeholder.com'));
-        config(['domains.enom_writes.registration'=>false]);
+        config(['domains.enom_identity.environment'=>null]);
         $registrar->query=OperationClaims::query($low,$low->domain);$registrar->funds='1.00';
         $before=$writer->calls;$result=$lowEngine->execute($low->id);
         same(['held','registrar_balance_insufficient',false],[$result->state,$result->safe_code,$result->acquisitionAttempt()->sealed()],'Low funds holds before the seal');
@@ -156,9 +153,9 @@ $cases = [
         expect(AcquisitionRetryProof::balanceRefusalRetryable($noAudit),'The stored balance admission survives loss of the old audit fields');
         $restoreBalance=nativeFixtureCheckpoint();$balanceQuery=$registrar->query;
         try {
-            config(['domains.enom_writes.registration'=>true]);
+            config(['domains.enom_identity.environment'=>'test']);
             $unrelated=$new(placeholderComFixtureName('unrelated-unsent-claim-placeholder.com'));
-            config(['domains.enom_writes.registration'=>false]);
+            config(['domains.enom_identity.environment'=>null]);
             $registrar->query=OperationClaims::query($unrelated,$unrelated->domain);
             $unrelated=$lowEngine->execute($unrelated->id);
             same(['held','name_unavailable',false],[$unrelated->state,$unrelated->safe_code,$unrelated->acquisitionAttempt()->sealed()],'A first claim can encounter the same refusal');
@@ -177,7 +174,7 @@ $cases = [
         $result=$lowEngine->execute($low->id);
         same(['held','processing'],[$result->state,$result->safe_code],'Processing pause retains an unsent recovery hold');
         same($before,$writer->calls,'Paused recovery cannot send');
-        config(['domains.enom_writes.registration'=>true]);
+        config(['domains.enom_identity.environment'=>'test']);
         $open($result)->assertActionHidden('release')->assertSeeText(RequestFacts::notice($result->fresh())['title']);
         expect(str_contains(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($result->domain->fresh())['step']??'','Not sent. Orders are off for this account.'),'Domain list shares the paused retry words');
         $advance(600);
@@ -185,7 +182,7 @@ $cases = [
         $open($result)->assertActionHidden('release')->assertSeeText(RequestFacts::notice($result->fresh())['title']);
         $advance(1800);
         DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
-        config(['domains.enom_writes.registration'=>false]);
+        config(['domains.enom_identity.environment'=>null]);
         $claims->readmitOrdersOff((int)$low->id);
         $result=$low->fresh();
         same(['held','name_unavailable',$before],[$result->state,$result->safe_code,$writer->calls],'An expired Staff Release restores its saved hold without sending');
@@ -219,9 +216,9 @@ $cases = [
         // Changed proof stops sending; scheduled local checks resume only after the exact original proof matches.
         $reviewWork=app(RuntimeWork::class);
         $advance(61);
-        config(['domains.enom_writes.registration'=>true]);
+        config(['domains.enom_identity.environment'=>'test']);
         $order=$new(placeholderComFixtureName('retry-fault-placeholder.com'));
-        config(['domains.enom_writes.registration'=>false]);
+        config(['domains.enom_identity.environment'=>null]);
         $registrar->query=OperationClaims::query($order,$order->domain);$registrar->funds='1.00';
 
         // Fork the two retained claim states from one real paid order.
@@ -300,8 +297,8 @@ $cases = [
     },
     'pre-claim funding' => static function () use ($new, $claims, $clock, $advance, $staff): void {
         // A pre-claim row has no old financial claim to replace: repair of current funding needs no staff release.
-        config(['domains.enom_writes.registration'=>true]);$unclaimed=$new(placeholderComFixtureName('retry-preclaim-payment-placeholder.com'));
-        config(['domains.enom_writes.registration'=>false]);$unclaimed=$claims->holdUnclaimed($unclaimed->id,'usd_balance_required');
+        config(['domains.enom_identity.environment'=>'test']);$unclaimed=$new(placeholderComFixtureName('retry-preclaim-payment-placeholder.com'));
+        config(['domains.enom_identity.environment'=>null]);$unclaimed=$claims->holdUnclaimed($unclaimed->id,'usd_balance_required');
         App\Models\Invoice::whereKey($unclaimed->invoice_id)->update(['status'=>'pending']);
         expect(!\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::candidate($unclaimed->fresh()),'Unpaid pre-claim row never promises an automatic send');
         $advance(900);
@@ -317,7 +314,7 @@ $cases = [
     'failed read' => static function ($writer, $lowEngine, $registrar) use ($new, $advance, $open, $staff, $account, $run, $claims, $clock): void {
         // A retry that is coming hides Release; past the quick retries it retries daily and sends once the read heals.
         $step=static fn () => $advance(21600);
-        $step();config(['domains.enom_writes.registration'=>true]);$failed=$new(placeholderComFixtureName('truth-read-placeholder.com'));config(['domains.enom_writes.registration'=>false]);
+        $step();config(['domains.enom_identity.environment'=>'test']);$failed=$new(placeholderComFixtureName('truth-read-placeholder.com'));config(['domains.enom_identity.environment'=>null]);
         $registrar->query=OperationClaims::query($failed,$failed->domain);$registrar->funds='100.00';$registrar->available=null;$before=$writer->calls;
         $result=$lowEngine->execute($failed->id);$claim=$result->acquisitionAttempt()->claimKey();$paid=$result->acquisitionAttempt()->claimFunding();
         same(['held','registrar_read_failed',false],[$result->state,$result->safe_code,$result->acquisitionAttempt()->sealed()],'A failed read is proven unsent');
@@ -359,8 +356,8 @@ $cases = [
     },
     'staff price release' => static function ($writer, $lowEngine, $registrar) use ($new, $advance, $open): void {
         // The native page and claim engine must agree that a paid, unsent price hold can be released.
-        config(['domains.enom_writes.registration'=>true]);$priceHeld=$new(placeholderComFixtureName('truth-price-placeholder.com'));
-        config(['domains.enom_writes.registration'=>false]);
+        config(['domains.enom_identity.environment'=>'test']);$priceHeld=$new(placeholderComFixtureName('truth-price-placeholder.com'));
+        config(['domains.enom_identity.environment'=>null]);
         $registrar->query=OperationClaims::query($priceHeld,$priceHeld->domain);$registrar->funds='100.00';$registrar->quote='6.01';$before=$writer->calls;
         $priceHeld=$lowEngine->execute($priceHeld->id);
         same(['held','registrar_price_increased',false],[$priceHeld->state,$priceHeld->safe_code,$priceHeld->acquisitionAttempt()->sealed()],'A higher live price holds the paid request before sealing');
@@ -384,9 +381,9 @@ $cases = [
         foreach(['6.01','6.00'] as $quote){
             $registrar->quote=$quote;
             $advance(600);
-            config(['domains.enom_writes.registration'=>true]);
+            config(['domains.enom_identity.environment'=>'test']);
             $open($priceHeld)->assertActionVisible('release')->callAction('release')->assertNotified('Hold released');
-            config(['domains.enom_writes.registration'=>false]);
+            config(['domains.enom_identity.environment'=>null]);
             $priceHeld=$lowEngine->execute($priceHeld->id);
             same([$priceClaim,$priceFunding],[$priceHeld->acquisitionAttempt()->claimKey(),$priceHeld->acquisitionAttempt()->claimFunding()],'Price retry retains the original claim and funding proof');
             same($ceiling['estimated'],$priceHeld->cost['estimated'],'Release retains the frozen cost ceiling');same($amount,$priceHeld->amount,'Release retains the customer total');
@@ -401,8 +398,8 @@ $cases = [
     },
     'scheduled price release' => static function ($writer, $lowEngine, $registrar) use ($new, $account, $scheduled): void {
         // The operations scheduler retries a paid price hold through Release, without another customer payment.
-        config(['domains.enom_writes.registration'=>true]);$automatic=$new(placeholderComFixtureName('automatic-price-placeholder.com'));
-        config(['domains.enom_writes.registration'=>false]);$registrar->query=OperationClaims::query($automatic,$automatic->domain);$registrar->quote='6.01';
+        config(['domains.enom_identity.environment'=>'test']);$automatic=$new(placeholderComFixtureName('automatic-price-placeholder.com'));
+        config(['domains.enom_identity.environment'=>null]);$registrar->query=OperationClaims::query($automatic,$automatic->domain);$registrar->quote='6.01';
         $automatic=$lowEngine->execute($automatic->id);$before=$writer->calls;
         $priceMoney=static function()use($automatic):array {
             $rows=[];
@@ -417,7 +414,7 @@ $cases = [
         $scheduled(61);
         Queue::assertPushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,fn($job)=>$job->operationId===$automatic->id);
         same('queued',$automatic->fresh()->state,'The scheduler automatically releases the unsent paid price hold');
-        config(['domains.enom_writes.registration'=>false]);$automatic=$lowEngine->execute($automatic->id);
+        config(['domains.enom_identity.environment'=>null]);$automatic=$lowEngine->execute($automatic->id);
         same(['held','registrar_price_increased'],[$automatic->state,$automatic->safe_code],'A still higher quote returns to its price hold');
         same($before,$writer->calls,'An automatic retry never sends at the higher quote');
         same($original,[$automatic->acquisitionAttempt()->claimKey(),$automatic->acquisitionAttempt()->claimFunding(),$automatic->cost,$automatic->amount],'Automatic recovery retains the original frozen purchase proof');
@@ -428,22 +425,22 @@ $cases = [
         same('held',$automatic->fresh()->state,'Automatic release requires current settled funding, beyond a paid invoice status');
         DB::table('invoice_transactions')->where('invoice_id',$automatic->invoice_id)->update(['status'=>'succeeded']);$scheduled(61);
         same('queued',$automatic->fresh()->state,'Restored processing and funding release the due price hold');
-        config(['domains.enom_writes.registration'=>false]);$automatic=$lowEngine->execute($automatic->id);
+        config(['domains.enom_identity.environment'=>null]);$automatic=$lowEngine->execute($automatic->id);
         same($before+1,$writer->calls,'The automatic retry sends once after the price falls inside the original ceiling');
-        $lowEngine->execute($automatic->id);$scheduled(21600);config(['domains.enom_writes.registration'=>false]);$lowEngine->execute($automatic->id);
+        $lowEngine->execute($automatic->id);$scheduled(21600);config(['domains.enom_identity.environment'=>null]);$lowEngine->execute($automatic->id);
         same($before+1,$writer->calls,'Repeated scheduler and worker execution never double-send');
         same($money,$priceMoney(),'Automatic price retries retain invoice and payment rows without additional customer charges');
         same($original[0],$automatic->fresh()->acquisitionAttempt()->claimKey(),'Successful readmission retains its original claim');
     },
     'exhausted price retries' => static function ($writer, $lowEngine, $registrar) use ($new, $credit, $run, $scheduled): void {
         // A persistent increase exhausts three automatic tries without consuming staff recovery or refund history.
-        config(['domains.enom_writes.registration'=>true]);$capped=$new(placeholderComFixtureName('capped-price-placeholder.com'));
-        config(['domains.enom_writes.registration'=>false]);$registrar->query=OperationClaims::query($capped,$capped->domain);$registrar->quote='6.01';
+        config(['domains.enom_identity.environment'=>'test']);$capped=$new(placeholderComFixtureName('capped-price-placeholder.com'));
+        config(['domains.enom_identity.environment'=>null]);$registrar->query=OperationClaims::query($capped,$capped->domain);$registrar->quote='6.01';
         $capped=$lowEngine->execute($capped->id);$before=$writer->calls;
         foreach([900,3600,21600] as $wait){
             $scheduled($wait);
             same('queued',$capped->fresh()->state,'Each of the three spaced automatic tries releases the paid price hold');
-            config(['domains.enom_writes.registration'=>false]);$capped=$lowEngine->execute($capped->id);
+            config(['domains.enom_identity.environment'=>null]);$capped=$lowEngine->execute($capped->id);
             same(['held','registrar_price_increased'],[$capped->state,$capped->safe_code],'The still higher quote holds each automatic try without sending');
         }
         $history=$capped->policy['staff_actions'];$scheduled(21600);
@@ -453,7 +450,7 @@ $cases = [
         app(\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders::class)->remind((int)$capped->domain_id);
         expect(\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::open([(int)$capped->domain_id])->where('operation_id',$capped->id)->where('code','operation_review')->exists(),'An exhausted price hold retains its normal staff alert');
         $run($capped->fresh(),'release');same('queued',$capped->fresh()->state,'Staff Release still works after automatic tries run out');
-        config(['domains.enom_writes.registration'=>false]);$capped=$lowEngine->execute($capped->id);
+        config(['domains.enom_identity.environment'=>null]);$capped=$lowEngine->execute($capped->id);
         same(['held','registrar_price_increased'],[$capped->state,$capped->safe_code],'A staff release at the high quote returns to held');
         $scheduled(21600);same('held',$capped->fresh()->state,'Staff Release does not restart exhausted automatic retries');
         $beforeCredit=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)$credit());
@@ -467,12 +464,12 @@ $cases = [
     },
     'pre-claim refund' => static function ($writer, $lowEngine) use ($new, $claims, $advance, $binding, $staff, $credit, $fixturePorts, $fixtureClock): void {
         // A stored check can close after an acceptance gate fails before the purchase claim.
-        config(['domains.enom_writes.registration'=>true]);$legacy=$new(placeholderComFixtureName('retry-preclaim-refund-placeholder.com'));
-        config(['domains.enom_writes.registration'=>false]);$legacy=$claims->holdUnclaimed($legacy->id,'usd_balance_required');
+        config(['domains.enom_identity.environment'=>'test']);$legacy=$new(placeholderComFixtureName('retry-preclaim-refund-placeholder.com'));
+        config(['domains.enom_identity.environment'=>null]);$legacy=$claims->holdUnclaimed($legacy->id,'usd_balance_required');
         same(false,$claims->readmitBalance((int)$legacy->id),'Stored pre-claim check gets the normal backoff');
         $advance(900);
         // This is the real pre-claim deployment gate, not a synthetic terminal row.
-        config(['domains.enom_writes.registration'=>true]);
+        config(['domains.enom_identity.environment'=>'test']);
         $current=fixtureOfferFacts($binding);$endings=$current->endings;$endings['com']['register']=[3];
         fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$endings);
         expect($claims->readmitBalance((int)$legacy->id),'Due pre-claim check enters preflight');

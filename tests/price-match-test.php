@@ -13,11 +13,9 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewa
 
 extract(commerceFixture(true, ending: 'net', registrars: ['enom']));
 $b = AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
-config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true,
-    'domains.enom_writes.registration' => true, 'domains.enom_writes.renewal' => true, 'domains.enom_writes.transfer'=>false]);
+enomTestSite();
 App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key' => EnomTestRenewal::KEY],
     ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $b->fingerprint, ...EnomTestRenewal::protocol($b)])]);
-App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key'=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::KEY],['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$b->fingerprint,...Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::protocol($b)])]);
 $offers = CallerRouting::resolve(AcquisitionOffers::class);
 $command = new Paymenter\Extensions\Servers\Domains\Console\PriceMatch;
 $console = new Symfony\Component\Console\Application; $console->add($command); $command->setLaravel(app());
@@ -46,13 +44,13 @@ Log::shouldNotHaveReceived('warning');
 same([], $offers->display(['net']), 'Storefront hides the setup fee term and the term below cost');
 $offers->display(['net']);
 Log::shouldHaveReceived('warning')->once();
-config(['domains.enom_writes.transfer'=>true]);
+App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key'=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::KEY],['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$b->fingerprint,...Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::protocol($b)])]);
 $transferPrice=$native->product($tlds[0],'transfer')->plans()->where('billing_period',1)->sole()->prices()->where('currency_code','USD')->sole();
 DB::table('prices')->where('id',$transferPrice->id)->update(['price'=>'0.01']);
 same([], $offers->display(['net']), 'A native transfer price below cost closes the transfer');
 Log::shouldNotHaveReceived('warning',['Domain acquisition price mismatch; term hidden.',Mockery::on(fn($r)=>$r['action']==='transfer')]);
 DB::table('prices')->where('id',$transferPrice->id)->update(['price'=>$transferPrice->price]);
-config(['domains.enom_writes.transfer'=>false]);
+App\Models\Server::findOrFail($b->serverId)->settings()->where('key',Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::KEY)->delete();
 $clock->instant = $now->modify('+13 hours');
 $offers->display(['net']);
 Log::shouldHaveReceived('warning')->times(2);
@@ -169,7 +167,7 @@ $repeat = static function (string $later) use ($clock, $now, $publicationCosts, 
 };
 same([['0.00', 1], ['0.00', 0]], [$repeat('+2 minutes'), $repeat('+3 minutes')], 'A repeated cost still repairs a wrong setup fee, and publishes only when it repaired something');
 DB::table('prices')->where('id', $orgPrice->id)->update(['setup_fee' => '0.00']);
-config(['domains.enom_writes.registration' => false]);
+config(['domains.enom_identity.environment' => null]);
 DB::table('prices')->where('id', $longPrice->id)->update(['price' => '0.01']);
 same(0, $tester->execute(['--json' => true]), 'Closed acquisition terms are excluded');
 same([], json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR), 'Zero eligible terms is explicit JSON evidence');

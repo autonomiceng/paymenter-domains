@@ -93,8 +93,7 @@ final readonly class Accounts
     public function purchaseEnabled(string $feature): bool
     {
         $b = $this->binding;
-        return EnomLiveActivation::featureEnabled($b, $feature) || (TestCatalogue::testDeployment($b)
-            && config('domains.enom_writes.'.$feature) === true && TestCatalogue::enabled($b));
+        return EnomLiveActivation::featureEnabled($b, $feature) || TestCatalogue::testDeployment($b);
     }
 
     public function purchaseAccepted(string $feature): bool

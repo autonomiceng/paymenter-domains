@@ -28,10 +28,6 @@ $panel = [
     'holdings' => '/admin/domains',
 ];
 config(['domains.enom_identity.environment' => $environment, ...($live ? ['app.url' => $site, 'domains.enom_live.transfer' => true] : [
-    'domains.enom_catalogue.enabled' => true,
-    'domains.enom_writes.registration' => true,
-    'domains.enom_writes.renewal' => true,
-    'domains.enom_writes.management' => true,
     'domains.enom_test_sends_per_minute' => 1000,
     'domains.enom_test_sends_per_day' => 1000,
 ])]);
