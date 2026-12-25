@@ -44,4 +44,7 @@ expect(Illuminate\Support\Facades\Queue::pushed(RunOperation::class)->contains('
 (new RunOperation($left->id))->handle($work);same(['held',[]],[$left->fresh()->state,$state->calls],'The ended claim is released with nothing sent');
 $clock->instant=$clock->now()->modify('+15 minutes');Cache::flush();(new RunOperation($left->id))->handle($work);
 same(['succeeded',1],[$left->fresh()->state,count(array_filter($state->calls,fn($v)=>$v[0]==='SetRegLock'))],'The next scheduled try makes the change, once');
+// A change queued before staff turn Orders off waits: nothing is read or sent while they are off.
+Cache::flush();$paused=$submit($d,$driver,'lock',['locked'=>true]);$state->calls=[];$bindings->setProcessing($d->server_id,false);
+(new RunOperation($paused->id))->handle($work);same(['queued',[]],[$paused->fresh()->state,$state->calls],'A change queued before Orders are turned off is not sent while they are off');
 $nativeSuccessful=true;echo "Bounded unsent preparation exhaustion passed.\n";
