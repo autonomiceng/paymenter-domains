@@ -210,16 +210,16 @@ class Storefront
         $results = []; $groups = [];
         // Reads from here only, once for all names; a registrar request below reads its account again.
         AccountPageReads::during(function () use ($names, $transferOnly, $answers, &$results, &$groups): void {
-            $asked = []; $shop = null;
+            $asked = [];
             foreach ($names as $key => [$input]) {
                 try { $asked[$key] = self::named($input); } catch (\Throwable $error) { $results[$key] = $error; }
             }
+            try { $shop = $this->shop(array_values(array_unique(array_column($asked, 1)))); }
+            catch (\Throwable $error) { $results += array_fill_keys(array_keys($asked), $error); return; }
             foreach ($asked as $key => [$name, $ending]) {
-                $suggestion = $names[$key][1] && !$transferOnly;
                 try {
-                    $shop ??= $this->shop(array_values(array_unique(array_column($asked, 1))));
-                    $row = $this->prepare($name, $ending, $shop, $transferOnly, $suggestion);
-                    if (!isset($row['read'])) { $results[$key] = $row; continue; }
+                    $row = $this->prepare($name, $ending, $shop, $transferOnly, $names[$key][1] && !$transferOnly);
+                    if ($row instanceof \Closure || !isset($row['read'])) { $results[$key] = $row; continue; }
                     $kept = $answers?->availability($row['read']['selection']->fingerprint, $name);
                     if ($kept === null) { $groups[$row['read']['selection']->serverId][$key] = $row['read']; continue; }
                     $this->catalogue()?->validate($row['read']['selection']);
@@ -280,7 +280,12 @@ class Storefront
     public function transferForRegistered(string $name): array
     {
         [$name, $ending] = self::named($name);
-        return $this->prepare($name, $ending, $this->shop([$ending]), true, false, registered: true);
+        $row = $this->prepare($name, $ending, $this->shop([$ending]), true, false);
+        return match (true) {
+            $row instanceof \Closure => $row(),
+            isset($row['read']) => $this->transferResult($name, $row['read']['transfer'], $row['read']['base'], true),
+            default => $row,
+        };
     }
 
     /** @return array{string, string} the name as we keep it, and its ending */
@@ -297,8 +302,8 @@ class Storefront
             'tests' => $this->testEndings(array_map(static fn ($ending) => ['tld' => $ending], $endings))];
     }
 
-    /** The result decided before any registrar read, or ['read' => what the availability read needs]. $shop is shop() of its ending. */
-    private function prepare(string $name, string $ending, array $shop, bool $transferOnly, bool $suggestion, bool $registered = false): array
+    /** The result decided before any registrar read, ['read' => what the availability read needs], or the transfer check still to run. $shop is shop() of its ending. */
+    private function prepare(string $name, string $ending, array $shop, bool $transferOnly, bool $suggestion): array|\Closure
     {
         $base = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending)-1), 'tld' => $ending, 'status' => 'taken',
             'testEnvironment' => in_array($ending, $shop['tests'], true)];
@@ -314,10 +319,9 @@ class Storefront
             return isset($transferOpen[$ending])
                 ? [...$base, 'status' => 'transfer_quote', 'message' => TransferWay::QUOTE_NOTE] : $this->transferRefusal($base, 'ending');
         }
-        if ($registered) { return $this->transferResult($name, $transfer, $base, true); }
         $offers = $this->registerOffers($display);
         if (!$offers && !$transfer) { return [...$base, 'status' => 'held']; }
-        if (!$offers) { return $suggestion ? [...$base, 'status' => 'held'] : $this->transferResult($name, $transfer, $base, $transferOnly); }
+        if (!$offers) { return $suggestion ? [...$base, 'status' => 'held'] : fn () => $this->transferResult($name, $transfer, $base, $transferOnly); }
         return ['read' => ['name' => $name, 'base' => $base, 'offers' => $offers, 'transfer' => $transfer, 'suggestion' => $suggestion,
             'selection' => reset($offers)['selection']]];
     }
