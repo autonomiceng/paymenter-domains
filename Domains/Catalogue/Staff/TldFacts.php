@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Intent;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Presentation\TldNames;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SiteRules};
@@ -14,6 +15,7 @@ final class TldFacts
     /** A sync read this term and the registrar has no cost for it, so it does not sell it. Nothing to do. */
     public const NOT_OFFERED='Not offered';
     public const NO_SELLER='No registrar chosen';
+    public const SALES_OFF='New sales are off';
     /** Followed by the account's name. */
     public const OTHER_SELLER='New orders go to';
     /** Edit prices reads the same saved settings before it writes, so it can't repair them. */
@@ -176,7 +178,7 @@ final class TldFacts
     }
 
     /** The one fix for each reason a TLD with a saved price is not for sale. */
-    public const FIXES=['Cost out of date'=>'See the next refresh on this TLD.','Cost missing'=>'The registrar price feed must supply the exact cost.','Prices not published'=>'Open Edit prices and save.','Below cost'=>'Raise the price in Edit prices.','Price missing'=>'Open Edit prices and save.','Prices need checking'=>'Check the registrar account and the last refresh failure.',self::NO_SELLER=>'Open the TLD and use Choose registrar.'];
+    public const FIXES=['Cost out of date'=>'See the next refresh on this TLD.','Cost missing'=>'The registrar price feed must supply the exact cost.','Prices not published'=>'Open Edit prices and save.','Below cost'=>'Raise the price in Edit prices.','Price missing'=>'Open Edit prices and save.','Prices need checking'=>'Check the registrar account and the last refresh failure.',self::NO_SELLER=>'Open the TLD and use Choose registrar.',self::SALES_OFF=>'Turn them on in Registrars, or choose another registrar.'];
     public const ASK_SELLER='Ask staff who can change the registrar.';
     /** What a registrar asks that checkout can't meet, after "this registrar". OfferTerms::unsupportedCause picks one. */
     public const UNSUPPORTED=["needs registry details checkout doesn't collect",'renews only automatically',
@@ -212,6 +214,20 @@ final class TldFacts
     /** Large edits omit detail maps, so they cannot prove a TLD was unaffected. */
     private static function unknownSalesScope(array $input): bool
     {return !isset($input['rows'],$input['changes']);}
+    private const SALES_SWITCH='Turn New sales on or off';
+    /** The New sales switch in History, for the account or one TLD. The account that took the TLDs has only those. @return array{0:string,1:list<string>} */
+    private static function salesSwitch(array $input,?string $ending): array
+    {
+        $names=static fn(string $key):array=>array_keys($ending===null?($input[$key]??[]):array_intersect_key($input[$key]??[],[$ending=>true]));
+        [$moved,$rest]=[$names('rows'),$names('changes')];
+        if(!isset($input['enabled'])){return [self::CHANGES['Select seller'],['Moved here: '.TldNames::summary($moved,2)]];}
+        $count=static fn(string $key):int=>$ending===null?(int)($input['counts'][$key]??0):0;$new=$count('repriced');
+        $to=$moved===[]?'':(\App\Models\Server::whereKey($input['seller'])->value('name')??'another registrar account');
+        return ['New sales turned '.($input['enabled']?'on':'off'),array_filter([
+            $moved===[]?null:'Moved to '.$to.': '.TldNames::summary($moved,2).($new?', '.number_format($new).' at a new price':''),
+            rtrim((string)TldRegistrar::transfersPause($count('paused'),count($moved),$to,'paused'),'.'),
+            $rest===[]?null:($input['enabled']?'Set to sell here: ':'Stopped selling: ').TldNames::summary($rest,2)])];
+    }
     /** Newest first: time, change, reason and who made it. Null when the saved history can't be read. */
     public static function history(int $serverId,?int $tldId=null): ?array
     {
@@ -226,6 +242,7 @@ final class TldFacts
                     if(isset($r['tld'])){return $r['tld']===$ending;}
                     if($r['action']==='Sync TLD prices'){return is_string($ending)&&(($r['input']['ending']??null)===$ending||in_array($ending,(array)($r['input']['endings']??[]),true));}
                     if($r['action']==='Set up TLD sales'){return isset($r['input']['rows'][$ending]);}
+                    if($r['action']===self::SALES_SWITCH){return isset($r['input']['rows'][$ending])||isset($r['input']['changes'][$ending]);}
                     if($r['action']==='Edit TLDs for sale'){return is_string($ending)&&(self::unknownSalesScope($r['input'])||isset($r['input']['rows'][$ending])||array_key_exists($ending,(array)($r['input']['changes']??[]))||($r['input']['rule_changed']??false));}
                     return in_array($r['action'],['Edit card fee','Edit default rule','Edit default pricing','Publish prices'],true);
                 });
@@ -238,6 +255,7 @@ final class TldFacts
                 $change=self::CHANGES[$r['action']]??$r['action'];
                 if($r['action']==='Sync TLD prices'&&is_string($r['input']['ending']??null)){$change.=' for .'.$r['input']['ending'];}
                 $detail=[];
+                if($r['action']===self::SALES_SWITCH){[$change,$detail]=self::salesSwitch($r['input'],$ending);}
                 if(($rule=SiteRules::change($r))!==null){[$change,$line]=$rule;if($line!==null){$detail[]=$line;}}
                 if($r['action']==='catalogue_republish'){$detail[]='.'. $r['tld'].': Prices recalculated using the current pricing and sales settings.';}
                 if($r['action']==='catalogue_feed'){$detail[]='.'. $r['tld'].': Registrar costs checked.';}

@@ -27,6 +27,8 @@ enum State: string implements HasLabel
     case NotIssuedYet = 'not_issued_yet';
     #[Entry([State::NotSupported, State::Paused], 'We don\'t sell it, by choice or because the registrar doesn\'t offer it. Not supported means it can\'t be done at all.', 'Not offered and Not sold merged into it. Ilya, Nov 12, 2026, decision 2.')]
     case NotForSale = 'not_for_sale';
+    #[Entry([State::NotForSale, State::OrdersPaused], 'A registrar account whose New sales are off: it keeps its domains and still sends. Not for sale is one TLD.', 'Ilya, Dec 24, 2026: the New sales switch.')]
+    case NotSelling = 'not_selling';
     #[Entry([State::NotForSale], 'The registrar or registry can\'t do this. Not for sale would be false for something like DNSSEC.', 'Unsupported merged into it. Ilya, Nov 12, 2026, decisions 2 and 3.')]
     case NotSupported = 'not_supported';
     #[Entry([State::ConnectionFailed, State::Paused], 'A registrar account that is off or not set up. Connection failed means a connection broke.', 'DESIGN.md Panels seed list, Nov 12, 2026.')]
@@ -100,7 +102,7 @@ enum State: string implements HasLabel
     {
         return match ($this) {
             self::Ok => 'OK', self::Active => 'Active', self::Completed => 'Completed', self::Paid => 'Paid', self::ForSale => 'For sale',
-            self::NotReadYet => 'Not read yet', self::NotIssuedYet => 'Not issued yet', self::NotForSale => 'Not for sale', self::NotSupported => 'Not supported', self::NotConnected => 'Not connected',
+            self::NotReadYet => 'Not read yet', self::NotIssuedYet => 'Not issued yet', self::NotForSale => 'Not for sale', self::NotSelling => 'Not selling', self::NotSupported => 'Not supported', self::NotConnected => 'Not connected',
             self::Paused => 'Paused', self::Stopped => 'Stopped', self::Cancelled => 'Cancelled', self::TransferredAway => 'Transferred away', self::Deleted => 'Deleted', self::NotRecognized => 'Not recognized', self::Unpaid => 'Unpaid',
             self::Checking => 'Checking', self::Queued => 'Queued', self::Running => 'Running', self::PendingRegistration => 'Pending registration',
             self::PendingTransfer => 'Pending transfer', self::UnderReview => 'Under review',
@@ -120,7 +122,7 @@ enum State: string implements HasLabel
             self::UnderReview => $reader === Reader::Staff ? Tone::Attention : Tone::Progress,
             self::Unpaid => $reader === Reader::Staff ? Tone::Progress : Tone::Attention,
             self::Ok, self::Active, self::Completed, self::Paid, self::ForSale => Tone::Ok,
-            self::NotReadYet, self::NotIssuedYet, self::NotForSale, self::NotSupported, self::NotConnected, self::Paused, self::Stopped, self::Cancelled, self::TransferredAway, self::Deleted, self::NotRecognized => Tone::Off,
+            self::NotReadYet, self::NotIssuedYet, self::NotForSale, self::NotSelling, self::NotSupported, self::NotConnected, self::Paused, self::Stopped, self::Cancelled, self::TransferredAway, self::Deleted, self::NotRecognized => Tone::Off,
             self::Checking, self::Queued, self::Running, self::PendingRegistration, self::PendingTransfer, self::Ending => Tone::Progress,
             self::NotSet, self::NeedsReview, self::ActionRequired, self::OrdersPaused, self::ExpiresToday, self::LowBalance, self::BelowCost, self::Delayed, self::OutOfDate => Tone::Attention,
             self::CouldntRead, self::Failed, self::Suspended, self::ConnectionFailed, self::Expired, self::Redemption => Tone::Failed,

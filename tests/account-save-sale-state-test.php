@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, W
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,Pricing,Projection,StaffCatalogue,StaffCommands,Writer};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{
     AccountChecklist, RegistrarFacts, SiteRules, StaffSettingsReview as Review,
@@ -59,7 +60,7 @@ DB::table('domains_tlds')->where('id',$com->id)->increment('catalogue_revision')
 commerceReject(fn()=>$price());
 $status=$staff(fn()=>RegistrarFacts::status($server,$account()));
 same(['Not for sale','warning'],[$status['label'],$status['tone']],'An account with Orders on that sells nothing does not read Active');
-same('No TLDs are for sale. Prices not published for .com. Open Edit prices and save.',$status['reason'],'The head names the cause and the fix');
+expect(str_contains($status['reason'],'.com')&&str_ends_with($status['reason'],TldFacts::FIXES['Prices not published']),'The head names the TLD and the fix: '.$status['reason']);
 $row=AccountChecklist::notSelling($account(),$status['reason']);
 same(['Sales','Not for sale','warning'],[$row['label'],$row['value'],$row['tone']],'System checks lists the account that sells nothing');
 $note=(new ReflectionMethod(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup::class,'note'))->invoke(null,$status['reason'],null,$account(),null,$status['act']??false);

@@ -112,7 +112,7 @@ class RegistrarAccount extends DetailPage
             Section::make('Account', [...$this->notice('account'), ...$this->rows($this->accountRows($s, $a, $pick(AccountChecklist::REQUESTS)))], null, 'account'),
             Section::make('API', $this->rows([$this->credentials($a), ...$pick('API connection'), ...$this->calls($a)]), null, 'api'),
             // WHOIS privacy and Late renewal are set once for every account, so the section links to where.
-            Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick('TLDs for sale', 'TLD prices')), ...$this->rows($this->restoreCost($a)),
+            Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick(AccountChecklist::SALES, 'TLDs for sale', 'TLD prices')), ...$this->rows($this->restoreCost($a)),
                 ...$this->rows($pick('Late renewal', 'WHOIS privacy'))], null, 'sales')->link(Sheet::go('shared_settings', 'Shared rules', DomainSettings::canAccess() ? DomainSettings::getUrl() : null)),
             ...($balance === null ? [] : [$balance]),
         ];

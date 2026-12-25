@@ -47,7 +47,8 @@ final class OfferTerms
             : $sell && (!$selected || (bool) $policy->register_enabled);
         $facts = OfferState::facts($t->catalogue_facts);
         $registrar = $edit->binding()->registrarKey;
-        return self::termsBlock($facts, $registrar, $t->tld, $register, $longest, $transfer, $now) === null
+        // A move asks only whether this account can register the TLD. Its transfers come along and sell once their own gates allow it.
+        return self::termsBlock($facts, $registrar, $t->tld, $register || $edit->move, $longest, $transfer && !$edit->move, $now) === null
             ? null : self::WIDENING_REQUIRED;
     }
 

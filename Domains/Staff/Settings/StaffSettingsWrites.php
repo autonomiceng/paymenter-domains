@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Settings;
 use App\Models\Server;
+use Paymenter\Extensions\Servers\Domains\Catalogue\SalesSetup;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestBudget, RequestContext, RequestOrigin};
@@ -96,6 +97,11 @@ class StaffSettingsWrites
                 EnomLiveActivation::requireSiteEntry($account); // Needs no call, so it refuses before the balance read. approve() asks again under the lock.
                 $this->afterBalanceRead($r,$clock,$now,'processing','Couldn’t read the balance. Try again.',function(bool $read)use($r,$write):void {if($read){$write();$r->record();}});
             }else{$r->local($write);}
+            return null;
+        }
+        if($r->action==='sales'){
+            if(($data['confirmed']??false)!==true){throw new \DomainException('Explicit sales confirmation required.');}
+            (SalesSetup::routed()??throw new \DomainException(FreshInstallation::MESSAGE))->sales($r,($data['enabled']??false)===true,isset($data['seller'])?(int)$data['seller']:null);
             return null;
         }
         if($r->action==='history'&&($data['accept']??false)===true){

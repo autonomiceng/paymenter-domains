@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Admin\{Pages\WhatYouSell, Support\Sheet};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
@@ -25,7 +26,10 @@ final class NextSteps
     {
         $offer=$offers[$action.':'.$term]??null;$reason=$offer?->decision->reason;$now=$this->clock->now();
         if(!$offers){return self::missing('Check saved settings on .'.$t->tld.'.');}
-        if($reason==='account_unavailable'){return self::setup((int)$t->server_id,$once);}
+        if($reason==='account_unavailable'){
+            $off=$once['sales_off'][$t->server_id]??=Accounts::salesStop(Account::pageOrFail((int)$t->server_id))===RuntimeReason::SalesOff;
+            return $off?self::missing(TldFacts::SALES_OFF.'. '.TldFacts::FIXES[TldFacts::SALES_OFF],'account'):self::setup((int)$t->server_id,$once);
+        }
         try{$rule=StaffCatalogue::ruleOnce($t,$once);}catch(\DomainException|\InvalidArgumentException){return self::missing(TldFacts::ruleProblem([]));}
         if($reason==='staff_term_stopped'){return self::step('off',self::stoppedTerm($action,$once),'tld');}
         if(in_array($reason,StaffCatalogue::STARTS,true)){return $this->stopped($t,$action,$once);}

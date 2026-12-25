@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 
 use App\Models\Server;
 use Illuminate\Support\Facades\{Auth, DB};
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, Edit, Intent, OfferState, Projection, Revision, SalesSetupDraft};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, Edit, Intent, OfferState, Projection, Revision, SalesMove, SalesSetupDraft};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Tld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
@@ -59,6 +59,27 @@ final class ReviewedPublication
                 $saved[] = $name;
             }
             return $entries->receipt($review, $plan, $saved, $stamp);
+        });
+    }
+
+    /** The New sales switch and every TLD it moves, all of it or none. The plan is made again under the locks, so History has what was written. */
+    public function sales(StaffSettingsReview $review, SalesMove $move, bool $on, \Closure $switch): void
+    {
+        $names = array_keys(SalesMove::selling($move->from));
+        $seeds = Tld::whereIn('tld', $names)->orderBy('id')->get()->groupBy('tld');
+        FreshTransaction::run(function () use ($review, $move, $on, $switch, $names, $seeds): void {
+            $native = $this->locks($review, $seeds->collapse()->all(), $names);
+            if ($move->to !== null) { $review->requireRights(StaffSettingsReview::permission('seller')); }
+            $review->check();
+            $plan = $move->plan();
+            foreach ($plan['entries'] as $name => [$command, $revision]) {
+                $this->publication->write($command, $revision, ($seeds[$name] ?? throw new \DomainException(StaffSettingsReview::CHANGED))->values()->all(), $native, true);
+            }
+            $switch();
+            // Moved TLDs are the rows, which the other registrar's History gets too. The rest stopped here, or are set to sell here.
+            $review->input(['enabled' => $on, 'seller' => $move->to, 'counts' => ['repriced' => $plan['repriced'], 'paused' => $plan['paused']],
+                'rows' => array_fill_keys($plan['moved'], true), 'changes' => array_fill_keys($plan['stopped'], true)]);
+            $review->record(outgoing: $plan['moved'] === [] ? [] : [$move->to => $plan['moved']]);
         });
     }
 

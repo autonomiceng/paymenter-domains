@@ -9,7 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\SellerAvailabilit
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,SalesPolicy,Tld};
-use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
+use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader,TldNames};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
@@ -45,13 +46,27 @@ final class TldRegistrar
                 $unsupported!==null=>$unsupported,
                 $prices===SellerAvailability::UNREADABLE=>self::unreadablePrice($account->registrar_key,$ending),
                 $priceIssue=>self::NO_PRICES,
-                !$account->processing_enabled=>'Registrar requests are off for this account.',
-                default=>null,
+                default=>match(Accounts::salesStop($account)){null=>null,RuntimeReason::SalesOff=>TldFacts::SALES_OFF.' for this account.',default=>'Registrar requests are off for this account.'},
             };
-            $out[(int)$account->server_id]=['label'=>(string)$server->name,'reason'=>$reason,'disabled'=>$off||$unsupported!==null||$priceIssue,'price_issue'=>$priceIssue];
+            $out[(int)$account->server_id]=['label'=>(string)$server->name,'reason'=>$reason,'disabled'=>$reason!==null,'price_issue'=>$priceIssue];
         }
         return $out;
     }
+
+    /** What the New sales dialog will do, or null when no TLD is touched. */
+    public static function salesSwitch(array $plan): ?string
+    {
+        $say=static fn(int $n,string $one,string $many):string=>number_format($n).' '.($n===1?$one:$many);
+        [$moved,$rest]=[count($plan['moved']),count($plan['stopped'])];
+        $names=$rest===0?'':': '.TldNames::summary($plan['stopped'],2);
+        if($moved===0){return $rest===0?null:$say($rest,'TLD stops','TLDs stop').' selling'.$names.'.';}
+        $to=(string)Server::whereKey($plan['to'])->value('name');
+        return implode(' ',array_filter([$say($moved,'TLD moves','TLDs move').' to '.$to.($plan['repriced']?', '.number_format($plan['repriced']).' at a new price':'').'.',
+            self::transfersPause($plan['paused'],$moved,$to),$rest?$say($rest,'stops','stop').' selling'.$names.'.':null]));
+    }
+    /** Moved TLDs that sell transfers in, at an account that can't take them yet. The dialog and History say it the same way. */
+    public static function transfersPause(int $n,int $moved,string $account,string $verb='pause'): ?string
+    { return $n===0?null:'Transfer sales '.($n===$moved?'':'for '.number_format($n).' of them ').$verb.' until '.$account.' is ready.'; }
 
     public static function selectable(array $choices, ?int $except=null): bool
     {

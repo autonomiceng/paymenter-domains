@@ -18,11 +18,13 @@ $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $account=static fn()=>Account::where('server_id',$binding->serverId)->sole();
 $probe=new ReflectionProperty(CallerRouting::class,'probe');
 $sells=static function()use($probe,$ports,$clock,$account):array{$probe->setValue(null,[StaffCatalogue::class=>new StaffCatalogue($ports,$clock)]);
-    try{$row=array_column(AccountChecklist::setup($account(),['label'=>'Active','reason'=>null]),null,'label')['TLDs for sale'];return [$row['value'],$row['cause']];}finally{$probe->setValue(null,null);}};
+    try{$row=array_column(AccountChecklist::setup($account(),['label'=>'Active','reason'=>null]),null,'label')['TLDs for sale'];$GLOBALS['tldRow']=$row;return [$row['value'],$row['cause']];}finally{$probe->setValue(null,null);}};
 same(['1',null],$sells(),'Fixture: .com is for sale');
 // Orders off pauses sales. The chosen TLD stays on the row, paused, instead of reading as never chosen.
 DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['processing_enabled'=>false]);
-same(['None','1 selected'],$sells(),'Orders off counts the selected TLD apart from sales');
+[$count,$cause]=$sells();$row=$GLOBALS['tldRow'];
+same([true,false,null,'1'],[$row['selected'],$row['choosing'],$cause,preg_replace('/\D/','',(string)$count)],'Orders off keeps the chosen TLD on the row, counted, with nothing to fix here');
+expect($count!=='1'&&str_ends_with((string)$row['url'],'account='.$binding->serverId),'It is not counted as for sale, and the row opens the account’s own TLDs');
 DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['processing_enabled'=>true]);
 same(['1',null],$sells(),'Orders on shows it for sale again');
 // A failed read is not an empty choice: the row says the read failed and never asks staff to choose their TLDs.

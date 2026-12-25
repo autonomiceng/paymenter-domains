@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Projection, SalesSetupDraft, StaffCommands};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication, OfferReader, OfferTerms};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, State};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
@@ -35,11 +36,11 @@ final class SalesSetupReview
         };
     }
 
-    public static function priceNote(string $term, ?string $reason, bool $ordersPaused): ?string
+    public static function priceNote(string $term, ?string $reason, ?string $off): ?string
     {
         return match ($reason) {
             null => null,
-            'account_unavailable' => $ordersPaused ? 'Registrar requests are off' : TldFacts::CHECK_ACCOUNT,
+            'account_unavailable' => $off ?? TldFacts::CHECK_ACCOUNT,
             'native_price_mismatch' => 'Checkout price differs. '.self::priceRecovery(),
             'native_mapping_unavailable' => 'Ask a site admin to check the checkout product, its plan and its USD price.',
             'staff_stopped' => 'Sales are off',
@@ -70,14 +71,18 @@ final class SalesSetupReview
             : 'Ask staff with pricing access to publish the checkout price.';
     }
 
+    /** Which of the account's two switches keeps this row from selling, in words. */
+    public static function accountOff(array $row): ?string
+    { return match ($row['account_off']) { null => null, RuntimeReason::SalesOff->value => TldFacts::SALES_OFF, default => 'Registrar requests are off' }; }
+
     public static function summary(array $rows): array
     {
-        $counts = ['selling' => 0, 'checking' => 0, 'paused' => 0, 'ready' => 0, 'unchanged' => 0, 'blocked' => 0];
+        $counts = ['selling' => 0, 'checking' => 0, 'paused' => 0, 'sales_off' => 0, 'ready' => 0, 'unchanged' => 0, 'blocked' => 0];
         foreach ($rows as $row) {
             $kind = $row['status'] !== 'ready' ? $row['status'] : match (self::saleState($row)) {
                 State::ForSale => 'selling',
                 State::Checking => 'checking',
-                default => $row['orders_paused'] ? 'paused' : 'ready',
+                default => match ($row['account_off']) { null => 'ready', RuntimeReason::SalesOff->value => 'sales_off', default => 'paused' },
             };
             $counts[$kind]++;
         }

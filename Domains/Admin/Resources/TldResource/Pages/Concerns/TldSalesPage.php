@@ -115,7 +115,7 @@ trait TldSalesPage
             ->state($this->saleState(),'tld-'.$t->id);
         if($a!==null&&!$selling){$head->fact('Registrar account',\Paymenter\Extensions\Servers\Domains\Presentation\Fact::entered($a));}
         if($s['label']==='For sale'||$this->staffStop()){return $head;}
-        if($url=$this->accountFix()){return $head->link(RegistrarFacts::OPEN,$url);}
+        if($url=$this->accountFix()??($reason===TldFacts::SALES_OFF?RegistrarFacts::accountUrl((int)$t->server_id,'sales'):null)){return $head->link(RegistrarFacts::OPEN,$url);}
         return $reason==='Over the cost limit'?$head->link('Change it in TLDs & pricing',\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::salesUrl(['account'=>$t->server_id])):$head;
     }
     /** The account page, when the reason it isn't for sale is fixed there. The head links it once: no sentence under Sales and no second link on the account's own section. */
@@ -154,6 +154,7 @@ trait TldSalesPage
             ''=>null,
             // The Registrar for new orders row below gives the next step, so the notice only says why.
             TldFacts::NO_SELLER=>TldFacts::NO_SELLER.'.',
+            TldFacts::SALES_OFF=>TldFacts::SALES_OFF.'. '.TldFacts::FIXES[TldFacts::SALES_OFF],
             default=>str_starts_with($reason,TldFacts::OTHER_SELLER.' ')?$reason.'. This account keeps its existing domains.':rtrim($reason,'.').'.'};
     }
     /** Sales reasons for a stop that Start selling lifts. */

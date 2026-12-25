@@ -192,7 +192,7 @@ $observations=app(ObservationWork::class);$q=DB::table('domains_accounts')->wher
 $listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$observations->tick();same($before,count($GLOBALS['enomWire']['forms']),'An unlisted account sends no scheduled refresh');same(null,DB::table('domains_accounts')->where('server_id',$server->id)->value('offer_feed_failure'),'An unlisted account creates no false failure');config(['domains.enom_live.accounts'=>$listed]);
 $accountPage=Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])
     ->assertSee(['Live account ID',$binding->fingerprint])->assertDontSee('LIVE-SECRET-TOKEN');
-same(['Registrar requests'=>true],panelSwitches($accountPage->html()),'The account page has one switch, and it is on');
+same(['Registrar requests'=>true,'New sales'=>true],panelSwitches($accountPage->html()),'The account page has two switches, both on');
 $accountHtml=new DOMDocument();@$accountHtml->loadHTML($accountPage->html());
 $copy=(new DOMXPath($accountHtml))->query('//*[@data-copy and normalize-space(.)="Copy"]')->item(0);
 expect($binding->fingerprint===$copy?->getAttribute('data-copy'),'Copy uses the displayed Live account ID');

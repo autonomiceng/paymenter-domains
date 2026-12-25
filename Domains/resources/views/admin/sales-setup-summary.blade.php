@@ -5,6 +5,7 @@
         'selling' => 'Starts or stays for sale',
         'checking' => 'Checking first',
         'paused' => 'Saves, requests off',
+        'sales_off' => 'Saves, New sales off',
         'ready' => 'Ready to save',
         'unchanged' => 'Unchanged',
         'blocked' => 'Refused',

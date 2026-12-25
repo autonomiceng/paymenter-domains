@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers;
-use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, Dispatch\Offers};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, Dispatch\Accounts, Dispatch\Offers};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication, OfferReader, OfferTerms, SellerAvailability};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
@@ -31,9 +31,11 @@ final readonly class SalesSetupDraft
     private ?int $longest;
     private string $pricing;
     private array $ruleFields;
+    /** What the account must be able to sell now: all that was chosen, or in a move registrations alone. */
+    private array $asked;
 
     public function __construct(public int $serverId, array $suffixes, array $options, private Clock $clock,
-        private AccountBindings $bindings, private \Closure $feature)
+        private AccountBindings $bindings, private \Closure $feature, private bool $move = false)
     {
         if (!array_is_list($suffixes) || !$suffixes || count($suffixes) > 25) {
             throw new \InvalidArgumentException('Review 1 to 25 distinct TLDs.');
@@ -53,6 +55,7 @@ final readonly class SalesSetupDraft
             throw new \InvalidArgumentException(self::OPTIONS_INVALID);
         }
         $this->actions = array_values(array_filter(['register','transfer'], static fn ($a) => $options[$a]));
+        $this->asked = $move ? ['register'] : $this->actions;
         $this->pricing = $options['pricing'];
         $this->longest = $options['longest'] ?? null;
         $fields = $options['rule'] ?? [];
@@ -111,14 +114,13 @@ final readonly class SalesSetupDraft
                 $accountErrors[$id] = self::FRESHNESS_UNREADABLE;
                 continue;
             }
-            $credential = null;
+            $credential = null; $open = [];
             try {
                 $credential = $this->bindings->offerCredentialRevision($b);
-                $this->bindings->requireOfferAccount($b, $servers[$id], $a);
-                $ready = true;
-            } catch (\DomainException) { $ready = false; }
+                $open = $this->bindings->requireOfferAccount($b, $servers[$id], $a);
+            } catch (\DomainException) { }
             foreach (['register','renew','transfer'] as $action) {
-                $readiness[$id][$action] = $ready && ($this->feature)($b, $action);
+                $readiness[$id][$action] = in_array($action, $open, true) && ($this->feature)($b, $action);
             }
             $evidence[] = [$id, $b->fingerprint, $credential, $readiness[$id], $freshness->hours];
         }
@@ -133,14 +135,15 @@ final readonly class SalesSetupDraft
             $old = $group->firstWhere('server_id', $oldId);
             $row = ['server_id' => $this->serverId, 'tld_id' => $t?->id, 'seller_before' => $oldId,
                 'actions_before' => array_values(array_filter(['register','transfer'], static fn ($a) => $policy?->{$a.'_enabled'})),
-                'orders_paused' => !(bool) $account->processing_enabled,
+                'account_off' => Accounts::salesStop($account)?->value,
                 'actions_after' => $this->actions, 'status' => 'blocked', 'reason' => null, 'prices' => [],
-                'previous_sales' => [], 'retained_before' => $t?->catalogue_retained_annual_retail,
+                'previous_sales' => [], 'previous_retail' => [], 'retained_before' => $t?->catalogue_retained_annual_retail,
                 'retained_after' => $t?->catalogue_retained_annual_retail];
             if ($old && isset($readiness[$oldId])) {
                 try {
                     $oldSnapshot = $this->snapshot($bindings[$oldId], $old, $accounts[$oldId], $policy,
                         $prices[$oldId.':'.$name] ?? collect(), $retail[$old->id], $freshness);
+                    $row['previous_retail'] = $oldSnapshot->retail;
                     foreach ($this->terms($oldSnapshot, $readiness[$oldId], $now, $native[$old->id] ?? []) as $key => $term) {
                         if ($key !== 'renew:1' && $term['available']) { $row['previous_sales'][$key] = $term['retail']; }
                     }
@@ -164,8 +167,8 @@ final readonly class SalesSetupDraft
                 $intent = $before->intent->forSeller($this->actions, get_object_vars($before->intent));
                 if ($this->longest !== null) { $intent = new Intent(...[...get_object_vars($intent), 'longest' => $this->longest]); }
                 $facts = $before->facts;
-                $block = OfferTerms::termsBlock($facts, $binding->registrarKey, $name, in_array('register', $this->actions, true),
-                    $intent->longest ?? $intent->defaultLongest, in_array('transfer', $this->actions, true), $now);
+                $block = OfferTerms::termsBlock($facts, $binding->registrarKey, $name, in_array('register', $this->asked, true),
+                    $intent->longest ?? $intent->defaultLongest, in_array('transfer', $this->asked, true), $now);
                 $row['reason'] = match ($block) {
                     null => null,
                     'unsupported_facts' => OfferTerms::unsupportedCause($facts, $binding->registrarKey, $name),
@@ -298,7 +301,7 @@ final readonly class SalesSetupDraft
         }
         $projected = $needsWrite || $block !== null;
         $after = $projected ? new Snapshot($before->feed, $before->facts, $intent, $before->revision, $before->revision,
-            $quotes, $binding, $this->actions, true, $row['retained_after']) : $before;
+            $quotes, $binding, array_unique([...$this->actions, ...$this->asked]), true, $row['retained_after']) : $before;
         $terms = !$projected && isset($existing) ? $existing : $this->terms($after, $ready, $now, $projected ? null : $native, $block);
         foreach ($terms as $key => $term) {
             $row['prices'][$key] = ['before' => $before->retail[$key] ?? null, 'after' => $term['retail'],
@@ -311,7 +314,7 @@ final readonly class SalesSetupDraft
         }
         if ($block !== null) { return [$row, null]; }
         $row['status'] = $needsWrite ? 'ready' : 'unchanged';
-        $command = $needsWrite ? Edit::setup($binding, $t->tld, $intent, $this->actions, $this->pricing, $rule, $changedSeller, $changedRule) : null;
+        $command = $needsWrite ? Edit::setup($binding, $t->tld, $intent, $this->actions, $this->pricing, $rule, $changedSeller, $changedRule, $this->move) : null;
         if ($command && ($reason = OfferTerms::intentRefusal($command, $t, get_object_vars($oldIntent), $now)) !== null) {
             throw new \DomainException($reason);
         }

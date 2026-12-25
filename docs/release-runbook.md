@@ -157,7 +157,8 @@ post-backup native and provider outcome before any reviewed restore or repair.
 
 | Stop or rollback case | Required action |
 | --- | --- |
-| New invoice or sale pause | Turn **Registrar requests** off on the account page; withdraw intended sales separately. Issued invoices, native credit and payments already reserved by AE remain obligations. Sent work can still reconcile, and unsent work goes out when it is on again. |
+| New sale pause | Turn **New sales** off on the account page. Renewals, issued invoices and paid orders go on. |
+| New invoice and sale pause | Turn **Registrar requests** off on the account page. Issued invoices, native credit and payments already reserved by AE remain obligations. Sent work can still reconcile, and unsent work goes out when it is on again. |
 | Site leaves Test mode | Stops new TEST sends. Check each retained attempt and reader; stop relevant entry points/egress explicitly if all calls must stop. Preserve binding/evidence and arrange reviewed read-only reconciliation before reopening. Closing egress is not outcome proof. |
 | Gateway charge or registrar request may have started | Retain current database/files/keys, invoice transactions, original payment command and provider IDs. No blind gateway/registrar retry, downgrade or old-dump restore. Reconcile the original attempt first. |
 
@@ -225,8 +226,7 @@ names the staff fix, and processing refuses. Deleting the verification record is
 
 For a release that carries a schema step:
 
-1. Pause: turn **Registrar requests** off on every Domains account and withdraw
-   intended sales.
+1. Pause: turn **Registrar requests** off on every Domains account. That stops sales too.
 2. Drain workers until no claim, send, registrar read or queued Domains job is running.
    Sealed and uncertain attempts stay as they are; the step must keep them.
 3. Back up the database with the matching package archive and encryption keys, and

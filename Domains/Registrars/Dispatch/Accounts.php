@@ -6,6 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, Profile as EnomProfile, TransferState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment as WireEnvironment;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, CredentialAuthenticator};
@@ -49,6 +50,10 @@ final readonly class Accounts
             try { return EnomLiveActivation::stands(AccountBindings::binding($account)); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return true; }
         });
     }
+    /** The one reading of "does this account take new sales": null when it does, or what stops registrations and transfers in.
+     * Renewals and everything about domains held here need only that it sends. */
+    public static function salesStop(Account $account): ?RuntimeReason
+    { return !$account->processing_enabled ? RuntimeReason::ProcessingOff : ($account->sales_enabled ? null : RuntimeReason::SalesOff); }
     /** A NameSilo TEST account not made by local enrollment, so it sells only with a saved enrollment of its own. */
     public static function unenrolled(AccountBinding $b, Account $account): bool
     { return $b->registrarKey === 'namesilo' && $b->environment === Environment::Test && !LocalAccountEnrollment::enrolled($account); }

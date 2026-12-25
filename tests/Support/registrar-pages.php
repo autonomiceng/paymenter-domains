@@ -109,7 +109,8 @@ staffRowsStandard($list,['checked','domains'],['balance','due']);
 // One line per account: the reason, a missing balance's cause and a low balance go in Note, each with its step.
 // Neither fixture account sells a TLD under the installed rules, so each leads with Not for sale and its fix.
 $rows=$list->instance()->getTableRecords()->keyBy('id');$cell=fn(string $column,int $id)=>$list->instance()->getTable()->getColumn($column)->record($rows[$id]);
-same('Low balance. Add funds. No TLDs are for sale. Check registrar account for .com. Open the TLD to see what it needs.',$cell('note',$enom->server_id)->getState(),'Low balance leads the note and says to add funds');
+$note=$cell('note',$enom->server_id)->getState();
+expect(str_starts_with($note,\Paymenter\Extensions\Servers\Domains\Presentation\State::LowBalance->label())&&str_contains($note,'.com'),'Low balance leads the note, then the TLD that is not for sale: '.$note);
 same('warn',$cell('note',$enom->server_id)->getExtraAttributes()['data-domains-tone']??null,'Low balance is a job');
 same(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::status(App\Models\Server::findOrFail($silo->server_id),$silo)['reason'],$cell('note',$silo->server_id)->getState(),'A balance never checked adds nothing to Note');
 same('Off in Paymenter.',$cell('note',$off->id)->getState(),'The status reason is in Note');
@@ -164,7 +165,8 @@ foreach(['https://cp.enom.com/','Registrars'] as $needle){expect(str_contains($h
 foreach(['Server #','Unknown','Enom TEST daily calls','Verified user ID','Retained domains','Environment',"\u{2014}"] as $needle){expect(!str_contains($html,$needle),'Account page never shows: '.$needle);}
 // An account that is off keeps its chosen TLDs: none sell now, and the row never says none were chosen.
 App\Models\Server::whereKey($enom->server_id)->update(['enabled'=>false]);
-same(\Paymenter\Extensions\Servers\Domains\Presentation\Plain::None->label(),panelRowValue(Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->html(),'TLDs for sale'),'An account that is not connected sells none of its chosen TLDs');
+$unsold=panelRowValue(Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->html(),'TLDs for sale');
+expect($unsold!=='1'&&preg_replace('/\D/','',(string)$unsold)==='1','An account that is not connected counts its chosen TLD, but not as for sale: '.$unsold);
 App\Models\Server::whereKey($enom->server_id)->update(['enabled'=>true]);
 // System checks, renewal section and header actions for staff who can change settings.
 $admin=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);

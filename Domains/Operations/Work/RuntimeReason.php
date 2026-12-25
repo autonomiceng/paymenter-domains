@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 enum RuntimeReason: string
 {
     case ProcessingOff = 'processing_off';
+    case SalesOff = 'sales_off';
     case SpendingPaused = 'automatic_spend_paused';
     case BillingOff = 'billing_off';
     case MissingAnchor = 'missing_anchor';

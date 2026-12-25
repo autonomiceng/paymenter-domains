@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
-use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
 
 /** Explicit composition. CallerRouting builds it; it is never resolved from the container by class name.
@@ -25,8 +25,9 @@ final class CallerPorts
     {
         $ready = static function (AccountBinding $binding, Server $server, Account $account, ?Query $query = null) use ($bindings, $featureReady): bool {
             try {
-                $bindings->requireOfferAccount($binding, $server, $account);
-                return $featureReady($binding, $query?->action) === true;
+                // Publishing prices names no action. It goes on while New sales are off, as renewals do.
+                return in_array($query?->action ?? 'renew', $bindings->requireOfferAccount($binding, $server, $account), true)
+                    && $featureReady($binding, $query?->action) === true;
             } catch (\DomainException) { return false; }
         };
         $this->writer = new Writer($projection, $clock, $authorize, $ready, $actorId, $current);
@@ -64,13 +65,14 @@ final class CallerPorts
         $ready = function (AccountBinding $b, Server $server, Account $account, Query $q) use (&$checked): bool {
             if (!array_key_exists($b->serverId, $checked)) {
                 try {
-                    $this->issuedInvoice ? $this->bindings->requireOfferReadiness($b, $server, $account) : $this->bindings->requireOfferAccount($b, $server, $account);
+                    if ($this->issuedInvoice) { $this->bindings->requireOfferReadiness($b, $server, $account); $offers = Tld::ACTIONS; }
+                    else { $offers = $this->bindings->requireOfferAccount($b, $server, $account); }
                     // Refuse it once here, or each action's feature check reads the account again to refuse it.
                     if (Accounts::unenrolled($b, $account)) { $this->bindings->credentialRevision($b); }
-                    $checked[$b->serverId] = true;
-                } catch (\DomainException) { $checked[$b->serverId] = false; }
+                    $checked[$b->serverId] = $offers;
+                } catch (\DomainException) { $checked[$b->serverId] = []; }
             }
-            return $checked[$b->serverId] && ($this->featureReady)($b, $q->action) === true;
+            return in_array($q->action, $checked[$b->serverId], true) && ($this->featureReady)($b, $q->action) === true;
         };
         return (new OfferReader($this->clock, $this->authorize, $ready, $this->current))->displayBatch($queries, $context, $project);
     }

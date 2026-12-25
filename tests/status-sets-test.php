@@ -60,7 +60,7 @@ same($pill('Under review','warning','Status missing'),RequestStatus::for(null),'
 
 // 2.3 Registrar account.
 [$paused]=AccountStatus::SET['orders_paused'];
-same(['success','warning','warning','gray','danger'],array_column(AccountStatus::SET,1),'Account tones');
+same(['success','warning','warning','gray','gray','danger'],array_column(AccountStatus::SET,1),'Account tones');
 same(['label'=>'Not for sale','tone'=>'warning','reason'=>'No TLD on sale','act'=>true],AccountStatus::notSelling('No TLD on sale'),'An account that sells nothing asks staff to act');
 foreach ([
     'matched'=>$pill('Active','success'),

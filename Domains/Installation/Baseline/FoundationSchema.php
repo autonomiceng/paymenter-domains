@@ -52,6 +52,7 @@ final class FoundationSchema extends TableSchema
                 $t->longText('profile_index_key');
                 $t->string('live_site')->nullable();
                 $t->boolean('processing_enabled')->default(false);
+                $t->boolean('sales_enabled')->default(true);
                 $t->timestamp('created_at')->nullable();
                 $t->timestamp('updated_at')->nullable();
                 $t->json('catalogue_defaults')->nullable();

@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, E
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Missing,StaffTime,State};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
@@ -54,7 +54,7 @@ final class AccountChecklist
             default=>self::row('API connection','OK','success',null,'probe',$check)};
         try { $binding=AccountBindings::binding($a); } catch (\Throwable) { $binding=null; }
         $tlds=self::tlds($a,$binding,$offers,$sales,in_array($status['label'],[AccountStatus::SET['connection_failed'][0],AccountStatus::SET['not_connected'][0]],true));
-        $rows=[$connection,$tlds,self::prices($a,$binding,$tlds['choosing']),self::orders($a,$paused)];
+        $rows=[$connection,$tlds,self::prices($a,$binding,$tlds['choosing']),self::orders($a,$paused),self::sales($a)];
         if($binding!==null&&($late=self::lateRenewal($a,$binding))!==null){$rows[]=$late;}
         if($binding!==null&&$a->environment==='live'&&!self::transfersAnswered($binding)){$rows[]=self::answer($a,'Transfers');}
         return $rows;
@@ -110,8 +110,15 @@ final class AccountChecklist
     private static function orders(Account $a,bool $paused): array
     {
         $on=(bool)$a->processing_enabled;
-        return self::paused($a,self::row(self::REQUESTS,$on?'On':'Off',$on?'success':null,$on?($paused?'Paused automatically':null):($paused?null:self::blocked($a)??'Sales pause. Unsent orders, renewals and changes wait.'),'processing',self::REQUESTS_HELP));
+        return self::paused($a,self::row(self::REQUESTS,$on?'On':'Off',$on?'success':null,$on?($paused?'Paused automatically':null):($paused?null:self::blocked($a)??'Unsent orders, renewals and changes wait.'),'processing',self::REQUESTS_HELP));
     }
+    /** New registrations and transfers in, on or off for this account alone. It keeps its saved word while requests are off, which pause it. */
+    private static function sales(Account $a): array
+    {
+        $on=(bool)$a->sales_enabled;
+        return self::row(self::SALES,$on?'On':'Off',$on?'success':null,$on&&!$a->processing_enabled?State::Paused->label():null,'sales','New registrations and transfers in. Renewals, DNS and contacts go on when this is off.');
+    }
+    public const SALES='New sales';
     public const REQUESTS='Registrar requests';
     public const REQUESTS_HELP='Covers registrations, transfers, renewals and changes to DNS, nameservers and contacts. Balance and price checks continue when requests are off.';
     /** The turn-on dialog: what stops a Live account, or its money line, then what returns to the queue when something waits.
@@ -169,14 +176,15 @@ final class AccountChecklist
                     });
             }
         } catch (\Throwable $error) { $endings=[];$chosen=[];$failed=DomainDecisions::unreadable($error,(int)$a->server_id); }
-        // Orders off or a connection problem pauses sales but keeps the saved choices, so the row counts both.
-        $paused=!$endings&&$chosen&&(!$a->processing_enabled||$connectionPaused);
-        // With nothing for sale the For sale list is empty, so Choose opens every TLD of the account, for staff who can set up sales.
+        // A switch that is off or a connection problem pauses sales but keeps the saved choices, so the row counts both.
+        $paused=!$endings&&$chosen&&(Accounts::salesStop($a)!==null||$connectionPaused);
+        // With nothing for sale the For sale list is empty, so the row opens every TLD of the account. Choose is for staff who can set up sales.
         $choose=!$endings&&!$paused&&$failed===null;
-        try { $url=match(true){!$choose=>WhatYouSell::salesUrl(['account'=>$a->server_id]),SetUpSales::canAccess()=>TldResource::getUrl('index',['account'=>$a->server_id]),default=>null}; } catch (\Throwable) { $url=null; }
-        $cause=match(true){$failed!==null=>$failed,$paused=>number_format(count($chosen)).' selected',(bool)$endings=>null,default=>$url===null?'Choose the TLDs you sell.':null};
-        return [...self::row('TLDs for sale',$endings?number_format(count($endings)):($paused?'None':null),null,$cause),
-            'selected'=>(bool)$chosen,'choosing'=>$choose,'buttons'=>[Sheet::go('what_you_sell_'.$a->server_id,$choose?'Choose':'Change',$url)]];
+        try { $url=match(true){$endings||$failed!==null=>WhatYouSell::salesUrl(['account'=>$a->server_id]),$paused||SetUpSales::canAccess()=>TldResource::getUrl('index',['account'=>$a->server_id]),default=>null}; } catch (\Throwable) { $url=null; }
+        $cause=match(true){$failed!==null=>$failed,$paused||$endings=>null,default=>$url===null&&$a->sales_enabled?'Choose the TLDs you sell.':null};
+        return [...self::row('TLDs for sale',match(true){(bool)$endings=>number_format(count($endings)),$paused=>'None of '.number_format(count($chosen)),$choose&&!$a->sales_enabled=>'None',default=>null},null,$cause),
+            'url'=>$endings||$paused?$url:null,
+            'selected'=>(bool)$chosen,'choosing'=>$choose,'buttons'=>[Sheet::go('what_you_sell_'.$a->server_id,$choose&&$a->sales_enabled?'Choose':'Change',$url)]];
     }
     /** The TLDs people know first, then a count. The full list is in TLDs & pricing. */
     private static function sample(array $endings): string

@@ -15,7 +15,7 @@ final readonly class Edit implements Command
         public string $kind, public ?Intent $intent = null, public ?array $rule = null,
         public ?string $retail = null, public array $actions = [], public ?bool $sellerTransfers = null,
         public string $pricing = 'keep', public bool $sellerChanged = false, public bool $ruleChanged = false,
-        public ?array $expectedPricing = null)
+        public ?array $expectedPricing = null, public bool $move = false)
     { CanonicalName::parse('example.'.$ending, [$ending]); }
 
     public static function defaults(AccountBinding $b, string $tld, Intent $intent): self
@@ -37,12 +37,12 @@ final readonly class Edit implements Command
         }
         return new self($b, $tld, 'seller', intent: $intent, actions: $actions);
     }
-    /** Only the reviewed sales setup can publish a seller and its target pricing together. */
+    /** Only the reviewed sales setup can publish a seller and its target pricing together. $move: a TLD that comes with what another account sold of it (SalesMove). */
     public static function setup(AccountBinding $b, string $tld, Intent $intent, array $actions,
-        string $pricing, ?array $rule, bool $sellerChanged, bool $ruleChanged): self
+        string $pricing, ?array $rule, bool $sellerChanged, bool $ruleChanged, bool $move = false): self
     {
         return new self($b, $tld, 'sales_setup', $intent, $rule, actions: $actions,
-            pricing: $pricing, sellerChanged: $sellerChanged, ruleChanged: $ruleChanged);
+            pricing: $pricing, sellerChanged: $sellerChanged, ruleChanged: $ruleChanged, move: $move);
     }
 
     public function publishesSeller(): bool

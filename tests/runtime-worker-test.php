@@ -79,7 +79,7 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
             [['queue.connections.database.retry_after'=>899],'Set the queue retry time to at least 900 seconds, then restart the queue worker.']] as [$unsupported,$words]){
             config($unsupported);same([$words,$words],[$ordersStep(),$ordersToast()],'Orders names its own setup step: '.$words);config(['cache.default'=>'database','cache.limiter'=>'domains-test','session.driver'=>'database','queue.default'=>'database','queue.connections.database.retry_after'=>900]);
         }
-        same(['Sales pause. Unsent orders, renewals and changes wait.','Setup changed. Reload the page and try again.'],[$ordersStep(),$ordersToast()],'A ready account says so, and a refusal after setup changed asks to reopen Orders');
+        same(['Unsent orders, renewals and changes wait.','Setup changed. Reload the page and try again.'],[$ordersStep(),$ordersToast()],'A ready account says so, and a refusal after setup changed asks to reopen Orders');
         // A runtime that can't be built has its own words. Orders On has no next step, so it builds the runtime once fewer.
         $built=0;$broken=new RuntimePorts;$broken->register($b->fingerprint,static function()use(&$built){$built++;throw new RuntimeException('Synthetic broken composition');});
         app()->instance(RuntimePorts::class,$broken);$runtimeWords='The order runtime is not ready for this account. See Site setup in System checks.';

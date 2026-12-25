@@ -27,6 +27,26 @@ Widening bounds and restoring withdrawn sales still require explicit confirmatio
 current acceptance/import evidence. Disabling renewal support remains forbidden while
 retained holders depend on it.
 
+## New sales
+
+**New sales** is one switch per account, on by default (`domains_accounts.sales_enabled`).
+Off stops registrations and transfers in for customers and staff. Renewals, invoices already
+issued, paid orders, DNS, nameservers, contacts and reads go on. **Registrar requests** stops
+everything, so its reason comes first. `Accounts::salesStop` is the one answer, and
+`AccountBindings::requireOfferAccount` the one gate that asks it for the shop, cart and checkout.
+
+Turning it off deletes no price or terms: a TLD that still points at the account says why it is
+not for sale. Turning it on counts the TLDs set to sell here, not what customers can buy.
+
+The turn-off dialog also offers the move to another account of the same type that is connected,
+sends requests and takes new sales. `SalesMove` plans it: a TLD moves with what it sells now when
+the other account is ready to register it, and stops otherwise. Transfers that account can't take
+yet move with it and start there once it can; the dialog and History count them. "At a new price"
+compares only what customers could buy here. The write makes the plan again under its locks, in
+one transaction with the switch, so the current prices win over the dialog's counts. Both accounts
+get one History entry. Moving needs the right to change registrars; the switch alone needs the
+Registrar requests right.
+
 ## After expiry
 
 **Late renewal** is one site switch, off by default. Each account also needs **Registrar requests** on.

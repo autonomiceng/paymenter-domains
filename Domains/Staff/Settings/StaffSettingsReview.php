@@ -27,7 +27,7 @@ final class StaffSettingsReview
     public const KEY_USED='Review key used.';
     public const ACTIONS=['registrar_privacy'=>'Edit WHOIS privacy','new_account_limits'=>'Edit staff review','price_freshness'=>'Edit registrar prices','call_limits'=>'Edit call limits','restore_cost'=>'Edit restore cost','late_renewal'=>'Change late renewal','activate'=>'Turn Registrar requests on','enom_answer'=>'Enter Enom’s answer','renewal_billing'=>'Edit auto-renew invoices','early_renewal'=>'Change early renewal','reminders'=>'Edit expiry reminder emails','unpaid_hold'=>'Edit unpaid orders','default_pricing'=>'Edit default pricing','card_fee'=>'Edit card fee','default_rule'=>'Edit default rule','override'=>'Save TLD override','remove_override'=>'Use default rule',
 
-        'sales_setup'=>'Set up TLD sales','tld_settings'=>'Review TLD availability','seller'=>'Change registrar for new orders','publish'=>'Publish prices','import'=>'Sync TLD prices','acceptance'=>'Edit TLDs for sale','history'=>'Check Enom order history','enroll_sandbox'=>'Connect NameSilo test account','configure'=>'Edit API credentials','probe'=>'Test connection','processing'=>'Turn Registrar requests on or off','delivery_review'=>'Review notification outcome','alert_review'=>'Review notification check'];
+        'sales_setup'=>'Set up TLD sales','tld_settings'=>'Review TLD availability','seller'=>'Change registrar for new orders','publish'=>'Publish prices','import'=>'Sync TLD prices','acceptance'=>'Edit TLDs for sale','history'=>'Check Enom order history','enroll_sandbox'=>'Connect NameSilo test account','configure'=>'Edit API credentials','probe'=>'Test connection','processing'=>'Turn Registrar requests on or off','sales'=>'Turn New sales on or off','delivery_review'=>'Review notification outcome','alert_review'=>'Review notification check'];
     private array $verified=[];private User $actor;
     private ?string $recordKey=null;
     private array $before=[];
@@ -42,12 +42,12 @@ final class StaffSettingsReview
     { $this->input['rows']=$rows; $this->input['changes']=array_fill_keys(array_keys($rows),true); $this->input['rule_changed']=$defaultsChanged; }
     public function __construct(public readonly int $actorId,public readonly int $serverId,public readonly ?int $tldId,
         public readonly string $action,private readonly string $ticket,public readonly string $reason,private readonly ?\Closure $current=null) {}
-    /** Syncing prices, saving the TLDs for sale, nameserver template selection and testing the connection ask no reason; the audit still records who, when and what. */
-    public const NO_REASON=['registrar_privacy','import','acceptance','probe'];
+    /** Syncing prices, saving the TLDs for sale, nameserver template selection, testing the connection and the New sales switch ask no reason; the audit still records who, when and what. */
+    public const NO_REASON=['registrar_privacy','import','acceptance','probe','sales'];
     /** Saving these publishes prices, so they also need the publish permission. */
     public const PUBLISHES=['override','remove_override','default_pricing'];
     /** Rights an action needs instead of its own. Staff who could edit the rule and the fee keep Default pricing, with no role changes. */
-    public const NEEDS=['sales_setup'=>['seller'],'default_pricing'=>['default_rule','card_fee'],'early_renewal'=>['renewal_billing'],'reminders'=>[]];
+    public const NEEDS=['sales'=>['processing'],'sales_setup'=>['seller'],'default_pricing'=>['default_rule','card_fee'],'early_renewal'=>['renewal_billing'],'reminders'=>[]];
     public static function permission(string $action): string
     {if(!isset(self::ACTIONS[$action])){throw new \DomainException('Unknown settings action.');}return in_array($action,['call_limits','price_freshness','restore_cost','registrar_privacy'],true)?'admin.domains.settings.configure':'admin.domains.settings.'.$action;}
     public static function rights(string $action): array
@@ -147,7 +147,7 @@ final class StaffSettingsReview
             self::append(Server::whereKey($tld->server_id)->lockForUpdate()->firstOrFail(), [...$entry, 'tld_id' => (int) $tld->id]);
         }
         foreach ($outgoing as $server => $endings) {
-            if ($this->action !== 'sales_setup') { throw new \LogicException('Seller switch review required.'); }
+            if (!in_array($this->action, ['sales', 'sales_setup'], true)) { throw new \LogicException('Seller switch review required.'); }
             $changes = array_intersect_key($this->input['rows'], array_flip($endings));
             self::append(Server::whereKey($server)->lockForUpdate()->firstOrFail(),
                 [...$entry, 'input' => ['rows' => $changes], 'outcome' => ['rows' => $endings]]);
@@ -179,7 +179,7 @@ final class StaffSettingsReview
             try{$b=AccountBindings::binding($a);$live=['current'=>EnomLiveActivation::current($b),'login'=>LiveActivation::approvedLogin($server)];}
             catch(\Throwable){$live='unavailable';}
         }
-        return ['server_id'=>$server,'binding'=>$a?->account_fingerprint,'processing'=>$a?->processing_enabled,'tld_id'=>$tld,
+        return ['server_id'=>$server,'binding'=>$a?->account_fingerprint,'processing'=>$a?->processing_enabled,'sales'=>$a?->sales_enabled,'tld_id'=>$tld,
             'rule'=>$rule,'offer'=>$t?['revision'=>$t->catalogue_revision,'intent'=>$t->catalogue_intent]:null,
             'history'=>array_map(function($action)use($a){try{$b=$a?AccountBindings::binding($a):null;$v=$b?HistoryAcceptances::load($b,$action):null;
                 // Built-in TEST values are not a saved setting, so the review names them as built in.
