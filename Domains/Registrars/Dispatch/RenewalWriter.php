@@ -23,7 +23,7 @@ final class RenewalWriter
     private ?WriteReservation $reservation=null;
     private ?int $reservationId=null;
     public function useReservation(WriteReservation $reservation): void
-    {if($this->reservation||$this->binding->registrarKey!=='namesilo'||!$reservation->bindsTo($this->binding)){throw new \LogicException('Reservation binding unavailable.');}$this->reservation=$reservation;}
+    {if($this->reservation||!Profiles::of($this->binding->registrarKey)?->reservesSends||!$reservation->bindsTo($this->binding)){throw new \LogicException('Reservation binding unavailable.');}$this->reservation=$reservation;}
     public function withinReservation(Operation $op,\Closure $work): mixed
     {
         $entered=function()use($op,$work){$this->reservationId=(int)$op->id;try{return $work();}finally{$this->reservationId=null;}};

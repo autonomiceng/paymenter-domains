@@ -62,8 +62,6 @@ final class ReadStates
     private static function unscheduled(Domain $d, ?object $job, bool $absent): bool
     {
         return !in_array($d->status,Domain::REGISTERED,true)||$d->adoptionPending()
-            ||$job===null||HoldingReadRetry::stopped($job)
-            // HoldingReadRetry::status keeps next_read for active holdings even when record reads are disabled.
-            ||$job->safe_code==='records_disabled'&&$d->status!=='active'||$absent;
+            ||$job===null||HoldingReadRetry::stopped($job)||$absent;
     }
 }

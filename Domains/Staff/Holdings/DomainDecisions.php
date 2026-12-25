@@ -259,7 +259,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
         // The head names a held order, or the top alert when no notice takes its place, so a review alert on a row would only repeat them.
         $inputs=self::inputs($d); $status=self::status($d,$inputs);
         if ($notice===false) { $notice=DomainNotices::notice($d); } $resumeNotice=$notice['resume']??false;
-        $op=$d->latestAcquisition; $named=$op&&in_array($op->state,['held','uncertain'],true)&&in_array($d->status,StaffDomainStatus::ACQUIRING,true)?(int)$op->id:(in_array($status['alert'],['operation_review','held_obligation'],true)&&($notice===null||($notice['resume']??false))?$status['request']:null);
+        $op=$d->latestAcquisition; $named=$op&&in_array($op->state,['held','uncertain'],true)&&in_array($d->status,Domain::PENDING,true)?(int)$op->id:(in_array($status['alert'],['operation_review','held_obligation'],true)&&($notice===null||($notice['resume']??false))?$status['request']:null);
         // One link at a time: another held request stays in the rail, and the head names it once this one clears.
         $rows=array_filter($inputs['alerts'],fn(array $a)=>!(in_array($a['code'],['operation_review','held_obligation'],true)&&$named!==null&&($a['request']===$named||$named===$status['request'])));
         foreach (array_unique(array_column($rows,'code')) as $code) {

@@ -11,10 +11,10 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, Purch
 
 $probe = static function (string $scenario): array {
     $out = sys_get_temp_dir().'/ote-evidence-'.bin2hex(random_bytes(6)); mkdir($out, 0700);
-    $wire = null; $calls = []; $saved = null; $infoReads = 0;
+    $wire = null; $calls = []; $saved = null; $infoReads = 0; $started = time();
     $domainInfo = json_decode(file_get_contents(__DIR__.'/fixtures/synthetic-success.json'), true, 24, JSON_THROW_ON_ERROR)['getDomainInfo']['reply'];
     try {
-        $fake = static function ($command, $p) use ($out, $scenario, $domainInfo, &$wire, &$calls, &$saved, &$infoReads): TransportResponse {
+        $fake = static function ($command, $p) use ($out, $scenario, $domainInfo, $started, &$wire, &$calls, &$saved, &$infoReads): TransportResponse {
             $calls[] = $command;
             if ($command === 'registerDomain') {
                 expect(is_file($out.'/attempt-private.json'), 'Private evidence precedes dispatch');
@@ -24,7 +24,8 @@ $probe = static function (string $scenario): array {
                 same($p['domain'], $saved['name'], 'Exact dispatched identity retained');
                 same('8.9500', $saved['authorized_amount'], 'Exact authorized decimal retained');
                 same(1, $saved['term'], 'Exact term retained'); same('/apibatch', $saved['route'], 'Dispatch route retained');
-                expect(abs(time() - (new DateTimeImmutable($saved['dispatch_utc']))->getTimestamp()) <= 1, 'Actual dispatch UTC retained');
+                $sent = (new DateTimeImmutable($saved['dispatch_utc']))->getTimestamp();
+                expect($started <= $sent && $sent <= time(), 'Actual dispatch UTC retained');
                 $reply = ['code' => null, 'detail' => null];
             } elseif ($command === 'listOrders') {
                 $reply = ['order' => (in_array($scenario, ['registered', 'wrong-name', 'wrong-amount', 'duplicate'], true) || str_starts_with($scenario, 'registered-'))

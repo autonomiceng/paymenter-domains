@@ -165,7 +165,7 @@ $observed=static fn(Domain $d, array $facts)=>$d->fresh()->update(['observation'
 $held=static fn(Domain $d)=>['record_hold'=>['identity'=>ObservationRecords::identity($d),'reason'=>'caa_unsupported','at'=>$instant->format(DATE_ATOM)]];
 $causes=[]; $cause=static function(string $name, string $status='active', ?string $action=null, ?string $state=null, ?string $code=null) use (&$causes,$domain): Domain
     { return $causes[$name]=$domain('cause',$status,$action,$state,$code); };
-foreach (['needs_review','grace','expired','redemption','not_a_status'] as $status) { $cause('status '.$status,$status); }
+$cause('unknown status','not_a_status');
 $cause('held order','registration_pending','register','held','staff_review_required');
 $raw($cause('import'),['provenance'=>'adoption_pending']);
 $raw($cause('past expiry'),['provider_expires_at'=>now()->subDays(2)->format('Y-m-d')]);

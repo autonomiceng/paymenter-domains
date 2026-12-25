@@ -23,7 +23,7 @@ foreach(['manual','stop','service','domain','cutoff','calendar'] as $gate){
     if($gate==='manual'){$setting('early_renewal',false);}
     if($gate==='stop'){$d->update(['renewal_policy'=>[...$d->renewal_policy,'renewals_stopped'=>true]]);}
     if($gate==='service'){$d->service->fresh()->update(['status'=>'suspended']);}
-    if($gate==='domain'){$d->update(['status'=>'needs_review']);}
+    if($gate==='domain'){$d->update(['status'=>'cancelled']);}
     if($gate==='cutoff'){$clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');}
     if($gate==='calendar'){fixtureRules($server, ['due_days'=>'invalid']);}
     foreach($cycleStates as $state=>$expected){

@@ -27,7 +27,7 @@ same('owner', $panel()->renewalOff, 'Owner renewal starts off');
 fixtureRules($server, ['issue_days'=>30, 'due_days'=>7]);
 $change('owner_on');
 same('On', $panel()->renewal, 'Owner renewal is on');
-foreach (['registration_pending', 'transfer_pending', 'needs_review', 'expired', 'cancelled'] as $status) {
+foreach (['registration_pending', 'transfer_pending', 'cancelled'] as $status) {
     $change($status);
     $dto = $panel();
     same(['', '2027-02-01'], [$dto->renewal, $dto->expiry], $status.' keeps expiry but has no renewal');

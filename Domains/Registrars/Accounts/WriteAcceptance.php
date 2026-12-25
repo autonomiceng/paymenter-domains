@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capability, Query, Support};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationProfiles;
@@ -40,7 +41,7 @@ final readonly class WriteAcceptance
         } else {
             throw new WriteHeld('order_not_supported');
         }
-        if ($profile && $binding->registrarKey === 'namesilo' && !($this->profileProofCheck instanceof RegistrationProfiles
+        if ($profile && Profiles::of($binding->registrarKey)?->profileFirst && !($this->profileProofCheck instanceof RegistrationProfiles
             ? $this->profileProofCheck->hasProof($op) : ($this->profileProofCheck && ($this->profileProofCheck)($op) === true))) {
             throw new WriteHeld('contact_profile_proof_required');
         }

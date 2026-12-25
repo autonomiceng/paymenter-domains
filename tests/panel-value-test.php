@@ -37,6 +37,7 @@ $checkInstant = static function (DOMXPath $dom, string $title) use ($at, $text):
     [$local, $utc] = [$text($dom, '//time'), $text($dom, $title)];
     same([$at, $at, $at], array_map('strtotime', [$text($dom, '//time[@data-domains-time]/@datetime'), $local, $utc]), 'Every spelling of the time is the same instant');
     expect($local !== $utc, 'Staff read their own zone first');
+    same(-8 * 3600, (new DateTimeImmutable($local))->getOffset(), 'The text gives the store\'s own offset on that day');
 };
 $checkInstant($staff, '//*[@data-domains-fact="date"]/@title');
 $moment = $read(\Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet::moment($at, 'Checked')->toHtml());

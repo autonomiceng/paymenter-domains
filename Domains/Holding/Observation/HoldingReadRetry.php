@@ -37,8 +37,6 @@ final class HoldingReadRetry
     public static function result(Domain $d,string $code): string
     {
         if($code!=='refreshed'||!ObservationRecords::held($d)){return $code;}
-        // Only an active domain reads its record families (DomainObservation), so elsewhere a family hold waits for that read and the lookup stays a success.
-        if($d->status!=='active'&&!ObservationRecords::primaryHold($d->observation['record_hold'])){return $code;}
         if(self::retryableHold($d)){return 'read_failed';}
         $held=$d->observation['record_hold'];
         return in_array($held['code']??null,ReadFailure::CODES,true)?$held['code']:'records_incomplete';

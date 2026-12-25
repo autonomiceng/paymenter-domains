@@ -33,7 +33,7 @@ final class DomainStates
         if ($d->adoptionPending()) { return ['adoption_pending', null]; }
         try { if (DepartureChecks::suspected($d)) { return ['departure_suspected', null]; } }
         catch (\Illuminate\Contracts\Encryption\DecryptException) { return ['needs_review', null]; }
-        if ($op && self::current($op, $d) && in_array($d->status, [...Domain::PENDING, 'needs_review'], true)) {
+        if ($op && self::current($op, $d) && in_array($d->status, Domain::PENDING, true)) {
             $register = $op->action === 'register';
             $state = match (true) {
                 ($wait = RequestStatus::waitWord($op->state, $op->safe_code)) !== null => [$wait, null],
@@ -60,7 +60,7 @@ final class DomainStates
     public static function reasonKey(string $state, array $order, ?string $rejected = null): string
     {
         if ($state === 'transfer_rejected' || $rejected === 'transfer') { return 'transfer_stays'; }
-        return ($order['state'] ?? null) === 'cancelled' ? 'order_cancelled' : ($state === 'grace' ? 'expired' : $state);
+        return ($order['state'] ?? null) === 'cancelled' ? 'order_cancelled' : $state;
     }
     /** One owned domain's customer state from batch-loaded inputs. The Domains list and the domain page both call this. */
     public static function project(Domain $d, DomainStateInputs $in, \DateTimeImmutable $now): DomainState

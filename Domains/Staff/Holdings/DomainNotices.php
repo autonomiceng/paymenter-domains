@@ -129,7 +129,7 @@ final class DomainNotices
         $op=$d->latestAcquisition;
         // The sweep's review check: a wait the system clears by itself, such as a transfer still pending at the registrar, asks nothing of staff.
         $approval=$op&&RequestStatus::readsAs($op->state,$op->safe_code)==='needs_review';
-        if ($op&&(RequestStatus::needsStaff($op->state,$op->safe_code)||ObligationAlerts::sentTransfer($op))&&in_array($d->status,StaffDomainStatus::ACQUIRING,true)
+        if ($op&&(RequestStatus::needsStaff($op->state,$op->safe_code)||ObligationAlerts::sentTransfer($op))&&in_array($d->status,Domain::PENDING,true)
             &&ObligationAlerts::review($op,$d->operations()->get(),$d,app(Clock::class)->now()->getTimestamp())!==ObligationAlerts::CLEAR) {
             // A Live account's send check hold names its saved cause, as the request does.
             $cause=rtrim(preg_replace('/^Not sent: /','',(string)(str_ends_with((string)$op->safe_code,'_call_cap')?Labels::requestStatus($op)['reason']:Labels::reason($op->safe_code,$op->funding_basis==='complimentary'))),'.');

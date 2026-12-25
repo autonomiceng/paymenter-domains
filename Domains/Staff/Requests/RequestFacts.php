@@ -621,7 +621,7 @@ final class RequestFacts
                 $reason=$ready;$fix=$account->processing_enabled?($op->safe_code==='registrar_balance_insufficient'?'Go to balance':null):self::ORDERS_SWITCH;
                 if(!$account->processing_enabled){$recovery['link']='registrars';}
             }
-            if ($acceptance=BalanceRetries::acceptanceHold($op)) { $fix=null; $recovery['link']=null; }
+            if ($acceptance=$balancePending&&BalanceRetries::acceptanceHold($op)) { $fix=null; $recovery['link']=null; }
             $approval=$owes===null&&ComplimentaryCosts::awaitingApproval($op);
             $final=($facts['contact_refund']??false)||in_array($op->safe_code,[...WriteHeld::FINAL_REFUSALS,ResultReason::RestorationRefused->value],true);
             $notice=['tone'=>'warning','action'=>$final&&RequestOffers::relevant('refund',$op)?'refund':($releasable?'release':null),
@@ -639,7 +639,7 @@ final class RequestFacts
             if ($fix===self::ORDERS_SWITCH) { return $notice+(ContactStepFacts::ordersPaused($op)??['title'=>self::orders($facts['orders']??false)]); }
             if ($contact!==null) { return $notice+['title'=>$contact]; }
             if ($owes!==null) { return $notice+['title'=>$owes==='payment'?'Ask the customer to pay the invoice before the hold can be released.':'Ask the customer to enter the auth code on the order page.']; }
-            if ($acceptance) { return $notice+['title'=>rtrim($reason,'.').'.','fallback'=>$balancePending?null:'Ask domain staff to review the hold because the reason was not saved.']; }
+            if ($acceptance) { return $notice+['title'=>rtrim($reason,'.').'.','fallback'=>null]; }
             if ($balancePending) { return $notice+self::readRetry($op)+['title'=>$op->safe_code==='registrar_balance_insufficient'?BalanceRetries::MESSAGE
                 :(self::readLine($op)??ListNote::clause(Labels::reason($op->safe_code))).'.']; }
             // A release check that failed is the whole answer: there is nothing in the order to review.

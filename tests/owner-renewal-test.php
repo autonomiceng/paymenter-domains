@@ -80,7 +80,7 @@ foreach (['spending','anchor','prior','price','service','domain'] as $case) {
     }
     if($case==='price'){DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>'complimentary']);}
     if($case==='service'){$d->service->fresh()->update(['status'=>'suspended']);}
-    if($case==='domain'){$d->update(['status'=>'needs_review']);}
+    if($case==='domain'){$d->update(['status'=>'cancelled']);}
     $unchanged=$ledger();same([],$owners->present($d->fresh())->renewNow,'Ineligible request hidden: '.$case);
     $noRenewalForm($page($d),$d,'Ineligible page has no renewal form: '.$case);
     $refused($d,['years'=>'1'],OwnerRenewalController::UNAVAILABLE);same($unchanged,$ledger(),'Ineligible page and POST preserve debt: '.$case);

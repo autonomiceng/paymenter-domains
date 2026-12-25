@@ -199,9 +199,7 @@ class PayCheck
             if(!self::answered($binding,$quote)){return self::UNKNOWN;}
             $cost=WriteMoney::cost($quote->evidence()->quote,$query,$started,$this->clock->now());
             if(!$cost){return self::UNKNOWN;}
-            // The live quote must fit both the issued debt and its frozen registrar spending authority.
-            return WriteMoney::compare($cost->amount,(string)$op->amount)>0
-                || WriteMoney::compare($cost->amount,$op->cost['estimated'])>0?self::CHANGED:self::CLEAR;
+            return OfferAdmission::fits($cost->amount,$op->cost['estimated'],(string)$op->amount)?self::CLEAR:self::CHANGED;
         }catch(\Throwable){return self::UNKNOWN;}
     }
     private static function answered(AccountBinding $binding,DriverResult $result): bool

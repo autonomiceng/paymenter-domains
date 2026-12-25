@@ -23,7 +23,6 @@ $cases=[
     'auto-renew-on-soon'=>[['domain.active'],['expiry'=>$soon],'active','Active',null],
     'no-expiry'=>[['domain.review'],['expiry'=>null],'active_no_expiry','Under review','Expiry missing'],
     'expired'=>[['domain.expired'],['expiry'=>$today],'expired','Expired',null],
-    'grace'=>[['domain.expired'],['expiry'=>$today],'grace','Expired',null],
     'redemption'=>[['domain.redemption'],[],'redemption','Redemption',null],
     'pending'=>[['domain.pending'],[],'registration_pending','Pending registration',null],
     'transfer'=>[['domain.transfer'],[],'transfer_pending','Pending transfer',null],

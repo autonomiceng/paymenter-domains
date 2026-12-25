@@ -79,11 +79,11 @@ $cases=[
     'unreadable renewal settings'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['renewal_policy'=>'not-encrypted']),
     'unreadable renewal settings, renewal paid'=>function()use($d,$invoice,$cycle){DB::table('domains_domains')->where('id',$d->id)->update(['renewal_policy'=>'not-encrypted']);
         DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);DB::table('domains_operations')->where('id',$cycle->id)->update(['state'=>'queued']);},
-    'expired'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'expired']),
+    'expired'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>(new DateTimeImmutable($expiry))->modify('-60 days')->format('Y-m-d')]),
     'redemption'=>function()use($d,$clock,$expiry){$clock->instant=(new DateTimeImmutable($expiry.'T12:00:00Z'))->modify('+40 days');
         DB::table('domains_domains')->where('id',$d->id)->update(['observation'=>Crypt::encryptString(json_encode(['redemption'=>['identity'=>ObservationRecords::identity($d),'expiry'=>$expiry]]))]);},
     'cancelled'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'cancelled']),
-    'needs review'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'needs_review']),
+    'unknown status'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'not_a_status']),
     'renewal retired unpaid, renewals by request off'=>function()use($retire,$requests){$retire();$requests(false);},
     'adopted, no renewal invoice yet'=>function()use($d,$cycle,$adopt){$adopt(false);DB::table('domains_operations')->where('id',$cycle->id)->update(['operation_key'=>'renew:'.$d->id.':g0:2020-01-01','base_expires_at'=>'2020-01-01 00:00:00']);},
     'renewal invoice not issued on time'=>function()use($d,$cycle,$clock,$expiry){DB::table('domains_operations')->where('id',$cycle->id)->update(['operation_key'=>'renew:'.$d->id.':g0:2020-01-01','base_expires_at'=>'2020-01-01 00:00:00']);

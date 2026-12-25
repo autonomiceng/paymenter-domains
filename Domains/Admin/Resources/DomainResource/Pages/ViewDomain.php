@@ -262,8 +262,8 @@ class ViewDomain extends RecordDetailPage
     public function sync_nowAction(): Action
     {
         // Record reads use registrar calls; Sync now lets staff request them only when needed. Under review it queues the
-        // same departure read as Check again, so a grace or expired holding is admitted and the two share one pending read.
-        return Action::make('sync_now')->label('Sync now')->color('gray')->disabled(fn()=>\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::pending($this->getRecord()))->visible(fn()=>DomainDecisions::syncNow($this->getRecord())||(Staff::can('admin.domains.manage')&&$this->departureSuspected()))
+        // same departure read as Check again, so the two share one pending read.
+        return Action::make('sync_now')->label('Sync now')->color('gray')->disabled(fn()=>\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::pending($this->getRecord()))->visible(fn()=>DomainDecisions::syncNow($this->getRecord()))
             ->action(function():void {
                 if (!Staff::can('admin.domains.manage')) { abort(403); }
                 try {

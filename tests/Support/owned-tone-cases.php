@@ -12,12 +12,12 @@ require_once __DIR__.'/stored-waits.php';
         'active' => ['Active', 'ok', null], 'adoption_pending' => ['Under review', 'prog', 'Import not confirmed'],
         'registration_pending' => ['Pending registration', 'prog', null], 'transfer_pending' => ['Pending transfer', 'prog', null],
         'registration_rejected' => ['Failed', 'err', 'Registration did not finish'], 'transfer_rejected' => ['Failed', 'err', 'Transfer did not finish'],
-        'needs_review' => ['Under review', 'prog', null], 'expired' => ['Expired', 'err', null], 'grace' => ['Expired', 'err', null],
-        'redemption' => ['Redemption', 'err', null], 'cancelled' => ['Cancelled', 'off', null],
+        'expired' => ['Expired', 'err', null], 'cancelled' => ['Cancelled', 'off', null],
         'unknown_status' => ['Under review', 'prog', null],
     ];
     foreach ($cases as $state => $expected) {
-        $d = $base->fresh(); $d->status = $state; $d->provider_expires_at = $clock->now()->modify('+200 days');
+        $d = $base->fresh(); $d->status = $state === 'expired' ? 'active' : $state;
+        $d->provider_expires_at = $clock->now()->modify($state === 'expired' ? '-5 days' : '+200 days');
         $dto = $quiet->present($d, false);
         same($expected, [$dto->status, $dto->tone, $dto->statusReason], 'D3 status label/tone: '.$state);
         same(array_values(\Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::of($state)), [$dto->status, $dto->tone, $dto->statusReason], 'OwnedDomain uses the shared status pill: '.$state);
@@ -28,7 +28,7 @@ require_once __DIR__.'/stored-waits.php';
     foreach (['register', 'transfer'] as $action) {
         foreach ([['state' => 'held'], ['state' => 'uncertain'], StoredWait::seed('payment')] as $row) {
             \Illuminate\Support\Facades\DB::table('domains_operations')->where('id', $op->id)->update(['action' => $action, ...$row]); $state = $row['state'];
-            $d = $base->fresh(); $d->status = 'needs_review';
+            $d = $base->fresh(); $d->status = $action === 'register' ? 'registration_pending' : 'transfer_pending';
             $expected = $row === StoredWait::seed('payment') ? ['Unpaid', 'prog', 'Invoice not paid']
                 : ($action === 'register' ? [$state === 'held' ? 'Under review' : 'Pending registration', 'prog', null]
                 : ['Under review', 'prog', $state === 'held' ? 'Transfer on hold' : 'Transfer not confirmed']);

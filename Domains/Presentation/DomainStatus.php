@@ -31,7 +31,7 @@ final class DomainStatus
         'departure_suspected' => ['under_review', 'Not in our registrar account'],
         'needs_review' => ['under_review', null], 'adoption_pending' => ['under_review', 'Import not confirmed'],
         'held' => ['under_review', null], 'uncertain' => ['under_review', null], 'active_no_expiry' => ['under_review', 'Expiry missing'],
-        'expires_today' => ['expires_today', null], 'expired' => ['expired', null], 'grace' => ['expired', null],
+        'expires_today' => ['expires_today', null], 'expired' => ['expired', null],
         'redemption' => ['redemption', null],
         'registration_rejected' => ['failed', 'Registration did not finish'], 'transfer_rejected' => ['failed', 'Transfer did not finish'],
         'cancelled' => ['cancelled', null],

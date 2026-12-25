@@ -16,8 +16,6 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, OperationQuerie
  * This is the only copy of the rule: the list, the heading and the status filter all read it through DomainDecisions::status(). */
 final class StaffDomainStatus
 {
-    /** Domain statuses that wait on the latest acquisition request. */
-    public const ACQUIRING = [...Domain::PENDING, 'needs_review'];
     /** Request states that move on their own. */
     public const MOVING = ['queued', 'pending'];
     /** Same words as the request page (RequestStatus). */
@@ -60,7 +58,7 @@ final class StaffDomainStatus
             elseif ($renewal && in_array($state, ['active', 'expires_today', 'verify_email', 'suspended'], true)) { [$step, $request, $act] = self::renewal($renewal, $accounts, $release); }
         }
         // An automatic registrar check owns the request: staff read what it waits for, and the list adds when it runs (DomainDecisions::note).
-        $next = $op && $request === (int) $op->id && in_array($d->status, self::ACQUIRING, true) ? self::nextCheck($op) : null;
+        $next = $op && $request === (int) $op->id && in_array($d->status, Domain::PENDING, true) ? self::nextCheck($op) : null;
         // The check owns only its own request review. Another open alert is still a staff job, and it leads.
         $others = $next === null ? [] : array_values(array_filter($alerts, static fn (array $a) => !($a['code'] === 'operation_review' && ($a['request'] ?? null) === (int) $op->id)));
         if ($others) { $top = self::topAlert($others, $departed); [$step, $request] = self::alert($top, $d); [$act, $named, $next] = [true, $top['code'], null]; }
@@ -82,7 +80,7 @@ final class StaffDomainStatus
             $shared = [...$shared, 'key' => 'pending_transfer', 'label' => 'Pending transfer', 'tone' => 'info', 'reason' => null];
         }
         // A queued registration that Orders off stop is held for staff, Under review, as its request reads. A closed order or customer setup keeps its own word.
-        if ($op && in_array($d->status,self::ACQUIRING,true) && RequestFacts::heldAcquisition($op, $state==='registration_held'||$state==='registration_pending'&&$ordersOff)) {
+        if ($op && in_array($d->status,Domain::PENDING,true) && RequestFacts::heldAcquisition($op, $state==='registration_held'||$state==='registration_pending'&&$ordersOff)) {
             [$label,$tone]=RequestFacts::STATUSES['on_hold'];
             $shared=[...$shared,'key'=>'on_hold','label'=>$label,'tone'=>$tone];
         }
@@ -103,7 +101,7 @@ final class StaffDomainStatus
     private static function resolve(string $state, Domain $d, ?Operation $op, ?array $accounts, ?array $release=null): array
     {
         if ($state === 'adoption_pending') { return ['Check open invoices.', true, null]; }
-        if ($op && in_array($d->status, self::ACQUIRING, true)) {
+        if ($op && in_array($d->status, Domain::PENDING, true)) {
             if(RequestFacts::automaticTransfer($op)){return [RequestFacts::AUTO_TRANSFER,true,null];}
             // The paid order projection already confirms the saved code; only worker pickup is left.
             $pickup=$state==='transfer_pending'&&Operations::waitsForCode($op);
@@ -137,7 +135,7 @@ final class StaffDomainStatus
             'transfer_pending' => [self::TRANSFERRING, false],
             'active', 'expires_today', 'verify_email', 'suspended' => [null, false],
             'needs_review' => ['Check the domain and its requests.', false],
-            'expired', 'grace' => [self::LATE, true],
+            'expired' => [self::LATE, true],
             'redemption' => [self::RESTORE, true],
             'departed', 'departed_deleted' => [null, false],
             'registration_rejected', 'transfer_rejected', 'cancelled' => [null, true],
