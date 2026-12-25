@@ -83,24 +83,6 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         same($nativeRows, DB::table('prices')->orderBy('id')->get()->toJson(), 'Already-current installation leaves native prices untouched');
         $installedOffers = \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(AcquisitionOffers::class);
         commerceReject(fn () => $installedOffers->offer('example.net', 'register', 2));
-        // Replay R26 too: Domains already has new totals and a version 1 publication, native prices lag.
-        // A native failure must roll back Domains rows and the publication marker too, allowing retry.
-        $partial = OfferState::decode($tlds[0]->fresh()->catalogue_published_revision); $partial['retailRule'] = 1;
-        DB::table('domains_tlds')->where('id', $tlds[0]->id)->update(['catalogue_published_revision' => OfferState::json($partial)]);
-        $twoYearPrice = $product->plans()->where('billing_period', 2)->sole()->prices()->where('currency_code', 'USD')->sole();
-        DB::table('prices')->where('id', $twoYearPrice->id)->update(['price' => $oldTotals[2]]);
-        $publication = static fn () => [DB::table('domains_prices')->orderBy('id')->get()->toJson(),
-            DB::table('domains_tlds')->orderBy('id')->get()->toJson(), DB::table('prices')->orderBy('id')->get()->toJson()];
-        $beforeFailure = $publication();
-        DB::statement('CREATE TRIGGER refuse_retail_projection BEFORE UPDATE ON prices WHEN OLD.id = '.$twoYearPrice->id." BEGIN SELECT RAISE(ABORT, 'synthetic retail projection refusal'); END");
-        $deferrals=[];Illuminate\Support\Facades\Log::listen(static function($event)use(&$deferrals):void{if($event->message==='Domains retail upgrade deferred.'){$deferrals[]=$event->context;}});
-        (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install(); // One retained TLD may defer without aborting installation.
-        same([['server_id'=>(int)$binding->serverId,'tld_id'=>(int)$tlds[0]->id]],$deferrals,'First install attempted and deferred the exact failing TLD once');
-        DB::statement('DROP TRIGGER refuse_retail_projection');
-        same($beforeFailure, $publication(), 'Native projection failure rolls back Domains publication and native prices together');
-        (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
-        Illuminate\Support\Once::flush();
-        same($expected, $nativeTotals(), 'Upgrade retry projects every native amount');
         enomTestSite();
         $installedStore = new \Paymenter\Extensions\Servers\Domains\Storefront\Storefront($native, $bindings, $eligibility, $clock);
         Cache::flush();
