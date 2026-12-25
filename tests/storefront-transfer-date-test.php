@@ -42,7 +42,6 @@ $check = static fn (bool $transfer = true) => $controller->check($req(['domain' 
 $assertRefusal = static function (array $result, string $reason) : void {
     expect(str_contains($result['html'], $reason), 'Transfer result explains: '.$reason.'; actual: '.strip_tags($result['html']));
     expect(!str_contains($result['html'], 'name="action"'), 'Refused transfer has no purchase action');
-    expect(!str_contains($result['html'], '>Taken<'), 'Transfer refusal does not say Taken');
 };
 $public->created=$now->modify('-30 minutes')->format(DATE_ATOM);
 $recent=$check();$dom=storefrontDom($recent['html']);

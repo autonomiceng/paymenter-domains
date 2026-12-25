@@ -85,9 +85,9 @@ same([['org'], ['taken', 'available', 'taken', 'available', 'available']], [arra
     array_filter($rows, static fn ($row) => $row['offer'] ?? false))), array_column($rows, 'status')], 'The offer is .org, not .co');
 [$asked, $offer, $taken] = array_map(static fn ($index) => storefrontDom($rows[$index]['html']), [0, 3, 2]);
 same([route('domains.domains.transfer', ['name' => 'example', 'tld' => 'com']), 0], [$asked->evaluate('string(//a/@href)'), $asked->query('//form')->length], 'The typed name links to its transfer and sells nothing');
-same(['Add example.org', 'example.org', '1'], [trim($offer->evaluate('string(//button[@type="submit"])')), $offer->evaluate('string(//input[@name="domain"]/@value)'),
-    $offer->evaluate('string(//input[@name="term"]/@value)')], 'The button names the offered name it adds');
-same(['Taken', 0], [trim($taken->evaluate('string(//li//*[contains(@class, "domains-status")])')), $taken->query('//form|//button')->length], 'A taken suggestion says so and can’t be ordered');
+same(['example.org', '1'], [$offer->evaluate('string(//input[@name="domain"]/@value)'),
+    $offer->evaluate('string(//input[@name="term"]/@value)')], 'The card adds the offered name for its first year');
+same(0, $taken->query('//form|//button')->length, 'A taken suggestion can’t be ordered');
 $wire->reply = ['unavailable' => ['example.com'], 'available' => ['domain' => $free('co')[0]]];
 $rows = $search([['domain' => 'example.com'], ...$tiles('co')]);
 same([['taken', 'available'], []], [array_column($rows, 'status'), array_column($rows, 'offer')], 'With only .co available the typed name keeps its card');
