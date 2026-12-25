@@ -46,6 +46,8 @@ $state->fail = null;
 Cache::flush();
 same('pending', $engine->run($op->id, $writer)->state, 'Paid two-year renewal sends at the unchanged bracket');
 same(2, $state->lastWrite[1]['NumYears'], 'Extend sends two years');
+$writes = $state->writes; Cache::flush(); $engine->run($op->id, $writer);
+same($writes, $state->writes, 'A renewal that may have been sent is never sent again.');
 config(['domains.enom_identity.environment' => null]);
 [$op, $d, $b] = $makeRenewal(placeholderComFixtureName('multiyear-increase-placeholder.com'), true, 2, beforeBill: $review);
 config(['domains.enom_identity.environment' => 'test']);
