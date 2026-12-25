@@ -6,7 +6,7 @@ Transferable, with premium/platinum/EAP exclusions.
 
 TLDs & pricing decides which TLDs offer transfers. TransferPrecheck checks registrar support. It also requires an annual term, ordinary ASCII identity and a known
 registry schema. Only .us accepts a nonempty schema, using the [registration fields](offer-feeds.md)
-at checkout and dispatch. The uk/ca/eu/ai/de endings remain off. The site rule
+at checkout and dispatch. The uk/ca/eu/ai/de endings stay off (`Registrars/Dispatch/Offers`). The site rule
 `transfer_lock_days` holds both lock periods: default 60, bounds 0–365. Cached receipts retain the observed rules;
 checkout repeats current locking rule reads after the seller/server prefix. No seller change repoints an
 existing transfer.
@@ -27,7 +27,7 @@ retained; raw audit timestamps use Paymenter's configured PHP/database timezone 
 Missing/edited evidence refuses without inventing a paid clock. The RDAP unknown flag stays in the receipt only. Replay and recovery never reset paid_at. Ordinary
 model edits cannot change codes or payment time.
 
-Contact correction stays held, now requires a verified unexpired paid transfer clock, and preserves code,
+Contact correction stays held, requires a verified unexpired paid transfer clock, and preserves code,
 registry, nameservers and deadline. Registry edits remain unsupported. Other held reasons, including registry
 404, cannot accept a new code.
 
@@ -39,10 +39,8 @@ becomes account credit (`ReceiptReturns::reserve`). The return and its record co
 return keeps the rejection for the bounded retry. Reservations/invoices/payments remain; paid transfer reservations cannot
 release before the account-credit marker commits, so competing checkout cannot remove the identity required by
 a later credit retry. Only that transfer service cancels; unrelated cancellations never block it. No
-reservation release is a refund signal. Contact/audit payload is retained under the contact and refund retention rules instead
-of source's wholesale purge; no code exists on a timeout.
-
-No network, installation, concurrency or provider acceptance is established by offline SQLite.
+reservation release is a refund signal. Contact/audit payload is retained under the contact and refund retention rules; no code
+exists on a timeout.
 
 ## Dispatch and observation
 
@@ -67,8 +65,7 @@ original verified paid_at must exist; existing saved codes remain usable after t
 edit cutoff. Missing codes remain editable, without an attempt or account write-slot reservation. Two unlocked fresh
 provider/RDAP observations precede the seal; current funding, setup, transfer support and lock
 settings, acceptance, account and immutable desired state are rechecked under the
-existing ordered financial prefix at seal and consumption. No seller dependency is
-introduced. Transfer budgets allow 12 requests (including two profile calls and the
+ordered financial prefix at seal and consumption. Transfer budgets allow 12 requests (including two profile calls and the
 initial RDAP bootstrap) within the same 300-second execution/360-second lease;
 every exchange remains capped at 25seconds and the actual remaining deadline.
 
@@ -130,8 +127,7 @@ row stays, and every reader then sees the found one as the reply. No order found
 nothing: the usual alert stays, nothing is sent again and nothing is refunded. An order made by hand under the same
 login, for the same name and in those seconds can't be told from ours if ours never arrived.
 
-Twelve 25-second requests exhaust the 300-second execution budget without the older
-ten-request margin; seal/send still require 25seconds of remaining execution time.
+Twelve 25-second requests exhaust the 300-second execution budget; seal/send still require 25seconds of remaining execution time.
 
 Sent rejections keep their reservation; the payment exit is the reviewed staff answer above. Rejected status
 combined with owned readback or any charge candidate remains uncertain with a contradiction alert, never terminal.
