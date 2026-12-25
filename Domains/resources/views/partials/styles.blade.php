@@ -92,8 +92,6 @@
 .domains h3.domains-h3 { font-size: .9375rem; font-weight: 600; }
 
 @media (max-width: 639px) { .domains .domains-head > .domains-btn--ghost { margin-left: -.5rem; } }
-/* Phones: a long domain name stays a two-line-at-most title above its controls, not an oversized heading. */
-@media (max-width: 639px) { .domains .domains-ph .domains-title { font-size: 1.375rem; line-height: 1.875rem; } }
 
 /* Buttons */
 /* Border-box, as the app's base styles already set: one-line buttons keep their min-height; the padding gives a label that must wrap room. */
@@ -269,7 +267,7 @@
 .domains .domains-phone__code:not([hidden]) + .domains-input { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 @media (max-width: 639px) { .domains .domains-fields { grid-template-columns: minmax(0, 1fr); } }
 .domains .domains-checkbox { display: flex; align-items: flex-start; gap: .625rem; font-size: .875rem; cursor: pointer; padding-block: .25rem; }
-.domains .domains-checkbox input { width: 1.125rem; height: 1.125rem; flex: none; margin-top: .125rem; accent-color: var(--e-accent); }
+.domains .domains-checkbox input { width: 1.125rem; height: 1.125rem; flex: none; margin-top: .25rem; accent-color: var(--e-accent); }
 .domains input[type="checkbox"] { color-scheme: light; }
 .dark .domains input[type="checkbox"] { color-scheme: dark; }
 
@@ -344,7 +342,7 @@
 .domains .domains-endings b { color: var(--e-fg); font-weight: 700; }
 
 .domains .domains-results { border: 1px solid var(--e-line); border-radius: .875rem; background: var(--e-panel); overflow: hidden; }
-.domains .domains-result { display: grid; grid-template-columns: minmax(12rem, 1fr) max-content 12rem 9.5rem; align-items: center; gap: .5rem 1.25rem; padding: 1rem 1.25rem; }
+.domains .domains-result { display: grid; grid-template-columns: minmax(0, 1fr) max-content 12rem minmax(9.5rem, max-content); align-items: center; gap: .5rem 1.25rem; padding: 1rem 1.25rem; }
 .domains .domains-result + .domains-result { border-top: 1px solid var(--e-line); }
 .domains .domains-result__name { min-width: 0; overflow-wrap: anywhere; font-size: 1.0625rem; font-weight: 700; letter-spacing: -.01em; }
 /* Refusals have no price or purchase action to fill the two right columns. */
@@ -409,11 +407,9 @@
     .domains .domains-pricelist.domains-stackable td[data-label]::before { display: block; }
 }
 
-.domains .domains-result { grid-template-columns: minmax(0, 1fr) max-content 12rem minmax(9.5rem, max-content); }
 .domains .domains-result__action:has(select) { width: 13rem; }
 .domains .domains-result__price, .domains .domains-result__status, .domains .domains-result__action { min-width: 0; }
 .domains .domains-result__price { overflow-wrap: anywhere; }
-@media (max-width: 959px) { .domains .domains-result { grid-template-columns: minmax(0, 1fr) auto; } }
 @media (max-width: 959px) {
     .domains .domains-result__action:has(select) { grid-column: 1 / -1; grid-row: 4; width: 100%; }
     .domains .domains-result__action:has(select) form { flex-direction: column; }
@@ -427,11 +423,8 @@
 .domains .domains-owner-form .domains-btn { justify-self: start; }
 .domains .domains-section > p { margin-block: .5rem; }
 .domains .domains-title, .domains .domains-back { overflow-wrap: anywhere; }
-.domains .domains-checkbox { align-items: start; }
-.domains .domains-checkbox input { margin-top: .25rem; flex: none; }
 
-.domains .domains-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
-.domains .domains-facts { padding-block: .5rem; }
+.domains .domains-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); padding-block: .5rem; }
 .domains .domains-facts:not(:last-child) { border-bottom: 1px solid var(--e-line); }
 .domains .domains-fact { padding: .875rem 1.5rem; }
 @media (max-width: 639px) { .domains .domains-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .domains .domains-fact { padding: .75rem 1rem; } }
@@ -630,15 +623,10 @@
     .domains .domains-crumb a::after { content: ""; position: absolute; inset: 0 min(0px, (100% - 44px) / 2); }
 }
 .domains .domains-crumb__sep { display: inline-block; width: .875rem; height: .875rem; margin: 0 .125rem; vertical-align: -2px; }
-.domains .domains-transfer { max-width: 36rem; }
 .domains .domains-crumb a:hover { color: var(--e-fg); }
 .domains .domains-mono { font-family: var(--e-mono); }
-.domains .domains-ph { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .75rem; margin-bottom: 1.25rem; }
-.domains .domains-ph > h1 { flex-basis: 100%; }
-/* The head status uses the head-size mark. */
-.domains .domains-ph .domains-status::before { width: 18px; height: 20px; }
 .domains h1.domains-mono { font-size: clamp(1.125rem, 5vw, 1.5rem); line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; }
-.domains .domains-ph ~ .domains-notice, .domains .domains-head--page ~ .domains-notice { align-items: center; margin-bottom: 1.5rem; }
+.domains .domains-head--page ~ .domains-notice { align-items: center; margin-bottom: 1.5rem; }
 .domains .domains-transfer-request { --tone: var(--e-line); margin-block: 1rem; }
 .domains .domains-transfer-request .domains-notice__tx > * + * { margin-top: .5rem; }
 .domains .domains-notice__tx { flex: 1; }
@@ -649,8 +637,8 @@
 .domains .domains-notice--sec { padding: .75rem 1.5rem; border: 0; border-top: 1px solid var(--e-line); border-radius: 0; font-size: inherit; }
 @media (max-width: 639px) { .domains .domains-notice--sec { padding-inline: 1rem; } }
 @media (max-width: 719px) {
-    .domains .domains-ph ~ .domains-notice, .domains .domains-head--page ~ .domains-notice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
-    .domains .domains-ph ~ .domains-notice > a, .domains .domains-head--page ~ .domains-notice > a { grid-column: 2; justify-self: start; }
+    .domains .domains-head--page ~ .domains-notice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+    .domains .domains-head--page ~ .domains-notice > a { grid-column: 2; justify-self: start; }
 }
 .domains .domains-cols { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 2.25rem; align-items: start; }
 .domains .domains-sheet { --e-field: var(--e-bg); min-width: 0; background: var(--e-panel); border: 1px solid var(--e-line); border-radius: .5rem; }
