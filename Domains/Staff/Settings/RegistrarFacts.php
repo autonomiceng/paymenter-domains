@@ -64,6 +64,7 @@ final class RegistrarFacts
         if ($configuration!=='matched'||!$account) { return AccountStatus::for($configuration); }
         $refusal=array_key_exists('login_refused',$account->getAttributes())?$account->login_refused:AccountReadBudget::loginRefused((int)$server->id);
         if ($refusal!==null) { return AccountStatus::paused(...self::refusedLogin($account->registrar_key,$refusal)); }
+        if (($down=AccountReadBudget::down((int)$server->id))!==null) { return AccountStatus::paused(TldFacts::registrar($account->registrar_key).' is not answering.',null,'Not answering',false,$down['until']); }
         if (DemoData::paused($account)) { return AccountStatus::for($configuration,false,AccountStatus::DEMO_PAUSED); }
         if ($account->processing_enabled&&($why=self::notSelling($account, $sales))!==null) { return AccountStatus::notSelling($why); }
         return AccountStatus::for($configuration,(bool)$account->processing_enabled);
@@ -83,6 +84,9 @@ final class RegistrarFacts
             ?'The registrar rejected this server’s IP address, so check the notice on the registrar account.'
             :'The registrar rejected the login, so check the API credentials on the registrar account.','registrar account',$server);
     }
+    /** Staff words for a $unsent ('check' or 'change') they tried while the registrar does not answer, with a link to the account, which shows the next check. HTML. */
+    public static function notAnsweringHelp(int $server,string $unsent): string
+    { return self::linked('The registrar is not answering. We didn’t send this '.$unsent.'. Open registrar account','Open registrar account',$server); }
     /** $text as HTML, with $label in it linked to the account's page. */
     public static function linked(string $text,string $label,int $server): string
     {

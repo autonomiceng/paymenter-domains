@@ -378,7 +378,7 @@ foreach ([false, true] as $gatewayAccepted) {
     if ($gatewayAccepted) {
         MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($interrupted->invoice_id), $allocation['key']);
     }
-    $refunds->retryPending($interrupted->id - 1, 1);
+    refundTurn();
     same($attempts, InterruptedTransferReceiptGateway::$attempts, 'Stale purchase authority cannot make a fresh gateway call');
     same($allocation, MoneyFacts::returnOf($interrupted->fresh())['allocations'][$index] ?? null, 'Recovery retains the original receipt allocation');
     same($gatewayAccepted ? 'refunded' : null, $state(), 'Recovery reads the finished sibling from the owner; an interrupted close stays unplanned');
@@ -389,7 +389,7 @@ foreach ([false, true] as $gatewayAccepted) {
         $correction['case_reference'] = 'synthetic-final-transfer-review';
         $correction['evidence'] = 'Registrar reconciled the late pending status for this attempt and all related orders. The transfer is finally rejected. The charge and refund are settled.';
         $settings->run($review($interrupted), $correction, $clock->now());
-        $refunds->retryPending($interrupted->id - 1, 1);
+        refundTurn();
         same($attempts, InterruptedTransferReceiptGateway::$attempts, 'A corrected answer alone cannot approve the outstanding payment return');
         $staffCredit($interrupted);
         $allocation = MoneyFacts::returnOf($interrupted->fresh())['allocations'][0];
@@ -463,7 +463,7 @@ $before = $credit();
 $settings->run($review($comp), [...$answer($comp),'charge'=>'7.00','registrar_refund'=>'1.05'], $clock->now());
 same(['rejected',0],[$comp->fresh()->state,$busy],'The answer commits before deferred closure');
 expect($comp->domain->service->fresh()->status!=='cancelled','Contention rolls back the native closure');
-$refunds->retryPending($comp->id-1,1);
+refundTurn();
 same(['cancelled',$before],[$comp->domain->service->fresh()->status,$credit()],'Next refund scan closes the complimentary transfer without moving customer money');
 
 echo "Registrar transfer support closure preserves sent attempts and returns one customer payment.\n";$nativeSuccessful=true;

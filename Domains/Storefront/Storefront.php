@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, LiveReservations};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, RegistrarDown};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionOffers, CheckoutEligibility, EligibilityUnconfirmed,
 };
@@ -328,6 +328,7 @@ class Storefront
         $admitUntil = $this->clock->now()->modify('+'.self::ADMISSION_SECONDS.' seconds');
         for ($wait = 0; ; $wait++) {
             try { return $admit(); }
+            catch (RegistrarDown) { return null; } // The registrar is not answering: busy at once, with no wait for a slot.
             catch (ReadDeferred) {}
             if ($wait >= self::ADMISSION_WAITS) { return null; }
             $this->waitForRead();

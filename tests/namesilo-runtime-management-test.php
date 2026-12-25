@@ -8,7 +8,8 @@ use App\Models\Role;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{CorrectionWork, ManagementEvidence};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{CorrectionWork, ManagementEvidence, ManagementProgress};
+use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations;
 expect(method_exists(ManagementProtocol::class,'useReservation'),'Management needs its own pre-seal reservation scope');
 $transferEnvironment=Environment::Live;
@@ -51,8 +52,11 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','int
         $consumer=$mode==='nameservers'?'Staff management':'Customer management';
         same(($beforeCounts[$consumer]??0)+3,$callCounts()[$consumer]??0,'Management attributes preparation, send, and readback to the requesting actor');
     }elseif($mode==='unsent'){
-        same(['held','management_definitely_unsent'],[$result->state,$result->safe_code],'Unconsumed local grant retains strict unsent management evidence');
+        same(['rejected','management_definitely_unsent',true,'send_check'],[$result->state,$result->safe_code,$result->completed_at!==null,$result->policy['send_refusal']??null],'A send refused before the wire ends the change and keeps its cause');
         same(true,$result->managementAttempt()->sealed(),'Unsent management keeps seal');expect(ManagementEvidence::idle($result),'Proven unsent nonfinancial work cannot block renewal');same([],$physicalWrites(),'Local refusal has zero mutation');
+        same(['failed',false,false,RequestStatus::UNSENT],[ManagementProgress::statusKey($result,$d->fresh()),ManagementProgress::pending($result,$d->fresh()),RequestStatus::needsStaff($result->state,$result->safe_code),ManagementEvidence::outcome($result)],'The ended change reads as failed and not sent, and waits for nobody');
+        $again=$management->request($user,$d->id,$action,$payload,$key(),$driver);
+        same([true,'queued',['rejected','management_definitely_unsent']],[$again->id!==$result->id,$again->state,[$result->fresh()->state,$result->fresh()->safe_code]],'The same change can be saved again, and the ended one stays as it ended');
     }elseif($mode==='lost'){
         same('uncertain',$result->state,'Consumed email with lost acknowledgement stays uncertain');same(['retrieveAuthCode'],$physicalWrites(),'One email request');
         expect(!ManagementEvidence::idle($result),'Lost reply is not an unsent peer');

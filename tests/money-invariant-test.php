@@ -126,7 +126,7 @@ $run = static function (int $seed, string $mode, array $actions) use (
             } elseif ($kind === 'credit') {
                 $closing = true; $refunds->creditRejected($op->id);
             } elseif ($kind === 'retry') {
-                $refunds->retryPending($op->id-1, 1);
+                refundTurn();
             } else {
                 throw new LogicException('Unknown invariant action');
             }
@@ -557,7 +557,7 @@ $op->update(['state'=>'succeeded']);InvariantReceiptGateway::$conflicts=2;
 $recovery->recover($entry,['at'=>1,'key'=>'synthetic_cursor']);
 $retry=DB::table('domains_obligation_alerts')->where('code','dispute_recovery')->where('operation_id',$op->id)->sole();
 expect($retry->resolved_at===null,'Exhausted recovery commits its retry evidence');
-(new ReflectionMethod(Refunds::class,'retryPending'))->invoke($refunds,$op->id-1,1);
+refundTurn();
 expect(DB::table('domains_obligation_alerts')->where('id',$retry->id)->value('resolved_at')===null,'Refund retries preserve dispute evidence');
 $recovery->recover($entry);
 expect(DB::table('domains_obligation_alerts')->where('id',$retry->id)->value('resolved_at')!==null,'Successful owed-zero recovery resolves its own retry evidence');

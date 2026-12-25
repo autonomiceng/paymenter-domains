@@ -275,7 +275,7 @@ $settings->run($review($original), $chargedAnswer($original), $clock->now());
 $lost=false;try{$staffCredit($original);}
 catch(RuntimeException $e){same('Synthetic reply lost after acceptance',$e->getMessage(),'The lost gateway reply is exercised');$lost=true;}
 expect($lost,'Lost refund reply must surface');
-$refunds->retryPending();$original->refresh();
+refundTurn();$original->refresh();
 same('original_payment',MoneyFacts::returnOf($original)['to'],'Capable gateway returns the original receipt');
 same(0,\Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($original)->pending(),'Lost refund reply recovers to a settled return');
 same(1,MoneyReceiptGateway::$sends,'Recovery returns one customer payment for one finally failed transfer');

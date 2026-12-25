@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
+use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, SendFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveReservations, ProviderSendGuard};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, LiveReservationLimit, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{CurlTransport,DeadlineTransport,Environment,ReadNotSent,RegistrarRequest,RequestContext,ResponseParser,TransportResponse};
@@ -115,8 +115,9 @@ final class AdmittedTransport implements DeadlineTransport
                 $prepareDeadline();
                 if($day!==LiveReservations::day()){throw new LiveReservationLimit;}
             }
-            $started = true;
+            $started = true; CurlExchange::$answered ??= false;
             $sent=curl_exec($handle);$status=(int)curl_getinfo($handle,CURLINFO_RESPONSE_CODE);
+            CurlExchange::$answered = CurlExchange::$answered||$sent!==false&&$status===200;
             if($sent===false||$status!==200){
                 // Staff see only the fixed failure kind, such as the HTTP status; never the body or URL.
                 throw SendFailure::curl($sent===false?curl_errno($handle):0,$status,$timeoutMs);

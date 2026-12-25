@@ -28,12 +28,12 @@ final class AccountStatus
         return ['label' => $label, 'tone' => $tone, 'reason' => $reason ?? $default];
     }
     /** One connection problem stops every registrar request. The account page says $reason and $step once, in its notice, and the list on a phone
-     * says $short. $act when staff can fix it: without a $step, by editing the API credentials.
-     * @return array{label:string,tone:string,reason:string,step:?string,short:string,act:bool,paused:true} */
-    public static function paused(string $reason, ?string $step, string $short, bool $act = true): array
+     * says $short. $act when staff can fix it: without a $step, by editing the API credentials. $next when we check again by ourselves.
+     * @return array{label:string,tone:string,reason:string,step:?string,short:string,act:bool,next:?int,paused:true} */
+    public static function paused(string $reason, ?string $step, string $short, bool $act = true, ?int $next = null): array
     {
         [$label, $tone] = self::SET['connection_failed'];
-        return ['label' => $label, 'tone' => $tone, 'reason' => $reason, 'step' => $step, 'short' => $short, 'act' => $act, 'paused' => true];
+        return ['label' => $label, 'tone' => $tone, 'reason' => $reason, 'step' => $step, 'short' => $short, 'act' => $act, 'next' => $next, 'paused' => true];
     }
     /** A connected account with Orders on that sells no TLD. $reason names the cause and its fix, so staff must act.
      * @return array{label:string,tone:string,reason:string,act:true} */

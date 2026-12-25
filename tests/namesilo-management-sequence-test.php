@@ -171,20 +171,31 @@ config(['domains.provider_send_guard'=>static function():void {
     if(\Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($GLOBALS['nsOperation'])->managementAttempt()?->sealed()){throw new RuntimeException('Synthetic prewire refusal');}
 }]);
 $management->run($old->id,$driver,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);$child->refresh();
-same(['held','management_definitely_unsent'],[$child->state,$child->safe_code],'The prerequisite retains exact unconsumed grant proof');
+same(['rejected','management_definitely_unsent'],[$child->state,$child->safe_code],'The prerequisite ends with exact unconsumed grant proof');
+same(['rejected','management_definitely_unsent'],[$old->fresh()->state,$old->fresh()->safe_code],'The owner\'s request ends with its step');
 $evidence=managementEvidence($child);same(true,$child->managementAttempt()->sealed(),'The failed prerequisite keeps its seal');
 expect(!ManagementProgress::for($d)['contacts']['pending'],'Proven-unsent creation restores the ordinary save control');
 config(['domains.provider_send_guard'=>null]);Cache::flush();
 $fresh=$submit($d,$driver,'contacts',$input);
-expect($fresh->id!==$old->id,'A fresh ordinary save replaces a proven-unsent pair even for identical details');
-same(['rejected','rejected'],[$old->fresh()->state,$child->fresh()->state],'Replacement closes both old operations');
-same($evidence,array_diff_key(managementEvidence($child->fresh()),['terminal'=>true]),'Retirement keeps every original seal and proof field');
+expect($fresh->id!==$old->id,'A fresh ordinary save starts a new pair even for identical details');
+same([['rejected','management_definitely_unsent'],$evidence],[[$old->fresh()->state,$old->fresh()->safe_code],managementEvidence($child->fresh())],'The ended pair stays as it ended, with every original seal and proof field');
 $newChild=$d->operations()->where('action','contact_profile')->orderByDesc('id')->first();$GLOBALS['nsOperation']=$newChild->id;
 $management->run($fresh->id,$driver,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);Cache::flush();$GLOBALS['nsOperation']=$fresh->id;
 same('succeeded',$management->run($fresh->id,$driver,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background)->state,'Fresh contact save completes automatically');
 $physical=$GLOBALS['nsPhysical'];$management->run($old->id,$driver);$management->run($child->id,$driver);
 same($physical,$GLOBALS['nsPhysical'],'The old child and parent never replay');
 same(['contactAdd','contactDomainAssociate'],array_values(array_filter($physical,fn($c)=>\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\AdmittedTransport::feature($c)!=='catalogue')),'Exactly one creation and association are physically dispatched');
+// The profile is confirmed, then our own check stops the association: the request has ended and reads so.
+[$d,,$original]=$holding('association-unsent');$ms->route='apibatch';Cache::flush();$transport=nsWriteTransport($binding,$clock);
+$driver=new Management($binding,$transport->exchange());$driver->useReservation($transport->reservation);
+$op=$submit($d,$driver,'contacts',$input);$stage=$d->operations()->where('action','contact_profile')->sole();$GLOBALS['nsOperation']=$stage->id;
+$management->run($op->id,$driver,RequestOrigin::Background);Cache::flush();$GLOBALS['nsOperation']=$op->id;
+config(['domains.provider_send_guard'=>static function():void {
+    if(\Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($GLOBALS['nsOperation'])->managementAttempt()?->sealed()){throw new RuntimeException('Synthetic prewire refusal');}
+}]);
+$management->run($op->id,$driver,RequestOrigin::Background);config(['domains.provider_send_guard'=>null]);Cache::flush();$op->refresh();
+same(['succeeded','rejected','management_definitely_unsent'],[$stage->fresh()->state,$op->state,$op->safe_code],'A stopped association ends the request after its confirmed profile');
+expect(str_contains(ManagementProgress::for($d->fresh())['contacts']['text'],\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence::outcome($op)),'The ended request reads its own outcome, not that the details are being applied');
 [$d,$driver,$original]=$holding('single-form');
 storefrontViews();
 // The contacts editor opens once the first registrar read finished.

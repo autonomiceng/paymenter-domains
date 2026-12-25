@@ -29,6 +29,9 @@ final class BalanceRetries
     public const REVIEW_CODES=['balance_retry_funding_changed','balance_retry_authority_changed','balance_retry_setup_changed'];
     public const CODES=[...self::INITIAL_CODES,...self::REVIEW_CODES,'write_rate_limited','processing'];
     public const MESSAGE='The registrar balance is too low to send this order, so add funds.';
+    /** The account's bell for an order that waits for funds, and the page it opens. */
+    public const BELL='Registrar balance is too low';
+    public const ACCOUNT_PAGE='filament.admin.pages.registrar-account';
     /** Work needing locked admission or diagnosis, even if its current proof can no longer authorize sending. */
     public static function pending(Operation $op): bool
     {
@@ -86,16 +89,19 @@ final class BalanceRetries
             $confirmedShortfall ? $now : null);
         // A read that keeps retrying asks nothing of staff; the request page shows what failed, its tries and the next try.
         if($read||$retry->cost===null&&$op->safe_code!=='registrar_balance_insufficient'){return true;} // A stored check alone proves no shortfall.
-        // One durable alert and one native inbox receipt for this hold, regardless of retry count.
+        // One durable alert for this hold, regardless of retry count.
         if(Schema::hasTable('domains_obligation_alerts')){ObligationAlerts::record($op->domain,'operation_review',$now->getTimestamp(),(int)$op->id);}
+        // One bell for the account, once for this order: when it starts to wait for funds and no other order of the account does.
+        [$id,$server]=[(int)$op->id,(int)$op->server_id];
+        if(!in_array($op->safe_code,self::BALANCE_CODES,true)||self::waiting($server,$id)){return true;}
         $key='balance-hold:'.$op->operation_key.':'.$op->authority_generation.':'.$retry->record['held_at'];
-        // The request page carries the next step and its actions.
-        $line=\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::action($op->action).' of '.$op->domain->domain.' is waiting for registrar funds.';
-        $id=(int)$op->id;
-        StaffAlert::afterCommit(static fn()=>StaffAlert::send(
-            'Registrar balance is too low',$line,'filament.admin.resources.registrar-requests.view',deliveryKey:$key,parameters:['record'=>$id]),['operation_id'=>$id]);
+        $line='An order on '.(\App\Models\Server::whereKey($server)->value('name')?:'the registrar account').' needs funds.';
+        StaffAlert::afterCommit(static fn()=>StaffAlert::send(self::BELL,$line,self::ACCOUNT_PAGE,deliveryKey:$key,parameters:['account'=>$server]),['operation_id'=>$id]);
         return true;
     }
+    /** Whether an order on this account, other than $except, is held for registrar funds. */
+    public static function waiting(int $server,?int $except=null): bool
+    { return Operation::where('server_id',$server)->where('state','held')->whereIn('safe_code',self::BALANCE_CODES)->when($except!==null,static fn($q)=>$q->whereKeyNot($except))->exists(); }
     /** Our own rate guard proves nothing was sent, so nobody needs to act: it waits on the same timed retry as a balance hold. Called locked. */
     public static function rateHeld(Operation $op,\DateTimeImmutable $now): void
     {

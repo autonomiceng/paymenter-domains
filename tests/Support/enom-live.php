@@ -310,10 +310,10 @@ $manageReply=static function(array $p)use($s,$d,$reply):string {
 };
 Cache::flush();resetWire(['reply'=>$manageReply]);$change=$ask(false);$used=(int)DB::table($liveTable)->value('used');
 config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_call_cap'=>$used+1]]]);$worker->operation($change->id);
-same('held',$change->fresh()->state,'Management cap holds unsent work');
+same('rejected',$change->fresh()->state,'Management cap ends the change it stopped');
 same(false,OperationAttempts::latest((int)$change->id,StepKey::management())?->sealed(),'Management cap refuses before seal');
 same(['GetDomainInfo'],array_column($GLOBALS['enomWire']['forms'],'Command'),'Management cap sends no mutation');
-config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);$engine->retire($user,$change->id);
+config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 Cache::flush();resetWire(['reply'=>$manageReply]);$change=$ask(false);$GLOBALS['enomWire']['during']=static function(array $p)use($s):void {if($p['Command']==='SetRegLock'){$s->fault='GetRegLock';}};$worker->operation($change->id);same('uncertain',$change->fresh()->state,'Partial live management readback stays uncertain');
 $s->fault='';Cache::flush();resetWire(['reply'=>$manageReply]);config(['domains.enom_live.registration'=>false,'domains.enom_live.renewal'=>false,'domains.enom_live.management'=>false]);$worker->operation($change->id);
 same('succeeded',$change->fresh()->state,'Management opt-out preserves retained read-only reconciliation');expect(!in_array('SetRegLock',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Reconciliation never repeats mutation');config(['domains.enom_live.registration'=>true,'domains.enom_live.renewal'=>true,'domains.enom_live.management'=>true]);

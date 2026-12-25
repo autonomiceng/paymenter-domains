@@ -305,28 +305,13 @@ same($heldPayload['registry_schema'], $recovered->payload['registry_schema'], 'R
 same((int) $staff->id, ContactRecovery::readmissions($recovered)[0]['actor_id'], 'Recovery actor audited');
 same($beforeMoney, serialize([DB::table('invoices')->get(), DB::table('invoice_items')->get(), DB::table('invoice_transactions')->get()]), 'Recovery changes no financial rows');
 contactReject(static fn () => ContactRecovery::replace($staff, $held->id, 'Repeated recovery refused'));
-// Non-billable contacts can close only as audited never-sent terminal disposition, never refund/replay.
-$management = static function () use ($op): Operation {
-    return Operation::create(operationRow(['domain_id' => $op->domain_id, 'service_id' => $op->service_id, 'server_id' => $op->server_id,
-        'registrar_key' => $op->registrar_key, 'account_fingerprint' => $op->account_fingerprint, 'authority_generation' => $op->authority_generation,
-        'action' => 'contacts', 'term' => 1, 'funding_basis' => 'non_billable_management',
-        'state' => 'held', 'operation_key' => 'contact-close-'.Operation::count(), 'payload' => ['contacts' => $op->payload['contacts']]]));
-};
-$manage = $management(); contactReject(static fn () => ContactRecovery::closeUnsent($user, $manage->id, 'Stop this change'));
+// A held contact change keeps its saved contacts.
+$manage = Operation::create(operationRow(['domain_id' => $op->domain_id, 'service_id' => $op->service_id, 'server_id' => $op->server_id,
+    'registrar_key' => $op->registrar_key, 'account_fingerprint' => $op->account_fingerprint, 'authority_generation' => $op->authority_generation,
+    'action' => 'contacts', 'term' => 1, 'funding_basis' => 'non_billable_management',
+    'state' => 'held', 'operation_key' => 'contact-held', 'payload' => ['contacts' => $op->payload['contacts']]]));
 contactReject(static fn () => operationWrite($manage->fresh(), ['payload' => ['contacts' => []]]));
-foreach ([['services', $op->service_id, ['user_id' => $other->id]], ['services', $op->service_id, ['status' => 'cancelled']],
-    ['products', $op->domain->service->product_id, ['server_id' => $tlds[1]->server_id]]] as [$table, $id, $change]) {
-    $before = (array) DB::table($table)->where('id', $id)->first(); DB::table($table)->where('id', $id)->update($change);
-    contactReject(static fn () => ContactRecovery::closeUnsent($staff, $manage->id, 'Authority changed before closure'));
-    same('held', $manage->fresh()->state, 'Changed authority cannot close contacts');
-    DB::table($table)->where('id', $id)->update($before);
-}
-$closed = ContactRecovery::closeUnsent($staff, $manage->id, 'Abandon the unsent contact change');
-same('rejected', $closed->state, 'Terminal disposition retained'); same('non_refundable', ContactRecovery::disposition($closed)['financial'], 'Contacts never create credit');
-same('contacts_closed_unsent', $closed->safe_code, 'Explicit terminal proof');
-contactReject(static fn () => ContactRecovery::closeUnsent($staff, $manage->id, 'Duplicate disposition'));
-same($frozenName, $op->domain->fresh()->reservation_name, 'Management disposition never releases holding');
-// Synthetic 301/302 remain purchases with discrepancy; even recorded-null execution blocks recovery.
+// Synthetic 301/302 remain purchases with discrepancy.
 $parser = new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\ResponseParser;
 $fallbackName = reservedFixtureName('example.com');
 $request = Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping::register($fallbackName, 1, false, '123', ['ns1.example.net', 'ns2.example.net']);
@@ -334,9 +319,6 @@ foreach ([301, 302] as $code) {
     $body = json_encode(['request' => ['operation' => 'registerDomain'], 'reply' => ['code' => $code, 'detail' => 'private-value', 'domain' => $fallbackName, 'order_amount' => '9.25']]);
     $reply = $parser->parse($body, $request, 'secret');
     same(Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Outcome::Fallback, $reply->outcome, 'Fallback is a purchased discrepancy');
-    $sent = $management(); fixtureManagementSeal($sent, new DateTimeImmutable('now', new DateTimeZone('UTC')));
-    contactReject(static fn () => ContactRecovery::closeUnsent($staff, $sent->id, 'Cannot close a fallback'));
-    same('held', $sent->fresh()->state, 'Fallback cannot become unsent terminal or refund');
 }
 same(0, DB::transactionLevel(), 'No leaked transaction'); $nativeSuccessful = true;
 echo "Contact snapshots, provider schemas, registry gates, owner profiles and audited unsent recovery passed.\n";

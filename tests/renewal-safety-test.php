@@ -61,8 +61,8 @@ foreach(['topup','return','unknown'] as $case){
     $refunds=app(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class);$before=$credit();
     InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'0.50','fee'=>'0.00','status'=>'succeeded']);
     same('cancelled',$invoice->fresh()->status,'Native late settlement leaves the closed renewal invoice cancelled');
-    same(1,$refunds->retryPending(),'Ordinary refund sweep returns late money on the funds-closed renewal');
-    same($before+50,$credit(),'Only the new unsupported payment reaches account credit');
+    refundTurn();
+    same($before+50,$credit(),'The ordinary refund sweep returns only the new unsupported payment on the funds-closed renewal');
     same(null,$refunds->creditRejected($op->id),'Late bridge return retries once');
     expect($notices->remind($d->id),'Late bridge return receives its own customer notice');
     same(false,$notices->remind($d->id),'Late notice preserves its original delivery identity');

@@ -49,12 +49,12 @@ $ask=static fn(string $action,array $payload)=>$engine->request($user,$d->id,$ac
 $reset();$op=$ask('nameservers',['nameservers'=>['ns3.example.com','ns4.example.com']]);
 config(['domains.enom_test_sends_per_day'=>$recent()+1]);$before=$sends();$op=$engine->run($op->id,$driver)->fresh();
 same(['GetDomainInfo'],$commands(),'The refused write never reaches cURL');same($before+1,$sends(),'Only the preparation read is counted');
-same(['held','enom_test_management_call_cap'],[$op->state,$op->safe_code],'A limit refusal before the write is held');
+same(['rejected','enom_test_management_call_cap',true,true],[$op->state,$op->safe_code,$op->completed_at!==null,is_string($op->policy['send_refusal']??null)],'A limit refusal before the write ends the change and keeps its cause');
 same([true,'definitely_unsent',true],[$op->managementAttempt()->sealed(),$op->managementAttempt()->sendState()?->value,$op->managementAttempt()->testUnsent],'The sealed write keeps durable unsent proof');
 expect(ManagementEvidence::idle($op),'A proven unsent write does not block the owner');
-config(['domains.enom_test_sends_per_day'=>1000]);$engine->retire($user,$op->id);
+config(['domains.enom_test_sends_per_day'=>1000]);
 $reset();$retry=$ask('nameservers',['nameservers'=>['ns3.example.com','ns4.example.com']]);
-same('succeeded',$engine->run($retry->id,$driver)->state,'The owner retries with a fresh request');same(1,count(array_keys($commands(),'ModifyNS')),'The retry sends the write once');
+same([true,'succeeded',['rejected','enom_test_management_call_cap']],[$retry->id!==$op->id,$engine->run($retry->id,$driver)->state,[$op->fresh()->state,$op->fresh()->safe_code]],'The owner saves the same change again, and the ended one stays as it ended');same(1,count(array_keys($commands(),'ModifyNS')),'The retry sends the write once');
 same(['ns3.example.com','ns4.example.com'],$state->ns,'The provider holds the requested nameservers');
 
 // (b) The write was sent, then the same run's next send is refused: consumed is sticky, so never unsent.
@@ -79,9 +79,10 @@ DB::connection()->beforeExecuting(static function(string $sql)use(&$broken):void
 $failBefore=static function(string $write)use(&$broken):void {config(['domains.provider_send_guard'=>static function($registrar,$environment,$command)use($write,&$broken):void {if($command===$write){$broken=true;}}]);};
 $logged=[];app('events')->listen(Illuminate\Log\Events\MessageLogged::class,static function($event)use(&$logged):void {$logged[]=[$event->context['operation_id']??null,$event->context['exception_class']??null];});
 $reset();$failBefore('SynchAuthInfo');$op=$ask('auth_code_email',[]);$op=$engine->run($op->id,$driver)->fresh();
-same([['GetDomainInfo'],false,'held',true],[$commands(),$broken,$op->state,$op->managementAttempt()->testUnsent],'A database error before the email request is held as proven unsent');
+same([['GetDomainInfo'],false,'rejected',true],[$commands(),$broken,$op->state,$op->managementAttempt()->testUnsent],'A database error before the email request ends it as proven unsent');
 expect(ManagementEvidence::idle($op)&&in_array([$op->id,QueryException::class],$logged,true),'It does not block the owner, and the cause is logged');
-config(['domains.provider_send_guard'=>null]);$clock->instant=$clock->now()->modify('+601 seconds');$reset();
+// No wait: an email that never left does not start the ten minutes between emails.
+config(['domains.provider_send_guard'=>null]);$reset();
 $GLOBALS['enomWire']['during']=static function(array $form):void {if($form['Command']==='SynchAuthInfo'){throw new QueryException('sqlite','select 1',[],new PDOException('Synthetic lock timeout'));}};
 $again=$ask('auth_code_email',[]);$engine->run($again->id,$driver);$engine->run($again->id,$driver);$again->refresh();
 same([1,'uncertain','possibly_sent'],[count(array_keys($commands(),'SynchAuthInfo')),$again->state,$again->managementAttempt()->sendState()?->value],'The next request is sent once, and the same error after the send never repeats it');

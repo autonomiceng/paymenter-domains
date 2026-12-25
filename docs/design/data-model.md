@@ -34,7 +34,7 @@ named below; read them for exact types. History of how the model got here lives 
 | `domains_operation_evidence` | | `observed_at`, `recorded_at` (UTC) | | |
 | `domains_tlds`, `domains_sales_policies`, `domains_dns_templates` | | | `created_at`, `updated_at` | |
 | `domains_prices` | | `observed_at`, `fresh_until` (UTC) | `created_at`, `updated_at` | |
-| `domains_read_budgets` | `window_at`, `next_api_at`, `daily_due_at`, `manual_due_at` | | | |
+| `domains_read_budgets` | `window_at`, `next_api_at`, `daily_due_at`, `manual_due_at`, `down_since`, `down_until` | | | |
 | `domains_observation_work` | `due_at`, `lease_until` | | | |
 | `domains_runtime_turns` | `due_at`, `finished_at` | | | |
 | `domains_obligation_alerts` | `first_seen`, `last_seen`, `resolved_at` | | | |
@@ -90,7 +90,7 @@ Steps, attempts and evidence reference their parent with restricting foreign key
 
 | Table | Holds | Owner and writers |
 | --- | --- | --- |
-| `domains_read_budgets` (`Holding/Observation/ObservationSchema.php`) | Per-account read window, leases, next daily and manual read times, and the login pause: `login_refused` is what the registrar refused (`key`, or `address` with the IP address it named), null while the login works, and `login_refused_at` is the last refusal | `AccountReadBudget` |
+| `domains_read_budgets` (`Holding/Observation/ObservationSchema.php`) | Per-account read window, leases, next daily and manual read times, and the login pause: `login_refused` is what the registrar refused (`key`, or `address` with the IP address it named), null while the login works, and `login_refused_at` is the last refusal. The outage wait: `down_since` is the first call that got no reply with none answered since, null while the registrar answers, and `down_until` is when the next test call may go, 0 while nothing waits | `AccountReadBudget` |
 | `domains_observation_work` (same file) | Due holding reads per domain, generation and phase, with claim and lease | `HoldingObservationWork` |
 | `domains_runtime_turns` (`Operations/Work/RuntimeSchema.php`) | Resumable scan position per producer and server | `Operations/FairDueScan` |
 | `domains_enom_live_calls` (`Registrars/Enom/Accounts/EnomLiveCallSchema.php`) | Enom live calls and spend per account (hashed identity) and UTC day | `LiveReservations` |

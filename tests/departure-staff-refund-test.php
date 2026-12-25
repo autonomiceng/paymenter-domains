@@ -31,7 +31,7 @@ $ticket=static fn($actor)=>StaffOperationReview::ticket((int)$actor->id,(int)$d-
 $run=static fn($actor,$ticket)=>(new StaffOperations($clock))->run($actor,(int)$d->id,(int)$renewal->id,'credit',$ticket,'Checked the original payment return.');
 $review=$ticket($staff);$refused=false;try{$run($staff,$review);}catch(StaffReviewRefused){$refused=true;}
 same(true,$refused,'A valid staff review cannot retry the departed plan');
-$refunds->retryPending($renewal->id-1,1);
+refundTurn();
 same(0,ReturnOutcome::of($renewal->fresh())->pending(),'Automatic recovery observes the completed departed card return');
 same([], $renewal->fresh()->policy['staff_actions']??[],'Recovery adds no staff review');
 same([1,$before],[MoneyReceiptGateway::$sends,$cash($owner)],'Automatic recovery neither sends another return nor adds duplicate credit');

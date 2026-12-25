@@ -2,30 +2,20 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/operation-fixture.php';
-use App\Models\Role;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 $op = $new(placeholderComFixtureName('identity-writer-placeholder.com')); $domain = $op->domain; $service = $domain->service;
 $other = commerceUser(); $orderId = $service->order_id;
-$role = Role::create(['name' => 'Identity manager', 'permissions' => ['admin.domains.manage']]);
-$staff = commerceUser(); $staff->update(['role_id' => $role->id]);
-$management = Operation::create(['domain_id' => $op->domain_id, 'service_id' => $op->service_id, 'server_id' => $op->server_id,
-    'registrar_key' => $op->registrar_key, 'account_fingerprint' => $op->account_fingerprint, 'authority_generation' => 1,
-    'operation_key' => 'identity-contact-close', 'action' => 'contacts', 'term' => 1,
-    'state' => 'held', 'safe_code' => 'contact_details_required', 'funding_basis' => 'non_billable_management']);
 $fund = fn () => DB::transaction(fn () => InvoiceFunding::lock($op->invoice_id)->requireInitial($op, $domain));
 $holding = fn () => DB::transaction(fn () => HoldingLocks::take($domain));
-$close = fn () => ContactRecovery::closeUnsent($staff, $management->id, 'Identity regression control');
 $fund(); $holding();
 DB::table('orders')->where('id', $orderId)->update(['user_id' => $other->id]);
-foreach (['funding' => $fund, 'holding' => $holding, 'contact disposition' => $close] as $name => $call) {
+foreach (['funding' => $fund, 'holding' => $holding] as $name => $call) {
     try { $call(); expect(false, 'Expected Order-owner refusal: '.$name); }
     catch (DomainException $error) { same('Holding native authority changed.', $error->getMessage(), 'Exact Order-owner refusal: '.$name); }
 }
-same('held', $management->fresh()->state, 'Drifted contact disposition made no mutation');
 DB::table('orders')->where('id', $orderId)->update(['user_id' => $user->id]);
 $fund(); $holding();
 
@@ -59,7 +49,7 @@ $trace = new class($connection) extends Illuminate\Database\Query\Grammars\SQLit
         return parent::compileSelect($query);
     }
 };
-foreach (['funding' => $fund, 'holding' => $holding, 'contact disposition' => $close] as $name => $call) {
+foreach (['funding' => $fund, 'holding' => $holding] as $name => $call) {
     $trace->reads = []; $connection->setQueryGrammar($trace);
     try { $call(); } finally { $connection->setQueryGrammar($original); }
     $tables = array_column($trace->reads, 'table');
@@ -71,7 +61,6 @@ foreach (['funding' => $fund, 'holding' => $holding, 'contact disposition' => $c
         same([['column' => 'id', 'direction' => 'asc']], $read['orders'], 'Sorted rows: '.$name.' '.$table);
     }
 }
-same('rejected', $management->fresh()->state, 'Valid native identity allows contact closure');
 // These independent entry points lock the owner before any invoice, as native checkout does.
 $recovery=$new(placeholderComFixtureName('owner-first-contact-placeholder.com'),setup:false);
 $hold=static fn()=>ContactRecovery::hold((int)$recovery->id);

@@ -55,8 +55,8 @@ $sees=static function(Operation $op)use($owner):array{$d=$owner->present($op->fr
     return [$d->status,$notice['action']['url']??null,array_keys($slots),$slots['returned']['value']??null,$d->order['money'][0]??null];};
 $owed='$'.PricingRule::decimal(PricingRule::minor($retry->amount));
 same(['Under review',null,['returned','invoice'],$owed,'pending'],$sees($retry),'No credit yet: the page says the refund is pending, not that it was added');
-same(1,$refunds->retryPending(),'Retry completes exactly one'); same(0,$refunds->retryPending(),'Retry idempotent');
-same($before+PricingRule::minor($retry->amount),$credit(),'Retry exact credit');
+refundTurn(); same($before+PricingRule::minor($retry->amount),$credit(),'Retry exact credit'); refundTurn();
+same($before+PricingRule::minor($retry->amount),$credit(),'Retry idempotent');
 same(['Cancelled',null,['returned'],$owed,'credited'],$sees($retry),'Credit landed: one clear state with the recorded amount');
 // Failure writing the refund marker rolls the credit back in the same transaction.
 $marker=$held('refund-marker-failure-placeholder.com'); $before=$credit(); $failMarker=true;

@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 /** Staff bell notice when a domain change request starts to need staff: Failed, or Under review once a registrar read has
  * not confirmed it, or held with no automatic retry left. The receipt key is the request and its status word, so later
@@ -19,9 +20,8 @@ final class RequestAlerts
     private const ROUTE='filament.admin.resources.registrar-requests.view';
     public static function changed(Operation $op): void
     {
-        if (!$op->wasChanged('state')) { return; }
-        if (self::paidOrder($op)) { self::order($op); return; }
-        self::notify($op);
+        if (self::paidOrder($op)) { self::order($op); }
+        elseif ($op->wasChanged('state')) { self::notify($op); }
     }
 
     /** A committed ledger readback can leave the operation state unchanged. */
@@ -55,7 +55,9 @@ final class RequestAlerts
         try{
             $id=(int)$op->id;
             if(($op->getPrevious()['state']??null)==='held'){StaffAlert::clear(self::WORDS['under_review'][0],self::ROUTE,['record'=>$id]);}
-            if($op->state!=='held'){return;}
+            // An order leaves the funds wait by its state or, while held, by its reason. The account's funds bell is read once none waits; a queued order is on its way to an answer.
+            if(isset($op->policy['balance_retry'])&&$op->state!=='queued'&&!BalanceRetries::waiting((int)$op->server_id)){StaffAlert::clear(BalanceRetries::BELL,BalanceRetries::ACCOUNT_PAGE,['account'=>(int)$op->server_id]);}
+            if(!$op->wasChanged('state')||$op->state!=='held'){return;}
             StaffAlert::afterCommit(static function()use($id):void{
                 $op=Operation::find($id);
                 if($op?->state!=='held'||in_array($op->safe_code,['processing','staff_review_required'],true)||AcquisitionResult::continuation($op)?->lane!==null){return;}

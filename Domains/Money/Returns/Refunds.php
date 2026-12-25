@@ -289,24 +289,6 @@ final readonly class Refunds
         return new MoneyRequest($seed, $staffId, $released,
             $scoped ? MoneyScope::Invoice : MoneyScope::Full, $scoped ? (int) $seen->invoice_id : null, retryRecord: $retryRecord);
     }
-    /** Bounded caller-selected retry batch using the same refund candidates as the runtime. */
-    public function retryPending(int $afterId = 0, int $limit = 100): int
-    {
-        OperationClaims::outside();
-        if ($afterId < 0 || $limit < 1 || $limit > 100) { throw new \InvalidArgumentException('Invalid refund batch.'); }
-        $done = 0;
-        $page = RefundCandidates::query(Operation::where('id', '>', $afterId)->withAcquisitionStep())->orderBy('id')->limit($limit)->get();
-        foreach ($page as $op) {
-            $id = (int) $op->id;
-            try {
-                if (!RefundCandidates::staffClosed($op) && !RefundCandidates::waitsForStaff($op)) { $done += $this->creditRejected($op) !== null ? 1 : 0; }
-            } catch (\Throwable $e) {
-                try { logger()->warning('Domains refund retry failed.', ['operation_id' => (int) $id, 'exception_class' => $e::class]); }
-                catch (\Throwable) { /* Logging cannot interrupt the remaining retries. */ }
-            }
-        }
-        return $done;
-    }
     /** The receipts a renewal's local terminal proof closed it with; null when it has none. */
     private static function closedReceipts(Operation $op): ?array
     { return RenewalAttempt::of($op)->terminal()['evidence']['transactions'] ?? null; }

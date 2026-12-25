@@ -40,12 +40,13 @@ $GLOBALS['enomWire']['execFail']=true;$before=count($GLOBALS['enomWire']['forms'
 expect(count($GLOBALS['enomWire']['forms'])>$before,'Unrelated reconciliation failure consumes its reserved reads');
 same('reconciliation_required',$reconcileCapOp->fresh()->safe_code,'A later non-cap read failure clears the stale cap safe code');
 same('reconciliation_required',$reconcileCapOp->fresh()->policy['reconciliation']['reason'],'A later non-cap read failure updates its reconciliation reason');
-config(['domains.enom_test_sends_per_day'=>enomTestSendCount()+8]);Cache::flush();
+config(['domains.enom_test_sends_per_day'=>enomTestSendCount()+9]);Cache::flush(); // Eight reads to resume, and the wait's one test read.
 fixtureScan('operation',(int)$server->id);
 $failedCheck=$reconcileCapOp->fresh()->policy['status_check'];expect($failedCheck['next_at']-$clock->now()->getTimestamp()>$capCheck['next_at']-$capCheck['at'],'Unavailable read increases the saved wait');$clock->at=$clock->at->setTimestamp($failedCheck['next_at']);
 $before=count($GLOBALS['enomWire']['forms']);Cache::flush();Queue::fake();(new RuntimeWork($clock,new RuntimePorts))->tick();
 Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$reconcileCapOp->id);
-same($before,count($GLOBALS['enomWire']['forms']),'Runtime scheduler queues paused reconciliation without provider traffic');
+// The two failed reads in a row made the account wait, so the scheduler's one call is the wait's test: the balance read.
+same(['GetBalance'],array_column(array_slice($GLOBALS['enomWire']['forms'],$before),'Command'),'Runtime scheduler queues paused reconciliation, and its only provider call tests the registrar');$before=count($GLOBALS['enomWire']['forms']);
 Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$reconcileCapOp->id)->sole()->handle(new RuntimeWork($clock,new RuntimePorts));
 $resumeCommands=array_column(array_slice($GLOBALS['enomWire']['forms'],$before),'Command');same(['GetDomainInfo','GetRenew','GetRegLock','GetWPPSInfo','GetDomainInfo','GetDomainExp','GetOrderDetail','GetDNS'],$resumeCommands,'Raised cap resumes bounded proof and post-proof nameserver reads: '.json_encode($resumeCommands));same('succeeded',$reconcileCapOp->fresh()->state,'Resumed reconciliation completes without a new Purchase: '.json_encode([$resumeCommands,$reconcileCapOp->fresh()->safe_code,$reconcileCapOp->fresh()->policy['reconciliation']??null]));same(['ns1.provider.example','ns2.provider.example'],$reconcileCapOp->domain->fresh()->observation['nameservers']['nameservers']??null,'Resumed reconciliation stores observed nameservers');unset($GLOBALS['testRegisteredName']);
 

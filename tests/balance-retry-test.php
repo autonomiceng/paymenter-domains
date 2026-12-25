@@ -6,7 +6,7 @@ declare(strict_types=1);
 $fixtureRegistrars=['enom'];
 // Retries start after the order exists: native registration checkout runs without rendering the cart.
 require __DIR__.'/Support/operation-fixture.php';
-require __DIR__.'/Support/staff-panel.php';staffPanel();
+require __DIR__.'/Support/staff-tlds.php';tldPanel();
 use Illuminate\Support\Facades\{Cache,DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, QuoteEvidence, RequestOrigin, ResultReason, SendState};
@@ -112,8 +112,21 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
     same(['held','registrar_balance_insufficient','absent'],[$held->state,$held->safe_code,($held->acquisitionAttempt()?->attempt() ?? [])['seal']],$case.': initial shortfall is proven unsent');
     same($noticeBefore+1,$notices(),'First shortfall alerts staff once');
     $alert=App\Models\Notification::where('user_id',$staff->id)->latest('id')->firstOrFail();
-    same(['Registrar balance is too low',($case==='transfer'?'Transfer':'Registration').' of '.$held->domain->domain.' is waiting for registrar funds.',route('filament.admin.resources.registrar-requests.view',['record'=>$held->id])],
-        [$alert->title,$alert->body,$alert->url],$case.': one short line, linked to its request');
+    same([route('filament.admin.pages.registrar-account',['account'=>$held->server_id]),true],[$alert->url,str_contains($alert->body,(string)App\Models\Server::whereKey($held->server_id)->value('name'))],
+        $case.': the bell names the account that needs funds and links to it');
+    $unread=static fn():int=>App\Models\Notification::where('user_id',$staff->id)->where('url',$alert->url)->whereNull('read_at')->count();
+    // Another order of the same account that comes up short of the same funds.
+    $short=static function(string $name)use($new,$state,$worker,$op) {
+        config(['domains.enom_writes.registration'=>true]);$other=$new(placeholderComFixtureName($name),true,true,'register');config(['domains.enom_writes.registration'=>false]);
+        $state->query=OperationClaims::query($other,$other->domain);Cache::flush();$worker->operation($other->id);$state->query=OperationClaims::query($op,$op->domain);
+        return $other->fresh();
+    };
+    $second=null;$rang=1;
+    if($case==='funded'){
+        // It rings nobody: another order of the account already waits for funds.
+        $second=$short('balance-second-placeholder.com');
+        same(['held','registrar_balance_insufficient',$noticeBefore+1],[$second->state,$second->safe_code,$notices()],'A second order short of funds rings nobody');
+    }
     $claim=($held->acquisitionAttempt()?->attempt() ?? [])['claim_key'];$funding=$held->acquisitionAttempt()->claimFunding();$money=$nativeMoney();$before=$state->sends;
     try {
         if($case==='cutoff'){
@@ -141,6 +154,13 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 $advance(1);$worker->operation($op->id);$worker->operation($op->id);
                 same($before+1,$state->sends,'A top-up made while the login was refused sends the order once: '.$op->fresh()->safe_code);
             }
+        }elseif($case==='reason'){
+            // The order stays held but for another reason, here because its account went away. No order waits for funds then.
+            App\Models\Server::whereKey($op->server_id)->update(['enabled'=>false]);$advance(900);$worker->operation($op->id);
+            same(['held','balance_retry_authority_changed',0],[$op->fresh()->state,$op->fresh()->safe_code,$unread()],'The bell is read once the order is held for another reason');
+            App\Models\Server::whereKey($op->server_id)->update(['enabled'=>true]);$state->funds='100.00';
+            $advance($due($op)-$clock->now()->getTimestamp());$worker->operation($op->id);$worker->operation($op->id);
+            same($before+1,$state->sends,'The order goes out once its account is back');
         }elseif($case==='price_drop'){
             $state->funds='4.00';$state->price='3.00';
             foreach([900,1800,3600,7200,14400,21600] as $wait){
@@ -194,7 +214,14 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 same(['held','write_rate_limited','absent'],[$op->fresh()->state,$op->fresh()->safe_code,($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']],'Our cap defers a proven-unsent retry');
                 same($before,$state->sends,'Cap cannot send');same($claim,($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Cap preserves original claim');
                 same($clock->now()->getTimestamp()+1800,$due($op),'Cap schedules the next retry');
+                same(0,$unread(),'The bell is read once the order leaves the funds wait for another hold');
                 $state->cap=false;$state->prewireCap=false;$state->prewireError=false;$advance(1800);
+                if($case==='read_cap'){
+                    // No order of the account waits for funds now, so the next one that comes up short rings.
+                    $state->funds='1.00';$second=$short('balance-next-placeholder.com');$state->funds='100.00';$rang=2;
+                    same(['registrar_balance_insufficient',$noticeBefore+2,1],[$second->safe_code,$notices(),$unread()],'The next order short of funds rings');
+                    $advance(61); // The balance just read is a minute old before the first order looks again.
+                }
             }
             if($case==='sent_cap'){
                 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true]);
@@ -202,6 +229,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
             }
             $worker->operation($op->id);$worker->operation($op->id);
             same($before+1,$state->sends,$case.': funds send once without Release hold');
+            same($second===null?0:1,$unread(),$case.': the bell stays only while an order waits for funds');
             // The retry backoff paces resends only; a sent order gets its normal status checks.
             $sent=$op->fresh()->acquisitionAttemptFacts()?->sealed();
             if ($case === 'transfer') {
@@ -221,15 +249,20 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
             same($claim,($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Automatic retry retains original claim');
             same($funding,$op->fresh()->acquisitionAttempt()->claimFunding(),'Automatic retry retains funding proof');
             expect(!isset($op->fresh()->policy['staff_actions']),'Automatic retry never invents staff history');
+            if($second!==null){
+                $state->query=OperationClaims::query($second,$second->domain);
+                foreach([0,900,1800,3600] as $wait){$advance($wait);Cache::flush();$worker->operation($second->id);$worker->operation($second->id);if($state->sends>$before+1){break;}}
+                same([$before+2,0],[$state->sends,$unread()],'The other order goes out too, and then the bell is read: '.$second->fresh()->state.' '.$second->fresh()->safe_code);
+            }
         }
     }catch(Throwable $e){$failures[]=$case.': '.$e->getMessage();}
-    same($noticeBefore+1,$notices(),'Repeated retries do not spam the hold alert');
+    same($noticeBefore+$rang,$notices(),'Repeated retries do not spam the hold alert');
     $state->cap=false;$state->prewireCap=false;$state->prewireError=false;$state->afterwireCap=false;config(['domains.enom_writes.registration'=>false]);
 };
 // Funds deadline, funds arriving and a long shortfall.
 $cases['funding']=static function()use($retry,$pin,$report):void {
     $pin();$failures=[];
-    foreach(['cutoff','funded','short'] as $case){$retry($case,$failures);}
+    foreach(['cutoff','funded','short','reason'] as $case){$retry($case,$failures);}
     $report($failures);
 };
 // The registrar refused the login during the wait, so nobody could see a top-up.

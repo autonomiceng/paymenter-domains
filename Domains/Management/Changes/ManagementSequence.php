@@ -56,19 +56,18 @@ final class ManagementSequence
         $key=self::prerequisite($op->policy['management'] ?? null)['key']??null;
         return is_string($key) && $operations->firstWhere('operation_key',$key)?->managementAttempt()?->recorded() && !self::unsent($op,$operations,null);
     }
-    /** The rest was never sent and never will be, so a fresh save may replace it. After sealing only the retained unconsumed-grant proof
-     * says so; an exhausted unsealed step was never sent, and a queued one can't run once the settings it was planned under changed. */
+    /** The rest was never sent and never will be, so a fresh save may replace it: an exhausted unsealed step was never sent, and a
+     * queued one can't run once the settings it was planned under changed. A send refused before the wire ends its request itself (end()). */
     public static function unsent(Operation $parent, $operations, ?string $configuration): bool
     {
         if (($plan=self::plan($parent->policy['management'] ?? null))!==null) {
             $next=self::members($parent,$operations)->first(fn($child)=>$child->state!=='succeeded');
             return $next && ManagementEvidence::idle($next)
-                && ($next->safe_code==='management_definitely_unsent' && $next->managementAttempt()?->unsent===true
-                    || $next->state==='held' && !$next->managementAttempt()?->sealed() || ManagementEvidence::exhausted($next)
+                && ($next->state==='held' && !$next->managementAttempt()?->sealed() || ManagementEvidence::exhausted($next)
                     || $next->state==='queued' && $plan['configuration']!==$configuration);
         }
         $step=$operations->firstWhere('operation_key',self::prerequisite($parent->policy['management'] ?? null)['key']??null);
-        return $step && ManagementEvidence::idle($step) && ($step->safe_code==='management_definitely_unsent' && $step->managementAttempt()?->unsent===true || ManagementEvidence::exhausted($step));
+        return $step && ManagementEvidence::exhausted($step);
     }
     /** Close an untouched or proven-unsent prerequisite under the holding lock, retaining its seal. */
     public static function retirePrerequisite(Operation $parent, $operations, int $actor, \DateTimeImmutable $at): void
@@ -88,7 +87,7 @@ final class ManagementSequence
         self::pair($parent,$step);
         ManagementAuthority::retire($step, ['actor_id'=>$actor, 'at'=>$at->format(DATE_ATOM)], $at);
     }
-    /** The registrar refused a step, or staff ended one nobody can confirm, so the owner's request ends with it and can be saved again. Confirmed steps stay and the rest is never sent. */
+    /** The registrar refused a step, our own check stopped it before the wire, or staff ended one nobody can confirm, so the owner's request ends with it and can be saved again. Confirmed steps stay and the rest is never sent. */
     public static function end(Operation $step, $operations, \DateTimeImmutable $at): void
     {
         $key=self::parentKey($step->policy['management'] ?? null);$parent=$key===null?$step:$operations->firstWhere('operation_key',$key);
@@ -97,7 +96,7 @@ final class ManagementSequence
         foreach ($planned?self::members($parent,$operations):[$parent] as $op) {
             if ($op->id===$step->id || !in_array($op->state,['queued','held'],true) || !ManagementEvidence::idle($op)) { continue; }
             $planned?self::pairPlan($parent,$op):self::pair($parent,$step);
-            Operations::apply($op, OperationEvent::Close, ['safe_code'=>$planned||ManagementEvidence::staffFailed($step)?'management_definitely_unsent':'management_provider_refused','completed_at'=>$at]);
+            Operations::apply($op, OperationEvent::Close, ['safe_code'=>$planned||ManagementEvidence::staffFailed($step)||ManagementEvidence::idle($step)?'management_definitely_unsent':'management_provider_refused','completed_at'=>$at]);
         }
     }
     /** The step that says how a request stands: the first one not confirmed. A refusal is that step's own, never the request's unsent last step's. */
@@ -252,7 +251,7 @@ final class ManagementSequence
         $parents=$l['operations']->filter(fn($peer)=>$peer->action===$action && self::plan($peer->policy['management'] ?? null)!==null
             && self::parentKey($peer->policy['management'] ?? null)===null && self::intent($peer->policy['management'] ?? null)===$intent
             && $peer->authority_generation===$l['domain']->authority_generation && $peer->account_fingerprint===$l['domain']->account_fingerprint
-            && ($peer->state==='rejected' && $peer->safe_code==='management_retired'
+            && ($peer->state==='rejected' && in_array($peer->safe_code,['management_retired','management_definitely_unsent'],true)
                 || in_array($peer->state,['queued','held'],true) && $peer->managementAttempt()?->terminal===null
                     && self::unsent($peer,$l['operations'],$configuration) && !self::started($peer,$l['operations'])))->sortByDesc('id')->take(5);
         $steps=[];

@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, RegistrarDown};
+use Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange;
 /** Local 60-wire/minute ceiling, shared across origins. Vendor limits are additional, never inferred. */
 final class AccountReadBudget implements ReadLimiter
 {
@@ -15,7 +16,7 @@ final class AccountReadBudget implements ReadLimiter
     public const SEARCH_AND_BACKGROUND_LIMIT = 48;
     public const BINDING_CHANGED='Read budget binding changed.';
     public const UNAVAILABLE='Account read budget unavailable.';
-    public function __construct(private readonly Clock $clock, private readonly int $backgroundLimit=60, private readonly int $interactiveLimit=60, private readonly bool $loginCheck=false) {if($backgroundLimit<1||$backgroundLimit>60||$interactiveLimit<1||$interactiveLimit>60){throw new \InvalidArgumentException;}}
+    public function __construct(private readonly Clock $clock, private readonly int $backgroundLimit=60, private readonly int $interactiveLimit=60, private readonly bool $loginCheck=false, private readonly bool $read=false) {if($backgroundLimit<1||$backgroundLimit>60||$interactiveLimit<1||$interactiveLimit>60){throw new \InvalidArgumentException;}}
     /** A narrower background consumer shares usage and leases without double counting. */
     public function restricted(int $limit): self { return new self($this->clock,min($limit,$this->backgroundLimit),$this->interactiveLimit); }
     public function forSearch(): self
@@ -23,6 +24,17 @@ final class AccountReadBudget implements ReadLimiter
     /** Test connection and the daily balance read: the only calls sent while the saved login is refused. */
     public static function loginCheck(?ReadLimiter $limiter): ?ReadLimiter
     { return $limiter instanceof self ? new self($limiter->clock, $limiter->backgroundLimit, $limiter->interactiveLimit, true) : $limiter; }
+    /** A domain's own refresh and the balance read: the only calls that may be a waiting account's test. A request, a send, a search and a wrapped budget never are. */
+    public static function reading(?ReadLimiter $limiter): ?ReadLimiter
+    { return $limiter instanceof self ? new self($limiter->clock, $limiter->backgroundLimit, $limiter->interactiveLimit, $limiter->loginCheck, true) : $limiter; }
+    /** The outage wait: since when the registrar has not answered and when the next test may go, or null while nothing waits.
+     * It starts at the second background call in a row that was sent and got no HTTP 200, and any HTTP 200 ends it.
+     * @return ?array{since:int,until:int} */
+    public static function down(int $server): ?array
+    {
+        $row = DB::table('domains_read_budgets')->where('server_id', $server)->first(['down_since', 'down_until']);
+        return $row && (int) $row->down_until > 0 ? ['since' => (int) $row->down_since, 'until' => (int) $row->down_until] : null;
+    }
     /** The one saved fact: what the registrar refused about this account's saved login (LoginRefused), and no key was saved or read passed since. */
     public static function loginRefused(int $server): ?string
     { return DB::table('domains_read_budgets')->where('server_id', $server)->value('login_refused'); }
@@ -56,10 +68,17 @@ final class AccountReadBudget implements ReadLimiter
             $leases=$row?json_decode($row->leases,true,8,JSON_THROW_ON_ERROR):[];
             if ($row && $row->account_fingerprint!==$binding->fingerprint) { throw new \DomainException(self::BINDING_CHANGED); }
             if ($row?->login_refused !== null && !$this->loginCheck) { throw new LoginRefused; }
+            $interactive = $origin === RequestOrigin::Interactive;
+            // While the account waits only a login check passes at any time. Past the test time one background read does, and
+            // taking that turn moves the next test: 1, 2, 4 and 8 minutes after the wait began, then 10 minutes apart.
+            $at = intdiv($now, 1000000); $test = (int) ($row->down_until ?? 0);
+            if ($test > 0 && !$this->loginCheck) {
+                if (!$this->read || $interactive || $test > $at) { throw new RegistrarDown; }
+                $test = $at + min(600, max(60, $at - (int) $row->down_since));
+            }
             // Lease outlives the adapter's fixed25s timeout. Crashed senders cannot free a live slot early.
             $leases=array_filter($leases,static fn($l)=>$l['until']>$now);
             $shared = $binding->registrarKey !== 'namesilo';
-            $interactive = $origin === RequestOrigin::Interactive;
             $route = $shared ? 'enom' : $origin->value;
             $active=count(array_filter($leases,static fn($l)=>$l['route']===$route));
             $cap=!$shared && !$interactive ? 2 : 1;
@@ -83,8 +102,8 @@ final class AccountReadBudget implements ReadLimiter
             }
             $token=bin2hex(random_bytes(16)); $leases[$token]=['route'=>$route,'until'=>$until?self::micros($until):$now+max(30000000,$calls*25000000+5000000)];
             $values=['account_fingerprint'=>$binding->fingerprint,'window_at'=>$window,'used'=>$used+$calls,'leases'=>json_encode($leases,JSON_THROW_ON_ERROR),
-                'next_api_at'=>!$shared && $interactive?$now+1000000:($row->next_api_at??0)];
-            $q->updateOrInsert(['server_id'=>$binding->serverId],$values); return $token;
+                'next_api_at'=>!$shared && $interactive?$now+1000000:($row->next_api_at??0),'down_until'=>$test];
+            $q->updateOrInsert(['server_id'=>$binding->serverId],$values); CurlExchange::$answered = null; return $token;
         };
         try { $token = DB::transaction($claim); }
         catch (ReadDeferred $e) {
@@ -125,12 +144,23 @@ final class AccountReadBudget implements ReadLimiter
     public function release(AccountBinding $binding, RequestOrigin $origin, string $token): void
     {
         OperationClaims::outside();
-        DB::transaction(function () use ($binding,$token): void {
+        // One lease, one answer: true once any of its exchanges got an HTTP 200, false when some went out and none did.
+        $answered=CurlExchange::$answered; CurlExchange::$answered=null;
+        $waited=DB::transaction(function () use ($binding,$origin,$token,$answered): bool {
             $a=Account::where('server_id',$binding->serverId)->lockForUpdate()->firstOrFail(); $binding->requireMatch(AccountBindings::binding($a));
             $q=DB::table('domains_read_budgets')->where('server_id',$binding->serverId); $row=(clone $q)->lockForUpdate()->firstOrFail();
-            $leases=json_decode($row->leases,true,8,JSON_THROW_ON_ERROR); unset($leases[$token]);
-            $q->update(['leases'=>json_encode($leases,JSON_THROW_ON_ERROR)]);
+            $leases=json_decode($row->leases,true,8,JSON_THROW_ON_ERROR); unset($leases[$token]); $now=$this->clock->now()->getTimestamp();
+            // Any HTTP 200 ends the wait. A background lease sent without one marks the first failure, and the next such lease starts
+            // the wait. A login check and a shopper's or staff's own call start nothing, and a failed test changes nothing: its turn moved the next test.
+            $q->update(['leases'=>json_encode($leases,JSON_THROW_ON_ERROR)]+match(true){
+                $answered===true=>['down_since'=>null,'down_until'=>0],
+                $answered===null||$origin!==RequestOrigin::Background||$this->loginCheck||(int)$row->down_until>0=>[],
+                default=>$row->down_since===null?['down_since'=>$now]:['down_until'=>$now+60]});
+            return (int)$row->down_until>0;
         });
+        if ($waited && $answered === true) { RegistrarBalances::unanswered($binding->serverId); }
+        // A failed test ends as the wait's refusal, so the refresh that took the turn spends nothing.
+        if ($waited && $answered === false && $this->read) { throw new RegistrarDown; }
     }
     /** Count one search group wire against the shared minute before it is sent; failed sends stay counted. */
     public function charge(AccountBinding $binding, string $token): void
@@ -141,6 +171,7 @@ final class AccountReadBudget implements ReadLimiter
             $q=DB::table('domains_read_budgets')->where('server_id',$binding->serverId); $row=(clone $q)->lockForUpdate()->firstOrFail();
             if ($row->account_fingerprint!==$binding->fingerprint) { throw new \DomainException(self::BINDING_CHANGED); }
             if ($row->login_refused !== null) { throw new LoginRefused; }
+            if ((int) $row->down_until > 0) { throw new RegistrarDown; }
             $now=self::micros($this->clock->now()); $window=(int)$row->window_at; $used=(int)$row->used;
             if ($now-$window>=60000000) { $window=$now; $used=0; }
             $lease=json_decode($row->leases,true,8,JSON_THROW_ON_ERROR)[$token]??null;

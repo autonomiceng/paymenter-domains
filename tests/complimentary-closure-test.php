@@ -103,7 +103,7 @@ foreach(['register','transfer']as$action){
     $slots=domainPage(view('domains::management.owner-slots',['domain'=>$owners->present($op->domain->fresh()),'summary'=>null,'support'=>null])->render());
     same([false,false],[isset($slots['returned']),isset($slots['expires'])],'A closed complimentary '.$action.' names no refund and no expiry');
     $closed=[$op->fresh()->getRawOriginal(),$op->domain->fresh()->getRawOriginal(),Service::findOrFail($op->service_id)->getRawOriginal()];
-    app(Refunds::class)->retryPending();
+    refundTurn();
     same($closed,[$op->fresh()->getRawOriginal(),$op->domain->fresh()->getRawOriginal(),Service::findOrFail($op->service_id)->getRawOriginal()],'The paid refund sweep leaves a closed complimentary operation, domain and service untouched');
     same(null,app(Refunds::class)->creditRejected($op->id),'Repeated closure returns no credit');
     $ticket=StaffOperationReview::ticket($staff->id,$op->domain_id,$op->id,'credit',StaffOperationReview::stamp($op,$op->domain),$clock);

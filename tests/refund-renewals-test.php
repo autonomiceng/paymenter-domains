@@ -265,7 +265,7 @@ DB::connection()->beforeExecuting(static function(string $sql,array $bindings)us
 });
 try{$refunds->creditRejected($card->id);}finally{$armed=false;}
 $mixed=[$repair(),$busy,$credit(),MoneyFacts::released($card->fresh())];
-$refunds->retryPending($card->id-1,1);$refunds->retryPending($card->id-1,1);
+refundTurn();refundTurn();
 same([false,$before+125,$sendsAfter,2],[$repair(),$credit(),MoneyReceiptGateway::$sends,count(MoneyFacts::released($card->fresh()))],'Both void shares recover exactly once');
 same([[true,$before+25,$sends,true],[true,2,$before+25,[]]],[$overdraw,$mixed],
     'An overdrawn adoption and a failed marker before deferral each keep their repair and exact money: '.json_encode([$overdraw,$mixed]));

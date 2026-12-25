@@ -2,7 +2,6 @@
 // Adapted from Enom 444f31c RegistrationSetup recovery; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
-use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 
 use App\Models\{Product, Server, Service, User};
@@ -10,7 +9,6 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationAttempts, OperationSchema, OperationWriter, PurchaseSendState, OperationEvent, Operations, StepKey, Transition};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingNativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
@@ -23,7 +21,6 @@ use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 final class ContactRecovery
 {
     private const READMISSION = 'contact_readmission';
-    private const DISPOSITION = 'contact_disposition';
     private const READMISSION_LIMIT = 10;
     public const OWNER_CHANGED='Contact ownership changed.';
     public const UNAVAILABLE='Contact recovery unavailable.';
@@ -38,10 +35,6 @@ final class ContactRecovery
             ->when($lock, fn ($q) => $q->lockForUpdate())->orderBy('id')->pluck('evidence')
             ->map(static fn (string $row): array => OperationAttempts::decodeEvidence($row))->all();
     }
-
-    /** The audited closure of a proven unsent contact change, if staff recorded one. */
-    public static function disposition(Operation $op): ?array
-    { return OperationAttempts::evidence((int) $op->id, null, self::DISPOSITION)['evidence'] ?? null; }
 
     /** Payment/engine hook only; failed validation preserves the exact encrypted desired state. */
     public static function hold(int $operationId): Operation
@@ -163,35 +156,6 @@ final class ContactRecovery
         $contacts=ContactDetails::validate($op->registrar_key,$ownerContacts);
         RegistryInputs::validate($op->registrar_key,$domain->tld,$op->payload['registry_schema']??null,$op->payload['registry']??null,$op->action);
         return $contacts;
-    }
-
-    /** Contacts are non-billable. A proven-unsent management request can close with an audit, never credit. */
-    public static function closeUnsent(User $staff, int $operationId, string $reason): Operation
-    {
-        self::reason($reason); $hint = Operation::findOrFail($operationId);
-        if (DB::transactionLevel() !== 0) { throw new \LogicException('Contact disposition owns its transaction.'); }
-        return DB::transaction(static function () use ($staff, $hint, $reason): Operation {
-            $actor = User::whereKey($staff->id)->lockForUpdate()->firstOrFail();
-            if (!$actor->hasPermission('admin.domains.manage')) { throw new \DomainException('Contact disposition unavailable.'); }
-            // Native prefix precedes account/domain/operation locks. No invoice exists for this action.
-            [$orders, $services] = HoldingNativeLocks::lockServices([(int) $hint->service_id]);
-            $service = $services->firstWhere('id', $hint->service_id) ?? throw new \DomainException('Missing native service.');
-            $order = $orders->firstWhere('id', $service->order_id);
-            if (!$order || (int) $order->user_id !== (int) $service->user_id) { throw new \DomainException(HoldingNativeIdentity::AUTHORITY_CHANGED); }
-            $product = $service->product()->lockForUpdate()->firstOrFail();
-            [$domain, $operations] = self::lock($hint); $op = $operations->firstWhere('id', $hint->id);
-            self::identity($op, $domain, $service, $product); self::unsent($op);
-            if ($op->action !== 'contacts' || $op->state !== 'held' || $op->funding_basis !== 'non_billable_management'
-                || $op->invoice_id !== null || $op->invoice_item_id !== null || (int) $op->term !== 1 || $op->moneyRecorded()) { throw new \DomainException('Contact disposition unavailable.'); }
-            $at = now()->toImmutable();
-            if (!OperationWriter::at($at)->recordContact((int) $op->id, self::DISPOSITION, ['actor_id' => (int) $actor->id, 'reason' => $reason,
-                'at' => $at->toIso8601String(), 'outcome' => 'definitely_unsent', 'financial' => 'non_refundable'], self::DISPOSITION)) {
-                throw new \DomainException('Contact disposition already recorded.');
-            }
-            ContactSetup::recoveryWrite(static fn () => Operations::apply($op, OperationEvent::Close, ['safe_code' => 'contacts_closed_unsent',
-                'completed_at' => $at]));
-            return $op;
-        });
     }
 
     /** Internal refund disposition, after the financial service's locked proof and permission checks: the held request closes with its close authority. */

@@ -46,7 +46,6 @@ final class ManagementProgress
         $resolved=ManagementEvidence::resolved($op,$d);
         return match (true) {
             in_array($op->state,['succeeded','rejected'],true) && !$resolved => 'under_review',
-            $op->state==='held' && $op->safe_code==='enom_test_management_call_cap' && $resolved => 'failed',
             default => RequestStatus::key(RequestStatus::readsAs($op->state,$op->safe_code,$ordersOff)),
         };
     }
@@ -188,9 +187,9 @@ final class ManagementProgress
             if (in_array(($step=ManagementSequence::deciding($op,$members))->safe_code,['management_provider_refused',ManagementEvidence::STAFF_FAILED],true)) {
                 $row=[...self::row($step,$d),'id'=>(int)$op->id]; return [...$row,...$say($row['text'])];
             }
-            // A later settings change cannot finish this request, but a fresh save still replaces it when the rest was never sent.
+            // A later settings change cannot finish this request, but a fresh save still replaces it when the rest was never sent. One that already ended has nothing left to finish.
             $stale = $plan['configuration'] !== ($configuration ??= ManagementSequence::currentConfiguration($d));
-            if ((int)$d->service->user_id!==(int)$d->user_id || $stale && !ManagementSequence::unsent($op,$members,$configuration)) {
+            if ((int)$d->service->user_id!==(int)$d->user_id || $stale && $op->state!=='rejected' && !ManagementSequence::unsent($op,$members,$configuration)) {
                 return [...$row,...$say('The account or ownership changed. Contact support to finish the remaining changes.'),'plain'=>null,'tone'=>'warning'];
             }
             $working = $blocked && Operations::worker($blocked) !== null;
@@ -217,8 +216,8 @@ final class ManagementProgress
         if ($verified && $op->state==='succeeded' && ManagementEvidence::resolved($op,$d)) {
             return [...$row,'text'=>'Contact details verified.'];
         }
-        // Once association was sent, its own pending/readback status is the sequence status.
-        if (!ManagementEvidence::idle($op)) { return $row; }
+        // Once association was sent, or ended after its confirmed profile, its own status is the sequence status.
+        if (!ManagementEvidence::idle($op) || $verified && $op->state==='rejected') { return $row; }
         if ($verified) { return [...$row,'text'=>'Contact details saved. Applying them to the domain.']; }
         $row=[...self::row($step,$d),'id'=>(int)$op->id];
         if ($step->state==='uncertain' && $step->managementAttempt()?->sealed()

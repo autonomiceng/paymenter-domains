@@ -21,7 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffSyncReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, RegistrarDown};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Renewal\{Cycle\RenewalStop, Execution\RenewalReplacements};
@@ -103,6 +103,7 @@ final class OperationActions
                     $cancelled=null;
                     try{$cancelled=$name==='refund'?self::refundPending($op->fresh(),$code,$error instanceof OperationRefused?$why:null):null;}catch(\Throwable){}
                     if($error instanceof LoginRefused){$why=RegistrarFacts::refusedLoginHelp((int)$op->server_id);}
+                    if($error instanceof RegistrarDown){$why=RegistrarFacts::notAnsweringHelp((int)$op->server_id,'check');}
                     // A failure stays on screen until staff close it.
                     ($cancelled??Notification::make()->danger()->title(self::FAILED)->body($why))->persistent()->send();}
             });
