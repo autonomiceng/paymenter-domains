@@ -72,6 +72,10 @@ final class TermChoice
             'cents' => $facts->totals[$years], 'saving' => $facts->savingPercent($years), 'then' => $then], $facts->years()));
     }
 
+    /** A cart line's own total where it differs from the price list, in the shape of lines(). */
+    public static function paid(string $total, ?TermFacts $facts): array
+    { return ['total' => $total, 'cents' => null, 'saving' => null, 'then' => self::renewal($facts)]; }
+
     private static function cartCents(CartItem $item, Plan $plan): int
     {
         if (ComplimentaryAccounts::authorization((int) auth()->id())) { return 0; }

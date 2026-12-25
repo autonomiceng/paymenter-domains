@@ -53,11 +53,14 @@
                         <ul class="domains-results" data-register-found>@include('domains::partials.result', ['result' => $results[0]])</ul>
                     @endif
                     @if (count($results) > 1)
-                        <ul class="domains-register-tiles" aria-label="Other TLDs">
+                        @php($cards = \Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings::CARDS)
+                        <ul class="domains-register-tiles" aria-label="Other TLDs" data-register-cards="{{ $cards }}">
                             @foreach (array_slice($results, 1) as $result)
-                                @include('domains::partials.result', ['tile' => true])
+                                @include('domains::partials.result', ['tile' => true, 'spare' => $loop->index >= $cards])
                             @endforeach
                         </ul>
+                        <p class="domains-registered" data-registered hidden></p>
+                        <template data-registered-several>Some names are already registered. Is one yours? <span class="domains-registered__list">Transfer </span></template>
                     @endif
                     @if (count($results) > 1)
                         <div role="status"><p class="domains-register-failed domains-small" data-register-failed hidden><span data-register-failed-count></span>

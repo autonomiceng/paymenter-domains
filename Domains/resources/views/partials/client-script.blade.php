@@ -287,6 +287,28 @@
         const unchecked = () => [...list.querySelectorAll('[data-domains-result]')].filter(row => ['error', 'busy'].includes(row.dataset.state));
         const expiredNote = 'This page expired. Reload to try again.';
         let suggestionsExpired = false;
+        // The cards under the large one: the first names to buy in the list's order, in full rows only. Registered ones share a line below.
+        const grid = list.querySelector('[data-register-cards]');
+        const fit = () => {
+            if (!grid) return;
+            const rows = [...grid.children];
+            grid.hidden = false;
+            const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+            const cards = rows.filter(row => ['idle', 'available', 'in_cart'].includes(row.dataset.state)).slice(0, grid.dataset.registerCards);
+            const shown = cards.length < columns ? cards.length : cards.length - cards.length % columns;
+            rows.forEach(row => { row.hidden = !cards.slice(0, shown).includes(row); });
+            grid.hidden = !shown;
+            const taken = rows.filter(row => row.dataset.state === 'taken' && row.querySelector('[data-registered-link]'));
+            const line = list.querySelector('[data-registered]');
+            line.hidden = !taken.length;
+            if (taken.length < 2) { line.replaceChildren(...(taken[0]?.querySelector('[data-registered-one]').cloneNode(true).childNodes ?? [])); return; }
+            line.replaceChildren(list.querySelector('[data-registered-several]').content.cloneNode(true));
+            taken.forEach((row, index) => {
+                const comma = document.createElement('span'); comma.className = 'domains-registered__comma'; comma.textContent = ',';
+                const between = index === 0 ? [] : index === taken.length - 1 ? [' or '] : [comma, ' '];
+                line.lastElementChild.append(...between, row.querySelector('[data-registered-link]').cloneNode(true));
+            });
+        };
         const summary = () => {
             const states = [...list.querySelectorAll('[data-domains-result]')].map(row => row.dataset.state);
             if (none) none.hidden = !states.length || !states.every(state => ['taken', 'premium', 'held'].includes(state));
@@ -320,7 +342,7 @@
         };
         const fail = (row, note) => {
             row.dataset.state = 'error';
-            if (row.dataset.registerTile !== undefined) { row.hidden = true; return; }
+            if (row.dataset.registerTile !== undefined) return;
             const status = row.querySelector('.domains-result__status');
             status.replaceChildren(); const badge = document.createElement('span');
             badge.className = list.dataset.mode === 'transfer' ? 'domains-result-label' : 'domains-badge domains-status domains-tone-err'; badge.textContent = 'Couldn’t check'; status.append(badge);
@@ -335,9 +357,8 @@
             retry.className = 'domains-btn domains-btn--secondary'; retry.dataset.domainsRetry = ''; actions.append(retry);
         };
         const show = (row, data) => {
-            // A tile that has nothing to say, failures included, leaves the grid.
             const tile = row.dataset.registerTile !== undefined;
-            if (tile && !['available', 'taken', 'in_cart'].includes(data.status)) { row.dataset.state = data.status; row.hidden = true; return; }
+            if (tile && !['available', 'taken', 'in_cart'].includes(data.status)) { row.dataset.state = data.status; return; }
             const template = document.createElement('template'); template.innerHTML = data.html.trim();
             const next = template.content.firstElementChild;
             if (registration && !tile && data.status === 'in_cart') list.querySelector('.domains-asked')?.remove(); // The offer was taken, so what it stood in for no longer matters.
@@ -383,6 +404,7 @@
                 if (answers[index]?.html) show(row, answers[index]); else fail(row, answers[index]?.message === tooMany ? tooMany : note);
                 delete row.dataset.busy; row.removeAttribute('aria-busy');
             });
+            fit();
             summary();
         };
         list.addEventListener('click', e => {
@@ -400,33 +422,34 @@
             if (to) location.assign(to); else location.reload();
             return new Promise(() => {}); // The page is going, so no other add starts.
         };
-        const add = async (form, body) => {
-            const row = form.closest('[data-domains-result]');
+        // Remove goes the same way, and its row offers the name again.
+        const change = async (form, body) => {
+            const row = form.closest('[data-domains-result]'), removing = form.dataset.registerRemove !== undefined;
             let answer = null;
             try {
                 const response = await fetch(form.getAttribute('action'), {method: 'POST', credentials: 'same-origin', headers: {'Accept': 'application/json'}, body});
                 if (response.ok) answer = await response.json();
             } catch {}
-            if (!answer?.added) return leave(answer?.to);
+            if (!answer?.added && !answer?.removed) return leave(answer?.to);
             const domain = row.dataset.domain;
             window.Livewire?.dispatch('cartUpdated'); // the cart count of a Paymenter theme
             await check([row], true);
             const next = list.querySelector('[data-domain="' + CSS.escape(domain) + '"]');
-            if (next.dataset.state !== 'in_cart') return leave(answer.to); // The cart itself says what the row can't.
+            if ((next.dataset.state === 'in_cart') === removing) return leave(answer.to); // The cart itself says what the row can't.
             next.tabIndex = -1; if ([document.body, null].includes(document.activeElement)) next.focus({preventScroll: true}); // Its button went with the old row.
-            if (live) live.textContent = domain + ' is in your cart.';
+            if (live) live.textContent = domain + (removing ? ' removed.' : ' is in your cart.');
         };
-        // One add at a time: a new guest's cart comes with the first answer, and two at once would start two carts.
-        let adding = Promise.resolve();
+        // One change at a time: a new guest's cart comes with the first answer, and two at once would start two carts.
+        let changing = Promise.resolve();
         if (registration) {
             list.addEventListener('submit', event => {
-                if (list.dataset.replace || event.target.elements.namedItem('action')?.value !== 'register') return backReloads();
+                if (event.target.dataset.registerRemove === undefined && (list.dataset.replace || event.target.elements.namedItem('action')?.value !== 'register')) return backReloads();
                 event.preventDefault();
                 const form = event.target, button = form.querySelector('[type="submit"]');
                 if (button.ariaDisabled) return;
                 button.ariaDisabled = 'true';
                 const body = new URLSearchParams(new FormData(form)); // What was chosen when it was pressed.
-                adding = adding.then(() => add(form, body));
+                changing = changing.then(() => change(form, body));
             });
             list.addEventListener('change', event => {
                 const select = event.target;
@@ -439,6 +462,7 @@
                 });
             });
         }
+        if (grid) { fit(); new ResizeObserver(fit).observe(grid); }
         // One human-origin request for the whole search; no automatic retry.
         check([...list.querySelectorAll('[data-state="idle"]')]);
     });

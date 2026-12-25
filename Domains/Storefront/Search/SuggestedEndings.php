@@ -12,8 +12,10 @@ final class SuggestedEndings
 {
     public const KEY = SettingsInventory::SUGGESTED_ENDINGS;
     public const DEFAULT = SettingsInventory::SITE[self::KEY]['default'];
-    /** A search checks at most twelve names, and the list holds at most as many. */
-    public const MOST = 12;
+    /** The most names one search checks, and the most TLDs the list holds: enough to fill nine cards when a few are registered. */
+    public const MOST = 14;
+    /** The most cards the names under the large one take. */
+    public const CARDS = 9;
 
     /** @return list<string> the saved endings, or the default when none are saved or the saved row can't be read */
     public static function saved(): array

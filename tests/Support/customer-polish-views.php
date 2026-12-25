@@ -85,7 +85,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
         same($test ? 1 : 0, $dom->query('//*[@class="domains-testbar"]')->length, 'D7 search all/some/none banner');
         same($test === 'some' ? 1 : 0, $dom->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'D7 search tags only test results in a mixed store');
         $described = $dom->query('//li[@data-domain="example.net"]//button/@aria-describedby')->item(0)?->value;
-        same($test === 'some' ? 'domains-tile-example-net-price domains-tile-example-net-test' : 'domains-tile-example-net-price', $described, 'D7 Test tile describes its tag only in a mixed store');
+        same($test === 'some' ? 'domains-term-example.net-total domains-tile-example-net-test' : 'domains-term-example.net-total', $described, 'D7 Test tile describes its tag only in a mixed store');
         same($test === 'some' ? 1 : 0, $dom->query('//*[@id="domains-tile-example-net-test"][contains(normalize-space(), "Test")]')->length, 'D7 Test tile carries its tag only in a mixed store');
     }
     $html = view('domains::partials.result', ['result' => [...$data['results'][0], 'testEnvironment' => true], 'testEnvironment' => 'some'])->render();

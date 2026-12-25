@@ -15,4 +15,5 @@ Route::middleware('web')->group(function (): void {
     // The session lock outlasts the search's read deadline, plus the typed name's transfer read and rendering.
     Route::post('/domains/check', [Storefront::class, 'check'])->name('domains.domains.check')->block(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::SEARCH_SECONDS + 10, 10);
     Route::post('/domains/order', [Storefront::class, 'order'])->name('domains.domains.order')->block(10, 10);
+    Route::post('/domains/remove', [Storefront::class, 'remove'])->name('domains.domains.remove')->block(10, 10);
 });

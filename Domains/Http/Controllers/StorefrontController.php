@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
 use Paymenter\Extensions\Servers\Domains\Storefront\{AfterExpiry, Storefront};
-use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartHandoffFailure, CartLines};
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartHandoffFailure, CartLineRemoving, CartLines};
 
 /** Public search and order pages. Runtime loads their routes, views and the shared native cart admission hooks. */
 final class StorefrontController extends Controller
@@ -142,9 +142,9 @@ final class StorefrontController extends Controller
     private function inCart(string $name, int $line, bool $transfer, ?array $replace, bool $tile, bool|string $mode): array
     {
         $result = self::row($name, 'in_cart', $transfer);
-        // The card shows what the line costs in the cart, tax and coupon included. The replace page compares list prices. A tile only says it is in the cart.
+        // The card shows what the line costs in the cart, tax and coupon included. The replace page compares list prices.
         $current = ($replace['name'] ?? null) === $name;
-        $own = match (true) { $tile => null, $current => $replace, default => $this->replacement((string) $line) };
+        $own = $current ? $replace : $this->replacement((string) $line);
         if (isset($own['price'])) {
             $result += ['facts' => $own['facts'], 'term' => $own['term'], 'action' => $own['action'], 'paid' => $current || $own['paid'] === $own['price'] ? null : $own['paid']];
         }
@@ -233,6 +233,18 @@ final class StorefrontController extends Controller
             return $this->refused($request, $input, $notice);
         }
         return redirect()->route('cart');
+    }
+
+    /** Takes a name out of the cart from the search, as the cart's own Remove does. A name that already left it needs nothing. */
+    public function remove(Request $request)
+    {
+        $name = $request->input('domain');
+        abort_unless(is_string($name) && strlen($name) <= 253, 422);
+        if (($line = $this->lines()->named($name)) !== null) {
+            event(new CartLineRemoving($line));
+            Cart::remove($line);
+        }
+        return $request->expectsJson() ? response()->json(['removed' => true]) : redirect()->route('domains.domains.search', ['name' => $name]);
     }
 
     /** Recheck the chosen replacement term, which may differ from the unchanged cart line. */
