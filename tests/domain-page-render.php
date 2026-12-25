@@ -67,7 +67,7 @@ $cases+=[
     'sheet-glue'=>[$sheet($glue),$at],
     'sheet-glue-edit'=>[$sheet($glue),$at,'glue'],
     'sheet-glue-two'=>[$sheet($two),$at,'glue'],
-    'sheet-failed-read'=>[$sheet($ours,['recordNotice'=>'We couldn’t refresh this domain’s details. Last updated Oct 20, 2026.']),$at],
+    'sheet-failed-read'=>[$sheet($ours,['recordNotice'=>\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::READ_BLOCKS]),$at],
     'sheet-redemption'=>[$sheet([],$redeemed),['daysLeft'=>-39]],
     'sheet-redemption-processing'=>[$sheet([],[...$redeemed,...$unpaid,'invoiceLink'=>['status'=>'processing','action'=>null]+$unpaid['invoiceLink']]),['daysLeft'=>-39]],
     'sheet-past-due'=>[$sheet($ours,['expiry'=>'2026-11-05','autoPay'=>false,'renewalDue'=>'2026-10-20','renewalPastDue'=>true,...$unpaid]),['daysLeft'=>13]],

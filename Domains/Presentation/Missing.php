@@ -24,7 +24,7 @@ final class Missing
     public const NO_TIME = 'No time recorded.';
     public const NO_INVOICE = 'No invoice linked.';
     public const NO_PAID_INVOICE = 'No paid invoice recorded.';
-    private const CALM = [self::NO_TIME, self::NO_INVOICE, self::NO_PAID_INVOICE, DomainPage::TEAM_CHECK];
+    private const CALM = [self::NO_TIME, self::NO_INVOICE, self::NO_PAID_INVOICE];
     public static function is(mixed $value): bool { return $value === null || $value === '' || $value === []; }
     /** A cause for a value nobody has to act on: "Fills in by itself" and when. */
     public static function fills(string $when): string { return self::FILLS.' '.$when; }

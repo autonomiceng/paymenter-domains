@@ -108,7 +108,7 @@ class ViewDomain extends RecordDetailPage
         if (!$this->departureSuspected()) {
             foreach ($this->slots() as $slot=>$fact) { ($slot==='invoice'&&$fact['url']?$head->link($fact['value'],$fact['url']):$head->fact($fact['label'],$fact['value']===Plain::On->label()?Plain::On:Fact::names([$fact['value']]),$slot==='due'))->named($slot,$fact['state'],$fact['date']); if ($slot==='expires'&&($restored=$this->getAction('restored',false))?->isVisible()) { $head->action($restored->extraAttributes(['data-domains-key'=>'restored'])); } }
             $check=in_array($this->headState(),[State::ActionRequired,State::Suspended],true)?ObservationRecords::verification($d):[];
-            if ($due=$check['due']??null) { $head->fact('Email verification due',Fact::day($due))->named('verify_by'); }
+            if ($due=$check['due']??null) { $head->fact(DomainPage::VERIFY_BY,Fact::day($due))->named('verify_by'); }
             if ($line=DomainPage::verification($check,Reader::Staff)) { $head->detail($line); }
             return $head;
         }

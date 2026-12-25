@@ -76,7 +76,7 @@ foreach (['::ffff:10.0.0.1','::ffff:127.0.0.1','::127.0.0.1','64:ff9b::a00:1','6
 }
 Livewire::actingAs($staff)->test(Page::class)->mountAction(siteAction('resolver'))->setActionData(['resolver' => 'default'])->callMountedAction()->assertHasNoActionErrors();
 same([null, null, false], $settings->configuration(), 'Server default clears the saved resolver');
-Livewire::actingAs($staff)->test(Page::class)->mountAction(siteAction('resolver'))->setActionData(['resolver' => 'custom', 'host' => 'dns.example.net/proxy/dns-query', 'ip' => '9.9.9.9'])->callMountedAction()->assertHasNoActionErrors();
+Livewire::actingAs($staff)->test(Page::class)->mountAction(siteAction('resolver'))->setActionData(['resolver' => 'custom', 'host' => 'dns.example.net/proxy/dns-query', 'ip' => DohEndpoint::IP])->callMountedAction()->assertHasNoActionErrors();
 same('https://dns.example.net/proxy/dns-query', $settings->configuration()[0]->url, 'A resolver keeps its own path');
 Livewire::actingAs($staff)->test(Page::class)->mountAction(siteAction('resolver'))->assertActionDataSet(['host' => 'https://dns.example.net/proxy/dns-query'])->setActionData(['ip' => '8.8.8.8'])->callMountedAction()->assertHasNoActionErrors();
 $edited = $settings->configuration()[0];

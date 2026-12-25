@@ -41,10 +41,10 @@ final readonly class Reminders
             $l=HoldingLocks::take($seed,released:$seed->reservation_name===null);$d=$l['domain'];
             $schedule=ReminderSchedules::read();
             $alerts=ObligationAlerts::retained($l,$now->getTimestamp());
-            if($schedule===null){$alerts[]=ObligationAlerts::record($d,'reminder_failed',$now->getTimestamp());}
-            $renewal=$schedule===null?null:RenewalReminders::plan($l,$schedule,$now,$alerts,$this->bindings);
-            $candidates=[$renewal,TransferNotifications::plan($l,$now,$alerts),self::recovery($l,$now,$alerts),self::refund($l,$now,$alerts)];$notice=null;
-            foreach($candidates as $candidate){if($candidate&&(($schedule['enabled']??false)||in_array($candidate['template'],['domains_transfer_code_paid','domains_domain_order_refunded','domains_credit_removed','domains_dispute_credit_applied'],true))&&!Audit::used(hash('sha256',$d->id.':'.$candidate['identity']))){$notice=$candidate;break;}}
+            // Days that can't be read send no scheduled notice. The renewal checks still run, so an alert whose cause is still there stays open.
+            if($schedule===null){$alerts[]=ObligationAlerts::record($d,'reminder_failed',$now->getTimestamp());$schedule=['enabled'=>false,'before'=>[],'after'=>[]];}
+            $candidates=[RenewalReminders::plan($l,$schedule,$now,$alerts,$this->bindings),TransferNotifications::plan($l,$now,$alerts),self::recovery($l,$now,$alerts),self::refund($l,$now,$alerts)];$notice=null;
+            foreach($candidates as $candidate){if($candidate&&($schedule['enabled']||in_array($candidate['template'],['domains_transfer_code_paid','domains_domain_order_refunded','domains_credit_removed','domains_dispute_credit_applied'],true))&&!Audit::used(hash('sha256',$d->id.':'.$candidate['identity']))){$notice=$candidate;break;}}
             if(Audit::openNotices((int)$d->id,(int)$d->user_id)->exists()){
                 $alerts[]=ObligationAlerts::record($d,'delivery_uncertain',$now->getTimestamp());
             }

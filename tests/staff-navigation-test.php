@@ -84,6 +84,13 @@ $saved=Livewire::actingAs($manager)->test(DomainSettings::class)->assertSee('clo
     ->assertActionVisible($edit)->assertActionVisible(siteAction('check'));
 $once($saved,'Edit DNS resolver');
 expect(!str_contains((string)panelRowText($saved->html(),'DNS resolver'),\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label()),'Saved resolver has no missing state in its row');
+// An empty Suggested TLDs list is allowed: the page opens, the row reads None and Edit still works.
+\Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings::save([]);
+$none=Livewire::actingAs(staffUser(array_keys(Staff::permissions())))->test(DomainSettings::class)->assertSuccessful();
+same(\Paymenter\Extensions\Servers\Domains\Presentation\Plain::None->label(),settingsRowValue($none->html(),'Suggested TLDs')['word']??null,'An empty Suggested TLDs list reads None');
+$none->mountAction(siteAction('suggested_endings'))->setActionData(['endings'=>['.com']])->callMountedAction()->assertHasNoActionErrors();
+same(['com'],\Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings::saved(),'Edit saves a list again after an empty one');
+\App\Models\Setting::where('key',\Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings::KEY)->delete();
 // Unreadable saved settings: Missing with its cause and the fix next to it.
 \App\Models\Setting::where('key',DnsResolverSettings::KEY)->update(['value'=>'{']);
 Livewire::actingAs($manager)->test(DomainSettings::class)->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label())->assertSee($settings->configuration()[1])->assertDontSee('Server default')->assertActionDoesNotExist(siteAction('check'))->assertSee('Edit DNS resolver');

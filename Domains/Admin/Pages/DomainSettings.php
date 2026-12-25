@@ -59,7 +59,7 @@ class DomainSettings extends SettingsPage
             Section::make('Prices',[$this->defaultPricing(),
                 self::rule('price_freshness',SiteRuleActions::priceAge())->help('Prices sync daily.')]),
             Section::make('New orders',[
-                SettingsRow::make('Suggested TLDs',Value::fact(Fact::names(array_map(static fn(string $ending)=>'.'.$ending,SuggestedEndings::saved()))))
+                SettingsRow::make('Suggested TLDs',($endings=Fact::names(array_map(static fn(string $ending)=>'.'.$ending,SuggestedEndings::saved())))===null?Value::plain(Plain::None):Value::fact($endings))
                     ->actions(Sheet::edit(SiteRuleActions::searchSuggestions(),'Suggested TLDs'))->help('Search checks the requested name first, then TLDs for sale in this order. This list doesn’t change which TLDs are for sale.'),
                 self::orderReview(),
                 self::rule('unpaid_hold',SiteRuleActions::unpaidOrders(),'Orders stay open while payment is in progress.')->help('Changing the time affects open orders too. Closing an order frees the name for another customer.')]),

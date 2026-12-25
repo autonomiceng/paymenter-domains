@@ -57,7 +57,12 @@ foreach(['no queued read'=>[null,false],'running read'=>[['due_at'=>$now->getTim
         $off=new OwnedDomain(...[...get_object_vars($page),'changesUnavailable'=>true,'changesRefused'=>RuntimeIneligible::PROCESSING_DISABLED]);
         $customer=storefrontDom(view('domains::show',['domain'=>RecordFamilies::owner($off,$facts),'recordFamilies'=>$facts,'summary'=>null])->render());
         $notice=$customer->query('//*[@data-piece="notice"]')->item(0)?->textContent??'';
-        expect(str_contains($notice,DomainPage::READ_HELD)&&substr_count($notice,DomainPage::PAUSED)===1,'An overdue read keeps the reason Orders have paused changes');
+        expect(!str_contains($notice,DomainPage::READ_BLOCKS)&&substr_count($notice,DomainPage::PAUSED)===1,'With an overdue read, the notice is the reason Orders have paused changes');
+    }
+    if($case==='stopped read'){
+        // Registration left nameservers but the first read never gave a DNS list, so the editor stays closed and the page says why.
+        $dns=new OwnedDomain(...[...get_object_vars($page),'management'=>['dns'=>['label'=>'DNS records','url'=>'/domains/73/dns','actions'=>['dns'=>'/domains/73/dns']]]]);
+        same([DomainPage::READ_BLOCKS,null],[RecordFamilies::owner($dns,$facts)->recordNotice,RecordFamilies::owner($page,$facts)->recordNotice],'A stopped first read explains the DNS editor it keeps closed, and says nothing when no editor waits');
     }
     $families($facts,ucfirst($case),$checking);
 }

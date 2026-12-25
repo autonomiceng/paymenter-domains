@@ -8,7 +8,7 @@ require __DIR__.'/Support/reminders.php';
 require __DIR__.'/Support/owner-pages.php';
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, StatusPill};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, Reader, StatusPill};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainSummaries, NativePresenter};
 
 [$d,$invoice,$cycle]=$make(placeholderComFixtureName('state-parity-placeholder.com'));
@@ -119,6 +119,13 @@ foreach ([null=>['action_required','warn'],'email'=>['suspended','err'],'contact
     $page=$owners->present($domain->fresh());$row=(new DomainSummaries)->one($user,(int)$d->id,$clock->now()->getTimestamp());
     $card=$presenter->listed($user)[$d->id]['status'];
     same([$key,$key,$tone,$v['email'],$v['due']],[DomainListRow::tab($row),$card['key'],$card['tone'],$page->verification['email']??null,DomainPage::slots($page,$row,null)['verify_by']['date']??null],'Same current contact check for each reader');
+    // The requirement and the address are separate facts: an unread address never hides the step, and is never guessed.
+    foreach ([$page->verification,['email'=>null]+$page->verification] as $check) {
+        foreach ([Reader::Customer,Reader::Staff] as $reader) {
+            $step=DomainPage::verification($check,$reader);
+            expect($step!==null&&str_contains($step,'owner@example.test')===isset($check['email']),'A known contact step is said with or without its address');
+        }
+    }
     $reset();
 }
 $drift=[];$seen=['invoice'=>[],'pill'=>[]];

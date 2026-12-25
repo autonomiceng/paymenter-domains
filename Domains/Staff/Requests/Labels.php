@@ -40,6 +40,8 @@ final class Labels
         if ($op->action==='nameservers'&&$op->safe_code==='management_provider_refused') {
             return RequestStatus::NAMESERVERS_REFUSED;
         }
+        // What the switch waits for now, as the customer's row says it.
+        if ($op->safe_code==='nameservers_ds') { return RequestStatus::UNSENT.' '.(($wait=DsState::nameserversWait($op->domain))===null?'The customer can try again.':DsState::waitText($wait,true)); }
         if ($op->safe_code==='management_retired') {
             $actor=$op->managementAttempt()?->terminal['actor_id']??null;
             return $actor===null ? 'Cancelled' : 'Cancelled by '.((int)$actor===(int)$op->domain->user_id?'customer':'staff');

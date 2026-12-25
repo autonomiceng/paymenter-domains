@@ -66,6 +66,11 @@ config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.e
 $enom = AccountBindings::binding(Account::where('registrar_key', 'enom')->firstOrFail());
 Server::findOrFail($enom->serverId)->settings()->updateOrCreate(['key' => EnomTestRenewal::KEY], ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $enom->fingerprint, ...EnomTestRenewal::protocol($enom)])]);
 fixtureRules($enom->serverId, ['late_renewal' => true]);
+// The price list promises late renewal only while the switch is on and an account that sells there accepts it.
+$lateTld = DB::table('domains_sales_policies')->where('server_id', $enom->serverId)->value('tld');
+$late = static fn (): bool => \Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry::read([(string) $lateTld])['late'];
+expect($lateTld !== null && $late(), 'Late renewal is listed while it is on for a selling account');
+fixtureRules($enom->serverId, ['late_renewal' => false]); expect(!$late(), 'Late renewal Off leaves the row out'); fixtureRules($enom->serverId, ['late_renewal' => true]);
 
 // Enom's cost leaves out the year, so its fee adds the $20.00 renewal. NameSilo's cost includes it.
 $states = ['Active' => ['2027-06-01', false], 'Expired' => ['2027-10-25', false], 'Redemption' => ['2027-11-25', true]];

@@ -32,12 +32,12 @@ final class DsState
             ->where('account_fingerprint',$d->account_fingerprint)->latest('completed_at')->first()?->completed_at?->toImmutable()->modify('+1 day');
         return $removed>app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()?$removed:($unread?false:null);
     }
-    /** What the customer reads for that wait. */
-    public static function waitText(\DateTimeImmutable|bool $wait): string
+    /** What the customer reads for that wait, or staff read to pass on. */
+    public static function waitText(\DateTimeImmutable|bool $wait, bool $staff=false): string
     {
         return match($wait) {
-            true=>self::REMOVE,false=>self::UNREAD,
-            default=>'You can switch on '.StaffTime::local($wait->getTimestamp())->format('M j, Y \a\t g:i A T').'.',
+            true=>$staff?self::REMOVE_STAFF:self::REMOVE,false=>$staff?self::UNREAD_STAFF:self::UNREAD,
+            default=>($staff?'The customer can switch on ':'You can switch on ').StaffTime::local($wait->getTimestamp())->format('M j, Y \a\t g:i A T').'.',
         };
     }
     public static function owner(OwnedDomain $page,Domain $d,bool $eligible=false): OwnedDomain

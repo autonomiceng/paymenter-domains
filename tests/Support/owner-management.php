@@ -43,7 +43,12 @@ if($free){ // Stopped reads never restart by themselves, so an unknown row names
     expect(str_contains((new OwnedDomainController($owners))->show($r,$d->id)->render(),e(\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::INITIAL_READ)),'The real owner page explains the initial read');
     Illuminate\Support\Facades\DB::table('domains_observation_work')->where('id',$firstRead)->update(['due_at'=>0,'safe_code'=>'read_unavailable']);$stoppedRead=$firstRead;
     same(\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->label(),$lockRow(),'A failed read has no confirmed lock value');
-    same(1,storefrontDom((new OwnedDomainController($owners))->show($r,$d->id)->render())->query('//*[@data-piece="notice"]//a')->length,'One recovery link for a stopped read');
+    // Stopped after its last try, but every editor is open. The one choice that waits for the DS records, the registrar's own nameservers, says so in its form (DsState::UNREAD).
+    Illuminate\Support\Facades\DB::table('domains_observation_work')->where('id',$stoppedRead)->update(['tries'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT]);
+    $page=storefrontDom((new OwnedDomainController($owners))->show($r,$d->id)->render());
+    same([1,0],[$page->query('//form[@action="'.route('domains.domains.manage',[$d->id,'nameservers']).'"]')->length,$page->query('//*[@data-piece="notice"]')->length],'A stopped read that closes no editor shows no notice');
+    $own=\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerNameservers::class;
+    same(\Paymenter\Extensions\Servers\Domains\Presentation\DsState::UNREAD,$own::message($own::refusal($d->fresh(),\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of('namesilo')->nameservers),'',$d->domain),'That choice gives its reason and the next step');
     Illuminate\Support\Facades\DB::table('domains_observation_work')->where('id',$stoppedRead)->delete();
 }
 if($free){expect(!str_contains($html,'privacy_purchase'),'Free privacy offers no paid action');commerceReject(fn()=>$driver->validate('nameservers',['use_default'=>true,'nameservers'=>[]],$d->domain));}

@@ -39,7 +39,7 @@ foreach (['Pending Suspension'=>'2027-01-04','Unverified'=>null,'Suspended'=>nul
     $reader=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader($b,static function($origin,$cmd,$p,$timeout)use($exchange,$xml,$status,$d,$due){
         if ($cmd!=='RAA_GetInfo') { return $exchange($origin,$cmd,$p,$timeout); }
         same(['DomainName'=>$d->domain],$p,'Check the observed domain');
-        return $status==='unread'?'invalid':$xml($cmd,'<Domain>'.$d->domain.'</Domain><VerificationStatus>'.$status.'</VerificationStatus><IsSuspended>'.($status==='Suspended'?'True':'False').'</IsSuspended><ToBeSuspendedDate>'.($due?'1/4/2027 7:35:57 AM':'').'</ToBeSuspendedDate>');
+        return $status==='unread'?'invalid':$xml($cmd,'<Domain>'.$d->domain.'</Domain><VerificationStatus>'.$status.'</VerificationStatus>'.($status==='Unverified'?'<EmailAddress>raa@example.com</EmailAddress>':'').'<IsSuspended>'.($status==='Suspended'?'True':'False').'</IsSuspended><ToBeSuspendedDate>'.($due?'1/4/2027 7:35:57 AM':'').'</ToBeSuspendedDate>');
     });
     $state->calls=[];$context=$ctx(); $batch=$reader->discover($request,$context);
     same(count($state->calls)+1,$context->exchanges(),'The verification read consumes a call');
@@ -47,7 +47,8 @@ foreach (['Pending Suspension'=>'2027-01-04','Unverified'=>null,'Suspended'=>nul
     ObservationProjection::save($d->fresh(),new DomainSnapshot($b,$d->domain,true),TransferStatus::Unknown,$clock->now(),$batch['verification']??null);
     $verification=ObservationRecords::verification($d->fresh());
     $required=match($status){'Verified'=>false,'unread'=>null,default=>true};
-    same([$required,$required?'synthetic@example.com':null,$due,$status==='Suspended'? 'email':null],
+    // Only the verification reply names where the link went. The registrant address from Contacts is never put in its place.
+    same([$required,$status==='Unverified'?'raa@example.com':null,$due,$status==='Suspended'? 'email':null],
         [$verification['required']??null,$verification['email']??null,$verification['due']??null,$verification['suspension']??null],$status);
 }
 $state->fault='GetDomainSRVHosts';$state->calls=[];$clock->instant=$clock->now()->modify('+1 minute');

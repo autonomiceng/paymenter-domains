@@ -343,7 +343,7 @@ foreach([
     'first read'=>['active_no_expiry',['management'=>['dns'=>['family'=>['initial_read_pending'=>true]]]],[],'active_no_expiry'],
     'changes off'=>['active_no_expiry',['changesUnavailable'=>true,'changesRefused'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::SWITCH_OFF],[],'active_no_expiry'],
     'unrelated changes hold'=>['active_no_expiry',['changesUnavailable'=>true],[],'active_no_expiry'],
-    'unrelated read notice'=>['active_no_expiry',['recordNotice'=>DomainPage::READ_HELD],[],'active_no_expiry'],
+    'unrelated read notice'=>['active_no_expiry',['recordNotice'=>DomainPage::READ_BLOCKS],[],'active_no_expiry'],
 ]as$case=>[$state,$facts,$covers,$remaining]){
     $key=DomainStates::reasonKey($state,$facts['order']??[],$facts['rejectedAcquisition']??null);
     $d=$domain(['statusReasonKey'=>$key,'statusReason'=>$key]+$facts+$gone);
@@ -397,6 +397,11 @@ same(['/domains/1?edit=nameservers#edit-nameservers'],$read($domain(['dnsCorrect
 same(['/tickets/create'],$read($domain(['dnsCorrection'=>true,'management'=>[]]))['notice']['links'],'Support handles correction when editing is disabled');
 foreach([[true,null,'/domains/1?edit=nameservers#edit-nameservers'],[false,'/support','/support'],[false,null,null]]as[$editor,$support,$url]){
     same($url,DomainPage::notice($domain(['dnsCorrection'=>true,'management'=>$editor?$management():[]]),$support)['action']['url']??null,'Correction action follows actual availability');
+}
+// A read that keeps another editor closed does not hide the correction the customer can make now. Without the nameserver editor the read line leads.
+foreach([true,false] as $editor){
+    $both=DomainPage::notice($domain(['dnsCorrection'=>true,'recordNotice'=>DomainPage::READ_BLOCKS,'management'=>$editor?$management():[]]),'/tickets/create');
+    same($editor?'/domains/1?edit=nameservers#edit-nameservers':DomainPage::READ_BLOCKS,$editor?$both['action']['url']:$both['text'],'An open nameserver correction comes before the read line');
 }
 // The last known nameservers keep their row while changes wait, but there is no editor to send the customer to.
 $waiting=$management();$waiting['nameservers']['actions']=[];
