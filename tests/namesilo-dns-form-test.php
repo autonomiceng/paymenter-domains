@@ -88,4 +88,18 @@ same([['succeeded','rejected','rejected','rejected'],[false,true,false,false],['
 same(['readback_confirmed','management_provider_refused','management_definitely_unsent','management_definitely_unsent'],$steps->pluck('safe_code')->all(),'Only the refused step is the registrar\'s refusal');
 same(['err','ok'],array_column(domainHistory($d,Reader::Customer,'dns'),'tone'),'The customer reads one outcome for each request');
 $dnsSend($new);same(['succeeded','rejected'],[$drive()->state,$steps[3]->fresh()->state],'The next save goes through beside the ended one');
+// A save that stopped half way: the form brings back what is missing, or the old record still to delete.
+$restore();$d=$d->fresh();$wire->writes=[];$pending=fn($node)=>trim(preg_replace('/\s+/u',' ',$node?->textContent??''));
+$seen=function(array $query=[])use($dnsOpen,$pending):array{
+    $response=$dnsOpen($query);['page'=>$list,'form'=>$back]=$response->getOriginalContent()->getData();$shop=collect($list->list)->filter(fn($item)=>$item['row']['name']==='shop')->values();
+    return [$shop->map(fn($item)=>$item['row']['type'])->all(),$pending(storefrontDom($response->getContent())->query('//*[@data-management-pending="dns"]')->item(0)),$back?[$back['key'],$back['row'],$back['failed']]:null];
+};
+$stop=function()use(&$op,$wire,$clock,$management,&$driver):void{$wire->fault='missing';for($round=0;$round<8&&$op->fresh()->state!=='rejected';$round++){$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($op->id,$driver);}$wire->fault='';};
+$dnsSend(['key'=>$dnsKey('A','192.0.2.8'),'record'=>$alias]);$op=$latest();Cache::flush();$management->run($op->id,$driver);$stop();
+same(['management_preparation_failed',['dnsDeleteRecord']],[$op->fresh()->safe_code,$wire->writes],'The second change was never sent');
+same('err',domainHistory($d,Reader::Customer,'dns')[0]['tone'],'A save that stopped half way is not done');
+same([[],'',[null,$alias,'save left']],$seen(['sent'=>$op->id]),'The list is the registrar\'s, and the form adds what is missing');
+$dnsSend(['record'=>$old]);Cache::flush();$management->run($latest()->id,$driver);
+$dnsSend(['key'=>$dnsKey('A','192.0.2.8'),'record'=>$text]);$op=$latest();Cache::flush();$management->run($op->id,$driver);$stop();
+same([['A','TXT'],'',[$dnsKey('A','192.0.2.8'),$old,'delete left']],$seen(['sent'=>$op->id]),'The new record is in, and the old one waits to be deleted');
 $nativeSuccessful=true;echo "namesilo-dns-form-test.php passed\n";
