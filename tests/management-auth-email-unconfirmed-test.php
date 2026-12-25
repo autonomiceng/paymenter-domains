@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\{ManagementCheck, StaffO
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
+use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 [$d,$driver]=$holding('email-unconfirmed'); $ms->fault='lost'; $op=$submit($d,$driver,'auth_code_email');
 same('uncertain',$management->run($op->id,$driver)->state,'Fixture: the email acknowledgement is lost');
 $ms->fault=''; $ms->route='apibatch'; same('uncertain',$management->reconcile($op->id,$driver)->state,'Fixture: a read cannot confirm the email');
@@ -59,5 +60,5 @@ same('Status check: still unconfirmed',collect(StaffReviewHistory::rows($op->fre
 $row=ManagementProgress::for($d->fresh())['auth_code_email'];
 same([RequestStatus::EMAIL_NOT_CONFIRMED,RequestStatus::NOT_CONFIRMED],[$row['text'],$row['outcome']],'A closed email request sends the customer to the inbox');
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';Illuminate\Support\Facades\Route::getRoutes()->refreshNameLookups();
-same([true],array_column(array_filter((new OwnedDomains($clock,app(OwnerPorts::class),$management))->present($d->fresh())->progress,static fn($r)=>($r['state']??null)==='Failed'),'noteComplete'),'The email note already names the next step, so the page adds no other');
+same(['unconfirmed'],array_column(domainHistory($d,Reader::Customer,'auth_code_email'),'outcome'),'History does not say that the email failed');
 $nativeSuccessful=true;echo "Unconfirmed auth code email passed.\n";

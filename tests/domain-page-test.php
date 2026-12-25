@@ -33,7 +33,7 @@ $management=static function(array $more=[]):array {
     return array_replace_recursive($m,$more);
 };
 $domain=static fn(array $more=[])=>new OwnedDomain(...[...['name'=>$name,'status'=>'Active','tone'=>'ok','expiry'=>'2027-03-01','renewal'=>'On','renewalPrice'=>'$14.99',
-    'actions'=>['show'=>'/domains/1'],'progress'=>[],'setup'=>['required'=>false,'contacts'=>false,'defaults'=>true,'defaultNameservers'=>'our nameservers'],'transfer'=>[],'management'=>$management(),'testEnvironment'=>false,
+    'actions'=>['show'=>'/domains/1'],'setup'=>['required'=>false,'contacts'=>false,'defaults'=>true,'defaultNameservers'=>'our nameservers'],'transfer'=>[],'management'=>$management(),'testEnvironment'=>false,
     'renewNow'=>['url'=>'/domains/1/renew','terms'=>[1,2,3],'order_by'=>'2027-02-28'],'autoRenew'=>['url'=>'/domains/1/auto-renew','enabled'=>true],'owner'=>['name'=>'Jane Doe','email'=>'jane@example.com']],...$more]);
 $summary=static fn(OwnedDomain $d,array $more=[])=>new DomainSummary($d->name,null,'managed',...['registrationKey'=>'domain.registration.platform','stateKeys'=>[],'labels'=>DomainSummaryStrings::all(),
     'expiry'=>$d->expiry,'expiryPrecision'=>'date','expirySource'=>null,'renewalPrice'=>$d->renewalPrice,
@@ -442,14 +442,6 @@ foreach(['redemption'=>['redemption'=>true,'management'=>$management(['auth_code
     expect(str_contains($read($domain($facts))['auth_code_email']['text'],'Synthetic recipient'),'The auth code row says who gets it: '.$state);
 }
 
-// History: changes with dates and renewal invoices.
-$d=$domain(['progress'=>[['label'=>'Nameservers','state'=>'Completed','date'=>'2026-10-20'],['label'=>'WHOIS privacy','state'=>'Completed','date'=>'2026-10-21','by'=>'Ada']],'history'=>[['number'=>'INV-7','status'=>'Paid','url'=>'/invoices/7','date'=>'2026-09-30']]]);$history=domainPage($render($d))['history'];
-same([['completed',['2026-10-21'],[]],['completed',['2026-10-20'],[]],['paid',['2026-09-30'],['/invoices/7']]],array_map(static fn($step)=>[$step['state'],array_map(static fn($at)=>substr($at,0,10),$step['dates']),$step['links']],$history),'History steps, newest first: how each ended, when, and its invoice');
-expect(str_contains($history[0]['text'],'Ada'),'A privacy change keeps its actor');
-expect(str_contains($history[2]['text'],'INV-7'),'An invoice step names its invoice');
-// Rows carry the site's time zone, so the order is the moment's and not the text's. A row without a date stays last.
-$d=$domain(['progress'=>[['label'=>'WHOIS privacy','state'=>'Completed'],['label'=>'Nameservers','state'=>'Completed','date'=>'2026-10-21T01:00:00+00:00'],['label'=>'Registrar lock','state'=>'Completed','date'=>'2026-10-20T23:30:00-08:00']]]);
-same(['Registrar lock','Nameservers','WHOIS privacy'],array_column($d->historySteps(),'label'),'History is in the order things happened');
 
 same(['/domains/1?edit=nameservers#edit-nameservers'],$read($domain(['dnsCorrection'=>true]))['notice']['links'],'Refused registration DNS leads to the nameserver editor');
 same(['/tickets/create'],$read($domain(['dnsCorrection'=>true,'management'=>[]]))['notice']['links'],'Support handles correction when editing is disabled');

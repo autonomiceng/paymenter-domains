@@ -35,7 +35,7 @@ $order=['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code'];
 $waiting=$summary('managed',['order'=>$order,'statusState'=>'awaiting_code','expiryWaits'=>'transfer']);
 $expiry=DomainListRow::expires($waiting);
 same(false,$expiry['missing'],'Waiting-code expiry is not Missing');
-$pending=new OwnedDomain('waiting.example','Action required','warn',null,'',null,['show'=>'/domains/1','code'=>'/domains/1/code'],[],
+$pending=new OwnedDomain('waiting.example','Action required','warn',null,'',null,['show'=>'/domains/1','code'=>'/domains/1/code'],
     ['contacts'=>false,'required'=>false],['open'=>true,'received'=>false],[],false,statusReason:'Auth code needed',order:$order);
 $slot=domainPage(view('domains::management.owner-slots',['domain'=>$pending,'summary'=>$waiting,'support'=>'/tickets/create'])->render())['expires'];
 same([$expiry['value'],null,[]],[$slot['value'],$slot['state'],$slot['links']],'Domain page expiry says when it shows, with no Missing or support link');
@@ -90,7 +90,7 @@ same('<span class="domains-missing">'.Missing::ICON.'Missing</span> <span class=
 
 // Auth code row: the fix fits the phase.
 $support=Missing::support('/tickets/create');
-$authCode=static fn(array $transfer,array $setup=[])=>DomainPage::authCode(new OwnedDomain('code.example','Active','ok',null,'On',null,['code'=>'/code','setup'=>'/setup'],[],$setup,$transfer,[],false),'/tickets/create');
+$authCode=static fn(array $transfer,array $setup=[])=>DomainPage::authCode(new OwnedDomain('code.example','Active','ok',null,'On',null,['code'=>'/code','setup'=>'/setup'],$setup,$transfer,[],false),'/tickets/create');
 same(null,$authCode(['open'=>true]),'Open form needs no Missing');
 same(['missing'=>false,'action'=>['label'=>'Change auth code','url'=>'/code']],$authCode(['open'=>true,'received'=>true]),'Saved code can change');
 same(['missing'=>false,'action'=>['label'=>'View transfer','url'=>'/code']],$authCode(['received'=>true]),'Closed saved code can be viewed');

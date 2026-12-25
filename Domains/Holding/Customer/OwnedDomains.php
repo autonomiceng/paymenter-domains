@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,Support};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\OwnedDomain, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Holding\History\DomainHistory, Presentation\CustomerValues, Presentation\OwnedDomain, Presentation\Reader, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Contract\RegistrarProfile, Dispatch\Accounts, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\{BillingCalendar, Execution\Ren
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
-    DomainManagement, ManagementEvidence, ManagementNameservers, ManagementProgress, ManagementSequence, OwnerPorts,
+    DomainManagement, ManagementNameservers, ManagementProgress, OwnerPorts,
 };
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
@@ -40,11 +40,6 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalAutoPay, RenewalC
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 final readonly class OwnedDomains
 {
-    /** History change label for each management request action. */
-    private const CHANGES = ['nameservers'=>'Nameservers','contacts'=>'Contacts','contact_profile'=>'Contacts','lock'=>'Transfer lock',
-        'forwarding'=>'Forwarding','privacy_enable'=>'WHOIS privacy','privacy_disable'=>'WHOIS privacy',
-        'auto_renew_off'=>'Auto-renew','auth_code_email'=>'Auth code','dns'=>'DNS records','srv'=>'DNS records',
-        'ds_add'=>'DNSSEC','ds_delete'=>'DNSSEC','glue_add'=>'Glue records','glue_update'=>'Glue records','glue_delete'=>'Glue records'];
     /** Holds only the owner can clear. */
     private const OWNER_HOLDS = ['contact_details_required','nameservers_required','transfer_setup_review_required'];
     public function __construct(private Clock $clock, private OwnerPorts $ports, private ?DomainManagement $engine = null, private ?DomainBilling $billing = null) {}
@@ -142,11 +137,9 @@ final readonly class OwnedDomains
         if ($row===null || $canEdit) { return $row; }
         return ['text'=>preg_replace('/(?:'.preg_quote(ManagementProgress::TRY_AGAIN,'/').'|'.preg_quote(ManagementProgress::CHECK_FIRST,'/').')$/D',self::ASK_US,$row['text'])]+$row;
     }
-    private static function failure(Operation $entry): string
-    {
-        if ($entry->action==='auth_code_email' && ManagementEvidence::staffFailed($entry)) { return RequestStatus::EMAIL_NOT_CONFIRMED; }
-        return ManagementEvidence::outcome($entry) ?? RequestStatus::NOT_MADE;
-    }
+    /** The customer's History, each invoice as [name, link]. */
+    public static function history(Domain $d, ?DomainStateInputs $in = null): array
+    { return array_map(static fn(array $entry)=>[...$entry,'invoice'=>CustomerValues::invoiceLink($entry['invoice'])],DomainHistory::entries($d,$in??DomainStateInputs::one($d),Reader::Customer)); }
     /** Where the auth code email goes: the saved address, with whose it is when $whose, or whose alone when none is saved. */
     public static function authCodeRecipient(Domain $d): string
     {
@@ -191,7 +184,7 @@ final readonly class OwnedDomains
         if ($d->adoptionPending()) {
             $pill=StatusPill::of('adoption_pending');
             return new OwnedDomain($d->domain, $pill['label'], $pill['tone'], null, 'Paused during setup', null,
-                ['show'=>route('domains.domains.show',$d->id)], [], ['required'=>false,'contacts'=>false], [], [],
+                ['show'=>route('domains.domains.show',$d->id)], ['required'=>false,'contacts'=>false], [], [],
                 $in->account($d)?->environment==='test', setupPending:true, statusReasonKey:'adoption_pending', statusReason:$pill['reason'], demo:DemoData::is($d));
         }
         // Status, order and renewal come from the projection the Domains list also reads.
@@ -241,51 +234,8 @@ final readonly class OwnedDomains
             $transfer['unchecked']=($op->acquisitionAttempt()?->transferAdmission()['rdap_unchecked']??null)===true;
             $actions['code']=route('domains.domains.code',$d->id);
         }
-        $progress=$d->provenance === 'adopted' ? [['label' => 'Imported', 'state' => 'Completed']] : [];
-        // A confirmed departure's own rows say what happened to the requests it closed.
-        $departed=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DepartedHistory::closed($d);
-        $moneyFor=$in->money();$bill=$in->invoice($op?->invoice_id,$d);$events=OwnerEvents::order($op,$bill);
-        if ($state->status[0]==='needs_review' && in_array($order['state']??null,['cancelled','failed'],true)) { $order['reviewInvoice']=OwnerEvents::link($bill); }
-        foreach ($entries->take(100) as $entry) {
-            try {
-                $invoice=$entry->action==='renew'?$in->invoice($entry->invoice_id,$d):null;
-                if (($late=RenewalCycles::lateNote($entry,moneyFor:$moneyFor))!==null) { $progress[]=['label'=>'Renewal','state'=>'Cancelled','date'=>$entry->updated_at?->toIso8601String(),'note'=>$late,'invoice'=>OwnerEvents::link($invoice)]; continue; }
-                // Only the generic row goes; a late payment's return status above stays.
-                if (in_array((int)$entry->id,$departed,true)) { continue; }
-                if ($entry->action==='renew') {
-                    if (($told=OwnerEvents::renewal($entry,$invoice,$in))!==null) { array_push($events,...$told); continue; }
-                    $progress[]=['label'=>'Renewal','state'=>RequestStatus::SET[RequestStatus::key(RequestStatus::readsAs($entry->state,$entry->safe_code))][0],'date'=>$entry->updated_at?->toIso8601String(),'note'=>null,'invoice'=>OwnerEvents::link($invoice)];
-                    continue;
-                }
-                // One row per request: a planned change's steps are told by the one that decides it.
-                $changed=[];
-                if (ManagementSequence::index($entry->policy['management']??null)!==null) {
-                    if (ManagementSequence::parentKey($entry->policy['management'])!==null) { continue; }
-                    if (in_array($entry->action,['dns','srv'],true)) { $changed=OwnerRecords::changes($entry,$d,$entries); } $entry=ManagementSequence::deciding($entry,$entries);
-                }
-                $key=ManagementProgress::statusKey($entry,$d);
-                $label=self::CHANGES[$entry->action]??null;
-                if ($key===null || !$label) { continue; }
-                $locked=$entry->policy['management']['input']['locked']??null;
-                if ($entry->action==='lock' && is_bool($locked)) { $label.=$locked?' On':' Off'; }
-                if (ManagementProgress::setting($entry->action)==='privacy') { $label.=$entry->action==='privacy_enable'?' On':' Off'; }
-                // The same word staff read on the domain's Activity rail. A forward under way says what its settings row says.
-                $word=RequestStatus::SET[$key][0];
-                $row=$entry->action==='forwarding' && $key==='in_progress'?ManagementProgress::for($d)['forwarding']??null:null;
-                $progress[]=['label'=>$label,'state'=>$word,'says'=>($row['id']??null)===(int)$entry->id?$row['text']:null,'date'=>$entry->updated_at?->toIso8601String(),'note'=>$word==='Failed'?self::failure($entry):null,'changed'=>$changed,
-                    'noteComplete'=>$entry->action==='nameservers' && $entry->safe_code==='management_provider_refused' || $entry->action==='auth_code_email' && ManagementEvidence::staffFailed($entry),
-                    'by'=>(int)$entry->authorized_by!==(int)$d->user_id?'Staff':null,'setting'=>ManagementProgress::setting($entry->action)];
-            } catch (\Illuminate\Contracts\Encryption\DecryptException) {
-                if ($label=self::CHANGES[$entry->action]??null) {
-                    $progress[]=['label'=>$label,'state'=>'Unreadable','date'=>$entry->updated_at?->toIso8601String(),'note'=>ManagementProgress::UNREADABLE];
-                }
-            }
-        }
-        foreach (array_slice($obs['corrections']??[],0,100) as $row) {
-            if(($row['section']??null)==='nameservers' && $op?->action==='register' && ($row['original_key']??null)===$op->operation_key){continue;}
-            $label=['contacts'=>'Contacts','nameservers'=>'Nameservers','privacy'=>'WHOIS privacy','auto_renew'=>'Auto-renew'][$row['section']??'']??null;
-            if ($label) { $progress[]=['label'=>$label,'state'=>'Under review','date'=>$entries->firstWhere('operation_key',$row['operation_key']??null)?->updated_at?->toIso8601String()]; }
-        }
+        $bill=$in->invoice($op?->invoice_id,$d);
+        if ($state->status[0]==='needs_review' && in_array($order['state']??null,['cancelled','failed'],true)) { $order['reviewInvoice']=CustomerValues::invoiceLink($bill); }
         if ($caps) { $setup['maxNameservers']=$profile?->maxNameservers??Profiles::MAX_NAMESERVERS; }
         try { $contactOperations=$forms?self::pageContactOperations($d,$entries):collect(); $contacts=self::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
         $progressBySetting=$forms?ManagementProgress::forCustomer($d):[];
@@ -382,26 +332,14 @@ final readonly class OwnedDomains
         }
         // DNS and SRV records share one setting and one row, so both follow its newest change. A blocked row shows its value and nothing else; History tells how its last change ended.
         foreach ($management as $key=>&$section) { $row=$progressBySetting[ManagementProgress::setting($key)]??null; $section['progress']=($row['settled']??false)||isset($section['waiting'])?null:self::askUs($row,(bool)$section['actions']); } unset($section);
-        // Try again only where the customer can make the change, now or once another change is complete; otherwise they ask us.
-        $editable=[]; foreach ($management as $key=>$section) { $editable[ManagementProgress::setting($key)]=($editable[ManagementProgress::setting($key)]??false)||$section['actions']||isset($section['waiting']); }
-        foreach ($progress as &$row) { if (isset($row['setting'])) { $row['retry']=$editable[$row['setting']]??false; unset($row['setting']); } } unset($row);
         // Only the exact retained issued renewal invoice supplies a due date.
         $renewalDue=isset($state->cycle['invoice'])?$state->due:null;
-        $adopted = $d->provenance === 'adopted'; $history = []; $renewalInvoice = [];
+        $adopted = $d->provenance === 'adopted'; $renewalInvoice = [];
         $renewNow = $this->renewNow($d, $forms, $state, $in);
         if ($adopted) {
             if (isset($renewNow['invoice'])) { $renewalInvoice = ['state' => 'pending', 'due' => $renewalDue]; }
             elseif (isset($renewNow['status'])) { $renewalInvoice = ['state' => $renewNow['status'], ...array_intersect_key($renewNow, ['goes' => true,'check'=>true,'note'=>true])]; }
             elseif ($state->imported) { $renewalInvoice = ['state' => 'review']; }
-        }
-        if ($adopted && $forms) {
-            $history = Invoice::where('user_id', $d->user_id)->whereHas('items', fn ($items) => $items->where(fn ($match) => $match
-                ->where(fn ($q) => $q->where('reference_type', (new \App\Models\Service)->getMorphClass())->where('reference_id', $d->service_id))
-                ->orWhereExists(fn ($q) => $q->selectRaw('1')->from('domains_operations')->where('domain_id', $d->id)
-                    ->where('service_id', $d->service_id)->where('action', 'renew')->whereColumn('invoice_id', 'invoice_items.invoice_id')
-                    ->whereColumn('invoice_item_id', 'invoice_items.id'))))->withMax(['transactions as succeeded_at' => fn ($q) => $q->where('status', 'succeeded')], 'created_at')->orderBy('id')->get()
-                ->map(fn ($i) => ['number' => $i->number ?? (string) $i->id, 'status' => $i->status === 'pending' ? 'Unpaid' : ucfirst($i->status), 'url' => route('invoices.show', $i),
-                    'date' => substr((string) ($i->status === 'paid' && $i->succeeded_at ? $i->succeeded_at : $i->created_at), 0, 10)])->all();
         }
         $test=$in->account($d)?->environment==='test';
         // Auto Pay is one account setting on the native Payment methods page.
@@ -414,14 +352,14 @@ final readonly class OwnedDomains
         $last=$renewal!==''&&BillingCalendar::expiryWarning($state->daysLeft)?BillingCalendar::lastDay($d,$this->clock->now()->getTimezone()):null;
         $invoiceLink=$state->invoiceLink;
         if ($forms&&($order['state']??null)==='unpaid') {
-            $invoiceLink=['id'=>$bill->id,'name'=>OwnerEvents::link($bill)[0],'url'=>$order['invoice'],'status'=>$order['processing']?'processing':'pending','action'=>$order['processing']?'open':'pay'];
+            $invoiceLink=['id'=>$bill->id,'name'=>CustomerValues::invoiceLink($bill)[0],'url'=>$order['invoice'],'status'=>$order['processing']?'processing':'pending','action'=>$order['processing']?'open':'pay'];
             $renewalDue=$bill->due_at?->format('Y-m-d');
             if (!$order['processing']) { $invoiceLink['left']=$in->left($bill);$invoiceLink['shared']=AcquisitionRetirement::shared($bill); }
             if (!in_array($bill->id,$in->paying(),true)) { $actions['cancel']=route('domains.domains.cancel-order',$d->id); }
         } elseif ($forms&&($invoiceLink['action']??null)==='pay') { $invoiceLink['left']=$in->left($in->invoice($invoiceLink['id'],$d)); }
         $rejected=$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null;
         $page=new OwnedDomain($d->domain,$pill['label'],$pill['tone'],$d->provider_expires_at?->format('Y-m-d'),$renewal,$price,
-            $actions,$progress,$setup,$transfer,$management,$test,$unavailable,$renewalDue, changesRefused:$unavailable?$refused:null, history:$history, events:$forms?[...$events,...OwnerEvents::autoRenew($d)]:$events, renewalInvoice:$renewalInvoice, renewalPastDue:StaffTime::pastDue($renewalDue,$this->clock->now()),
+            $actions,$setup,$transfer,$management,$test,$unavailable,$renewalDue, changesRefused:$unavailable?$refused:null, history:$forms?self::history($d,$in):[], renewalInvoice:$renewalInvoice, renewalPastDue:StaffTime::pastDue($renewalDue,$this->clock->now()),
             invoicesScheduled:DomainStates::invoicesScheduled($d), autoPayCovers:$forms?DomainStates::autoPay($d,$state,$this->clock):null, autoPayMethod:$policy!==null&&RenewalAutoPay::ready($service)?$service->billingAgreement->name:null, order:$order, autoPay:$policy!==null&&RenewalAutoPay::ready($service), autoPayAccount:$policy!==null&&$service!==null&&RenewalAutoPay::account($service->user), renewNow:$policy===null?[]:$renewNow,
             renewalOff:$renewal==='Off'?RenewalStop::offReason($renewalState):null,
             autoRenew:$forms&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState),'invoice'=>($state->invoiceLink['open']??false)?rescue(fn()=>RenewalCycles::offEffect($in->cycle($d),$in->ledger($d,collect([$in->cycle($d)]))),null,false):null]:[],

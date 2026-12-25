@@ -16,4 +16,7 @@ final readonly class DomainSnapshot
             throw new \InvalidArgumentException('Invalid opaque provider reference.');
         }
     }
+    /** The registrar answered every part of the read. A read that failed after the first answer has the expiry without the settings. */
+    public function complete(): bool
+    { return $this->owned === true && $this->expiry !== null && $this->providerAutoRenew !== null && $this->locked !== null; }
 }

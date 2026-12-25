@@ -91,7 +91,6 @@
 .domains h2.domains-h2 { font-size: .9375rem; font-weight: 600; line-height: 1.5rem; }
 .domains h3.domains-h3 { font-size: .9375rem; font-weight: 600; }
 
-@media (max-width: 639px) { .domains .domains-head > .domains-btn--ghost { margin-left: -.5rem; } }
 
 /* Buttons */
 /* Border-box, as the app's base styles already set: one-line buttons keep their min-height; the padding gives a label that must wrap room. */
@@ -354,14 +353,13 @@
 .domains .domains-result__name .domains-tld { color: var(--e-accent); }
 .domains .domains-result.is-first { padding-block: 1.375rem; background: color-mix(in srgb, var(--e-bg) 40%, transparent); }
 .domains .domains-result.is-first .domains-result__name { font-size: 1.375rem; }
-.domains .domains-result__price { text-align: right; font-variant-numeric: tabular-nums; line-height: 1.25rem; }
+.domains .domains-result__price { text-align: right; font-variant-numeric: tabular-nums; line-height: 1.25rem; overflow-wrap: anywhere; }
 .domains .domains-result__price strong { font-size: 1rem; }
 .domains .domains-result__price small { display: block; font-size: .75rem; color: var(--e-muted); }
 .domains .domains-result__action { display: flex; justify-content: flex-end; }
 .domains .domains-result__action > * { display: flex; }
 .domains .domains-result__action form { width: 100%; flex-direction: column; gap: .5rem; }
 .domains .domains-result__action select { width: 100%; min-width: 0; font-size: .8125rem; }
-.domains .domains-result__action .domains-retry { flex-direction: column; align-items: flex-end; gap: .25rem; }
 /* Block text can wrap inside the fixed action column without a flex item's word minimum. */
 .domains .domains-result__action .domains-btn { display: block; width: 100%; }
 .domains .domains-result[data-state="taken"] .domains-result__name, .domains .domains-result[data-state="premium"] .domains-result__name,
@@ -376,10 +374,8 @@
     .domains .domains-result { grid-template-columns: minmax(0, 1fr) auto; }
     .domains .domains-result__name { grid-column: 1 / -1; }
     .domains .domains-result.is-first .domains-result__name { font-size: 1.1875rem; }
-    .domains .domains-result__price { text-align: left; }
+    .domains .domains-result__price { grid-column: 1; grid-row: 3; text-align: left; }
     .domains .domains-result__status { grid-column: 1; grid-row: 2; }
-    .domains .domains-result__price { grid-column: 1; grid-row: 3; }
-    .domains .domains-result__price:empty { display: none; }
     .domains .domains-result__action { width: 7.5rem; grid-column: 2; grid-row: 2 / span 2; align-self: center; min-width: 7.5rem; }
     /* Without a price the note moves up into row 3, so no empty track is left. */
     .domains .domains-replacements .domains-result:has(> .domains-result__price:empty) .domains-result__action { grid-row: 2; }
@@ -409,7 +405,6 @@
 
 .domains .domains-result__action:has(select) { width: 13rem; }
 .domains .domains-result__price, .domains .domains-result__status, .domains .domains-result__action { min-width: 0; }
-.domains .domains-result__price { overflow-wrap: anywhere; }
 @media (max-width: 959px) {
     .domains .domains-result__action:has(select) { grid-column: 1 / -1; grid-row: 4; width: 100%; }
     .domains .domains-result__action:has(select) form { flex-direction: column; }
@@ -661,12 +656,18 @@
 .domains .domains-trace li:last-child { padding-bottom: 0; }
 .domains .domains-trace li:last-child::before { display: none; }
 .domains .domains-trace b { font-weight: 500; }
+/* A domain's history: what changed reads brighter than who and when. */
+.domains .domains-history-title { display: block; margin-bottom: 2px; }
+.domains .domains-history .domains-panel-step-d { display: block; font-size: .75rem; line-height: 1.125rem; color: var(--fg-3, var(--e-muted)); }
+.domains .domains-history .domains-history-line { color: var(--e-muted); overflow-wrap: anywhere; }
+.domains .domains-history-older > summary { width: fit-content; margin: .875rem 0 0 1.875rem; font-size: .8125rem; text-decoration: none; cursor: pointer; list-style: none; }
+.domains .domains-history-older[open] > summary { display: none; }
+.domains .domains-trace:has(+ .domains-history-older[open]) > li:last-child { padding-bottom: 1rem; }
+.domains .domains-trace:has(+ .domains-history-older[open]) > li:last-child::before { display: block; }
 /* The text keeps its column when a step has no mark. */
 .domains .domains-trace li > div { grid-column: 2; }
 /* A customer step with no state has no mark, so the line runs through it. */
 .domains .domains-trace[data-piece="trace"] li:not([data-domains-tone])::before { top: 0; }
-.domains .domains-trace li > .domains-status { height: 16px; margin-top: .125rem; }
-.domains .domains-trace li > .domains-status::before { content: ""; display: block; }
 .domains .domains-panel__h { padding: 1rem 1.25rem; border-bottom: 1px solid var(--e-line); }
 .domains .domains-panel__h h2, .domains .domains-card, .domains .domains-card dd { margin: 0; }
 .domains .domains-rows { list-style: none; margin: 0; padding: 0; }
@@ -727,7 +728,6 @@
 .domains .domains-sub { display: block; margin-top: .1875rem; font-size: .75rem; font-weight: 400; color: var(--e-muted); }
 .domains .domains-linkbtn { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .domains .domains-linkbtn:is(:disabled, [aria-disabled="true"]) { opacity: .5; cursor: not-allowed; }
-.domains .domains-inline { display: inline; margin: 0; }
 .domains .domains-card > div { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; padding: .5rem 0; border-bottom: 1px solid var(--e-line); }
 .domains .domains-card > div:last-child { border-bottom: 0; }
 .domains .domains-card dt { display: inline-flex; align-items: center; gap: .375rem; font-size: .8125rem; font-weight: 500; color: var(--e-muted); overflow-wrap: normal; }

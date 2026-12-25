@@ -2,6 +2,7 @@
 // Enom d1392a8 complimentary/cancelled-unpaid cycles; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
+require_once __DIR__.'/Support/domain-page.php';
 require_once __DIR__.'/Support/attempt-phase.php';
 require __DIR__.'/Support/renewal-cycle-fixture.php';
 require_once __DIR__.'/Support/fixture-cases.php';
@@ -241,8 +242,7 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
         same([$review],$notes($lateDomain),'A closed renewal with '.$kind.' credit coverage shows the check note');
         same($review,\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::requestStatus($late->fresh())['reason'],'Staff lists read the check note for '.$kind.' coverage');
         same($review,\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($late->fresh())['reason'],'The staff request page reads the check note for '.$kind.' coverage');
-        $page=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($lateDomain->fresh());
-        same([['Renewal','Cancelled',$review]],array_map(static fn($row)=>[$row['label'],$row['state'],$row['note']??null],array_values(array_filter($page->progress,static fn($row)=>$row['label']==='Renewal'))),'The customer domain page reads the check note for '.$kind.' coverage');
+        same([],domainHistory($lateDomain,kind:'refund'),'History claims no refund with '.$kind.' coverage');
         same($before,$rows(),'Reading '.$kind.' credit coverage writes no money or request row');
     }
     MoneyFacts::restore($late,$validLate);Illuminate\Support\Facades\Auth::logout();

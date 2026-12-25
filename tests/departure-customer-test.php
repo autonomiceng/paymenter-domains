@@ -18,7 +18,11 @@ $text=static fn(?Dom\Element $e):string=>$e===null?'':preg_replace('/\s+/',' ',$
 $registration=$dom->getElementById('registration');
 expect($registration!==null,'The departed page has a Registration section');
 expect(str_contains($text($dom->querySelector('[data-piece="head-line"]')),rtrim(Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture::REASONS[$saved['reason']],'.')),'The head gives the saved reason');
-same((new DateTimeImmutable($saved['confirmed_at']))->getTimestamp(),(new DateTimeImmutable($data['departed']['history'][0]['date']))->getTimestamp(),'Departure history keeps the saved confirmation time');
+same((new DateTimeImmutable($saved['confirmed_at']))->getTimestamp(),$data['domain']->history[0]['at']->getTimestamp(),'Departure history keeps the saved confirmation time');
+// The renewal the departure cancelled was paid: its refund links the invoice, once.
+$refunded=array_values(array_filter($data['domain']->history,static fn($e)=>$e['invoice']!==null&&$e['kind']!=='register'));
+same([['refund',route('invoices.show',App\Models\Invoice::findOrFail($saved['invoices'][0]['invoice_id']))]],array_map(static fn($e)=>[$e['kind'],$e['invoice'][1]],$refunded),'The refund names the cancelled invoice');
+expect($dom->querySelector('#history a[href="'.$refunded[0]['invoice'][1].'"]')!==null,'The page links it');
 // Nothing on the page changes the departed domain: no forms, no buttons, no renewal or settings controls.
 same(0,$dom->querySelectorAll('form')->length,'The departed page has no forms');
 same(0,$dom->querySelectorAll('.domains button, button[data-dialog-open], [data-dialog-open]')->length,'The departed page has no buttons or dialogs');

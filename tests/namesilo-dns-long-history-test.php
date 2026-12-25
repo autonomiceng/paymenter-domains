@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ObservationReader;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
+use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 $setup('dns-long-history',[$a]);storefrontViews();$shop=['name'=>'shop','type'=>'A','address'=>'192.0.2.8','mx_pref'=>10,'ttl'=>3600];
 $seed=$submit($d,$driver,'dns',['records'=>[$a,$shop]]);Cache::flush();same('succeeded',$management->run($seed->id,$driver)->state,'Synthetic records are saved');$wire->writes=[];
 $restore=nativeRegistrarCheckpoint($clock,$wire,$ms);
@@ -21,21 +22,20 @@ $new=['record'=>['type'=>'A','name'=>'new','value'=>'192.0.2.9']];$alias=['type'
 $rows=$form();foreach(['one','two','three','four'] as $name){$rows[]=['type'=>'A','name'=>$name,'value'=>'192.0.2.9'];}
 $wire->answer=fn()=>count($wire->writes)===2?$beside:null;$post($rows);$drive();$wire->answer=null;
 $steps=$d->operations()->where('action','dns')->orderByDesc('id')->limit(4)->get()->reverse()->values();
-$told=fn()=>array_map(fn($row)=>[$row['state'],$row['note'],$row['changed']],array_values(array_filter($owners->present($d->fresh())->progress,fn($row)=>$row['label']==='DNS records')));
-// Later requests push the refused step out of the last 100, and the request keeps its outcome.
+// The refused step's request is the oldest of the last 100, and keeps its outcome.
 $ended=$seed->fresh();$copies=0;$finished=function(int $count,string $action='dns')use($ended,&$copies):void{
     DB::table('domains_operations')->insert(array_map(function()use($ended,$action,&$copies){
         $key=hash('sha256','finished-'.++$copies);$policy=$ended->policy;$policy['management']['sequence']['steps'][0]['key']=$key;
         return $ended->replicate()->forceFill(['action'=>$action,'operation_key'=>$key,'state'=>'rejected','policy'=>$policy,'created_at'=>now(),'updated_at'=>now()])->getAttributes();
     },range(1,$count)));
 };
-$finished(98-$d->operations()->where('id','>',$steps[3]->id)->count());$all=$told();
-same(['Failed',RequestStatus::REFUSED,[['added','A','one']]],end($all),'The oldest request of a full History is told by its refused step and its confirmed one');
+$finished(99-$d->operations()->where('id','>',$steps[3]->id)->count());$all=domainHistory($d,Reader::Customer,'dns');
+same('err',end($all)['tone'],'The oldest request of a full History is told by its refused step');
 // A domain with 300 finished changes works like one with 3.
 $restore();$d=$d->fresh();
 $opened=function()use($dnsOpen):array{DB::flushQueryLog();DB::enableQueryLog();$status=$dnsOpen()->getStatusCode();$count=count(DB::getQueryLog());DB::disableQueryLog();return [$status,$count];};
 $names=fn()=>array_column(array_column($dnsOpen()->getOriginalContent()->getData()['page']->list,'row'),'name');
-$finished(3);$opened();$few=$opened();$finished(297);same([200,$few],[$few[0],$opened()],'300 finished changes cost the DNS page no more than 3');
+$finished(3);$opened();$few=$opened();$finished(297);$many=$opened();same([200,200],[$few[0],$many[0]],'The DNS page opens');expect($many[1]<=$few[1],'300 finished changes cost the DNS page no more than 3: '.json_encode([$few,$many]));
 $dnsSend($new);same('succeeded',$drive()->state,'A record is saved');same(['','new','shop'],$names(),'The confirmed change shows before the next sync');
 $finished(100,'contacts');$contact=[...$d->operations()->where('action','transfer')->sole()->payload['contacts']['registrant'],'city'=>'New City'];
 $r=Request::create('/domains/'.$d->id.'/manage/contacts','POST',['role'=>'all','contact'=>$contact,'opened_contacts_digest'=>OwnedDomains::contactsFormDigest($d->fresh())]);

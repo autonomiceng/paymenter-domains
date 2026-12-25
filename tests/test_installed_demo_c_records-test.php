@@ -35,7 +35,7 @@ $nsDom=storefrontDom($nsHtml);$same(['ns1.example.net','ns2.example.net','ns10.e
 
 $same(['complete','unsupported','unknown','partial'],[$families['dns'],$families['srv'],$families['ds'],$families['glue']],'Each record family keeps its own state');
 $check($state['stale'],'Older than one day is stale');
-$owned=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:$d->domain,status:'Active',tone:'ok',expiry:'2027-11-20',renewal:'On',renewalPrice:'$14.00',actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:[],testEnvironment:false);
+$owned=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:$d->domain,status:'Active',tone:'ok',expiry:'2027-11-20',renewal:'On',renewalPrice:'$14.00',actions:['show'=>'/domains/1'],setup:[],transfer:[],management:[],testEnvironment:false);
 $page=RecordFamilies::owner($owned,$state);
 $html=view('domains::management.owner-management',['domain'=>$page,'caps'=>array_keys($page->management)])->render();
 $check(str_contains($html,'aria-label="DNS records"')&&str_contains($html,'TTL'),'CAA is in the DNS records table');
@@ -55,7 +55,7 @@ $same(['2026-11-03T09:00:00+00:00','0 issue "ca.example"'],[$historical['histori
 $s['records']['families']['dns']['state']='complete';$d->observation=$s;
 $same([],RecordFamilies::owner($owned,RecordFamilies::read($d,$now))->management['dns']['inventory'],'A confirmed empty read does not resurrect historical CAA');
 // An incomplete family must not hide an already pending operation's reviewed status.
-$pendingPage=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:'example.com',status:'Active',tone:'ok',expiry:null,renewal:'On',renewalPrice:null,actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:['ds'=>['label'=>'DNSSEC','family_only'=>true,'family'=>['value'=>'Unknown','state'=>'unknown','customer'=>'Checking records','at'=>null,'last_good_at'=>null],'actions'=>[],'progress'=>['pending'=>true,'id'=>42,'state'=>'Unknown','text'=>'Nothing was sent.','tone'=>'info']]],testEnvironment:false);
+$pendingPage=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:'example.com',status:'Active',tone:'ok',expiry:null,renewal:'On',renewalPrice:null,actions:['show'=>'/domains/1'],setup:[],transfer:[],management:['ds'=>['label'=>'DNSSEC','family_only'=>true,'family'=>['value'=>'Unknown','state'=>'unknown','customer'=>'Checking records','at'=>null,'last_good_at'=>null],'actions'=>[],'progress'=>['pending'=>true,'id'=>42,'state'=>'Unknown','text'=>'Nothing was sent.','tone'=>'info']]],testEnvironment:false);
 $pendingHtml=view('domains::management.owner-management',['domain'=>$pendingPage,'caps'=>array_keys($pendingPage->management)])->render();$check(str_contains(domainPage($pendingHtml)['ds']['text'],$pendingPage->management['ds']['progress']['text']),'Partial family metadata preserves pending DS status');
 // The family presentation can restrict a current read, but cannot revoke existing controls without one.
 $existing=[];foreach(['nameservers','contacts','dns','srv','glue','ds'] as $kind){$existing[$kind]=['label'=>$kind,'actions'=>[$kind=>'/domains/1/manage/'.$kind],'url'=>'/domains/1/manage/'.$kind,'records'=>[],'fixed'=>[]];}
@@ -92,7 +92,7 @@ $o['records']=[...$o['records'],'at'=>'2026-11-05T08:00:00+00:00'];$o['records']
 $dated->observation=$o;$datedFacts=RecordFamilies::read($dated,$now);$customerTimes=fn(array $extra)=>count(domainPage(view('domains::show',['domain'=>RecordFamilies::owner(new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),...$extra]),$datedFacts),'recordFamilies'=>$datedFacts,'summary'=>null])->render())['nameservers']['dates']);
 $same([1,1],[$customerTimes([]),$customerTimes(['changesUnavailable'=>true,'changesRefused'=>Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::SWITCH_OFF])],'A row keeps its date under either notice');
 // r16: a domain that ended without a registration has no expiry to show, so Renewal says nothing rather than Expires None.
-$ended=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:'example.com',status:'Cancelled',tone:'off',expiry:null,renewal:'',renewalPrice:null,actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:[],testEnvironment:false,order:['state'=>'cancelled','credit'=>'10.99']);
+$ended=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:'example.com',status:'Cancelled',tone:'off',expiry:null,renewal:'',renewalPrice:null,actions:['show'=>'/domains/1'],setup:[],transfer:[],management:[],testEnvironment:false,order:['state'=>'cancelled','credit'=>'10.99']);
 $endedPage=domainPage(view('domains::management.owner-slots',['domain'=>$ended,'summary'=>null,'support'=>null])->render());
 $same(false,isset($endedPage['expires']),'An ended domain shows no Expires None');
 $unknown=new Domain(['domain'=>'example.com','registrar_key'=>'enom','server_id'=>1,'authority_generation'=>1,'account_fingerprint'=>str_repeat('a',64),'observation'=>[]]);

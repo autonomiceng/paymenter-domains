@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
 use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
+use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 require __DIR__.'/Support/reconciliation-fixture.php';
 $registration->mode='clean';$makeEngine($binding,$exchange);$op=$new('editable-dns.example.com');$runRegistration($op);
 require __DIR__.'/Support/new-domain-dns.php';
@@ -55,7 +56,6 @@ same(null,
 $owned=$owners->present($d);$notice=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($owned,null);
 same('prog',$notice['tone'],'Fallback is a quiet customer information note');
 expect(str_contains($notice['text'],'The registered nameservers do not match the registration settings')&&str_contains($notice['text'],'Set up DNS'),'Customer sees what happened and how to proceed');
-expect(!collect($owned->progress)->contains('state','Under review'),'Refused DNS correction does not send customer to staff');
 // A registration template is not evidence of a hosted zone.
 
 // A spend hold leaves neither the customer editor nor automatic correction available: retain the existing staff alert.

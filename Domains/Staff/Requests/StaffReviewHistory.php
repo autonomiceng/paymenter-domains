@@ -91,7 +91,7 @@ final class StaffReviewHistory
         $status=Labels::requestStatus($op);
         // A staff cancel or Marked as failed already says how this request ended.
         $ended=$op->completed_at&&in_array($op->state,['succeeded','rejected'],true)&&!array_intersect([$status['label'],self::EVENTS['refund'],self::EVENTS['mark_failed']],array_column($rows,'event'));
-        $all=[$system($op->created_at,self::CREATED),...(($hold=self::firstHold($op))?[$hold]:[]),...(($at=self::sentAt($op,$renewal))&&($sent=self::sendEvent($op,$renewal))?[$system($at,$sent)]:[]),...$rows,...($ended?[$system($op->completed_at,$status['label'],$status['reason'])]:[])];
+        $all=[$system($op->created_at,self::CREATED),...(($hold=self::firstHold($op))?[$hold]:[]),...(($at=self::leftAt($op,$renewal))?[$system($at,self::sendEvent($op,$renewal))]:[]),...$rows,...($ended?[$system($op->completed_at,$status['label'],$status['reason'])]:[])];
         $at=PHP_INT_MIN;
         $keyed=array_map(function(array $row)use(&$at){$at=$row['time']===null?$at:(int)strtotime($row['time']);return [$at,$row];},$all);
         usort($keyed,fn(array $a,array $b)=>$a[0]<=>$b[0]);
@@ -130,6 +130,9 @@ final class StaffReviewHistory
         // A seal makes the request pending before its worker sends, so pending proves a send only once no worker holds it.
         return $sent||$op->state==='succeeded'||$op->state==='pending'&&Operations::worker($op)===null?self::SENT:RequestStatus::STATES['uncertain'][1];
     }
+    /** When the request left for the registrar, or null while the saved attempt proves that it never did. */
+    public static function leftAt(Operation $op, ?RenewalAttempt $renewal = null): ?\DateTimeImmutable
+    { $at=self::sentAt($op,$renewal); return $at!==null&&self::sendEvent($op,$renewal)!==null?$at:null; }
     /** When the request left for the registrar, else when it was sealed to go, else when its attempt started (startedAt). */
     public static function sentAt(Operation $op, ?RenewalAttempt $renewal = null): ?\DateTimeImmutable
     {
@@ -138,7 +141,7 @@ final class StaffReviewHistory
             $sent=$op->action==='renew'?($renewal??RenewalAttempt::of($op))->attempt():($purchase?$op->acquisitionAttemptFacts():$op->managementAttemptFacts());
             if ($sent?->sealedAt && !($purchase && $sent->released)) { return $sent->grantConsumedAt??$sent->sealedAt; }
         } catch (\Throwable) {}
-        return self::startedAt($op);
+        return self::startedAt($op,$renewal);
     }
     /** When the request's attempt started, read from the ledger: a purchase or change claim (a retry keeps the first claim's
      * time, which can be days before the send) or a renewal's seal. Null before any. */

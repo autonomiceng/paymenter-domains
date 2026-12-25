@@ -94,16 +94,21 @@ trait ManagementRequests
             $this->peers($l, correction: $correction, action: $action);
             if ($action === 'auth_code_email' && $this->emailCooling($l)) { throw new \DomainException(ManagementProgress::EMAIL_COOLING); }
             $policy = ['management' => ['actor_id' => (int) $actor->id, 'reason' => (int)$actor->id===(int)$l['service']->user_id?'owner_request':'staff_correction', 'input' => $clean,
-                'at' => $this->clock->now()->format(DATE_ATOM), 'generation' => $d->authority_generation, ...self::from($d, $action), ...($correction !== null ? ['correction' => $correction, 'correction_link' => CorrectionProgress::link($l, $correction, $action)] : [])]];
+                'at' => $this->clock->now()->format(DATE_ATOM), 'generation' => $d->authority_generation, ...self::from($d, $action, $clean, $l['operations']), ...($correction !== null ? ['correction' => $correction, 'correction_link' => CorrectionProgress::link($l, $correction, $action)] : [])]];
             $data = ['domain_id' => $d->id, 'service_id' => $d->service_id, 'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key,
                 'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation, 'authorized_by' => (int) $actor->id,
                 'operation_key' => $key, 'action' => $action, 'term' => 1, 'funding_basis' => 'non_billable_management', 'state' => 'queued', 'payload' => $clean, 'policy' => $policy];
             return ManagementSequence::create($data, $driver->prerequisite($action, $clean), $plan);
         });
     }
-    /** The nameservers the registrar last confirmed when a nameserver change is made, so history can say what it replaced and support can put them back. */
-    private static function from(Domain $d, string $action): array
+    /** What a change replaces, for history: the nameservers the registrar last confirmed, so support can put them back, or the names of the contact fields that change, never a value. */
+    private static function from(Domain $d, string $action, #[\SensitiveParameter] array $input, \Illuminate\Support\Collection $operations): array
     {
+        if ($action === 'contacts') {
+            $saved = OwnedDomains::contacts($d, $operations); $saved = $input['role'] === 'all' ? array_values($saved) : array_filter([$saved[$input['role']] ?? null]);
+            $fields = array_keys(array_filter($input['contact'], static fn ($value, $field) => array_filter($saved, static fn ($old) => ($old[$field] ?? '') !== $value) !== [], ARRAY_FILTER_USE_BOTH));
+            return $fields ? ['fields' => $fields] : [];
+        }
         $now = $action === 'nameservers' ? OwnedDomains::storedNameservers($d) : null;
         return $now ? ['from' => $now] : [];
     }

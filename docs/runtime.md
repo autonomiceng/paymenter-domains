@@ -45,6 +45,7 @@ Themes can use the read-only `NativePresenter` singleton:
 
 - `service($owner,$serviceId)` and `services($owner,$ids)` (maximum 250) return safe owned DTOs keyed by native service ID, requiring both native and ledger ownership.
 - `invoice($owner,$invoiceId)` returns DTOs keyed by exact retained native invoice-item bindings; unrelated or transferred lines return no DTO.
+- `invoiceHistory($owner,$invoiceId)` returns what happened to each of those domains, newest first, as the customer's History shows it: `kind`, `outcome`, `title`, `lines`, `at` and the `invoice` as name and link.
 - `checkout($owner,$cartItem)` returns canonical name, neutral registration/transfer label, term, holding-account annual renewal quote and a neutral owner/current-cart-scoped edit URL. Editing updates the existing native cart line through fresh admission rather than adding a duplicate. Missing quotes stay unavailable.
 
 Owner forms check at most 100 domain requests that are open or concern money, and 100 related payment rows; above that they expose no action. Free changes that ended do not count. Mutation authority still checks complete locked history.

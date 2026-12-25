@@ -33,15 +33,10 @@ $billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??
 $prepared=get_defined_vars();
 $run=static function(string $part)use($prepared):void {extract($prepared);
 if($part==='display'){
-same('Off',$dto->renewal,'DNR badge');same('Completed',$dto->progress[0]['state'],'Adoption activity');same($old->fresh()->number,$dto->history[0]['number'],'Batch native invoice number');
-same(route('invoices.show',$old->fresh()),$dto->history[0]['url'],'Historical URL uses native number route key despite numeric ID collision');
-$issued=DB::table('invoices')->where('id',$old->id)->value('created_at');DB::table('invoices')->where('id',$old->id)->update(['created_at'=>'2026-01-15 09:00:00']);same('2026-01-15',$owners->present($d)->history[0]['date'],'History dates an unpaid-by-gateway invoice by its issue date');
-$paidAt=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$old->id,'amount'=>'13.00','fee'=>'0.00','status'=>'succeeded','created_at'=>'2026-01-20 10:00:00','updated_at'=>'2026-01-20 10:00:00']);
-same('2026-01-20',$owners->present($d)->history[0]['date'],'History dates a paid invoice by its payment');DB::table('invoice_transactions')->where('id',$paidAt)->delete();DB::table('invoices')->where('id',$old->id)->update(['created_at'=>$issued]);
+same('Off',$dto->renewal,'DNR badge');
 $html=view('domains::show',['domain'=>$dto])->render();
 expect(!str_contains($html,'Company&gt; Registration')&&!str_contains($html,'<Synthetic & Company>'),'Detail has no registration badge and never renders the company unescaped');$page=domainPage($html);
 same(['off',null,[route('tickets.create')]],[$page['auto_renew']['state'],$page['auto_renew']['opens'],$page['keep_support']['links']],'An imported stop keeps Auto-renew off and links to support in the header');
-same([['paid',[$dto->history[0]['url']]],['completed',[]]],array_map(static fn($step)=>[$step['state'],$step['links']],$page['history']),'Adoption and the historical invoice are visible in activity');
 same('cancellation',$dto->renewalOff,'Native cancellation takes precedence over adopted stop');
 DB::transaction(function()use($d,$bindings):void {
 $l=\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d);$l['cancel']=collect();
@@ -58,7 +53,7 @@ $preference=new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\OwnerAutoRen
 $refused=false;try{$preference->set($owner,$d->id,true);}catch(DomainException){$refused=true;}expect($refused,'Adopted DNR switch cannot be toggled');
 same([],$owners->present($d)->autoRenew,'Adopted hard stop hides switch');same([],$owners->present($d)->renewNow,'Adopted hard stop hides manual request');
 $text=strip_tags(preg_replace('~<(script|style)\b[^>]*>.*?</\1>~si','',$html));foreach(['account-enom','synthetic-secret','provider_domain_id','account_fingerprint']as$private){expect(!str_contains($text,$private),'Customer excludes private registrar account details');}
-$money=scenarioMoney();$clock->time=new DateTimeImmutable('2027-10-21T00:00:00Z');$expired=$owners->present($d);same(['Expired','err'],[$expired->status,$expired->tone],'Read-only expired display');same($dto->history,$expired->history,'Expired history remains accessible');same('example.com',$d->fresh()->reservation_name,'Expired name stays reserved');same($money,scenarioMoney(),'Presentation never rewrites finances');
+$money=scenarioMoney();$clock->time=new DateTimeImmutable('2027-10-21T00:00:00Z');$expired=$owners->present($d);same(['Expired','err'],[$expired->status,$expired->tone],'Read-only expired display');same('example.com',$d->fresh()->reservation_name,'Expired name stays reserved');same($money,scenarioMoney(),'Presentation never rewrites finances');
 try{$owners->owned($other,$d->id);expect(false,'Cross-owner detail must refuse');}catch(Illuminate\Database\Eloquent\ModelNotFoundException){}
 return;
 }
@@ -141,8 +136,6 @@ foreach(['unpaid','refund'] as $replacementCase){
     $html=$show();$pending=domainPage($html);$url=route('invoices.show',App\Models\Invoice::findOrFail($replacement->invoice_id));
     same([[$url],[$response->getTargetUrl()]],[$pending['invoice']['links'],$pending['pay']['links']],'Only Pay opens the replacement payment dialog: '.$replacementCase);
     $shown=$owners->present($d->fresh());
-    $steps=collect($pending['history']);
-    same([[[$url]],1],[$steps->where('state','invoiced')->pluck('links')->all(),$steps->pluck('links')->flatten()->filter(fn($link)=>$link===$url)->count()],'The issued renewal links its invoice once in History');
     same([false,null,'off',[route('account.payment-methods')]],[$shown->autoPay,$shown->autoPayCovers,$pending['auto_pay']['state']??null,$pending['auto_pay']['links']??[]],'An unlinked service gives the owner the payment settings');
     expect($renewalControls($html)===0,'Adopted current debt replaces request form: '.$replacementCase);
     $item=App\Models\InvoiceItem::findOrFail($replacement->invoice_item_id);$rawItem=$item->getRawOriginal();

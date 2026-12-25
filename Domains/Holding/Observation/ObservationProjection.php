@@ -10,7 +10,6 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{
 use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueDiscoveryLimit, RecordInventory};
 use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot, NameserverEvidence, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\CorrectionProgress;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 /** Encrypted facts only. No anchor, operation state, correction closure or financial writer. */
 final class ObservationProjection
@@ -113,7 +112,6 @@ final class ObservationProjection
             }
         }
         $p['transfer_status']=$transfer->value;
-        $p['corrections']=self::corrections($d);
         $p['sections']=self::sections($d);
         // A refusal also reads the actual setting. Replaying successful changes alone would lose it.
         $privacy=$d->observation['sections']['privacy']??null;
@@ -212,18 +210,5 @@ final class ObservationProjection
             }
         }
         return $out;
-    }
-    private static function corrections(Domain $d): array
-    {
-        $progress=[]; $ops=$d->operations()->where('authority_generation',$d->authority_generation)->orderByDesc('id')->limit(100)->get();
-        foreach ($ops as $op) {
-            $link=$op->policy['management']['correction_link']??null;
-            if (!$link || count($progress)>=100) { continue; }
-            $original=$ops->firstWhere('operation_key',$link['operation_key']??null);
-            if (!$original || !CorrectionProgress::matches($op,$original,$d)) { continue; }
-            $progress[]=['original_key'=>$original->operation_key,'section'=>$link['section'],'operation_key'=>$op->operation_key,
-                'state'=>$op->state==='succeeded'&&ManagementEvidence::resolved($op,$d)?'readback_confirmed_awaiting_review':'unresolved'];
-        }
-        return $progress;
     }
 }

@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
+use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 // Native management completion and customer Blade share durable operation evidence.
 require __DIR__.'/Support/management.php';
 
@@ -10,10 +11,9 @@ require __DIR__.'/Support/owner-pages.php';
 app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);
 $op=$submit($d,$driver,'nameservers',['nameservers'=>['ns1.example.net','ns2.example.net']]);
 $state->fault='refused'; same('rejected',$management->run($op->id,$driver)->state,'Registrar refusal is terminal');
-$expected=Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::NAMESERVERS_REFUSED;
+$told=domainHistory($d,Reader::Customer,'nameservers');same(['refused',['ns1.example.net','ns2.example.net'],2],[$told[0]['outcome'],$told[0]['facts']['to'],count($told[0]['lines'])],'History has the refused pair and what to do about it');
 foreach ([true,false] as $forms) {
     $dto=$owners->present($d->fresh(),$forms);
-    same($expected,$dto->progress[0]['note'],'History gives the nameserver refusal reason');
     if ($forms) {
         // The row names what the registrar refused, in red, with a support link.
         $row=$dto->management['nameservers']['progress'];
@@ -23,8 +23,7 @@ foreach ([true,false] as $forms) {
 }
 $request=Illuminate\Http\Request::create('/domains/'.$d->id); $request->setUserResolver(fn()=>$user); $request->setLaravelSession(app('request')->session());
 $html=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($request,$d->id)->render();
-$dom=storefrontDom($html); $history=trim(preg_replace('/\s+/',' ',$dom->query('//*[@id="history"]')->item(0)->textContent));
-expect(str_contains($history,$expected)&&!str_contains($history,'Try again')&&!str_contains($history,'to make this change'),'Rendered History retains one consistent next step');
+expect(str_contains(storefrontDom($html)->query('//*[@id="history"]')->item(0)->textContent,$told[0]['lines'][1]),'The page shows it');
 $row=storefrontDom($html)->query('//*[@id="nameservers"]')->item(0);
 expect(str_contains($row->textContent,'Contact support'),'Rendered row shows the refusal with Contact support');
 // Older and equal observations do not clear a refused request.
@@ -35,7 +34,6 @@ foreach(['-1 minute','+0 seconds'] as $offset){
         ['operation_key'=>'observation','at'=>$at,'facts'=>['nameservers'=>['dns1.registrar.example','dns2.registrar.example']]])]])])->save();
     $dto=$owners->present($d->fresh(),true);$row=$dto->management['nameservers']['progress'];
     same(['err',true,false],[$row['tone'],$row['support'],$row['settled']],'Only a strictly newer read clears refusal: '.$offset);
-    same($expected,$dto->progress[0]['note'],'History keeps refusal: '.$offset);
     $dom=storefrontDom((new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($request,$d->id)->render());
     $row=$dom->query('//*[@id="nameservers"]')->item(0);
     expect(str_contains($row->textContent,'Contact support'),'Older/equal read keeps the refusal and support');
@@ -56,5 +54,5 @@ $d->forceFill(['observation'=>array_replace_recursive($d->fresh()->observation??
     ['operation_key'=>'observation','at'=>$at,'facts'=>['nameservers'=>['dns1.registrar.example','dns2.registrar.example']]])]])])->save();
 $dto=$owners->present($d->fresh(),true);
 same(null,$dto->management['nameservers']['progress']??null,'A read after the refusal clears the row');
-same($expected,$dto->progress[0]['note'],'History still gives the refusal');
+same([$told[0]['outcome'],$told[0]['facts']],[($again=domainHistory($d,Reader::Customer,'nameservers')[0])['outcome'],$again['facts']],'History still gives the refusal');
 $nativeSuccessful=true; echo "Customer nameserver refusal passed.\n";

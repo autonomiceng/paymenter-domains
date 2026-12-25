@@ -115,6 +115,9 @@ $has('quote() line', $quote['lines'][$sold->invoice_item_id], 'domain', 'refusal
 StaffRefund::decide($staff, (int) $sold->invoice_id, (int) $payment->id, $quote['ticket'], [$sold->invoice_item_id => 200], 'Customer asked for a refund');
 same([200], array_column(StaffCard::$returns, 'amount_minor'), 'decide() returns the amounts given by invoice line');
 Auth::setUser($user);
+$told = $presenter->invoiceHistory($user, (int) $sold->invoice_id);
+$has('invoiceHistory()', $told[$sold->invoice_item_id][0], 'kind', 'outcome', 'title', 'lines', 'at', 'invoice');
+same([], $presenter->invoiceHistory($staff, (int) $sold->invoice_id), 'invoiceHistory() is only for the invoice\'s own customer');
 
 // A renewal with its invoice open, and imported.
 [$renewal, $domain, , $bill] = $makeRenewal($named('renewal'), false);

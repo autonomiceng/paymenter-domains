@@ -1,7 +1,9 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. The one reader of a rendered domain page, for customers and staff.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, DomainSheet, Plain, State};
+use Paymenter\Extensions\Servers\Domains\Holding\{Customer\DomainStateInputs, History\DomainHistory};
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, DomainSheet, Plain, Reader, State};
 /** A rendered domain or DNS records page as data, by the key each slot and row prints (DomainSheet); a key the page leaves out is not set.
  * Besides those, renew and pay are the head's one renewal button, restored the staff button that confirms a restore, notice the page notice, notices every notice in page order, and history the list of customer steps, or its one line while there are none. Ask for a state, a date or a link, not for words or markup.
  * text and links: what a reader sees, without editors, confirm steps and the "?". value: its first part. counts: the whole numbers a row's value gives, without its dates, smallest first. state: the key of the state or plain word shown.
@@ -47,4 +49,10 @@ function domainPageEntry(DOMXPath $x, DOMElement $node): array
         'blocked' => $x->query('descendant-or-self::*[@aria-disabled="true"][not(ancestor::dialog)]', $node)->length > 0];
     expect($entry['opens'] === null ? $entry['forms'] === [] && $x->query('self::*[@data-piece="settings-row"]//a[contains(@href,"?edit=")]', $node)->length === 0 : $x->query('.//a[@href]'.$seen.'|.//button[not(@disabled) and not(@aria-disabled="true")]'.$seen, $node)->length > 0, 'A row has the control it says it opens, and no form or edit link without one: '.$text);
     return $entry;
+}
+/** The stored domain's history as this reader gets it, newest first; only entries about $kind when one is named. */
+function domainHistory(Domain $d, Reader $reader = Reader::Staff, ?string $kind = null): array
+{
+    $d = $d->fresh(); $entries = DomainHistory::entries($d, DomainStateInputs::one($d), $reader);
+    return $kind === null ? $entries : array_values(array_filter($entries, static fn (array $e): bool => $e['kind'] === $kind));
 }

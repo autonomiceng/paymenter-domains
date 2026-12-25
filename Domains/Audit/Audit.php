@@ -72,11 +72,12 @@ final class Audit
     }
     public static function used(string $key,bool $lock=false): bool
     {return DB::table(self::TABLE)->where('notice_key',$key)->when($lock,fn($q)=>$q->lockForUpdate())->exists();}
-    public static function rows(string $type,int $subject,?string $kind,int $limit,bool $lock=false): \Illuminate\Support\Collection
+    public static function rows(string $type,int $subject,string|array|null $kind,int $limit,bool $lock=false,?int $owner=null): \Illuminate\Support\Collection
     {
         if($limit<1||$limit>100){throw new \InvalidArgumentException('Invalid audit window.');}
         return DB::table(self::TABLE)->where('subject_type',$type)->where('subject_id',$subject)
-            ->when($kind!==null,fn($q)=>$q->where('kind',$kind),fn($q)=>$q->where('kind','not like','cold:%'))
+            ->when($kind!==null,fn($q)=>$q->whereIn('kind',(array)$kind),fn($q)=>$q->where('kind','not like','cold:%'))
+            ->when($owner!==null,fn($q)=>$q->where('owner_id',$owner))
             ->orderByDesc('id')->limit($limit)->when($lock,fn($q)=>$q->lockForUpdate())->get();
     }
     public static function recent(int $server,string $family,int $limit=50,bool $lock=false): array

@@ -67,9 +67,7 @@ expect(count($rowSettings)<count($settingsReads($fullQueries)),'List projection 
 $calendarSettings=$settingsReads($calendarQueries);same(1,count($calendarSettings),'Shared domain state reads billing calendar settings in one batch');
 expect(str_contains($calendarSettings[0]['query'],'"settingable_id" in ('),'Billing calendar settings are loaded for the server batch');
 same([],$row->management,'List rows contain no management forms');
-// Try again needs form availability, so list rows never offer it.
-$listProgress=array_map(static fn($step)=>array_key_exists('retry',$step)?[...$step,'retry'=>false]:$step,$full->progress);
-same([...get_object_vars($full),'management'=>[],'changesUnavailable'=>false,'changesRefused'=>null,'owner'=>null,'history'=>[],'restoreFee'=>null,'autoPayCovers'=>null,'progress'=>$listProgress],get_object_vars($row),'Other row facts remain identical');
+same([...get_object_vars($full),'management'=>[],'changesUnavailable'=>false,'changesRefused'=>null,'owner'=>null,'history'=>[],'restoreFee'=>null,'autoPayCovers'=>null],get_object_vars($row),'Other row facts remain identical');
 $list=storefrontDom((new OwnedDomainController($owners))->index($r)->render());
 same(1,$list->query('//tbody/tr')->length,'Index retains the owned row');
 expect(str_contains($list->query('//tbody/tr')->item(0)->textContent,$full->name),'Index retains domain name');

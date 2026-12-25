@@ -69,6 +69,13 @@ final readonly class NativePresenter
         }
         return $result;
     }
+    /** The customer's History of each domain bound to the owner's invoice, keyed by invoice item ID. It reads every request, so invoice() leaves it out. */
+    public function invoiceHistory(User $owner,int $invoiceId): array
+    {
+        $ops=$this->boundLines($owner,Invoice::find($invoiceId));
+        $domains=Domain::whereIn('service_id',array_map(fn(Operation $op)=>(int)$op->service_id,$ops))->where('user_id',$owner->id)->get()->keyBy('service_id');
+        return array_map(fn(Operation $op)=>($d=$domains->get($op->service_id))===null?[]:OwnedDomains::history($d),$ops);
+    }
     /** Native service ID of each domain line bound to the owner's invoice, keyed by invoice item ID. */
     public function invoiceServices(User $owner,int $invoiceId): array
     { return array_map(fn(Operation $op)=>(int)$op->service_id,$this->boundLines($owner,Invoice::find($invoiceId))); }

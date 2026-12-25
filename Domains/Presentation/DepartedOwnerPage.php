@@ -2,17 +2,15 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
-use App\Models\Invoice;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\DepartedPage;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 /** The customer page of a confirmed departure (mocks 02, 02b, 02c), read from its saved record and the confirmation's
  * history entry only. It is read-only: the one link out is the way back, transfer or register again, on the existing
  * order pages. */
 final class DepartedOwnerPage
 {
-    /** @return ?array{deleted:bool,company:string,back:array{0:string,1:string},support:string,note:string,rows:list<array>,history:list<array>} */
+    /** @return ?array{deleted:bool,company:string,back:array{0:string,1:string},support:string,note:string,rows:list<array>} */
     public static function of(Domain $d, ?DomainSummary $summary): ?array
     {
         $r = DepartedPage::record($d);
@@ -31,19 +29,10 @@ final class DepartedOwnerPage
                 'note' => $deleted ? "This domain used our registrar's DNS. Its records stopped working when the domain was deleted." : "This domain used our registrar's DNS. Its records stopped working when the transfer completed. If you haven't already, set up DNS at your new host."],
             default => null,
         };
-        $reason = HoldingDeparture::REASONS[$r['reason']];
-        $history = $at === null ? [] : [['label' => 'Departure', 'state' => $deleted ? 'Deleted' : 'Transferred away', 'note' => $reason, 'date' => $at->format(DATE_ATOM)]];
-        foreach (is_array($r['invoices'] ?? null) ? $r['invoices'] : [] as $o) {
-            if (!is_array($o) || !is_int($o['invoice_id'] ?? null) || !in_array($o['outcome'] ?? null, ['cancelled_unpaid', 'credited'], true) || $at === null) { continue; }
-            $invoice = Invoice::whereKey($o['invoice_id'])->where('user_id', $d->user_id)->first();
-            if ($invoice === null) { continue; }
-            $note = 'Domain '.($deleted ? 'deleted at the registry' : 'transferred away').'.';
-            $history[] = ['label' => 'Invoice', 'number' => (string) ($invoice->number ?? $invoice->id), 'url' => route('invoices.show', $invoice), 'state' => 'Cancelled', 'note' => $note, 'date' => $at->format(DATE_ATOM)];
-        }
         $name = ['name' => $d->domain];
         return ['deleted' => $deleted, 'company' => $company,
             'back' => $deleted ? ['Register again', route('domains.domains.search', $name)] : ['Transfer back to '.$company, route('domains.domains.transfer', $name)],
             'support' => $deleted ? "Didn't expect this? " : "Didn't move this domain? ",
-            'note' => 'This domain is no longer with '.$company.'. Its invoices and history stay here.', 'rows' => $rows, 'history' => $history];
+            'note' => 'This domain is no longer with '.$company.'. Its invoices and history stay here.', 'rows' => $rows];
     }
 }

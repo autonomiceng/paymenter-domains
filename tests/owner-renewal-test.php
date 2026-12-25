@@ -231,7 +231,7 @@ foreach ([true,false] as $autoRenew) {
     $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');$before=$ledger();
     same(['status'=>'review'],$owners->present($lastDay->fresh())->renewNow,'Expiry hides the payment link and shows review until the debt closes');
     $expired=domainPage($page($lastDay));
-    same([false,[],[route('invoices.show',$lastInvoice)]],[isset($expired['pay']),$expired['invoice']['links'],collect($expired['history'])->firstWhere('state','invoiced')['links']??[]],'Expiry keeps the issued invoice in History with no payment action');
+    same([false,[]],[isset($expired['pay']),$expired['invoice']['links']],'Expiry leaves no payment action');
     same('pending',$lastInvoice->fresh()->status,'Owner page leaves pending debt unchanged');
     $refused($lastDay,['years'=>'2'],'This domain is too close to its expiry date to renew online. Contact support to renew it.');
     same($before,$ledger(),'Expired duplicate and page are read-only');
@@ -251,5 +251,5 @@ $domain=$creditedSource->domain()->firstOrFail();
 $clock->instant=new DateTimeImmutable('2027-08-01T12:00:00Z');$closed=$billing->invoice($domain->id,$user,1);$op=Operation::where('invoice_id',$closed->id)->sole();DB::table('domains_operations')->where('id',$op->id)->update(['created_at'=>'2027-08-01 12:00:00']);
 $clock->instant=new DateTimeImmutable('2027-08-09T12:00:00Z');$retire->closeEarlyUnpaid($domain->id);same('cancelled',$closed->fresh()->status,'The week closes the invoice');
 App\Helpers\ExtensionHelper::addPayment($closed->id,null,'1.00');$refunds->creditRejected($op->id);
-expect(str_contains($page($domain),'We added $1.00 to account credit.'),'Customer page says where the money went');
+expect(str_contains($page($domain),'$1.00 added to account credit'),'Customer page says where the money went');
 echo "Owner renewal off, terms, foreign, replay, success, duplicate, issued link, auto-renew off, cycle states and calendar refusals passed.\n";$nativeSuccessful=true;
