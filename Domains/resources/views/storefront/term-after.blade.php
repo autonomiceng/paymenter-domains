@@ -4,6 +4,6 @@
 @if ($first !== null || $then !== null)
     {{-- A host's theme gives a line that names the first year room by these classes. --}}
     @php($named = $years > 1 && $first !== null && $then !== null)
-    <span @class(['domains-years__after', 'domains-years__after--fill' => $named && mb_strlen($then) <= 13, 'domains-years__after--long' => $named && mb_strlen($then) > 13])>@if ($first !== null)<span class="domains-years__first">{{ \Paymenter\Extensions\Servers\Domains\Presentation\TermChoice::savingBadge($first) }}{{ $years > 1 ? ' first year' : '' }}</span>@if ($then !== null)<i>, </i>@endif @endif
+    <span @class(['domains-years__after', 'domains-years__after--fill' => $named && mb_strlen($then) <= 13, 'domains-years__after--long' => $named && mb_strlen($then) > 13])>@if ($first !== null){{ \Paymenter\Extensions\Servers\Domains\Presentation\TermChoice::saving($first, $years > 1) }}@if ($then !== null)<i>, </i>@endif @endif
 @include('domains::storefront.renewal', ['then' => $then])</span>
 @endif

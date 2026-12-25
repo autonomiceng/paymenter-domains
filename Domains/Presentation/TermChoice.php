@@ -47,10 +47,10 @@ final class TermChoice
         return TermFacts::savingForTotals($totals);
     }
 
-    /** The saving's badge with no space around it, so a comma can follow: without the marks Livewire puts around a condition, trim() reaches it. */
-    public static function savingBadge(string $saving): HtmlString
+    /** The saving with no space around it, so a comma can follow: without the marks Livewire puts around a condition, trim() reaches it. */
+    public static function saving(string $saving, bool $first = false): HtmlString
     {
-        return new HtmlString(trim(preg_replace('/<!--.*?-->/s', '', view('domains::storefront.saving', ['saving' => $saving])->render())));
+        return new HtmlString(trim(preg_replace('/<!--.*?-->/s', '', view('domains::storefront.saving', ['saving' => $saving, 'first' => $first])->render())));
     }
 
     /** The renewal price beside a registration, "$82.99 / year"; null unless TermFacts::higherRenewal() has one. */

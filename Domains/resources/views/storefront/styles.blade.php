@@ -30,7 +30,7 @@
 @container domains-result (width <= 44rem) {
     .domains .domains-result { grid-template-columns: minmax(0, 1fr); padding: 1.25rem; }
 }
-.domains .domains-saving--default { color: var(--e-ok); font-size: .875rem; font-weight: 600; white-space: nowrap; }
+.domains .domains-saving--default { color: var(--e-ok); font-weight: 600; white-space: nowrap; }
 
 /* A price with its years (storefront.term-price): the total and its years, and under them the later price, with the saving on
    1 year only. The years are the control. A real select lies over the line, unseen, and its list is drawn here where the browser allows
@@ -49,9 +49,8 @@
     .domains .domains-results .domains-result { padding-inline: 1rem; }
     .domains .domains-years__after { font-size: .875rem; }
 }
-.domains .domains-years__first { color: var(--e-ok); white-space: nowrap; }
 .domains .domains-years__after i { font-style: normal; }
-.domains .domains-years__after :is(.domains-saving, .domains-renewal) { font-size: inherit; font-weight: inherit; white-space: nowrap; }
+.domains .domains-years__after .domains-renewal { font-size: inherit; font-weight: inherit; white-space: nowrap; }
 .domains .domains-years__more { display: inline-block; width: .625rem; height: .375rem; margin-left: .4375rem; vertical-align: .125rem; fill: none; stroke: var(--e-accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .domains .domains-years select { position: absolute; inset: -.25rem 0; width: 100%; min-height: 0; opacity: 0; cursor: pointer; }
 .domains .domains-years:has(select:focus-visible) { outline: 2px solid var(--e-accent); outline-offset: .375rem; }
@@ -120,6 +119,7 @@
 .domains .domains-registered[hidden] { display: none; }
 .domains .domains-registered__list { display: inline-block; }
 @media (max-width: 639px) {
+    .domains .domains-registered { margin-bottom: -.625rem; } /* the last link's touch area, not a space */
     .domains .domains-registered .domains-a { display: inline-flex; align-items: center; min-height: 2.75rem; }
     .domains .domains-registered__comma { margin-right: .75rem; }
 }
