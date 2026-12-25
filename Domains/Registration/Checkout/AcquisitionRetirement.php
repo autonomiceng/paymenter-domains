@@ -45,9 +45,12 @@ final readonly class AcquisitionRetirement
     }
     public function retire(int $id,?User $actor=null,?string $ticket=null,?string $reason=null,?User $owner=null): void
     {
-        OperationClaims::outside();$seed=Domain::findOrFail($id);
+        OperationClaims::outside();
+        $seed=Domain::findOrFail($id);
         FreshTransaction::run(function()use($seed,$actor,$ticket,$reason,$owner):void {
-            $l=HoldingLocks::take($seed,$actor?(int)$actor->id:null,foreignInvoices:true);$d=$l['domain'];$s=$l['service'];
+            $l=HoldingLocks::take($seed,$actor?(int)$actor->id:null,foreignInvoices:true);
+            $d=$l['domain'];
+            $s=$l['service'];
             if($actor){$this->review($l,$actor,$ticket,$reason);}
             $op=UnpaidAcquisitionProof::require($l);$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
             if($owner){
@@ -69,21 +72,26 @@ final readonly class AcquisitionRetirement
      * A refused order keeps its name and goes to staff: the proof found something only a person can judge. */
     public function closeUnpaid(int $invoiceId,array $notice,?\Closure $catalogueGuard=null): array
     {
-        OperationClaims::outside();$reissued=null;$names=[];$failure=null;
+        OperationClaims::outside();
+        $reissued=null;
+        $names=[];
+        $failure=null;
         foreach(Operation::where('invoice_id',$invoiceId)->whereIn('action',['register','transfer'])->orderBy('id')->pluck('domain_id') as $id){
             try{
                 $seed=Domain::findOrFail($id);
                 try{$moved=FreshTransaction::run(function()use($seed,$notice,$catalogueGuard):?int {
                     $l=HoldingLocks::take($seed,null,foreignInvoices:true,released:$seed->reservation_name===null,beforeCatalogue:$catalogueGuard);
                     if(($closed=self::releasedClosure($l['domain'],$l['operations']))!==null){
-                        $this->resolveReview($l['domain']);return $closed->policy['unpaid_retirement']['reissued_invoice']??null;
+                        $this->resolveReview($l['domain']);
+                        return $closed->policy['unpaid_retirement']['reissued_invoice']??null;
                     }
                     if($l['domain']->reservation_name===null){throw new \DomainException('Released order proof needs review.');}
                     $op=UnpaidAcquisitionProof::require($l);
                     return $this->closeLocked($l,$op,null,$notice['text'].' '.$notice['link'],$notice);
                 });
                 }catch(\DomainException){
-                    $closed=$this->askStaff($seed);if(!$closed){continue;}
+                    $closed=$this->askStaff($seed);
+                    if(!$closed){continue;}
                     $moved=$closed->policy['unpaid_retirement']['reissued_invoice']??null;
                 }
                 $reissued=$moved??$reissued;$names[]=$seed->domain;
@@ -145,7 +153,8 @@ final readonly class AcquisitionRetirement
             $line->reference_type===$l['service']->getMorphClass()&&($immediate->contains($line->reference_id)
                 ||$l['services']->firstWhere('id',$line->reference_id)?->status==='cancelled'));
         if($rest->isEmpty()){return null;}
-        $new=new Invoice([...$old->only(['user_id','currency_code','due_at']),'status'=>'pending']);$new->send_create_email=false;
+        $new=new Invoice([...$old->only(['user_id','currency_code','due_at']),'status'=>'pending']);
+        $new->send_create_email=false;
         if(!$new->save()){throw new \DomainException('Replacement invoice could not be saved. Review the invoice before retrying.');}
         foreach($rest as $line){
             if(!$new->items()->create($line->only(['reference_id','reference_type','price','quantity','description']))->exists){
@@ -210,7 +219,8 @@ final readonly class AcquisitionRetirement
     {
         try{
             return FreshTransaction::run(function()use($d,$raise):?Operation {
-                $l=HoldingLocks::take($d,foreignInvoices:true,completeInvoices:true,released:$d->reservation_name===null);$locked=$l['domain'];
+                $l=HoldingLocks::take($d,foreignInvoices:true,completeInvoices:true,released:$d->reservation_name===null);
+                $locked=$l['domain'];
                 $closed=self::releasedClosure($locked,$l['operations']);
                 if($closed||$this->retirementObsolete($l)){$this->resolveReview($locked);}
                 elseif($raise){ObligationAlerts::record($locked,'acquisition_retirement_review',$this->clock->now()->getTimestamp());}
@@ -223,7 +233,8 @@ final readonly class AcquisitionRetirement
             // A concurrent closure may have released the name between discovery and the holding lock.
             try{
                 if($locked->reservation_name===null&&($closed=self::releasedClosure($locked,$locked->operations()->orderBy('id')->lockForUpdate()->get()))){
-                    $this->resolveReview($locked);return $closed;
+                    $this->resolveReview($locked);
+                    return $closed;
                 }
             }catch(\Illuminate\Contracts\Encryption\DecryptException|\DomainException|\InvalidArgumentException|\TypeError|\ValueError){}
             if($raise){ObligationAlerts::record($locked,'acquisition_retirement_review',$this->clock->now()->getTimestamp());}
