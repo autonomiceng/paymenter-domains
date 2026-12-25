@@ -44,7 +44,7 @@
     "Domains/resources/views/storefront/term-price.blade.php": ["tests/test_registration_browser.py"],
     "Domains/resources/views/storefront/term-after.blade.php": ["tests/test_registration_browser.py"],
     "Domains/resources/views/storefront/renewal.blade.php": ["tests/test_registration_browser.py", "tests/storefront-cart-replace-test.php"],
-    "Domains/Management/Changes/ManagementAuthority.php": ["tests/management-deadline-test.php", "tests/management-read-contention-test.php", "tests/management-send-recovery-test.php", "tests/management-durable-sequence-test.php"],
+    "Domains/Management/Changes/ManagementAuthority.php": ["tests/management-namesilo-authority-test.php", "tests/management-unsent-recovery-test.php"],
     "Domains/Management/Records/DnsTemplateWrites.php": ["tests/staff-dns-template-controls-test.php", "tests/site-dns-default-test.php", "tests/template-recovery-test.php"],
     "Domains/Operations/Authority/PurchaseEvidence.php": ["tests/reconciliation-captured-test.php", "tests/reconciliation-history-test.php", "tests/reconciliation-authority-test.php"],
     "Domains/Operations/Reconciliation/OperationTerminalProof.php": ["tests/terminal-proof-test.php", "tests/acquisition-retirement-test.php", "tests/unpaid-hold-test.php"],
