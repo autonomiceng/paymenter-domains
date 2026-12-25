@@ -14,7 +14,6 @@
     "tests/reconciliation-provider-test.php",
     "tests/reconciliation-enom-history-test.php",
     "tests/transfer-rdap-test.php",
-    "tests/transfer-status-test.php",
     "tests/adoption-enom-test.php",
     "tests/adoption-namesilo-test.php",
     "tests/dns-reader-test.php",

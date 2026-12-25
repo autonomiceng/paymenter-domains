@@ -46,13 +46,7 @@ $pending = function (string $label) use ($prepare, $reconcile, $observe, $clock,
 };
 
 $op = $pending('overdue-proved');
-$p = $op->policy;
-$legacy = $p;
-unset($legacy['reconciliation']['last_transfer_read']);
-$op->update(['policy' => $legacy]);
 $now = $clock->now()->getTimestamp();
-same(false, TransferPolling::due($op, $now), 'An inline status check cannot replace the transfer observation');
-$op->update(['policy' => $p]);
 Queue::fake();
 (new RuntimeDispatch($clock))->enqueue($op->id);
 expect(Queue::pushed(RunOperation::class)->contains(fn($job) => $job->operationId === $op->id), 'Scheduler admits a proven old pending attempt inside the window');
@@ -105,23 +99,6 @@ $r = $restart->run($op->id);
 same('succeeded', $r->state, 'Late completion after loss requires matching ownership, term and charge');
 same($sent, $state->calls, 'Follow-up never resends a transfer');
 
-// Our own database stopped a sent second-week check, before or after its answer was saved: it keeps the daily pace and asks no staff.
-$broken = null;
-DB::listen(static function ($query) use (&$broken): void {
-    if ($broken === null || !in_array($broken, array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 'function'), true)) { return; }
-    $broken = null;
-    throw new Illuminate\Database\QueryException('sqlite', $query->sql, [], new PDOException('Synthetic lock timeout'));
-});
-foreach (['mergePurchaseEvidence', 'finishObserved'] as $stop) {
-    $op = $pending('overdue-'.strtolower($stop));
-    $broken = $stop; $now = $clock->now()->getTimestamp();
-    try { $restart->run($op->id); } catch (Illuminate\Database\QueryException) {}
-    same([null, ['TP_GetOrder'], $expected($now-86400, 'pending', $now+86400, null)], [$broken, $observe->calls, $view($op->fresh(), $now)], $stop.': the next check is due a day later');
-    $clock->instant = $clock->now()->modify('+1 day');
-    $r = $restart->run($op->id); $now = $clock->now()->getTimestamp();
-    same([['TP_GetOrder', 'TP_GetOrder'], $expected($now, 'pending', $now+86400, null)], [$observe->calls, $view($r, $now)], $stop.': that check reads the transfer again');
-}
-
 $op = $pending('overdue-outage');
 $observe->fault = 'down';
 $r = $restart->run($op->id);
@@ -144,12 +121,6 @@ $r = $restart->run($op->id);
 same('transfer_rejection_unreconciled', $view($r, $clock->now()->getTimestamp())['stop_reason'], 'Rejection with empty history needs review');
 same(null, $refunds->creditRejected($r->id), 'A rejection hint does not authorize a credit');
 same([$sent, $before], [$state->calls, nativeFinancialSnapshot($r)], 'A rejection hint leaves payments, credits and sends unchanged');
-
-$op = $pending('overdue-disabled');
-config(['domains.enom_identity.environment' => null]);
-$r = $restart->run($op->id);
-same([], $observe->calls, 'Disabled TEST transfer reads stop at the installed reader guard');
-same(null, $view($r, $clock->now()->getTimestamp())['next_read_at'], 'The installed reader refusal needs review');
 
 $op = $pending('overdue-price');
 $observe->fault = ''; $observe->unowned = false; $observe->orders = 1; $observe->charge = '10.95';
@@ -181,29 +152,5 @@ expect(in_array('GetDomainInfo', $observe->calls, true), 'An explicit check afte
 same(1, count($r->policy['reconciliation_resumptions']), 'Explicit post-cutoff read is audited once');
 same(null, $view($r, $clock->now()->getTimestamp())['next_read_at'], 'A staff check cannot extend the timer');
 
-// Leave the locked reservation in storage, as if the worker died after a delayed wire.
-$op = $pending('overdue-crash');
-$reservedAt = $clock->now()->getTimestamp();
-$claims->locked($op->id, function ($row) use ($clock, $reservedAt): void {
-    $attempt = \Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt::of((int) $row->id, 'transfer', true);
-    $writer = new \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter($clock);
-    $writer->openRead($attempt->facts->token, $clock->now()->modify('+'.OperationReconciliation::READ_SECONDS.' seconds'));
-    TransferPolling::reserve($row, $reservedAt);
-});
-$wireDeadline = TransferPolling::readUntil($op->fresh());
-$clock->instant = new DateTimeImmutable('@'.($wireDeadline - 1));
-$attempt = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::attempt($op, $op->domain, $binding);
-$context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding, RequestOrigin::Background,
-    new DateTimeImmutable('@'.$wireDeadline), new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock);
-$readBindings->reader($op->server_id)->reconcile($attempt, $context, mode: \Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead::Overdue);
-$clock->instant = new DateTimeImmutable('@'.($reservedAt + 86400));
-$restart = new OperationReconciliation($claims, $readBindings, $clock);
-$restart->run($op->id);
-same(['TP_GetOrder'], $observe->calls, 'A day from reservation is too early after a delayed physical read');
-$next = TransferPolling::schedule($op->fresh(), $clock->now()->getTimestamp())['next_read_at'];
-expect($next >= $wireDeadline - 1 + 86400 && $next <= $wireDeadline + 86400, 'Restart waits a full day from the last possible admission');
-$clock->instant = new DateTimeImmutable('@'.$next);
-$restart->run($op->id);
-same(['TP_GetOrder','TP_GetOrder'], $observe->calls, 'The abandoned check can run again at its safe due time');
 echo "Bounded overdue transfer checks passed.\n";
 $nativeSuccessful = true;

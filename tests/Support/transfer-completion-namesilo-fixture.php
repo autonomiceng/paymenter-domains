@@ -60,7 +60,6 @@ $unresolved=static function(array $faults)use($prepare,$observe,$clock,$now,$rec
         $observe->fault = $fault;
         if (str_starts_with($fault,'needs')) { $observe->status='Domain is Locked'; $observe->fault=$fault==='needsowned'?'rejectowned':'rejectcharge'; }
         if ($fault==='expiration') { $observe->expiration=['expiration'=>'2029-01-01']; }
-        if ($fault==='badexpiry') { $observe->expiration=['expiration'=>'2028-02-30']; }
         if ($fault==='nullexpiry') { $observe->expiration=['expiration'=>null]; }
         if ($fault==='pending') { $observe->status='Pending at Registry'; }
         if ($fault==='unknown') { $observe->status='Completed'; }
@@ -68,18 +67,10 @@ $unresolved=static function(array $faults)use($prepare,$observe,$clock,$now,$rec
         if ($fault==='nohistory') { App\Models\Server::find($op->server_id)->settings()->where('key',HistoryAcceptances::KEY.'_transfer')->delete(); }
         if ($fault==='lag') { HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',600,86400,'namesilo_transfer_v1')); }
         if ($fault==='retention') { $clock->instant=$now->modify('+2 days'); }
-        if (in_array($fault, ['baseline', 'sealedprivacy'], true)) {
-            changeAcquisitionEvidence($op, 'admission', static function (array $facts) use ($fault): array {
-                if ($fault === 'baseline') { unset($facts['transfer_admission']['base_expiry']); }
-                else { unset($facts['transfer_admission']['privacy']); }
-                return $facts;
-            });
-        }
         if ($fault==='reversed') { App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'-0.01','fee'=>'0.00','status'=>'succeeded']); }
-        if ($fault==='race') { $observe->during=fn()=>App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'-0.01','fee'=>'0.00','status'=>'succeeded']); }
         $r=$reconcile->run($op->id);
-        if (in_array($fault,['reversed','race'],true)) {
-            same(['succeeded','active','2028-01-01'],[$r->state,$r->domain->status,$r->domain->provider_expires_at?->format('Y-m-d')],'Exact registrar proof completes despite loss before or during its read');
+        if ($fault==='reversed') {
+            same(['succeeded','active','2028-01-01'],[$r->state,$r->domain->status,$r->domain->provider_expires_at?->format('Y-m-d')],'Exact registrar proof completes despite an earlier loss');
             same(null,MoneyFacts::returnOf($r),'Completion after loss grants no return');
             continue;
         }

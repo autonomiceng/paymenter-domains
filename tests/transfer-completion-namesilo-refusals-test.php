@@ -16,6 +16,8 @@ nativeFixtureCases([
             'owner', 'nocharge', 'duplicate',
             'late', 'credited', 'unknowncharge', 'paged', 'nohistory', 'lag',
             'inactive', 'auto', 'short',
+            'retention', 'nullexpiry', 'pending', 'expiration', 'reversed',
+            'needsowned', 'needscharge', 'rejectowned', 'rejectcharge', 'unknown',
         ]);
     },
     'privacy' => static function () use ($pin, $prepare, $reconcile, $observe): void {

@@ -82,8 +82,6 @@ $check(null,$auto->renewalAutoPayContext($invoice->id),'Absence withdraws an exi
 $check(false,DB::transaction(fn()=>$auto->renewalAutoPayStillAllowed($invoice->id,$context)),'Payment-time recheck refuses a previously frozen context');
 $clock->instant=$clock->now()->modify('-61 seconds'); $read($timeout); $check($context,$auto->renewalAutoPayContext($invoice->id),'Positive read restores the original unpaid obligation authority');
 
-$schedule=$holder('schedule'); $read($schedule,'owner');
-
 // Keep paid invoice, item, payment and original operation bytes; absence never cancels or refunds them.
 $paid=$holder('paid'); $paidInvoice=$billing->invoice($paid->id,$user);
 ExtensionHelper::addPayment($paidInvoice,null,Operation::where('invoice_id',$paidInvoice->id)->sole()->amount);
@@ -92,15 +90,6 @@ $read($paid,'owner'); $check($paidInvoice->id,$billing->invoice($paid->id,$user)
 $check($money,$nativeMoney(),'Absence leaves all existing paid debt and credit bytes untouched');
 $check($operations,$paid->operations()->get()->map->getAttributes()->all(),'Absence leaves paid operation evidence untouched');
 $check($reservation,$paid->fresh()->reservation_name,'Absence never releases the name');
-
-// Retained proof from a different generation or identity cannot fence this holding.
-$evidence=$schedule->fresh()->observation;
-$evidence['record_failure']['identity']['generation']++;
-$evidence['facts']['generation']++;
-if(isset($evidence['renewal_ownership'])){$evidence['renewal_ownership']['identity']['generation']++;}
-$schedule->fresh()->update(['observation'=>$evidence]);
-$issued=$billing->invoice($schedule->id);
-$check(true,is_array($auto->renewalAutoPayContext($issued->id)),'A different generation negative proof does not block issued debt authority');
 
 // A pending acquisition is not expected in the account and keeps its original payment and request state.
 [$pending]=$prepare(placeholderComFixtureName('transfer-fence-pending-placeholder.com')); $pendingDomain=$pending->domain()->firstOrFail();

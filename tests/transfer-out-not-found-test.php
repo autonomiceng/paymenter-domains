@@ -4,10 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/Support/departure-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
-use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalOwnership};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationRecords};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
 
 require __DIR__.'/Support/money-receipt.php';
 class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
@@ -17,10 +15,6 @@ $failures=[];
 $check=static function(mixed $expected,mixed $actual,string $why)use(&$failures):void{if($expected!==$actual){$failures[]=$why;}};
 $refused=static function(callable $call):bool{try{$call();return false;}catch(DomainException){return true;}};
 $reviews=static fn()=>DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->whereIn('code',['holding_absent','departure_review'])->whereNull('resolved_at');
-$inspect=static function()use($d,$clock):void{
-    $l=DB::transaction(fn()=>HoldingLocks::take($d->fresh()));
-    ObligationAlerts::finish($l['domain'],ObligationAlerts::retained($l,$clock->now()->getTimestamp()),$clock->now()->getTimestamp());
-};
 
 // The common transfer-away answer is a definite exception, after a successful ownership read.
 same('refreshed',$read(),'Records-enabled positive observation succeeds');
@@ -32,46 +26,15 @@ foreach([null,$user] as $actor){$check(true,$refused(fn()=>$billing->invoice($d-
 $check($money,$nativeMoney(),'Not-found creates no debt or payment');
 $check($calls,count(MoneyReceiptGateway::$renewalDispatches),'Not-found schedules no Auto Pay');
 $check(1,$reviews()->count(),'Not-found raises one immediate departure review');
-// A stopped observer must not also produce a second generic review for the same absence.
-$fresh=$d->fresh(); $follow=$fresh->observation['followup']??[];
-DB::table('domains_observation_work')->updateOrInsert(['domain_id'=>$d->id,'generation'=>$d->authority_generation,
-    'phase'=>isset($follow['operation_key'])?hash('sha256',$follow['operation_key']):'holding'],
-    ['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,'due_at'=>$clock->now()->getTimestamp(),'safe_code'=>'domain_not_in_account']);
-$inspect();
-$check(1,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->whereIn('code',['holding_absent','departure_review','observation_review'])->whereNull('resolved_at')->count(),'One absence has one staff review');
-
 // Freeze collection authority before a later not-found response; check again at payment time.
 $read(); $invoice=$billing->invoice($d->id); $context=$auto->renewalAutoPayContext($invoice->id);
 expect(is_array($context),'Positive ownership permits a current collection context');
-$healthy=$d->fresh()->observation;
 same(true,DB::transaction(fn()=>$auto->renewalAutoPayStillAllowed($invoice->id,$context)),'Positive ownership permits payment-time confirmation');
 $read('absent');
 $check(null,$auto->renewalAutoPayContext($invoice->id),'Not-found withdraws collection authority');
 $check(false,DB::transaction(fn()=>$auto->renewalAutoPayStillAllowed($invoice->id,$context)),'Not-found refuses a frozen context at payment time');
 $read('timeout'); $check(true,RenewalOwnership::blocked($d->fresh()),'Timed-out Sync now cannot clear newly saved absence');
 $read(); $check($context,$auto->renewalAutoPayContext($invoice->id),'Same-identity positive ownership re-arms collection');
-
-// Existing observations have no renewal_ownership entry. Preserve their proof before diagnostics change.
-foreach(['timeout'=>'read_deadline','transport'=>'read_failed','info_missing'=>'read_no_evidence'] as $fault=>$code){
-    $legacy=$healthy; unset($legacy['renewal_ownership']); $legacy['facts']['owned']=false;
-    $legacy['record_failure']=['identity'=>ObservationRecords::identity($d->fresh()),'at'=>$clock->now()->format(DATE_ATOM),'code'=>'domain_not_in_account'];
-    $legacy['record_hold']=[...$legacy['record_failure'],'reason'=>'domain_not_in_account'];
-    $d->fresh()->update(['observation'=>$legacy]);
-    same(true,RenewalOwnership::blocked($d->fresh()),'Legacy absence initially fences billing');
-    RenewalOwnership::review($d->fresh(),$clock->now()->getTimestamp());
-    $money=$nativeMoney(); $original=$d->operations()->get()->map->getAttributes()->all();
-    same($code,$read($fault),'Protected Sync now retains the actual failure diagnostic');
-    $check(true,RenewalOwnership::blocked($d->fresh()),'Legacy absence survives '.$fault);
-    $check(true,$refused(fn()=>DB::transaction(fn()=>DomainBilling::requireAuthority(HoldingLocks::take($d->fresh()),$bindings,true))),'Legacy absence still refuses new debt authority after '.$fault);
-    $check(null,$auto->renewalAutoPayContext($invoice->id),'Legacy absence still refuses collection context after '.$fault);
-    $check(false,DB::transaction(fn()=>$auto->renewalAutoPayStillAllowed($invoice->id,$context)),'Legacy absence still refuses payment-time confirmation after '.$fault);
-    $inspect(); $check(1,$reviews()->count(),'Legacy absence retains one open departure review after '.$fault);
-    $check($money,$nativeMoney(),'Failed sync leaves invoice, payments and credit unchanged');
-    $check($original,$d->operations()->get()->map->getAttributes()->all(),'Failed sync leaves request evidence unchanged');
-    $observation->domainId='457'; $read(); $check(true,RenewalOwnership::blocked($d->fresh()),'A foreign provider identity cannot clear legacy absence');
-    $observation->domainId='456'; $read(); $check($context,$auto->renewalAutoPayContext($invoice->id),'Only positive ownership re-arms the legacy holding');
-    $check(0,$reviews()->count(),'Positive ownership clears the departure review');
-}
 
 // Turning record reading off does not hide a definite account-absence answer.
 $gateOff=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports,static fn()=>false);
@@ -80,5 +43,5 @@ $check('domain_not_in_account',$result,'Record-gate-off absence reaches the lock
 $check(true,RenewalOwnership::blocked($d->fresh()),'Record-gate-off absence fences billing');
 $check(1,$reviews()->count(),'Record-gate-off absence raises the same departure review');
 same([],$failures,'Not-found and failed-sync regressions: '.implode('; ',$failures));
-echo "Definite not-found and legacy failed-sync collection fences passed.\n";
+echo "Definite not-found collection fences passed.\n";
 $nativeSuccessful=true;

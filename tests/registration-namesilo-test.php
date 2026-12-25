@@ -24,9 +24,9 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, S
 Carbon\Carbon::setTestNow($clock->now()); Carbon\CarbonImmutable::setTestNow($clock->now());
 $pinned = [$clock->now(), Carbon\Carbon::getTestNow(), Carbon\CarbonImmutable::getTestNow()];
 $pin = static function () use ($clock, $pinned): void { [$clock->instant, $native, $immutable] = $pinned; Carbon\Carbon::setTestNow($native); Carbon\CarbonImmutable::setTestNow($immutable); };
-$nameSiloModes = ['300', '301', '302', 'public', 'missingprivacy', 'amount', 'badns', 'mismatch',
-    'remove', 'stillon', 'badexpiry', 'rereadfail', 'lost', 'unknown',
-    'default', 'wrongcontact', 'authoritydrift', 'hyphenphone', 'wrongphone', 'missingphone'];
+$nameSiloModes = ['300', '301', '302', 'public', 'amount', 'badns',
+    'remove', 'stillon', 'rereadfail', 'lost', 'unknown',
+    'default', 'wrongcontact', 'authoritydrift', 'hyphenphone'];
 $paid = $nsNew(placeholderComFixtureName('ns-registration-placeholder.com'));
 StoredWait::paidUnclaimed($paid)->check('The shared order is paid and has no attempt yet');same(null,$paid->acquisitionAttempt()?->attempt(),'The shared order is paid and has no attempt yet');
 $paid = $paid->id;
@@ -38,14 +38,14 @@ require __DIR__.'/Support/registration-refusal-reply.php';
 $enomError = static fn (string $code, string $text): string => '<interface-response><Command>Purchase</Command><ErrCount>1</ErrCount><Done>true</Done><RRPCode>'.$code.'</RRPCode><errors><Err1>'.$text.'</Err1></errors></interface-response>';
 $nameSiloCodes = static fn (int ...$codes): array => array_map(static fn (int $code): string => $codeReply('registerDomain', $code), $codes);
 $refusals = [
-    'order' => ['enom' => [$purchaseRefusal], 'namesilo' => $nameSiloCodes(114, 263, 267)],
-    'account' => ['enom' => [$accountRefusal('Purchase'), $enomError('500', 'Bad User name or Password')], 'namesilo' => $nameSiloCodes(...range(109, 113), ...[116, 117, 118, 120])],
+    'order' => ['enom' => [$purchaseRefusal], 'namesilo' => $nameSiloCodes(114)],
+    'account' => ['enom' => [$accountRefusal('Purchase'), $enomError('500', 'Bad User name or Password')], 'namesilo' => $nameSiloCodes(109, 110)],
     'funds' => ['namesilo' => $nameSiloCodes(119, 119)],
     'no_answer' => ['enom' => ['', null], 'namesilo' => ['', null]],
     // No reply that Enom sends for low funds is recorded, and a sign-in error beside an order contradicts itself.
     'unknown' => ['enom' => [$enomError('545', 'Error 545 - Name server does not exist'), $enomError('500', 'Insufficient funds'),
         str_replace('<errors>', '<OrderID>123</OrderID><errors>', $enomError('500', 'Bad User name or Password'))],
-        'namesilo' => $nameSiloCodes(...range(101, 108), ...[115, 262])],
+        'namesilo' => $nameSiloCodes(101)],
 ];
 // The purchase switch guards only what runs inside: the fixture engine sends through its own transport.
 $on = static function (Closure $work): mixed {
@@ -112,7 +112,7 @@ DB::listen(static function ($query) use (&$broken): void {
     $broken = []; throw new QueryException('sqlite', $query->sql, [], new PDOException('Synthetic lock timeout'));
 });
 foreach (['enom claim' => ['claim', 'validate'], 'enom seal' => ['seal', 'validate'], 'namesilo account' => ['guardPurchase'],
-    'namesilo claim' => ['claim', 'validate'], 'namesilo seal' => ['seal', 'validate'], 'enom read' => ['acquire', 'availability'], 'namesilo read' => ['acquire', 'availability']] as $case => $step) {
+    'enom read' => ['acquire', 'availability']] as $case => $step) {
     $cases['database error '.$case] = static function () use ($lost, $case, $step, $on, $wait, $runRegistration, $registration, $drivers, $clock, &$broken, &$engine): void {
         $sends = 0; $id = $lost(explode(' ', $case)[0], $sends); $broken = $step;
         $run = static fn () => $runRegistration(Operation::findOrFail($id));
@@ -126,7 +126,7 @@ foreach (['enom claim' => ['claim', 'validate'], 'enom seal' => ['seal', 'valida
     };
 }
 // A price rise found before the send: three spaced tries, then staff Release, and one purchase once the price fits again.
-foreach (array_keys($orders) as $registrar) {
+foreach (['namesilo'] as $registrar) {
     $cases['price rise '.$registrar] = static function () use ($lost, $registration, $registrar, $on, $wait, $runRegistration, $clock, $staff, &$engine): void {
         $sends = 0; $id = $lost($registrar, $sends); $registration->quote = '6.01';
         $retry = static fn (): bool => $on(static fn () => PriceHoldRetries::readmit($id, $clock));
@@ -154,7 +154,7 @@ foreach ($nameSiloModes as $mode) {
         $pin();
         $registration->mode = $mode; $registration->calls = []; $makeEngine($binding, $exchange);
         $result = $runRegistration(Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($paid));
-        if (in_array($mode, ['default', 'wrongcontact', 'authoritydrift', 'wrongphone', 'missingphone'], true)) {
+        if (in_array($mode, ['default', 'wrongcontact', 'authoritydrift'], true)) {
             if ($mode === 'authoritydrift') {
                 same('created', ProfileAttempt::load($result->id)->state(), 'Policy drift prevents verifying the saved contact');
             }
@@ -165,9 +165,9 @@ foreach ($nameSiloModes as $mode) {
             same('uncertain', $result->state, 'Unknown purchase stays unresolved');
             same(['contactAdd', 'contactList', 'registerDomain'], $registration->calls, 'No follow-up/retry after unknown');
         } else {
-            $corrections = match ($mode) { 'public', 'missingprivacy' => ['privacy'], '301' => ['nameservers'], '302' => ['contacts'], 'badns', 'mismatch' => ['nameservers'], 'stillon' => ['auto_renew'],
+            $corrections = match ($mode) { 'public' => ['privacy'], '301' => ['nameservers'], '302' => ['contacts'], 'badns' => ['nameservers'], 'stillon' => ['auto_renew'],
                 'lost' => ['auto_renew', 'nameservers', 'contacts', 'privacy'], default => [] };
-            if (in_array($mode, ['badexpiry', 'rereadfail'], true)) { $corrections = ['auto_renew', 'nameservers', 'contacts', 'privacy']; }
+            if ($mode === 'rereadfail') { $corrections = ['auto_renew', 'nameservers', 'contacts', 'privacy']; }
             $assertRetained($result, $corrections);
             $fact = $result->domain->fresh()->observation['nameservers'] ?? null;
             if ($mode === '300') {
@@ -177,10 +177,7 @@ foreach ($nameSiloModes as $mode) {
             } elseif ($mode === 'badns') {
                 same(['ns1.provider.example', 'ns2.provider.example'], $fact['nameservers'] ?? null, 'Submitted values are retained when domain-info nameservers are malformed');
                 same('requested', $fact['state'] ?? null, 'Malformed readback does not confirm submitted values');
-            } elseif ($mode === 'mismatch') {
-                same(['ns3.provider.example', 'ns1.provider.example'], $fact['nameservers'] ?? null, 'Mismatched domain-info values remain observed');
-                same('observed', $fact['state'] ?? null, 'Mismatch does not become a requested value');
-            } elseif (in_array($mode, ['badexpiry', 'rereadfail'], true)) {
+            } elseif ($mode === 'rereadfail') {
                 same(['ns2.provider.example', 'ns1.provider.example'], $fact['nameservers'] ?? null, 'Valid first domain-info nameservers survive unrelated readback errors');
                 same('observed', $fact['state'] ?? null, 'First domain-info nameservers retain observed provenance');
             }

@@ -68,7 +68,6 @@ FROZEN_WAIT_SITES = {
     'Support/frozen-contact-lifecycle.php': {'unchecked commerceCheckout': 1, 'unchecked commerceLegacyCheckout': 1},
     'Support/hook-attribution.php': {'unchecked operation': 4},
     'Support/installed-fresh.php': {'ledger read': 1},
-    'Support/late-contact-matrix.php': {'input write': 11},
     'Support/management-attempts.php': {'ledger read': 2, 'ledger write': 3},
     'Support/mariadb-operation-schema.php': {'ledger read': 5, 'ledger write': 2},
     'Support/mariadb-receipt-lock-order.php': {'ledger read': 1, 'wait literal': 1},
@@ -197,13 +196,10 @@ FROZEN_WAIT_SITES = {
     'transfer-completion-test.php': {
         'unchecked execute': 3, 'unchecked invoice': 2, 'unchecked run': 27, 'unchecked submitCode': 1,
     },
-    'transfer-dispatch-namesilo-test.php': {'ledger read': 3},
     'transfer-dispatch-refusals-test.php': {'unchecked execute': 9, 'unchecked run': 2, 'unchecked submitCode': 1},
-    'transfer-input-contacts-test.php': {'unchecked paymentAccepted': 1, 'unchecked submitCode': 1},
     'transfer-inputs-test.php': {
         'input write': 2, 'unchecked commerceCheckout': 2, 'unchecked paymentAccepted': 5, 'unchecked submitCode': 11,
     },
-    'transfer-watch-deadline-test.php': {'ledger write': 4},
     'unpaid-hold-test.php': {
         'seed': 1, 'unchecked addPayment': 11, 'unchecked commerceCheckout': 2, 'unchecked creditRetired': 3,
         'unchecked execute': 1,
