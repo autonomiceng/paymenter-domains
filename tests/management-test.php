@@ -3,11 +3,11 @@
 declare(strict_types=1);
 require __DIR__.'/Support/management.php';
 use App\Models\Role;
-use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
+use Illuminate\Support\Facades\{Cache, DB};
+use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, DomainSnapshot, ExpiryPrecision, NameserverEvidence, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, ManagementRequest};
-use Paymenter\Extensions\Servers\Domains\Holding\{Customer\DomainStateInputs, History\DomainHistory};
+use Paymenter\Extensions\Servers\Domains\Holding\{Customer\DomainStateInputs, History\DomainHistory, History\RegistrarChanges};
 use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 [$d,$driver,$original]=$holding(placeholderComFixtureName('manage-basic-placeholder.com'));
 $history=static fn(Paymenter\Extensions\Servers\Domains\Models\Domain $of,Reader $reader)=>DomainHistory::entries($of->fresh(),DomainStateInputs::one($of->fresh()),$reader);
@@ -52,6 +52,10 @@ expect($ledger !== null && $ledger->readToken === null, 'Management keeps the or
 same('succeeded',$management->run($management->request($staff->fresh(),$named->id,'lock',['locked'=>false],$key(),$driver,'staff_correction')->id,$driver)->state,'A staff change completes');
 $told=static fn(Reader $reader)=>json_encode($history($named,$reader),JSON_THROW_ON_ERROR);
 expect(str_contains($told(Reader::Staff),'Alex Admin')&&!str_contains($told(Reader::Customer),'Alex')&&array_filter(array_column($history($named,Reader::Customer),'request'))===[],'domain.history-names: A customer never sees a staff name.');
+// Three complete reads with no request between them; the second one can't tell the privacy.
+$binding=$driver->capabilities()->binding;foreach([true,null,false] as $day=>$privacy){$at=$clock->now()->modify('+'.($day+1).' days');
+    DB::transaction(static fn()=>RegistrarChanges::record($named->fresh(),new DomainSnapshot($binding,$named->domain,true,new DateEvidence('2028-10-18',ExpiryPrecision::Date,'synthetic'),false,$privacy,true,$named->provider_domain_id,true,NameserverEvidence::observed(['ns1.example.net','ns2.example.net'],'enom_getdns',$at)),false,collect(),$at));}
+same([['privacy',['on'=>false]]],array_values(array_map(static fn($e)=>[$e['kind'],$e['facts']],array_filter($history($named,Reader::Customer),static fn($e)=>$e['outcome']==='found'))),'domain.history-registrar: A change made at the registrar itself is told once.');
 [$d,$driver]=$holding(placeholderComFixtureName('manage-race-placeholder.com'));$op=$submit($d,$driver,'lock',['locked'=>false]);$state->during=static fn()=> $d->service->update(['status'=>'suspended']);same('held',$management->run($op->id,$driver)->state,'Native drift during preflight refuses seal');same(['GetDomainInfo'],array_column($state->calls,0),'Changed authority no send');
 // A refused contact keeps the customer's details out of the error's trace, even where traces keep arguments.
 $ignore=ini_set('zend.exception_ignore_args','0');$sensitive=[...$original->payload['contacts']['registrant'],'email_address'=>'CONTACT-TRACE-SENTINEL'];

@@ -80,7 +80,7 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 - domain.hosting: Add hosting to a domain.
 - domain.history: See what happened to the domain, with its invoices.
 - domain.history-names: A customer never sees a staff name.
-- domain.history-registrar: See a change that was made at the registrar itself. (no test yet)
+- domain.history-registrar: See a change that was made at the registrar itself.
 - domain.refused: Learn that the registrar refused a change, and what to do.
 - domain.help: Open an explanation beside a setting.
 - domain.left: A domain that moved to another registrar stays readable, without controls.
