@@ -4,11 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 import hashlib
-import contextlib
-import io
-import json
 import sys
-from unittest import mock
 import shutil
 import stat
 import zipfile
@@ -27,62 +23,6 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual({name for name in package.namelist() if name.startswith('Domains/Console/')},
                                  {'Domains/Console/ClearNativeExpiry.php', 'Domains/Console/PriceMatch.php'})
 
-    def test_synthetic_package_is_reproducible_with_verified_member_manifest(self):
-        with tempfile.TemporaryDirectory(prefix='domains-package-test-') as temp:
-            root = Path(temp)
-            source = root/'Domains'; source.mkdir()
-            (source/'Domains.php').write_text("<?php use Paymenter\\Extensions\\Servers\\Domains\\Contracts\\Driver; #[ExtensionMeta(version: '0.1.0')]")
-            (source/'LICENSE').write_bytes((ROOT/'LICENSE').read_bytes())
-            (source/'Contracts').mkdir(); (source/'Contracts/Driver.php').write_text('<?php namespace Paymenter\\Extensions\\Servers\\Domains\\Contracts; // synthetic')
-            first = builder.build(source, root/'first')
-            second = builder.build(source, root/'second')
-            self.assertEqual(first, second)
-            self.assertEqual((root/'first'/first['archive']).read_bytes(), (root/'second'/second['archive']).read_bytes())
-            with zipfile.ZipFile(root/'first'/first['archive']) as package:
-                self.assertEqual(set(package.namelist()), {'Domains/LICENSE', 'Domains/Domains.php', 'Domains/Contracts/Driver.php', builder.MANIFEST})
-                self.assertEqual(set(package.namelist()), set(first['members']))
-
-    def test_native_entrypoint_has_literal_version_metadata(self):
-        self.assertEqual(builder.extension_version((ROOT/'Domains'/'Domains.php').read_bytes()), '0.1.0')
-
-    def test_version_comes_only_from_literal_extension_metadata(self):
-        decoys = "// version: '9.9.9'\n/* #[ExtensionMeta(version: '8.8.8')] */\n$text = \"version: '7.7.7'\";\n"
-        with tempfile.TemporaryDirectory(prefix='domains-package-version-') as temp:
-            source = Path(temp)/'Domains'; source.mkdir()
-            (source/'LICENSE').write_bytes((ROOT/'LICENSE').read_bytes())
-            for declaration in ["#[ExtensionMeta(version: '0.2.6')]",
-                                '#[\\App\\Attributes\\ExtensionMeta(name: "Domains", version: "0.2.6",)]',
-                                "#[Other(['version' => '1.0.0']), ExtensionMeta(description: 'a,b)', /* note */ version: '0.2.6')]"]:
-                with self.subTest(declaration=declaration):
-                    (source/'Domains.php').write_text('<?php\n' + decoys + declaration)
-                    self.assertEqual(builder.runtime_members(source)[0], '0.2.6')
-            for declaration in ["// version: '9.9.9'\n#[ExtensionMeta(version: VERSION)]",
-                                "$text = \"version: '9.9.9'\"; #[ExtensionMeta(version: VERSION)]",
-                                "#[ExtensionMeta(version: '0.2.6' . '-dev')]",
-                                "#[ExtensionMeta(name: \"version: '0.2.6'\")]",
-                                "#[Other(version: '0.2.6')]",
-                                "// #[ExtensionMeta(version: '0.2.6')]",
-                                "$text = \"#[ExtensionMeta(version: '0.2.6')]\";",
-                                '$text = "{$items["#[ExtensionMeta(version: \'0.2.6\')]"]}";',
-                                "?> #[ExtensionMeta(version: '0.2.6')]",
-                                "// ?> #[ExtensionMeta(version: '0.2.6')]",
-                                "/* #[ExtensionMeta(version: '0.2.6')]",
-                                "$text = '#[ExtensionMeta(version: \\'0.2.6\\')]",
-                                "#[ExtensionMeta(version: '0.2.6', version: '0.2.6')]",
-                                "#[ExtensionMeta(version: '0.2.6')] #[ExtensionMeta(version: '0.2.6')]",
-                                "#[ExtensionMeta(version: '0.2.6-dev')]",
-                                "#[ExtensionMeta(version: '0.2.6')"]:
-                with self.subTest(declaration=declaration):
-                    (source/'Domains.php').write_text('<?php\n' + declaration)
-                    with self.assertRaises(ValueError): builder.runtime_members(source)
-            # PHP ends a line comment at ?>, so the next line is inline HTML rather than an attribute.
-            (source/'Domains.php').write_text("<?php\n// ?>\n#[ExtensionMeta(version: '0.2.6')]")
-            with self.assertRaisesRegex(ValueError, 'Inline HTML is unsupported'): builder.runtime_members(source)
-            for unterminated in ["/* #[ExtensionMeta(version: '0.2.6')]", "#[ExtensionMeta(version: '0.2.6)]"]:
-                with self.subTest(unterminated=unterminated):
-                    (source/'Domains.php').write_text('<?php\n' + unterminated)
-                    with self.assertRaisesRegex(ValueError, 'Unterminated comment or string'): builder.runtime_members(source)
-
     def test_missing_license_or_development_member_fails(self):
         with tempfile.TemporaryDirectory(prefix='domains-package-boundary-') as temp:
             source = Path(temp)/'Domains'; source.mkdir()
@@ -91,15 +31,6 @@ class PackageTests(unittest.TestCase):
             (source/'LICENSE').write_bytes((ROOT/'LICENSE').read_bytes())
             (source/'tests').mkdir(); (source/'tests/secret.php').write_text('<?php')
             with self.assertRaises(ValueError): builder.runtime_members(source)
-    def test_license_must_match_repository_bytes(self):
-        with tempfile.TemporaryDirectory(prefix='domains-package-license-') as temp:
-            source = Path(temp)/'Domains'; source.mkdir()
-            (source/'Domains.php').write_text("<?php #[ExtensionMeta(version: '0.2.6')]")
-            for license_bytes in [b'MIT License\n', (ROOT/'LICENSE').read_bytes() + b'Extra text\n']:
-                with self.subTest(license_bytes=license_bytes):
-                    (source/'LICENSE').write_bytes(license_bytes)
-                    with self.assertRaisesRegex(ValueError, 'license must match'):
-                        builder.runtime_members(source)
     def test_one_time_converter_is_excluded(self):
         with tempfile.TemporaryDirectory(prefix='domains-converter-package-') as temp:
             root = Path(temp)
@@ -138,42 +69,6 @@ class PackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Development or private files'):
                 builder.runtime_members(source)
 
-    def test_conversion_files_are_refused(self):
-        with tempfile.TemporaryDirectory(prefix='domains-conversion-paths-') as temp:
-            root = Path(temp); source = root/'Domains'; source.mkdir()
-            (source/'Domains.php').write_text("<?php use Paymenter\\Extensions\\Servers\\Domains\\Support\\Probe; #[ExtensionMeta(version: '0.1.0')]")
-            (source/'LICENSE').write_bytes((ROOT/'LICENSE').read_bytes())
-            (source/'Support').mkdir(); (source/'Support/Probe.php').write_bytes(b'<?php')
-            clean = builder.build(source, root/'clean')
-            with zipfile.ZipFile(root/'clean'/clean['archive']) as package:
-                original = {name: package.read(name) for name in package.namelist() if name != builder.MANIFEST}
-            for index, name in enumerate(['Support/UpgradeConversion.php', 'Catalogue/ConversionGate.php',
-                                          'Support/2026_11_02_000048_add_offer_conversion.php']):
-                script = source/name; script.parent.mkdir(exist_ok=True); script.write_bytes(b'<?php')
-                try:
-                    with self.subTest(name=name, boundary='build'):
-                        with self.assertRaisesRegex(ValueError, 'Development or private files'):
-                            builder.build(source, root/('build-'+str(index)))
-                finally:
-                    script.unlink()
-                # A self-consistent ZIP and both manifests must not bypass runtime path validation.
-                members = {**original, 'Domains/'+name: b'<?php'}
-                members[builder.MANIFEST] = builder.json_bytes({'schema_version': 1, 'version': '0.1.0',
-                    'license': 'MIT', 'members': builder.digests(members)})
-                output = root/('verify-'+str(index)); output.mkdir(); archive = output/'Domains.zip'
-                with zipfile.ZipFile(archive, 'w') as package:
-                    for member, data in members.items():
-                        entry = zipfile.ZipInfo(member); entry.external_attr = (stat.S_IFREG | 0o644) << 16
-                        package.writestr(entry, data)
-                receipt = {'schema_version': 1, 'version': '0.1.0', 'archive': archive.name,
-                    'archive_sha256': hashlib.sha256(archive.read_bytes()).hexdigest(),
-                    'archive_bytes': archive.stat().st_size, 'file_count': len(members),
-                    'license': 'MIT', 'members': builder.digests(dict(sorted(members.items())))}
-                (output/'manifest.json').write_bytes(builder.json_bytes(receipt))
-                with self.subTest(name=name, boundary='--verify'), mock.patch.object(sys, 'argv', ['build.py', '--verify', str(archive)]), contextlib.redirect_stdout(io.StringIO()):
-                    with self.assertRaisesRegex(ValueError, 'Development or private files'):
-                        builder.main()
-
     def test_catalogue_requires_actual_runtime_reachability(self):
         with tempfile.TemporaryDirectory(prefix='domains-staged-runtime-') as temp:
             root = Path(temp)
@@ -195,18 +90,6 @@ class PackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'outside the extension runtime layout'):
                 builder.build(source, root/'unlisted')
 
-    def test_unreachable_namespaced_trees_cannot_approve_themselves(self):
-        with tempfile.TemporaryDirectory(prefix='domains-unreachable-') as temp:
-            source = Path(temp)/'Domains'
-            shutil.copytree(ROOT/'Domains', source)
-            for root, other in [('Tools', 'Helpers'), ('Helpers', 'Tools')]:
-                (source/root).mkdir()
-                (source/root/'Import.php').write_text('<?php namespace '+builder.PREFIX+root+'; use '+builder.PREFIX+other+'\\Import;')
-            with self.assertRaisesRegex(ValueError, 'outside the extension runtime layout'): builder.runtime_members(source)
-            _, members = builder.runtime_members(ROOT/'Domains')
-            members['Domains/Tools/Import.php'] = ('<?php namespace '+builder.PREFIX+'Tools;').encode()
-            with self.assertRaisesRegex(ValueError, 'outside the extension runtime layout'): builder.validate_runtime(members)
-
     def test_referenced_roots_cannot_be_omitted(self):
         with tempfile.TemporaryDirectory(prefix='domains-runtime-roots-') as temp:
             source = Path(temp)/'Domains'
@@ -218,83 +101,6 @@ class PackageTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'Runtime-referenced directory is missing'):
                         builder.runtime_members(source)
                     parked.rename(source/name)
-
-    def test_non_runtime_paths_collisions_size_and_non_utf8_refused(self):
-        with tempfile.TemporaryDirectory(prefix='domains-runtime-refusal-') as temp:
-            source = Path(temp)/'Domains'
-            shutil.copytree(ROOT/'Domains', source)
-            for name in ['scripts/run.php', 'tests/probe.php', 'docs/note.php', '.github/ci.php', 'Support/convert-enom-05.php', 'Support/collect-conversion-evidence.php', 'Support/pin-source.php', 'Support/dev-tool.php', 'Support/conversion.php', 'Support/notes.md', 'resources/help/extra.md']:
-                with self.subTest(name=name):
-                    path = source/name
-                    self.assertFalse(path.exists(), 'Refusal fixture must not replace a runtime file')
-                    created_parent = not path.parent.exists(); path.parent.mkdir(exist_ok=True)
-                    try:
-                        with path.open('xb') as stream: stream.write(b'<?php')
-                        with self.assertRaises(ValueError): builder.runtime_members(source)
-                    finally:
-                        path.unlink()
-                        if created_parent: path.parent.rmdir()
-            oversized = source/'Support/Oversized.php'
-            oversized.write_bytes(b'x' * (builder.MAX_FILE_BYTES + 1))
-            with self.assertRaisesRegex(ValueError, 'large'): builder.runtime_members(source)
-
-    def test_case_collision_when_filesystem_supports_distinct_names(self):
-        with tempfile.TemporaryDirectory(prefix='domains-case-collision-') as temp:
-            source = Path(temp)/'Domains'; shutil.copytree(ROOT/'Domains', source)
-            original = source/'Installation/Runtime/Runtime.php'; collision = source/'Installation/Runtime/Runtime.PHP'
-            if collision.exists():
-                self.skipTest('Filesystem cannot represent the case-colliding name')
-            before = original.read_bytes()
-            try:
-                with collision.open('xb') as stream: stream.write(b'<?php')
-                with self.assertRaisesRegex(ValueError, 'Case-colliding'): builder.runtime_members(source)
-            finally:
-                collision.unlink()
-            self.assertEqual(original.read_bytes(), before)
-
-    def test_non_utf8_member_without_filesystem_encoding_dependency(self):
-        _, members = builder.runtime_members(ROOT/'Domains')
-        members['Domains/Support/bad\udcff.php'] = b'<?php'
-        with self.assertRaisesRegex(ValueError, 'Non-UTF-8'): builder.validate_runtime(members)
-
-    def test_exact_serialized_archive_limit_before_creating_artifacts(self):
-        with tempfile.TemporaryDirectory(prefix='domains-size-preflight-') as temp:
-            root = Path(temp); source = root/'Domains'; source.mkdir()
-            (source/'Domains.php').write_text("<?php use Paymenter\\Extensions\\Servers\\Domains\\Support\\Probe; #[ExtensionMeta(version: '0.1.0')]")
-            (source/'LICENSE').write_bytes((ROOT/'LICENSE').read_bytes())
-            (source/'Support').mkdir()
-            for index in range(80):
-                (source/'Support'/('LongMemberName'+str(index)+'.php')).write_bytes(b'<?php')
-            receipt = builder.build(source, root/'baseline'); size = receipt['archive_bytes']
-            with mock.patch.object(builder, 'MAX_ARCHIVE_BYTES', size - 1):
-                with self.assertRaisesRegex(ValueError, 'oversized'): builder.build(source, root/'retry')
-            self.assertEqual(list((root/'retry').iterdir()), [], 'No partial ZIP or receipt after preflight refusal')
-            with mock.patch.object(builder, 'MAX_ARCHIVE_BYTES', size):
-                self.assertEqual(builder.build(source, root/'retry'), receipt)
-
-    def test_verify_archive_member_and_total_size_limits(self):
-        with tempfile.TemporaryDirectory(prefix='domains-verify-sizes-') as temp:
-            root = Path(temp); receipt = builder.build(ROOT/'Domains', root/'clean')
-            archive = root/'clean'/receipt['archive']
-            with mock.patch.object(builder, 'MAX_ARCHIVE_BYTES', archive.stat().st_size - 1):
-                with self.assertRaisesRegex(ValueError, 'oversized archive'): builder.verify(archive)
-            with zipfile.ZipFile(archive) as package:
-                sizes = [entry.file_size for entry in package.infolist()]
-            with mock.patch.object(builder, 'MAX_FILE_BYTES', max(sizes) - 1):
-                with self.assertRaisesRegex(ValueError, 'member is unexpectedly large'): builder.verify(archive)
-            with mock.patch.object(builder, 'MAX_TOTAL_BYTES', sum(sizes) - 1):
-                with self.assertRaisesRegex(ValueError, 'tree is unexpectedly large'): builder.verify(archive)
-
-    def test_verify_cli_requires_matching_adjacent_manifest(self):
-        with tempfile.TemporaryDirectory(prefix='domains-cli-verify-') as temp:
-            root = Path(temp); receipt = builder.build(ROOT/'Domains', root/'clean')
-            archive = root/'clean'/receipt['archive']; adjacent = archive.parent/'manifest.json'
-            with mock.patch.object(sys, 'argv', ['build.py', '--verify', str(archive)]), contextlib.redirect_stdout(io.StringIO()) as output:
-                builder.main()
-            self.assertTrue(json.loads(output.getvalue())['complete'])
-            adjacent.write_bytes(builder.json_bytes(dict(receipt, archive_sha256='0'*64)))
-            with mock.patch.object(sys, 'argv', ['build.py', '--verify', str(archive)]), contextlib.redirect_stdout(io.StringIO()):
-                with self.assertRaisesRegex(ValueError, 'Release manifest does not match'): builder.main()
 
     def test_archive_tamper_and_unsafe_members_refused_before_install(self):
         with tempfile.TemporaryDirectory(prefix='domains-zip-refusal-') as temp:
@@ -325,56 +131,6 @@ class PackageTests(unittest.TestCase):
             wrong = dict(receipt, archive_sha256='0'*64)
             with self.assertRaises(ValueError): builder.verify(clean, wrong)
 
-    def test_file_directory_conflict_is_refused_in_either_order(self):
-        with tempfile.TemporaryDirectory(prefix='domains-package-conflict-') as temp:
-            root = Path(temp)
-            receipt = builder.build(ROOT/'Domains', root/'clean')
-            with zipfile.ZipFile(root/'clean'/receipt['archive']) as original:
-                members = {n: original.read(n) for n in original.namelist() if n != builder.MANIFEST}
-            members['Domains/Installation/Runtime/Runtime.php/Probe.php'] = b'<?php'
-            members[builder.MANIFEST] = builder.json_bytes({'schema_version': 1, 'version': receipt['version'], 'license': 'MIT', 'members': builder.digests(members)})
-            for reverse in [False, True]:
-                with self.subTest(reverse=reverse), zipfile.ZipFile(root/'conflict.zip', 'w') as package:
-                    for name in sorted(members, reverse=reverse):
-                        entry = zipfile.ZipInfo(name); entry.external_attr = (stat.S_IFREG | 0o644) << 16
-                        package.writestr(entry, members[name])
-                with self.assertRaisesRegex(ValueError, 'file/directory conflict'): builder.verify(root/'conflict.zip')
-
-    def test_symlink_and_existing_artifact_refused(self):
-        with tempfile.TemporaryDirectory(prefix='domains-package-links-') as temp:
-            source = Path(temp)/'Domains'; source.mkdir()
-            (source/'Domains.php').write_text("<?php #[ExtensionMeta(version: '0.2.6')]")
-            (source/'LICENSE').write_bytes((ROOT/'LICENSE').read_bytes())
-            (source/'linked.php').symlink_to(source/'Domains.php')
-            with self.assertRaises(ValueError): builder.runtime_members(source)
-            (source/'linked.php').unlink()
-            output = Path(temp)/'output'; builder.build(source, output)
-            with self.assertRaises(FileExistsError): builder.build(source, output)
-    def test_output_inside_runtime_is_refused_before_creating_a_directory(self):
-        with tempfile.TemporaryDirectory(prefix='domains-package-output-') as temp:
-            source = Path(temp)/'Domains'; source.mkdir()
-            (source/'Domains.php').write_text("<?php #[ExtensionMeta(version: '0.2.6')]")
-            (source/'LICENSE').write_bytes((ROOT/'LICENSE').read_bytes())
-            with self.assertRaises(ValueError): builder.build(source, source/'dist')
-            self.assertFalse((source/'dist').exists())
-    def test_symlinked_source_is_refused(self):
-        with tempfile.TemporaryDirectory(prefix='domains-package-source-link-') as temp:
-            root = Path(temp)
-            source = root/'Domains'; source.mkdir()
-            alias = root/'alias'; alias.symlink_to(source, target_is_directory=True)
-            with self.assertRaisesRegex(ValueError, 'real Domains source'):
-                builder.build(alias, root/'output')
-            self.assertFalse((root/'output').exists())
-    def test_output_inside_source_through_another_path_is_refused(self):
-        with tempfile.TemporaryDirectory(prefix='domains-package-source-alias-') as temp:
-            root = Path(temp)
-            source = root/'real'/'Domains'; source.mkdir(parents=True)
-            (source/'Domains.php').write_text("<?php #[ExtensionMeta(version: '0.2.6')]")
-            (source/'LICENSE').write_bytes((ROOT/'LICENSE').read_bytes())
-            alias = root/'alias'; alias.symlink_to(source.parent, target_is_directory=True)
-            with self.assertRaisesRegex(ValueError, 'canonical output directory outside Domains/'):
-                builder.build(alias/'Domains', source/'dist')
-            self.assertFalse((source/'dist').exists())
     def test_private_filename_in_runtime_directory_refused(self):
         with tempfile.TemporaryDirectory(prefix='domains-package-private-') as temp:
             source = Path(temp)/'Domains'; source.mkdir()

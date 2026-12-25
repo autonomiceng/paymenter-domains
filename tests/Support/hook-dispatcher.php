@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use App\Models\Service;
-use Illuminate\Support\Facades\{DB,Event,Log,View};
+use Illuminate\Support\Facades\{DB,Event,View};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\NativeServerGuard;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, InvoiceBinding};
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;

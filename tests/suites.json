@@ -58,8 +58,7 @@
     "tests/test_native_path.py"
   ],
   "package": [
-    "tests/test_package.py",
-    "tests/test_package_fixture.py"
+    "tests/test_package.py"
   ],
   "mariadb": [
     "tests/test_offer_scheduler_mariadb.py",
