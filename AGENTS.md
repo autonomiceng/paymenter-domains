@@ -41,19 +41,54 @@ translate:
 
 ## Tests
 
-- Setup and limits: [verification](docs/testing.md). Build the suite image once with
-  `python3 scripts/bootstrap.py --download`.
-- One file: `scripts/test.py --only tests/<file>`. Native tests also need `PAYMENTER_TEST_APP` set to a pristine
-  copy of the pinned Paymenter release (see `paymenter.version`) with vendor, and `DOMAINS_TEST_AE` set to a paymenter-stripe checkout that has
-  `AE_COMMIT` from `scripts/native.py`.
-- Test behavior: data and who sees it, status, actions, links, money, refusal reasons, escaping, legal and consent words, accessible
-  names. Do not pin other copy; words are reviewed, and a reword must not break a test.
-- Before a commit, run the tests the change affects: `python3 scripts/affected.py --files <changed paths> --suite <suite>`
-  for each suite in `tests/suites.json` plus `native`; pass the listed paths to `--only`. For committed changes use
-  `--base origin/main` instead of `--files`. Add a test the map cannot find through imports or file names under
-  `explicit` in `tests/affected.json`.
-- Native and UI tests need `PAYMENTER_TEST_APP`. Run MariaDB tests in their own `scripts/test.py` call.
-- Register a new non-native test in its `tests/suites.json` category.
+- Read [testing](docs/testing.md) before you run, add or delete a test.
+- Before a commit, run the tests `scripts/affected.py` picks for the change.
+- Test behavior: data and who sees it, status, actions, links, money, refusal reasons, escaping, legal and consent words,
+  accessible names. Do not pin other copy; words are reviewed, and a reword must not break a test.
+
+## Docs
+
+Read a page when your change touches its subject. Each fact has one home; link to it.
+
+| Page | Read it when you |
+| --- | --- |
+| [README](README.md) | install the extension or turn on registrar writes |
+| [CONTRIBUTING](CONTRIBUTING.md) | open a pull request |
+| [SECURITY](SECURITY.md) | report a vulnerability |
+| [Domains/README](Domains/README.md) | look for the runtime entry points |
+| [Layout](docs/design/layout.md) | add, move or name a class, or change what a host panel or theme calls |
+| [Data model](docs/design/data-model.md) | change a table, an encrypted field, a setting store, a time column or a lock |
+| [Extension conventions](docs/paymenter-extension-conventions.md) | touch anything Paymenter owns |
+| [Native lifecycle](docs/design/native-lifecycle.md) | change how native services, invoices, cancellations or editors relate to domains |
+| [Testing](docs/testing.md) | run, choose, add or delete tests |
+| [Wording](docs/wording.md) | write words a customer or staff member reads |
+| [Runtime](docs/runtime.md) | change scheduling, workers, queues or what a theme reads |
+| [Release runbook](docs/release-runbook.md) | release, upgrade, roll back or change a deployment setting |
+| [Retention](docs/retention.md) | change what is kept or deleted, or customer deletion |
+| [NameSilo facts](docs/design/namesilo-provider-facts.md) | change any registrar behavior: confirmed facts, Enom and NameSilo differences, unchecked items |
+| [NameSilo API contract](docs/design/api-contract.md) | change a NameSilo command, field or reply code |
+| [Enom driver](docs/design/enom-driver.md) | change an Enom read, price or order check |
+| [Offer feeds](docs/design/offer-feeds.md) | change price syncs, terms, registry fields or closed TLDs |
+| [Catalogue quarantine](docs/design/catalogue.md) | change how an unusable price row is handled |
+| [Live approval](docs/design/live-activation.md) | change Registrar requests or Live site settings |
+| [Local account enrollment](docs/design/local-account-binding.md) | change how a NameSilo key is connected |
+| [NameSilo admitted transport](docs/design/namesilo-admitted-transport.md) | change how NameSilo requests are sent and counted |
+| [NameSilo TEST runtime](docs/namesilo-test-runtime.md) | set up or change NameSilo TEST |
+| [NameSilo profiles](docs/design/namesilo-profile-operations.md) | change NameSilo contact profiles |
+| [Transfers](docs/design/transfers.md) | change transfer checks, codes, sends or completion |
+| [Management](docs/design/management.md) | change a domain change: nameservers, contacts, lock, DNS, DS or glue |
+| [Management sequences](docs/design/management-sequence.md) | change one-record-at-a-time DNS or DS changes |
+| [NameSilo DNS](docs/design/namesilo-dns-primitives.md) and [DS](docs/design/namesilo-ds-primitives.md) | change NameSilo record reads or writes |
+| [Observation](docs/design/observation.md) | change scheduled registrar reads or record inventory |
+| [Receipt returns](docs/receipt-returns.md) | change refunds, account credit or AE Stripe returns |
+| [Complimentary accounts](docs/complimentary-accounts.md) | change free domains for a customer |
+| [Reminders](docs/design/reminders.md) | change customer notices or staff alerts |
+| [Staff settings](docs/design/staff-settings.md) | change New sales, late renewal, TLD prices or the card fee |
+| [Registrar balances](docs/design/registrar-balances.md) | change balance reads or the renewal forecast |
+| [Imports](docs/adoption.md), [preview](docs/design/adoption-preview.md), [NameSilo import](docs/design/namesilo-import.md) | change domain import |
+| [NameSilo adapter](Domains/Registrars/NameSilo/README.md) | change NameSilo reads, prices or order history |
+| [Phone library](Domains/Management/Contacts/Phone/README.md) | update the bundled phone number library |
+| [scripts](scripts/README.md), [tests](tests/README.md) | change a development tool or the test layout |
 
 ## Provider and upgrade rules
 
