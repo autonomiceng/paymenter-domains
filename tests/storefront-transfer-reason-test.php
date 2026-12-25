@@ -83,6 +83,9 @@ expect(str_contains($unknown['html'],'data-domains-retry'),'Unknown eligibility 
 $state->transferable='true';
 $result = $check();
 same('transferable', $result['status'], 'Eligible name offers a transfer');
+$tile = storefrontDom($result['html']);
+same([1, '1'], [preg_match('/^\$\d+\.\d{2}$/', trim($tile->evaluate('string(//*[@data-register-total])'))), $tile->evaluate('string(//*[@data-term-line][not(@hidden)]/@data-term-line)')],
+    'Check a domain registered elsewhere and see what its transfer costs and adds.');
 $reads = $state->calls;
 same('taken', $store->check('transfer-placeholder.com',false,true)['status'], 'Hosting can use the name before the transfer check');
 same($reads + 1, $state->calls, 'The hosting lookup only reads registration');
@@ -120,6 +123,7 @@ $public->states = ['pending transfer'];
 $assertRefusal($check(), 'already in progress');
 $page = (new OwnedTransferController($store))->show($req(['name' => 'transfer-placeholder.com'], 'GET'))->render();
 expect(str_contains($page, 'data-mode="transfer"'), 'Transfer page requests transfer results');
+expect(storefrontDom($page)->query('//*[@id="domains-before"]//li')->length > 0, 'Read what to do at the current registrar before the transfer.');
 // A dated registry wait gives its end, under one policy for the reason and the date, beside a registrar lock.
 $public->states=['client transfer prohibited'];
 $public->created=$now->modify('-30 minutes')->format(DATE_ATOM);
