@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionPaymentReview;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts, StatusMark};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts, TransferChecks};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
@@ -135,7 +135,7 @@ final class DomainNotices
             $cause=rtrim(preg_replace('/^Not sent: /','',(string)(str_ends_with((string)$op->safe_code,'_call_cap')?Labels::requestStatus($op)['reason']:Labels::reason($op->safe_code,$op->funding_basis==='complimentary'))),'.');
             $title=$cause===Labels::NOT_SENT_TO_ENOM?Labels::action($op->action).' '.lcfirst($cause).'.':(in_array($op->safe_code,\Paymenter\Extensions\Servers\Domains\Data\ResultReason::REFUSED_HOLDS,true)?$cause.'.':Labels::action($op->action).($op->state==='held'?' not sent'.($cause===''?'':': '.(preg_match('/\A(?:Enom|NameSilo)\b/',$cause)?$cause:lcfirst($cause))).'.':' not confirmed by the registrar.'));
             // The transfer was sent: the fix is with the old registrar.
-            if ($approval) { $title=Labels::action($op->action).' sent: '.lcfirst($cause).'. '.RequestFacts::OLD_REGISTRAR_FIX; }
+            if ($approval) { $title=Labels::action($op->action).' sent: '.lcfirst($cause).'. '.TransferChecks::OLD_REGISTRAR_FIX; }
             // A held order's cause reads as its request Review says it.
             try{$title=RequestFacts::readyMessage($op)??RequestFacts::heldCause($op)??$title;}catch(\Throwable){}
             // An order waiting only for Orders names the one fix, the registrar's Orders switch.

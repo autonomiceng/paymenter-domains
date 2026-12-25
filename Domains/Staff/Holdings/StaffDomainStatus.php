@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStat
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, OperationQueries, PaidUncertainty, RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, OperationQueries, PaidUncertainty, RequestFacts, TransferChecks};
 /** The staff view of a domain's status: the customer's status words, with the one staff step under them.
  * Status words come from DomainStatus, except held registrations and staff-held transfers: both read Under review, amber for staff and cyan for customers. The step is staff-only.
  * Where the domain only says a request is in the way, the head word stays the customer's and the step names that request (RequestFacts::status reason).
@@ -26,7 +26,7 @@ final class StaffDomainStatus
     private const TRANSFERRING = 'Transfer in progress.';
     private const RENEWING = 'Renewal in progress.';
     /** Steps that wait on the customer or on work already running. Every other step is a job for staff. */
-    private const WAITING = [RequestFacts::AUTO_TRANSFER,self::UNPAID, self::NO_CODE, self::NO_SETUP, self::REGISTERING, self::TRANSFERRING];
+    private const WAITING = [TransferChecks::AUTO_TRANSFER,self::UNPAID, self::NO_CODE, self::NO_SETUP, self::REGISTERING, self::TRANSFERRING];
     private const CHECK = 'Check the domain.';
     /** Customers are sent to support (DomainPage::LATE, RESTORE). Staff are support, so they get this step instead. */
     public const LATE = 'Check with the registrar whether this domain can still be renewed.';
@@ -76,7 +76,7 @@ final class StaffDomainStatus
         } elseif ($unknown && $step === self::CHECK) {
             [$step, $request] = [$op ? 'Status missing.'.self::check($op->id) : 'Status missing. Check the domain at the registrar.', $op?->id];
         }
-        if ($step === RequestFacts::AUTO_TRANSFER) {
+        if ($step === TransferChecks::AUTO_TRANSFER) {
             $shared = [...$shared, 'key' => 'pending_transfer', 'label' => 'Pending transfer', 'tone' => 'info', 'reason' => null];
         }
         // A queued registration that Orders off stop is held for staff, Under review, as its request reads. A closed order or customer setup keeps its own word.
@@ -102,7 +102,7 @@ final class StaffDomainStatus
     {
         if ($state === 'adoption_pending') { return ['Check open invoices.', true, null]; }
         if ($op && in_array($d->status, Domain::PENDING, true)) {
-            if(RequestFacts::automaticTransfer($op)){return [RequestFacts::AUTO_TRANSFER,true,null];}
+            if(TransferChecks::automaticTransfer($op)){return [TransferChecks::AUTO_TRANSFER,true,null];}
             // The paid order projection already confirms the saved code; only worker pickup is left.
             $pickup=$state==='transfer_pending'&&Operations::waitsForCode($op);
             $readyOp=$pickup?clone $op:$op;
@@ -117,7 +117,7 @@ final class StaffDomainStatus
             try { $review=ObligationAlerts::sentTransferReview($op, $d, app(Clock::class)->now()->getTimestamp()); }
             catch (\Throwable $error) { return [DomainDecisions::unreadable($error,(int)$op->id).self::check($op->id),true,$op->id]; }
             if ($review) {
-                return [self::sentence(RequestFacts::delayedTransfer($op) ? 'Transfer is taking too long.' : RequestStatus::UNCONFIRMED).self::check($op->id), true, $op->id];
+                return [self::sentence(TransferChecks::delayedTransfer($op) ? 'Transfer is taking too long.' : RequestStatus::UNCONFIRMED).self::check($op->id), true, $op->id];
             }
             if ($state === 'awaiting_payment') { return [self::UNPAID, false, null]; }
             if ($state === 'awaiting_code') { return [self::NO_CODE, false, null]; }

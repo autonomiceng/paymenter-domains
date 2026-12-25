@@ -256,8 +256,8 @@ final class RequestFacts
     public static function reason(Operation $op, bool $ordersOff=true, ?StaffGrants $grants=null, ?array $accounts=null, ?array $release=null): ?string
     {
         try {
-            if (self::delayedTransfer($op)) { return 'Transfer is taking too long.'; }
-            if(self::automaticTransfer($op)){return self::AUTO_TRANSFER;}
+            if (TransferChecks::delayedTransfer($op)) { return 'Transfer is taking too long.'; }
+            if(TransferChecks::automaticTransfer($op)){return TransferChecks::AUTO_TRANSFER;}
             if(self::pastCutoff($op,invoices:$release['invoices']??null)){return 'Auth code deadline passed'.($op->funding_basis==='complimentary'?'. Closes automatically.':'');}
             return ($op->state==='held'||$op->state==='queued'&&$ordersOff?self::readyMessage($op,$accounts,$release):null)
                 ??self::paidWaiting($op,$accounts)??Labels::requestStatus($op,grants:$grants)['reason']??self::paidMoving($op);
@@ -283,33 +283,6 @@ final class RequestFacts
         return RequestStatus::readsAs($op->state,$op->safe_code,$ordersOff&&Operations::unclaimed($op))==='held'
             && ($op->action==='register' || ($op->action==='transfer' && $op->state==='held' && $op->safe_code===self::HELD_TRANSFER_CODE));
     }
-    /** What staff ask of the customer when the old registrar has not approved a sent transfer. */
-    public const OLD_REGISTRAR_FIX='Ask the customer to check approval, the domain lock and the auth code with their old registrar.';
-    public const AUTO_TRANSFER='Transfer pending.';
-    /** An overdue registrar wait, including a check still running when further reads are no longer scheduled. */
-    public static function delayedTransfer(Operation $op): bool
-    {
-        if ($op->action !== 'transfer') { return false; }
-        try {
-            $now = app(Clock::class)->now()->getTimestamp();
-            if (!TransferPolling::expired($op, $now)) { return false; }
-            $r = $op->policy['reconciliation'] ?? [];
-            if (TransferPolling::reading($op, $now) || TransferPolling::retryingFailedRead($op, $now)) { return true; }
-            return in_array($r['transfer_status'] ?? null, [null, 'pending', 'needs_action'], true)
-                && in_array($r['reason'] ?? null, [null, 'transfer_deadline_passed', 'transfer_pending', 'transfer_read_deferred', 'original_attempt_unresolved', 'poll_limit_reached', 'resumed'], true);
-        } catch (\Exception) { return false; }
-    }
-    public static function automaticTransfer(Operation $op): bool
-    {
-        $now=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp();
-        // The sweep's first-poll wait (ObligationAlerts::review) is the same automatic wait, so staff have no task before the first read.
-        try{return (\Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling::expected($op)
-            &&($op->policy['reconciliation']['transfer_status']??null)==='pending'
-            &&($op->policy['reconciliation']['staff_alert']??true)===false||\Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling::firstPoll($op))
-            &&!\Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling::expired($op,$now)
-            &&($op->policy['reconciliation']['read_at']??\Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling::start($op))>$now-86400;
-        }catch(\Exception){return false;}
-    }
     /** The closed state word for a request's status. In progress is work waiting on the registrar, so it reads Checking. @param array{label:string} $status */
     public static function state(array $status): \Paymenter\Extensions\Servers\Domains\Presentation\State
     {
@@ -326,8 +299,8 @@ final class RequestFacts
     }
     public static function status(Operation $op, bool $ordersOff=true, ?Domain $d=null, ?StaffGrants $grants=null, ?array $accounts=null): array
     {
-        if (self::delayedTransfer($op)) { return ['label'=>'Delayed','tone'=>'warning','reason'=>'Transfer is taking too long.']; }
-        if(self::automaticTransfer($op)){return ['label'=>'In progress','tone'=>'info','reason'=>self::AUTO_TRANSFER];}
+        if (TransferChecks::delayedTransfer($op)) { return ['label'=>'Delayed','tone'=>'warning','reason'=>'Transfer is taking too long.']; }
+        if(TransferChecks::automaticTransfer($op)){return ['label'=>'In progress','tone'=>'info','reason'=>TransferChecks::AUTO_TRANSFER];}
         $check=self::checkState($op);
         if ($op->state==='held' && $check===State::Checking) { return ['label'=>$check->label(),'tone'=>'info','reason'=>ContactStepFacts::WAIT]; }
         $d??=$op->relationLoaded('domain')?$op->domain:null;
@@ -578,7 +551,7 @@ final class RequestFacts
         if (isset($facts['cutoff'])) { return $op->funding_basis==='complimentary'?['title'=>$op->action==='renew'?'It’s too late to send this renewal, so it closes automatically.':'The auth code deadline passed, so the order closes automatically.','tone'=>'warning']
             :['title'=>$facts['cutoff'],'tone'=>'warning','action'=>'refund','fallback'=>$op->action==='renew'?'It’s too late to send this renewal, so ask billing staff to cancel and refund.':'The auth code deadline passed, so ask billing staff to cancel and refund the order.']; }
         if ($op->action==='transfer' && TransferPolling::applies($op)) {
-            $r=$op->policy['reconciliation']??[]; $delayed=self::delayedTransfer($op);
+            $r=$op->policy['reconciliation']??[]; $delayed=TransferChecks::delayedTransfer($op);
             $expected=TransferPolling::expected($op); $alert=($r['staff_alert']??false)&&!$expected;
             if ($delayed || $alert || $expected || ($r['manual_check']??false) || ($r['reason']??null)==='transfer_read_deferred') {
                 return ['transfer'=>true,'action'=>$delayed||$alert?(RequestOffers::readLimit($op)?'resume_reads':'recheck'):null,
@@ -651,38 +624,6 @@ final class RequestFacts
         }
         return null;
     }
-    /** Every active transfer shows the dispatcher's schedule, independently of any staff action. */
-    public static function transferChecks(Operation $op): ?array
-    {
-        if (!TransferPolling::applies($op)) { return null; }
-        $r = $op->policy['reconciliation'] ?? [];
-        $now = app(Clock::class)->now()->getTimestamp();
-        $schedule = TransferPolling::schedule($op, $now);
-        $last=$schedule['last_read_at'];
-        $result = match ($schedule['last_result']) {
-            'pending' => self::AUTO_TRANSFER,
-            'needs_action' => null,
-            'completed' => 'Transfer reported complete.',
-            'rejected' => 'Transfer reported rejected.',
-            'unknown', 'unavailable', 'incomplete' => $last!==null&&$schedule['stop_reason']==='transfer_status_unavailable'
-                ? null : 'Transfer status could not be confirmed.',
-            default => null,
-        };
-        $reason = match ($schedule['stop_reason']) {
-            null => null,
-            'transfer_followup_expired', 'transfer_followup_window_complete', 'transfer_followup_unproven' => Labels::reason($schedule['stop_reason']).'.',
-            'transfer_status_unavailable' => 'Transfer status unconfirmed.',
-            'transfer_needs_action' => 'The old registrar needs an update.',
-            'transfer_authority_changed' => 'The saved transfer details changed.',
-            default => 'Registrar didn’t confirm further checks.',
-        };
-        return ['last_at'=>is_int($last)?$last:null, 'last_result'=>$result, 'next_at'=>$schedule['next_read_at'],
-            'next_reason'=>$reason, 'due'=>$schedule['next_read_at'] !== null && $schedule['next_read_at'] <= $now,
-            'manual_queued'=>($r['manual_check'] ?? false) === true,
-            'checking'=>TransferPolling::reading($op, $now), 'customer_action'=>$schedule['last_result']==='needs_action'?self::transferFix($r):null];
-    }
-    private static function transferFix(array $read): string
-    { return ($read['transfer_privacy_blocked']??false)===true ? rtrim(self::OLD_REGISTRAR_FIX,'.').' and turn off WHOIS privacy there.' : self::OLD_REGISTRAR_FIX; }
     /** The invoice's own state in a word: Refunded only once everything paid on it went back. This request's own return
      * has its own Refund row, so refunding one domain of a shared invoice leaves the invoice Paid. */
     private static function invoiceState(Operation $op, ?\App\Models\Invoice $invoice, ?array $reversals, ?array $money): ?string
