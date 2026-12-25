@@ -50,10 +50,10 @@ class ListDomains extends RecordListPage
     {
         return [
             Column::domain('domain', 'Domain')->searchable()->sortable(),
-            // Whose domain it is comes next, as in the approved table, then what state it is in.
+            // The status follows the name, so a phone shows both.
+            Column::value('status', 'Status', fn (Domain $d): Value => Value::state(DomainDecisions::state($this->status($d)), Reader::Staff, null, 'domain-'.$d->id)),
             Column::text('customer', 'Customer', fn (Domain $d): ?string => $d->user ? (trim($d->user->first_name.' '.$d->user->last_name) ?: $d->user->email) : null)
                 ->person()->searchable(fn (Builder $query, string $search): Builder => self::customerSearch($query, $search)),
-            Column::value('status', 'Status', fn (Domain $d): Value => Value::state(DomainDecisions::state($this->status($d)), Reader::Staff, null, 'domain-'.$d->id)),
             Column::value('provider_expires_at', 'Expires', fn (Domain $d): ?Value => $this->expires($d))
                 ->sortable(fn (Builder $query, string $direction): Builder => $query->orderBy('provider_expires_at', $direction)),
             Column::value('auto_renew', 'Auto-renew', fn (Domain $d): ?Value => $this->renewal($d)),
