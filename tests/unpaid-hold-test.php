@@ -1,8 +1,6 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-// The settings page adds a staff panel to the full fixture.
-ini_set('memory_limit','256M');
 require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 // Full fixture: expiry has to be proven on the real operations tick and the native invoice, service and credit rows.
