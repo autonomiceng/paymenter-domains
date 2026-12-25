@@ -15,7 +15,7 @@ final readonly class Snapshot
     public function __construct(public FeedObserved $feed, public ?Facts $facts, public Intent $intent,
         public Revision $revision, public ?Revision $publishedRevision, public array $retail,
         public ?AccountBinding $seller, public array $sellerActions = ['register', 'transfer'],
-        public bool $accountReady = false, public bool $hidden = false, public ?string $retainedAnnualRetail = null,
+        public bool $accountReady = false, public ?string $retainedAnnualRetail = null,
         public ?Intent $publishedIntent = null, public bool $siteNameservers = false)
     {
         foreach ($retail as $key => $price) {

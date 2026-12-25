@@ -9,7 +9,6 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetir
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementSequence;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ManagementProfiles;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationInvariants;
 
 // Tables, properties, mail templates, session and checkout fields also use the extension prefix.
 $other = explode(' ', implode(' ', [
@@ -76,7 +75,6 @@ $readers = [
 ];
 same([], array_keys(array_filter($readers, static fn($reader)=>!is_callable($reader))), 'All decision fields have readers');
 foreach ($readers as $path=>$read) {
-    expect(isset(OperationInvariants::POLICY_KEYS[$path]), 'Unregistered policy field '.$path);
     $parts = explode('.', $path); $key = end($parts);
     same(null, $read([]), 'Missing '.$path);
     same(null, $read([$key=>null]), 'Null '.$path);

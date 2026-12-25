@@ -44,10 +44,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{AccountVerifier, Drive
     same(false, $contacts['pending_verification'], 'Captured verification False');
     same(false, $contacts['transfer_locked'], 'Captured transfer lock False');
     expect(!array_key_exists('billing', $contacts['contacts']), 'Captured account billing is not a domain role');
-    $renewal = $driver->renewalInfo('example.com', $context())->facts();
-    same(9, $renewal['max_extension'], 'Captured flat renewal maximum');
-    same(false, $renewal['registrar_hold'], 'Captured flat registrar hold');
-    same('2027-10-22', $renewal['expiry']->value, 'Captured flat calendar expiration');
     same('12345.67', $driver->balance($context())->evidence()->balance?->amount, 'Captured grouped available balance differs from total');
     same('synthetic-uid', (new AccountVerifier(Environment::Test, $wire))->verify(Environment::Test,
         ['uid' => 'synthetic-uid', 'token' => 'synthetic-token']), 'Captured balance authenticates exact submitted account');

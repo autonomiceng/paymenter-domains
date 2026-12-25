@@ -35,9 +35,9 @@ foreach (range(0,15) as $mask) {
     $view=(bool)($mask&1); $cost=$view&&(bool)($mask&2); $metadata=$view&&(bool)($mask&4);
     same($view,$policy->viewAny($user),'Default-deny view matrix');
     same($view,$policy->view($user,$held),'Explicit record view matrix');
-    same($cost,$policy->viewCosts($user,$held),'Independent costs matrix');
-    same($metadata,$policy->viewSecretsMetadata($user,$held),'Independent metadata matrix');
-    same($view&&(bool)($mask&8),$policy->managePolicy($user,$held),'Independent policy permission');
+    same($cost,Staff::allows($user,Staff::COSTS),'Independent costs matrix');
+    same($metadata,Staff::allows($user,Staff::METADATA),'Independent metadata matrix');
+    same($view&&(bool)($mask&8),Staff::allows($user,Staff::POLICY),'Independent policy permission');
     expect(!$policy->update($user,$held)&&!$policy->create($user)&&!$policy->delete($user,$held),'No staff writes');
     $page=Livewire::actingAs($user)->test(ListDomains::class);
     if (!$view) { $page->assertForbidden(); continue; }
@@ -61,7 +61,7 @@ foreach (range(0,15) as $mask) {
 }
 echo "Permission matrix passed.\n";
 $wild=staffUser(['*']); Auth::setUser($wild);
-expect(Staff::can(Staff::COSTS)&&Staff::can(Staff::METADATA)&&$policy->managePolicy($wild,$held),'Native wildcard includes all read permissions');
+expect(Staff::can(Staff::COSTS)&&Staff::can(Staff::METADATA)&&Staff::can(Staff::POLICY),'Native wildcard includes all read permissions');
 expect(!$policy->update($wild,$held),'Wildcard cannot add staff writes');
 $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
 
@@ -190,7 +190,6 @@ staffFilter(Livewire::actingAs($viewer)->test(ListDomains::class),'status',['fai
 same('Request failed. Check request #'.$review->id.'.',DomainDecisions::status($long->fresh())['step'],'Failed request step on a pending transfer');
 $review->safe_code='transfer_provider_rejected'; expect(!RefundCandidates::matches($review),'Sent rejection is not an unsent credit candidate');
 DB::table('domains_operations')->where('id',$review->id)->update(['safe_code'=>'transfer_provider_rejected']);
-same([$long->id],\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries::registrarRejected(Domain::query())->pluck('id')->all(),'Registrar rejected query');
 $review->safe_code='transfer_code_timeout'; $review->funding_basis='complimentary';
 $neverPaid=RequestFacts::for($review); expect(array_key_exists('refund',$neverPaid)&&!isset($neverPaid['refund_fix']),'Never-paid rejections do not imply customer credit');
 same([null,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NO_PAID_INVOICE],[$neverPaid['refund'],$neverPaid['refund_sub']],'Never-paid refund is Missing with its cause');

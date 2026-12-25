@@ -25,7 +25,7 @@ function retainedOfferSnapshot(bool $includeVerification=true): string
     foreach($tables as $table){
         $query=DB::table($table);
         // Only successful upgrades may replace this derived record; refusals still compare every byte.
-        if(!$includeVerification && $table==='settings'){$query->whereNot(static fn($q)=>$q->whereNull('settingable_type')->whereNull('settingable_id')->where('key',\Paymenter\Extensions\Servers\Domains\Installation\Installation::VERIFIED_KEY));}
+        if(!$includeVerification && $table==='settings'){$query->whereNot(static fn($q)=>$q->whereNull('settingable_type')->whereNull('settingable_id')->where('key',\Paymenter\Extensions\Servers\Domains\Installation\Verification::KEY));}
         $values=$query->get()->map(static fn($row)=>(array)$row)->all();
         usort($values,static fn($a,$b)=>json_encode($a)<=>json_encode($b));$rows[$table]=$values;
     }

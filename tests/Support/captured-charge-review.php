@@ -81,8 +81,8 @@ foreach ($capturedCase === 'captured' ? $chargeCases : [] as $case => [$limit, $
         $heldAttempt = renewalAttempt($held);
         $heldProof = $heldAttempt?->readProof();
         $charge = ['amount' => '16.01', 'currency' => 'USD'];
-        same([true, 'captured_order', $charge, $charge, $changedCharge ? ['auto_renew'] : []],
-            [$heldAttempt?->heldForReview(), $heldProof['source'] ?? null, $heldProof['charge'] ?? null,
+        same([null, 'captured_order', $charge, $charge, $changedCharge ? ['auto_renew'] : []],
+            [$heldAttempt?->settlement(), $heldProof['source'] ?? null, $heldProof['charge'] ?? null,
                 $held->cost['actual'] ?? null, $heldProof['observed_corrections'] ?? null],
             'The sealed attempt freezes the exact registrar charge and observed corrections');
         $record = renewalRecord($held);
@@ -238,7 +238,7 @@ foreach ($capturedCase === 'captured' ? $chargeCases : [] as $case => [$limit, $
         }
 
         $currentAttempt = renewalAttempt($op->fresh());
-        same([true, $heldProof], [$currentAttempt?->heldForReview(), $currentAttempt?->readProof()], 'The original proof is still held before approval');
+        same([null, $heldProof], [$currentAttempt?->settlement(), $currentAttempt?->readProof()], 'The original proof is still held before approval');
         $ticket = $ticketFor('approve_charge');
         $calls = count($state->calls);
         if ($changedCharge) {
@@ -256,7 +256,7 @@ foreach ($capturedCase === 'captured' ? $chargeCases : [] as $case => [$limit, $
             [$done->state, $done->confirmed_expires_at?->format('Y-m-d'), $holding->provider_expires_at?->format('Y-m-d')],
             'Approval completes only the proved expiry');
         $settled = renewalAttempt($done);
-        same(['succeeded', $heldProof, false], [$settled?->settlement()['outcome'], $settled?->settlement()['evidence'], $settled?->heldForReview()],
+        same(['succeeded', $heldProof], [$settled?->settlement()['outcome'], $settled?->settlement()['evidence']],
             'Approval settles the exact held proof on the attempt');
         same((int) $op->id, DB::transaction(fn () => HoldingAnchor::resolve(HoldingLocks::take($holding)))->operation?->id,
             'The settled approval anchors the next billing cycle');

@@ -152,12 +152,6 @@ final class InvoiceFunding
         return $service;
     }
 
-    /** Funding evidence only. Engine19 supplies its current domain then operation under ordered locks. */
-    public function requirePaid(Operation $op, Domain $domain): array
-    {
-        return self::requirePaidFacts($op,$this->facts($domain));
-    }
-
     /** Detached native snapshots; callers cannot alter the private live funding context through them. */
     public function initialFacts(Domain $domain): array
     {

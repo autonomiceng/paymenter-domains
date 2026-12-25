@@ -15,7 +15,7 @@ $members = [
     Installation::class => [
         'static' => ['tables' => 'array', 'expectedTables' => 'array'],
         'instance' => ['install' => 'void', 'verify' => 'void'],
-        'constants' => ['BASELINE', 'SCHEMAS', 'VERIFIED_KEY'],
+        'constants' => ['BASELINE', 'SCHEMAS'],
     ],
 ];
 foreach ($members as $class => $expected) {

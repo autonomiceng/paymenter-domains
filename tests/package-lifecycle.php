@@ -39,7 +39,7 @@ function retained(): array
     foreach($tables as $table){
         $query=DB::table($table);
         // Verification is derived state replaced by every successful install or explicit check.
-        if($table==='settings'){$query->whereNot(static fn($q)=>$q->whereNull('settingable_type')->whereNull('settingable_id')->where('key',Installation::VERIFIED_KEY));}
+        if($table==='settings'){$query->whereNot(static fn($q)=>$q->whereNull('settingable_type')->whereNull('settingable_id')->where('key',Verification::KEY));}
         $rows=$query->get()->map(function($r)use($table){$row=(array)$r;if($table==='domains_accounts'){unset($row['updated_at']);}ksort($row);return $row;})->all();usort($rows,fn($a,$b)=>strcmp(json_encode($a),json_encode($b)));$result[$table]=$rows;
     }
     expect(isset($result['domains_accounts'],$result['domains_operations'],$result['users']),'Retained snapshot includes Domains and native tables');
@@ -88,7 +88,7 @@ function clearVerification(): void
 }
 function assertVerified(string $message): void
 {
-    same(VERIFIED_KEY,Installation::VERIFIED_KEY,'Lifecycle checks the shipped verification record');
+    same(VERIFIED_KEY,Verification::KEY,'Lifecycle checks the shipped verification record');
     expect(Paymenter\Extensions\Servers\Domains\Installation\Verification::current(),$message);
 }
 function assertBooted(): void

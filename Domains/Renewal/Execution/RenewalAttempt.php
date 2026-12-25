@@ -211,9 +211,6 @@ final readonly class RenewalAttempt
         return is_array($answer) ? $answer : null;
     }
 
-    /** True when a registrar read captured proof that waits for charge review and no settlement was recorded. */
-    public function heldForReview(): bool { return isset($this->evidence['held']) && !isset($this->evidence['settlement']); }
-
     /**
      * The settlement recorded on the sealed attempt: outcome, evidence (the proof the read or review settled on) and
      * recorded_at; null before one is recorded. Captured proof still under charge review is not a settlement.

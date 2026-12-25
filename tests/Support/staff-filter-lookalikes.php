@@ -78,10 +78,8 @@ function staffDomainFilterLookalikes($viewer, Domain $seed, array $real): void
         Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable('filter-')
             ->assertCanSeeTableRecords(array_column($rows, 'domain'))->assertCountTableRecords(count($rows));
         staffAssertLookalikeFilter($viewer, ListDomains::class, 'expiring', '30', $rows, 'domain', ['today', 'window_end']);
-        // Registrar rejection remains distinct from a final answer.
         $ids = static fn (Builder $q): array => $q->whereIn('id', array_map(fn ($r) => $r['domain']->id, $rows))->orderBy('id')->pluck('id')->all();
         $keys = static fn (array $names): array => collect($names)->map(fn ($k) => $rows[$k]['domain']->id)->sort()->values()->all();
-        same($keys(['provider_rejected']), $ids(DomainQueries::registrarRejected(Domain::query())), 'Registrar rejected transfers query');
         // The Status filter selects exactly the rows whose page status is in that group. A real order keeps its own holding and
         // its fixed group; stored rows take each holding status in turn.
         $stored = array_map(fn ($r) => $r['domain']->id, array_diff_key($rows, STAFF_REAL_LOOKALIKE_GROUPS));

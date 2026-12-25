@@ -20,34 +20,6 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
  */
 final class OperationInvariants
 {
-    private const PURCHASE = ['register','transfer'];
-    private const PLAN = ['dns','ds_add','ds_delete'];
-    /** Decision fields in the existing encrypted policy. Each owner reads the map containing its field.
-     * A null replacement still reserves its key. Any link key, even null, excludes standalone staff failure.
-     * @var array<string, array{actions:list<string>,owner:string,type:string,missing:string,null:string,retained:bool}> */
-    public const POLICY_KEYS = [
-        'new_account_review' => ['actions'=>self::PURCHASE, 'owner'=>'NewAccountLimits', 'type'=>'array',
-            'missing'=>'decide', 'null'=>'decide', 'retained'=>false],
-        'renewal_replacement' => ['actions'=>['renew'], 'owner'=>'RenewalReplacements', 'type'=>'array',
-            'missing'=>'unreviewed', 'null'=>'reserved_without_proof', 'retained'=>true],
-        InvoiceMoney::CLOSED_LINE_ENTITLEMENT => ['actions'=>[...self::PURCHASE,'renew'], 'owner'=>'InvoiceMoney', 'type'=>'integer',
-            'missing'=>'use_waiver', 'null'=>'invalid', 'retained'=>true],
-        'unpaid_retirement.notice' => ['actions'=>self::PURCHASE, 'owner'=>'AcquisitionRetirement', 'type'=>'array',
-            'missing'=>'no_notice', 'null'=>'no_notice', 'retained'=>true],
-        'management.sequence' => ['actions'=>self::PLAN, 'owner'=>'ManagementSequence', 'type'=>'array',
-            'missing'=>'no_plan', 'null'=>'no_plan_link_present', 'retained'=>true],
-        'management.sequence_index' => ['actions'=>self::PLAN, 'owner'=>'ManagementSequence', 'type'=>'integer',
-            'missing'=>'no_step', 'null'=>'no_step', 'retained'=>true],
-        'management.sequence_parent' => ['actions'=>[...self::PLAN,'contact_profile'], 'owner'=>'ManagementSequence', 'type'=>'string',
-            'missing'=>'no_parent', 'null'=>'no_parent_link_present', 'retained'=>true],
-        'management.intent' => ['actions'=>self::PLAN, 'owner'=>'ManagementSequence', 'type'=>'array',
-            'missing'=>'use_input_for_replay', 'null'=>'use_input_for_replay', 'retained'=>true],
-        'management.prerequisite' => ['actions'=>['contacts'], 'owner'=>'ManagementSequence', 'type'=>'array',
-            'missing'=>'no_prerequisite', 'null'=>'no_prerequisite_link_present', 'retained'=>true],
-        'management.input.profile_operation' => ['actions'=>['contacts'], 'owner'=>'ManagementProfiles', 'type'=>'string',
-            'missing'=>'no_stage', 'null'=>'no_stage', 'retained'=>true],
-    ];
-
     private const BINDING = ['id', 'domain_id', 'service_id', 'server_id', 'registrar_key', 'account_fingerprint', 'authority_generation', 'action',
         'term', 'invoice_id', 'invoice_item_id', 'operation_key', 'funding_basis', 'authorized_by', 'funding_reason'];
     /** Checkout evidence present once is never changed or removed. */

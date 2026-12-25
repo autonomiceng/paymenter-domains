@@ -242,34 +242,8 @@ DB::transaction(static function () use ($reader, $n): void {
     $d = $reader->loadBatch([new Query($n, ['com'], 'register', expected: ['com' => new Revision(0, 0, 0)])], Context::Locked)[0][0]->decision;
     same(false, $d->available, 'Locked admission refuses stale revisions');
 });
-// Configured hidden endings close every acquisition path, while existing holdings can renew.
 Server::whereKey($b->serverId)->update(['enabled' => true]);
 $apply(Edit::seller($b, 'com', ['register', 'transfer']));
-same(true, $read($b)->available, 'Hidden-ending fixture starts selected, ready and published');
-$holderRetail = $read($b, Context::Holder, 'renew')->retail;
-$hiddenConfig = config('domains.hidden_endings');
-config(['domains.hidden_endings' => ['.COM']]);
-foreach ([Context::Public, Context::Staff] as $context) {
-    foreach (['register', 'transfer'] as $action) {
-        same(false, $read($b, $context, $action)->available, 'Configured hidden ending refuses '.$context->name.' '.$action);
-    }
-}
-same('staff_stopped', $read($b, Context::Staff)->reason, 'Hidden ending is an explicit acquisition stop');
-$hiddenLocked = DB::transaction(static fn () => $reader->loadBatch([new Query($b, ['com'], 'register',
-    expected: ['com' => $revision($b)])], Context::Locked)[0][0]->decision);
-same(false, $hiddenLocked->available, 'Configured hidden ending refuses locked admission with current revisions');
-$apply(Edit::republish($b, 'com'));
-foreach (['register', 'transfer'] as $action) {
-    expect(DB::table('prices')->whereIn('plan_id', $native->product($enom, $action)->plans()->pluck('id'))->exists(),
-        'Hidden-ending republication retains native '.$action.' prices while admission stays closed');
-}
-same([true, $holderRetail, 'retained_renewal'], [$read($b, Context::Holder, 'renew')->available,
-    $read($b, Context::Holder, 'renew')->retail, $read($b, Context::Holder, 'renew')->warning],
-    'Existing holder retains annual renewal retail for a hidden ending');
-same($products, Product::orderBy('id')->pluck('id')->all(), 'Hidden-ending publication preserves native product identities');
-same($plans, Plan::orderBy('id')->pluck('id')->all(), 'Hidden-ending publication preserves native plan identities');
-same($obligations, $frozen(), 'Hidden ending preserves existing service, financial and operation snapshots');
-config(['domains.hidden_endings' => $hiddenConfig]);
 // Missing offers still participate in the real defaults and cross-account selection fences.
 $defaultsRevision = $apply(Edit::defaults($b, 'com', new Intent(defaultSell: true)));
 $orgSelection = $orgRead()->revision->selection;

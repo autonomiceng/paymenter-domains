@@ -56,7 +56,7 @@ foreach([['defaultLongest'=>11],['maxAnnualCost'=>'not money'],['defaultTransfer
     $renew=$matrix['rows'][0]['prices']['renew'];
     same(['50.0000','-40.2016',true,true,'Below cost'],[$renew['cost'],$renew['profit'],$renew['below_cost'],$renew['loses_money'],$renew['status']],'The saved renewal cost and its loss stay exact');
     same([$healthy->id],array_column($list->read(1,'below_cost')['rows'],'id'),'Below cost keeps the TLD that loses money on renewals');
-    same([],$source->omissions(collect([$healthy->fresh()])),'Off-page warnings do not call bad account defaults a pricing error');
+    same([],$source->omissionCauses(collect([$healthy->fresh()])),'Off-page warnings do not call bad account defaults a pricing error');
 }
 $renewRow()->update([...costColumns($renewSaved)]);
 // Saving TLD defaults replaces the bad defaults whole, so the named repair works.

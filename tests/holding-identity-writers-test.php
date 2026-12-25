@@ -90,9 +90,9 @@ foreach(['claim/reconciliation'=>static fn()=>$claims->locked((int)$op->id,stati
 // Funding evidence also cannot survive a reset without Laravel's rollback event.
 DB::beginTransaction(); $context = InvoiceFunding::lock($op->invoice_id); $pdo = $connection->getPdo(); DB::disconnect();
 if ($pdo->inTransaction()) { $pdo->rollBack(); } $connection->setPdo($pdo);
-DB::transaction(fn () => commerceReject(fn () => $context->requirePaid($op, $domain)));
+DB::transaction(fn () => commerceReject(fn () => $context->requireInitial($op, $domain)));
 DB::beginTransaction(); $context = InvoiceFunding::lock($op->invoice_id); $pdo->rollBack();
-commerceReject(fn () => $context->requirePaid($op, $domain)); $connection->setPdo($pdo);
+commerceReject(fn () => $context->requireInitial($op, $domain)); $connection->setPdo($pdo);
 same(0, DB::transactionLevel(), 'No leaked native writer transaction');
 $nativeSuccessful = true;
 echo "Holding, funding and contact writers refuse Order drift, preserve lock order and expire reset contexts\n";

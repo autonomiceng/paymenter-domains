@@ -96,12 +96,12 @@ same([false, SendState::Sent, 'accepted', '1234', true], [$f->sealedRefusal(), $
 // Evidence times are UTC instants; compare the instant and offset, not the spelling.
 $instant = static fn (array $row): array => [...$row, 'recorded_at' => [($t = new DateTimeImmutable($row['recorded_at'], new DateTimeZone('America/Los_Angeles')))->getTimestamp(), $t->getOffset()]];
 same(['outcome' => 'succeeded', 'evidence' => $proof, 'recorded_at' => [strtotime('2026-11-25 12:01:00 UTC'), 0]], $instant($f->settlement()), 'A confirmed renewal settled on its proof');
-same([$accepted, $acceptance, $proof, false], [$f->reply(), $f->acceptance(), $f->readProof(), $f->heldForReview()], 'The accepted reply, its acceptance and the read proof');
+same([$accepted, $acceptance, $proof], [$f->reply(), $f->acceptance(), $f->readProof()], 'The accepted reply, its acceptance and the read proof');
 
 $f = $facts[$lost];
 same([false, SendState::PossiblySent, 'unknown', null], [$f->sealedRefusal(), $f->sendState(), $f->replyOutcome(), $f->settlement()], 'A lost reply stays possibly sent');
 same([ExecutionRecord::RecordedNull, null, ['phase' => 'reply']], [$f->replyRecord(), $f->reply(), $f->sendFailure()], 'A lost reply is recorded without a result, with its send failure');
-same([null, $proof, true, null], [$facts[$review]->settlement(), $facts[$review]->readProof(), $facts[$review]->heldForReview(), $facts[$review]->acceptance()],
+same([null, $proof, null], [$facts[$review]->settlement(), $facts[$review]->readProof(), $facts[$review]->acceptance()],
     'Captured proof under charge review is read proof, not a settlement; a reply for another query has no acceptance');
 
 $f = $facts[$unpaid];

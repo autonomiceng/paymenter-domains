@@ -77,11 +77,7 @@ final class DnsSequence
     /**
      * A replaced identical request keeps the rows its earlier changes added. A desired row without an ID takes the ID
      * that one earlier add confirmed, only while that exact row is still in the inventory.
-     */
-    public static function correlate(string $name,array $inventory,array $desired,array $confirmed): array
-    { return self::reuse($name,$inventory,$desired,$confirmed)[0]; }
-    /**
-     * Also returns each reused row as a carried entry, so a later identical replacement keeps it without reading back
+     * Each reused row also comes back as a carried entry, so a later identical replacement keeps it without reading back
      * through every earlier request. A carried row is reused again only while it is unchanged in the inventory.
      */
     public static function reuse(string $name,array $inventory,array $desired,array $confirmed): array

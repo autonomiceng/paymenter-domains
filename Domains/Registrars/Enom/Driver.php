@@ -209,19 +209,6 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
         if ($expiry !== null) { $context->sawDomain(new DomainSnapshot($this->binding(), $name, true, $expiry, providerReference: $domain->providerReference)); }
         return $this->result($expiry === null ? null : ['name' => $name, 'owned' => true, 'provider_reference' => $domain->providerReference, 'expiry' => $expiry]);
     }
-    public function renewalInfo(string $name, #[\SensitiveParameter] RequestContext $context): ReadResult
-    {
-        [, $parts, $domain] = $this->identity($name, $context);
-        if ($domain?->owned !== true) { return $this->result(null); }
-        $reply = $this->read(ReadCommand::RenewalInfo, $parts, $context);
-        $expiry = Expiry::read($reply);
-        if ($expiry === null) { return $this->result(null); }
-        $maximum = $reply->value('maxextension');
-        return $this->result(['name' => $name, 'owned' => true, 'provider_reference' => $domain->providerReference,
-            'expiry' => $expiry, 'registrar_hold' => self::flag($reply->value('registrarhold')),
-            'max_extension' => is_string($maximum) && preg_match('/^[0-9]{1,2}$/D', $maximum) && (int) $maximum <= 10 ? (int) $maximum : null,
-            'grace_eligible' => null]);
-    }
     public function contacts(string $name, #[\SensitiveParameter] RequestContext $context): ReadResult
     {
         [, $parts, $domain] = $this->identity($name, $context);

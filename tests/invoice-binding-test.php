@@ -164,7 +164,7 @@ $funded = static function () use ($op): array {
         $funding = InvoiceFunding::lock($op->invoice_id);
         $domain = Domain::whereKey($op->domain_id)->lockForUpdate()->firstOrFail();
         $locked = Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();
-        return $funding->requirePaid($locked, $domain);
+        return $funding->requireInitial($locked, $domain);
     });
 };
 $invoiceId = $op->invoice_id;
@@ -196,21 +196,21 @@ DB::table('invoices')->where('id',$invoiceId)->update(['status'=>'pending']);
 DB::transaction(static function()use($op):void{
     $context=InvoiceFunding::lock($op->invoice_id);$domain=$op->fresh()->domain;
     $facts=$context->initialFacts($domain);$facts['invoices']->first()->status='paid';
-    commerceReject(static fn()=>$context->requirePaid($op->fresh(),$domain));
+    commerceReject(static fn()=>$context->requireInitial($op->fresh(),$domain));
 });
 DB::table('invoices')->where('id',$invoiceId)->update(['status'=>'paid']);
 $payment('-0.01');
 DB::transaction(static function()use($op):void{
     $context=InvoiceFunding::lock($op->invoice_id);$domain=$op->fresh()->domain;
     $facts=$context->initialFacts($domain);$facts['transactions']->last()->amount='0.00';
-    commerceReject(static fn()=>$context->requirePaid($op->fresh(),$domain));
+    commerceReject(static fn()=>$context->requireInitial($op->fresh(),$domain));
 });
 $payment('0.01');
 DB::transaction(static function()use($op):void{
     $context=InvoiceFunding::lock($op->invoice_id);$domain=$op->fresh()->domain;$facts=$context->initialFacts($domain);
     $facts['items']->first()->price='9999.00';$facts['orders']->first()->user_id=0;
     $facts['service']->user_id=0;$facts['product']->server_id=0;$facts['plan']->billing_period=99;
-    same(4140,$context->requirePaid($op->fresh(),$domain)['succeeded_net_minor'],'Detached rows preserve the live context');
+    same(4140,$context->requireInitial($op->fresh(),$domain)['succeeded_net_minor'],'Detached rows preserve the live context');
 });
 $expired = DB::transaction(static function () use ($invoiceId) {
     $context = InvoiceFunding::lock($invoiceId); commerceReject(static fn () => clone $context); return $context;
@@ -223,8 +223,8 @@ try {
     });
 } catch (DomainException) {}
 $payment('-0.01');
-DB::transaction(static fn () => commerceReject(static fn () => $rolledBack->requirePaid($op->fresh(), $domain->fresh())));
-DB::transaction(static fn () => commerceReject(static fn () => $expired->requirePaid($op->fresh(), $domain->fresh())));
+DB::transaction(static fn () => commerceReject(static fn () => $rolledBack->requireInitial($op->fresh(), $domain->fresh())));
+DB::transaction(static fn () => commerceReject(static fn () => $expired->requireInitial($op->fresh(), $domain->fresh())));
 commerceReject(static fn () => InvoiceFunding::lock($invoiceId));
 
 StoredWait::paidShort($op)->check('Funding evidence does not claim or dispatch operation');

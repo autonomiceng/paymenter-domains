@@ -9,7 +9,6 @@ final class Installation
 {
     public const BASELINE = Registry::BASELINE;
     public const SCHEMAS = Registry::SCHEMAS;
-    public const VERIFIED_KEY = Verification::KEY;
 
     public static function tables(): array { return Registry::tables(); }
     public static function expectedTables(): array { return Registry::expectedTables(); }

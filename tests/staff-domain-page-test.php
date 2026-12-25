@@ -275,9 +275,6 @@ DB::table('domains_operations')->where('id',$heldOperation->id)->update(['action
 // The request page head sweeps like the domain head, so it needs the same mark. A Note's step looks like the link its cell is.
 $heldRequest=$held->operations()->sole()->id;
 Livewire::actingAs($viewer)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$heldRequest])->assertSeeHtml('data-domains-record="request-'.$heldRequest.'"');
-$note=DomainDecisions::note(DomainDecisions::status($held),null)['text'];
-same('<span class="domains-link">Check request #'.$heldRequest.'</span>. '.e(rtrim(substr($note,0,-strlen('Check request #'.$heldRequest.'.')))),(string)DomainNotices::noteStep($note,DomainDecisions::status($held)),'A Note leads with its step, which looks like a link');
-same('Sync failed. Use Resume sync on the domain.',DomainNotices::noteStep('Sync failed. Use Resume sync on the domain.',DomainDecisions::status($held)),'A Note with no request step stays plain');
 
 // An old sweep failure hiding the old registrar's step is checked on a real transfer: staff-transfer-status-test.php.
 

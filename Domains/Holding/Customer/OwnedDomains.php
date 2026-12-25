@@ -158,24 +158,12 @@ final readonly class OwnedDomains
     /** The staff line: the registrar's own mail brings the code, and none from us follows. */
     public static function authCodeRoute(Domain $d): string
     { return self::authCodeSender($d).' emails the auth code to '.self::authCodeRecipient($d,true).'.'; }
-    /** The line under Transfer lock or Auth code while a completed acquisition is in the 60-day window. */
-    public static function transferOutFrom(?Operation $op, \DateTimeImmutable $now): ?string
-    {
-        return self::transferOutWindow($op, $now)['transferFrom'] ?? null;
-    }
-
-    /** @return array{transferFrom: string, transferOutDate: string}|null */
-    private static function transferOutWindow(?Operation $op, \DateTimeImmutable $now): ?array
+    /** The day transfers out open, while a completed registration or transfer in is inside the registry's 60 days. The lock dialog says it, and the lock row does while the lock is off and no dialog opens. */
+    private static function transferOutWindow(?Operation $op, \DateTimeImmutable $now): ?string
     {
         if (!$op || $op->state!=='succeeded' || !in_array($op->action,['register','transfer'],true) || !$op->completed_at) { return null; }
         $at=$op->completed_at; $from=(new \DateTimeImmutable($at instanceof \DateTimeInterface ? $at->format(DATE_ATOM) : (string) $at))->setTimezone(new \DateTimeZone('UTC'))->modify('+60 days');
-        if ($from<=$now) { return null; }
-
-        $date = StaffTime::day($from);
-        return [
-            'transferFrom' => 'You can transfer out from '.$date.'.',
-            'transferOutDate' => $date,
-        ];
+        return $from<=$now ? null : StaffTime::day($from);
     }
     /** Who sends it: the registrar mails the code itself, so no mail from us follows. */
     public static function authCodeSender(Domain $d): string
@@ -333,15 +321,7 @@ final readonly class OwnedDomains
                     $management['nameservers']['inUse']=match(true){$inUse===true=>'registrar',!$now=>null,!array_diff($now,$site)&&!array_diff($site,$now)=>'site',default=>'custom'}; }
                 if (isset($management['contacts'])) { $management['contacts']+=self::contactForm($d,$contacts)+['digest'=>self::contactsFormDigest($d,$contactOperations)]; }
                 if (isset($management['auth_code_email'])) { $to=self::authCodeRecipient($d); $management['auth_code_email']['route']=self::authCodeSender($d).' emails it to '.$to.'.'; $management['auth_code_email']['recipient']='By email to '.$to; }
-                if ($window = self::transferOutWindow($op, $this->clock->now())) {
-                    // Show the notice in the first available row.
-                    foreach (['lock', 'auth_code_email'] as $cap) {
-                        if (isset($management[$cap])) {
-                            $management[$cap] += $window;
-                            break;
-                        }
-                    }
-                }
+                if (isset($management['lock']) && ($opens = self::transferOutWindow($op, $this->clock->now()))) { $management['lock']['transferOutDate'] = $opens; }
                 // Lock and privacy as last read from the registrar, null until read.
                 foreach (['lock'=>'locked','privacy'=>'privacy'] as $cap=>$fact) { if (isset($management[$cap])) { $management[$cap]['state']=self::storedFlag($d,$cap,$fact); } }
             }
@@ -429,7 +409,7 @@ final readonly class OwnedDomains
         if ($service) { $actions['autoPay']=route('account.payment-methods'); }
         if (OwnerAutoRenew::canKeep($renewalState,$state->calendar,$this->clock->now())) { $actions['keep']=route('domains.domains.keep',$d->id); }
         // Nothing but a restore helps in redemption: every row keeps its value and loses its change and its transfer date.
-        if ($redemption=$state->status[0]==='redemption') { foreach ($management as &$section) { $section['actions']=[];unset($section['waiting'],$section['resumes'],$section['transferFrom']); } unset($section,$actions['keep']); }
+        if ($redemption=$state->status[0]==='redemption') { foreach ($management as &$section) { $section['actions']=[];unset($section['waiting'],$section['resumes'],$section['transferOutDate']); } unset($section,$actions['keep']); }
         try { $dnsCorrection=RegistrationDns::pending($op,$d); } catch (\Throwable) { $dnsCorrection=false; }
         if($d->price_mode==='complimentary'){$price=ComplimentaryAccounts::LABEL;}
         $last=$renewal!==''&&BillingCalendar::expiryWarning($state->daysLeft)?BillingCalendar::lastDay($d,$this->clock->now()->getTimezone()):null;

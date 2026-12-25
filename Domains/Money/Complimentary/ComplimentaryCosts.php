@@ -35,12 +35,6 @@ final class ComplimentaryCosts
         if(DB::transactionLevel()===0){DB::transaction($save);}else{$save();}
         throw new WriteHeld('registrar_price_increased',$cost);
     }
-    /** Exact unsent acquisition claim retained by a completed cost approval, including NameSilo. */
-    public static function readmitted(Operation $op):bool
-    {
-        return $op->state === 'queued' && $op->safe_code === null
-            && AcquisitionResult::window($op)?->origin === AcquisitionAdmission::CostApproval->value;
-    }
     /** The red notice on the domain page. need() is its first two sentences, the request reason everywhere else. */
     public static function message(Operation $op,bool $canApprove=false):?string
     {

@@ -34,7 +34,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Offers};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{EndingChoices, OfferTerms};
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Both catalogue views use the same account price table and saved settings. */
 class WhatYouSell extends Page implements HasTable
@@ -212,7 +211,6 @@ class WhatYouSell extends Page implements HasTable
         $ending=strtolower(ltrim(trim($this->newEnding),'.'));
         try{CanonicalName::parse('example.'.$ending,[$ending]);}
         catch(\Throwable){Notification::make()->danger()->title("That isn't a TLD")->body('Type it like .com or com.')->send();return;}
-        if(EndingChoices::hidden($ending)){Notification::make()->danger()->title("Couldn't add it")->body(SettingsActions::refusal(new \DomainException(OfferTerms::HIDDEN),'acceptance'))->send();return;}
         $this->newEnding='';$this->write(['choices'=>[$ending=>'sell']]);
     }
     /** One save for the selection. Fields left as they are stay out of it, so each row keeps what it had. */
@@ -524,12 +522,7 @@ class WhatYouSell extends Page implements HasTable
             }
         }
         $query = $this->getFilteredTableQuery();
-        if ($all) {
-            // Hidden endings do not have selection controls, so they do not count toward the batch limit.
-            $query->whereNotIn('tld', EndingChoices::hiddenList())->whereKeyNot($keys);
-        } else {
-            $query->whereKey($keys);
-        }
+        if ($all) { $query->whereKeyNot($keys); } else { $query->whereKey($keys); }
         $records = $query->limit(SetUpSales::MAX_TLDS + 1)->get();
         if ($records->count() > SetUpSales::MAX_TLDS) {
             throw new \DomainException('Select 1 to 25 TLDs to set up sales.');
@@ -585,7 +578,6 @@ class WhatYouSell extends Page implements HasTable
                     ->color(fn(OfferRow $record)=>$this->reads()->status($record)['tone'])->extraAttributes(fn(OfferRow $record)=>StatusMark::attributes($this->reads()->status($record)['tone'],'sell-'.$record->server_id.'-'.$record->tld))
                     // Recovery is visible for every tone, including staff who cannot edit.
                     ->description(fn(OfferRow $record)=>$this->reasons()['unique'][SellTable::key($record)]['status']??null)
-                    ->tooltip(fn(OfferRow $record)=>$this->canEdit()?$this->reads()->blocked($record):null)
                     ->url(fn(OfferRow $record)=>match($this->reads()->status($record)['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$this->reads()->tldId($record)]),'account'=>RegistrarAccount::getUrl(['account'=>$record->server_id]),default=>null}),
                 ...array_map(fn(string $action)=>$this->moneyGroup($action),array_keys(PriceList::ACTIONS)),
                 TextColumn::make('renewal')->label('Renewal price')->visible(fn()=>!$this->canSeeCosts())->alignEnd()
@@ -597,7 +589,6 @@ class WhatYouSell extends Page implements HasTable
                 TextColumn::make('pricing')->label('Pricing')->visible($costs)->toggleable(isToggledHiddenByDefault:true)->state(fn(OfferRow $record)=>$this->reads()->pricing($record)),
             ])
             ->currentSelectionLivewireProperty('selectedTableRecords')
-            ->checkIfRecordIsSelectableUsing(fn(OfferRow $record)=>$this->reads()->blocked($record)===null)
             ->toolbarActions([
                 // The table counts the selection in the browser, so the button reads it there. Select all works with filters.
                 BulkAction::make('set_up_sales')->label(new HtmlString('Set up sales for <span x-text="getSelectedRecordsCount()"></span> selected'))
@@ -620,7 +611,7 @@ class WhatYouSell extends Page implements HasTable
                     ->modalDescription(fn($records)=>self::selection($records))
                     ->modalSubmitAction(fn(Action $action,$records)=>$records->count()>self::MOST?$action->disabled()->extraAttributes(['aria-disabled'=>'true']):$action)
                     ->schema(fn($records)=>$this->editFields($records->count()===1?$records->first():null))
-                    ->action(fn(array $data,$records)=>$this->bulkEdit($data,$records->filter(fn(OfferRow $record)=>$this->reads()->blocked($record)===null)->pluck('tld')->all())),
+                    ->action(fn(array $data,$records)=>$this->bulkEdit($data,$records->pluck('tld')->all())),
             ]);
     }
 }

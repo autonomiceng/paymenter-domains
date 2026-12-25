@@ -40,9 +40,9 @@ DB::table('domains_domains')->where('id',$d->id)->update(['status'=>$d->status,'
 $account=DB::table('domains_accounts')->where('server_id',$d->server_id)->first();same(false,Reads::hasLiveAccount(),'Test accounts are not live');
 DB::table('domains_accounts')->where('id',$account->id)->update(['environment'=>'live','processing_enabled'=>false]);same(true,Reads::hasLiveAccount(),'A disabled live account still counts');
 DB::table('domains_accounts')->where('id',$account->id)->update(['environment'=>$account->environment,'processing_enabled'=>$account->processing_enabled]);
-auth()->setUser($user);same(null,Reads::staffServiceStatus($service),'Customers get no staff status');
+auth()->setUser($user);same([],Reads::staffServiceStatuses([$service->id]),'Customers get no staff status');
 auth()->setUser(staffUser(array_keys(Staff::permissions())));$status=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($d->fresh());
-same(['label'=>$status['label'],'tone'=>$status['tone'],'tooltip'=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::statusLine($status)],Reads::staffServiceStatus($service),'Staff status matches the Domains page');
+same(['label'=>$status['label'],'tone'=>$status['tone'],'tooltip'=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::statusLine($status)],Reads::staffServiceStatuses([$service->id])[$service->id],'Staff status matches the Domains page');
 // The batch gives each service the word the Domains page gives it.
 $single=fn(Domain $x)=>(fn(array $s)=>['label'=>$s['label'],'tone'=>$s['tone'],'tooltip'=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::statusLine($s)])(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($x->fresh()));
 $reads=function(array $ids):array{$n=0;DB::listen(function()use(&$n){$n++;});$batch=Reads::staffServiceStatuses($ids);return [$batch,$n];};

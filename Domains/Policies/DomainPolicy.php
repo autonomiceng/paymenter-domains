@@ -10,9 +10,6 @@ class DomainPolicy
 {
     public function viewAny(User $user): bool { return Staff::allows($user); }
     public function view(User $user, Domain $record): bool { return Staff::allows($user); }
-    public function viewCosts(User $user, Domain $record): bool { return Staff::allows($user, Staff::COSTS); }
-    public function viewSecretsMetadata(User $user, Domain $record): bool { return Staff::allows($user, Staff::METADATA); }
-    public function managePolicy(User $user, Domain $record): bool { return Staff::allows($user, Staff::POLICY); }
     public function create(User $user): bool { return false; }
     public function update(User $user, Domain $record): bool { return false; }
     public function delete(User $user, Domain $record): bool { return false; }

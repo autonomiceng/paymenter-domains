@@ -406,7 +406,7 @@ final class RequestFacts
                 $now=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now();
                 try { HeldRelease::require($op,HeldRelease::readFacts($op),$now,automatic:true); }
                 catch (\Throwable) {
-                    if($op->action==='transfer'&&(!($deadline=\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($op,$now))||$now>=$deadline)){
+                    if($op->action==='transfer'&&!\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::beforeDeadline($op,$now)){
                         return 'Not sent. This hold can’t be released. Cancel and refund it.';
                     }
                     return null;

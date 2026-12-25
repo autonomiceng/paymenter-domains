@@ -45,7 +45,6 @@ foreach (['enom', 'namesilo'] as $registrar) {
     };
     $unavailable($make(['intent' => new Intent(sell: false)]), 'staff_stopped');
     $unavailable($make(['intent' => new Intent(stops: ['register'])]), 'staff_stopped');
-    $unavailable($make(['hidden' => true]), 'staff_stopped');
     $unavailable($make(['accountReady' => false]), 'account_unavailable');
     $unavailable($make(['intent' => new Intent(maxAnnualCost: '10.99', sell: true)]), 'cost_limit');
     $unavailable($make(['intent' => new Intent(maxAnnualCost: '10.00', stops: ['renew'])]), 'renewal_stopped');

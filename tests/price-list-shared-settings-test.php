@@ -16,7 +16,7 @@ $custom=$tlds[0]->replicate();$intent=OfferState::decode($custom->catalogue_inte
 $custom->fill(['tld'=>'org','catalogue_intent'=>OfferState::json([...$intent,'pricing_rule'=>PricingRule::validate([...PricingRule::DEFAULT,'mode'=>'markup_amount','markup'=>'1.25'])])])->save();
 $source=StaffCatalogue::routed();$list=new PriceList;
 $snapshot=static function():array{$rows=[];foreach(['domains_tlds','domains_prices','products','plans','prices','services','orders','invoices','invoice_items','invoice_transactions','credits'] as $table){$rows[$table]=DB::table($table)->orderBy('id')->get()->toJson();}return $rows;};$before=$snapshot();
-same([], $source->omissions(Tld::orderBy('id')->get()), 'Valid saved pricing is not omitted');
+same([], $source->omissionCauses(Tld::orderBy('id')->get()), 'Valid saved pricing is not omitted');
 foreach([
     [PricingRules::KEY,[...PricingRule::DEFAULT,'markup'=>[]],'default_rule',false],
     [PricingRules::KEY,[...PricingRule::DEFAULT,'mode'=>'fixed','fixed'=>['register'=>[],'renew'=>'2','transfer'=>'3']],'default_rule',false],
@@ -30,7 +30,7 @@ foreach([
         $matrix=$list->read();same($expected,array_column($matrix['skipped'],'id'),'Each affected TLD has an explicit shared-settings omission: '.$cause);
         same($cause==='card_fee'?[]:[$custom->id],array_column($matrix['rows'],'id'),'A custom rule does not depend on an unreadable default');
         same([$cause],array_column($matrix['warnings'],'cause'),'One grouped warning retains the existing repair cause');
-        $omitted=$source->omissions(Tld::orderBy('id')->get());same(count($expected),count($omitted),'Off-page omissions use the same settings validation');
+        $omitted=$source->omissionCauses(Tld::orderBy('id')->get());same(count($expected),count($omitted),'Off-page omissions use the same settings validation');
         Livewire::actingAs($actor)->test(WhatYouSell::class)->filterTable('for_sale',false)->assertSuccessful()
             ->assertSeeHtml('href="'.e(DomainSettings::at(DomainSettings::PRICING)).'"');
         same($raw,fixtureBusinessSettings()->orderBy('id')->get()->toJson(),'Recovery reads retain corrupt settings bytes');same($before,$snapshot(),'Recovery reads change no prices, intent or finance');

@@ -187,7 +187,10 @@ foreach (['release', 'funds deadline', 'price'] as $case) {
     try {
         if ($price) {
             ComplimentaryCosts::approve($held->id, $staff, '8.01', 'Synthetic price approval', $clock);
-            if (!ComplimentaryCosts::readmitted($held->fresh())) {
+            // The approval keeps the exact unsent claim and queues it again.
+            $claim = $held->fresh();
+            if ($claim->state !== 'queued' || $claim->safe_code !== null
+                || \Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::window($claim)?->origin !== \Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAdmission::CostApproval->value) {
                 $retryFailures[$case] = 'approved unsent claim was not readmitted';
             }
         } else {
