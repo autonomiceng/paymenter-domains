@@ -66,6 +66,8 @@ final class DomainListRow
             default => null,
         };
         return [...$cells, 'expiresLabel' => DomainPage::expiryLabel($day === null ? null : $s->daysLeft), 'expiresText' => $expires['value'] ?? null, 'invoice' => $invoice,
+            // Next until it is issued, as the pages name it.
+            'invoiceLabel' => $renewal['invoiceMissing'] ? 'Next invoice' : DomainPage::PAID_LABEL,
             'expires' => match (true) { $expires['missing'] => CustomerValues::unread($expires['cause'], $expires['calm'] ?? false), isset($expires['value']) || $day === null => null, default => Value::fact($day, $expires['note']) },
             'fix' => $expires['missing'] ? ($expires['fix'] ?? null) : null,
             // A paused renewal reads as on the domain page. It is no missing invoice, so it asks for nothing.
