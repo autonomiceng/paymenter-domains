@@ -21,7 +21,7 @@ final class CallerPorts
     private readonly OfferReader $reader;
 
     public function __construct(private readonly Projection $projection, private readonly Clock $clock, private readonly AccountBindings $bindings,
-        private readonly \Closure $authorize, private readonly \Closure $featureReady, ?int $actorId = null, private readonly ?\Closure $current = null, private readonly bool $issuedInvoice = false)
+        private readonly \Closure $authorize, private readonly \Closure $featureReady, ?int $actorId = null, private readonly ?\Closure $current = null, public readonly bool $issuedInvoice = false)
     {
         $ready = static function (AccountBinding $binding, Server $server, Account $account, ?Query $query = null) use ($bindings, $featureReady): bool {
             try {
@@ -35,10 +35,10 @@ final class CallerPorts
             try { $bindings->requireOfferReadiness($binding, $server, $account); return $featureReady($binding, $query?->action) === true; }
             catch (\DomainException) { return false; }
         };
-        $this->reader = new OfferReader($clock, $authorize, $issuedInvoice ? $paymentReady : $ready, $current);
+        $this->reader = new OfferReader($clock, $authorize, $issuedInvoice ? $paymentReady : $ready, $current, $issuedInvoice);
     }
 
-    /** Issued invoices may collect payment while sending is paused. All other account and sale checks still apply. */
+    /** Issued invoices may collect payment while sending is paused, at the account they were ordered at. All other account and sale checks still apply. */
     public function forIssuedInvoice(): self
     { return new self($this->projection,$this->clock,$this->bindings,$this->authorize,$this->featureReady,current:$this->current,issuedInvoice:true); }
 

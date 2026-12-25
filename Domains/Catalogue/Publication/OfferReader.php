@@ -18,7 +18,7 @@ final class OfferReader
     public const PRICE_BINDING_CHANGED='Offer or price binding changed.';
     public const BINDING_CHANGED='Offer binding changed.';
     public function __construct(private readonly Clock $clock, private readonly \Closure $authorize,
-        private readonly \Closure $ready, private readonly ?\Closure $current = null) {}
+        private readonly \Closure $ready, private readonly ?\Closure $current = null, private readonly bool $issuedInvoice = false) {}
 
     /** Server-only rows share the evaluator with the display batch.
      * Lock mode is independent of Holder business context; it never turns it into public admission.
@@ -100,6 +100,11 @@ final class OfferReader
             $binding = $query->binding; $d = $defaults[$binding->serverId]; $batch = [];
             foreach ($query->tlds as $name) {
                 $key = $binding->serverId.':'.$name; $tld = $tlds[$key] ?? null; $policy = $policies[$name] ?? null;
+                // An issued invoice stays with the account it was ordered at after new orders go to another one.
+                if ($this->issuedInvoice && $policy?->server_id !== null && (int) $policy->server_id !== $binding->serverId) {
+                    $policy = (object) [...(array) $policy, 'server_id' => $binding->serverId, 'registrar_key' => $binding->registrarKey,
+                        'account_fingerprint' => $binding->fingerprint, 'register_enabled' => true, 'transfer_enabled' => true];
+                }
                 $rows = $prices[$key] ?? collect();
                 foreach ([$tld, ...$rows] as $row) {
                     if ($row !== null && ($row->account_fingerprint !== $binding->fingerprint || $row->registrar_key !== $binding->registrarKey)) {

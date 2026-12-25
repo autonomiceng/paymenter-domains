@@ -40,9 +40,9 @@ final readonly class OfferAdmission
             } catch (\DomainException) { /* Expired or changed local evidence needs a new quote. */ }
         }
         $policy = SalesPolicy::where('tld', $ending)->sole();
-        $account = Account::where('server_id', $policy->server_id)->sole(); $b = AccountBindings::binding($account);
-        if ($b->serverId !== $serverId || $b->fingerprint !== $fingerprint
-            || $policy->account_fingerprint !== $b->fingerprint || $policy->registrar_key !== $b->registrarKey) { throw new \DomainException('Seller changed.'); }
+        $account = Account::where('server_id', $serverId)->sole(); $b = AccountBindings::binding($account);
+        if ($b->fingerprint !== $fingerprint || !$this->ports->issuedInvoice && ((int) $policy->server_id !== $serverId
+            || $policy->account_fingerprint !== $b->fingerprint || $policy->registrar_key !== $b->registrarKey)) { throw new \DomainException('Seller changed.'); }
         $seed = new SaleSelection($ending, $b->serverId, $b->registrarKey, $b->fingerprint, $policy->revision, $action, $term, 'USD', 0, 0);
         $rows = $this->ports->loadBatch([new Query($b, [$ending], $action, $term), new Query($b, [$ending], 'renew')], Context::Public);
         [$acquire, $renew] = [$rows[0][0], $rows[1][0]];
@@ -52,7 +52,7 @@ final readonly class OfferAdmission
         $current = true;
         foreach ($observations as $cost) { if (!$cost?->fresh($clock->now())) { $current = false; } }
         if ($current) {
-            return $this->selection($ending, $action, $term);
+            return $this->offers([[$ending, $action, $term]], $serverId)[0]['selection'];
         }
         $tld = Tld::where(['server_id' => $b->serverId, 'tld' => $ending])->sole();
         $rule = Pricing::rule($tld);
@@ -153,16 +153,16 @@ final readonly class OfferAdmission
         return $quote;
     }
 
-    /** Public batches resolve ONLY the selected account, never a cheaper candidate. */
-    public function offers(array $requests): array
+    /** Public batches resolve ONLY the selected account, never a cheaper candidate. $serverId: the account an order already names. */
+    public function offers(array $requests, ?int $serverId = null): array
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Public offers require unlocked reads.'); }
         $selections = [];
         foreach ($requests as [$ending, $action, $term]) {
             $policy = SalesPolicy::where('tld', $ending)->sole();
-            $account = Account::where('server_id', $policy->server_id)->sole();
+            $account = Account::where('server_id', $serverId ?? $policy->server_id)->sole();
             $b = AccountBindings::binding($account);
-            if ($b->fingerprint !== $policy->account_fingerprint || $b->registrarKey !== $policy->registrar_key) { throw new \DomainException('Seller changed.'); }
+            if ($serverId === null && ($b->fingerprint !== $policy->account_fingerprint || $b->registrarKey !== $policy->registrar_key)) { throw new \DomainException('Seller changed.'); }
             $selections[] = new SaleSelection($ending, $b->serverId, $b->registrarKey, $b->fingerprint,
                 $policy->revision, $action, $term, 'USD', 0, 0);
         }
