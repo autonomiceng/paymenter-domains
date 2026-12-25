@@ -2,43 +2,76 @@
     <style>
         .domains-sell{display:grid;gap:1.5rem}
         .domains-sell-add{display:flex;gap:.75rem;align-items:center;max-width:24rem}.domains-sell-add .fi-input-wrp{flex:1}
-        .domains-sell-table{--domains-sell-edge:20px;--domains-sell-rule:var(--panel-line-soft,var(--gray-200))}.dark .domains-sell-table{--domains-sell-rule:var(--panel-line-soft,#ffffff14)}
-        /* What the skin's table head says for a plain cell, for the Register, Renew and Transfer cells above it. */
-        .domains-sell-table .fi-ta-header-group-cell{padding:8px 20px;border-width:0 0 1px 1px;border-style:solid;border-color:var(--domains-sell-rule);color:var(--panel-fg-2,var(--gray-400));font-size:13px;font-weight:400;line-height:20px}.domains-sell-table .fi-ta-header-cell{border:0}.domains-sell-table thead .fi-ta-selection-cell{padding-block:8px;text-align:start}
         .domains-sell-choices{display:flex;flex-wrap:wrap;gap:.5rem}
-        /* One group needs no second header row. Filament would print it above a single Register. */
-        .domains-sell-table .fi-ta-table-head-groups-row:not(:has(.fi-ta-header-group-cell ~ .fi-ta-header-group-cell)){display:none}
-        .domains-sell-table .fi-ta-table td,.domains-sell-table .fi-ta-table th{white-space:nowrap}
+        .domains-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+        .domains-sell-table{--sell-edge:20px;--sell-rule:var(--panel-line-soft,var(--gray-200));--sell-quiet:var(--panel-fg-2,var(--gray-500));--sell-strong:var(--panel-fg-1,var(--gray-950));--sell-card:var(--panel-card,Canvas);--sell-loss:var(--danger-600);--sell-best:var(--success-600);--sell-band:color-mix(in srgb,var(--sell-quiet) 10%,transparent)}
+        .dark .domains-sell-table{--sell-rule:var(--panel-line-soft,#ffffff14);--sell-quiet:var(--panel-fg-2,var(--gray-400));--sell-strong:var(--panel-fg-1,#fff);--sell-card:var(--panel-card,var(--gray-900));--sell-loss:var(--danger-400);--sell-best:var(--success-400)}
+        .domains-sell-table .fi-ta-table :is(td,th){white-space:nowrap;vertical-align:middle}
         .domains-sell-table .fi-ta-table>thead>tr,.dark .domains-sell-table .fi-ta-table>thead>tr{background:none}
-        .fi-header-subheading .domains-help-beside{margin-inline:0 .875rem}
+        .domains-sell-table .fi-ta-table .fi-ta-header-group-cell{padding:8px 6px 0 10px;border:0;color:var(--sell-quiet);font-size:13px;font-weight:500;line-height:20px;text-align:start}
+        .domains-sell-table .fi-ta-table th.fi-ta-header-cell{border:0;padding:4px 6px 8px}
         .domains-sell-table th .domains-help-beside{display:inline-flex;align-items:center;gap:3px;padding:0;vertical-align:middle}
-        .domains-sell-table th .domains-help-beside>.fi-icon-btn.domains-help{margin-inline:0}
-        /* Six pixels per cell make a 12px gap. Keep the compact rule weaker than the two outer edges. */
-        .domains-sell-table :where(.fi-ta-table:has(.domains-sell-register,.fi-ta-text-description,.fi-ta-header-group-cell ~ .fi-ta-header-group-cell)) :is(th.fi-ta-header-cell,td .fi-ta-text){padding-inline:6px}
-        /* One edge with or without ticks: a text cell's own padding makes it, so the head and a tick box line up with it. */
-        .domains-sell-table .fi-ta-table tr>:first-child{padding-inline-start:var(--domains-sell-edge)}.domains-sell-table .fi-ta-table tr>:last-child{padding-inline-end:var(--domains-sell-edge)}
-        .domains-sell-table .fi-ta-table>*>tr>.fi-ta-cell.fi-ta-selection-cell:first-child:not(:has(.fi-ta-text)){padding-inline-start:var(--domains-sell-edge)}
-        .domains-sell-table .fi-ta-table td:first-child:has(.fi-ta-text){padding-inline-start:0}.domains-sell-table .fi-ta-table td:last-child:has(.fi-ta-text){padding-inline-end:0}
-        .domains-sell-table .fi-ta-table td:first-child .fi-ta-text{padding-inline-start:var(--domains-sell-edge)}.domains-sell-table .fi-ta-table td:last-child .fi-ta-text{padding-inline-end:var(--domains-sell-edge)}
-        /* The mock's thin rules, only when more than one group shows. Hidden columns leave the page, so a rule goes on the first of each group still there. */
-        .domains-sell-table .fi-ta-table:has(.fi-ta-header-group-cell ~ .fi-ta-header-group-cell) :is(:not(.domains-sell-register)+.domains-sell-register,:not(.domains-sell-renew)+.domains-sell-renew,:not(.domains-sell-transfer)+.domains-sell-transfer,.domains-sell-status){border-inline-start:1px solid var(--domains-sell-rule)}
-        /* Staff rows are one line at 44px. */
-        .domains-sell-table .fi-ta-table td .fi-ta-text{padding-block:10px}.domains-sell-table .fi-ta-table td.fi-ta-selection-cell,.domains-sell-table .fi-ta-table td:last-child{padding-block:0}
-        .domains-sell-table .fi-ta-selection-cell,.domains-sell-table .domains-sell-pin{position:sticky;left:0;z-index:1;background:var(--panel-card,Canvas)}
-        .dark .domains-sell-table .fi-ta-selection-cell,.dark .domains-sell-table .domains-sell-pin{background:var(--panel-card,var(--gray-900))}
-        /* Pinned cells are solid so rows slide under them, so a ticked row's tint is repeated here. Filament's first-cell rule must not unpin them. */
-        .domains-sell-table .fi-ta-row.fi-selected>:first-child{position:sticky}
-        .domains-sell-table .fi-ta-row.fi-selected>.fi-ta-selection-cell,.domains-sell-table .fi-ta-row.fi-selected>.domains-sell-pin{background:var(--gray-50)}
-        .dark .domains-sell-table .fi-ta-row.fi-selected>.fi-ta-selection-cell,.dark .domains-sell-table .fi-ta-row.fi-selected>.domains-sell-pin{background:linear-gradient(#ffffff0d,#ffffff0d),var(--panel-card,var(--gray-900))}
-        .domains-sell-table .fi-ta-selection-cell{width:3rem;min-width:3rem}.domains-sell-table .fi-ta-selection-cell + .domains-sell-pin{left:3rem}
-        /* Ticked rows: the pinned cells paint their tint short of their own row line, and Chrome lays the price cells' tint under the line or not by sub-pixel position, so lines stepped. Every cell draws the line solid: the line over the tint between two ticked rows, the plain row line where a ticked run starts or ends. */
-        .dark .domains-sell-table .fi-ta-row.fi-selected:has(+.fi-ta-row.fi-selected)>td{border-bottom:1px solid color-mix(in srgb,white 5%,color-mix(in srgb,white 5%,var(--panel-card,var(--gray-900))))}
-        .dark .domains-sell-table .fi-ta-row:is(.fi-selected:has(+.fi-ta-row:not(.fi-selected)),:not(.fi-selected):has(+.fi-ta-row.fi-selected))>td{border-bottom:1px solid color-mix(in srgb,white 5%,var(--panel-card,var(--gray-900)))}
+        .domains-sell-table .domains-help-beside>.fi-icon-btn.domains-help{margin-inline:0;width:18px;height:18px}
+        /* The sort arrow stands before Cost, so the word keeps the right edge of its amounts. */
+        .domains-sell-table th.fi-align-end .fi-ta-header-cell-sort-btn{flex-direction:row-reverse;justify-content:flex-start}
+        /* A row is as many lines high as it has registrars, and every cell keeps the same lines. */
+        .domains-sell-table .fi-ta-table td.fi-ta-cell:has(.domains-account-lines){padding:0!important}.domains-sell-table .domains-account-lines{display:grid;width:100%;padding:4px 0}.domains-sell-table .fi-ta-row:not(:has(.domains-account-line+.domains-account-line)) .domains-account-lines{padding-block:8px}
+        .domains-sell-table .domains-account-line{display:flex;align-items:center;height:28px;padding-inline:6px;font-size:14px;line-height:20px;color:var(--sell-quiet);font-variant-numeric:tabular-nums}
+        .domains-sell-table .fi-align-end .domains-account-line{justify-content:flex-end}
+        .domains-sell-table .fi-ta-table td .fi-ta-text{padding:8px 6px}
+        /* The registrar that sells the TLD reads as one line, from its name to its last amount. */
+        .domains-sell-table .domains-line-marked{color:var(--sell-strong)}.domains-sell-table td:not(.domains-sell-more) .domains-line-marked{background:var(--sell-band)}
+        .domains-amount-success{color:var(--sell-best);font-weight:600}.domains-amount-danger{color:var(--sell-loss)}
+        /* The words take the place of the amounts, across the middle of the group, and widen no column. */
+        .domains-amount-limit{display:flex;justify-content:center;width:0;margin-inline:auto}
+        .domains-sell-state,.domains-sell-table td .domains-help-beside{display:inline-flex;flex:none;align-items:center;gap:4px;padding:0}.domains-sell-table .fi-ta-table .fi-ta-row td.fi-ta-cell :is(.fi-badge,.fi-badge *,.domains-help){flex:none;max-width:none;overflow:visible}
+        /* An empty status mark, in the same place as the filled one. */
+        .domains-sell-mark{display:inline-flex;flex:none;align-items:center;gap:7px;height:26px;margin-inline-start:-6px;padding:0 8px 0 6px;border-radius:6px;font-weight:500;color:var(--sell-quiet)}.domains-sell-mark svg{width:14px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round}
+        .domains-sell-table .fi-ta-table :is(.domains-sell-register,.domains-sell-renew,.domains-sell-transfer).domains-sell-price,.domains-sell-table .fi-ta-table .fi-ta-header-group-cell{border-inline-start:1px solid var(--sell-rule)}
+        .domains-sell-table .fi-ta-table tr>:first-child{padding-inline-start:var(--sell-edge)}.domains-sell-table .fi-ta-table thead tr>:last-child,.domains-sell-table .fi-ta-row>:last-child .domains-account-line{padding-inline-end:14px}.domains-sell-table thead .fi-ta-selection-cell{text-align:start}.domains-sell-table .fi-ta-table-head-groups-row{border:0}
+        /* The tick box and the TLD stay in view while a narrow screen scrolls the amounts. */
+        .domains-sell-table :is(.fi-ta-selection-cell,.domains-sell-pin){position:sticky;left:0;z-index:1;background:var(--sell-card)}
+        .domains-sell-table .fi-ta-selection-cell{width:3rem;min-width:3rem}.domains-sell-table .fi-ta-selection-cell+.domains-sell-pin{left:3rem}
+        .domains-sell-table .fi-ta-row.fi-selected>:is(.fi-ta-selection-cell,.domains-sell-pin){position:sticky;background:linear-gradient(#8881,#8881),var(--sell-card)}
+        @media(min-width:40.01rem) and (max-width:92rem){.domains-sell-table .domains-account-line,.domains-sell-table .fi-ta-table td .fi-ta-text,.domains-sell-table .fi-ta-table th.fi-ta-header-cell{padding-inline:4px}.domains-sell-table{--sell-edge:14px}}
+        @media(min-width:40.01rem) and (max-width:85rem){
+            .domains-sell-table :is(.domains-account-line,.domains-sell-state .fi-badge){font-size:13px}
+            .domains-sell-table .domains-account-line,.domains-sell-table .fi-ta-table td .fi-ta-text,.domains-sell-table .fi-ta-table th.fi-ta-header-cell{padding-inline:3px}
+            .domains-sell-table .fi-ta-cell-status .domains-account-line{padding-inline-end:0}.domains-sell-table .fi-ta-table thead tr>:last-child,.domains-sell-table .fi-ta-row>:last-child .domains-account-line{padding-inline-end:6px}
+            .domains-sell-table .fi-ta-table .fi-ta-selection-cell{width:2.25rem!important;min-width:2.25rem!important;max-width:none!important;padding-inline:14px 0!important}.domains-sell-table .fi-ta-selection-cell+.domains-sell-pin{left:2.25rem!important}
+        }
         @media(max-width:40rem){
             /* The account and year choices share a row, and search and the buttons wrap below, so nothing is cut. */
             .domains-sell-table .fi-ta-header-toolbar>div:last-child{flex-wrap:wrap;width:100%;row-gap:.75rem}.domains-sell-table .fi-ta-header-toolbar>.fi-ta-actions:not(:has(>:not([style*="display: none"]))){display:none}
             .domains-sell-choices{flex:1 0 100%;flex-wrap:nowrap}.domains-sell-choices .fi-input-wrp{flex:1 1 auto;min-width:0}
             .domains-sell-table .fi-ta-header-toolbar .fi-ta-search-field{flex:1 0 100%;width:auto;max-width:none}
+            /* A TLD is one block: its prices beside its name, then each registrar's costs with its profits under them. */
+            .domains-sell-table .fi-ta-table,.domains-sell-table .fi-ta-table>tbody{display:block;width:100%;min-width:0}
+            .domains-sell-table .fi-ta-table>thead,.domains-sell-table .fi-ta-row{display:grid;grid-template-columns:26px minmax(0,1fr) repeat(3,66px);align-items:center;width:100%;padding:8px 16px 10px;border-bottom:1px solid var(--sell-rule)}
+            .domains-sell-table .fi-ta-table>thead>tr{display:contents}.domains-sell-table .fi-ta-table>thead :is(th,td){display:none;width:auto;min-width:0;height:22px!important;padding:0!important;border:0!important;line-height:22px}
+            .domains-sell-table .fi-ta-table>thead .fi-ta-selection-cell{display:block;grid-area:1/1}.domains-sell-table .fi-ta-table>thead .domains-sell-pin{display:block;grid-area:1/2;justify-self:start;position:static;background:none}
+            .domains-sell-table .fi-ta-table>thead .fi-ta-header-group-cell{display:block;grid-row:2;font-size:12.5px;text-align:end}
+            .domains-sell-table .fi-ta-table>thead .fi-ta-header-cell.domains-sell-register{display:block;grid-column:2;justify-self:end;width:62px;text-align:start}
+            .domains-sell-table .fi-ta-table>thead .fi-ta-header-cell-sort-btn{flex-direction:row;justify-content:flex-start;width:auto;height:22px;min-height:0;margin:0;padding:0}.domains-sell-table .domains-help-beside>.fi-icon-btn.domains-help{width:44px;height:44px;margin:-12px -10px}
+            .domains-sell-table .fi-ta-table>thead .fi-ta-header-cell-register-price{grid-row:1}.domains-sell-table .fi-ta-table>thead .fi-ta-header-cell-register-cost{grid-row:2}.domains-sell-table .fi-ta-table>thead .fi-ta-header-cell-register-profit{grid-row:3}
+            .domains-sell-table .fi-ta-row>td.fi-ta-cell{display:block;width:auto;min-width:0;height:auto!important;padding:0!important;border:0;grid-column:1/-1}
+            .domains-sell-table .fi-ta-row>td.fi-ta-cell:has(.domains-account-lines),.domains-sell-table .fi-ta-row .fi-ta-col:has(.domains-account-lines),.domains-sell-table .domains-account-lines{display:contents}
+            .domains-sell-table .fi-ta-row>td.fi-ta-selection-cell{grid-area:1/1;position:static;padding:0!important}.domains-sell-table .fi-ta-row>td.domains-sell-pin{grid-area:1/2;position:static;background:none}
+            .domains-sell-table .fi-ta-row .fi-ta-text{padding:0!important}
+            .domains-sell-table .domains-account-line{align-self:end;height:24px;grid-row:calc(2 + 10*var(--nth,0));min-width:0;padding-inline:0!important}
+            .domains-sell-table .domains-sell-price .domains-account-line{grid-row:1;height:32px;font-weight:500}
+            .domains-sell-table .fi-ta-cell-registrar .domains-account-line{grid-column:1/3}.domains-sell-table .fi-ta-cell-registrar .domains-account-line+.domains-account-line{margin-top:6px}
+            /* One block behind the seller's two rows. */
+            .domains-sell-table td:not(.domains-sell-more) .domains-line-marked{background:none}.domains-sell-table td.fi-ta-cell-registrar .domains-line-marked{grid-column:1/-1;grid-row-end:span 2;align-self:stretch;align-items:flex-start;height:auto;margin-inline:-8px;padding:2px 8px!important;border-radius:6px;background:var(--sell-band)}
+            .domains-sell-table .fi-ta-cell-status .domains-account-line{grid-column:1/-1;justify-self:start;grid-row:calc(3 + 10*var(--nth,0));height:auto;min-height:22px;overflow:visible}
+            .domains-sell-table .domains-sell-profit .domains-account-line{grid-row:calc(3 + 10*var(--nth,0));font-size:13px;height:22px}
+            .domains-sell-table :is(td .domains-account-line,.fi-ta-header-group-cell):is(.domains-sell-register *,.domains-sell-register){grid-column:3}.domains-sell-table :is(td .domains-account-line,.fi-ta-header-group-cell):is(.domains-sell-renew *,.domains-sell-renew){grid-column:4}.domains-sell-table :is(td .domains-account-line,.fi-ta-header-group-cell):is(.domains-sell-transfer *,.domains-sell-transfer){grid-column:5}
+            .domains-sell-table .domains-account-line:has(>.domains-amount-limit){grid-row:calc(2 + 10*var(--nth,0))/span 2;align-self:start;width:auto;height:auto;margin:4px 0 0}.domains-sell-table .domains-amount-limit{display:block;width:auto;margin:0;white-space:normal;text-align:end;font-size:12px;line-height:16px}
+            /* A column staff turned on follows its registrar's amounts, named and on its own row. */
+            .domains-sell-table .domains-sell-more .domains-account-line{grid-column:1/-1;justify-content:space-between;gap:12px;font-size:13px}.domains-sell-table .domains-sell-more .domains-account-line::before{content:attr(data-label)}
+            .domains-sell-table .fi-ta-cell-account-name .domains-account-line{grid-row:calc(4 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-holders .domains-account-line{grid-row:calc(5 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-terms .domains-account-line{grid-row:calc(6 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-three-years .domains-account-line{grid-row:calc(7 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-restore-cost .domains-account-line{grid-row:calc(8 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-privacy .domains-account-line{grid-row:calc(9 + 10*var(--nth,0))}
+            .domains-sell-table .fi-ta-cell-pricing .domains-account-line{grid-row:200}
+            .domains-sell-mark{height:22px}
         }
     </style>
     <div class="domains-sell">

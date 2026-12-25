@@ -6,7 +6,7 @@ use Filament\Actions\Action;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarSetup,WhatYouSell};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{CatalogueSalesNotice, EmptyTable, Sheet, StaffTabs};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{CatalogueSalesNotice, EmptyTable, Sheet};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{TldFacts, TldTerms};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -23,7 +23,6 @@ class ListTlds extends RecordListPage
     /** Request-scoped facts of the visible page and this reader's grants; protected, so never part of the Livewire snapshot. */
     protected ?array $visible=null;
     protected ?\Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants $read=null;
-    public function getSubNavigation(): array{return StaffTabs::tlds('All TLDs');}
     public function getBreadcrumbs(): array{return [];}
     protected function head(): Head{$this->grants();return Head::make('TLDs & pricing',Reader::Staff);}
     protected function actions(): array

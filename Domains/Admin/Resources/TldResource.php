@@ -47,8 +47,7 @@ class TldResource extends Resource
     {
         return [
             'index'=>new PageRegistration(WhatYouSell::class,fn(Panel $panel)=>Route::get('/',WhatYouSell::class)
-                ->middleware(WhatYouSell::getRouteMiddleware($panel))->withoutMiddleware(WhatYouSell::getWithoutRouteMiddleware($panel))
-                ->defaults('allTlds',true)),
+                ->middleware(WhatYouSell::getRouteMiddleware($panel))->withoutMiddleware(WhatYouSell::getWithoutRouteMiddleware($panel))),
             'sales-setup'=>SetUpSales::route('/set-up-sales'),
             'view'=>ViewTld::route('/{record}'),
             'history'=>TldResource\Pages\TldHistory::route('/{record}/history'),

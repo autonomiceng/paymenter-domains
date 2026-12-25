@@ -72,12 +72,12 @@ $absent = $other->replicate();
 $absent->tld = 'net';
 $absent->save();
 $catalogueParams = ['search' => 'e']; // A later launch uses an unfiltered list.
-$invalid = Livewire::actingAs($staff)->withQueryParams($catalogueParams)->test(WhatYouSell::class, ['allTlds' => true])
+$invalid = Livewire::actingAs($staff)->withQueryParams($catalogueParams)->test(WhatYouSell::class)
     ->selectTableRecords([$target->id, $absent->id])->callAction(TestAction::make($action)->table()->bulk());
 expect(!isset($invalid->effects['redirect']), 'A substituted key outside the filtered catalogue cannot launch setup');
 
 $bulk = TestAction::make($action)->table()->bulk();
-$catalogue = Livewire::actingAs($staff)->withQueryParams([])->test(WhatYouSell::class, ['allTlds' => true])
+$catalogue = Livewire::actingAs($staff)->withQueryParams([])->test(WhatYouSell::class)
     ->selectTableRecords([$target->id, $absent->id])->callAction($bulk);
 $destination = $catalogue->effects['redirect'] ?? null;
 expect(is_string($destination), 'The bulk action opens the dedicated setup page');
@@ -163,6 +163,18 @@ DB::table('domains_tlds')->where('id', $target->id)->update(['catalogue_facts' =
 $refusal->assertSeeHtml('wire:click="reviewChanges"')->call('reviewChanges')->assertHasNoErrors();
 same('ready', $refusal->get('review.rows.com.status'), 'The same refused draft can be reviewed after the account is fixed');
 expect($refusal->get('review.review_key') !== null, 'Recovery gives the draft a new confirmation');
+// One row holds both registrars, and the one that doesn't sell .com is cheaper only while its cost is current.
+$list = static fn() => Livewire::actingAs($staff)->withQueryParams([])->test(WhatYouSell::class);
+$costs = ($page = $list()->instance())->getTable()->getColumn('register_cost')->record($page->getTableRecords()->firstWhere('tld', 'com'))->getState();
+same([true, true], array_map(static fn($cost) => str_contains((string) $cost, '$'), $costs), 'Each registrar shows its own cost in the row');
+$cheaper = static fn(): int => $list()->filterTable('cheaper', 'register')->instance()->getTableRecords()->total();
+$cost = DB::table('domains_prices')->where(['server_id' => $target->server_id, 'tld' => 'com', 'action' => 'register', 'term' => 1]);
+$saved = (array) $cost->first();
+$cost->update(['wholesale' => '1.0000']);
+same(1, $cheaper(), 'A current lower cost is cheaper elsewhere');
+$cost->update(['observed_at' => $now->modify('-20 days'), 'fresh_until' => $now->modify('-13 days')]);
+same(0, $cheaper(), 'An old cost is never the cheaper one');
+$cost->update($saved);
 same(0, $reads->calls, 'Staff setup uses saved prices and terms');
 $nativeSuccessful = true;
 echo "Single and bulk sales setup pages require a matching review.\n";

@@ -22,7 +22,7 @@ One word list for every page. Customers and staff see the same word for the same
 | Use | Not |
 | --- | --- |
 | TLD | ending, extension, suffix |
-| Not read yet, Checking, Couldn't read, Not set, Not for sale, Not supported (a value we read) | Missing, Unknown, Unavailable, N/A |
+| Not read yet, Checking, Couldn't read, Not set, Not for sale, Not offered (a registrar without the TLD or sale), Not supported (a value we read) | Missing, Unknown, Unavailable, N/A |
 | Registrar account | server, Domains server, provider, seller account |
 | Registrar for new orders | seller, default seller |
 | Registrar requests (on, off) | Orders, processing, purchases on |

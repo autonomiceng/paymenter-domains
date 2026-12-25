@@ -50,12 +50,12 @@ final class NextSteps
         };
         if($facts?->fresh($now)&&!$facts->supports($action, $term)&&!$expiredRefusal($action.':'.$term)){return self::notOffered($t,$action);}
         if($facts?->fresh($now)&&!$facts->supports('renew', 1)&&!$expiredRefusal('renew:1')){return self::step('off','This registrar does not offer annual renewal for this TLD.');}
-        if($reason==='unsupported_facts'){$human=self::missing(self::unsupportedNext($t,$facts),'tld');}
+        if($reason==='unsupported_facts'){$human=self::missing(self::unsupportedNext($t,$once,$facts),'tld');}
         $cost=$this->costs($t,$offers,$action,$term,$rule,$binding,$readable,$server,$once,$queueRecovery,$now);
         if($cost!==null){return $cost;}
         if($human!==null){return $human;}
         return match($reason){
-            'seller_changed'=>($once['seller_rights']??=TldFacts::canChangeSeller())?self::missing(self::sellerStep($t,$action)):self::missing(TldFacts::ASK_SELLER,null),
+            'seller_changed'=>($once['seller_rights']??=TldFacts::canChangeSeller())?self::missing(self::sellerStep($t,$action,$once)):self::missing(TldFacts::ASK_SELLER,null),
             'below_cost'=>self::missing('Raise the price in Edit prices on .'.$t->tld.'.'),
             'cost_limit'=>self::missing('Change the cost limit under TLD defaults in TLDs & pricing.',null),
             'unpublished_price'=>self::missing('Set a positive '.self::NAMES[$action].' price in Edit prices on .'.$t->tld.'.'),
@@ -65,13 +65,16 @@ final class NextSteps
     /** A staff stop: Start selling lifts it unless the seller or the registrar terms block it. */
     private function stopped(Tld $t,string $action,array &$once): array
     {
-        try{$start=$this->catalogue->start($t);}catch(\Throwable){return self::missing('Check saved settings on .'.$t->tld.'.');}
+        try{
+            $defaults=$once['defaults'][$t->server_id]??=OfferState::decode(Account::pageOrFail((int)$t->server_id)->catalogue_defaults);
+            $start=StaffCatalogue::startFor($t,OfferState::decode($t->catalogue_intent),$defaults,OfferState::facts($t->catalogue_facts),$this->clock->now(),self::policies($once)[$t->tld]??null);
+        }catch(\Throwable){return self::missing('Check saved settings on .'.$t->tld.'.');}
         if($start['actions']===[]||$action!=='renew'&&!in_array($action,$start['actions'],true)){
             return ($once['seller_rights']??=TldFacts::canChangeSeller())
-                ?self::step('off',self::sellerStep($t,$action),'tld'):self::step('off',TldFacts::ASK_SELLER);
+                ?self::step('off',self::sellerStep($t,$action,$once),'tld'):self::step('off',TldFacts::ASK_SELLER);
         }
         return match($start['block']){null=>self::step('off','Use Start selling on .'.$t->tld.'.','tld'),
-            'unsupported_facts'=>self::missing(self::unsupportedNext($t),'tld'),
+            'unsupported_facts'=>self::missing(self::unsupportedNext($t,$once),'tld'),
             default=>self::unsupported()};
     }
     private static function notOffered(Tld $t,string $action): array
@@ -135,8 +138,7 @@ final class NextSteps
     /** The account's own setup stops the row. A list says this once for the account, above its rows. */
     private static function setup(int $server,array &$once): array
     { return self::missing($once['account'][$server]??=TldFacts::setupStep($server),'account')+['setup'=>true]; }
-    /** A term the registrar doesn't offer: the table says Not supported once, with this as its hover. */
-    /** A registrar refusal, the same Not supported for every operation; a staff Off stays its own state. */
+    /** A term the registrar doesn't offer. A staff Off stays its own state. */
     private static function unsupported(?string $next=null): array { return self::step('off',$next??self::TERM_NOT_OFFERED)+['unsupported'=>true]; }
     private static function waiting(array $s,\DateTimeImmutable $now,bool $feedWait=false): array
     {
@@ -148,13 +150,15 @@ final class NextSteps
         return self::step('checking',$scheduled?self::nextCheck((int)$s['due_at']):'Registrar check queued.')+($feedWait?['feedWait'=>true]:[]);
     }
     /** The next step for a registrar requirement checkout can't meet: name it and its fix. */
-    private static function unsupportedNext(Tld $t,?Facts $facts=null): string
+    private static function unsupportedNext(Tld $t,array &$once,?Facts $facts=null): string
     {
         if($facts===null){try{$facts=OfferState::facts($t->catalogue_facts);}catch(\Throwable){$facts=null;}}
         $cause=OfferTerms::unsupportedCause($facts,(string)$t->registrar_key,(string)$t->tld);
         if($cause===TldFacts::UNSUPPORTED[0]){return 'Checkout can’t collect the required details. Another registrar is needed.';}
         $reason=TldFacts::unmet($cause);
-        return $reason.' for .'.$t->tld.'. '.TldFacts::fixText($reason,tld: $t);
+        // One read says which TLDs another account lists, so only those look for another registrar.
+        $shared=$once['shared']??=\Illuminate\Support\Facades\DB::table('domains_tlds')->groupBy('tld')->havingRaw('count(*)>1')->pluck('tld','tld')->all();
+        return $reason.' for .'.$t->tld.'. '.(isset($shared[$t->tld])?TldFacts::fixText($reason,tld: $t):TldRegistrar::none((self::policies($once)[$t->tld]??null)?->server_id!==null));
     }
     /** When the queued read runs, in the viewer's time zone like the other staff times. */
     private static function nextCheck(int $at): HtmlString
@@ -162,14 +166,16 @@ final class NextSteps
     /** An absent cost is the registrar's answer only when the feed was read after this TLD's seller was last saved. */
     private static function readSinceSelected(Tld $t,int $succeededAt,array &$once): bool
     {
-        // One read of the seller save times serves every row on the page.
-        $saved=($once['seller_saved']??=\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::pluck('updated_at','tld')->all())[$t->tld]??null;
+        $saved=(self::policies($once)[$t->tld]??null)?->updated_at;
         return TldFacts::feedConfirmed(['selected_at'=>$saved?\Carbon\CarbonImmutable::parse($saved)->getTimestamp():null,'succeeded_at'=>$succeededAt]);
     }
+    /** One read of who takes new orders serves every row on the page. */
+    private static function policies(array &$once): array
+    { return $once['policies']??=\Illuminate\Support\Facades\DB::table('domains_sales_policies')->get()->keyBy('tld')->all(); }
     /** This account is already the chosen registrar but its seller row has the action off: name that switch. */
-    private static function sellerStep(Tld $t,string $action): string
+    private static function sellerStep(Tld $t,string $action,array &$once): string
     {
-        $p=\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld',$t->tld)->first();
+        $p=self::policies($once)[$t->tld]??null;
         $chosen=$p&&(int)$p->server_id===(int)$t->server_id&&$p->account_fingerprint===$t->account_fingerprint&&$p->registrar_key===$t->registrar_key;
         return $chosen&&in_array($action,['register','transfer'],true)&&!$p->{$action.'_enabled'}
             ?'Allow '.($action==='register'?'registrations':'transfers').' in More → Change registrar on .'.$t->tld.'.'

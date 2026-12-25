@@ -32,22 +32,30 @@ final class RestoreCost
         return $costs;
     }
 
+    /** What each registrar charges: its own cost for the TLD, or the account's setting.
+     * @return \Closure(int, string): ?string by server ID and TLD */
+    public static function charges(array $servers, Collection $tlds, ?array $registrars = null): \Closure
+    {
+        $costs = self::costs($registrars ??= self::registrars($servers)); $own = [];
+        $saved = OfferState::query('domains_prices')->whereIn('server_id', $servers)->whereIn('tld', $tlds)
+            ->where(['action' => 'restore', 'term' => 1, 'currency' => 'USD', 'cost_enabled' => true])->get();
+        foreach ($saved as $price) { $own[$price->server_id][$price->tld] = OfferState::savedCost($price)?->total; }
+        return static fn (int $server, string $tld): ?string => $own[$server][$tld] ?? $registrars[$server]['costs'][$tld] ?? $costs[$server] ?? null;
+    }
+
     /** The customer's total by TLD, always with one year of renewal. A TLD whose total can't be worked out is left out.
      * @param Collection<string, int> $sellers TLD => server ID @return array<string, string> */
     public static function totals(Collection $sellers): array
     {
-        $servers = $sellers->unique()->values()->all(); $own = $renewals = [];
-        try { $rule = (new PricingRules)->markupRule(); $costs = self::costs($registrars = self::registrars($servers)); }
+        $servers = $sellers->unique()->values()->all(); $renewals = [];
+        try { $rule = (new PricingRules)->markupRule(); $registrars = self::registrars($servers); $charge = self::charges($servers, $sellers->keys(), $registrars); }
         catch (\DomainException|\InvalidArgumentException) { return []; }
-        $saved = OfferState::query('domains_prices')->whereIn('server_id', $servers)->whereIn('tld', $sellers->keys())
-            ->where(['action' => 'restore', 'term' => 1, 'currency' => 'USD', 'cost_enabled' => true])->get();
-        foreach ($saved as $price) { $own[$price->server_id][$price->tld] = OfferState::savedCost($price)?->total; }
         foreach (OfferState::query('domains_tlds')->whereIn('server_id', $servers)->whereIn('tld', $sellers->keys())->get() as $row) {
             $renewals[$row->server_id][$row->tld] = OfferState::money($row->catalogue_retained_annual_retail, 2);
         }
-        return $sellers->map(static function (int $server, string $tld) use ($own, $registrars, $costs, $renewals, $rule): ?string {
+        return $sellers->map(static function (int $server, string $tld) use ($registrars, $charge, $renewals, $rule): ?string {
             if (!isset($registrars[$server])) { return null; } // No registrar account on that server.
-            $fee = self::fee($own[$server][$tld] ?? $registrars[$server]['costs'][$tld] ?? $costs[$server], $rule);
+            $fee = self::fee($charge($server, $tld), $rule);
             if ($fee === null || $registrars[$server]['includes_year']) { return $fee; }
             $renewal = $renewals[$server][$tld] ?? null;
             return $renewal === null ? null : PricingRule::decimal(PricingRule::units($fee, 2) + PricingRule::units($renewal, 2));

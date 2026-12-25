@@ -18,17 +18,16 @@ use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\
 final class Snapshots
 {
     public function __construct(private readonly CallerPorts $ports,private readonly Clock $clock) {}
-    public function load(Collection $tlds,StaffGrants $grants, bool $salesOnly = false): array
+    public function load(Collection $tlds,StaffGrants $grants, bool $salesOnly = false, bool $holders = true): array
     {
-        if($tlds->count()>($salesOnly ? StaffCatalogue::ACCOUNT_BATCH : 100)){throw new \DomainException('Staff page exceeds its row limit.');}
+        if($tlds->count()>StaffCatalogue::ACCOUNT_BATCH){throw new \DomainException('Staff page exceeds its row limit.');}
         if($tlds->isEmpty()){return [];}
         $accounts=Account::whereIn('server_id',$tlds->pluck('server_id'))->get()->keyBy('server_id');$queries=[];
         foreach($tlds->groupBy('server_id') as $server=>$rows){$queries[]=new Query(AccountBindings::binding($accounts[$server]),$rows->pluck('tld')->all(),'register');}
         $policies=DB::table('domains_sales_policies')->whereIn('tld',$tlds->pluck('tld'))->get()->keyBy('tld');
         $sellers=$policies->pluck('server_id','tld');
         $accountNames=[];
-        $holders=Domain::whereIn('server_id',$tlds->pluck('server_id'))->whereIn('tld',$tlds->pluck('tld'))->whereNotNull('reservation_name')
-            ->selectRaw('server_id,tld,account_fingerprint,count(*) as holders')->groupBy('server_id','tld','account_fingerprint')->get()->keyBy(fn($r)=>$r->server_id.':'.$r->tld.':'.$r->account_fingerprint);
+        $holders=$holders&&!$salesOnly?self::holders($tlds):[];
         $byIdentity = $tlds->keyBy(fn (Tld $t) => $t->server_id.':'.$t->tld);
         $out=[];$pricingOnce=[];$defaultsOnce=[];
         // Reduce each ending to its page row while the offer batch is evaluated. Account summaries
@@ -39,11 +38,18 @@ final class Snapshots
             $t = $byIdentity[$b->serverId.':'.$name];
             [$d,$badDefaults]=$defaultsOnce[$t->server_id]??=self::accountDefaults($accounts[$t->server_id]);
             $row=$this->row($t,$d,$badDefaults,$offers,$policies[$t->tld]??null,$sellers,
-                $accounts[$t->server_id]??null,(int)($holders[$t->server_id.':'.$t->tld.':'.$t->account_fingerprint]->holders??0),$accounts[$t->server_id],$grants,$pricingOnce,$accountNames);
+                $accounts[$t->server_id]??null,(int)($holders[$t->server_id.':'.$t->tld.':'.$t->account_fingerprint]??0),$accounts[$t->server_id],$grants,$pricingOnce,$accountNames);
             $out[$t->id] = $salesOnly ? array_intersect_key($row, array_flip(['selected', 'own', 'acquisition', 'sales'])) : $row;
         });
         $out = array_replace(array_fill_keys($tlds->pluck('id')->all(), null), $out);
         return $out;
+    }
+    /** Domains held at each account, by server, TLD and account identity. */
+    public static function holders(Collection $tlds): Collection
+    {
+        return Domain::whereIn('server_id',$tlds->pluck('server_id'))->whereIn('tld',$tlds->pluck('tld'))->whereNotNull('reservation_name')
+            ->selectRaw('server_id,tld,account_fingerprint,count(*) as holders')->groupBy('server_id','tld','account_fingerprint')->get()
+            ->mapWithKeys(fn($r)=>[$r->server_id.':'.$r->tld.':'.$r->account_fingerprint=>(int)$r->holders]);
     }
     private function row(Tld $t,array $d,bool $badDefaults,array $offers,?object $policy,Collection $sellers,?object $queue,int $holders,
         Account $account,StaffGrants $grants,array &$pricingOnce,array &$accountNames): array
@@ -68,7 +74,7 @@ final class Snapshots
             'prices'=>$prices,'acquisition'=>$sold,'sales'=>['label'=>$chosen?'For sale':'Not for sale','tone'=>$chosen?'success':(!$invalidRule&&TldFacts::unsupported($label)?'warning':'gray'),'reason'=>$chosen?null:($invalidRule?TldFacts::ruleProblem($error):$label)],
             'checking_sales'=>!$chosen&&!$invalidRule&&$selected&&$label===TldFacts::TERMS_CHECKING,
             'seller'=>isset($sellers[$t->tld])?(int)$sellers[$t->tld]:null,'holders'=>$holders,
-            'demo'=>\Paymenter\Extensions\Servers\Domains\Support\DemoData::is($account),'intent'=>array_intersect_key(get_object_vars($unreadable?new Intent:OfferState::intent($t,$badDefaults?[]:$d)),array_flip(['sell','longest','transfers','stops','defaultTransfers','salesPaused'])),'defaults'=>self::publicDefaults($d,$grants->costs),
+            'demo'=>\Paymenter\Extensions\Servers\Domains\Support\DemoData::is($account),'intent'=>array_intersect_key(get_object_vars($unreadable?new Intent:OfferState::intent($t,$badDefaults?[]:$d)),array_flip(['sell','longest','transfers','stops','defaultTransfers','salesPaused'])),'defaults'=>self::publicDefaults($d,$grants->costs),'bad_defaults'=>$badDefaults,
             'unreadable'=>$unreadable,'own'=>$own,'pricing'=>$pricing,'offers'=>$all,'facts'=>$facts];
     }
     /** The row's saved settings and whether its pricing rule can be used. */
@@ -110,12 +116,13 @@ final class Snapshots
     private function sales(Tld $t,array $all,array $raw,array $d,?object $policy,bool $unreadable): array
     {
         $register=collect($all)->first(fn($o)=>$o->decision->action==='register'&&$o->decision->available);
-        $transfer=$all['transfer:1']??null;$chosen=$register??($transfer?->decision->available?$transfer:null);
+        // A transfer that checkout refuses is no sale, whatever the registrar charges.
+        $transfer=StaffCatalogue::open((string)$t->registrar_key,$t->tld,'transfer')?$all['transfer:1']??null:null;$chosen=$register??($transfer?->decision->available?$transfer:null);
         $transferOnly=$policy!==null&&TldTerms::matches($t,(array)$policy)&&!$policy->register_enabled&&$policy->transfer_enabled;
-        $reason=($transferOnly||in_array('register',$raw['stops']??[],true)
-            ?$transfer?->decision->reason:($all['register:1']->decision->reason??null))??'unknown_facts';
+        $reason=($transfer!==null&&($transferOnly||in_array('register',$raw['stops']??[],true))
+            ?$transfer->decision->reason:($all['register:1']->decision->reason??null))??'unknown_facts';
         // Staff can sell it, but the storefront can't: name what it waits for instead of saying For sale.
-        $sold=StaffCatalogue::storefront($all);
+        $sold=StaffCatalogue::storefront($t,$all);
         if($chosen!==null&&!in_array(true,$sold,true)){
             $renewal=$all['renew:1']??null;$chosen=null;
             $reason=$renewal?->decision->reason??'account_unavailable';

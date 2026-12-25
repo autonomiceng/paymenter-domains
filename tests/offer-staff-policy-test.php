@@ -42,7 +42,7 @@ commerceReject(fn()=>$storefront->offer('com','register',1));expect($storefront-
 $transferSnapshot=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::snapshot(Tld::find($id),null,$source);
 same('For sale',$transferSnapshot['sales']['label'],'TLD acquisition status includes available transfers');same(null,$transferSnapshot['sales']['reason'],'Transfer-only TLD has no stopped registration explanation');
 $transferPage=[];$transferTable=new \Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SellTable([$binding->serverId=>$binding],1,true,static function()use(&$transferPage){return $transferPage;},$source);$transferPage=$transferTable->rows('com')->get()->all();
-same('Renewals and transfers only',$transferTable->status($transferPage[0])['label'],'TLDs for sale preserves its transfer-only wording');
+same('Transfers only',$transferTable->status($transferPage[0])['label'],'TLDs for sale preserves its transfer-only wording');
 $writes->run($review('tld_settings',$id),$restore,$now);
 $nativeIds=Product::orderBy('id')->pluck('id')->all();$calls=$reads->calls;
 $before=count(Review::historyRows(Server::find($binding->serverId)));

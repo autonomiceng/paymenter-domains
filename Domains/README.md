@@ -23,7 +23,7 @@ The distributable license is [MIT](LICENSE).
 
 ## TLDs for sale
 
-Domains → TLDs & pricing → For sale lists the TLDs the Enom account offers, with one GetTLDList call. Terms and prices are read
+Domains → TLDs & pricing lists the TLDs of every registrar account. The Enom list takes one GetTLDList call. Terms and prices are read
 only for TLDs staff turn on.
 
 ## Contact support
