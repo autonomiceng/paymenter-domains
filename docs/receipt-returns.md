@@ -8,7 +8,9 @@ an `AeStripe` gateway row and an available `Contracts\ReceiptOwner` interface. I
 gateway through Paymenter and accepts it only if it implements that interface.
 Native payments from other gateways return as atomic account credit. A known AE Stripe gateway with an incomplete
 or unreadable contract refuses money authority instead of falling back to credit, for payments from other gateways
-too, because AE can hold a payment before any native row shows it. Even then, Domains attempts the
+too, because AE can hold a payment before any native row shows it. For the same reason renewal debt closes or is replaced
+only when AE has no payment open on its invoice: `Renewal/PaymentClearance` rolls the decision back, cancels the open
+payments outside the locks and replays it, and an unreadable owner never counts as clear. Even then, Domains attempts the
 lost-dispute read separately, holding the account and retaining recovery when a loss can be read.
 
 If a locked Close needs a card share, Domains rolls it back, checks each receipt's owner outside the locks, then retries

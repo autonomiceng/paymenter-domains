@@ -29,6 +29,8 @@ real registrar replies, MariaDB locking or an installed site.
 - `--suite lint --lint-base origin/main` lints only the PHP changed since that commit.
 - `--jobs N` (or `DOMAINS_TEST_JOBS`) sets workers; the default is half the CPUs, one to four. Each worker reserves
   1 GiB of `--memory-mib` (default 2048). A count that does not fit fails and names the count that fits.
+  Free memory is `MemAvailable` lowered to the cgroup v2 headroom. Cache that another group holds with `memory.min`
+  still counts as free, so on such a host set `DOMAINS_TEST_JOBS` to a count that fits.
 - `--fail-fast` stops running checks at the first failure.
 
 Each run writes `$TMPDIR/domains-tests-*/receipt.json` with every command, its exit and output files. A skip, a

@@ -73,7 +73,10 @@ and item amounts prove USD (`orderbillamount`); different authorized charge
 is retained as a discrepancy. Split/unknown/pending orders and UpdateExpiredDomains remain
 unconfirmed. Captured-ID BillDate retains local wall-clock seconds with unknown timezone;
 a matching retained execution permits the original window widened by -12h/+14h. History
-candidates keep Pacific provenance and the strict window. This is read evidence,
+candidates keep Pacific provenance and the strict window. Enom's order list gives only the order ID, OrderDate
+and status, with no domain or product type, so each row in the window needs a GetOrderDetail read; a row counts as
+settled only when the list says `Order complete` and processed. `Enom/History` reads at most 20 details a turn and
+resumes next turn; only a full scan with every order resolved is complete. This is read evidence,
 not completion, no-charge proof, unique attempt correlation, replay/refund or spending authority.
 The execution input is the request's persisted execution record (`PersistedExecution`) and attempt
 evidence; reconciliation decides unique original-attempt charge
@@ -100,7 +103,7 @@ Live transfer has no acceptance of its own: it needs the dated reply to cover tr
 Live writes also need Registrar requests on for the account, which is its [approval](live-activation.md). Transfers use TLDs for sale only
 while that approval and the transfer answer stand.
 
-The retained `domains_enom_live_calls` table records daily UTC calls and reserved USD cost in
+The `domains_enom_live_calls` table records daily UTC calls and reserved USD cost in
 integer millionths. A single conditional update checks both of our account safety limits before incrementing
 them. Registration, transfer and renewal reserve their admitted cost before the durable seal. The physical
 wire consumes that same request reservation once. Free management reserves a call with zero cost;
