@@ -238,7 +238,7 @@ class Storefront
         return SearchAnswers::read(array_combine($names, array_map(static fn ($name) => $accounts[self::ending($name)] ?? null, $names)));
     }
 
-    /** After a refused Add to cart: the live answer differed from the one this search may have kept. */
+    /** After a refused Add to cart, so the next search asks again. */
     public function forgetAnswer(string $name): void
     { foreach ($this->accounts([self::ending($name)]) as $account) { SearchAnswers::forget($account, $name); } }
 
@@ -253,14 +253,14 @@ class Storefront
 
     /**
      * The registrar request each name's search goes out in, in the same order: the names an account reads in one list share one.
-     * Null for a name that $answers already holds.
+     * Null for a name that $answers already holds. $typed says by the same keys which name is the visitor's own; the others are suggestions.
      */
-    public function requests(array $names, ?SearchAnswers $answers = null): array
+    public function requests(array $names, ?SearchAnswers $answers = null, array $typed = []): array
     {
         $endings = array_map(static fn ($name) => is_string($name) ? self::ending(substr($name, 0, 253)) : '', $names);
         $lists = SalesPolicy::whereIn('tld', $endings)->whereIn('server_id', Account::whereIn('registrar_key', RegistrarRegistry::LISTS)->select('server_id'))->pluck('server_id', 'tld');
         return array_map(static fn ($name, $ending, $index) => match (true) {
-            is_string($name) && $answers?->holds(strtolower($name)) => null,
+            is_string($name) && $answers?->holds(strtolower($name), !empty($typed[$index])) => null,
             isset($lists[$ending]) => 'list '.$lists[$ending],
             default => 'name '.$index,
         }, $names, $endings, array_keys($names));

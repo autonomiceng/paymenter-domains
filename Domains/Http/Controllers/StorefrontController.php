@@ -99,7 +99,7 @@ final class StorefrontController extends Controller
         // A name asked a few minutes ago answers from there: no registrar request, so nothing to count.
         $asked = array_map(static fn ($row) => $row['domain'] ?? null, $rows);
         $kept = $transfer ? null : $this->storefront->answers($asked);
-        $sends = $transfer ? array_keys($rows) : $this->storefront->requests($asked, $kept);
+        $sends = $transfer ? array_keys($rows) : $this->storefront->requests($asked, $kept, array_map(static fn ($row) => empty($row['tile']), $rows));
         if (!is_int($admitted = $this->limit($request, $sends, of: $transfer ? 'transfer' : 'search'))) { return $admitted; }
         $replace = $this->replacement($request->input('replace'));
         // A replace page whose line left the cart (removed in another tab) stays in replace mode: order() refuses it
@@ -227,12 +227,12 @@ final class StorefrontController extends Controller
             $name = CanonicalName::normalize($input); $action = $request->input('action'); $term = TermSupport::parse($request->input('term'));
             if (!in_array($action, ['register', 'transfer'], true) || $term === null) { throw new \DomainException; }
             $this->add($name, $action, $term, $replace['id'] ?? null, $request->input('quoted_total', ''));
-        } catch (\App\Exceptions\DisplayException $e) {
-            return $this->refused($request, $input, $e->getMessage());
         } catch (\Throwable $e) {
+            // The page this returns to asks the registrar again instead of offering the name from a kept answer.
+            $this->storefront->forgetAnswer(strtolower($input));
+            if ($e instanceof \App\Exceptions\DisplayException) { return $this->refused($request, $input, $e->getMessage()); }
             $key = CartHandoffFailure::key($e);
             \Illuminate\Support\Facades\Log::warning('Domains cart handoff failed.',CartHandoffFailure::context($e,'cart_handoff'));
-            $this->storefront->forgetAnswer(strtolower($input));
             $notice = $key === 'eligibility_unconfirmed' ? 'We couldn’t confirm this name right now. Try again.' : 'We couldn’t add that name to your cart. Check the latest results below and try again.';
             return $this->refused($request, $input, $notice);
         }

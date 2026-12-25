@@ -46,8 +46,8 @@
             @endif
         </div>
     </div>
-@elseif ($result['status'] === 'taken' && isset($result['transfer']))
-    <span data-registered-one>{{ $result['domain'] }} is already registered. @include('domains::storefront.yours')</span>
-    <a class="domains-a" href="{{ route('domains.domains.transfer', ['name' => $result['sld'], 'tld' => $result['tld']]) }}" data-registered-link>.{{ $result['tld'] }}</a>
+@elseif ($result['status'] === 'taken')
+    <span data-registered-one>{{ $result['domain'] }} is already registered.@if (isset($result['transfer'])) @include('domains::storefront.yours')@endif</span>
+    @if (isset($result['transfer']))<a class="domains-a" href="{{ route('domains.domains.transfer', ['name' => $result['sld'], 'tld' => $result['tld']]) }}" data-registered-link>.{{ $result['tld'] }}</a>@endif
 @endif
 </li>

@@ -60,7 +60,7 @@
                             @endforeach
                         </ul>
                         <p class="domains-registered" data-registered hidden></p>
-                        <template data-registered-several>Some names are already registered. Is one yours? <span class="domains-registered__list">Transfer </span></template>
+                        <template data-registered-several>Some names are already registered.<span data-registered-yours> Is one yours? <span class="domains-registered__list">Transfer </span></span></template>
                     @endif
                     @if (count($results) > 1)
                         <div role="status"><p class="domains-register-failed domains-small" data-register-failed hidden><span data-register-failed-count></span>

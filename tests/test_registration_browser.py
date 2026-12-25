@@ -298,7 +298,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         assert.equal(new URLSearchParams((await submitted).postData()).get('replace'), '41', 'A suggestion retains the cart line too');
         // Back shows this page as it was left, with the old line's name on every button.
         const redrawn = page.waitForRequest(request => request.isNavigationRequest() && request.url() === localUrl('/replace'));
-        await page.evaluate(() => dispatchEvent(new Event('pageshow')));
+        await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})));
         await redrawn;
         await page.waitForLoadState();
         await replaceNet.waitFor();

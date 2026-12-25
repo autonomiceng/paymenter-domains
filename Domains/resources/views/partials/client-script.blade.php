@@ -300,15 +300,18 @@
             const shown = cards.length < columns ? cards.length : cards.length - cards.length % columns;
             rows.forEach(row => { row.hidden = !cards.slice(0, shown).includes(row); });
             grid.hidden = !shown;
-            const taken = rows.filter(row => row.dataset.state === 'taken' && row.querySelector('[data-registered-link]'));
+            // The line lists the names that can transfer here. With none it only says that names are registered.
+            const taken = rows.filter(row => row.dataset.state === 'taken'), linked = taken.filter(row => row.querySelector('[data-registered-link]'));
+            const named = linked.length ? linked : taken;
             const line = list.querySelector('[data-registered]');
-            line.hidden = !taken.length;
-            if (taken.length < 2) { line.replaceChildren(...(taken[0]?.querySelector('[data-registered-one]').cloneNode(true).childNodes ?? [])); return; }
+            line.hidden = !named.length;
+            if (named.length < 2) { line.replaceChildren(...(named[0]?.querySelector('[data-registered-one]').cloneNode(true).childNodes ?? [])); return; }
             line.replaceChildren(list.querySelector('[data-registered-several]').content.cloneNode(true));
-            taken.forEach((row, index) => {
+            if (!linked.length) line.querySelector('[data-registered-yours]').remove();
+            linked.forEach((row, index) => {
                 const comma = document.createElement('span'); comma.className = 'domains-registered__comma'; comma.textContent = ',';
-                const between = index === 0 ? [] : index === taken.length - 1 ? [' or '] : [comma, ' '];
-                line.lastElementChild.append(...between, row.querySelector('[data-registered-link]').cloneNode(true));
+                const between = index === 0 ? [] : index === linked.length - 1 ? [' or '] : [comma, ' '];
+                line.querySelector('.domains-registered__list').append(...between, row.querySelector('[data-registered-link]').cloneNode(true));
             });
         };
         const summary = () => {
@@ -415,12 +418,11 @@
             failed.hidden = true;
             check(unchecked());
         });
-        // The cart changed since this page was drawn, so Back starts it over, with every button free again.
-        const backReloads = () => addEventListener('pageshow', () => location.reload());
+        // The cart can have changed since this page was drawn, so a page the browser kept starts over on Back, at the same place.
+        if (registration) addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
         // Add to cart keeps the search open: the same form goes to the same address, then the name's row is read again and
         // says it is in the cart. A refusal opens the page that explains it; without an answer the page starts over.
         const leave = to => {
-            backReloads();
             if (to) location.assign(to); else location.reload();
             return new Promise(() => {}); // The page is going, so no other add starts.
         };
@@ -445,7 +447,7 @@
         let changing = Promise.resolve();
         if (registration) {
             list.addEventListener('submit', event => {
-                if (event.target.dataset.registerRemove === undefined && (list.dataset.replace || event.target.elements.namedItem('action')?.value !== 'register')) return backReloads();
+                if (event.target.dataset.registerRemove === undefined && (list.dataset.replace || event.target.elements.namedItem('action')?.value !== 'register')) return;
                 event.preventDefault();
                 const form = event.target, button = form.querySelector('[type="submit"]');
                 if (button.ariaDisabled) return;
