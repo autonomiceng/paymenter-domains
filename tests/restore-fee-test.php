@@ -115,14 +115,14 @@ $sells = static fn () => [$revision(), array_column($storefront->endings(), null
     OfferState::prices()->where(['server_id' => $first, 'tld' => 'com'])->orderBy('id')->get()->all()];
 $feed('150.00', 3); // The first one also publishes under the Default pricing cleared above.
 $before = $sells(); $feed('160.00', 2);
-same($enomTotal('160.00', (new PricingRules)->defaultRule()), $fees()['com'], "The registrar's own price sets the TLD's fee");
+same($enomTotal('160.00', (new PricingRules)->defaultRule()), $fees()['com'], "setting.restore-quote: The registrar's own price sets the TLD's fee");
 expect($before == $sells(), 'A restore cost changes no register, renew or transfer cost, price or revision');
 $fixed = PricingRule::validate([...PricingRule::DEFAULT, 'mode' => 'fixed', 'fixed' => ['register' => '20.00', 'renew' => '21.00', 'transfer' => '22.00']]);
 $ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3, transfers: true), $fixed), $revision());
 $row = array_column($storefront->endings(), null, 'tld')['com'];
 same(['$20.00', '$21.00', '$22.00'], [$row['register'], $row['renew'], $row['transfer']], 'A TLD with its own prices publishes beside a restore cost');
 $feed(null, 1);
-same($enomTotal('322.00', (new PricingRules)->defaultRule()), $fees()['com'], 'A price the registrar withdraws falls back to the account');
+same($enomTotal('322.00', (new PricingRules)->defaultRule()), $fees()['com'], 'setting.restore-cost: A price the registrar withdraws falls back to the account');
 $rules = new PricingRules; $markup = $rules->defaultRule();
 saveDefaultRule($fixed);
 same($enomTotal('322.00', $markup), $fees()['com'], 'Fixed default prices leave the restore fee on the new account markup');

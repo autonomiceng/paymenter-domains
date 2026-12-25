@@ -32,7 +32,7 @@ foreach (range(0,15) as $mask) {
     $granted=array_values(array_filter($permissions,fn($p,$i)=>(bool)($mask & (1<<$i)),ARRAY_FILTER_USE_BOTH));
     $user=staffUser($granted); Auth::setUser($user);
     $view=(bool)($mask&1); $cost=$view&&(bool)($mask&2); $metadata=$view&&(bool)($mask&4);
-    same($view,$policy->viewAny($user),'Default-deny view matrix');
+    same($view,$policy->viewAny($user),'staff.rights: Default-deny view matrix');
     same($view,$policy->view($user,$held),'Explicit record view matrix');
     same($cost,Staff::allows($user,Staff::COSTS),'Independent costs matrix');
     same($metadata,Staff::allows($user,Staff::METADATA),'Independent metadata matrix');
@@ -51,7 +51,7 @@ foreach (range(0,15) as $mask) {
     $request=Livewire::actingAs($user)->test(ViewOperation::class,['record'=>$held->operations()->sole()->id]);
     $detail=$request->html().json_encode($request->snapshot);
     expect(!str_contains($detail,'PRIVATE-')&&!str_contains($detail,'private-operation-'),'No secret/raw evidence on the request page');
-    same($cost,str_contains($request->html(),'827.43'),'Cost HTML independent permission');
+    same($cost,str_contains($request->html(),'827.43'),'staff.costs: Cost HTML independent permission');
     same($cost,str_contains($request->html(),'839.47'),'Actual nested charge permission');
     same($metadata,str_contains($request->html(),'Auth code'),'Metadata independent permission');
     expect(!str_contains(json_encode($request->snapshot),'827.43'),'No cost in public component data');
@@ -109,7 +109,7 @@ expect(!isset(RequestFacts::for($op)['correction']),'Correction state is interna
 $metadataUser=staffUser([Staff::VIEW,Staff::METADATA]); Auth::setUser($metadataUser);
 $op->payload=['epp'=>null];
 same([null,'Customer has not entered it'],[RequestFacts::for($op)['auth_code'],RequestFacts::for($op)['auth_code_sub']],'Null transfer-code slot is not a stored code');
-$op->payload=['epp'=>'PRIVATE-EPP']; same('Saved',RequestFacts::for($op)['auth_code'],'Stored auth code reads Saved, never its value');
+$op->payload=['epp'=>'PRIVATE-EPP']; same('Saved',RequestFacts::for($op)['auth_code'],'staff.auth-code: Stored auth code reads Saved, never its value');
 Auth::setUser($viewer);
 $open=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$held->id]);
 // Same authenticated object and open components must lose revoked role permissions.

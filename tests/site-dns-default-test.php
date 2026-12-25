@@ -48,7 +48,7 @@ same(null,SiteDnsDefault::profile(),'No default changed');
 $settings=\Livewire\Livewire::actingAs($manager)->test($page)->assertSee(SiteDnsDefault::MISSING);
 same(1,substr_count($settings->html(),e(SiteDnsDefault::MISSING)),'The step is said once');
 $settings->callAction(siteAction('siteDefault'),['profile'=>$default->id])->assertHasNoActionErrors();
-same($default->id,SiteDnsDefault::profile()->id,'Site settings save a single global reference');
+same($default->id,SiteDnsDefault::profile()->id,'setting.nameservers: Site settings save a single global reference');
 $edit = fn ($template) => \Livewire\Livewire::actingAs($manager)->test(
     \Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\EditConfiguration::class, ['record'=>$template->id]);
 $draft=$edit($default)->set('data.name','Preview name');
@@ -115,7 +115,7 @@ same(2,count(SiteDnsDefault::profile()->nameservers),'Both connected registrars 
 $list=\Livewire\Livewire::actingAs($manager)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\ListConfiguration::class)->instance();$table=$list->getTable();
 $rows=$list->getTableRecords();$said=static fn($row)=>trim(strip_tags((string)$table->getColumn('default')->record($row)->formatState($table->getColumn('default')->getState())));
 $own=$rows->reject(static fn($row)=>$row->exists)->values();$with=$said($rows->firstWhere('id',$twelve->id));$no=$said($rows->firstWhere('id',$replacement->id));
-same(array_map(static fn($key)=>\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of($key)->nameservers,['enom','namesilo']),$own->pluck('nameservers')->all(),'One row for each connected registrar');
+same(array_map(static fn($key)=>\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of($key)->nameservers,['enom','namesilo']),$own->pluck('nameservers')->all(),'setting.registrar-nameservers: One row for each connected registrar');
 foreach($own as $row){expect(!in_array($said($row),[$with,$no],true)&&$table->getRecordUrl($row)===null,'A registrar row says when its set is used and opens nothing');}
 // Hostname refusals are not server-count failures; no saved default means create/select recovery.
 try{SiteDnsDefault::validateRegistrars(['invalid host','ns2.example.test']);expect(false,'Invalid hostname refused');}

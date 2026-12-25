@@ -26,7 +26,7 @@ $fresh=$review($firstTicket);
 tldRefusal(fn()=>$inFlight($fresh),'Verified in-flight review required.');
 // Staff who can see users read a name. Others keep the number.
 $names=staffUser([Staff::VIEW,'admin.users.view']);$u->update(['first_name'=>'Tess','last_name'=>'Tld']);Auth::setUser($names);
-same('Tess Tld',TldFacts::history($server->id,$t->id)[0]['by'],'History names the staff member');
+same('Tess Tld',TldFacts::history($server->id,$t->id)[0]['by'],'sale.history: History names the staff member');
 Auth::setUser($u);
 same('Staff #'.$u->id,TldFacts::history($server->id,$t->id)[0]['by'],'Without user access the same entry shows only the staff number');
 tldRefusal(fn()=>$first->local(static fn()=>null),'Review key used.');

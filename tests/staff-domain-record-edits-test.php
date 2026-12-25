@@ -36,7 +36,7 @@ $view()->callAction(TestAction::make('edit_lock')->schemaComponent('sheet','cont
 $add=['name'=>'www','type'=>'A','value'=>'8.8.4.4'];
 $before=$d->operations()->count();$edit('DNS records','dns',['records'=>[['name'=>'www','type'=>'A','value'=>'not-an-ip']]]);same($before,$d->operations()->count(),'A record with a mistake makes no request');
 $edit('DNS records','dns',['records'=>[$add]])->assertNotified(ManagementForms::REQUESTED);
-$op=$last('dns');same(['www','A','8.8.4.4'],[$op->payload['records'][0]['name'],$op->payload['records'][0]['type'],$op->payload['records'][0]['address']],'Staff DNS row reaches the request');same((int)$actor->id,(int)$op->authorized_by,'DNS credited to staff');$finish($op);
+$op=$last('dns');same(['www','A','8.8.4.4'],[$op->payload['records'][0]['name'],$op->payload['records'][0]['type'],$op->payload['records'][0]['address']],'staff.dns: Staff DNS row reaches the request');same((int)$actor->id,(int)$op->authorized_by,'DNS credited to staff');$finish($op);
 $edit('DNS records','srv',['records'=>[['type'=>'SRV','service'=>'sip','protocol'=>'tcp','name'=>'','priority'=>'1','weight'=>'2','port'=>'5060','value'=>'sip.example.com']]])->assertNotified(ManagementForms::REQUESTED);
-$op=$last('srv');same('sip',$op->payload['records'][0]['service'],'Staff SRV row reaches the request');$finish($op);
+$op=$last('srv');same('sip',$op->payload['records'][0]['service'],'staff.srv: Staff SRV row reaches the request');$finish($op);
 echo "Staff native DNS and SRV record edits passed.\n";$nativeSuccessful=true;

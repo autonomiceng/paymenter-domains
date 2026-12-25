@@ -84,7 +84,7 @@ expect(!str_contains($restricted,'charges about')&&!str_contains($restricted,'fr
 expect(str_contains($restricted,'Once sent, it can\'t be taken back.'),'The send warning remains without Costs');
 Auth::login($staff);
 $key=$ticket($op,'release');$run($op,'release',$key);
-same(['queued',null],[$op->fresh()->state,$op->fresh()->safe_code],'Release clears the hold');
+same(['queued',null],[$op->fresh()->state,$op->fresh()->safe_code],'request.release: Release clears the hold');
 same($op->acquisitionAttempt()?->attempt(),$op->fresh()->acquisitionAttempt()?->attempt(),'Release keeps the unsent claim');
 $history=$op->fresh()->policy['staff_actions'];$audit=end($history);
 same(['release','contact_profile_proof_required','queued'],[$audit['action'],$audit['before']['reason'],$audit['after']['state']],'Release writes one audit row');
@@ -213,7 +213,7 @@ same(array_fill(0,2+count(ContactStepRetries::WAITS),['contact_id'=>$profile->pr
 $page($staff)->callAction('refund',['reason'=>'Customer cancelled the order'])->assertHasNoActionErrors();
 same(['rejected','original_payment',$before[0]+1,$before[1],$before[2]+1],
     [$op->fresh()->state,MoneyFacts::returnOf($op->fresh())['to']??null,$sent->contactAdd,$sent->registerDomain,MoneyReceiptGateway::$sends],
-    'Only staff cancellation returns the payment once, with one contact creation and no purchase');
+    'request.refund: Only staff cancellation returns the payment once, with one contact creation and no purchase');
 $sent->unlisted=false;
 
 // The saved contact step is bound to the original payload, so changed details cannot be released with it.

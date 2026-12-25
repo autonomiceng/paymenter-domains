@@ -166,12 +166,12 @@ expect($refusal->get('review.review_key') !== null, 'Recovery gives the draft a 
 // One row holds both registrars, and the one that doesn't sell .com is cheaper only while its cost is current.
 $list = static fn() => Livewire::actingAs($staff)->withQueryParams([])->test(WhatYouSell::class);
 $costs = ($page = $list()->instance())->getTable()->getColumn('register_cost')->record($page->getTableRecords()->firstWhere('tld', 'com'))->getState();
-same([true, true], array_map(static fn($cost) => str_contains((string) $cost, '$'), $costs), 'Each registrar shows its own cost in the row');
+same([true, true], array_map(static fn($cost) => str_contains((string) $cost, '$'), $costs), 'sale.compare: Each registrar shows its own cost in the row');
 $cheaper = static fn(): int => $list()->filterTable('cheaper', 'register')->instance()->getTableRecords()->total();
 $cost = DB::table('domains_prices')->where(['server_id' => $target->server_id, 'tld' => 'com', 'action' => 'register', 'term' => 1]);
 $saved = (array) $cost->first();
 $cost->update(['wholesale' => '1.0000']);
-same(1, $cheaper(), 'A current lower cost is cheaper elsewhere');
+same(1, $cheaper(), 'sale.cheaper: A current lower cost is cheaper elsewhere');
 $cost->update(['observed_at' => $now->modify('-20 days'), 'fresh_until' => $now->modify('-13 days')]);
 same(0, $cheaper(), 'An old cost is never the cheaper one');
 $cost->update($saved);
@@ -217,7 +217,7 @@ DB::table('domains_prices')->where('server_id', $other->server_id)->where('tld',
     ->increment('revision', 1, ['wholesale' => '7.7500']);
 $keep = $move->get('move.choices.keep');
 $names = static fn(array $notes) => str_contains(implode(' ', $notes), '3 years');
-expect($names($keep['notes']), 'The dialog names the longer registration that costs another amount: '.json_encode($keep));
+expect($names($keep['notes']), 'sale.move: The dialog names the longer registration that costs another amount: '.json_encode($keep));
 expect(!$names($move->get('move.choices.default.notes')), 'A new 1-year price in the table already says that prices change');
 $move->callMountedAction()->assertSet('move.changed', true);
 same((int) $target->server_id, $seller(), 'A cost that changed behind the dialog moves nothing');

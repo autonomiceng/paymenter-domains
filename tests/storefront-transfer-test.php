@@ -66,7 +66,7 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
     same('transfer_refused', $store->transferForRegistered('transfer-placeholder.com')['status'], 'A hosting choice does not bypass the transfer lock');
     $taken=$check(false); same('taken', $taken['status'], 'Registration search keeps its Taken result');
     // Someone who owns the name gets a way forward from Register: the transfer search for that name.
-    expect(str_contains($taken['html'],'href="'.e(route('domains.domains.transfer',['name'=>'transfer-placeholder','tld'=>'com'])).'"'),'transfer.from-taken: A taken name on Register links to the transfer search');
+    expect(str_contains($taken['html'],'href="'.e(route('domains.domains.transfer',['name'=>'transfer-placeholder','tld'=>'com'])).'"'),'A taken name on Register links to the transfer search');
     $public->states = ['active']; $public->created = $now->modify('-30 days')->format(DATE_ATOM);
     $assertRefusal($recent = $check(), 'registered less than 60 days ago');
     expect(!str_contains($recent['html'], 'data-locked'), 'A domain without a registrar lock keeps the unlock step');
@@ -127,7 +127,7 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
     same('taken',$deferredRegister['status'],'A deferred transfer read preserves confirmed registration unavailability');
     $transferTotal=storefrontDom($result['html'])->evaluate('string(//*[@data-register-total])');
     preg_match('/\$[\d,.]+/',storefrontDom($deferredRegister['html'])->evaluate('string(//a[contains(@href,"/transfer")])'),$asked);
-    same([$transferTotal],$asked,'A registered name on Register shows the price its transfer costs on the Transfer page');
+    same([$transferTotal],$asked,'transfer.from-taken: A registered name on Register shows the price its transfer costs on the Transfer page');
     // Its registration answer is kept and its transfer answer is not, so this search still asks the registrar and counts. As a suggestion it asks nothing.
     $counted='domains.search.ip:'.hash('sha256','192.0.2.77');\Illuminate\Support\Facades\RateLimiter::clear($counted);
     $search=static function(array $more=[]) use($controller,$req,$key,$limiter,$counted):array{

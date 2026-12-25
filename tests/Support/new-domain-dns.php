@@ -49,7 +49,7 @@ $name=$binding->registrarKey==='enom'?'template-default.example.com':placeholder
 $own=$enom?[]:\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of('namesilo')->nameservers;$registrarOwn=['source'=>'registrar'];
 $fixtureName=static fn(string $case)=>$enom?$case.'.example.com':placeholderComFixtureName($case.'-placeholder.com');
 $alone=$place($host(array_reduce(['pending','suspended','cancelled'],$host,$fixtureName('template-alone')),'active',commerceUser()));
-same([$own,$registrarOwn],[$alone->payload['nameservers']??null,$alone->payload['nameservers_origin']??null],'A domain alone freezes the registrar\'s own nameservers');
+same([$own,$registrarOwn],[$alone->payload['nameservers']??null,$alone->payload['nameservers_origin']??null],'order.first-nameservers: A domain alone freezes the registrar\'s own nameservers');
 if($enom){$registration->mode='defaultdns';}
 $registration->query=\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::query($alone,$alone->domain);$engine->execute($alone->id);
 same($enom?['default',null]:[null,$own],$enom?[$purchaseWire['Purchase']['UseDNS']??null,$purchaseWire['Purchase']['NS1']??null]

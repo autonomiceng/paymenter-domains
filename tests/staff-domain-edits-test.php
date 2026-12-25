@@ -39,7 +39,7 @@ require __DIR__.'/Support/staff-site-nameservers.php';
 $before=Operation::count();$edit('Nameservers','nameservers',['nameservers'=>'ns1.example.com.'])->assertNotified("Couldn't save this change");
 same($before,Operation::count(),'Rejected nameservers queue nothing');
 $edit('Nameservers','nameservers',['nameservers'=>"NS5.example.com.\nns6.example.com"])->assertNotified(ManagementForms::REQUESTED);
-$op=$last('nameservers');same('succeeded',$op->state,'Staff response termination starts and confirms the saved edit');same((int)$actor->id,(int)$op->authorized_by,'Credited to the staff member');
+$op=$last('nameservers');same('succeeded',$op->state,'staff.nameservers: Staff response termination starts and confirms the saved edit');same((int)$actor->id,(int)$op->authorized_by,'Credited to the staff member');
 same(['ns5.example.com','ns6.example.com'],$op->payload['nameservers'],'Same normalization as the owner form');
 // Real queued free changes must not offer purchase controls or an inapplicable status read.
 // Native Filament visibility is the boundary; a pure predicate test would miss permission/action wiring.
@@ -69,7 +69,7 @@ DB::table('domains_operations')->where('id',$renewal->id)->delete();
 // Lock: the owner's warning and the same request.
 $lock = $open('Transfer lock','lock')->assertMountedActionModalSee(ManagementForms::lockRisk($d->domain));
 submitStaffAction($lock, ['locked'=>'0'])->assertNotified(ManagementForms::REQUESTED);
-$op=$last('lock');same(false,$op->payload['locked'],'Staff lock change reaches the request');$finish($op);
+$op=$last('lock');same(false,$op->payload['locked'],'staff.lock: Staff lock change reaches the request');$finish($op);
 // WHOIS privacy the customer bought and last read on: staff turn it off with the customer's own change.
 $state->privacy=$state->enabled=true;$d->update(['observation'=>[...$d->observation,'sections'=>[...$d->observation['sections']??[],'privacy'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection::section($d,['operation_key'=>'bought-privacy','at'=>$clock->now()->format(DATE_ATOM),'facts'=>['exists'=>true,'enabled'=>true]])]]]);
 $edit('WHOIS privacy','privacy_disable')->assertNotified(ManagementForms::REQUESTED);$finish($last('privacy_disable'));
@@ -90,7 +90,7 @@ $staleContacts=$open('Contacts','contacts');
 $newContact=[...$saved,'first_name'=>'Changed','email_address'=>'new-owner@example.com'];
 $freshContacts=$open('Contacts','contacts')->setActionData($newContact);$contactReplay=clone $freshContacts;
 $freshContacts->callMountedAction()->assertNotified(ManagementForms::REQUESTED);
-$op=$last('contacts');same(['all',$newContact],[$op->payload['role'],$op->payload['contact']],'Only editable contact fields reach the request');$finish($op);
+$op=$last('contacts');same(['all',$newContact],[$op->payload['role'],$op->payload['contact']],'staff.contacts: Only editable contact fields reach the request');$finish($op);
 $before=Operation::count();$contactReplay->callMountedAction()->assertNotified(ManagementForms::REQUESTED);
 same($before,Operation::count(),'A finished contact save stays idempotent after saved contacts change');
 $staleContacts->callMountedAction();same($before,Operation::count(),'An old contact modal cannot queue the former owner email');

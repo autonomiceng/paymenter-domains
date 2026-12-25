@@ -300,7 +300,7 @@ $result = $setup->save($other->server_id, ['com','net'], $keep, $rebind['review_
 same($collisionBefore, $collision->fresh()->getAttributes(), 'The refused sibling retains its native product');
 DB::table('products')->where('id', $collision->id)->delete();
 $outgoing->update(['cost_source_unit'=>$unit]);
-same(['com'], $result['rows'], 'Seller-only actor switches the one reviewed suffix');
+same(['com'], $result['rows'], 'sale.registrar: Seller-only actor switches the one reviewed suffix');
 same($raw['pricing_rule'], Pricing::own($other->fresh()), 'Keep preserves the saved rule');
 same('35.00', $other->fresh()->catalogue_retained_annual_retail, 'New seller retains holder annual');
 same($oldAnnual, $target->fresh()->catalogue_retained_annual_retail, 'Outgoing seller retains holder annual');

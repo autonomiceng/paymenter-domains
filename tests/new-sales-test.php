@@ -70,7 +70,7 @@ $pointed = $sellers();
 same([true, true], [$sold('org'), $sold('org', 'transfer')], 'The account sells while the switch is on');
 $sales(false);
 same([RuntimeReason::SalesOff, false, true], [Accounts::salesStop($account($here)), $account($here)->sales_enabled, $account($here)->processing_enabled], 'Only the New sales switch goes off');
-same([false, false], [$sold('org'), $sold('org', 'transfer')], 'Off stops registrations and transfers in');
+same([false, false], [$sold('org'), $sold('org', 'transfer')], 'registrar.new-sales: Off stops registrations and transfers in');
 same($pointed, $sellers(), 'Turning it off alone moves nothing and deletes no terms');
 $server = Server::findOrFail($here); $binding = $bindings::binding($account($here));
 same(['renew'], $bindings->requireOfferAccount($binding, $server, $account($here)), 'Renewals keep their price');
@@ -133,7 +133,7 @@ same([true, $pointed], [$account($here)->sales_enabled, $sellers()], 'Turning it
 $page()->mountAction($switch)->callMountedAction();
 $after = $sellers();
 same([false, [$there, true, true], [$there, true, false], $pointed['org'], $pointed['info']],
-    [$account($here)->sales_enabled, $after['com'], $after['net'], $after['org'], $after['info']], 'One confirmation moves what the other registrar can sell, each with what it sold, and stops the rest');
+    [$account($here)->sales_enabled, $after['com'], $after['net'], $after['org'], $after['info']], 'registrar.new-sales-move: One confirmation moves what the other registrar can sell, each with what it sold, and stops the rest');
 same([true, true, false], [$sold('com'), $sold('net'), $sold('org')], 'Moved TLDs sell at the other registrar');
 [$from, $to] = [$history($here), $history($there)];
 expect(str_contains($from['reason'], 'Second registrar') && str_contains($from['reason'], '.com') && str_contains($from['reason'], '.org'), 'History here names what moved, where, and what stopped: '.$from['reason']);

@@ -117,7 +117,7 @@ same(null,$a->evidence['provider_domain_id'],'Reference stays null');same('date'
 same($domainCount,Domain::count(),'Preview creates no holding');
 $d=$commit->confirm($a->ticket(), $staff);
 same(['namesilo','adopted','active',null,'2027-11-02'],[$d->registrar_key,$d->provenance,$d->status,$d->provider_domain_id,$d->provider_expires_at->format('Y-m-d')],'Shared commit adopts NameSilo without a fabricated reference');
-same(2,$GLOBALS['importCalls'],'Commit reads again');same($ops,Operation::count(),'Import fabricates no purchase operation');same($before,scenarioMoney(),'No invoice, payment, charge or credit on import');
+same(2,$GLOBALS['importCalls'],'Commit reads again');same($ops,Operation::count(),'Import fabricates no purchase operation');same($before,scenarioMoney(),'import.done: No invoice, payment, charge or credit on import');
 same(null,$service->fresh()->expires_at,'Native expiry remains null');same('active',$service->fresh()->status,'Native service active');
 same(['used'=>2,'spend_micros'=>0],(new LiveReservations(new NameSiloLiveReservationPolicy))->usage($binding),'Both physical import reads accounted with no spend');
 same($a->evidence['settings'],$d->snapshot['holding']['settings'],'Commit retains observed flags/NS evidence');
@@ -168,7 +168,7 @@ same([1],$billing->renewalChoices($d)['terms'],'Only one year on the first renew
 same([1],array_keys($cycles->complimentaryOptions($d->id,$staff)['terms']),'Staff also see only one year');
 commerceReject(fn()=>$billing->invoice($d->id,$owner,2));
 $invoices=Invoice::count();$bill=$billing->invoice($d->id);
-same([$bill->id,$invoices+1],[$billing->invoice($d->id,$owner)->id,Invoice::count()],'One scheduled invoice reused by the owner');
+same([$bill->id,$invoices+1],[$billing->invoice($d->id,$owner)->id,Invoice::count()],'import.price: One scheduled invoice reused by the owner');
 $op=$d->operations()->sole();
 same(1,(int)$op->term,'Annual obligation');
 same(true,$notice(7,new \DateTimeImmutable('2027-10-26T12:00:00Z'))['data']['invoice']??null,'The reminder includes the renewal invoice');

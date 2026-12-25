@@ -67,7 +67,7 @@ foreach ([['deferred',null,false],['unavailable',$last,false],['checked',$last,f
 $check->update(['policy'=>$pendingPolicy]);
 $checkedPage=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$check->id])->callAction('recheck')->assertNotified('Registrar checked')
     ->assertSee('Completed')->assertSee('Registrar checked')->assertDontSee('has not confirmed')->assertDontSee('More')->assertActionHidden('recheck');
-same('succeeded',$check->fresh()->state,'Reconciliation engine verifies actual charge and expiry');expect(count($observation->calls)>$calls,'Only explicit action reads');
+same('succeeded',$check->fresh()->state,'request.check: Reconciliation engine verifies actual charge and expiry');expect(count($observation->calls)>$calls,'Only explicit action reads');
 $history=$check->fresh()->policy['staff_actions'];same('read_finished',end($history)['phase'],'Read result audited');
 // Captured unknown/sent replies use the same audited staff route as accepted orders.
 $preflight->cost='8.95';
@@ -154,7 +154,7 @@ DB::table('domains_observation_work')->where('id',$stopped)->update(['safe_code'
 $stoppedPage->call('pollManagement');
 expect(!str_contains($stoppedPage->html(),'wire:poll.'),'Completed scheduled read stops polling');
 DB::table('domains_observation_work')->where('id',$stopped)->update(['safe_code'=>null]);
-same(1,(int)DB::table('domains_observation_work')->where('id',$stopped)->value('resumes'),'Stopped domain work remains resumable after purchase completion');
+same(1,(int)DB::table('domains_observation_work')->where('id',$stopped)->value('resumes'),'staff.sync-resume: Stopped domain work remains resumable after purchase completion');
 same([],$more($check),'Resumed domain work adds no request action');
 commerceReject(fn()=>$run($check->fresh(),'resume_observation'));
 // 875ef5d4 keeps a healthy queued retry automatic; only stopped work needs staff resume.
@@ -228,7 +228,7 @@ same($resume->getRawOriginal(),$resume->fresh()->getRawOriginal(),'Deciding on c
 $p=$resume->policy;$p['reconciliation']=['polls'=>5];$resume->update(['policy'=>$p]);$original=$resume->fresh()->acquisitionAttempt()?->attempt();
 $resumedPage=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$resume->id])->callAction('resume_reads')->assertNotified('Status checks restarted')
     ->assertSee('Status checks restarted')->assertActionHidden('resume_reads')->assertActionVisible('recheck');
-same('scheduled',$resume->fresh()->policy['status_check']['outcome'],'Resume clears stale status');same($clock->now()->getTimestamp(),$resume->fresh()->policy['status_check']['next_at'],'Resume is due immediately');same(0,$resume->fresh()->policy['reconciliation']['polls'],'Bounded read budget reset');same($original,$resume->fresh()->acquisitionAttempt()?->attempt(),'Read resume cannot reset attempt');
+same('scheduled',$resume->fresh()->policy['status_check']['outcome'],'Resume clears stale status');same($clock->now()->getTimestamp(),$resume->fresh()->policy['status_check']['next_at'],'Resume is due immediately');same(0,$resume->fresh()->policy['reconciliation']['polls'],'request.check-restart: Bounded read budget reset');same($original,$resume->fresh()->acquisitionAttempt()?->attempt(),'Read resume cannot reset attempt');
 // Registration confirmation makes record sync eligible and queues its initial work.
 $resumedPage->callAction('recheck')->assertNotified('Registrar checked');$resume=$resume->fresh();
 $jobKey=['domain_id'=>$resume->domain_id,'generation'=>$resume->authority_generation,'phase'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::phase($resume->domain->fresh())];

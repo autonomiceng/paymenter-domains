@@ -64,7 +64,7 @@ foreach([
         $save($d,false);same([false,'cancelled','rejected'],[$ownerOn($d),$invoice->fresh()->status,$op->fresh()->state],'Off cancels the open renewal');
         $daily($d);same([[],1],[$open($d),$renewals($d)->count()],'The daily run issues nothing while Off');
         $save($d,true);$daily($d);$daily($d);$fresh=$open($d);
-        same([1,2,$op->expected_expires_at->format('Y-m-d')],[count($fresh),$renewals($d)->count(),$renewals($d)->last()->expected_expires_at->format('Y-m-d')],'On issues one new invoice for the same term');
+        same([1,2,$op->expected_expires_at->format('Y-m-d')],[count($fresh),$renewals($d)->count(),$renewals($d)->last()->expected_expires_at->format('Y-m-d')],'domain.auto-renew: On issues one new invoice for the same term');
         $save($d,false);same([],$open($d),'Off cancels the new invoice too');
         // Ordered after Off, so it is the customer's own choice. Native rows follow the service clock here.
         Carbon\Carbon::setTestNow($clock->now()->modify('+1 minute'));$own=$billing->invoice($d->id,$user);$daily($d);
@@ -73,11 +73,11 @@ foreach([
     'paid later'=>static function()use($billed,$daily,$ownerOn,$save,$state,$runRenewal,$compose,$clock):void {
         [$d,$binding,$invoice,$op]=$billed('paid-later');
         ExtensionHelper::addProcessingPayment($invoice,null,$op->amount,'0.00','owner-off-paid-later');
-        $save($d,false);$daily($d);same([false,'pending'],[$ownerOn($d),$invoice->fresh()->status],'A processing payment keeps its invoice');
+        $save($d,false);$daily($d);same([false,'pending'],[$ownerOn($d),$invoice->fresh()->status],'domain.auto-renew-paying: A processing payment keeps its invoice');
         ExtensionHelper::addPayment($invoice,null,$op->amount,'0.00','owner-off-paid-later');$daily($d);
         $state->name=$d->domain;$clock->instant=new DateTimeImmutable('2027-10-18T11:59:00Z');Cache::flush();
         same('pending',$runRenewal($op,$binding)->state,'The paid renewal is sent while Off');
-        same(['succeeded','paid',false],[$compose($binding)[2]->run($op->id)->state,$invoice->fresh()->status,$ownerOn($d)],'The domain renews and stays Off');
+        same(['succeeded','paid',false],[$compose($binding)[2]->run($op->id)->state,$invoice->fresh()->status,$ownerOn($d)],'domain.renewal-off: The domain renews and stays Off');
     },
     'fails later'=>static function()use($billed,$daily,$ownerOn,$save,$open,$renewals):void {
         [$d,,$invoice,$op]=$billed('fails-later');
@@ -89,7 +89,7 @@ foreach([
     'staff'=>static function()use($billed,$save,$staffOff,$stopped,$closedBy,$daily):void {
         [$own,,,$ownOp]=$billed('customer-door');$save($own,false);
         [$d,,,$op]=$billed('staff-door');
-        $staffOff($d);same([true,$closedBy($ownOp)],[$stopped($d),$closedBy($op)],'The staff button closes the invoice as the customer switch does');
+        $staffOff($d);same([true,$closedBy($ownOp)],[$stopped($d),$closedBy($op)],'staff.auto-renew: The staff button closes the invoice as the customer switch does');
         [$d,,$invoice,$op]=$billed('staff-processing');
         $payment=ExtensionHelper::addProcessingPayment($invoice,null,$op->amount,'0.00','staff-off-fails-later');
         $staffOff($d);$daily($d);same([true,'pending'],[$stopped($d),$invoice->fresh()->status],'Staff Off keeps an invoice being paid');

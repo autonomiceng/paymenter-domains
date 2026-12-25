@@ -16,12 +16,12 @@ require_once __DIR__.'/Support/retained-reminder-invoice.php';
 same(false,$reminders->remind((int)$d->id),'A paused schedule sends no reminder');Mail::assertNothingOutgoing();
 $enable();expect($reminders->remind((int)$d->id),'Known multi-year invoice sends');
 Mail::assertQueued(DomainNotice::class,fn($mail)=>$mail->data['years']===3&&$mail->data['domain']===$d->domain&&$mail->data['invoice']===true);
-same(false,$reminders->remind((int)$d->id),'One notice per domain/generation/expiry/window');
+same(false,$reminders->remind((int)$d->id),'email.once: One notice per domain/generation/expiry/window');
 $clock->instant=$clock->now()->modify('+2 days');same(false,$reminders->remind((int)$d->id),'No duplicate catch-up');
 $marker=fixtureNoticeEvents()->sole();same('notice_accepted',$marker->kind,'Queue acceptance distinct from delivery');
 // Template upgrades and schedule enrollment retain staff edits and history.
 $template=NotificationTemplate::where('key','domains_domain_expiring')->sole();$template->update(['subject'=>'Customized {{ $domain }}']);
-ReminderTemplates::ensure();same('Customized {{ $domain }}',$template->fresh()->subject,'Custom template survives upgrade');
+ReminderTemplates::ensure();same('Customized {{ $domain }}',$template->fresh()->subject,'setting.email-text: Custom template survives upgrade');
 $current=ReminderTemplates::definitions()['domains_domain_expiring'];
 $template->forceFill(['body'=>'Custom email','in_app_body'=>'Custom app','subject'=>'Custom subject','enabled'=>false,
     'mail_enabled'=>'never','in_app_enabled'=>'never','in_app_title'=>'Custom title','in_app_url'=>'/custom','edit_preference_message'=>'Custom preference'])->save();
@@ -79,7 +79,7 @@ foreach ([false, true] as $alreadySent) {
             DB::transaction(fn()=>Audit::append((int)$ownerOff->id,'notice_accepted',['template'=>'domains_domain_expiring','claimed_at'=>$sent,'at'=>gmdate(DATE_ATOM,$sent)],hash('sha256',$identity),'domain',(int)$ownerOff->user_id));
             same(false,$reminders->remind($ownerOff->id),'A reminder does not send again after a time zone change');
         } else {
-            expect($reminders->remind($ownerOff->id),'Owner Off still receives expiry information');
+            expect($reminders->remind($ownerOff->id),'email.expiring: Owner Off still receives expiry information');
             Mail::assertQueued(DomainNotice::class,fn($mail)=>$mail->data['domain']===$ownerOff->domain
                 &&$mail->data['days']===30&&!$mail->data['invoice']&&$mail->data['invoice_on']===null&&!$mail->data['complimentary']);
         }

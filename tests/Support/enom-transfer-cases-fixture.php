@@ -45,6 +45,6 @@ $newTransfer=static function(string $name,bool $paid=true)use($user,$transferPro
 $code=static function(Operation $op,string $secret)use($user,$session):void{
     $data=['transfer_code'=>$secret];$r=Request::create('/domains/'.$op->domain_id.'/transfer-code','POST',$data,[],[],['CONTENT_TYPE'=>'application/x-www-form-urlencoded'],http_build_query($data,'','&',PHP_QUERY_RFC1738));
     $r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);$r->request->set('_request_key',FormKeys::issue($r,'owner:'.$op->domain_id.':code'));app(OwnerActionController::class)->code($r,$op->domain_id);
-    same($secret,$op->fresh()->payload['epp'],'Owner code exact bytes');expect(!$r->request->has('transfer_code'),'Owner code scrubbed');expect(!str_contains(json_encode($r->session()->all()),$secret),'Code absent from session');expect(!str_contains(DB::table('domains_operations')->find($op->id)->payload,$secret),'Code encrypted at rest');
+    same($secret,$op->fresh()->payload['epp'],'transfer.code: Owner code exact bytes');expect(!$r->request->has('transfer_code'),'Owner code scrubbed');expect(!str_contains(json_encode($r->session()->all()),$secret),'Code absent from session');expect(!str_contains(DB::table('domains_operations')->find($op->id)->payload,$secret),'Code encrypted at rest');
 };
 $secret='  Synthetic:Case-Sensitive + % é雪  ';

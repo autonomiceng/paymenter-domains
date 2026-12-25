@@ -50,7 +50,7 @@ foreach($work as $transaction){
 same(0,DB::table('jobs')->count(),'Worker consumes the job');
 same(0,DB::table('failed_jobs')->count(),'No failed queue job');
 same(0,App\Models\Notification::where('user_id',$actor->id)->count(),'A first successful read only confirms records and stays out of the bell');
-same($clock->now()->format(DATE_ATOM),$d->fresh()->last_synced_at->format(DATE_ATOM),'Worker advances saved domain facts');
+same($clock->now()->format(DATE_ATOM),$d->fresh()->last_synced_at->format(DATE_ATOM),'staff.sync: Worker advances saved domain facts');
 $page->call('pollManagement')->assertSee('0 records');
 // The real queued sync retains its staff identity.
 $saved=$d->fresh()->observation;

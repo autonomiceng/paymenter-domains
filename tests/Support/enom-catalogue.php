@@ -2,7 +2,6 @@
 // Native and installed active-catalogue witness, synthetic wire only.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-require_once __DIR__.'/price-sync.php';
 require_once __DIR__.'/staff-tlds.php';
 require_once __DIR__.'/native-commerce.php';
 require_once __DIR__.'/installed-offer-evidence.php';

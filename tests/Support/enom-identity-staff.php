@@ -37,7 +37,7 @@ $a=Account::where('server_id',$server->id)->sole();same('secret-uid',$a->stable_
 expect(!str_contains($a->getRawOriginal('stable_identity'),'secret-uid'),'UID encrypted at rest');
 foreach($server->settings()->whereIn('key',['domains_credentials','domains_verified_credentials'])->get() as $s){expect($s->encrypted,'Secrets encrypted before first save');expect(!str_contains($s->getRawOriginal('value'),'secret-token'),'No plaintext token');}
 $calls=count($GLOBALS['identityCalls']);Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->mountAction($action('probe'))->setActionData(['reason'=>'Check the synthetic connection'])->callMountedAction()->assertNotified('Connection works');
-same($calls+1,count($GLOBALS['identityCalls']),'Test the connection to an account.');
+same($calls+1,count($GLOBALS['identityCalls']),'registrar.test: Test the connection to an account.');
 if (in_array($identityStaffGroup,['all','rotation'],true)) {
 $calls=count($GLOBALS['identityCalls']);$configure(['token'=>'rotated-token']);same($a->account_fingerprint,$a->fresh()->account_fingerprint,'Verified token rotation preserves identity');
 $configure(['uid'=>'SECRET-UID','token'=>'rotated-token']);same('secret-uid',$a->fresh()->stable_identity,'Authenticated UID case canonicalized');

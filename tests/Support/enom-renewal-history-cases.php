@@ -47,7 +47,7 @@ $clock->at=$sent->modify('+1 day');expect($answerStep(),'After the history read 
 config(['domains.enom_identity.environment'=>$deployment]);
 foreach([[],['9002','9003'],['9002']] as $ids){
     $s->orders=$ids;Cache::flush();resetWire(['reply'=>$renewReply]);(new RuntimeWork($clock,new RuntimePorts))->operation($op->id);
-    same(count($ids)===1?'succeeded':'uncertain',$op->fresh()->state,'Accepted history requires exactly one matching renewal charge');
+    same(count($ids)===1?'succeeded':'uncertain',$op->fresh()->state,'request.order-history: Accepted history requires exactly one matching renewal charge');
     same(['GetDomainInfo','GetRenew','GetDomainInfo','GetDomainExp','GetOrderList',...array_fill(0,count($ids),'GetOrderDetail')],array_column($GLOBALS['enomWire']['forms'],'Command'),'History continuation preserves domain/expiry before bounded order reads');same($ids,array_column(array_values(array_filter($GLOBALS['enomWire']['forms'],static fn($p)=>$p['Command']==='GetOrderDetail')),'OrderID'),'History details use exactly the listed candidate IDs');same($before,$money(),'History never adjusts native money');
 }
 
