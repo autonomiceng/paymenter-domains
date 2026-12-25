@@ -66,26 +66,31 @@ $dnsRegistry->register('enom', ['token'], $verify, fn ($b, $c) => new \Paymenter
     new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($b, 'account-enom', $c['token'], $dnsDown), [$fixtureEnding]));
 $dnsReconcile = new \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation($claims,
     new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($dnsRegistry), $clock);
-[$op] = $prepare(reservedFixtureName('dns-unavailable.example.com')); $observation->fault = ''; $observation->calls = [];
+// A busy read slot at the DNS read after exact payment proof also leaves the registration to complete, with no DNS wire.
 $runtimeClass = \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class;
 $limiterClass = \Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class;
-$savedBindings = app()->getBindings(); $savedInstances = [];
-foreach ([$runtimeClass, $limiterClass] as $class) { if (app()->bound($class)) { $savedInstances[$class] = app($class); } }
-app()->instance($runtimeClass, new stdClass); app()->instance($limiterClass, new WireLimit(8));
-try {
-    $money = $nativeMoney(); $writes = $writer->calls;
-    $result = $dnsReconcile->run($op->id);
-    same(ReadCommand::Nameservers, end($observation->calls), 'The optional DNS read was tried and failed');
-    same('succeeded', $result->fresh()->state, 'An unavailable DNS read does not stop the paid registration from completing');
-    same(['9001', ['amount' => '8.95', 'currency' => 'USD'], '2027-10-18', '456'],
-        [$result->provider_order_id, $result->cost['actual'], $result->confirmed_expires_at->format('Y-m-d'), $result->domain->fresh()->provider_domain_id],
-        'The completed registration keeps its order, charge, expiry and registrar domain ID');
-    same([$money, $writes], [$nativeMoney(), $writer->calls], 'The registration keeps its money and is never purchased again');
-} finally {
-    foreach ([$runtimeClass, $limiterClass] as $class) {
-        app()->offsetUnset($class);
-        if (isset($savedBindings[$class])) { app()->bind($class, $savedBindings[$class]['concrete'], $savedBindings[$class]['shared']); }
-        if (isset($savedInstances[$class])) { app()->instance($class, $savedInstances[$class]); }
+foreach (['unavailable' => 8, 'busy' => 7] as $fault => $slots) {
+    [$op] = $prepare(reservedFixtureName('dns-'.$fault.'.example.com')); $observation->fault = ''; $observation->calls = [];
+    $savedBindings = app()->getBindings(); $savedInstances = [];
+    foreach ([$runtimeClass, $limiterClass] as $class) { if (app()->bound($class)) { $savedInstances[$class] = app($class); } }
+    $limiter = new WireLimit($slots);
+    app()->instance($runtimeClass, new stdClass); app()->instance($limiterClass, $limiter);
+    try {
+        $money = $nativeMoney(); $writes = $writer->calls;
+        $result = $dnsReconcile->run($op->id);
+        if ($fault === 'unavailable') { same(ReadCommand::Nameservers, end($observation->calls), 'The optional DNS read was tried and failed'); }
+        else { same([8, false], [$limiter->calls, in_array(ReadCommand::Nameservers, $observation->calls, true)], 'The busy slot refuses the DNS read after the payment proof, before any DNS wire'); }
+        same('succeeded', $result->fresh()->state, 'A DNS read that is '.$fault.' does not stop the paid registration from completing');
+        same(['9001', ['amount' => '8.95', 'currency' => 'USD'], '2027-10-18', '456'],
+            [$result->provider_order_id, $result->cost['actual'], $result->confirmed_expires_at->format('Y-m-d'), $result->domain->fresh()->provider_domain_id],
+            'The completed registration keeps its order, charge, expiry and registrar domain ID: '.$fault);
+        same([$money, $writes], [$nativeMoney(), $writer->calls], 'The registration keeps its money and is never purchased again: '.$fault);
+    } finally {
+        foreach ([$runtimeClass, $limiterClass] as $class) {
+            app()->offsetUnset($class);
+            if (isset($savedBindings[$class])) { app()->bind($class, $savedBindings[$class]['concrete'], $savedBindings[$class]['shared']); }
+            if (isset($savedInstances[$class])) { app()->instance($class, $savedInstances[$class]); }
+        }
     }
 }
 $nativeSuccessful=true;echo "Native reconciliation scenario passed.\n";
