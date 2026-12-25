@@ -199,9 +199,6 @@ FROZEN_WAIT_SITES = {
     'staff-renewal-release-test.php': {'ledger read': 4, 'ledger write': 1},
     'staff-request-page-test.php': {'wait literal': 3},
     'status-pages-test.php': {'seed': 2, 'unchecked submitCode': 1},
-    'status-pill-test.php': {'wait literal': 1},
-    'status-sets-test.php': {'wait literal': 3},
-    'status-tones-test.php': {'wait literal': 2},
     'terminal-proof-test.php': {'ledger read': 1},
     'test_installed_comp_account_recovery-test.php': {
         'unchecked commerceCheckout': 1, 'unchecked paymentAccepted': 1, 'unchecked run': 2,
