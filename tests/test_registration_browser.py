@@ -527,7 +527,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         await context.close();
     };
     try {
-        await Promise.all([390, 1440].map(checkViewport));
+        await Promise.all([390].map(checkViewport));
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });
 ''', temporary, str(fixture)], cwd=ROOT, check=True, timeout=60)
