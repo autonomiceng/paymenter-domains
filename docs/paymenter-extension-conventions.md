@@ -22,12 +22,12 @@ Paymenter must take new upstream releases without an extension release. Ship an 
   the customer can accept a changed price. The same checkout call accepts one whole order contact from the theme through
   request-local input. Shared registrar/TLD validation runs before the native order and again inside invoice binding;
   invalid contacts roll back the native order, invoice and service together. Recovery uses the same contact fields,
-  paid-identity/unsent locks and audited replacement, then wakes the existing registration queue path.
+  paid-identity/unsent locks and audited replacement, then wakes the registration queue.
 - **Never gate on the Paymenter version.** No supported-version list at runtime, and no refusal, pause or banner just because the version changed. Disable behavior only on evidence that it is broken.
 - **Guard invariants at the write.** A scoped observer refuses only the specific invalid change, logs it, and tells staff. Native renewals and saves continue for everything else.
 - **Check required hooks, not versions.** If a feature depends on a Paymenter class, event or listener, verify it at boot. If one is missing, pause only that feature and show staff exactly what is missing.
 - **Pin remaining internals in tests.** Where a guarantee still depends on Paymenter internals (template overrides, a core base class, native write paths), extend the sha256 upgrade tripwire. It runs only in tests and CI, names the changed files and the code that depends on them, and is never regenerated automatically. Update a hash only in the same reviewed change that re-checks or fixes the dependent code.
-- **Qualify releases in CI.** New Paymenter releases run the full suites, the tripwire and the override-template diff. A green run needs no extension release.
+- **Qualify releases in CI.** A new Paymenter release runs the full suites, which include the tripwire (`tests/data/paymenter-upgrade-hashes.json`). A green run needs no extension release.
 - **Exceptions are architecture decisions.** A change that cannot follow these rules states why in its pull request and adds a tripwire before merge.
 
 ## Known exceptions
