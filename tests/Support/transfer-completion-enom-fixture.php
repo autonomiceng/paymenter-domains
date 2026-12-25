@@ -28,7 +28,9 @@ $wire=new class($observe) implements Transport {
         $s->calls[]=$command->value;
         if ($s->fault === 'down') { throw new RuntimeException('Synthetic outage'); }
         if ($s->during) { $hook=$s->during; $s->during=null; $hook(); }
-        if ($command === ReadCommand::Nameservers && $s->fault === 'dns-refused') {
+        if ($command === ReadCommand::Nameservers && $s->fault === 'dns-cap') { throw new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit; }
+        if ($command === ReadCommand::Nameservers && $s->fault === 'dns-transport') { throw new RuntimeException('Synthetic transport failure'); }
+        if ($command === ReadCommand::Nameservers && in_array($s->fault, ['dns-refused', 'dns-refused-strict'], true)) {
             return '<interface-response><Command>GetDNS</Command><ErrCount>1</ErrCount><Done>true</Done><errors><Err1>DNS read refused</Err1></errors></interface-response>';
         }
         $expiry=$s->fault==='short'?'2027-01-01':'2028-01-01'; $owner=$s->unowned||in_array($s->fault,['owner','reject','reject_charge'],true)?'other-account':'account-enom';
@@ -40,6 +42,8 @@ $wire=new class($observe) implements Transport {
             ReadCommand::Info=>'<GetDomainInfo><DomainName DomainNameID="456">'.$s->name.'</DomainName><Status><Belongs-To>'.$owner.'</Belongs-To><Expiration>'.$expiry.'</Expiration></Status></GetDomainInfo>',
             ReadCommand::Nameservers=>match ($s->fault) {
                 'dns-malformed' => '<dns>invalid hostname</dns>',
+                'dns-duplicate' => '<dns>ns1.provider.example</dns><dns>ns1.provider.example</dns>',
+                'dns-shape' => '<dns><host>ns1.provider.example</host></dns>',
                 default => '<dns>ns1.provider.example</dns><dns>ns2.provider.example</dns>',
             },
             ReadCommand::Expiry=>$s->fault==='expiry'?'':'<ExpirationDate>'.$expiry.'</ExpirationDate>',

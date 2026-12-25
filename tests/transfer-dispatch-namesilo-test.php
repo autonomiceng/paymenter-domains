@@ -2,9 +2,11 @@
 // Enom 444f31c request-gates/provider-disposition/transfer-codes; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, ProfileAttempt};
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 $fixtureRetainedTransfer = true;
@@ -43,6 +45,12 @@ $closed = $held->fresh();
 expect(!array_key_exists('epp', $closed->payload), 'An unsent closure with a saved contact clears the code');
 same($profile->payloadDigest, ProfileAttempt::load($closed->id)->payloadDigest, 'Closure preserves the original contact binding');
 same(null, $refunds->creditRejected($closed->id), 'Replay cannot refund a second time');
+$claim = DB::table('domains_operation_evidence')->where(['operation_id' => $closed->id, 'kind' => 'claim'])
+    ->whereIn('attempt_id', DB::table('domains_operation_attempts')->where('ordinal', 1)->whereIn('step_id',
+        DB::table('domains_operation_steps')->where(['operation_id' => $closed->id, 'step_type' => 'contact_profile'])->select('id'))->select('id'));
+$binding = json_decode(Illuminate\Support\Facades\Crypt::decryptString($claim->value('evidence')), true);
+$claim->update(['evidence' => Illuminate\Support\Facades\Crypt::encryptString(json_encode([...$binding, 'payload_digest' => str_repeat('0', 64)]))]);
+commerceReject(fn () => RefundProof::requireUnsent($closed, $closed->domain));
 // A transfer on its daily read retry: staff can still cancel it, and the auth code deadline still ends it. Neither later wake sends.
 $at = static function (DateTimeImmutable $instant) use ($clock, $ports): void {
     $clock->instant = $instant; Carbon\Carbon::setTestNow($instant); Carbon\CarbonImmutable::setTestNow($instant); Illuminate\Support\Facades\Cache::flush();
@@ -74,6 +82,12 @@ same(['rejected', [], $credits], [$daily->fresh()->state, $state->calls, App\Mod
 // The last quick try fails half a day before the auth code deadline, so its daily wake lands after it.
 $late = $toDaily('transfer-daily-cutoff-placeholder.com', static fn ($op) => TransferInputs::deadline($op->fresh(), $clock->now())->modify('-12 hours'));
 $cutoff = TransferInputs::deadline($late->fresh(), $clock->now())->getTimestamp();
+$viewer = commerceUser(); $viewer->update(['role_id' => App\Models\Role::create(['name' => 'Transfer reads', 'permissions' => [Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW, 'admin.domains.manage']])->id]);
+Illuminate\Support\Facades\Auth::setUser($viewer); $notice = RequestFacts::notice($late->fresh());
+same(null, $notice['next_try'] ?? null, 'No next try is promised past the auth code deadline');
+foreach ([$notice['title'] ?? '', (string) RequestFacts::reason($late->fresh())] as $words) {
+    expect(!str_contains($words, StaffTime::at($cutoff)) && !str_contains($words, StaffTime::at($due($late))), 'The detail and the list predict nothing past the deadline');
+}
 $at($clock->now()->setTimestamp($due($late)));
 expect(!$claims->readmitBalance($late->id), 'The wake after the deadline does not readmit the transfer');
 same(['held', 'transfer_setup_review_required', false, []], [$late->fresh()->state, $late->fresh()->safe_code, BalanceRetries::pending($late->fresh()), $state->calls],

@@ -25,9 +25,11 @@ $exchange = static function ($origin, $command, $parameters, $timeout) use ($reg
         $row = array_combine($fields, array_values(array_diff_key($registration->profile,$nexus))) + $nexus;
         $row += ['contact_id' => (string) $registration->id, 'default_profile' => $registration->mode === 'default' ? '1' : '0'];
         if ($registration->mode === 'wrongcontact') { $row['email'] = 'other@example.com'; }
-        if ($registration->mode === 'hyphenphone') {
+        if (in_array($registration->mode, ['hyphenphone', 'wrongphone'], true)) {
             $row['phone'] = substr($row['phone'], 0, 3).'-'.substr($row['phone'], 3, 3).'-'.substr($row['phone'], 6);
+            if ($registration->mode === 'wrongphone') { $row['phone'][0] = $row['phone'][0] === '2' ? '3' : '2'; }
         }
+        if ($registration->mode === 'missingphone') { unset($row['phone']); }
         $reply['contact'] = $row;
         if ($registration->mode === 'authoritydrift') {
             $current = Domain::where('domain', $registration->query->name)->sole()->operations()->sole();
@@ -48,6 +50,9 @@ $exchange = static function ($origin, $command, $parameters, $timeout) use ($reg
             'auto_renew' => in_array($registration->mode, ['stillon', 'rereadfail'], true) || ($registration->mode === 'remove' && !$removed) ? 'Yes' : 'No',
             'nameservers' => [['nameserver' => 'ns2.provider.example'], ['nameserver' => 'ns1.provider.example']],
             'contact_ids' => array_fill_keys(['billing', 'technical', 'registrant', 'administrative'], (string) $registration->id)];
+        if ($registration->mode === 'missingprivacy') { unset($reply['private']); }
+        if ($registration->mode === 'badexpiry') { $reply['expires'] = 'not-a-date'; }
+        if ($registration->mode === 'mismatch') { $reply['nameservers'][0]['nameserver'] = 'ns3.provider.example'; }
         if ($registration->mode === 'badns') { $reply['nameservers'] = ['nameserver' => 'invalid']; }
     } elseif ($command !== 'removeAutoRenewal') { throw new LogicException('Unexpected protocol command'); }
     return json_encode(['request' => ['operation' => $command], 'reply' => $reply], JSON_THROW_ON_ERROR);
