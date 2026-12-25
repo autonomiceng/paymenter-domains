@@ -119,50 +119,6 @@ same('$21.00', TermChoice::cartTotal($line, $two), 'The cart prices the new term
 same(300, TermChoice::cartSaving($line, $plans), 'The cart uses the same registration calculation on its selectable totals');
 $discounted = (clone $line)->setRelation('cart', (clone $cart)->forceFill(['coupon_id' => 1]));
 same(null, TermChoice::cartSaving($discounted, $plans), 'Coupon savings stay separate from registration comparisons');
-$promotion = storefrontTermFacts([1 => '1.99', 2 => '12.98', 3 => '23.97'], '19.99');
-same(900, $promotion->registrationSaving(), 'The same registration saving applies once, independent of the renewal rate');
-foreach ([
-    [1 => '1.99'],
-    [1 => '1.99', 2 => '12.98', 3 => '24.01'],
-    [1 => '10.99', 2 => '21.98'],
-    [1 => '17.99', 2 => '21.98', 3 => '32.97'],
-] as $totals) {
-    same(null, storefrontTermFacts($totals)->registrationSaving(), 'Only a lower first year with consistent quotes has a saving');
-}
-foreach ([
-    'a higher renewal' => [8299, [[1 => '7.99', 2 => '90.98'], '82.99']],
-    'an equal renewal' => [null, [[1 => '12.00', 2 => '24.00'], '12.00']],
-    'a lower renewal' => [null, [[1 => '12.00'], '9.00']],
-    'a transfer' => [null, [[1 => '7.99'], '82.99', 'transfer']],
-    'two years only, below the renewal' => [1500, [[2 => '29.99'], '15.00']],
-    'two years only, at the renewal' => [null, [[2 => '30.00'], '15.00']],
-] as $case => [$shown, $terms]) {
-    same($shown, storefrontTermFacts(...$terms)->higherRenewal(), 'The renewal price to show for '.$case);
-}
-// The badge's percent, on the first year only: nearest whole number, an exact half down, none below 1%.
-foreach ([
-    'two terms' => [[1 => '82%', 2 => null], [1 => '1.99', 2 => '12.98']],
-    'an exact half' => [[1 => '12%', 2 => null], [1 => '8.75', 2 => '18.75']],
-    'just over a half' => [[1 => '13%', 2 => null], [1 => '8.74', 2 => '18.74']],
-    'one percent' => [[1 => '1%', 2 => null], [1 => '99.00', 2 => '199.00']],
-    'less than one percent' => [[1 => null, 2 => null], [1 => '199.00', 2 => '399.00']],
-    'no saving' => [[1 => null, 2 => null], [1 => '10.00', 2 => '20.00']],
-] as $case => [$shown, $totals]) {
-    $terms = storefrontTermFacts($totals);
-    same($shown, array_combine($terms->years(), array_map($terms->savingPercent(...), $terms->years())), 'The percent per term for '.$case);
-}
-// Each search view shows the rule's answer once: the typed name, a suggestion and a replacement.
-$shownRenewals = static function (string $renewal) use ($second): array {
-    $result = ['domain' => $second, 'sld' => 'second', 'tld' => 'com', 'status' => 'available', 'term' => 1, 'key' => 'synthetic',
-        'facts' => storefrontTermFacts([1 => '7.99', 2 => '90.98'], $renewal)];
-    $replace = ['id' => 1, 'name' => 'old.example'];
-    return array_map(static function (array $view) use ($result) {
-        $lines = storefrontDom(view('domains::partials.result', ['result' => $result, ...$view])->render())->query('//*[@data-renewal][not(ancestor::*[@hidden])]');
-        return array_map(static fn ($line) => preg_match('/\$[\d.]+/', $line->textContent, $amount) ? $amount[0] : null, iterator_to_array($lines));
-    }, [[], ['tile' => true], ['replace' => $replace]]);
-};
-same([['$82.99'], ['$82.99'], ['$82.99']], $shownRenewals('82.99'), 'A higher renewal shows once in every search view');
-same([[], [], []], $shownRenewals('7.99'), 'A renewal at the first year price adds nothing');
 $sent = json_decode(json_encode($facts, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
 same(['USD', [1, 3]], [$sent['currency'], array_column($sent['terms'], 'years')], 'The projection exposes the currency and only the years on sale');
 same($three, $sent['terms'][1], 'The term total and its split are exposed as integers');

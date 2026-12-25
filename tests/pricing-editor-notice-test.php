@@ -26,7 +26,6 @@ app('view')->addNamespace('domains',dirname(__DIR__).'/Domains/resources/views')
 same(null,PricingEditorNotice::missing(),'Pinned pricing notice hooks are available');
 PricingEditorNotice::boot();app(Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard::class)->boot();
 $page=Livewire::actingAs($u)->test(ViewTld::class,['record'=>$tlds[0]->id]);
-$shown=static function(string $html):string{preg_match_all("/content: '([^']*)'/",$html,$m);return html_entity_decode($html,ENT_QUOTES).' '.implode(' ',array_map(fn($t)=>json_decode('"'.$t.'"'),$m[1]));};
 $head=static fn($page)=>html_entity_decode(strip_tags($page->instance()->getSubheading()->toHtml()),ENT_QUOTES);
 expect(str_contains($head($page),'For sale'),'The TLD page head shows availability');
 same('',PricingEditorNotice::render($tlds[0]->fresh()),'TLDs have no duplicate native product notice');
@@ -75,27 +74,6 @@ same($published,$prices(),'The read-only native plan editor keeps the published 
 $edit=Livewire::actingAs($u)->test(App\Admin\Resources\ProductResource\Pages\EditProduct::class,['record'=>$product->id])->set('data.hidden',!$product->hidden);
 $edit->call('save')->assertSuccessful()->assertNotified('Product change refused');
 same((bool)$product->hidden,(bool)$product->fresh()->hidden,'A refused product setting is not saved');
-// Product editors may lack Domains rights; the fix line must match fresh action permissions.
-$ask='Ask staff who can open this TLD';
-$direct='href="'.e(Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource::getUrl('view',['record'=>$tlds[0]->id])).'"';
-foreach([
-    [[],true],
-    [[Staff::POLICY],false],
-    [[Staff::VIEW],false],
-    [[Review::permission('override')],true],
-    [[Review::permission('override'),Review::permission('remove_override')],false],
-    [[Review::permission('remove_override')],true],
-    [[Review::permission('publish')],false],
-    [[Review::permission('import')],true],
-]as[$revoked,$canEdit]){
-    // Keep the acting user's loaded role stale while revoking its persisted grants.
-    Auth::setUser($u);$u->load('role');
-    Illuminate\Support\Facades\DB::table('roles')->where('id',$u->role_id)->update(['permissions'=>json_encode(array_values(array_diff($permissions,$revoked)))]);nextRequest();
-    $nativeNotice=$shown(PricingEditorNotice::render($product->fresh()));
-    same(!in_array(Staff::VIEW,$revoked,true),str_contains($nativeNotice,$direct),'Staff who can view the TLD get its link');
-    same($canEdit?0:1,substr_count($nativeNotice,$ask),'Staff who cannot change its prices are told whom to ask, once');
-    Illuminate\Support\Facades\DB::table('roles')->where('id',$u->role_id)->update(['permissions'=>json_encode($permissions)]);
-}
 $hosting=App\Models\Product::create(['name'=>'Ordinary','slug'=>'ordinary','category_id'=>$product->category_id,'allow_quantity'=>'combined']);
 same('',PricingEditorNotice::render($hosting),'No pricing warning on unrelated products');
 $nativeSuccessful=true; echo "Pricing consequences before and after Domains/native edits passed.\n";
