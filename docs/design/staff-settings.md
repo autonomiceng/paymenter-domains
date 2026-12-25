@@ -79,8 +79,8 @@ confirmed expiry. An open renewal refuses it. A renewal refunded in full does no
 
 ## TLD prices
 
-**Edit prices** is the blue button at the top of the TLD page. Its **More** menu holds **Change registrar**,
-**Open in TLDs & pricing**, where terms are bulk edited, and **Restore sales** when a sale is turned off. **Edit prices**
+The top of the TLD page holds **Start selling** (when the TLD can sell), **Edit prices** and a **More** menu with
+**Change registrar** and **Stop selling**. **Edit prices**
 offers Default pricing or prices for that TLD only, shows the formula in words
 
 and previews register, renew and transfer for each sold term (cost, current price,
