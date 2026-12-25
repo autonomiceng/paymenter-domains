@@ -1,5 +1,5 @@
 {
-  "_doc": "Change-to-test map for scripts/affected.py. Tests within `depth` hops of a changed file are affected. A `core` file, or one that reaches more than a quarter of all tests within two hops, widens the slice; `explicit` adds tests no file reference finds; `every_change` tests run on top of the cap for any change but a docs-only one; `no_tests` files never reach tests; `nightly` tests run only in the full run (`--all`) or when that test file itself changed.",
+  "_doc": "Change-to-test map for scripts/affected.py. Tests within `depth` hops of a changed file are affected. A `core` file, or one that reaches more than a quarter of all tests within two hops, widens the slice; `explicit` adds tests no file reference finds; `every_change` tests run on top of the cap for any change but a docs-only one; `no_tests` files never reach tests; `nightly` tests run in the full run (`--all`), or for a change when that test file itself changed or an `explicit` entry names it for a changed file; references, `core` and `every_change` never pick them.",
   "scan": ["Domains", "tests", "scripts"],
   "covers": ["*"],
   "depth": 1,

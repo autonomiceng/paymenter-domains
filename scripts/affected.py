@@ -7,7 +7,8 @@ tests run on top of the cap for any change but a docs-only one, `no_tests` files
 shared file that reaches more than a quarter of all tests within two hops, widens the slice: every test of
 the suite for a core file, every test within two hops for a shared one. Widened slices are capped, keeping
 the narrow slice first and then the nearest hops; the scheduled full run covers the rest. `nightly` tests
-run only in that full run (`--all`), and for a change only when that very test file changed.
+run in that full run (`--all`), and for a change only when that very test file changed or an `explicit`
+entry names it for a changed file.
 """
 # MIT, Copyright (c) 2026 Autonomic Engineering.
 import argparse
@@ -181,15 +182,24 @@ def interleave(lists, keep, out):
                 out[test] = None
 
 
+def reaches_tests(path, spec):
+    return not is_doc(path) and not any(fnmatch(path, g) for g in spec['no_tests'])
+
+
+def explicit(path, spec):
+    """The tests `explicit` names for this changed file."""
+    return sorted(t for glob, listed in spec['explicit'].items() if fnmatch(path, glob) for t in listed)
+
+
 def pick(files, spec, all_tests, suite_tests):
     """Return (ranked suite tests, how many of them are affected rather than widened, notes)."""
     index = Index(spec['scan'])
     depth = spec.get('depth', 3)
     direct, near, wide, notes = [], [], [], []
     for path in files:
-        if is_doc(path) or any(fnmatch(path, g) for g in spec['no_tests']):
+        if not reaches_tests(path, spec):
             continue
-        direct += sorted(t for glob, listed in spec['explicit'].items() if fnmatch(path, glob) for t in listed)
+        direct += explicit(path, spec)
         if path in all_tests:
             direct.append(path)
             continue
@@ -230,8 +240,10 @@ def nightly(spec):
 
 def select(files, spec, all_tests, suite_tests, cap):
     """The capped affected plan plus `every_change` tests, which run for any change but a docs-only one.
-    A `nightly` test is never picked, by reference, `core`, `explicit` or `every_change`, unless it changed itself."""
-    suite_tests = suite_tests - (nightly(spec) - set(files))
+    A `nightly` test is picked only when it changed itself or `explicit` names it for a changed file;
+    a reference, `core` or `every_change` never picks it."""
+    named = {t for path in files if reaches_tests(path, spec) for t in explicit(path, spec)}
+    suite_tests = suite_tests - (nightly(spec) - set(files) - named)
     ranked, affected, notes = pick(files, spec, all_tests, suite_tests)
     tests, note = capped(ranked, affected, cap)
     every = [] if all(is_doc(path) for path in files) else spec.get('every_change', [])

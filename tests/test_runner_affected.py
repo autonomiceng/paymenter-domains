@@ -66,11 +66,12 @@ class AffectedTests(unittest.TestCase):
         self.assertEqual(ranked[count:], ['tests/other-2-test.php'])
         self.assertIn('shared (4 of 9 tests within 2 hops); widened', notes[0])
 
-    def test_nightly_test_runs_only_when_it_changed_and_in_the_full_run(self):
+    def test_nightly_test_runs_when_it_changed_when_named_and_in_the_full_run(self):
         spec = {**MAP, 'nightly': ['tests/billing-test.php', 'tests/other-0-test.php'], 'every_change': ['tests/other-0-test.php']}
         select = lambda *files: affected.select(list(files), spec, self.tests, self.tests, 120)[0]
-        self.assertEqual(select('Domains/Support/Billing.php'), [])
-        self.assertNotIn('tests/billing-test.php', select('scripts/test.py'))
+        # billing-test names Billing.php and explicit names other-0-test for it: only the explicit entry picks a nightly test.
+        self.assertEqual(select('Domains/Support/Billing.php'), ['tests/other-0-test.php'])
+        self.assertFalse({'tests/billing-test.php', 'tests/other-0-test.php'} & set(select('scripts/test.py')))
         self.assertEqual(select('tests/billing-test.php'), ['tests/billing-test.php'])
         runner = mock.Mock(manifest=lambda: {'native': sorted(self.tests)}, test_scheduling=mock.Mock(SLOW_NATIVE=()))
         with mock.patch.object(affected, 'load_runner', return_value=runner), \
