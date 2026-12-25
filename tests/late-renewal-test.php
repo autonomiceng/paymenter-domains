@@ -23,7 +23,7 @@ $toggle(false);Cache::flush();expect(!$coldAdmission->check($lateRequest)->allow
 same([],$cycles->complimentaryOptions($d->id,staffUser(['admin.domains.manage','admin.domains.fund']))['terms'],'Late renewals need a quote on an invoice, so staff get no free one after the last day');
 $live=new AccountBinding($b->registrarKey,$b->serverId,Environment::Live,$b->fingerprint);expect(!EnomLateRenewal::available($live),'Missing Live evidence refuses even with TEST switch on');
 $state->price='12.00';
-foreach([['deleteDay',''],['expired','RGP']] as [$key,$bad]){
+foreach([['deleteDay',''],['reactivate','False'],['lateTld','net'],['expiry','10/18/2027'],['expired','RGP']] as [$key,$bad]){
     $saved=$state->$key??null;$state->$key=$bad;Cache::flush();commerceReject(fn()=>$lateBilling->invoice($d->id,$user,1));
     if($saved===null){unset($state->$key);}else{$state->$key=$saved;}
     same(1,Operation::where('domain_id',$d->id)->where('action','renew')->count(),'Missing or conflicting fresh lifecycle creates no invoice');

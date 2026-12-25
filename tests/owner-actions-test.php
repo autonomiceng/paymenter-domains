@@ -53,10 +53,12 @@ $sendRound=static function($op,?array $listed)use($state,$makeTransfer,&$engine,
     $state->rdapUnknown=$listed===null;$state->nameservers=$listed;$state->sent=null;$makeTransfer(1);$op=$engine->execute($op->id);
     return [$state->sent,$op->acquisitionAttempt()?->transferAdmission()['nameservers']??null,$nextStep($op)];
 };
-$old=['ns1.old.example','ns2.old.example'];
+$old=['ns1.old.example','ns2.old.example'];$now2=['ns2.new.example','ns1.new.example','ns3.new.example'];
 $state->nameservers=$old;$op=$newTransfer('owner-keeps-ns-placeholder.com',1);
 same([null,false],[$nextStep($op),isset($owners->present($op->domain)->actions['setup'])],'Setup asks for nothing');
-same([$old,$old,null],$sendRound($op,$old),'The listed nameservers are sent and saved with the attempt');
+// The registry changes the list between the lookup and the paid preflight: the list read last is sent and saved.
+$state->during=static function(int $read)use($state,$now2):void{$state->nameservers=$now2;};
+same([$now2,$now2,null],$sendRound($op,$old),'A list that changed before the send goes as it is now');$state->during=null;
 // No list or an empty one: nothing is sent, and the customer is asked with the reason. An answer later sends it without them.
 // While we ask the registry again by ourselves the customer has no step.
 foreach(['unread'=>null,'none'=>[]]as$case=>$listed){
@@ -67,6 +69,8 @@ foreach(['unread'=>null,'none'=>[]]as$case=>$listed){
     same([$old,$old,null],$sendRound($op,$old),'The next list is sent: '.$case);
 }
 $state->nameservers=null;$state->rdapUnknown=false;
+$state->rdap404=true;$op=$newTransfer('owner-ns-gone-placeholder.com',1);$makeTransfer(1);$op=$engine->execute($op->id);$state->rdap404=false;
+same('transfer_not_registered',$op->safe_code,'A domain the registry no longer has is refused, not read again and again');
 // Reads end at the cutoff every transfer has, with the hold that tells staff.
 $op=$newTransfer('owner-ns-cutoff-placeholder.com',1);$sendRound($op,null);$clock->instant=$now->modify('+31 days');$reads=$state->rdap;$sendRound($op,$old);
 same([$reads,null,'held','transfer_setup_review_required'],[$state->rdap,$state->sent,$op->fresh()->state,$op->fresh()->safe_code],'No list by the cutoff is a staff hold');
