@@ -12,8 +12,8 @@ leaves **Registrar requests** off; a repeat on a matched account changes nothing
 TEST uses only `https://ote.namesilo.com`, named API commands, current credential revisions, and the same
 pre-seal reservation controls as the admitted NameSilo transport. TEST call/spend counters are separate
 from Live. `domains.namesilo_test.daily_call_cap` and `daily_spend_limit_usd` default to 1000 and `1000.00`;
-these are local OTE limits, not provider limits. To stop Test work, turn **Registrar requests** off on the account,
-or take the site out of Test mode.
+these are local OTE limits, not provider limits. Turning **Registrar requests** off on the account stops Test
+writes. Balance and price reads go on, within the call limit, until the site leaves Test mode.
 
 A single account `getPrices` read supplies [prices and supported terms](design/offer-feeds.md)
 in TEST and Live. Select a seller before taking registrations.
