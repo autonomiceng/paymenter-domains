@@ -114,7 +114,7 @@ refuses while the list stays the same [ends the request](management-sequence.md)
 and auth-code display refuse before I/O or billing. Interactive calls use `/api`,
 background/reconciliation `/apibatch`; the injected sender inherits deadlines, budgets and the
 1 MiB response bound. Preparation preserves every frozen desired key; the engine permits only
-Enom's existing `old_ip` and paid `privacy_terms` enrichment (base remains frozen; renewal expected date follows that base, purchase target follows dispatch day).
+Enom's `old_ip` and paid `privacy_terms` enrichment (base remains frozen; renewal expected date follows that base, purchase target follows dispatch day).
 
 Contacts require two explicitly authorized operations. `contact_profile` takes role/contact,
 creates one non-default profile, retains its original acknowledged ID and exact field readback
@@ -190,9 +190,8 @@ Enom's SRV list can be unread while the DNS list is there. The page then says so
 
 Nameservers, transfer lock, contacts, DNS/SRV and auth-code email save one durable operation,
 then enter the interactive engine after the response, after commit. This path has our 75-second
-execution budget and needs no permanent worker. The existing minute scheduler/worker remains
-recovery if the response process dies or cannot start. Claims and send seals are unchanged;
-a sealed unclear reply can only be read back.
+execution budget and needs no permanent worker. The minute scheduler and worker recover the
+operation if the response process dies or cannot start. A sealed unclear reply can only be read back.
 
 Under the domain lock, new nonces for the same unfinished setting return its operation. A new
 choice retires an older definitely-unsent, unsealed request; claimed or sealed work finishes
@@ -204,13 +203,13 @@ Both pages show stored progress on the control. Staff Livewire and the owner-onl
 poll every two seconds, then every ten seconds after thirty seconds. Polls never call a provider.
 Completion restores controls and reads confirmed facts; Saved does not mean DNS propagation.
 NameSilo uses one contact Save. The same transaction freezes a prerequisite profile operation
-and its association request. Each enters the existing engine with its own deadline, current
+and its association request. Each enters the engine with its own deadline, current
 authority checks, reservation and sealed one-write grant; only one operation runs per entry.
 The next worker entry continues the association after verified creation, without another owner
 or staff action. Untouched replacement retires both operations. A proven unconsumed prerequisite
 grant also permits a fresh ordinary save, closing the old pair while preserving its seal and
-evidence. Sent or possibly sent creation cannot be replaced or replayed. Existing correction/profile
-operations remain compatible. Shared owner/staff progress shows verified creation awaiting
+evidence. Sent or possibly sent creation cannot be replaced or replayed.
+Shared owner/staff progress shows verified creation awaiting
 application, amber support guidance for a lost creation ID, and association readback separately.
 
 Profile readback reuses the registration verifier: exact returned ID, non-default profile,
@@ -221,6 +220,5 @@ also reconciles read-only. No contactUpdate or shared/default profile edit is pe
 The shared protocol prerequisite descriptor is optional; Enom still enters one operation.
 
 Enom's deployment protocol includes SynchAuthInfo. Live activation gates remain.
-Email goes to the domain owner's address at Enom, or NameSilo's administrative contact under its existing
-API contract. The ten-minute cooldown is our rule. Accepted means accepted for sending, never
+Email goes to the domain owner's address at Enom, or NameSilo's administrative contact. The ten-minute cooldown is our rule. Accepted means accepted for sending, never
 proof of delivery; no plaintext auth code is returned, displayed or logged.
