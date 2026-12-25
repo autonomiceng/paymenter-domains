@@ -22,7 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, O
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementForms, ManagementProgress};
-$view()->assertSee('Email auth code');
+expect(isset(domainPage($view()->html())['auth_code_email']),'The page has the auth code row');
 $edit('Transfer lock','lock',['locked'=>'0'])->assertNotified(ManagementForms::REQUESTED);$finish($last('lock'));
 // The registrar's own nameservers don't sign, so staff can't move the domain there while nobody has read its DS records.
 $registrarDns=static fn()=>$edit('Nameservers','nameservers',['nameservers'=>"dns1.name-services.com\ndns2.name-services.com"]);
@@ -42,7 +42,7 @@ $state->ds=[];$clock->instant=$clock->now()->modify('+61 seconds');Cache::flush(
 same('refreshed',(new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports))->run($d->id),'Complete empty records');
 $edit('Nameservers','nameservers',['nameservers'=>"ns1.third.example\nns2.third.example"])->assertNotified(ManagementForms::REQUESTED);$finish($last('nameservers'));
 $registrarDns()->assertNotified(ManagementForms::REQUESTED);$finish($last('nameservers'));
-same('0 records',DomainDecisions::for($d->fresh())['DNS records']['value'],'Registration card counts DNS records');
+same(1,preg_match('/^0\b.*\bEnom\b/',DomainDecisions::for($d->fresh())['DNS records']['value']),'Registration card counts DNS records and names who answers');
 same('Turn on',DomainEditActions::for($d->fresh())['rows']['Transfer lock'][0]->getLabel(),'A known lock state offers its one next step');
 $view()->callAction(TestAction::make('edit_lock')->schemaComponent('relationManagerTabs.sheet','content'))->assertNotified(ManagementForms::REQUESTED);$op=$last('lock');same(true,$op->payload['locked'],'Turn on asks for the lock');$finish($op);
 $add=['name'=>'www','type'=>'A','value'=>'8.8.4.4'];

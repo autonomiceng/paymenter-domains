@@ -14,8 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameserver
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DepartedHistory, DomainDecisions, StaffDomainInputs};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm;
 /** The staff page of a confirmed departure (mock 07), read from its saved record and the confirmation's history entry
- * only. The suspected review's sections, notices and steps no longer apply, so the page shows Departure, Registration and
- * Billing. */
+ * only. The suspected review's sections, notices and steps no longer apply, so the page shows Departure and Registration,
+ * and Billing while an account hold is open. */
 final class DepartedPage
 {
     public static function record(Domain $d): ?array
@@ -23,13 +23,6 @@ final class DepartedPage
         try { $r = $d->status === 'departed' ? ($d->renewal_policy['departure'] ?? null) : null; } catch (\Throwable) { return null; }
         return is_array($r) && isset(HoldingDeparture::REASONS[$r['reason'] ?? '']) ? $r : null;
     }
-    /** The head's reason sentence and its "Confirmed by" line. @return array{0:string,1:?string} */
-    public static function head(Domain $d, array $r): array
-    {
-        $at = self::time($r['confirmed_at'] ?? null);
-        return [HoldingDeparture::REASONS[$r['reason']], $at === null ? null : 'Confirmed by '.self::staff($r).', '.StaffTime::at($at).'.'];
-    }
-    /** @param list<Row> $billing the shipped Customer row, then the Service row's link */
     /** The Open alerts row of a departed page: every live alert but an account hold with its cause, a failed customer notice, and the reminder
      * check. Confirmation resolved only its departure review and stopped-sync alerts. Null when nothing is open. */
     public static function alerts(Domain $d, bool $reminderCheck): ?array
@@ -50,7 +43,7 @@ final class DepartedPage
         $listed = is_string($registry['registrar'] ?? null) && ($registry['at'] ?? null) !== null
             ? 'The public registry listed '.$registry['registrar'].' on '.StaffTime::at(is_int($registry['at']) ? $registry['at'] : (int) strtotime((string) $registry['at'])).'.' : null;
         $rows = [Row::make('Reason', Value::fact(Fact::entered(rtrim(HoldingDeparture::REASONS[$r['reason']], '.')), $listed))];
-        if ($at !== null) { $rows[] = Row::make('Confirmed', Value::fact(Fact::entered(self::staff($r)), StaffTime::at($at))); }
+        if ($at !== null) { $rows[] = Row::make('Confirmed', Value::fact(Fact::date($at, Reader::Staff), 'By '.self::staff($r))); }
         if (is_string($r['note'] ?? null) && trim($r['note']) !== '') { $rows[] = Row::make('Staff note', Value::fact(Fact::entered($r['note']))); }
         foreach (is_array($r['invoices'] ?? null) ? $r['invoices'] : [] as $o) {
             if (!is_array($o) || !is_int($o['invoice_id'] ?? null)) { continue; }
@@ -61,8 +54,8 @@ final class DepartedPage
                 default => null };
             if ($line !== null) { $rows[] = Row::make('Renewal', Value::state(State::Cancelled, Reader::Staff, $line))->actions(Sheet::link('departed_invoice_'.$o['invoice_id'], 'Open invoice', Facts::invoiceUrl($o['invoice_id']))); }
         }
-        $rows[] = Row::make('Name', Value::fact(Fact::entered('Released'), 'A new order gets its own record.'));
-        $rows[] = Row::make('Service', Value::state(State::Cancelled, Reader::Staff, 'Service #'.$d->service_id.'.'));
+        $rows[] = Row::make('Name', Value::fact(Fact::entered('Released')));
+        $rows[] = Row::make('Service', Value::state(State::Cancelled, Reader::Staff, 'Service #'.$d->service_id.'.'))->actions(Sheet::link('departed_service', 'Open service', $serviceUrl));
         $registrar = ManagementNameservers::registrar($d);
         $product = Profiles::of($d->registrar_key)?->dnsName ?? $registrar.' DNS';
         // Only this case names hosts. When the last read can't be read, the saved case stands.
@@ -82,10 +75,8 @@ final class DepartedPage
         if ($d->provider_expires_at !== null) { $registration[] = Row::make('Last known expiry', Value::fact(Fact::entered(StaffTime::day($d->provider_expires_at)), 'From the last registrar read.')); }
         $account = (string) ($d->server?->name ?? '');
         $registration[] = Row::make('Registrar with '.$us, Value::fact(Fact::entered($registrar), $account !== '' && !Fact::isWord($account) ? $account : null));
-        $service = Row::make('Service', Value::state(State::Cancelled, Reader::Staff, $d->domain.' registration, Service #'.$d->service_id.'.'))
-            ->actions(Sheet::link('departed_service', 'Open service', $serviceUrl));
-        $billing = Section::make('Billing', [...$holds, ...($customer ? [$customer] : []), $service]);
-        return [Section::make('Departure', $rows), Section::make('Registration', $registration), $billing];
+        $billing = [...$holds, ...($customer ? [$customer] : [])];
+        return [Section::make('Departure', $rows), Section::make('Registration', $registration), ...($billing === [] ? [] : [Section::make('Billing', $billing)])];
     }
     private static function staff(array $r): string
     {

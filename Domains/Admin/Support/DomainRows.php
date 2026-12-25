@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Rea
  * the value and says the alert under it; a change in progress takes the place of the edit button but leaves read access. */
 final class DomainRows
 {
-    /** One fact row: its value, the line under it, its "?", its alert or change, and at most two actions. */
+    /** One fact row: its value, the line under it, its "?", its alert or change, and at most two actions. Only a change still waiting with no step of its own trades its delay sentence for its request's link; the row's own actions stay as the page gave them. */
     public static function row(string $label, array $fact, array $actions = [], ?string $shown = null, bool $besideAction = false): Row
     {
         [$sub, $link] = RegistrarRows::line($fact['sub'] ?? null, 'row_'.substr(md5($label), 0, 6));
@@ -19,20 +19,21 @@ final class DomainRows
         $row = Row::make($shown ?? $label, self::value($fact, $alert ? null : $sub))->key('fact_'.md5($label));
         if ($alert) { $row->result(Value::state($fact['tone'] === 'danger' ? State::Failed : State::NeedsReview, Reader::Staff, $sub)); }
         $progress = $fact['progress'] ?? null;
-        if (is_array($progress)) { self::progress($row, $progress, $alert, $besideAction); }
-        $actions = array_values(array_filter([...$actions, $link]));
+        $request = ($progress['waiting'] ?? false) && $progress['text'] === ManagementProgress::SLOW && ($url = \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request' => $progress['delayed'] ?? null])) !== null ? Sheet::link('row_request', 'Open request #'.$progress['delayed'], $url) : null;
+        if (is_array($progress)) { self::progress($row, $progress, $alert, $besideAction, $request !== null); }
+        $actions = array_values(array_filter([...$actions, $link, $request]));
         $actions = array_slice($actions, 0, Row::MAX_ACTIONS);
         if ($actions !== []) { $row->actions(...$actions); }
         if (!empty($fact['help'])) { $row->help((string) $fact['help']); }
         return $row;
     }
-    /** A change line on $row: waiting, or its result by tone. A row with an open alert keeps the alert as its result. */
-    public static function progress(Row $row, array $progress, bool $alert = false, bool $besideAction = false): Row
+    /** A change line on $row: waiting, or its result by tone. A row with an open alert keeps the alert as its result. $linked: the change takes too long and the row links its request, so Delayed stands with no sentence that repeats it. */
+    public static function progress(Row $row, array $progress, bool $alert = false, bool $besideAction = false, bool $linked = false): Row
     {
         if (($text = RegistrarRows::sentence($progress['text'] ?? null)) === null) { return $row; }
         if ($progress['waiting'] ?? false) {
-            $state = Value::state(($progress['delayed'] ?? false) ? State::Delayed : (($progress['tone'] ?? null) === 'warning' ? State::NeedsReview : ($progress['state'] ?? State::Checking)), Reader::Staff, $progress['text'] === State::Checking->label() ? null : $text);
-            return $besideAction ? $row->result($state) : $row->running($state);
+            $state = Value::state(($progress['delayed'] ?? false) ? State::Delayed : (($progress['tone'] ?? null) === 'warning' ? State::NeedsReview : ($progress['state'] ?? State::Checking)), Reader::Staff, $linked || $progress['text'] === State::Checking->label() ? null : $text);
+            return $besideAction || $linked ? $row->result($state) : $row->running($state);
         }
         return $alert ? $row : $row->result(Value::state(match ($progress['tone'] ?? null) { 'danger' => State::Failed, 'warning' => State::NeedsReview, default => State::Completed }, Reader::Staff, $progress['text'] === ManagementProgress::SAVED ? null : $text));
     }
@@ -70,32 +71,28 @@ final class DomainRows
         return \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::value($family,Reader::Staff,$shown);
     }
     /** One notice for a section from its items, most urgent first: their sentences in order, with the first action.
+     * A failed read says since when the records are incomplete in place of its shared reason and its times. Under it
+     * staff keep any step they have, that its retries stopped, and the fixed cause or saved error the reader kept
+     * (HoldingReadRetry::reason, ReadFailure::detail). The rows below keep what was last confirmed.
      * @param list<array{0:State,1:mixed,2:?Action}> $items */
     public static function notice(string $key, array $items, string $record, ?array $read=null): ?Row
     {
         $items = array_values(array_filter($items, static fn (array $i): bool => RegistrarRows::sentence($i[1]) !== null));
         if ($items === []) { return null; }
         $action = array_values(array_filter(array_column($items, 2)))[0] ?? null;
-        // Staff read a failed read's fixed cause in place of the shared reason it explains (HoldingReadRetry::reason).
-        $cause = $read['read_reason'] ?? null; $replaced = false;
-        $line = implode(' ', array_map(static function (array $i) use ($cause, $read, &$replaced): string {
-            $sentence = (string) RegistrarRows::sentence($i[1]);
-            if ($cause === null || $sentence !== $read['read_cause']) { return $sentence; }
-            $replaced = true; return $cause;
-        }, $items));
-        if ($cause !== null && !$replaced) { $line .= ' '.$cause; }
-        $value=Value::state($items[0][0],Reader::Staff,$line,$record);
-        if ($read) {
-            if ($read['read_failed_at']) { $value=$value->when(strtotime($read['read_failed_at']),'Last failure'); }
-            if (($next=$read['read_retry_at']??($read['read_queued']?null:$read['next_read']))!==null) { $value=$value->when($next,'Next check'); }
-            // The failed-read streak and its saved error say since when, how many reads failed and what the reader saw (ReadFailure::detail).
-            // The first failure starts the streak, so its start shows only once a later failure differs (P-WRD-2).
-            if (($since=$read['read_since']??null)&&strtotime($since)!==strtotime((string)$read['read_failed_at'])) { $value=$value->when(strtotime($since),'Failing since'); }
-            // A daily retry runs past the capped tries, so it counts the streak; otherwise the tries are the count.
-            if (($read['read_retry_at']??null)&&($read['read_failures']??null)) { $value=$value->detail(Fact::count($read['read_failures'],'Attempts')); }
-            elseif ($n=$read['read_attempts']) { $value=$value->note(($read['read_stopped']&&!($read['read_retry_at']??null)?'Stopped after ':'').$n.($n===1?' attempt.':' attempts.')); }
-            if ($read['read_error']??null) { $value=$value->detail(...array_filter(array_map(Fact::code(...),explode(' at ',$read['read_error'])))); }
+        $said = static fn (array $list): string => implode(' ', array_map(static fn (array $i): string => (string) RegistrarRows::sentence($i[1]), $list));
+        $stopped = $read !== null && $read['read_stopped'] && !($read['read_retry_at'] ?? null) && ($n = $read['read_attempts']) ? 'Stopped after '.$n.($n === 1 ? ' attempt.' : ' attempts.') : null;
+        if (($read['read_failed'] ?? false) && ($since = strtotime((string) ($read['read_since'] ?? $read['read_failed_at'])))) {
+            $value = Value::stateAt(State::CouldntRead, Reader::Staff, 'Incomplete since', Fact::date($since, Reader::Staff));
+            $step = implode(' ', array_filter([$said(array_filter($items, static fn (array $i): bool => RegistrarRows::sentence($i[1]) !== ($read['read_cause'] ?? null))), $stopped, $read['read_reason'] ?? null]));
+            if ($step !== '') { $value = $value->note($step); }
+            if ($read['read_error'] ?? null) { $value = $value->detail(...array_filter(array_map(Fact::code(...), explode(' at ', $read['read_error'])))); }
+            return Row::notice($key, $value, $action);
         }
-        return Row::notice($key,$value,$action);
+        // A read with no failure time keeps its reason.
+        $value = Value::state($items[0][0], Reader::Staff, $said($items), $record);
+        if ($stopped !== null) { $value = $value->note($stopped); }
+        $next = $read === null ? null : $read['read_retry_at'] ?? ($read['read_queued'] ? null : $read['next_read']);
+        return Row::notice($key, $next === null ? $value : $value->when($next, 'Next check'), $action);
     }
 }

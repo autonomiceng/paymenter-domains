@@ -156,7 +156,7 @@ foreach(['lock'=>'transfer-lock','auth_code_email'=>'transfer-code']as$id=>$anch
     same(1,$dom->query('//*[@data-domains-key="'.$id.'"]//a[@href="'.route('domains.help').'#'.$anchor.'"]')->length,'Help popover links to help: '.$id);
 }
 // The DNS records row says who runs the DNS now. Only support changes records on our own nameservers, also after a failed read; another provider's row opens nothing.
-$elsewhere=static fn(string $host,bool $unread=false)=>['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'family'=>['kind'=>'dns','state'=>'unsupported','host'=>$host,'customer'=>'Who '.$host,'read_failed'=>$unread]];
+$elsewhere=static fn(string $host,bool $unread=false)=>['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'family'=>['kind'=>'dns','state'=>'unsupported','host'=>$host,'note'=>'Who '.$host,'read_failed'=>$unread]];
 foreach([false,true]as$unread){
     $have=$management();$have['dns']=$elsewhere('ours',$unread);
     $dnsRow=$read($domain(['management'=>$have]))['dns'];

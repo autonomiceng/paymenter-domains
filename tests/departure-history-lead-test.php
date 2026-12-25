@@ -20,6 +20,10 @@ $amount='$'.number_format((float)$price,2);
 $overview=storefrontDom($page($billing)->html())->query('//*[@data-piece="row"][.//a[@href="'.Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceUrl((int)$invoice->id).'"]]')->item(0)?->textContent;
 $history=collect($entries)->first(fn($row)=>is_array($row)&&($row['__key']??null)==='departed-1');
 same([true,true],[str_contains((string)$overview,$amount),str_contains((string)$history['sub'],$amount)],'Overview and History show the original renewal amount');
+// The departed page says who confirmed it once, in Departure, links the cancelled service once, and has no Billing section while no account hold is open.
+$sheet=storefrontDom($page(staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions())))->html());
+same([['sec-departure','sec-registration'],1,0],[array_map(fn($s)=>substr((string)strrchr($s->getAttribute('id'),'.'),1),iterator_to_array($sheet->query('//*[@data-piece="sheet"]//*[@data-piece="section"]'))),
+    $sheet->query('//*[@data-piece="sheet"]//a[contains(@href,"/services/'.(int)$held->service_id.'/edit")]')->length,$sheet->query('//*[@data-piece="head-detail"]')->length],'The departed page has Departure and Registration, one link to the service and no line under the slots');
 // Customer History: the departure's own rows tell what happened to the renewal, so the request adds no row.
 $progress=$owners->present($held)->progress;
 same([],array_values(array_filter($progress,fn($row)=>($row['label']??null)==='Renewal')),'The closed renewal adds no customer History row');

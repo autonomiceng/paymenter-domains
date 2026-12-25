@@ -34,8 +34,8 @@ $row=ManagementProgress::for($d->fresh())['auth_code_email'];
 same([true,'warning',true],[str_contains($row['text'],'contact support'),$row['tone']??null,$row['pending']],'The customer gets a step for the unconfirmed email');
 // The email goes to the admin contact at NameSilo and to the owner at Enom. An address we have not saved is never guessed.
 $at=static function(string $registrar,int $generation=0)use($d):array {
-    $copy=$d->fresh();$copy->registrar_key=$registrar;$copy->authority_generation+=$generation;$route=OwnedDomains::authCodeRoute($copy);
-    return [strtok($route,' '),preg_match('/\S+@[^\s,]+/',$route,$email)?rtrim($email[0],'.'):null];};
+    $copy=$d->fresh();$copy->registrar_key=$registrar;$copy->authority_generation+=$generation;$route=OwnedDomains::authCodeRoute(OwnedDomains::authCodeRecipient($copy));
+    return [OwnedDomains::authCodeSender($copy),preg_match('/\S+@[^\s,]+/',$route,$email)?rtrim($email[0],'.'):null];};
 $admin=Paymenter\Extensions\Servers\Domains\Models\Operation::create(operationRow(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,'account_fingerprint'=>$d->account_fingerprint,
     'authority_generation'=>$d->authority_generation,'authorized_by'=>(int)$user->id,'operation_key'=>hash('sha256','admin-contact-change'),'action'=>'contacts','term'=>1,'funding_basis'=>'non_billable_management','state'=>'succeeded',
     'payload'=>['role'=>'admin','contact'=>['email_address'=>'admin@example.com']],'policy'=>[]]));

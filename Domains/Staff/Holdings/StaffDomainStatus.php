@@ -31,9 +31,11 @@ final class StaffDomainStatus
     private const WAITING = [RequestFacts::AUTO_TRANSFER,self::UNPAID, self::NO_CODE, self::NO_SETUP, self::REGISTERING, self::TRANSFERRING];
     private const CHECK = 'Check the domain.';
     /** Customers are sent to support (DomainPage::LATE, RESTORE). Staff are support, so they get this step instead. */
-    private const LATE = 'Check renewal options and status at the registrar.';
+    public const LATE = 'Check with the registrar whether this domain can still be renewed.';
     /** Redemption has no renewal: the registrar restores it, for a fee, while the window lasts. */
-    private const RESTORE = 'Check with the registrar whether the domain can still be restored.';
+    private const RESTORE = 'Check with the registrar whether this domain can still be restored.';
+    /** The steps that are the domain's own state past expiry, text alone: the staff page says them once, under its slots. */
+    public const OWN = [self::LATE, self::RESTORE];
     /** Departure ends registrar and renewal work. Retained money, loss and delivery alerts still name a staff step. */
     private const DEPARTED_STEPS = ['operation_review', 'held_obligation', 'departure_review', 'observation_review',
         'unknown_expiry', 'unknown_price', 'renewal_funds', 'renewal_unpaid', 'missing_execution', 'missing_obligation', 'imported_renewal_unproven'];

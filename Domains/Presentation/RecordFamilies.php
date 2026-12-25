@@ -18,6 +18,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
 /** No inferred completeness or edit grants. Last-good evidence remains historical after a failed read. */
 final class RecordFamilies
 {
+    /** Under who answers for the domain, for staff: the hosting that would serve it is suspended. */
+    public const SUSPENDED='Hosting suspended';
     /** The registrar keeps SRV records apart and that list is unread, so nobody knows how many DNS records there are. */
     public static function srvUnread(string $registrar,?array $srv): bool { return $srv===null&&(Profiles::of($registrar)?->separateSrv??true); }
     public static function owner(OwnedDomain $page,array $facts): OwnedDomain
@@ -82,9 +84,9 @@ final class RecordFamilies
     public static function value(array $row, Reader $reader, array $shown = []): Value
     {
         $state=$row['state']; $kind=$row['kind']??null; $day=static fn(string $at)=>Fact::date(strtotime($at),$reader); $own=static fn(?string $at)=>$at&&!in_array($day($at),array_map($day,array_filter($shown)));
-        $note=($row[$reader===Reader::Staff?'staff':'customer']??'')?:null;
-        // Records kept elsewhere: the customer reads who runs the DNS, staff where to change them. A site without a name has no word for it.
-        if ($note!==null&&$state==='unsupported'&&(isset($row['hosting'])||$reader===Reader::Customer&&in_array($row['host']??null,['ours','other'],true))) { return Value::fact(Fact::lines([$note])); }
+        $note=($row['note']??'')?:null;
+        // Records kept elsewhere: both readers see who runs the DNS. Staff also read that the hosting is suspended and what the registrar keeps unused. A site without a name has no word for it.
+        if ($note!==null&&$state==='unsupported'&&in_array($row['host']??null,['ours','hosting','other'],true)) { return Value::fact(Fact::lines([$note]),$reader===Reader::Staff?(implode(', ',array_filter([($row['suspended']??false)?self::SUSPENDED:null,$row['unused']??null]))?:null):null); }
         if ($state==='unsupported') { return Value::state(State::NotSupported,$reader,$note); }
         if ($row['read_failed']??false) {
             $proof=$row['confirmed']??null;
@@ -214,18 +216,11 @@ final class RecordFamilies
                 if($kind==='dns'){$count+=count($status['families']['srv']['records']??[]);}
                 $unit=match($kind){'nameservers'=>'nameservers','contacts'=>'contacts','flags'=>'settings',default=>'records'};if($count===1){$unit=rtrim($unit,'s');}
                 $counted=$count.' '.$unit;
-                $limit=match(true){
-                    $kind!=='dns'||!$outside=>'',
-                    $hosting?->status===Service::STATUS_ACTIVE=>'With '.$hosting->product->name,
-                    $hosting!==null=>$hosting->product->name.' (Suspended)',
-                    $host==='ours'=>'',
-                    default=>'Ask your DNS host for these records.',
-                };
+                // Who answers for the domain, by one name for customers and staff.
+                $note=$kind!=='dns'?'':match($host){'other'=>'Another provider','ours','hosting'=>CompanyLabels::company(),default=>$outside?'Ask your DNS host for these records.':''};
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
                     'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,
-                    ...($kind==='dns'?['host'=>$host,'hosting'=>$hosting?->id,'srv'=>count($confirmed['srv']['value']??[]),'partial'=>self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)]:[]),
-                    'customer'=>$kind==='dns'?match($host){'other'=>'Another provider','ours','hosting'=>CompanyLabels::company(),default=>$limit}:$limit,
-                    'staff'=>$kind==='dns'&&$host==='ours'&&!$hosting?'Change these on our nameservers.':$limit];
+                    ...($kind==='dns'?['host'=>$host,'hosting'=>$hosting?->id,'suspended'=>$hosting?->status===Service::STATUS_SUSPENDED,'srv'=>count($confirmed['srv']['value']??[]),'partial'=>self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)]:[]),'note'=>$note];
                 $index=array_key_last($rows);
                 if($cancelled){$rows[$index]['value']='Not applicable';}
                 if($kind==='glue'){ $rows[$index]['hosts']=array_keys($f['records']??[]); }

@@ -35,25 +35,16 @@ final class DomainDecisions
 {
     /** The page's sections and their rows, in order. */
     public const SECTIONS=['DNS'=>['Nameservers','DNS records','Forwarding','DS records','Glue records'],
-        'Registration'=>['Expires','Renewal','Renewal price','Restore fee','Next invoice','Open invoice','Auto Pay','Contacts','Domain settings','Transfer lock','WHOIS privacy','Email auth code',
+        'Registration'=>['Expires','Renewal','Renewal price','Restore fee','Next invoice','Open invoice','Contacts','Domain settings','Transfer lock','WHOIS privacy','Email auth code',
             'Registrar','In registrar account','Registrar auto-renew','Last sync','Customer','Service','Invoice to check','Open alerts']];
     /** Rows that open another page, and what their link says. */
-    public const LINKS=['Registrar'=>'Open registrar','Open invoice'=>'Open invoice','Customer'=>'Open customer','Service'=>'Open service','Invoice to check'=>'Open invoice'];
+    public const LINKS=['Registrar'=>RegistrarFacts::OPEN,'Open invoice'=>'Open invoice','Customer'=>'Open customer','Service'=>'Open service','Invoice to check'=>'Open invoice'];
     public static function help(): array
     {
         $company = \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company();
         return ['Transfer lock'=>'Registrar lock that blocks transfers to another registrar.',
             'Registrar auto-renew'=>"The registrar's own auto-renew. Keep it off: ".($company !== '' ? $company.' renews' : 'we renew').' after the customer pays.',
             'Renewal'=>($company !== '' ? $company.' sends' : 'We send').' a renewal invoice before this domain expires. Auto Pay is a separate setting.'];
-    }
-    /** Why the registrar's own auto-renew reads Off. With the account's renewals off nobody renews it, so it says that. */
-    private static function registrarRenewOff(Domain $d): ?string
-    {
-        if (self::accountRenewalsOff($d)) { return self::REGISTRAR_RENEW_HELD; }
-        if ($d->price_mode==='complimentary') { return null; }
-        $company = \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company();
-        if (\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d)) { return ($company !== '' ? $company.' renews' : 'We renew').' after the invoice is paid, not while under review.'; }
-        return ($company !== '' ? $company.' renews' : 'We renew').' after payment.';
     }
     /** Open alerts by kind: the row each concerns and its tone. ObligationAlerts::LABELS has the words. The row keeps its value; with no value it is Missing.
      * Payment activity after the order closed shows in the status and the page head instead. */
@@ -146,8 +137,8 @@ final class DomainDecisions
             if (isset($records['dns'])) {
                 $count=count($records['dns'])+count($records['dns_fixed']??[]);
                 $srv=$profile?->separateSrv?count($records['srv']??[]):0;
-                $partial=RecordFamilies::srvUnread($d->registrar_key,$records['srv']??null);$services=$srv?$srv.' SRV '.($srv===1?'record':'records').'.':null;$saved=RegistrationDns::registrarDns($d)===false?$count+$srv:null;
-                $f['DNS records']=[...Facts::row($partial?Missing::NOT_READ:($saved!==null?DomainSheet::saved($saved,Accounts::displayName($d->registrar_key)):$count.' '.($count===1?'record':'records')),sub:$saved!==null?'Not in use.':$services),'asOf'=>$sections['dns']['at']??null,'saved'=>$saved];
+                $partial=RecordFamilies::srvUnread($d->registrar_key,$records['srv']??null);$services=$srv?$srv.' SRV '.($srv===1?'record':'records').'.':null;$answers=RegistrationDns::registrarDns($d);$registrar=Accounts::displayName($d->registrar_key);$saved=$answers===false?$count+$srv:null;
+                $f['DNS records']=[...Facts::row($partial?Missing::NOT_READ:($saved!==null?DomainSheet::saved($saved,$registrar):$count.' '.($count===1?'record':'records').($answers?' at '.($registrar??'the registrar'):'')),sub:$saved!==null?null:$services),'asOf'=>$sections['dns']['at']??null,'saved'=>$saved];
             } elseif ($profile?->separateSrv) {
                 $limit=ObservationRecords::limitNotice($d);
                 $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??(empty($families['initial_read_pending'])&&Staff::can('admin.domains.manage')?'Use Sync now to read them.':null));
@@ -171,7 +162,7 @@ final class DomainDecisions
             $privacy=OwnedDomains::storedFlag($d,'privacy','privacy');
             if ($profile?->privacy!==PrivacyMode::Paid||$privacy===true) { $f['WHOIS privacy']=Facts::row(Facts::flag($privacy),sub:$privacy!==null?null:$unread); }
             $renews=$facts['auto_renew']??null;
-            $f['Registrar auto-renew']=Facts::row(Facts::flag($renews),sub:match($renews) {null=>$unread,false=>self::registrarRenewOff($d),default=>self::help()['Registrar auto-renew']});
+            $f['Registrar auto-renew']=Facts::row(Facts::flag($renews),sub:match($renews) {null=>$unread,false=>null,default=>self::help()['Registrar auto-renew']});
         }
         $job=($id=ObservationWork::currentId($d))===null?null:DB::table('domains_observation_work')->find($id);
         // An ended domain won't sync again, so it keeps its last read and shows no row without one.
@@ -185,9 +176,9 @@ final class DomainDecisions
         }; }
         $user=$d->user;
         $f['Customer']=$user?Facts::row(trim($user->first_name.' '.$user->last_name)?:$user->email,sub:$user->email,
-            url:Facts::url(fn()=>\App\Admin\Resources\UserResource::getUrl('edit',['record'=>$user->id]))):Facts::row(null,sub:'Customer account not found. Check the Users page.');
+url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. Check the Users page.');
         $service=\App\Models\Service::find($d->service_id);
-        $f['Service']=$service?Facts::row($d->domain.' registration',sub:'Service #'.$service->id,
+        $f['Service']=$service?Facts::row('#'.$service->id,
             url:Facts::url(fn()=>\App\Admin\Resources\ServiceResource::getUrl('edit',['record'=>$service->id]))):Facts::row(null,sub:'Service #'.$d->service_id.' not found. Check the Services page.');
         // The customer's page prints the same renewal invoice, due day and Auto Pay answer; staff get their own link. An open, paid or returned renewal stays the invoice shown; any other gives way to another open one. A pending order has no renewal yet.
         $now=app(Clock::class)->now();$state=str_ends_with($d->status,'_pending')?null:DomainStates::project($d,$edits['reads']??DomainStateInputs::one($d),$now);$shared=$state?->invoiceLink;$open=$shared['open']??false;
@@ -236,8 +227,9 @@ final class DomainDecisions
         }
         if ($invoice) {
             $covers=match(true) {$invoice!==$shared=>null,array_key_exists('autoPay',$edits)=>$edits['autoPay'],default=>DomainStates::autoPay($d,$state,app(Clock::class))};
-            $f['Open invoice']=[...Facts::row(Facts::invoiceName($invoice['id']),sub:DomainPage::invoiceWord($invoice['status']),url:Facts::invoiceUrl($invoice['id'])),'action'=>$invoice['action'],'state'=>$invoice['status'],'covers'=>$covers];
-            if ($covers!==null) { $f['Auto Pay']=Facts::row(DomainPage::autoPayWord($covers)); }
+            $f['Open invoice']=[...Facts::row(Facts::invoiceName($invoice['id']),sub:DomainPage::invoiceWord($invoice['status']),url:Facts::invoiceUrl($invoice['id'])),'action'=>$invoice['action'],'state'=>$invoice['status'],'covers'=>$covers,'renewal'=>$invoice===$shared];
+            // The Renewal row names the Auto Pay method. When Auto Pay will not collect this invoice the row says so, in the invoice page's words.
+            if ($covers===false&&($f['Renewal']['value']??null)==='On'&&is_string($f['Renewal']['sub']??null)) { $f['Renewal']['sub'].=' '.DomainPage::autoPayWord(false).'.'; }
         }
         if ($registered && ($families['read_failed']??($sync==='failed'))) {
             foreach (['Expires','In registrar account','Transfer lock','WHOIS privacy','Registrar auto-renew'] as $label) {
@@ -246,7 +238,6 @@ final class DomainDecisions
         }
         return self::alerts($d,$f,$notice,$shownAlert);
     }
-    public const REGISTRAR_RENEW_HELD="The registrar's auto-renew stays off while renewals are off for this registrar account. No renewal invoice goes out.";
     public const ACCOUNT_RENEWALS_OFF='Renewals are off for this registrar account. No renewal invoice goes out.';
     /** The account's Renewals switch is off for a billed domain: the same rule as the account's Managed domains waiting row. */
     public static function accountRenewalsOff(Domain $d, ?Account $account=null): bool
@@ -362,12 +353,12 @@ final class DomainDecisions
         }
         return $facts;
     }
-    /** The account's Orders switch is off, or this one domain's renewals are paused. */
-    private const ORDERS_OFF='Orders off';
+    /** The account's Registrar requests switch is off, or this one domain's renewals are paused. */
+    public const ORDERS_OFF='Requests off';
     private const ORDERS_PAUSED='orders paused';
     /** Words a head uses for each (RequestFacts, DomainEditActions, Labels). */
-    private const ORDERS_WORDS=[self::ORDERS_OFF=>['orders are off','turn orders on','orders off'],self::ORDERS_PAUSED=>[self::ORDERS_PAUSED]];
-    /** What the head already says about orders, the Registrar row leaves out. $said: the head's plain text. */
+    private const ORDERS_WORDS=[self::ORDERS_OFF=>['orders are off','turn orders on','orders off','turn registrar requests on'],self::ORDERS_PAUSED=>[self::ORDERS_PAUSED]];
+    /** What the head or its notice already says about orders, the Registrar row leaves out. $said: their plain text. */
     public static function besideHead(array $facts, ?string $said): array
     {
         $said=strtolower((string)$said);
@@ -486,7 +477,7 @@ final class DomainDecisions
         }
         return $facts;
     }
-    /** @return ?array{text:string,request:?int,waiting:bool,tone:?string,state?:State} A section's newest change, or null when its row shows none. DNS and SRV records share one row. */
+    /** @return ?array{text:string,request:?int,waiting:bool,tone:?string,state?:State,delayed?:int} A section's newest change, or null when its row shows none. DNS and SRV records share one row. delayed: the request of a change that takes too long. */
     public static function progress(array $progress, string $section, ?int $named=null): ?array
     {
         $row=$progress[\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::setting($section)]??null;
@@ -505,7 +496,7 @@ final class DomainDecisions
         $text=$stopped?StaffDomainStatus::sentence($row['outcome']).($request===null?'':' Check request #'.$request.'.'):str_replace(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::ENTER_CODE,'',$row['text']);
         // A stopped change failed, or needs a check when the registrar never confirmed it; it never reads as done.
         $tone=$row['tone']??null; if ($stopped&&!in_array($tone,['danger','warning'],true)) { $tone=$row['outcome']===RequestStatus::UNCONFIRMED?'warning':'danger'; }
-        return ['text'=>$text,'request'=>$request,'waiting'=>(bool)($row['pending']??false),'tone'=>$tone,...(($row['slow']??false)?['delayed'=>true]:[])];
+        return ['text'=>$text,'request'=>$request,'waiting'=>(bool)($row['pending']??false),'tone'=>$tone,...(($row['slow']??false)?['delayed'=>(int)$row['id']]:[])];
     }
     /** A count above the glue detail: "1 of 2 differs." */
     public static function differs(int $count, int $of): string

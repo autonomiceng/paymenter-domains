@@ -20,12 +20,13 @@
 .domains-panel-strip .domains-panel-head-fact{display:flex;flex-direction:column;align-items:start;position:relative;font-size:13px;line-height:20px;overflow-wrap:anywhere}
 .domains-panel-strip .domains-panel-head-fact:before{content:"";position:absolute;inset-block:0;left:-24px;border-left:1px solid var(--panel-line-soft,currentColor)}
 .domains-panel-strip .domains-panel-head-fact>*{font-size:14px;line-height:28px}
-.domains-panel-strip .domains-panel-head-fact>:is(time,.domains-panel-fact,.domains-panel-plain),.domains-panel-strip .domains-panel-head-detail{color:var(--panel-fg,inherit)}
-.domains-panel-strip .domains-panel-head-detail{flex-basis:100%;overflow-wrap:anywhere;line-height:22px}
+.domains-panel-strip .domains-panel-head-fact>:is(time,.domains-panel-fact,.domains-panel-plain),.domains-panel-strip :is(.domains-panel-head-detail,.domains-panel-head-note){color:var(--panel-fg,inherit)}
+.domains-panel-strip .domains-panel-link{font-weight:400;text-decoration:none}.domains-panel-strip [data-domains-key=invoice]{white-space:nowrap}.domains-panel-nw{display:inline-flex;align-items:center;gap:6px}
+.domains-panel-strip :is(.domains-panel-head-detail,.domains-panel-head-note){display:flex;flex-wrap:wrap;column-gap:8px;flex-basis:100%;overflow-wrap:anywhere;line-height:22px}
 @media(max-width:639px){
 .domains-panel-head-line.domains-panel-strip{display:grid;grid-template-columns:fit-content(50%) minmax(0,1fr);column-gap:16px;align-items:start}
 .domains-panel-strip .domains-panel-head-fact:before{content:none}
-.domains-panel-strip .domains-panel-head-detail{grid-column:1/-1}
+.domains-panel-strip :is(.domains-panel-head-detail,.domains-panel-head-note){grid-column:1/-1}
 }
 /* A time stays with its AM or PM and its zone. */
 :is(.domains-page-list,.domains-page-history,.domains-page-settings,.domains-page-detail,.domains-dialog,.domains-panel-val) time{white-space:nowrap}
@@ -152,7 +153,7 @@ td.domains-history-detail{min-width:20rem}
 .domains-tbl td{padding:8px 12px;vertical-align:top;overflow-wrap:anywhere}
 .domains-tbl tbody tr{border-top:1px solid var(--panel-line-soft,color-mix(in srgb,currentColor 20%,transparent))}
 .domains-tbl .domains-money,.domains-table .domains-money{text-align:end}
-@media(max-width:40rem){.domains-sec .domains-card>div{grid-template-columns:minmax(0,1fr);gap:4px;padding:8px 16px}.domains-sec .fi-section-footer{padding-inline:16px}}
+@media(max-width:40rem){.domains-sec .domains-card>div{grid-template-columns:minmax(0,1fr);gap:4px;padding:8px 16px}.domains-sec .fi-section-footer{padding-inline:16px}.domains-sec :is(.domains-hint,.domains-h3){margin-inline:16px}}
 .domains-table-wrap{max-width:100%;overflow-x:auto}
 .domains-table{width:100%;border-collapse:collapse;font-size:.875rem}
 .domains-table th{padding:8px 12px;text-align:start;white-space:nowrap;font-weight:500}

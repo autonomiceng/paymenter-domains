@@ -148,16 +148,15 @@ final readonly class OwnedDomains
         return ManagementEvidence::outcome($entry) ?? RequestStatus::NOT_MADE;
     }
     /** Where the auth code email goes: the saved address, with whose it is when $whose, or whose alone when none is saved. */
-    public static function authCodeRecipient(Domain $d, bool $whose = false): string
+    public static function authCodeRecipient(Domain $d): string
     {
         $role=Profiles::of($d->registrar_key)?->authCodeTo??'registrant'; $admin=$role==='admin';
         try { $address=self::contacts($d)[$role]['email_address']??null; } catch (\Throwable) { $address=null; }
         if (!filled($address)) { return $admin?'the admin contact’s email address':'the domain owner’s email address'; }
-        return $address.($whose?($admin?', the domain’s admin contact':', the domain owner’s address'):'');
+        return $address;
     }
-    /** The staff line: the registrar's own mail brings the code, and none from us follows. */
-    public static function authCodeRoute(Domain $d): string
-    { return self::authCodeSender($d).' emails the auth code to '.self::authCodeRecipient($d,true).'.'; }
+    /** Where the code goes, in the same words on the customer's row and the staff's. */
+    public static function authCodeRoute(string $recipient): string { return 'By email to '.$recipient; }
     /** The day transfers out open, while a completed registration or transfer in is inside the registry's 60 days. The lock dialog says it, and the lock row does while the lock is off and no dialog opens. */
     private static function transferOutWindow(?Operation $op, \DateTimeImmutable $now): ?string
     {
@@ -320,7 +319,7 @@ final readonly class OwnedDomains
                     // The set that answers now: the registrar's own, the site's, or the customer's.
                     $management['nameservers']['inUse']=match(true){$inUse===true=>'registrar',!$now=>null,!array_diff($now,$site)&&!array_diff($site,$now)=>'site',default=>'custom'}; }
                 if (isset($management['contacts'])) { $management['contacts']+=self::contactForm($d,$contacts)+['digest'=>self::contactsFormDigest($d,$contactOperations)]; }
-                if (isset($management['auth_code_email'])) { $to=self::authCodeRecipient($d); $management['auth_code_email']['route']=self::authCodeSender($d).' emails it to '.$to.'.'; $management['auth_code_email']['recipient']='By email to '.$to; }
+                if (isset($management['auth_code_email'])) { $to=self::authCodeRecipient($d); $management['auth_code_email']['route']=self::authCodeSender($d).' emails it to '.$to.'.'; $management['auth_code_email']['recipient']=self::authCodeRoute($to); }
                 if (isset($management['lock']) && ($opens = self::transferOutWindow($op, $this->clock->now()))) { $management['lock']['transferOutDate'] = $opens; }
                 // Lock and privacy as last read from the registrar, null until read.
                 foreach (['lock'=>'locked','privacy'=>'privacy'] as $cap=>$fact) { if (isset($management[$cap])) { $management[$cap]['state']=self::storedFlag($d,$cap,$fact); } }

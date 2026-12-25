@@ -28,7 +28,9 @@ DB::table('domains_domains')->where('id',$domain->id)->update(['status'=>'cancel
 \Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($domain->fresh(),'operation_review',time(),(int)$op->id);
 $families=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($domain->fresh(),new DateTimeImmutable());
 same('registration',$families['cancelled_without_records'],'A paid order cancelled before it was registered has no registrar records to check');
-Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$domain->id])
-    ->assertSee('Registration cancelled; no registrar records to check')->assertDontSee('Registrar request needs a check');
+require_once __DIR__.'/Support/domain-page.php';
+$shown=domainPage(Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$domain->id])
+    ->assertDontSee('Registrar request needs a check')->html());
+same([true,true,false],[isset($shown['status']),isset($shown['customer']),isset($shown['nameservers'])],'A cancelled order keeps its Status and Customer slots and has no DNS section');
 echo "Cancel and refund words passed.\n";
 $nativeSuccessful=true;

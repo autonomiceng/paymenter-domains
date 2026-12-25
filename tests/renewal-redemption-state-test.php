@@ -148,6 +148,10 @@ $page=static fn()=>Livewire\Livewire::actingAs($staff)->test(ViewDomain::class,[
 DB::table('domains_operations')->where('id',$op->id)->update(['return_to'=>null]);
 same(StaffHoldingReview::RESTORE_OWED,restoreRefusal($d,$staff,$clock),'A refund that is not finished still refuses it');DB::table('domains_operations')->where('id',$op->id)->update(['return_to'=>'account_credit']);
 same(['restored'],domainPage($page()->html())['restored']['actions']??null,'The page offers it');
+// It sits with the head's buttons, not between the slots, and only for staff who may confirm. The slots keep the expiry and the customer.
+$redeemed=new DOMDocument;@$redeemed->loadHTML('<?xml encoding="utf-8" ?>'.$page()->html());$inHead=static fn(string $key):int=>(new DOMXPath($redeemed))->query('//*[@data-piece="head-line"]//*[@data-domains-key="'.$key.'"]')->length;
+same([0,1,1],array_map($inHead,['restored','expires','customer']),'Confirm restore is a button beside the slots');
+expect(!isset(domainPage(Livewire\Livewire::actingAs(staffUser(['admin.domains.view','admin.domains.manage']))->test(ViewDomain::class,['record'=>$d->id])->html())['restored']),'Staff who may not confirm a restore get no button');Auth::setUser($staff);
 $page()->assertActionVisible('restored')->call('mountAction','restored',[],['recordKey'=>(string)$d->id])->call('callMountedAction')->assertHasNoActionErrors();
 $restored=$d->fresh();$record=last($restored->renewal_policy['staff_holdings']);
 same(['2028-10-18',$prior->confirmed_revision+1,false],[$restored->provider_expires_at->format('Y-m-d'),$restored->confirmed_revision,$restored->observation['drift']],'The confirmed date follows the registrar and sync agrees');

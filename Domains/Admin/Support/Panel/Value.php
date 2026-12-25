@@ -49,7 +49,7 @@ final class Value implements Htmlable
     public function detail(Fact ...$facts): self
     {
         if ($this->reader === null) { throw new \LogicException('Only a state has a staff line.'); }
-        return new self($this->kind, $this->word, $this->tone, $this->fact, $this->sub, $this->reader, $this->record, [...$this->extra, ...array_values($facts)], $this->state, note: $this->note);
+        return new self($this->kind, $this->word, $this->tone, $this->fact, $this->sub, $this->reader, $this->record, [...$this->extra, ...array_values($facts)], $this->state, $this->subAt, $this->tag, $this->labelled, $this->note);
     }
     /** One sentence for staff at the end of the line under the reason, after its times: what they mean or what to do
      * before them, so the reason above stays a reason. */

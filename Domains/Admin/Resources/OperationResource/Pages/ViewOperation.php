@@ -2,7 +2,7 @@
 // Enom 444f31c request review layout; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages;
-use App\Admin\Resources\{OrderResource, UserResource};
+use App\Admin\Resources\OrderResource;
 use Filament\Actions\Action;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, OperationResource};
@@ -168,8 +168,7 @@ class ViewOperation extends RecordDetailPage
         $domain = $op->domain;
         $customer = Staff::can('admin.users.view') ? $domain?->user : null;
         $email = $customer?->email;
-        $customerUrl = $customer && UserResource::canEdit($customer)
-            ? Facts::url(fn () => UserResource::getUrl('edit', ['record' => $customer])) : null;
+        $customerUrl = $customer ? Facts::customerUrl($customer) : null;
         $domainUrl=$domain?Facts::url(fn()=>DomainResource::getUrl('view',['record'=>$op->domain_id])):null;
         $accountUrl=Facts::url(fn()=>RegistrarFacts::accountUrl((int)$op->server_id,RequestFacts::SWITCH_LINKS[$accountLabel]??null));
         $domainValue = RequestRows::text($domain?->domain, cause: 'Domain not found.');

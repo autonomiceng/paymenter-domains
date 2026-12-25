@@ -112,4 +112,18 @@ $at(...$states['Redemption']); $ended = ['expires' => [$d->provider_expires_at->
 DB::table('domains_domains')->where('id', $d->id)->update(['price_mode' => 'standard']);
 DB::table('domains_tlds')->where('tld', 'com')->update(['catalogue_retained_annual_retail' => null]);
 same([$ended, $ended], $pages(), 'A fee that can\'t be worked out is left out');
+// Staff read the customer's help on Redemption, from the control named for the state beside its word, and no help on another state.
+$help = static function () use (&$d, $staff): array {
+    $dom = new DOMDocument; @$dom->loadHTML('<?xml encoding="utf-8" ?>'.Livewire::actingAs($staff)->test(ViewDomain::class, ['record' => $d->id])->html()); $said = [];
+    foreach ((new DOMXPath($dom))->query('//*[@data-piece="head-line"]//*[@data-domains-key="status"]/parent::*//*[starts-with(@aria-label,"About ")]') as $control) {
+        $said[$control->getAttribute('aria-label')] = str_contains(implode(' ', array_map(static fn ($a) => $a->value, iterator_to_array($control->attributes))), strtok(Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::REDEMPTION_HELP, '.'));
+    }
+    return $said;
+};
+$at(...$states['Redemption']); same(['About '.Paymenter\Extensions\Servers\Domains\Presentation\State::Redemption->label() => true], $help(), 'Staff read the help on Redemption');
+// Redemption's step is text alone, so it stands under the slots as the expired step does.
+$step = Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::statusLine(Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($d->fresh()));
+$dom = new DOMDocument; @$dom->loadHTML('<?xml encoding="utf-8" ?>'.Livewire::actingAs($staff)->test(ViewDomain::class, ['record' => $d->id])->html());
+same([true, $step], [$step !== null, trim((string) (new DOMXPath($dom))->query('//*[@data-piece="head-detail"]')->item(0)?->textContent)], 'In redemption the staff step stands under the slots');
+$at(...$states['Active']); same([], $help(), 'An active domain has no help beside its state');
 $nativeSuccessful = true; echo "Each domain page shows one price per state, from the registrar that holds the domain.\n";

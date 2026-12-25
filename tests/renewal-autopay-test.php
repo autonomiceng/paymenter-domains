@@ -133,16 +133,16 @@ $missed = $holder('missed'); DomainRenewalGateway::$mode='missed'; $count=count(
 $finalized=[]; Illuminate\Support\Facades\Event::listen(App\Events\Invoice\Finalized::class,function($e)use(&$finalized){$finalized[]=(int)$e->invoice->id;});
 $missedInvoice=$billing->invoice($missed->id);
 require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();
-// What both pages say about this renewal: whether its invoices go out by themselves, whether a saved method is set, then the customer's and staff's Auto Pay slot.
+// What both pages say about this renewal: whether its invoices go out by themselves, whether a saved method is set, then the customer's Auto Pay slot. Staff read the setting on their Renewal row, with the invoice page's answer after it when Auto Pay will not collect this invoice, and have no Auto Pay row.
 $said=static function(\Paymenter\Extensions\Servers\Domains\Models\Domain $of)use($clock):array{
     $page=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($of->fresh());$auth=auth()->user();auth()->setUser(staffUser(['admin.domains.view']));
     $staff=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($of->fresh());$auth?auth()->setUser($auth):auth()->forgetUser();
     $decisions=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::class;
+    $slot=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($page,null,null)['auto_pay']??[];$refused=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::autoPayWord(false);
     $expected=$decisions::accountRenewalsOff($of)?$decisions::ACCOUNT_RENEWALS_OFF
-        :\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting($page->invoicesScheduled,false,$page->autoPayMethod);
-    same($expected,$staff['Renewal']['sub'],'Staff see an account pause or the renewal setting the customer sees');
-    $slot=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($page,null,null)['auto_pay']??[];
-    return [$page->invoicesScheduled,$page->autoPay,$slot['state']??null,($staff['Auto Pay']['value']??null)===($slot['value']??null)];
+        :\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting($page->invoicesScheduled,false,$page->autoPayMethod).(($slot['value']??null)===$refused?' '.$refused.'.':'');
+    same($expected,$staff['Renewal']['sub'],'Staff see an account pause or the renewal setting the customer sees, and the customer\'s answer when Auto Pay will not collect this invoice');
+    return [$page->invoicesScheduled,$page->autoPay,$slot['state']??null,!isset($staff['Auto Pay'])];
 };
 $says=static fn(?string $slot):array=>[true,true,$slot,true];
 same($says('on'),$said($missed),'Auto Pay covers the open invoice');
@@ -411,10 +411,10 @@ $agreed = $autopay->renewalAutoPayContext($missedInvoice->id); expect($agreed !=
 $note = DB::transaction(fn () => $missedInvoice->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']));
 same(false, DB::transaction(fn () => $autopay->renewalAutoPayStillAllowed($missedInvoice->id, $agreed)), 'A changed total refuses the last check'); $scan($missed, $missedOp->id - 1);
 same($count, count(DomainRenewalGateway::$calls), 'A changed total is never charged'); same($says('off'), $said($missed), 'A changed total is not covered');
-$slot=static fn():?string=>domainPage(Livewire\Livewire::actingAs($autoPayStaff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$missed->id])->html())['auto_pay']['state']??null;
-same('off',$slot(),'The staff head has the slot');
+$slot=static fn():?string=>domainPage(Livewire\Livewire::actingAs($autoPayStaff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$missed->id])->html())['auto_renew']['text']??null;$refuses=static fn():bool=>str_contains((string)$slot(),Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::autoPayWord(false));
+same(true,$refuses(),'The staff Renewal row says Auto Pay will not collect the changed invoice');
 DB::transaction(fn () => $note->update(['status'=>'voided'])); same($says('on'), $said($missed), 'The right total is covered again');
-same('on',$slot(),'The staff head has the slot when covered');
+same(false,$refuses(),'The staff Renewal row drops that answer once the invoice is covered');
 $autoPayStaff->role->update(['permissions'=>['admin.domains.view','admin.domains.manage']]);$autoPayStaff=$autoPayStaff->fresh();DomainRenewalGateway::$asked=0;
 $slot();same(1,DomainRenewalGateway::$asked,'A page with edits asks for the Auto Pay answer once');
 DomainRenewalGateway::$generationFails = true; same($says(null), $said($missed), 'A failed read has no slot'); DomainRenewalGateway::$generationFails = false;

@@ -241,7 +241,8 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     $same($case==='held'?1:0,count($ds['dates']),'Only the previously confirmed DS inventory has a date');
     // The failed read closed no change the customer had, so only staff get a notice.
     $same([1,[],null],[count($staff['notices']),$customer['notices']??[],$owner->recordNotice],$case.' one staff notice and no customer line');
-    $check(str_contains($staff['notices'][0]['text'],$causeExpected)&&!str_contains($staff['notices'][0]['text'],'DNSSEC'),$case.' staff see the current primary failure');
+    // Staff read the failure as one state with since when.
+    $check($staff['notices'][0]['state']===\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->value&&!str_contains($staff['notices'][0]['text'],'DNSSEC'),$case.' staff see the current primary failure');
     foreach(['staff'=>$staff,'customer'=>$customer] as $reader=>$read){
         foreach(['nameservers'=>[$servers[0],$dnsAt],'contacts'=>['Confirmed Registrant',$glueAt],'glue'=>['ns.orbit-placeholder.com',$glueAt]] as $kind=>[$value,$at]){
             $row=$read[$kind];

@@ -249,9 +249,9 @@ unset($alerts,$row);gc_collect_cycles();gc_mem_caches();
 Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>App\Admin\Resources\ServiceResource::registerRoutes($panel));app('router')->getRoutes()->refreshNameLookups();
 $serviceUrl=App\Admin\Resources\ServiceResource::getUrl('edit',['record'=>$service->id]);
 $fact=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($alerted->fresh())['Service'];
-same([$alerted->domain.' registration','Service #'.$service->id.". Customer, order or service missing. The name stays reserved. Don't restore records by hand.",'danger',$serviceUrl],[$fact['value'],$fact['sub'],$fact['tone'],$fact['url']],'A live service keeps its value and link under the alert');
+same(['#'.$service->id,"Customer, order or service missing. The name stays reserved. Don't restore records by hand.",'danger',$serviceUrl],[$fact['value'],$fact['sub'],$fact['tone'],$fact['url']],'A live service keeps its value and link under the alert');
 Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$alerted->id])
-    ->assertSeeHtml('href="'.e($serviceUrl).'"')->assertSeeInOrder(['Service','registration','Customer, order or service missing']);
+    ->assertSeeHtml('href="'.e($serviceUrl).'"')->assertSeeInOrder(['Service','#'.$service->id,'Customer, order or service missing']);
 $groups=$page->instance()->checks();
 expect(!str_contains(json_encode($groups),'Domain editing is ready'),'A site check does not promise edits a registrar account can still block');
 expect(in_array('Domain editor',array_column($groups['passing'],'label'),true)&&in_array('Payment events',array_column($groups['failing'],'label'),true),'Failing checks stay apart from passing checks');
