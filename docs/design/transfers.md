@@ -127,10 +127,10 @@ row stays, and every reader then sees the found one as the reply. No order found
 nothing: the usual alert stays, nothing is sent again and nothing is refunded. An order made by hand under the same
 login, for the same name and in those seconds can't be told from ours if ours never arrived.
 
-A job's 300-second budget is ten 25-second requests plus 50 seconds (`Jobs/RunOperation`), counted from entry, before
-routing and claim locks. The last registrar request must end by entry + 270 seconds, leaving 30 seconds to save its
-answer under the domain and operation locks, so a transfer's twelve request tokens never all fit; seal and send still
-need 25 seconds left.
+A job may run 300 seconds (`Jobs/RunOperation`). Two separate limits apply inside it. A registration makes at most ten
+registrar requests and a transfer twelve, each of at most 25 seconds. The last request must end 270 seconds after entry,
+counted before routing and claim locks, which leaves up to 30 seconds to save its answer under the domain and operation
+locks; seal and send need 25 of those 270 seconds left.
 
 Sent rejections keep their reservation; the payment exit is the reviewed staff answer above. Rejected status
 combined with owned readback or any charge candidate remains uncertain with a contradiction alert, never terminal.
