@@ -107,6 +107,14 @@ $approve();expect($a->fresh()->processing_enabled,'Approving again names the new
 $bindings->setProcessing($server->id,false);$server->settings()->where('key',LiveActivation::KEY)->delete();
 $savedOn=static function()use($approve,$bindings,$server):void {$approve();$bindings->setProcessing($server->id,true,syntheticActivation());};
 $choice=static fn():array=>[(bool)$a->fresh()->getRawOriginal('processing_enabled'),$a->fresh()->processing_enabled];
+// A saved On that the site stops comes back by itself, so staff can still turn it off for good while it reads off.
+staffPanel();$full=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()));
+$panel=Filament\Facades\Filament::getCurrentPanel();$pages=[Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup::class,Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarHistory::class];$panel->pages($pages);
+Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($panel,$pages){foreach($pages as $page){$page::registerRoutes($panel);}});
+app('router')->getRoutes()->refreshNameLookups();fixtureOrigin();
+$savedOn();$listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);
+Livewire\Livewire::actingAs($full)->test($pages[0],['account'=>$server->id])->callAction(setupAction('processing',(int)$server->id));config(['domains.namesilo_live.accounts'=>$listed]);
+same([false,false],$choice(),'Staff can turn a saved On off for good while it reads off');
 // A listed account whose limits can't be read sends nothing, so it reads off too, and comes back with them.
 $savedOn();$entry='domains.namesilo_live.accounts.'.$a->stable_identity;
 foreach(['daily_spend_limit_usd'=>null,'daily_call_cap'=>'1000'] as $limit=>$bad){
