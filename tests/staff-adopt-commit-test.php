@@ -11,6 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\RefusalCode;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionReader, AdoptionRefused};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver, NameSiloAdoptionReader};
@@ -90,6 +92,9 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     foreach ($wire->payloads as $key => $body) { $wire->payloads[$key] = str_replace('11/01/2026','10/25/2026',$body); }
     $late=$show(); $capture('cutoff',$late);
     $capture('result',$late->call('confirm')->assertSet('ticket',null));
+    require dirname(__DIR__).'/Domains/routes/owned.php';
+    app('router')->getRoutes()->refreshNameLookups();
+    app()->instance(OwnedDomains::class, new OwnedDomains($clock, new OwnerPorts()));
     $capture('notice',Livewire::actingAs($full)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,
         ['record'=>$late->get('adoptedId')])->assertSuccessful());
     $list([]); $otherWire->names = [];
