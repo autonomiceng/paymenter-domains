@@ -23,11 +23,12 @@ final class BalanceForecast
         $terms=$binding?$catalogue->batch():null;
         Domain::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
             ->where('billing_managed',true)->whereIn('status',Domain::REGISTERED)
-            // Any unsent renewal can still be due. Only this expiry's other requests can block a new invoice.
+            // Skip only closed renewals known to belong to a different expiry.
             ->with(['service','operations'=>fn($q)=>$q->select('domains_operations.*')->where('action','renew')
                 ->join('domains_domains as holding','holding.id','=','domains_operations.domain_id')
                 ->where('domains_operations.server_id',$account->server_id)->where('domains_operations.account_fingerprint',$account->account_fingerprint)
-                ->where(fn($q)=>$q->whereIn('state',OperationEvent::UNSENT)->orWhereNull('base_expires_at')
+                ->where(fn($q)=>$q->whereIn('state',OperationEvent::OPEN)
+                    ->orWhereNull('base_expires_at')->orWhereNull('holding.provider_expires_at')
                     ->orWhereRaw('date(base_expires_at) = date(provider_expires_at)'))->with('item')])
             ->chunkById(500,function($domains)use($account,$catalogue,$terms,$now,$timing,&$priced,&$unknown,&$count,&$unreadable):void {
             $serviceIds=$domains->pluck('service_id')->all();
