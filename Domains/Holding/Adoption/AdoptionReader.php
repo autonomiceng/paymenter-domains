@@ -63,22 +63,25 @@ final class AdoptionReader
             'redemption' => $facts['redemption'] ?? null, 'settings' => $facts['settings'] ?? null, 'read_started_at' => $observed->format(DATE_ATOM), 'read_ended_at' => $this->clock->now()->format(DATE_ATOM),
             'capture_digest' => $captureDigest, 'intent_digest' => $intentDigest,
             'permission_snapshot' => [Staff::VIEW => true, Staff::ADOPT_PREVIEW => true],
+            'quantity' => $before['quantity'], 'complimentary' => $before['complimentary'],
             'command_set_version' => $facts['command_set_version'] ?? null, 'credential_revision' => $before['stamps']['settings'], 'revisions' => $before['stamps'],
             'retail' => $before['retail'], 'calendar' => $calendar, 'renewal_eligibility' => $renewalEligibility, 'existing_do_not_renew' => $before['existing_do_not_renew'], 'prior_generation' => $before['prior_generation'], 'prior_revision' => $before['prior_revision'],
             'domain_id' => $before['domain_id'], 'resulting_generation' => $before['prior_generation'] + 1, 'resulting_revision' => $before['prior_revision'] + 1,
             'actor_id' => $staff->actorId, 'reason' => $staff->reason, 'requested_do_not_renew' => $staff->doNotRenew, 'do_not_renew' => $doNotRenew, 'refusal' => $code === 'ready' ? null : $code];
+        if (BillingCalendar::reached($calendar['due'] ?? null, $this->clock->now())) { $calendar = null; }
         return new Review($code, ['name' => $target->name, 'customer_id' => $target->customerId, 'service_id' => $target->serviceId,
             'environment' => $environment, 'test_only' => $environment === 'test', 'expiry' => $expiry?->value,
+            'complimentary' => $before['complimentary'], 'calendar' => $calendar, 'gross' => $before['retail']['annual_gross'],
             'renewal_due' => $renewalEligibility['eligible'] ? ($calendar['due'] ?? null) : null, 'source_expiry' => $before['expected_expiry'],
             'price_notice' => $before['retail']['staff_alert'], 'existing_do_not_renew' => $before['existing_do_not_renew'],
-            'annual_charge' => $renewalEligibility['eligible'] ? $before['retail']['annual_gross'] : null, 'renewal_eligibility' => $renewalEligibility, 'currency' => 'USD', 'history' => $before['history_review'], 'requested_do_not_renew' => $staff->doNotRenew, 'do_not_renew' => $doNotRenew], $evidence);
+            'annual_charge' => $renewalEligibility['eligible'] ? ($before['complimentary'] ? '0.00' : $before['retail']['annual_gross']) : null, 'renewal_eligibility' => $renewalEligibility, 'currency' => 'USD', 'history' => $before['history_review'], 'requested_do_not_renew' => $staff->doNotRenew, 'do_not_renew' => $doNotRenew], $evidence);
     }
     public static function digest(array $evidence): string
     {
         unset($evidence['read_started_at'], $evidence['read_ended_at']);
         return AdoptionMapping::stamp($evidence);
     }
-    private function comparable(array $capture): array { unset($capture['binding']); return $capture; }
+    private function comparable(array $capture): array { unset($capture['binding']); return $capture['native_identity']['service_id'] === null ? AdoptionDraft::comparable($capture) : $capture; }
     private static function refusal(\Throwable $error, string $fallback): Review
     {
         self::diagnostic($error);

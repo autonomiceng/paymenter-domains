@@ -17,9 +17,11 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 final class HoldingNativeLocks
 {
     public const OPEN_LIMIT='This domain has reached the request limit. Check History for open requests to finish or cancel.';
-    public static function take(int $ownerId, int $serviceId, ?int $staffId = null, bool $advisory = false,
-        ?Domain $seed = null, ?int $expectedOrderId = null, bool $adoption = false, array $additionalServices = [], bool $completeInvoices = false, ?int $invoice = null): array
+    public static function take(int $ownerId, ?int $serviceId, ?int $staffId = null, bool $advisory = false,
+        ?Domain $seed = null, ?int $expectedOrderId = null, bool $adoption = false, array $additionalServices = [], bool $completeInvoices = false, ?int $invoice = null,
+        ?\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionDraft $draft = null): array
     {
+        if ($serviceId === null && (!$draft || !$adoption || $advisory)) { throw new \LogicException('Missing holding service.'); }
         if (!$advisory && DB::transactionLevel() !== 1) { throw new \LogicException('Holding locks require the outer transaction.'); }
         if ($invoice !== null && ($advisory || $adoption)) { throw new \LogicException('Invoice scope is only for locked money decisions.'); }
         // Customer first, then invoices, as native checkout (Cart locks the user before inserting its invoice).
@@ -32,7 +34,7 @@ final class HoldingNativeLocks
         $invoiceIds=$advisory?Operation::whereIn('id',$opIds)->whereNotNull('invoice_id')->limit(100)->pluck('invoice_id'):null;
         $itemIds=$advisory?Operation::whereIn('id',$opIds)->limit(100)->pluck('invoice_item_id'):null;
         // Adoption and unpaid retirement must see even a foreign-owner invoice referencing this service. Discover keys before invoices.
-        $related = $adoption ? InvoiceItem::where('reference_type', (new Service)->getMorphClass())->where('reference_id', $serviceId)->pluck('invoice_id') : collect();
+        $related = $adoption && $serviceId !== null ? InvoiceItem::where('reference_type', (new Service)->getMorphClass())->where('reference_id', $serviceId)->pluck('invoice_id') : collect();
         $owner = !$advisory;
         $users = User::whereKey(array_filter([$ownerId, $staffId]))->orderBy('id')->when($owner,fn($q)=>$q->lockForUpdate())->get();
         if (!$advisory) { NativeUserDeletion::requireOwner($ownerId); }
@@ -46,13 +48,14 @@ final class HoldingNativeLocks
         $invoices = self::rows($invoiceQuery, $advisory);
         $ids = $invoices->pluck('id');
         if ($invoice !== null && (int) $invoices->first()?->user_id !== (int) $user->id) { throw new MoneyScopeChanged('The scoped invoice changed owner.'); }
-        $itemQuery = InvoiceItem::where(fn ($q) => $q->whereIn('invoice_id', $ids)->when($adoption, fn ($q) => $q->orWhere(fn ($q) => $q->where('reference_type', (new Service)->getMorphClass())->where('reference_id', $serviceId))))->when($advisory&&!$completeInvoices,fn($q)=>$q->where(fn ($q) => $q->whereIn('id', $itemIds)->when($adoption, fn ($q) => $q->orWhere(fn ($q) => $q->where('reference_type', (new Service)->getMorphClass())->where('reference_id', $serviceId)))));
+        $itemQuery = InvoiceItem::where(fn ($q) => $q->whereIn('invoice_id', $ids)->when($adoption && $serviceId !== null, fn ($q) => $q->orWhere(fn ($q) => $q->where('reference_type', (new Service)->getMorphClass())->where('reference_id', $serviceId))))->when($advisory&&!$completeInvoices,fn($q)=>$q->where(fn ($q) => $q->whereIn('id', $itemIds)->when($adoption, fn ($q) => $q->orWhere(fn ($q) => $q->where('reference_type', (new Service)->getMorphClass())->where('reference_id', $serviceId)))));
         $items = self::rows($itemQuery, $advisory);
         $notes=$ids->isEmpty()?collect():AdjustmentNote::whereIn('invoice_id',$ids)->orderBy('invoice_id')->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get()->groupBy('invoice_id');
         foreach ($invoices as $bill) { $bill->setRelation('adjustmentNotes',$notes->get($bill->id,collect())); }
         // A current item read must cover discovery, even if an older read view hid a foreign invoice.
         // Missing invoice locks abort here, before any order/service/ledger locks; never acquire them late.
         if ($adoption && $items->pluck('invoice_id')->diff($ids)->isNotEmpty()) { throw new \DomainException('Adoption invoice coverage changed. Verify again.'); }
+        $serviceId ??= $draft->insert($staff);
         $checkout = self::checkout($items, [$serviceId, ...$additionalServices], $advisory, $expectedOrderId === null ? [] : [$expectedOrderId]);
         $orders = $checkout->orders; $services = $checkout->services;
         $products = $checkout->products; $plans = $checkout->plans; $cancel = $checkout->cancellations;

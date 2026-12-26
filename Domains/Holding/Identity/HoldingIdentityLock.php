@@ -21,13 +21,16 @@ final class HoldingIdentityLock
     public function __serialize(): array { throw new \LogicException('Identity locks cannot be persisted.'); }
     public function __debugInfo(): array { return []; }
 
-    public static function lockForAdoption(int $orderId, int $serviceId, ?int $staffId = null): self
+    public static function lockForAdoption(?int $orderId, ?int $serviceId, ?int $staffId = null,
+        ?\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionDraft $draft = null): self
     {
         if (DB::transactionLevel() !== 1) { throw new \LogicException('Identity locks join the outer transaction.'); }
         // Discovery selects lock keys only. Authority comes from the current locked rows below.
-        $ownerId = (int) Service::whereKey($serviceId)->value('user_id');
-        $native = HoldingNativeLocks::take($ownerId, $serviceId, $staffId, expectedOrderId: $orderId, adoption: true);
-        $service = $native['service']; $order = $native['orders']->firstWhere('id', $orderId);
+        $ownerId = $draft?->identity['user_id'] ?? (int) Service::whereKey($serviceId)->value('user_id');
+        $native = HoldingNativeLocks::take($ownerId, $serviceId, $staffId, expectedOrderId: $orderId, adoption: true, draft: $draft);
+        $service = $native['service'];
+        if ($draft) { $serviceId = $service->id; $orderId = $service->order_id; }
+        $order = $native['orders']->firstWhere('id', $orderId);
         if (!$order || (int) $service->order_id !== $orderId || (int) $service->user_id !== $ownerId
             || (int) $order->user_id !== $ownerId || (int) $native['user']->id !== $ownerId) {
             throw new \DomainException(HoldingNativeIdentity::AUTHORITY_CHANGED);

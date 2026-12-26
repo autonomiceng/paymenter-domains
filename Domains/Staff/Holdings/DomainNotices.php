@@ -13,13 +13,14 @@ use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** The staff domain page head: the most urgent notice, its links, and request links in status text. Request-local; never cache across actors. */
 final class DomainNotices
 {
+    public const NEAR_DUE = 'No renewal invoice before this domain expires. Check with the customer about renewal.';
     /** The request a status step names, when this panel can open it. */
     public static function requestUrl(array $status): ?string
     { return $status['request']?Facts::url(fn()=>OperationResource::getUrl('view',['record'=>$status['request']])):null; }
@@ -121,8 +122,10 @@ final class DomainNotices
             }
         }
         if ($payment!==null) { return $payment; }
-        if ($d->provenance==='adopted'&&($d->observation['adoption_review']['near_due']??false)===true&&!RenewalStop::stopped(RenewalStop::read($d))) {
-            return ['title'=>'Imported after the invoice date. No renewal invoice was issued.','tone'=>'warning',
+        if ($d->provenance==='adopted'&&($d->observation['adoption_review']['near_due']??false)===true
+            &&$d->provider_expires_at&&$d->provider_expires_at->format('Y-m-d')===($d->snapshot['holding']['expiry']??null)
+            &&!DomainBilling::expired($d,app(Clock::class)->now())&&!RenewalStop::stopped(RenewalStop::read($d))) {
+            return ['title'=>self::NEAR_DUE,'tone'=>'warning',
                 'action'=>['label'=>'Open service','url'=>Facts::url(fn()=>\App\Admin\Resources\ServiceResource::getUrl('edit',['record'=>$d->service_id]))]];
         }
         if (!DomainDecisions::account($d)) { return ['title'=>DomainDecisions::NO_ACCOUNT,'tone'=>'warning']; }

@@ -9,13 +9,13 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls;
  * registrar: 'enom' or 'namesilo'; environment: 'test' or 'live' (NameSilo OTE is 'test').
  * Enom commands: GetBalance, GetTLDList, PE_GetProductPrice, PE_GetRetailPricing, PE_GetDomainPricing, GetTLDDetails, GetExtAttributes,
  * Check, GetDomainInfo, GetDomainExp, GetExtendInfo, GetContacts, GetRegLock, GetWPPSInfo,
- * GetRenew, GetExpiredDomains, GetOrderDetail, TP_GetOrder, TP_GetOrdersByDomain,
+ * GetRenew, GetDomains, GetExpiredDomains, GetOrderDetail, TP_GetOrder, TP_GetOrdersByDomain,
  * GetOrderList, GetTransHistory, GetDNS, GetHosts, GetDomainSRVHosts, GetDnsSec, CheckNSStatus, Purchase, TP_CreateOrder, Extend,
  * UpdateExpiredDomains, ModifyNS, Contacts, SetRegLock, SynchAuthInfo, SetRenew,
  * EnableServices, DisableServices, PurchaseServices, RenewServices, SetHosts,
  * SetDomainSRVHosts, AddDnsSec, DeleteDnsSec, RegisterNameServer, UpdateNameServer, DeleteNameServer.
  * NameSilo API commands: getAccountBalance, getPrices, checkRegisterAvailability,
- * checkTransferAvailability, getDomainInfo, checkTransferStatus, listOrders, orderDetails, contactList.
+ * checkTransferAvailability, getDomainInfo, listDomains, checkTransferStatus, listOrders, orderDetails, contactList.
  * Fourth argument: extension Clock::now() converted to UTC. No payload or credentials are passed.
  * Published to consumers with mark() and refusedBeforeSend(). Domains still counts and limits Enom TEST sends itself.
  * These methods detect only Domains' own Enom refusals, not NameSilo guard stops or other callback errors alone.

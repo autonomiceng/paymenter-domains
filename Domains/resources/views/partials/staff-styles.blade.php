@@ -217,10 +217,39 @@ td.domains-history-detail{min-width:20rem}
 .domains-panel-row[data-domains-row=notice]>.domains-panel-row-a .fi-ac>*{display:inline-flex;align-items:center;min-height:44px}
 :where(.domains-panel-row[data-domains-row=notice]:has(.domains-panel-st)>.domains-panel-row-a){padding-inline-start:21px}
 .domains-sheet .domains-panel-row[data-domains-row=notice]>.domains-panel-row-a{justify-self:end}}
-/* The way to turn imports on stands beside "Paused", with the sentence under both. */
-@media(min-width:40rem){.domains-panel-row[data-domains-row=notice][id$=notice-import-off]{grid-template-columns:max-content minmax(0,1fr)}
-[id$=notice-import-off]>.domains-panel-row-v,[id$=notice-import-off] .domains-panel-val{display:contents}[id$=notice-import-off] .domains-panel-sub{grid-area:2/1/auto/-1}
-[id$=notice-import-off]>.domains-panel-row-a{grid-area:1/2;justify-content:flex-start}}
+/* On narrow screens the expiry sits under the name, leaving room for the action. */
+.domains-sheet .domains-panel-row[data-domains-key=inventory]{grid-template-columns:minmax(0,1fr) auto;align-items:center;min-height:52px;border-top:1px solid var(--panel-line-soft);border-bottom:0;padding-block:10px}
+.domains-sheet [data-domains-key=inventory]>.domains-panel-row-a{grid-column:2;align-self:center}
+.domains-import-pair>.fi-grid{gap:0}
+.domains-sheet :is([data-domains-key=import-info],[data-domains-key=import-price]) .domains-panel-sub{font-size:13px;line-height:18px}
+.domains-sheet :is([data-domains-key=import-price] .domains-panel-sub,[data-domains-key=import-cutoff] :is(.domains-panel-fact,.domains-panel-extra)){color:var(--panel-warn,var(--warning-500))}
+.domains-import-fields,.domains-import-actions{padding:16px 24px;border-top:1px solid var(--panel-line-soft)}
+.domains-import-fields .fi-grid{align-items:start;row-gap:16px}
+.domains-import-actions .fi-ac{flex-direction:row;justify-content:flex-end}
+.domains-import-footer{border-top:1px solid var(--panel-line-soft)}
+.domains-import-footer>.fi-grid{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0}
+.domains-import-footer .domains-panel-row[data-domains-row=notice]{border:0;color:var(--panel-fg-2);font-size:13px}
+.domains-import-footer>.fi-grid>.fi-grid-col:last-child{margin-left:auto}
+.domains-import-footer .domains-import-actions{border:0}
+@media(min-width:40rem){
+.domains-panel-row[data-domains-key=inventory] .domains-panel-val{display:grid;grid-template-columns:minmax(0,1fr) 220px;align-items:center;gap:16px}
+.domains-panel-row[data-domains-key=inventory] .domains-panel-sub{color:var(--panel-fg-2);font:inherit;margin:0}
+.domains-panel-row[data-domains-key=inventory] .domains-panel-row-a{min-width:158px}
+}
+@media(max-width:39.99rem){
+.domains-import-fields,.domains-import-actions{padding:16px}
+.domains-import-fields .fi-fo-field:has(input[type=checkbox]) .fi-fo-field-content-col{padding-inline-start:28px}
+.domains-sheet .domains-panel-row[data-domains-key=inventory-retry]{row-gap:8px}
+.domains-sheet .domains-panel-row[data-domains-key=inventory-retry]>.domains-panel-row-a{justify-self:start}
+.domains-import-pair>.fi-grid{display:flex;flex-wrap:wrap;column-gap:16px;padding-inline:16px;border-top:1px solid var(--panel-line-soft)}
+.domains-import-pair>.fi-grid>.fi-grid-col{flex:1 1 max-content;min-width:calc(50% - 8px);max-width:100%}
+.domains-import-pair .domains-panel-row{display:flex;flex-direction:column;align-items:start;padding-inline:0;border:0}
+.domains-import-pair .domains-panel-row-v{max-width:100%}
+.domains-import-pair .domains-panel-row-a{display:none}
+.domains-import-actions .fi-btn{min-height:44px}
+.domains-import-fields .fi-fo-field:has(input[type=checkbox]){min-height:44px}
+.domains-import-footer .domains-import-actions{padding-top:0}
+}
 /* A setting's switch sits right before its On or Off, and the line under them starts at the switch (Ilya, Nov 14, 2026).
    Real specificity: a skin that puts toggles in the action column must not pull it away from its word. */
 .domains-panel-row-v[data-domains-switch]{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:10px;row-gap:2px}

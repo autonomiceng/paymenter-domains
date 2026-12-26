@@ -17,10 +17,15 @@ function curl_close($h): void {}
 function curl_exec($h): bool {
     $o=$GLOBALS['testRuntimeOptions'];$url=parse_url($o[CURLOPT_URL]);
     same('ote.namesilo.com',$url['host'],'Installed TEST transport never selects Live');
-    same('/apibatch/getAccountBalance',$url['path'],'Runtime reads use their declared batch route');
+    $command = basename($url['path']);
+    $data = match ($command) {
+        'getAccountBalance' => ['balance'=>'123.45'],
+        'listDomains' => ['domains'=>null,'pager'=>['page'=>1,'pageSize'=>100,'total'=>0]],
+    };
+    same('/apibatch/'.$command,$url['path'],'Runtime reads use their declared batch route');
     same(0,\Illuminate\Support\Facades\DB::transactionLevel(),'Physical TEST reads stay outside locks');
     $GLOBALS['testRuntimeCalls']=($GLOBALS['testRuntimeCalls']??0)+1;
-    $body=json_encode(['request'=>['operation'=>'getAccountBalance'],'reply'=>['code'=>300,'detail'=>'success','balance'=>'123.45']]);
+    $body=json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>300,'detail'=>'success']+$data]);
     return ($o[CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
 }
 $binding=AccountBindings::binding($account->fresh());$ports=app(RuntimePorts::class);
@@ -31,14 +36,14 @@ same(\Paymenter\Extensions\Servers\Domains\Data\Support::Supported,$ports->manag
 same(['dns'=>'supported','ds'=>'supported'],array_intersect_key($ports->observationReader($binding)->observationCapabilities()['families'],['dns'=>1,'ds'=>1]),'TEST runtime refresh reads DNS and DS records');
 same(null,$GLOBALS['testRuntimeCalls']??null,'Local activation and composition never send');
 $bindings=app(AccountBindings::class);$clock=app(Clock::class);
-// Import domain offers this account and reads through the same admitted runtime; building the reader sends nothing.
-expect(array_key_exists($binding->serverId,\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\AdoptDomain::accountOptions()),'Import domain offers the NameSilo account');
 expect($bindings->adoptionReader($binding,$clock) instanceof \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\NameSiloAdoptionReader,'NameSilo import reader is registered');
 $reader=$bindings->reader($binding->serverId);
 $context=static fn()=>new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(5),$clock);
 same('123.45',$reader->balance($context())->evidence()->balance?->amount,'Installed TEST reader returns exact normalized funds');same(1,$GLOBALS['testRuntimeCalls'],'Built-in read factory reaches the admitted TEST wire');
 $ledger=new LiveReservations(new TestReservationPolicy,Environment::Test);
 same(1,$ledger->usage($binding)['used'],'TEST reads reserve their separate daily budget');
+same([],app(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\ImportInventory::class)->scan($binding->serverId),'Installed import reader accepts a complete empty list');
+same(2,$ledger->usage($binding)['used'],'Account list reserves one batch read');
 $refuses=static function(callable $work,string $type=\Throwable::class):void {try{$work();}catch(\Throwable $e){if($e instanceof $type){return;}throw $e;}throw new \RuntimeException('Expected refusal.');};
 $refuses(fn()=>(new LiveReservations(new TestReservationPolicy))->usage($binding));
 config(['domains.namesilo_account.environment'=>null]);

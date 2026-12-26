@@ -8,14 +8,17 @@ use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccoun
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 extract(adoptionCommitFixture());
+$retail=$reader->preview($target,$context);
 ComplimentaryAccounts::set($owner->id,$staff,true,'Cover future imported renewals',$clock);
+try { $commit->confirm($retail->ticket(),$staff); throw new RuntimeException('Funding change accepted'); }
+catch (Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRefused) {}
 $ready=$reader->preview($target,$context);same('ready',$ready->code,'Complimentary customer has a real ready import');
 $a=$ready;$money=scenarioMoney();
 // Observe the actual query builder: SQLite omits FOR UPDATE from SQL, so this proves
 // the native locking-read protocol, not a concurrent REPEATABLE READ interleave.
 $settingReads=[];
 Illuminate\Support\Facades\DB::listen(static function($query)use(&$settingReads):void {
-    if(!str_starts_with($query->sql,'select')||!str_contains($query->sql,'"domains_complimentary_accounts"')){return;}
+    if(Illuminate\Support\Facades\DB::transactionLevel()===0||!str_starts_with($query->sql,'select')||!str_contains($query->sql,'"domains_complimentary_accounts"')){return;}
     foreach(debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT|DEBUG_BACKTRACE_IGNORE_ARGS,30) as $frame){
         if(($frame['object']??null) instanceof Illuminate\Database\Query\Builder){$settingReads[]=$frame['object']->lock;break;}
     }

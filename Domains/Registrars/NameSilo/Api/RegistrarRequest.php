@@ -49,6 +49,12 @@ final class RegistrarRequest implements \JsonSerializable
 
     public static function balance(): self { return new self('getAccountBalance', []); }
 
+    public static function listDomains(int $page): self
+    {
+        if ($page < 1) { throw new \InvalidArgumentException; }
+        return new self('listDomains', ['skipExpired' => 1, 'page' => $page, 'pageSize' => 100]);
+    }
+
     public static function listOrders(?string $from = null, ?string $to = null): self
     {
         $parameters = [];

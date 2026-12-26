@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Adoption;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use App\Models\{Invoice, Order, Service, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
@@ -14,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureProof;
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentityLock;
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
@@ -22,19 +23,23 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerm
 /** Same capture for preview and confirmation; locked confirmation retains the A0 prefix. */
 final class AdoptionMapping
 {
+    public const SERVICE_STATUSES = ['pending', 'active'];
+
     public function __construct(private readonly NativeCatalogue $native, private readonly AccountBindings $bindings) {}
     public function capture(Target $target, StaffContext $staff, ?HoldingIdentityLock $lock = null): array
     {
-        $service = $lock ? $lock->nativeRows($target->customerId)['service'] : Service::find($target->serviceId);
+        $service = $lock ? $lock->nativeRows($target->customerId)['service'] : ($target->serviceId ? Service::find($target->serviceId) : null);
         $extension = $lock?->extensionRows();
         ['domain' => $domain, 'departedServices' => $departedServices, 'departureStamps' => $departureStamps] = self::holdingMatches($target, $lock);
-        ['rows' => $l, 'service' => $service, 'order' => $order] = self::nativeOrder($service, $target, $staff, $lock, $domain);
+        ['rows' => $l, 'service' => $service, 'order' => $order] = $target->serviceId === null
+            ? AdoptionDraft::preview($target, $staff, $this->native)
+            : self::nativeOrder($service, $target, $staff, $lock, $domain);
         ['mapping' => $mapping, 'annual' => $annual, 'tld' => $tld, 'properties' => $properties] = $this->productRoute($lock, $l, $extension, $service, $target);
         ['account' => $account, 'binding' => $binding] = $this->registrarAccount($extension, $target, $tld);
         $sourceExpiry = self::holdingExpiry($domain, $target, $binding, $service);
         $peerStamps = self::peerStamps($service, $target, $departedServices);
         ['ops' => $ops, 'items' => $items, 'invoices' => $invoices] = self::settledHistory($service, $domain, $lock, $l, $target);
-        ['retail' => $retail, 'gross' => $gross] = self::renewalPrice($lock, $binding, $tld, $extension, $l);
+        ['retail' => $retail, 'gross' => $gross, 'alert' => $alert] = self::renewalPrice($lock, $binding, $tld, $extension, $l);
         $settings = $extension['settings'] ?? \App\Models\Server::findOrFail($binding->serverId)->settings()->orderBy('id')->get();
         try { $timing = BillingCalendar::timing(); } catch (\DomainException) { throw new \DomainException(Review::PRICE_UNCONFIRMED); }
         $native = ['user_id' => $target->customerId, 'service_id' => $service->id, 'order_id' => $order->id,
@@ -42,6 +47,9 @@ final class AdoptionMapping
             'domain_property_id' => $properties->first()->id, 'domain_property' => $target->name];
         // Raw model attributes are hashed locally; encrypted setting values and native PII never enter evidence.
         $stamps = self::identityStamps($l, $order, $service);
+        $funding = ComplimentaryAccounts::current($target->customerId, $lock !== null);
+        if ($funding['enabled'] ?? false) { ComplimentaryAccounts::require($funding, $target->customerId); }
+        $stamps['funding'] = self::stamp($funding);
         $stamps['role'] = self::stamp($l['staff']?->role?->getRawOriginal());
         $stamps['owner_properties'] = self::stamp($l['user']->properties->map(fn ($p) => $p->getRawOriginal())->all());
         $stamps['account'] = self::stamp($account->authorityStampAttributes());
@@ -53,11 +61,11 @@ final class AdoptionMapping
         $stamps['peer_sources'] = self::stamp($peerStamps);
         $stamps['departed_history'] = self::stamp($departureStamps);
         $stamps['site'] = self::stamp(config('app.url'));
-        return ['binding' => $binding, 'domain_id' => $domain?->id, 'native_identity' => $native, 'suffix' => $tld->tld,
+        return ['binding' => $binding, 'complimentary' => $funding['enabled'] ?? false, 'quantity' => 1, 'domain_id' => $domain?->id, 'native_identity' => $native, 'suffix' => $tld->tld,
             'existing_do_not_renew' => $l['cancel']->contains('service_id', $service->id) || (bool) ($domain?->renewal_policy['renewals_stopped'] ?? false), 'expected_provider_id' => $domain?->provider_domain_id,
             'expected_expiry' => $sourceExpiry, 'stamps' => $stamps,
             'prior_generation' => $domain?->authority_generation ?? 0, 'prior_revision' => $domain?->confirmed_revision ?? 0,
-            'retail' => ['price_id' => $retail->id, 'revision' => $retail->revision, 'annual_net' => $retail->retail, 'annual_gross' => $gross, 'currency' => 'USD', 'tax_basis' => 'native_exclusive_once', 'tax_digest' => $stamps['tax'], 'retained' => $retail->retained, 'staff_alert' => $retail->staffAlert],
+            'retail' => ['price_id' => $retail->id, 'revision' => $retail->revision, 'annual_net' => $retail->retail, 'annual_gross' => $gross, 'currency' => 'USD', 'tax_basis' => 'native_exclusive_once', 'tax_digest' => $stamps['tax'], 'retained' => $retail->retained, 'staff_alert' => $alert],
             'calendar_timing' => $timing,
             'history_review' => $invoices->map(fn ($i) => ['invoice_id' => (int) $i->id, 'status' => $i->status])->all()];
     }
@@ -86,7 +94,7 @@ final class AdoptionMapping
         $service = $l['service']; $order = $l['orders']->firstWhere('id', $service->order_id);
         if (!$order || (int) $order->user_id !== $target->customerId || (int) $service->user_id !== $target->customerId
             || $service->quantity !== 1 || $service->currency_code !== 'USD' || $order->currency_code !== 'USD'
-            || !in_array($service->status, ['pending', 'active'], true) || $l['configs']->isNotEmpty()
+            || !in_array($service->status, self::SERVICE_STATUSES, true) || $l['configs']->isNotEmpty()
             || $l['cancel']->where('service_id', $service->id)->contains(fn ($c) => $c->type !== 'end_of_period') || $service->upgrade()->exists()) {
             throw new \DomainException(Review::MAPPING_UNCONFIRMED);
         }
@@ -128,14 +136,14 @@ final class AdoptionMapping
             catch (\Throwable) { throw new \DomainException(Review::EXPIRY_UNCONFIRMED); }
             if ($domain->provider_expires_at !== null && $sourceExpiry !== $domain->provider_expires_at->format('Y-m-d')) { throw new \DomainException(Review::EXPIRY_DISAGREES); }
         }
-        if (Domain::where('service_id', $service->id)->when($domain, fn ($q) => $q->whereKeyNot($domain->id))->exists()) { throw new \DomainException(Review::COMPETING_HOLDING); }
+        if ($service->exists && Domain::where('service_id', $service->id)->when($domain, fn ($q) => $q->whereKeyNot($domain->id))->exists()) { throw new \DomainException(Review::COMPETING_HOLDING); }
         return $sourceExpiry;
     }
     /** Stamps of the other services with this name. Refuses one Domains sells or a holding names, unless it is the departed holding's. */
     private static function peerStamps(Service $service, Target $target, array $departedServices): array
     {
         // Canonical syntax permits surrounding ASCII spaces and one trailing dot; include both candidate spellings.
-        $peers = Service::whereKeyNot($service->id)
+        $peers = Service::when($service->exists, fn ($q) => $q->whereKeyNot($service->id))
             ->whereHas('properties', fn ($q) => $q->where('key', 'domain')->whereRaw('lower(trim(value)) in (?, ?)', [$target->name, $target->name.'.']))->orderBy('id')->limit(101)->get();
         if ($peers->count() > 100) { throw new \DomainException(Review::COMPETING_HOLDING); }
         $peerStamps = [];
@@ -159,6 +167,7 @@ final class AdoptionMapping
     /** The service's operations, invoice items and invoices, all settled. Refuses unresolved debt. */
     private static function settledHistory(Service $service, ?Domain $domain, ?HoldingIdentityLock $lock, array $l, Target $target): array
     {
+        if (!$service->exists) { return ['ops' => collect(), 'items' => collect(), 'invoices' => collect()]; }
         $ops = Operation::where(fn ($q) => $q->where('service_id', $service->id)->when($domain, fn ($q) => $q->orWhere('domain_id', $domain->id)))->orderBy('id')->limit(101)->when($lock, fn ($q) => $q->lockForUpdate())->get();
         $items = $lock ? $l['items']->where('reference_type', $service->getMorphClass())->where('reference_id', $service->id)->values() : $service->invoiceItems()->orderBy('id')->limit(101)->get();
         $invoices = $lock ? $l['invoices']->whereIn('id', $items->pluck('invoice_id'))->values() : Invoice::whereIn('id', $items->pluck('invoice_id'))->orderBy('id')->get();
@@ -181,12 +190,10 @@ final class AdoptionMapping
             $holderPrices = $extension['prices'] ?? \Paymenter\Extensions\Servers\Domains\Models\Price::where(['server_id'=>$binding->serverId,'tld'=>$tld->tld,'action'=>'renew'])->orderBy('id')->get();
             $holder = $caps->holding($binding,$tld,$holderPrices);
             $retail = $holder['retail'] ?? throw new \DomainException('No retained annual retail.');
-            if($holder['cost']!==null&&PricingRule::units($retail->retail,2)*100<PricingRule::units($holder['cost']->total)){
-                $retail=new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RenewalPrice($retail->id,$retail->revision,$retail->retail,$retail->currency,true,'below_cost');
-            }
+            $alert = $holder['cost'] === null ? 'unknown_margin' : ($retail->staffAlert === 'below_cost' ? 'below_cost' : null);
             $gross = NativeDomainGuard::gross($retail->retail, $l['tax']);
         } catch (\Throwable) { throw new \DomainException(Review::PRICE_UNCONFIRMED); }
-        return ['retail' => $retail, 'gross' => $gross];
+        return compact('retail', 'gross', 'alert');
     }
     /** Stamps of this target's own native rows. */
     private static function identityStamps(array $l, Order $order, Service $service): array

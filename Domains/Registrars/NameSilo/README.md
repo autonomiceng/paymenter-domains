@@ -37,8 +37,8 @@ timezone. Zero, one, many or truncated searches all remain unknown with no repla
 Before a paid registration, transfer or renewal, the account must still be enabled, bound as the request expects and
 configured; otherwise the funded request is held before any paid call. Availability and pricing reads do not use this check.
 
-Import domain lists NameSilo accounts. Their import reader reads through the deployment's admitted read runtime with
-the shared clock and read limiter, so the shared preview and commit rechecks apply.
+Import domains uses the admitted read runtime for batch listDomains pages and interactive getDomainInfo
+checks. Only a fresh exact check can verify a domain for import.
 
 `Management` is the runtime's one management class: nameservers, contacts, flags, glue, DNS records and DS records.
 DNS and DS records change as a sequence of one-record writes, each confirmed against a fresh complete list. Refresh reads DNS and DS records through `ObservationReader`.

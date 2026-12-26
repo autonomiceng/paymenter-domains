@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
-use Paymenter\Extensions\Servers\Domains\Contracts\{AdoptionSource, Clock, ReadLimiter};
+use Paymenter\Extensions\Servers\Domains\Contracts\{InventorySource, Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, ExpiryPrecision, RequestBudget, RequestContext, RequestOrigin,
 };
@@ -12,14 +12,49 @@ use Paymenter\Extensions\Servers\Domains\Data\Adoption\AdoptionReadback;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{AdoptionReadCommand as Command, AdoptionTransport, Transport};
 
-/** One name, one bounded readback, no general driver or caller-supplied context. */
-final class EnomAdoptionReader implements AdoptionSource
+/** The inventory command is separate from the four commands allowed during exact verification. */
+final class EnomAdoptionReader implements InventorySource
 {
     private readonly ReadAdapter $client;
+    private readonly ReadAdapter $inventory;
     public function __construct(public readonly AccountBinding $binding, #[\SensitiveParameter] string $uid,
         #[\SensitiveParameter] string $token, #[\SensitiveParameter] Transport $wire,
         private readonly Clock $clock = new SystemClock, private readonly ?ReadLimiter $limiter = null)
-    { $this->client = new ReadAdapter($binding, $uid, $token, new AdoptionTransport($wire)); }
+    {
+        $this->client = new ReadAdapter($binding, $uid, $token, new AdoptionTransport($wire));
+        $this->inventory = new ReadAdapter($binding, $uid, $token, $wire);
+    }
+
+    public function inventoryPage(int $page, RequestContext $context): array
+    {
+        $start = 1 + ($page - 1) * 100;
+        $reply = $this->inventory->read(Api\ReadCommand::Inventory, ['Tab' => 'IOwn', 'Display' => 100, 'Start' => $start], $context);
+        $data = $reply->value('getdomains');
+        $total = $data['domaincount'] ?? null;
+        $end = min((int) $total, $start + 99);
+        if (!$reply->succeeded() || strtolower($data['tab'] ?? '') !== 'iown' || strtolower($data['result'] ?? '') !== 'true'
+            || ($data['startposition'] ?? null) !== (string) $start || ($data['endposition'] ?? null) !== (string) $end
+            || ($data['nextrecords'] ?? null) !== (string) ($end < $total ? $end + 1 : 0)) {
+            throw new \DomainException('Incomplete domain list.');
+        }
+        $container = $data['domain-list'] ?? null;
+        if ($container === '') { $container = []; }
+        if (!is_array($container) || array_diff(array_keys($container), ['domain', '@attributes'])) {
+            throw new \DomainException('Invalid domain list.');
+        }
+        $rows = $container['domain'] ?? [];
+        if (!is_array($rows)) { throw new \DomainException('Invalid domain rows.'); }
+        if (isset($rows['sld'])) { $rows = [$rows]; }
+        $list = [];
+        foreach ($rows as $row) {
+            if (!is_string($row['sld'] ?? null) || !is_string($row['tld'] ?? null)
+                || !preg_match('~^(\d{1,2})/(\d{1,2})/(\d{4})$~D', $row['expiration-date'] ?? '', $day)) {
+                throw new \DomainException('Invalid domain row.');
+            }
+            $list[] = ['domain' => $row['sld'].'.'.$row['tld'], 'expires' => sprintf('%04d-%02d-%02d', $day[3], $day[1], $day[2])];
+        }
+        return [$total, $list];
+    }
 
     public function binding(): AccountBinding { return $this->binding; }
 
