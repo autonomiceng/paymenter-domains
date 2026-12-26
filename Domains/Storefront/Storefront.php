@@ -45,11 +45,7 @@ class Storefront
     /** The transfer entry also needs endings sold only by request. */
     public function catalogueEndings(): array
     {
-        return $this->cache()->remember(function (): ?array {
-            $rows = AccountPageReads::during($this->catalogueRows(...)); if ($rows === null) { return null; }
-            $tests = $this->testEndings($rows);
-            return array_map(static fn ($row) => [...$row, 'testEnvironment' => in_array($row['tld'], $tests, true)], $rows);
-        });
+        return $this->cache()->remember(fn () => AccountPageReads::during($this->catalogueRows(...)));
     }
 
     /** Display-only existence check with the same warm projection and eligibility as endings(). */
@@ -130,7 +126,8 @@ class Storefront
     /** Null when the read failed, which is not an empty shop. */
     private function catalogueRows(): ?array
     {
-        $endings = SalesPolicy::orderBy('tld')->pluck('tld')->all();
+        $environments = $this->sellerEnvironments();
+        $endings = array_keys($environments);
         $read = []; $transferOpen = [];
         try {
             // Keep each ending's shown amounts only; its native models are released with its read batch.
@@ -149,7 +146,8 @@ class Storefront
             if (!$terms && !$open) { continue; }
             $register = $read[$ending]['register'] ?? null;
             $rows[] = ['tld' => $ending, 'price' => $register, 'register' => $register, 'saving' => $read[$ending]['saving'] ?? null, 'transfer' => $offer['price'] ?? null,
-                'transfersOn' => $open, 'renew' => $terms ? $read[$ending]['renew'] : ($offer['renew'] ?? null), 'terms' => $terms];
+                'transfersOn' => $open, 'renew' => $terms ? $read[$ending]['renew'] : ($offer['renew'] ?? null), 'terms' => $terms,
+                'testEnvironment' => $environments[$ending] === 'test'];
         }
         return $rows;
     }
@@ -179,12 +177,13 @@ class Storefront
         return $tests === 0 ? false : ($tests === count($rows) ? true : 'some');
     }
 
-    /** Test labels describe the public selected seller, never a reserved domain's owner/account. */
-    private function testEndings(array $rows): array
+    /** Test labels follow the selected seller, even when another account holds a reserved domain.
+     * @return array<string,?string> environment by ending */
+    private function sellerEnvironments(?array $endings = null): array
     {
-        $ids = SalesPolicy::whereIn('tld', array_column($rows, 'tld'))->pluck('server_id', 'tld');
-        $environments = Account::whereIn('server_id', $ids->values())->pluck('environment', 'server_id');
-        return $ids->filter(static fn ($id) => ($environments[$id] ?? null) === 'test')->keys()->all();
+        return SalesPolicy::query()->leftJoin('domains_accounts', 'domains_accounts.server_id', '=', 'domains_sales_policies.server_id')
+            ->when($endings !== null, static fn ($q) => $q->whereIn('domains_sales_policies.tld', $endings))
+            ->orderBy('domains_sales_policies.tld')->toBase()->pluck('domains_accounts.environment', 'domains_sales_policies.tld')->all();
     }
 
     /**
@@ -294,19 +293,19 @@ class Storefront
 
     /** What the shop sells of these endings today, from one read. A failed read is thrown, so a row says it couldn't
      * check, never that we don't take the TLD.
-     * @return array{offers: array<string, array>, transferOpen: array<string, true>, tests: list<string>} */
+     * @return array{offers: array<string, array>, transferOpen: array<string, true>, environments: array<string,?string>} */
     private function shop(array $endings): array
     {
         $transferOpen = [];
         return ['offers' => $this->catalogue()?->display($endings, $transferOpen) ?? [], 'transferOpen' => $transferOpen,
-            'tests' => $this->testEndings(array_map(static fn ($ending) => ['tld' => $ending], $endings))];
+            'environments' => $this->sellerEnvironments($endings)];
     }
 
     /** The result decided before any registrar read, ['read' => what the availability read needs], or the transfer check still to run. $shop is shop() of its ending. */
     private function prepare(string $name, string $ending, array $shop, bool $transferOnly, bool $suggestion): array|\Closure
     {
         $base = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending)-1), 'tld' => $ending, 'status' => 'taken',
-            'testEnvironment' => in_array($ending, $shop['tests'], true)];
+            'testEnvironment' => ($shop['environments'][$ending] ?? null) === 'test'];
         if ($transferOnly) { $base['transferPage'] = true; }
         $transferOpen = $shop['transferOpen']; $display = $shop['offers'][$ending] ?? [];
         $transfer = isset($transferOpen[$ending]) ? ($display['transfer:1'] ?? null) : null;
