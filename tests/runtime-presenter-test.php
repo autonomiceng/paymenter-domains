@@ -231,5 +231,7 @@ $presenterQueries = static function (callable $read, int $rows) use ($user, $ser
 $presenter->services($user, [$services[0]]); // Warm application services before comparing batch sizes.
 same($presenterQueries($presenter->services(...), 3), $presenterQueries($presenter->services(...), 12),
     'The service selector reads account capabilities once per batch');
+same($presenterQueries($presenter->domainSummaries(...), 3), $presenterQueries($presenter->domainSummaries(...), 12),
+    'The dashboard reads renewal offers and invoices in batches');
 printf("PHP memory limit=%s peak_reserved=%d bytes\n", ini_get('memory_limit'), memory_get_peak_usage(true));
 echo "Installed paired native checkout, held status, service/batch/invoice DTO and foreign-owner refusal passed.\n";$nativeSuccessful=true;

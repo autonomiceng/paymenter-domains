@@ -76,8 +76,9 @@ final class DomainStateInputs
         // History can name older invoices. Bound those per domain, without dropping the order or current cycle.
         $renewals = Operation::select('invoice_id')->tap($current)->whereColumn('d.account_fingerprint', 'domains_operations.account_fingerprint')
             ->where('action', 'renew')->whereNotNull('invoice_id')->orderByDesc('domains_operations.updated_at')->orderByDesc('domains_operations.id')->groupLimit(100, 'domain_id');
-        $in->invoices = Invoice::whereIn('id', [...$cycleInvoices, ...$in->acquisitions->pluck('invoice_id')->filter()->all()])
-            ->orWhereIn('id', DB::query()->fromSub($renewals, 'renewals')->select('invoice_id'))->get()->keyBy('id');
+        // Mixing a subquery and explicit keys with OR can scan every invoice. Fetch only the bounded keys.
+        $invoiceIds = [...$cycleInvoices, ...$in->acquisitions->pluck('invoice_id')->filter(), ...$renewals->toBase()->pluck('invoice_id')];
+        $in->invoices = $invoiceIds ? Invoice::whereKey($invoiceIds)->get()->keyBy('id') : collect();
         $in->paid = $in->acquisitions->filter(PendingOrder::readsOrderMoney(...))->concat($in->cycles->filter->moneyRecorded())->pluck('invoice_id');
         // An unpaid order's payments too: a cancelled order says nothing was charged only when no payment came in or is on its way.
         $ordered = $in->acquisitions->filter(fn ($op) => Operations::waitsForPayment($op) || $op->safe_code === UnpaidAcquisitionProof::CODE)->pluck('invoice_id')->filter()->all();
