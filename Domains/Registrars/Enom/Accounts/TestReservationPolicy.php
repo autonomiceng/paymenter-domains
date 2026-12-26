@@ -26,9 +26,12 @@ final class TestReservationPolicy implements LiveReservationPolicy
     {
         ['day'=>$day,'minute'=>$minute]=ApiCallLimits::read(Environment::Test,$uid);
         if ($day===null || $minute===null) { throw new EnomTestCallLimit('bad_setting'); }
-        if (!$day || !$minute || $uid==='') { throw new EnomTestCallLimit; }
+        $limits=['daily_call_cap'=>$day, 'daily_spend_limit_usd'=>'0.00'];
+        // A configured zero closes the daily share before a worker claims a read.
+        if ($day===0) { return $limits; }
+        if (!$minute || $uid==='') { throw new EnomTestCallLimit; }
         $key=self::key($uid);
-        return ['daily_call_cap'=>$day, 'daily_spend_limit_usd'=>'0.00', 'minute_left'=>$minute-self::count($key),
+        return $limits + ['minute_left'=>$minute-self::count($key),
             'reserve_minute'=>static function () use ($key,$minute): void {
                 $hits=RateLimiter::hit($key,60);
                 if ($hits<1) { throw new EnomTestCallLimit('unreadable'); }
@@ -42,7 +45,7 @@ final class TestReservationPolicy implements LiveReservationPolicy
         if ($environment!==Environment::Test) { return; }
         try {
             $limits=self::forLogin($uid);
-            if (!preg_match('/^[A-Za-z_]{1,32}$/D',$command)) { throw new EnomTestCallLimit; }
+            if (!$limits['daily_call_cap'] || !preg_match('/^[A-Za-z_]{1,32}$/D',$command)) { throw new EnomTestCallLimit; }
             if ($limits['minute_left']<1) { throw new EnomTestCallLimit('over_limit'); }
             LiveReservations::reserveLogin('enom',$uid,$limits,$environment);
         } catch (EnomTestCallLimit $error) { EnomTestCalls::refuse($error->reason); }

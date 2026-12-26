@@ -213,8 +213,10 @@ final class LiveReservations
     {
         try {
             $limit=$this->policy->limits($binding)['daily_call_cap']??null;
+            $windowed=self::windowed($binding->registrarKey, $binding->environment);
+            if($windowed && $limit===0){return false;}
             if(!is_int($limit)||$limit<1){throw new LiveReservationLimit;}
-            $row=self::counts($this->account($binding), self::windowed($binding->registrarKey, $binding->environment));
+            $row=self::counts($this->account($binding), $windowed);
             return (int)($row->used??0)<CatalogueShare::limit($limit,$dailyPercent);
         }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new LiveReservationLimit;}
     }
