@@ -5,6 +5,16 @@ require __DIR__.'/Support/namesilo-no-id-sealed.php';
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs;
+use Paymenter\Extensions\Servers\Domains\Holding\History\DomainHistory;
+use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
+// No check has run yet. The passing of two hours alone does not give staff a job.
+$start = $clock->now(); $pending = $op->fresh(); $d = $pending->domain;
+$clock->instant = $pending->acquisitionAttempt()->sentAt()->modify('+2 hours');
+same(ObligationAlerts::CLEAR, ObligationAlerts::review($pending, $d->operations()->get(), $d, $clock->now()->getTimestamp()), 'The accepted order has no staff step yet');
+$history = static fn (Reader $reader) => collect(DomainHistory::entries($d, DomainStateInputs::one($d), $reader))->firstWhere('kind', 'register')['outcome'];
+same(['sent', 'sent'], array_map($history, Reader::cases()), 'Both histories keep the registration in progress until staff have a step');
+$clock->instant = $start;
 // TEST accounts have built-in registration history; a Live deployment has none until it is saved.
 $environment = config('domains.namesilo_account.environment'); config(['domains.namesilo_account.environment' => 'live']);
 for ($i = 0; $i < 6; $i++) { $result = $reconcile->run($op->id); }
@@ -25,6 +35,7 @@ same(ObligationAlerts::CLEAR, $review(), 'An accepted registration stays quiet a
 $clock->instant = $clock->now()->modify('+1 minute');
 expect($result->policy['status_check']['next_at'] > $clock->now()->getTimestamp(), 'Another registration check is still planned');
 same(ObligationAlerts::ACTIVE, $review(), 'At two hours staff must check the registration');
+same(['review', 'review'], array_map($history, Reader::cases()), 'Both histories reflect the open review');
 $wire->orderCredit = [];
 $clock->instant = $clock->now()->setTimestamp($result->policy['status_check']['next_at']);
 $wire->omit=['private'];

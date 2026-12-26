@@ -20,6 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefusals;
 use Paymenter\Extensions\Servers\Domains\Renewal\{Cycle\DomainBilling, Execution\RenewalAttempt};
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DepartedHistory, DomainQueries, StaffDomainStatus};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, RequestFacts, StaffActions, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
@@ -74,18 +75,19 @@ final class DomainHistory
         $money = $this->in->money($ops->filter->moneyRecorded()->pluck('invoice_id'));
         foreach ($ops as $op) {
             try {
-                if (!in_array((int) $op->id, $closed, true)) { in_array($op->action, self::ORDERS, true) ? $this->order($op) : $this->change($op, $all); }
+                if (!in_array((int) $op->id, $closed, true)) { in_array($op->action, self::ORDERS, true) ? $this->order($op, $all) : $this->change($op, $all); }
                 if ($op->moneyRecorded()) { $this->refund($op, $money); }
             } catch (DecryptException) { $this->add('unreadable', 'done', $op->created_at, op: $op); }
         }
     }
     /** Null while it waits for the customer, and once it was closed on purpose. */
-    private function outcome(Operation $op, string $key): ?string
+    private function outcome(Operation $op, Collection $all, string $key): ?string
     {
         if (ManagementEvidence::emailUnproven($op)) { return 'unconfirmed'; }
         $left = StaffReviewHistory::leftAt($op, $this->renewals[$op->id] ?? null) !== null;
         if ($left && (RegistrarCheck::unconfirmedPaidOrder($op) || $op->state === 'uncertain' && $op->funding_basis === 'non_billable_management')) {
-            return RegistrarCheck::ahead($op, $this->now->getTimestamp(), $this->renewals[$op->id] ?? null) ? 'sent' : 'review';
+            $review = ObligationAlerts::review($op, $all, $this->d, $this->now->getTimestamp(), $this->renewals[$op->id] ?? null);
+            return $review === ObligationAlerts::ACTIVE ? 'review' : 'sent';
         }
         if ($op->state === 'rejected' && ($key !== 'under_review' || !$left)) {
             $final = in_array($op->safe_code, WriteHeld::FINAL_REFUSALS, true);
@@ -101,9 +103,9 @@ final class DomainHistory
         };
     }
     /** A registration, transfer or renewal. */
-    private function order(Operation $op): void
+    private function order(Operation $op, Collection $all): void
     {
-        $outcome = $this->outcome($op, RequestStatus::key(RequestStatus::readsAs($op->state, $op->safe_code, $this->paused($op))));
+        $outcome = $this->outcome($op, $all, RequestStatus::key(RequestStatus::readsAs($op->state, $op->safe_code, $this->paused($op))));
         if ($outcome === null) { return; }
         $free = $op->funding_basis === 'complimentary'; $invoice = $this->invoices->get($op->invoice_id);
         // A transfer whose old expiry was never read proves no added year.
@@ -120,7 +122,7 @@ final class DomainHistory
         $management = $request->policy['management'] ?? null; $kind = ManagementProgress::setting($request->action);
         if ($management === null || !HistoryWords::tells($kind)) { return; }
         $op = ManagementSequence::index($management) === null ? $request : ManagementSequence::deciding($request, $all);
-        $paused = $this->paused($op); $outcome = $this->outcome($op, ManagementProgress::statusKey($op, $this->d, $paused) ?? RequestStatus::key(RequestStatus::readsAs($op->state, $op->safe_code, $paused)));
+        $paused = $this->paused($op); $outcome = $this->outcome($op, $all, ManagementProgress::statusKey($op, $this->d, $paused) ?? RequestStatus::key(RequestStatus::readsAs($op->state, $op->safe_code, $paused)));
         if ($outcome === null) { return; }
         $this->finish($op, $kind, $outcome, $this->what($request, $management, $kind, $outcome, $all), [isset($management['actor_id']) ? (int) $management['actor_id'] : null, ($management['reason'] ?? null) !== 'owner_request']);
     }
