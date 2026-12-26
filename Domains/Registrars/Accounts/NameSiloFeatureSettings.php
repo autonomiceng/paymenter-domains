@@ -34,7 +34,7 @@ final class NameSiloFeatureSettings
         }catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
     }
     public static function accepted(AccountBinding $b,string $feature): bool
-    {return self::enabled($b,$feature)&&($feature==='management'||self::stored($b,$feature))&&($b->environment===Environment::Test||EnomLiveActivation::accepts($b,$feature));}
+    {return self::enabled($b,$feature)&&($feature!=='renewal'||self::stored($b,$feature))&&($b->environment===Environment::Test||EnomLiveActivation::accepts($b,$feature));}
     /** A retained executor cannot outlive a staff switch change. */
     public static function stamp(AccountBinding $b): string
     {return hash('sha256',json_encode(Server::findOrFail($b->serverId)->settings()->whereIn('key',array_map(SettingsInventory::namesilo(...),SettingsInventory::NAMESILO_FEATURES))->orderBy('key')->pluck('value','key')->all(),JSON_THROW_ON_ERROR));}

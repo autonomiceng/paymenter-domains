@@ -15,7 +15,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Profile as NameSilo
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, EnomLiveActivation, EnomTestManagement, LocalAccountEnrollment, NameSiloFeatureSettings, TestCatalogue,
 };
-use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomLive, EnomTestRegistration, EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
@@ -25,17 +24,18 @@ final readonly class Accounts
 {
     /** Every registrar this extension knows, by key, with the name pages show. */
     public const NAMES = ['enom' => EnomProfile::NAME, 'namesilo' => NameSiloProfile::NAME];
-    private const SWITCHES = ['renewal' => EnomTestRenewal::class, 'transfer' => EnomTestTransfer::class];
+    private const SWITCHES = ['renewal' => EnomTestRenewal::class];
     /** A renewal switch that does not fit this account or site, by environment. */
     public const RENEWAL_UNAVAILABLE = ['Live' => 'Live renewal deployment is unavailable.', 'TEST' => 'TEST renewal deployment is unavailable.'];
-    /** The same for a transfer switch. */
-    public const TRANSFER_UNAVAILABLE = ['Live' => 'Live transfer deployment is unavailable.', 'TEST' => 'TEST transfer deployment is unavailable.'];
 
     public function __construct(private AccountBinding $binding) {}
 
     public static function displayName(string $registrar): ?string { return self::NAMES[$registrar] ?? null; }
     /** A saved row can hold any key, so each door refuses one we don't know in its own way. */
     public static function known(string $registrar): bool { return isset(self::NAMES[$registrar]); }
+
+    /** The worker's turn for an account. A dated transfer answer added while requests are on gets its History saved here, so nobody toggles the switch. */
+    public static function saveTransferHistory(Account $account): void { EnomLiveActivation::saveTransferHistory($account); }
 
     /** The one reading of "may this account send": saved On and, on a Live account, an approval that still names it. */
     public static function sends(Account $account, bool $saved): bool
@@ -74,7 +74,7 @@ final readonly class Accounts
     {
         $class = self::SWITCHES[$feature];
         $b = $this->binding;
-        $on = $feature === 'renewal' ? $this->renewalsOn() : $class::stored($b);
+        $on = $this->renewalsOn();
         return ['available' => $on || $class::enabled($b), 'on' => $on];
     }
 
@@ -99,7 +99,7 @@ final readonly class Accounts
         $b = $this->binding;
         return $b->registrarKey === 'namesilo' ? NameSiloFeatureSettings::accepted($b, $feature)
             : $this->purchaseEnabled($feature) && ($b->environment !== Environment::Live || EnomLiveActivation::accepts($b, $feature))
-                && $this->purchaseStored($feature);
+                && ($feature === 'transfer' || $this->purchaseStored($feature));
     }
 
     /** Retained switch state still allows staff to turn it off when deployment or evidence is withdrawn. */
@@ -114,7 +114,7 @@ final readonly class Accounts
     }
 
     private static function purchaseKey(AccountBinding $b, string $feature): string
-    { return EnomLive::key($b, $feature === 'renewal' ? EnomTestRenewal::KEY : EnomTestTransfer::KEY); }
+    { return EnomLive::key($b, EnomTestRenewal::KEY); }
 
     private static function purchaseEvidence(AccountBinding $b, string $feature): array
     { return ['fingerprint' => $b->fingerprint, ...self::enomPurchaseProtocol($b, $feature)]; }
@@ -140,7 +140,7 @@ final readonly class Accounts
             $on = ($data['accept'] ?? false) === true;
             $live = $b->environment === Environment::Live;
             $label = $live ? 'Live' : 'TEST';
-            $unavailable = ($feature === 'renewal' ? self::RENEWAL_UNAVAILABLE : self::TRANSFER_UNAVAILABLE)[$label];
+            $unavailable = self::RENEWAL_UNAVAILABLE[$label];
             if (str_starts_with($review->action, 'live_') !== $live
                 || ($on && !$this->purchaseEnabled($feature))) { throw new \DomainException($unavailable); }
             $value = null;
@@ -156,8 +156,7 @@ final readonly class Accounts
             }
             Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key' => self::purchaseKey($b, $feature)],
                 ['encrypted' => true, 'type' => 'string', 'value' => json_encode($value, JSON_THROW_ON_ERROR)]);
-            if ($feature === 'renewal') { RenewalBillingSettings::setSwitch($b->serverId, $on); }
-            elseif ($live) { StorefrontCatalogueCache::invalidateAfterCommit(); }
+            RenewalBillingSettings::setSwitch($b->serverId, $on);
         });
     }
 

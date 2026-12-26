@@ -20,7 +20,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, Pri
 extract(commerceFixture(true, ending: 'net', registrars: ['enom']));
 $b = AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
 enomTestSite();
-registrarFeaturesOn($b->serverId, 'transfer');
 // The demo sells every term from 1 to 10 years plus a transfer; publish that shape once through the real writer.
 $terms = range(1, 10); $q = new Query($b, ['net'], 'register');
 $rev = fn () => $ports->readOffers($q, Context::Staff)[0]->revision;

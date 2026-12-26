@@ -112,7 +112,7 @@ class RegistrarAccount extends DetailPage
             ...array_map(Section::notice(...), [...($this->pause === null ? [] : [$this->pause]), ...$this->notice('paid-orders')]),
             Section::make('Account', [...$this->notice('account'), ...$this->rows([...array_slice($account = $this->accountRows($a), 0, 2), ...$pick(AccountChecklist::REQUESTS), ...array_slice($account, 2), ...$pick('API connection'), ...$this->activityRows($s, $a), $this->sharedSettings()])], null, 'account'),
             ...($balance === null ? [] : [$balance]),
-            Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick(AccountChecklist::TRANSFER_LABEL, 'TLDs for sale', 'TLD prices')), ...$this->rows($this->restoreCost($a)),
+            Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick('TLDs for sale', 'TLD prices')), ...$this->rows($this->restoreCost($a)),
                 ...$this->rows($pick('WHOIS privacy'))], null, 'sales'),
             Section::make('Renewals and changes', $this->rows($pick('Renewals', 'Late renewal')), null, 'renewal'),
         ];

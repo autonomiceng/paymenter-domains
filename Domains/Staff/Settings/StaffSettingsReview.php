@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Price,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
@@ -27,7 +27,7 @@ final class StaffSettingsReview
     public const STAFF_REQUIRED='Current staff permissions required.';
     public const REGISTRAR_OFF='Registrar unavailable.';
     public const KEY_USED='Review key used.';
-    public const ACTIONS=['registrar_privacy'=>'Edit WHOIS privacy','new_account_limits'=>'Edit staff review','price_freshness'=>'Edit registrar prices','call_limits'=>'Edit call limits','restore_cost'=>'Edit restore cost','late_renewal'=>'Change late renewal','activate'=>'Turn Registrar requests on','enom_answer'=>'Enter Enom’s answer','live_transfer'=>'Change live transfers','live_renewal'=>'Change live renewals','test_renewal'=>'Change test renewals','test_transfer'=>'Change test transfers','renewal_billing'=>'Edit auto-renew invoices','early_renewal'=>'Change early renewal','reminders'=>'Edit expiry reminder emails','unpaid_hold'=>'Edit unpaid orders','default_pricing'=>'Edit default pricing','card_fee'=>'Edit card fee','default_rule'=>'Edit default rule','override'=>'Save TLD override','remove_override'=>'Use default rule',
+    public const ACTIONS=['registrar_privacy'=>'Edit WHOIS privacy','new_account_limits'=>'Edit staff review','price_freshness'=>'Edit registrar prices','call_limits'=>'Edit call limits','restore_cost'=>'Edit restore cost','late_renewal'=>'Change late renewal','activate'=>'Turn Registrar requests on','enom_answer'=>'Enter Enom’s answer','live_renewal'=>'Change live renewals','test_renewal'=>'Change test renewals','renewal_billing'=>'Edit auto-renew invoices','early_renewal'=>'Change early renewal','reminders'=>'Edit expiry reminder emails','unpaid_hold'=>'Edit unpaid orders','default_pricing'=>'Edit default pricing','card_fee'=>'Edit card fee','default_rule'=>'Edit default rule','override'=>'Save TLD override','remove_override'=>'Use default rule',
 
         'sales_setup'=>'Set up TLD sales','tld_settings'=>'Review TLD availability','seller'=>'Change registrar for new orders','publish'=>'Publish prices','import'=>'Sync TLD prices','acceptance'=>'Edit TLDs for sale','history'=>'Check Enom order history','enroll_sandbox'=>'Connect NameSilo test account','configure'=>'Edit API credentials','probe'=>'Test connection','processing'=>'Turn Registrar requests on or off','delivery_review'=>'Review notification outcome','alert_review'=>'Review notification check'];
     private array $verified=[];private User $actor;
@@ -178,7 +178,7 @@ final class StaffSettingsReview
         try{$rule=$t?$rules->rule($t,true):$rules->defaultRule(true);}catch(\Throwable){$rule='unavailable';}
         $live=null;
         if($a?->environment==='live'){
-            try{$b=AccountBindings::binding($a);$live=['current'=>EnomLiveActivation::current($b),'login'=>LiveActivation::approvedLogin($server),'renewal'=>EnomTestRenewal::accepted($b),'transfer'=>EnomTestTransfer::accepted($b)];}
+            try{$b=AccountBindings::binding($a);$live=['current'=>EnomLiveActivation::current($b),'login'=>LiveActivation::approvedLogin($server),'renewal'=>EnomTestRenewal::accepted($b)];}
             catch(\Throwable){$live='unavailable';}
         }
         return ['server_id'=>$server,'binding'=>$a?->account_fingerprint,'processing'=>$a?->processing_enabled,'tld_id'=>$tld,

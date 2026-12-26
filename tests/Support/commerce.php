@@ -128,14 +128,13 @@ function fixtureTransferSite(): void
     enomTestSite();
 }
 
-/** Approve the synthetic Enom Test account for transfers using its own binding and protocol. */
+/** Put the synthetic Enom Test account on a site that takes transfers. */
 function fixtureTestTransfers(int|\App\Models\Server $server): void
 {
     $server = is_int($server) ? \App\Models\Server::findOrFail($server) : $server;
     $binding = AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $server->id)->sole());
     if ($binding->registrarKey !== 'enom' || $binding->environment !== Environment::Test) { return; }
     fixtureTransferSite();
-    registrarFeaturesOn($server, 'transfer');
 }
 
 /** An operation write through its one writer, as production makes it. */

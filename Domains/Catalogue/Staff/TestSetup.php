@@ -191,14 +191,11 @@ final class TestSetup
         }, $names);
     }
 
-    /** Makes the plan's writes. With nothing to sell, TEST transfers and the staff history stay as they are. */
+    /** Makes the plan's writes. With nothing to sell, the staff history stays as it is. */
     private function applySale(SalesSetup $setup, array $plan): array
     {
         $plan = $this->withoutUnanswered($plan);
         $out = ['saved' => [], 'unchanged' => [], 'other_seller' => $plan['other_seller'], 'refused' => $plan['refused']];
-        if ($plan['sell'] !== [] && !RegistrarRegistry::settings($this->binding)->purchaseAccepted('transfer')) {
-            $this->write('test_transfer', ['accept' => true, 'verified' => true], reason: 'Sell the full '.$this->label().' catalogue');
-        }
         $registerOnly = [];
         foreach (array_chunk($plan['sell'], self::SALES_BATCH) as $batch) { $registerOnly = [...$registerOnly, ...$this->sell($setup, $batch, true, $out)]; }
         foreach (array_chunk($registerOnly, self::SALES_BATCH) as $batch) { $this->sell($setup, $batch, false, $out); }
@@ -313,7 +310,7 @@ final class TestSetup
     /** The demo's rules for every registrar account, by the staff action that saves each one. */
     private const RULES = ['price_freshness' => ['hours' => 48], 'unpaid_hold' => ['minutes' => 60], 'renewal_billing' => ['issue_days' => 30, 'due_days' => 7],
         'early_renewal' => ['on' => true], 'late_renewal' => ['on' => false], 'reminders' => ['on' => true, 'before' => '60, 30, 7, 1', 'after' => '3']];
-    private const SELL_ACTIONS = ['test_transfer', 'sales_setup', 'acceptance'];
+    private const SELL_ACTIONS = ['sales_setup', 'acceptance'];
     public const LIVE_OFFER = 'A live registrar account also offers this TLD, so its prices were left as they are.';
     public const UNANSWERED = 'NameSilo\'s TEST server did not answer an availability check for this TLD, so it is not sold. Run domains:test-catalogue again to recheck it.';
     /** Set up sales reviews at most 25 TLDs at once. */

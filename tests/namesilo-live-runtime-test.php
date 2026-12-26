@@ -48,7 +48,7 @@ expect($ports->observationReader($binding)->bindsTo($binding),'Observation reade
 $turnOn();
 expect($engine->current($binding),'Synthetic receipt models local activation only');
 expect(Offers::salesFeature($binding,'register',false),'Live catalogue recognizes the accepted registration choice');
-same(['register'=>true,'transfer'=>true],$ports->acquisitionGates($account),'Current receipt and feature choices enable the installed acquisition gates');
+same(['register'=>true,'transfer'=>true],$ports->acquisitionGates($account),'The current approval alone opens the installed acquisition gates');
 $cached=$composition();$features=(new \ReflectionProperty($cached['renewal'],'features'))->getValue($cached['renewal']);
 expect($features->renewal&&$features->management,'Current reviewed renewal and management choices reach the shared engines');
 $deny=static function(callable $work):void {
@@ -93,6 +93,11 @@ $liveTransport=static function()use($composition):AdmittedTransport {
     return (new \ReflectionFunction($exchange))->getClosureThis();
 };
 $purchaseParams=['domain'=>'example.com','auto_renew'=>0,'private'=>0];
+// Transfers stop alone only when the site admin withdraws their dated answer. Site config never changes inside a request,
+// so a withdrawal during a send is the approval's, as for a registration.
+$transferAnswer=static function(bool $on)use($identity,$history):void {
+    $accounts=config('domains.namesilo_live.accounts');$accounts[$identity]['evidence']['history']['transfer']=$on?$history:null;config(['domains.namesilo_live.accounts'=>$accounts]);
+};
 $contactParams=['fn'=>'Synthetic','ln'=>'Contact'];
 $finalCheck=false;$queryCount=0;$withdrawOn=null;$withdraw=null;
 DB::listen(static function($query)use(&$finalCheck,&$queryCount,&$withdrawOn,&$withdraw):void {
@@ -121,10 +126,10 @@ $arm=static function()use(&$finalCheck,&$queryCount):void {$queryCount=0;$finalC
 $results=[];
 foreach ([
     'registration'=>['registerDomain',$purchaseParams+['years'=>1],$receipt,new Money('1.00','USD')],
-    'transfer'=>['transferDomain',$purchaseParams,$toggleFeature('transfer'),new Money('1.00','USD')],
+    'transfer'=>['transferDomain',$purchaseParams,$receipt,new Money('1.00','USD')],
     'management'=>['contactAdd',$contactParams,$receipt,null],
 ] as $feature=>[$command,$params,$toggle,$cost]) {
-    if($feature==='management'){$toggleFeature('transfer')(false);}
+    if($feature==='management'){$transferAnswer(false);}
     // Measure the last credential query on this route, then withdraw there during a fresh final check.
     same([false,false,1],$send($feature,$command,$params,$cost,$arm),'Current '.$feature.' reaches the wire');
     $finalCheck=false;expect($queryCount>0,'Final credential queries ran for '.$feature);
@@ -132,7 +137,7 @@ foreach ([
     $results[$feature.' during final check']=$send($feature,$command,$params,$cost,$arm);
     $finalCheck=false;same($withdrawOn,$queryCount,'Withdrawal ran during the final credential query for '.$feature);
     $withdrawOn=null;$toggle(true);
-    if($feature==='management'){$toggleFeature('transfer')(true);}
+    if($feature==='management'){$transferAnswer(true);}
 }
 $claims=new OperationClaims($bindings,$clock,$caps);
 $staffOperations=new StaffOperations($clock);
@@ -146,9 +151,9 @@ $cancel=static fn(Operation $op,string $ticket)=>$staffOperations->run(
 $closedResults=$expectedClosures=[];
 $GLOBALS['liveProfileReply']=$profileReply;
 foreach($orders as $action=>$scenarios){
-    $parent=$action==='register'?$receipt:$toggleFeature('transfer');
-    // Transfers can be off alone; registrations stop only with the switch.
-    $other=$action==='register'?$toggleFeature('transfer'):static fn(bool $on=true)=>null;
+    $parent=$receipt;
+    // Transfers stop alone with their dated answer; registrations stop only with the switch.
+    $other=$action==='register'?$transferAnswer:static fn(bool $on=true)=>null;
     $other(false);
     foreach($scenarios as $scenario=>$id){
         $profiles=$profilesFor();$claim=$claims->claim($id);
@@ -217,9 +222,10 @@ $expected+=array_fill_keys(['register contact during final check','transfer cont
     ['contact_profile_proof_required','unsent','definitely_unsent',[]]);
 same($expectedClosures,$closedResults,'Each funded purchase that was never sent allows one exact staff return');
 same($expected,$results,'Live withdrawal leaves grants unconsumed and contacts definitely unsent: '.json_encode($results));
-$toggleFeature('transfer')(false);
-same(TransferStatus::Pending,$reader->reconcile($attempt, $context(), StatusRead::Poll)->result()->evidence()->transfer,'Transfer withdrawal retains bound recovery polling');
-$toggleFeature('transfer')(true);
+// A changed site list comes with a new process, so the reader is built under it.
+$transferAnswer(false);
+same(TransferStatus::Pending,$bindings->reader($server->id)->reconcile($attempt, $context(), StatusRead::Poll)->result()->evidence()->transfer,'A withdrawn transfer answer retains bound recovery polling');
+$transferAnswer(true);
 // Use the engine's real request authority with a synthetic holding snapshot.
 $guarded=$composition();
 $owner=77;$domain=new \Paymenter\Extensions\Servers\Domains\Models\Domain(['user_id'=>$owner,'status'=>'active']);

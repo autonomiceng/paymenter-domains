@@ -5,14 +5,12 @@ $automaticSettingsGc=gc_enabled();gc_disable();
 require __DIR__.'/Support/namesilo-settings-fixture.php';
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 fixtureRules($server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
 // A real staff action, encrypted key rotation and fresh installed composition exercise the public send gates.
 $rotationFailures=[];
 foreach([false,true] as $on){
-    foreach(['transfer','renewal'] as $feature){
-        $writes->run($review('test_'.$feature),['accept'=>$on,'verified'=>true]);
-    }
+    $writes->run($review('test_renewal'),['accept'=>$on,'verified'=>true]);
     $bindings=app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class);
     $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account->fresh());
     $revision=$bindings->credentialRevision($binding);$orders=(bool)$account->fresh()->processing_enabled;
@@ -25,8 +23,8 @@ foreach([false,true] as $on){
     if(!$orders){$page->assertActionVisible($switch=setupAction('processing',(int)$server->id))->callAction($switch)->assertNotified();}
     expect($account->fresh()->processing_enabled,'The switch resumes requests after key rotation');
     $rows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Active','reason'=>null]),null,'label');
-    foreach(['transfer'=>'Transfers (Experimental)','renewal'=>'Renewals'] as $feature=>$label){
-        $class=['transfer'=>EnomTestTransfer::class,'renewal'=>EnomTestRenewal::class][$feature];
+    foreach(['renewal'=>'Renewals'] as $feature=>$label){
+        $class=EnomTestRenewal::class;
         foreach([
             'retains its displayed value'=>$rows[$label]['value']===($on?'On':'Off'),
             'retains its saved choice'=>$class::stored($binding)===$on,
@@ -34,7 +32,7 @@ foreach([false,true] as $on){
         ] as $check=>$passed){if(!$passed){$rotationFailures[]=$label.' '.($on?'On':'Off').' '.$check;}}
     }
     $gates=app(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class)->acquisitionGates($account->fresh());
-    if($gates!==['register'=>true,'transfer'=>$on]){$rotationFailures[]='Installed transfer writer follows the saved switch after rotation';}
+    if($gates!==['register'=>true,'transfer'=>true]){$rotationFailures[]='Installed purchase writers follow Registrar requests after rotation';}
     unset($page);gc_collect_cycles();gc_mem_caches();
 }
 expect($rotationFailures===[],implode(PHP_EOL,$rotationFailures));

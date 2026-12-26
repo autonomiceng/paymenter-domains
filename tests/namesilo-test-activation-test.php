@@ -15,11 +15,5 @@ expect($account->fresh()->processing_enabled,'Reviewed Orders enables the test a
 same('OK',AccountChecklist::runtime($account->fresh())['value'],'Checklist accepts the connected test runtime');
 same(1,$GLOBALS['enrollmentCalls'],'Local activation makes no provider request');
 $binding=AccountBindings::binding($account->fresh());
-$writes->run($review('test_transfer'),['accept'=>false]);
-$writes->run($review('processing'),['enabled'=>false,'confirmed'=>true]);
-$writes->run($review('processing'),['enabled'=>true,'confirmed'=>true]);
-expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::accepted($binding),'Resuming TEST Orders preserves deliberate transfer Off');
-$writes->run($review('test_transfer'),['accept'=>true,'verified'=>true]);
-expect(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::accepted($binding),'Reviewed TEST action activates transfers');
-same(1,$GLOBALS['enrollmentCalls'],'Feature activation makes no provider request');
+expect(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::accepted($binding),'With requests on, a TEST account takes transfers and nothing else is asked');
 $nativeSuccessful=true;

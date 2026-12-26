@@ -41,8 +41,8 @@ final class SettingsActions
     private const NO_KEY_CHECK='No key check was sent and nothing was saved.';
     private const NOT_SENT='Nothing was sent to the registrar.';
     /** Each switch clicks straight through; the audit keeps who, when, before and after. Popups: spends money or stops sales. */
-    private const SWITCHES=['processing','test_renewal','test_transfer','live_renewal','live_transfer'];
-    private const POPUPS=['processing'=>'registrar requests','test_renewal'=>'renewals','live_renewal'=>'renewals','test_transfer'=>'transfers','live_transfer'=>'transfers'];
+    private const SWITCHES=['processing','test_renewal','live_renewal'];
+    private const POPUPS=['processing'=>'registrar requests','test_renewal'=>'renewals','live_renewal'=>'renewals'];
     /** The largest margin the pricing dialogs take, as a percentage or a USD amount per year. Larger is almost always a typo. */
     private const MARGIN_MAX=500;
     /** Keep one snapshot per form, including empty arrays and absent rows. */
@@ -193,7 +193,7 @@ final class SettingsActions
     { return self::make(Review::ALL_ACCOUNTS,null,fn()=>Review::stamp(Review::ALL_ACCOUNTS,null),true,['default_pricing'])[0]; }
     public static function make(int $server,?int $tld,string|\Closure $stamp,bool $setup=false,?array $only=null): array
     {
-        $out=[];$names=$setup?['enroll_sandbox','configure','probe','call_limits','test_renewal','test_transfer','live_renewal','live_transfer','processing','default_pricing']:['override','tld_settings','seller'];
+        $out=[];$names=$setup?['enroll_sandbox','configure','probe','call_limits','test_renewal','live_renewal','processing','default_pricing']:['override','tld_settings','seller'];
         if($only!==null){$names=array_values(array_intersect($names,$only));}
         $target=fn()=>\App\Models\Server::find($server)?->name ?? 'Server #'.$server;
         foreach($names as $id){
@@ -547,7 +547,7 @@ final class SettingsActions
     /** A retained switch can always be turned off. Writers recheck permissions. */
     private static function featureSwitch(int $server,string $name,bool $visibility=false): bool
     {
-        if(!preg_match('/^(test|live)_(renewal|management|transfer)$/',$name,$m)){return $visibility;}
+        if(!preg_match('/^(test|live)_(renewal)$/',$name,$m)){return $visibility;}
         $read = static function () use ($server, $m, $visibility): bool {
             try {
                 $a=Account::where('server_id',$server)->sole();
@@ -582,7 +582,6 @@ final class SettingsActions
     {
         $on=self::switchOn($id,$server);
         return match($id){'processing'=>$on?'This account stops selling domains. Unsent orders, renewals and changes wait. Some TLDs may take about an hour to return when sales resume.':AccountChecklist::turnOn(Account::where('server_id',$server)->sole()),
-            'test_transfer','live_transfer'=>$on?'New transfers stop. Transfers already sent keep going.':'Customers can order transfers. Paid transfers go to the registrar, which takes the cost from this account’s balance.',
             default=>$on?'New renewal invoices stop. Issued invoices stay payable. Paid renewals wait until you turn this back on.':'Customers start getting renewal invoices. Paid renewals go to the registrar, which takes the cost from this account’s balance.'};
     }
     private static function setupLabel(string $name,bool $connected): string
@@ -695,8 +694,6 @@ final class SettingsActions
                 BillingCalendar::INVALID=>'Issue days must be more than due days. Issue days can be at most 365 and due days at least '.BillingCalendar::MIN_DUE.'. Nothing was saved.',
                 Accounts::RENEWAL_UNAVAILABLE['Live']=>'Live renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
                 Accounts::RENEWAL_UNAVAILABLE['TEST']=>'Test renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
-                Accounts::TRANSFER_UNAVAILABLE['Live']=>'Live transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
-                Accounts::TRANSFER_UNAVAILABLE['TEST']=>'Test transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
                 default=>match(true){$name==='probe'&&$error instanceof ReadDeferred=>'We’ve reached our API call limit. Try again later.',default=>match($name){'enroll_sandbox'=>self::GENERIC_OUTCOME_UNKNOWN,'seller'=>'The registrar change could not be saved. Reopen Change registrar and try again.',default=>!$error instanceof \DomainException?UnexpectedError::STAFF:(isset(SiteRules::CHOICES[$name])?$error->getMessage():'Check this page, then try again. If it fails again, open System checks on the registrar account.')}}};
     }
 }

@@ -61,7 +61,7 @@ class StaffSettingsWrites
         }
         $now??=$clock->now();$r->input($data);
         if($r->action==='enom_answer'){RegistrarAnswers::record($r,$data,$now);return null;}
-        if(preg_match('/^(?:test|live)_(renewal|transfer)$/D',$r->action,$switch)){
+        if(preg_match('/^(?:test|live)_(renewal)$/D',$r->action,$switch)){
             $binding=AccountBindings::binding(Account::where('server_id',$r->serverId)->sole());
             RegistrarRegistry::settings($binding)->review($switch[1],$r,$data);return null;
         }

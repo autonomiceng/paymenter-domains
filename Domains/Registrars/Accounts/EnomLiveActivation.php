@@ -25,11 +25,16 @@ final class EnomLiveActivation
     public static function requireHistory(HistoryAcceptance $h): void {self::engine($h->binding)->requireHistory($h);}
     public static function current(AccountBinding $b): bool {return self::engine($b)->current($b);}
     public static function stands(AccountBinding $b): bool {return self::engine($b)->stands($b);}
-    /** Whether a Live feature may send. Transfers are checked against their own dated answer each time; stopping registrations is the switch's job. */
-    public static function accepts(AccountBinding $b,string $feature): bool
+    public static function accepts(AccountBinding $b,string $feature): bool {return self::engine($b)->accepts($b,$feature);}
+    /** A dated transfer answer added while requests are on. The worker saves its History on the account's next turn, so nobody toggles the switch. */
+    public static function saveTransferHistory(Account $a): void
     {
-        if(!self::current($b)||$feature!=='transfer'){return self::current($b);}
-        try{$engine=self::engine($b);$engine->history($b,$engine->evidence($b),'transfer');return true;}catch(\DomainException){return false;}
+        if($a->environment!=='live'||!$a->processing_enabled){return;}
+        try{
+            $b=AccountBindings::binding($a);$engine=self::engine($b);
+            if(!self::featureEnabled($b,'transfer')||!$engine->answered($b,'transfer')||$engine->transferHistory($b)||!self::current($b)){return;}
+            HistoryAcceptances::save($engine->history($b,$engine->evidence($b),'transfer'));StorefrontCatalogueCache::invalidateAfterCommit();
+        }catch(\DomainException){} // Unsaved, transfers stay closed and the next turn asks again.
     }
     public static function problems(Account $a,array $features,?array $projection=null): array
     {
@@ -59,20 +64,18 @@ final class EnomLiveActivation
         if($b->environment!==Environment::Live){return;}
         if(!self::current($b)){throw new \DomainException('Turn Registrar requests on first.');}
         self::requireReady(Account::where('server_id',$b->serverId)->sole(),[$feature=>true]);
-        if(in_array($feature,['renewal','transfer'],true)){
-            $engine=self::engine($b);HistoryAcceptances::saveLocked($engine->history($b,$engine->evidence($b),$feature));
-        }
+        $engine=self::engine($b);HistoryAcceptances::saveLocked($engine->history($b,$engine->evidence($b),$feature));
     }
     public static function charges(Account $a,bool $transfers): string
     {$b=AccountBindings::binding($a);return self::engine($b)->charges($b,$transfers&&self::featureEnabled($b,'transfer'));}
-    /** What the switch may turn on: registrations where the site allows them, and renewals already approved. */
+    /** What the switch turns on: registrations and transfers where the site allows them, transfers only with their dated answer, and renewals already approved. */
     public static function features(AccountBinding $b): array
-    {return ['registration'=>self::featureEnabled($b,'registration'),'renewal'=>EnomTestRenewal::stored($b)];}
+    {return ['registration'=>self::featureEnabled($b,'registration'),'renewal'=>EnomTestRenewal::stored($b),'transfer'=>self::featureEnabled($b,'transfer')&&self::engine($b)->answered($b,'transfer')];}
     /** Turning requests on is the approval. The caller holds the account and saves On in the same transaction. */
     public static function approve(Account $a): void
     {
         self::requireSiteEntry($a);$b=AccountBindings::binding($a);$engine=self::engine($b);self::requireReady($a,$features=self::features($b));
-        if($features['registration']){HistoryAcceptances::saveLocked($engine->history($b,$engine->evidence($b),'registration'));}
+        foreach(['registration','transfer'] as $feature){if($features[$feature]){HistoryAcceptances::saveLocked($engine->history($b,$engine->evidence($b),$feature));}}
         $s=Server::findOrFail($b->serverId)->settings()->firstOrNew(['key'=>self::KEY]);
         $s->encrypted=true;$s->type='string';$s->value=json_encode($engine->receiptFor($b),JSON_THROW_ON_ERROR);$s->save();
         StorefrontCatalogueCache::invalidateAfterCommit();

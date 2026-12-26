@@ -118,7 +118,6 @@ expect($read->forOrder($read->pricingInputs(),['register:10'=>$lockedTen->retail
 same($before,count($GLOBALS['nsCatalogueCalls']),'Local readiness and locked sale admission never send');
 $checklist=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Connected','reason'=>null]);
 $rows=array_column($checklist,null,'label');
-same('On',$rows['Transfers (Experimental)']['value'],'Checklist accepts installed TEST transfer gate');
 same('1',$rows['TLDs for sale']['value'],'Checklist uses the current installed NS16 TLD selection');
 expect(!str_contains(json_encode($offer,JSON_THROW_ON_ERROR),'experimental'),'Customer offer carries no staff Experimental label');
 app(Runtime::class)->boot();

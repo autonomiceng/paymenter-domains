@@ -127,13 +127,12 @@ the same supported management actions as TEST. No entry allows none. TEST opt-in
 
 Each live account requires a deployment entry keyed by its lowercase UID, the exact account
 fingerprint, a canonical HTTPS site equal to the running app URL and the retained account site.
-An identity retained as TEST cannot supply live authority. Staff live catalogue, transfer and renewal
+An identity retained as TEST cannot supply live authority. Staff live catalogue and renewal
 acceptance remain separate from TEST, including their route and account fingerprint.
 Credential verification and acceptance do not enable processing or renewal billing.
-Live transfer requires encrypted
-`domains_enom_live_transfer` acceptance for TP_CreateOrder, the live route and 25-second interval.
-Live writes also need Registrar requests on for the account, which is its [approval](live-activation.md). No saved transfer-ending list uses TLDs for sale only
-after that exact Live acceptance.
+Live transfer has no acceptance of its own: it needs the dated reply to cover transfers, read at each send.
+Live writes also need Registrar requests on for the account, which is its [approval](live-activation.md). Transfers use TLDs for sale only
+while that approval and the transfer answer stand.
 
 The retained `domains_enom_live_calls` table records daily UTC calls and reserved USD cost in
 integer millionths. A single conditional update checks both of our account safety limits before incrementing
@@ -151,7 +150,7 @@ renewal through the actual ZIP with fake cURL, original charge/full-term expiry 
 duplicate workers, separate acceptance and binding/call/spend refusals. They establish no provider
 or production acceptance. See the release settings table for deployment keys and defaults.
 The native Live transfer fixture also checks one TP_CreateOrder on the live route, unknown-status
-alerts, original charge/full-year expiry completion and recovery after transfer opt-out. Transfer
+alerts, original charge/full-year expiry completion and recovery with Registrar requests off. Transfer
 reply fields and status vocabulary remain synthetic; unknown replies retain visible uncertainty
 without a second purchase or automatic credit.
 

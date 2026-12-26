@@ -378,11 +378,11 @@ same('transfer_rejection_unreconciled',$r->policy['reconciliation']['reason'],'S
 // Some registries publish no expiry date. The transfer then completes on the registrar's own date, but only with our exact
 // charge and a full year after the order. The old date stays unknown and the domain's history says so.
 $clock->instant=$now; $op=$newTransfer(placeholderComFixtureName('missing-transfer-baseline-placeholder.com')); $makeTransfer(); $state->rdapUnknown=true;
+HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'enom_transfer_v1'));
 // The send starts after the claim, so a history time taken from the wrong one shows.
 $atClaim=AttemptPhase::arm((int)$op->id,AcquisitionAttempt::key('transfer'),'claim',static function()use($clock):void{$clock->instant=$clock->now()->modify('+1 second');});
 $r=$engine->execute($op->id);$atClaim->fired('Time passes between the claim and the send');
 expect($r->acquisitionAttemptFacts()->sealedAt>$r->acquisitionAttemptFacts()->claimedAt,'The send is later than the claim');
-HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'enom_transfer_v1'));
 $observe->name=$op->domain->domain; $observe->fault=''; $clock->instant=$now->modify('+6 minutes');
 // Each full read has its own account minute and must reach the order, or a refusal below would prove nothing.
 $fullRead=static function()use($reconcile,$op,$observe,$clock){

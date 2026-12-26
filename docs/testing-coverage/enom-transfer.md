@@ -2,7 +2,7 @@
 
 The deployment must set TEST identity mode before boot. This composes the existing bounded transfer protocol, explicit TransferPrecheck/RDAP, accepted annual ending and registry policy, processing and fresh preflight USD balance checks. The factory performs no queries or transport work.
 
-TEST accounts also need the **Transfers (experimental)** switch (`domains_enom_test_transfer`), which only gates new sends and new orders: work already sent keeps reconciling. TLDs & pricing decides which TLDs transfer. Catalogue acceptance reuses the audited encrypted route/interval record and annual transfer terms. Enabled deployments name TP_CreateOrder in that review. The owner signs in through native checkout, pays the native invoice and enters the code on the existing authenticated domain page before or after payment. No anonymous code storage is added. Code bytes remain encrypted, excluded from serialization and scrubbed from requests and session input.
+Transfers follow **Registrar requests**: off stops new sends and new orders, and work already sent keeps reconciling. TLDs & pricing decides which TLDs transfer. Catalogue acceptance reuses the audited encrypted route/interval record and annual transfer terms. Enabled deployments name TP_CreateOrder in that review. The owner signs in through native checkout, pays the native invoice and enters the code on the existing authenticated domain page before or after payment. No anonymous code storage is added. Code bytes remain encrypted, excluded from serialization and scrubbed from requests and session input.
 
 Every physical TEST request counts against the per-login TEST send limit. Two fresh preflights precede the single TP_CreateOrder; it is counted right before send, after sealing, and never refunded. A refusal before send remains a proven-unsent hold. Release unsent hold retains its audit and requires fresh admission, current funding and a saved code before its deadline. Sealed refusal can reset only when the operation's own scope shows TP_CreateOrder was never sent. Audited Close and credit account also closes a retained proven-unsent cap hold after the code deadline, preserves validated refusal/terminal evidence and adds exactly one native account credit with zero provider calls. A lost reply is retained uncertainty, never a second transfer or automatic credit.
 
@@ -14,10 +14,10 @@ These are synthetic protocol fixtures. No real registrar or RDAP request is made
 Owner JSON code rejection scrubs the request and preserves saved transfer data; the contact-validation hold preserves encrypted payload bytes.
 
 Live uses the same bounded protocol with the account's entry in the site list,
-site/account binding, `domains_enom_live_transfer` route/fingerprint acceptance and Live call/spend
+site/account binding, the dated reply's transfer answer and Live call/spend
 guard. The native socket-free Live regression checks an account the list does not name, refusal while
-Registrar requests are off, separation from TEST acceptance, TLDs for sale fallback only after
-acceptance, native funding/code, missing configuration/acceptance,
+Registrar requests are off, a missing transfer answer, TLDs for sale fallback only while
+both stand, native funding/code, missing configuration,
 call/spend refusals before seal, one live-route TP_CreateOrder, original history/status/expiry
 completion with the switch off and no replay on unknown status or duplicate completion.
 Transfers turn on with their own switch once Registrar requests are on, without a

@@ -8,7 +8,7 @@ function enomTestSite(): void
     config(['domains.enom_identity.environment' => 'test']);
 }
 
-/** An account with Renewals or Transfers ('renewal', 'transfer') turned on, as its account page saves them. */
+/** An account with Renewals ('renewal') turned on, as its account page saves them. */
 function registrarFeaturesOn(int|App\Models\Server $server, string ...$features): void
 {
     $server = is_int($server) ? App\Models\Server::findOrFail($server) : $server;
@@ -17,7 +17,7 @@ function registrarFeaturesOn(int|App\Models\Server $server, string ...$features)
     foreach ($features as $feature) {
         [$key, $value] = match (true) {
             $b->registrarKey === 'namesilo' => [$inventory::namesilo($feature), ['enabled' => true]],
-            default => [$feature === 'renewal' ? $inventory::ENOM_RENEWAL : $inventory::ENOM_TRANSFER, Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::enomPurchaseProtocol($b, $feature)],
+            default => [$inventory::ENOM_RENEWAL, Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::enomPurchaseProtocol($b, $feature)],
         };
         if ($b->registrarKey === 'enom') { $key = Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::key($b, $key); }
         $server->settings()->updateOrCreate(['key' => $key], ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $b->fingerprint, ...$value], JSON_THROW_ON_ERROR)]);

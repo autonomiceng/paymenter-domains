@@ -36,13 +36,11 @@ final class AccountChecklist
 {
     /** The worker runs every minute; no run for this long means it stopped. */
     public const WORKER_STALE_SECONDS=900;
-    public const TRANSFER_LABEL='Transfers (Experimental)';
     private const PRICES='Prices sync daily. If updates stop, check the scheduler and background worker.';
     private const PAYMENTS='Starts domain orders when an invoice is paid. If it fails, restart the queue worker.';
     private const EDITOR='Adds the domain fields and warnings to Paymenter’s service page. If it fails, update Paymenter or Domains.';
     private const WORKER='Runs background work every minute: sending orders, retries and domain checks. If it stops, start the scheduler and the queue worker.';
     private const NOT_YET='Not available yet';
-    private const TRANSFERS='Lets customers move a domain here with an auth code, for TLDs with Transfers on in TLDs & pricing. Orders must be on too.';
     private const RENEWALS='Can issue renewal invoices, use customer credit, try saved Auto Pay and send paid renewals. Off: no new invoices. Issued invoices stay payable, and paid renewals wait.';
     private static function row(string $label,?string $value,?string $tone=null,string|Htmlable|null $cause=null,?string $action=null,?string $help=null): array
     { return compact('label','value','tone','cause','action','help'); }
@@ -62,10 +60,6 @@ final class AccountChecklist
         try { $binding=AccountBindings::binding($a); } catch (\Throwable) { $binding=null; }
         $tlds=self::tlds($a,$binding,$offers,$sales,$paused);
         $rows=[$connection,$tlds,self::prices($a,$binding),self::orders($a,$paused)];
-        $gates=app(RuntimePorts::class)->acquisitionGates($a);
-        $off=fn(?bool $gate)=>match(true){$gate===null=>'Not set up on this site yet. See System checks.',default=>self::siteOff($a)};
-        // Off on this site stops transfers too, and the notice already says who can turn it on. A refused login leaves the switch and its own step.
-        $rows[]=$paused&&!$status['act']?[...self::row(self::TRANSFER_LABEL,'Paused',null,null,null,self::TRANSFERS),'quiet'=>true]:self::transfers($a,$binding,$gates['transfer'],$off);
         $switch=$binding?RegistrarRegistry::settings($binding)->switch('renewal'):null;
         $rows[]=match(true){
             $switch===null=>[...self::unavailable('Renewals',self::RENEWALS),'cause'=>'Restore the API connection first.'],
@@ -103,34 +97,15 @@ final class AccountChecklist
         if(RegistrarRegistry::settings($binding)->lateRenewalAvailable()){return null;}
         return RegistrarRegistry::settings($binding)->purchaseAccepted('renewal')?self::answer($a,'Late renewal'):self::row('Late renewal','Paused',null,'Turn on Renewals first.');
     }
-    /** Live stays off until activation; sent transfers keep reconciling after revocation. */
-    private static function transfers(Account $a,?object $binding,?bool $gate,\Closure $off): array
-    {
-        if($a->environment==='live'&&$binding===null){return [...self::unavailable(self::TRANSFER_LABEL,self::TRANSFERS),'cause'=>'Restore the API connection first.'];}
-        $switch=$binding===null?null:RegistrarRegistry::settings($binding)->switch('transfer');
-        if($a->environment==='live'){
-            if(!$switch['available']){return self::unavailable(self::TRANSFER_LABEL,self::siteOff($a));}
-            return self::writeSwitch($a,self::TRANSFER_LABEL,'transfer',$switch['on'],'Lets customers move a domain here with an auth code, for TLDs with Transfers on in TLDs & pricing. Orders must be on too.');
-        }
-        if($switch!==null&&$switch['available']){$on=$switch['on'];return self::row(self::TRANSFER_LABEL,$on?'On':'Off',$on?'success':null,self::transferCause($on),'test_transfer',self::TRANSFERS);}
-        $help=match(true){$a->registrar_key!=='enom'=>self::siteOff($a),$binding===null=>'Restore the API connection first.',
-            default=>'Set domains.enom_identity.environment to test in the site config, then reload this page.'};
-        return $gate===true?self::row(self::TRANSFER_LABEL,'On','success',self::transferCause(true),null,self::TRANSFERS):self::unavailable(self::TRANSFER_LABEL,$help);
-    }
-    private const OFF='Turned off by staff.';
     private const REQUESTS_FIRST='Turn Registrar requests on first.';
-    private static function transferCause(bool $on): ?string
-    {
-        return $on?null:self::OFF;
-    }
     /** A Live feature needs Registrar requests approved first. Renewals also start invoices, so a bad calendar stops them turning on. */
     private static function writeSwitch(Account $a,string $label,string $key,bool $on,string $help): array
     {
         $live=$a->environment==='live';$action=($live?'live_':'test_').$key;
-        $row=self::paused($a,match(true){$on=>self::row($label,'On','success',$key==='transfer'?self::transferCause(true):null,$action,$help),
+        $row=self::paused($a,match(true){$on=>self::row($label,'On','success',null,$action,$help),
             $live&&!EnomLiveActivation::current(AccountBindings::binding($a))=>self::row($label,'Off',null,self::REQUESTS_FIRST,null,$help),
             $key==='renewal'&&SiteRules::read('renewal_billing')===null=>self::row($label,'Off',null,'Renewal billing is paused. Save the invoice days in Domains > Settings first.',null,$help),
-            default=>self::row($label,'Off',null,$key==='transfer'?self::transferCause(false):null,$action,$help)});
+            default=>self::row($label,'Off',null,null,$action,$help)});
         return $row;
     }
     /** Why DNS, nameservers and contacts changes are paused on an account that sends: 'setup' (site or account setup).
@@ -175,7 +150,7 @@ final class AccountChecklist
      * pausedChecks() lists the domains in System checks. No settings change here. */
     private static function paused(Account $a,array $row): array
     {
-        if($row['value']!=='Off'||in_array($row['label'],[self::TRANSFER_LABEL],true)){return $row;}
+        if($row['value']!=='Off'){return $row;}
         $domains=Domain::where('server_id',$a->server_id)->where('billing_managed',true);$count=$domains->count();
         if($count>0){$row['paused']=['count'=>$count,'domain'=>$count===1?(int)$domains->value('id'):null,'server'=>(int)$a->server_id];}
         return $row;

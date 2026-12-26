@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\{SettingsInventory, Site
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use App\Models\{Currency,Server};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,LiveActivationEvidence};
-use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
@@ -69,6 +69,15 @@ final class LiveActivation
             return new HistoryAcceptance($b,$h['timezone'],$h['lag'],$h['retention'],$b->registrarKey.'_'.$feature.'_v1');
         }catch(\Throwable){throw new \DomainException(self::replyMissing($this->provider->label(),self::HISTORY));}
     }
+    /** Whether the site's dated answer covers this feature. Transfers ask at every send. */
+    public function answered(AccountBinding $b,string $feature): bool
+    {try{$this->history($b,$this->evidence($b),$feature);return true;}catch(\DomainException){return false;}}
+    /** Whether a Live feature may send. A transfer also needs its dated answer and the History saved from it, asked each time before the approval, which is read last. Stopping any of them is the switch's job. */
+    public function accepts(AccountBinding $b,string $feature): bool
+    {return ($feature!=='transfer'||$this->answered($b,'transfer')&&$this->transferHistory($b))&&$this->current($b);}
+    /** A transfer's charge is proved from its saved History, so none is sold or sent without it. Asked without a lock: the question saves nothing. */
+    public function transferHistory(AccountBinding $b): bool
+    {try{return HistoryAcceptances::load($b,Action::Transfer,lock:false)!==null;}catch(\DomainException){return false;}}
     /** TEST history values cannot overwrite a separately confirmed Live contract. */
     public function requireHistory(HistoryAcceptance $h): void
     {
