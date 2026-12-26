@@ -74,10 +74,11 @@ final class LiveActivation
     {try{$this->history($b,$this->evidence($b),$feature);return true;}catch(\DomainException){return false;}}
     /** Whether a Live feature may send. A transfer also needs its dated answer and the History saved from it, asked each time before the approval, which is read last. Stopping any of them is the switch's job. */
     public function accepts(AccountBinding $b,string $feature): bool
-    {return ($feature!=='transfer'||$this->answered($b,'transfer')&&$this->transferHistory($b))&&$this->current($b);}
-    /** A transfer's charge is proved from its saved History, so none is sold or sent without it. Asked without a lock: the question saves nothing. */
+    {return ($feature!=='transfer'||$this->transferHistory($b))&&$this->current($b);}
+    /** A transfer's charge is proved from its saved History, so none is sold or sent without it, or while it says something else than the dated answer.
+     * Asked without a lock: the question saves nothing. */
     public function transferHistory(AccountBinding $b): bool
-    {try{return HistoryAcceptances::load($b,Action::Transfer,lock:false)!==null;}catch(\DomainException){return false;}}
+    {try{return HistoryAcceptances::load($b,Action::Transfer,lock:false)==$this->history($b,$this->evidence($b),'transfer');}catch(\DomainException){return false;}}
     /** TEST history values cannot overwrite a separately confirmed Live contract. */
     public function requireHistory(HistoryAcceptance $h): void
     {

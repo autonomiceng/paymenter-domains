@@ -56,7 +56,7 @@ final class AccountChecklist
         $tlds=self::tlds($a,$binding,$offers,$sales,in_array($status['label'],[AccountStatus::SET['connection_failed'][0],AccountStatus::SET['not_connected'][0]],true));
         $rows=[$connection,$tlds,self::prices($a,$binding,$tlds['choosing']),self::orders($a,$paused),self::sales($a)];
         if($binding!==null&&($late=self::lateRenewal($a,$binding))!==null){$rows[]=$late;}
-        if($binding!==null&&$a->environment==='live'&&!self::transfersAnswered($binding)){$rows[]=self::answer($a,'Transfers');}
+        if($binding!==null&&$a->environment==='live'&&!self::transfersAnswered($a,$binding)){$rows[]=self::answer($a,'Transfers');}
         return $rows;
     }
     /** The way out for an account that isn't connected: the server's own settings when it is off there, the Site setup check when that is what fails. @return list<Action> */
@@ -71,11 +71,11 @@ final class AccountChecklist
     /** The registrar's reply the site admin still owes this account, named by the row's label. It stops its own feature only, so it is a System check and the switch stays available. */
     private static function answer(Account $a,string $label): array
     { return [...self::row($label,'Not set','warning',LiveActivation::replyMissing(TldFacts::registrar($a->registrar_key))),'check'=>true]; }
-    /** False for a Live account whose recorded reply says nothing about transfers. True when it does, or with no reply at all: the switch says that. */
-    private static function transfersAnswered(AccountBinding $b): bool
+    /** False for a Live account whose recorded reply says nothing about transfers. With no reply at all, the switch says so while requests are off, and this does while they are on. */
+    private static function transfersAnswered(Account $a,AccountBinding $b): bool
     {
         $engine=EnomLiveActivation::engine($b);
-        try{$e=$engine->evidence($b);}catch(\DomainException){return true;}
+        try{$e=$engine->evidence($b);}catch(\DomainException){return !$a->processing_enabled||!$engine->current($b);}
         try{$engine->history($b,$e,'transfer');return true;}catch(\DomainException){return false;}
     }
     /** A Live account the site's list of Live accounts doesn't name. Its site admin adds it by the Live account ID. */
@@ -127,7 +127,7 @@ final class AccountChecklist
     {
         $money=null;
         if($a->environment==='live'){
-            try{if(($stops=self::blocked($a))!==null){return $stops;}$money=EnomLiveActivation::charges($a,self::transfersAnswered(AccountBindings::binding($a)));}catch(\DomainException $refused){return $refused->getMessage();}
+            try{if(($stops=self::blocked($a))!==null){return $stops;}$money=EnomLiveActivation::charges($a,self::transfersAnswered($a,AccountBindings::binding($a)));}catch(\DomainException $refused){return $refused->getMessage();}
         }
         // Unsent work: queued for a worker, or a paid order held while requests were off.
         $waits=Operation::where('server_id',$a->server_id)->where(fn($q)=>$q->where('state','queued')->orWhere(fn($q)=>$q->where('state','held')->where('safe_code','processing')))->exists();

@@ -24,7 +24,7 @@ final class EnomLiveActivation
     public static function current(AccountBinding $b): bool {return self::engine($b)->current($b);}
     public static function stands(AccountBinding $b): bool {return self::engine($b)->stands($b);}
     public static function accepts(AccountBinding $b,string $feature): bool {return self::engine($b)->accepts($b,$feature);}
-    /** A dated transfer answer added while requests are on. The worker saves its History on the account's next turn, so nobody toggles the switch. */
+    /** A dated transfer answer added or changed while requests are on. The worker saves its History on the account's next turn, so nobody toggles the switch. */
     public static function saveTransferHistory(Account $a): void
     {
         if($a->environment!=='live'||!$a->processing_enabled){return;}
