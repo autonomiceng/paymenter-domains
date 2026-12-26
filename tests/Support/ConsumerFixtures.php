@@ -14,11 +14,11 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, 
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, CostUnit, Environment, Money, NameserverEvidence, Query as OrderQuery, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionRetirement, CheckoutEvidence, PayCheck, UnpaidAcquisitionProof,
 };
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
@@ -232,6 +232,19 @@ final class ConsumerFixtures
         self::requireSyntheticRun();
         $domain = Domain::findOrFail(self::id($holdingRef, 'holding'));
         $domain->update(['observation' => ObservationProjection::recordNameservers($domain, $nameservers)]);
+    }
+
+    /** A complete list of registrar DNS records on the registrar's own nameservers. */
+    public static function observeDns(string $holdingRef, array $records): void
+    {
+        self::requireSyntheticRun();
+        $domain = Domain::findOrFail(self::id($holdingRef, 'holding'));
+        $profile = Profiles::of($domain->registrar_key) ?? throw new \DomainException('Unknown fixture registrar.');
+        $now = app(Clock::class)->now();
+        $delegation = NameserverEvidence::observed($profile->nameservers, $profile->nameserverSource, $now);
+        $domain->observation = ObservationProjection::recordNameservers($domain, $delegation);
+        ObservationRecords::save($domain, ['dns' => ['state' => 'complete', 'records' => $records],
+            'srv' => ['state' => 'complete', 'records' => []]], $now);
     }
 
     /** Staff action on a fixture through the same one-use review and locks as the native staff page. */
