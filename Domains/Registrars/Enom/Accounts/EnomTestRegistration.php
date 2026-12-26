@@ -80,9 +80,14 @@ final class EnomTestRegistration
         $protocolAcceptance=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::registrationAcceptance($binding);
         if(!$protocolAcceptance['batch_route']||$protocolAcceptance['interval_seconds']<25){throw new \DomainException('TEST registration acceptance evidence is unavailable.');}
         $protocolProbe=static fn(AccountBinding $current,bool $lock,?\Paymenter\Extensions\Servers\Domains\Data\Query $query=null):bool=>$binding->matches($current)&&self::protocolEvidence($current,$protocolAcceptance)&&($query?->action!==\Paymenter\Extensions\Servers\Domains\Data\Action::Transfer||EnomTestTransfer::accepted($current));
-        return app(AccountBindings::class)->enomRuntimeFactory($binding,app(Clock::class),new WriteFeatures(registration:self::sellable($binding),transfer:EnomTestTransfer::enabled($binding),renewal:EnomTestRenewal::enabled($binding),management:(new Accounts($binding))->featureEnabled('management')),
+        $features = new WriteFeatures(
+            registration: self::sellable($binding), transfer: EnomTestTransfer::enabled($binding),
+            renewal: EnomTestRenewal::enabled($binding), management: (new Accounts($binding))->featureEnabled('management'),
+        );
+        return app(AccountBindings::class)->enomRuntimeFactory($binding, app(Clock::class), $features,
             new WriteAcceptance($binding,true,$protocolAcceptance['batch_route'],$protocolAcceptance['interval_seconds'],null,$protocolProbe),
-            EnomTestRenewal::enabled($binding)?EnomTestRenewal::acceptance($binding):new RenewalAcceptance($binding),app(TransferPrecheck::class),(new Accounts($binding))->featureEnabled('management'),true);
+            $features->renewal ? EnomTestRenewal::acceptance($binding) : new RenewalAcceptance($binding),
+            app(TransferPrecheck::class), $features->management, true);
     }
     private static function protocolEvidence(AccountBinding $binding,array $protocol): bool
     {
