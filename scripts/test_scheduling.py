@@ -2,8 +2,11 @@
 # MIT, Copyright (c) 2026 Autonomic Engineering.
 from concurrent.futures import FIRST_COMPLETED, wait
 import contextlib
+import json
+import math
 from pathlib import Path
 
+ORDER = ['lint', 'provider', 'contracts', 'runner', 'package', 'ui', 'native', 'mariadb']
 LOCAL_BUDGET = Path(__file__).resolve().parent/'case_budget.py'
 # About 85 s alone; parallel load pushed it past the 120 s native limit.
 SLOW_NATIVE = {'native-paid-baseline-test.php', 'transfer-completion-test.php'}
@@ -111,6 +114,32 @@ def parallel(pool, commands, env, jobs, stopped, scheduling, command, record, su
             record(index, future.result())
             submitted.pop(future, None)
             available.append(worker)
+
+
+def history(path):
+    result = {}
+    if path:
+        for row in json.loads(Path(path).read_text())['results']:
+            if row.get('cancelled'):
+                continue
+            seconds = float(row['seconds'])
+            if not math.isfinite(seconds) or seconds < 0:
+                raise ValueError('Invalid command duration in timing receipt.')
+            result[(row['kind'], row['argv'][-1])] = (row['exit'] != 0 or not row['runtime_unchanged'], seconds)
+    return result
+
+
+def order_commands(commands, previous=None):
+    previous = previous or {}
+    def priority(item):
+        index, (kind, argv) = item
+        # Previous failures run first, shortest first, for quick feedback. Longer
+        # passing commands start before shorter ones so short ones fill the
+        # tail; a command without a timing may be long and starts first.
+        failed, seconds = previous.get((kind, argv[-1]), (False, math.inf))
+        return (ORDER.index(kind), not failed, not failed and not installed(kind, argv),
+                seconds if failed else -seconds, index)
+    return [command for _, command in sorted(enumerate(commands), key=priority)]
 
 
 def known_failures(commands, previous):

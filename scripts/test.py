@@ -7,7 +7,6 @@ from contextlib import contextmanager
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import fnmatch
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -24,11 +23,11 @@ import mariadb_server
 import native
 import test_workers
 import test_scheduling
+from test_scheduling import ORDER, history, order_commands
 
 ROOT = Path(__file__).resolve().parents[1]
 SUPERVISOR = Path(__file__).with_name('process_supervisor.py')
 CATEGORIES = ['lint', 'provider', 'contracts', 'native', 'ui', 'runner', 'package', 'mariadb']
-ORDER = ['lint', 'provider', 'contracts', 'runner', 'package', 'ui', 'native', 'mariadb']
 # Suites that run in the pristine native fixture, so they need PAYMENTER_TEST_APP.
 FIXTURE_SUITES = {'native', 'ui'}
 # The ui suite drives an existing Playwright and Chromium, which the clean environment would hide.
@@ -193,30 +192,6 @@ def bounded_jobs(requested, memory_mib, *, explicit=False):
     if explicit and requested > fitting:
         raise ValueError(f'Requested {requested} workers, but only {fitting} worker(s) fit the memory budget and host reserve.')
     return min(requested, fitting)
-
-def history(path):
-    result = {}
-    if path:
-        for row in json.loads(Path(path).read_text())['results']:
-            if row.get('cancelled'):
-                continue
-            seconds = float(row['seconds'])
-            if not math.isfinite(seconds) or seconds < 0:
-                raise ValueError('Invalid command duration in timing receipt.')
-            result[(row['kind'], row['argv'][-1])] = (row['exit'] != 0 or not row['runtime_unchanged'], seconds)
-    return result
-
-def order_commands(commands, previous=None):
-    previous = previous or {}
-    def priority(item):
-        index, (kind, argv) = item
-        # Previous failures run first, shortest first, for quick feedback. Longer
-        # passing commands start before shorter ones so short ones fill the
-        # tail; a command without a timing may be long and starts first.
-        failed, seconds = previous.get((kind, argv[-1]), (False, math.inf))
-        return (ORDER.index(kind), not failed, not failed and not test_scheduling.installed(kind, argv),
-                seconds if failed else -seconds, index)
-    return [command for _, command in sorted(enumerate(commands), key=priority)]
 
 def git_tree():
     """Return (tree, reason): the HEAD tree only for a clean checkout rooted here."""
