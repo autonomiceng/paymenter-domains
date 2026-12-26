@@ -222,7 +222,7 @@ td.domains-history-detail{min-width:20rem}
 .domains-sheet [data-domains-key=inventory]>.domains-panel-row-a{grid-column:2;align-self:center}
 .domains-import-pair>.fi-grid{gap:0}
 .domains-sheet :is([data-domains-key=import-info],[data-domains-key=import-price]) .domains-panel-sub{font-size:13px;line-height:18px}
-.domains-sheet [data-domains-key=import-price] .domains-panel-sub{color:var(--panel-warn,var(--warning-500))}
+.domains-sheet :is([data-domains-key=import-price] .domains-panel-sub,[data-domains-key=import-cutoff] :is(.domains-panel-fact,.domains-panel-extra)){color:var(--panel-warn,var(--warning-500))}
 .domains-import-fields,.domains-import-actions{padding:16px 24px;border-top:1px solid var(--panel-line-soft)}
 .domains-import-fields .fi-grid{align-items:start;row-gap:16px}
 .domains-import-actions .fi-ac{flex-direction:row;justify-content:flex-end}

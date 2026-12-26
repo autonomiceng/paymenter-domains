@@ -291,7 +291,7 @@ class AdoptDomain extends Page
                     Row::make('Payment due', Value::fact(Fact::day($calendar['due']))));
             }
         }
-        if ($near) { $terms[] = self::line('cutoff', DomainNotices::NEAR_DUE); }
+        if ($near) { $terms[] = self::line('cutoff', DomainNotices::NEAR_DUE)->named('import-cutoff'); }
         $submit = $note = null;
         if ($this->canConfirm()) {
             $note = $window ? 'Import charges nothing. The renewal invoice may go out immediately.' : 'No charge or renewal now.';
@@ -315,6 +315,7 @@ class AdoptDomain extends Page
             default => 'Next renewal invoice on '.Fact::day($r['calendar']['issue'])->text.'.',
         };
         return Row::notice('done', Value::state(State::Completed, Reader::Staff, $d->domain.' · '.self::customerLabel($d->user_id).' · Service #'.$d->service_id)->note($outcome),
-            Sheet::go('holding', 'View domain', DomainResource::getUrl('view', ['record' => $d->id])));
+            Sheet::go('holding', 'View domain', DomainResource::getUrl('view', ['record' => $d->id])))
+            ->named($outcome === DomainNotices::NEAR_DUE ? 'import-cutoff' : null);
     }
 }
