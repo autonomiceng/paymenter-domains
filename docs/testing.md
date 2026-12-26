@@ -22,7 +22,8 @@ installed packages and the pinned AE Stripe export, both under the ignored `.cac
 Without `--download`, bootstrap only checks the local PHP image.
 
 AE Stripe is optional. On a fresh clone add `--without-ae` to bootstrap for Domains alone. The runner announces
-missing pairing coverage, lists omitted files in the receipt and still runs the standalone money and refund cases.
+missing pairing coverage and still runs the standalone money and refund cases. Both suite receipts report
+`ae_stripe.verified` and `ae_stripe.skipped_checks`, including checks within files that still pass.
 A named `tests/paired/` file requires the partner. Add it with `python3 scripts/bootstrap.py --download --only native`.
 A supplied but invalid export fails setup. Move stale `.cache/ae-pair` aside before fetching a new pin.
 

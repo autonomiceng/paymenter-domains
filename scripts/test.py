@@ -308,7 +308,7 @@ def cancel_on_error(processes):
         raise
 
 def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, workers=None, worker_check=None, timings=None, only=None,
-        fail_fast=False, requested_jobs=None, memory_mib=None, jobs_explicit=False, lint_base=None, checkout=None, coverage=None, retry=frozenset(), docker_daemon=None):
+        fail_fast=False, requested_jobs=None, memory_mib=None, jobs_explicit=False, lint_base=None, checkout=None, coverage=None, ae_stripe=None, retry=frozenset(), docker_daemon=None):
     started_run = time.monotonic()
     image = os.environ.get('PHP_SUITE_IMAGE') if selected != ['mariadb'] else None
     php_version, php_packages = php_suite.installed_versions() if image else (None, {})
@@ -523,7 +523,7 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
                    'runner_error': runner_error, 'runner_error_detail': runner_error_detail, 'final_guard_complete': final_guard_complete,
                    'final_guard_error': final_guard_error, 'timings': timings, 'only_tests': sorted(set(only or [])),
                    'lint_base': lint_base, 'coverage': coverage, 'test_options': test_workers.test_options(), 'docker_daemon': docker_daemon,
-                   'git_tree': tree, 'git_tree_error': tree_error,
+                   'git_tree': tree, 'git_tree_error': tree_error, 'ae_stripe': ae_stripe,
                    'fail_fast': fail_fast, 'first_failure': first_failure, 'failures': failed_indexes,
                    'cancelled': cancelled, 'commands_planned': len(commands),
                    'plan': [{'index': index, 'kind': kind, 'argv': argv} for index, (kind, argv) in enumerate(commands)],
@@ -671,9 +671,9 @@ def main(*, launch=False):
         if 'mariadb' in selected and len(selected) > 1:
             raise ValueError('Run MariaDB separately from the pinned PHP suites.')
         test_workers.caller_settings(selected, args.only or [])
-        omitted = set()
+        omitted, ae_stripe = set(), None
         if FIXTURE_SUITES.intersection(selected) or 'mariadb' in selected:
-            omitted = test_workers.pinned_inputs(ROOT, suites['native'], requested)
+            omitted, ae_stripe = test_workers.pinned_inputs(ROOT, suites, selected, requested)
         if omitted and coverage == 'full':
             coverage = 'standalone'
     except BaseException as error:
@@ -765,7 +765,7 @@ def main(*, launch=False):
             worker_check = lambda: test_workers.verify(workers, runtime_snapshot)
         return run(commands, env, output, selected, suites, dependency, jobs=jobs, workers=workers, worker_check=worker_check,
                    timings=timings, only=args.only, fail_fast=args.fail_fast, requested_jobs=args.jobs, memory_mib=args.memory_mib,
-                   jobs_explicit=jobs_explicit, lint_base=args.lint_base, checkout=checkout, coverage=coverage,
+                   jobs_explicit=jobs_explicit, lint_base=args.lint_base, checkout=checkout, coverage=coverage, ae_stripe=ae_stripe,
                    retry=test_scheduling.known_failures(commands, previous), docker_daemon=docker_daemon)
     except BaseException as error:
         setup_failure(output, error)

@@ -79,18 +79,29 @@ def caller_settings(selected, only):
             for name in dropped)]))
 
 
-def pinned_inputs(root, native_tests, requested):
+def pinned_inputs(root, suites, selected, requested):
     """Require Paymenter for all app tests. Only named pairing tests require AE Stripe."""
     if not os.environ.get('PAYMENTER_TEST_APP'):
         raise ValueError('These tests require PAYMENTER_TEST_APP, the pinned Paymenter release: '+php_suite.RELEASE_FIX+'.')
     if native.ae_source(root) is not None:
-        return set()
-    missing = {path for path in native_tests if path.startswith('tests/paired/')}
+        return set(), {'verified': True, 'skipped_checks': []}
+    paths = requested or {path for kind in selected for path in suites.get(kind, ())}
+    missing = {path for path in paths if path.startswith('tests/paired/')}
     if missing.intersection(requested):
         raise ValueError('The requested pairing tests require AE Stripe: '+native.AE_FIX+'.')
     if not os.environ.get('PHP_SUITE_OUTPUT'):
         print('AE Stripe absent. Omitting pairing checks. Run python3 scripts/bootstrap.py --download --only native to include them.', flush=True)
-    return missing
+    # Mixed files still run. Record the unavailable checks separately from whole-file omissions.
+    skipped = sorted(missing)
+    if 'native' in selected or 'tests/test_receipt_lock_order_mariadb.py' in paths:
+        skipped.append('receipt_owner_contract')
+    if 'tests/test_class_references.py' in paths:
+        skipped.append('class_references')
+    if 'tests/acquisition-retirement-refusals-test.php' in paths:
+        skipped.extend(['card_deposit_return', 'failed_card_fallback'])
+    if 'tests/native-paid-refunds-test.php' in paths:
+        skipped.extend(['card_capture', 'audit_rollback_before_send', 'refund_posting_and_replay', 'cancel_after_hosting_refund'])
+    return missing, {'verified': False, 'skipped_checks': skipped}
 
 
 def docker_daemon(environ):
