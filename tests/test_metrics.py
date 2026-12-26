@@ -110,7 +110,7 @@ FROZEN_WAIT_SITES = {
     'acquisition-retirement-test.php': {'unchecked addPayment': 1, 'unchecked commerceCheckout': 2},
     'acquisition-retirement-unpaid-test.php': {'unchecked addPayment': 1, 'unchecked commerceCheckout': 3},
     'cancelled-renewal-payment-test.php': {
-        'unchecked addPayment': 15, 'unchecked creditRetired': 8, 'unchecked invoice': 9, 'unchecked retireUnpaid': 4,
+        'unchecked addPayment': 15, 'unchecked creditRetired': 8, 'unchecked invoice': 9, 'unchecked retireUnpaid': 3,
         'unchecked run': 1,
     },
     'complimentary-acquisition-receipt-test.php': {

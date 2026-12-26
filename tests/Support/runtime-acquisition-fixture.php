@@ -111,9 +111,12 @@ $refused(fn()=>AcquisitionPort::transfer($other,$bindings,$clock,$features,$nsAc
 $ports=installedRuntimePorts();$ports->register($binding->fingerprint,fn()=>$composition);app()->instance(RuntimePorts::class,$ports);
 expect($ports->accepted($account),'Checked factory is locally complete');
 same(['register'=>true,'transfer'=>true],$composition['acquisition']->gates(),'Separate action features visible');
-$closed=installedRuntimePorts();$closed->register($binding->fingerprint,fn()=>$factory(new WriteFeatures(transfer:true)));
-same(['register'=>false,'transfer'=>true],$factory(new WriteFeatures(transfer:true))['acquisition']->gates(),'Registration can be off while transfer is on');
-same(['register'=>true,'transfer'=>false],$factory(new WriteFeatures(registration:true))['acquisition']->gates(),'Transfer can be off while registration is on');
+$onlyTransfer=$factory(new WriteFeatures(transfer:true));
+$closed=installedRuntimePorts();$closed->register($binding->fingerprint,fn()=>$onlyTransfer);
+same(['register'=>false,'transfer'=>true],$onlyTransfer['acquisition']->gates(),'Registration can be off while transfer is on');
+$onlyRegistration=$factory(new WriteFeatures(registration:true));
+$closedReverse=installedRuntimePorts();$closedReverse->register($binding->fingerprint,fn()=>$onlyRegistration);
+same(['register'=>true,'transfer'=>false],$onlyRegistration['acquisition']->gates(),'Transfer can be off while registration is on');
 $wrong=installedRuntimePorts();$bad=$composition;$bad['acquisition']=$nsSelector;$wrong->register($binding->fingerprint,fn()=>$bad);
 expect(!$wrong->accepted($account),'Wrong acquisition binding is incomplete even with matching management');
 $old=installedRuntimePorts();$legacy=$composition;$legacy['acquisition']=(new ReflectionProperty($registrationPort,'engine'))->getValue($registrationPort);

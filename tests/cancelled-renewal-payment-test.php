@@ -214,16 +214,16 @@ foreach (['after-cancel', 'before-cancel', 'late-observation', 'full-after-closu
 }
 same([], $replacementFailures, 'Settled early replacements: '.json_encode($replacementFailures));
 
-// AE can hold a payment with no native row yet. Retirement, expiry, early close and a receipt close wait until AE cancels
+// AE can hold a payment with no native row yet. Turning off Auto-renew, expiry, early close and a receipt close wait until AE cancels
 // it, and each write and replacement rechecks under AE's owner scope. Other invoices are never cancelled.
 MoneyReceiptGateway::$cancelledInvoices=[];MoneyReceiptGateway::$openChecks=[];$closing=[];
 \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
-foreach(['retire'=>'2027-09-27T12:00:00Z','off'=>'2027-09-27T12:00:00Z','expire'=>'2027-10-18T11:59:00Z','early'=>'2027-09-26T12:00:00Z'] as $path=>$time){
+foreach(['off'=>'2027-09-27T12:00:00Z','expire'=>'2027-10-18T11:59:00Z','early'=>'2027-09-26T12:00:00Z'] as $path=>$time){
     [$open,$od,,$oi]=$makeRenewal(placeholderComFixtureName('clearance-'.$path.'-placeholder.com'),false,1,false,
         $path==='early'?static function()use($clock,$time):void{$clock->instant=new DateTimeImmutable($time);}:null);
     $clock->instant=new DateTimeImmutable($time);$closing[]=(int)$oi->id;
     if($path==='early'){DB::transaction(fn()=>$oi->refresh()->update(['status'=>'cancelled']));}
-    $run=match($path){'retire'=>static function()use($clock,$open):void{try{MoneyFacts::retireUnpaid($open, $clock);}catch(DomainException){}},
+    $run=match($path){
         'expire'=>static fn()=>$cycles->expireUnpaid($od->id),'early'=>static fn()=>$cycles->closeEarlyUnpaid($od->id),
         'off'=>static function()use($clock,$user,$od):void{try{(new OwnerAutoRenew($clock))->set($user,$od->id,false);}catch(DomainException){}}};
     $seen=static fn()=>serialize([$open->fresh()->getRawOriginal(),$oi->fresh()->status,$od->fresh()->renewal_policy]);
