@@ -38,6 +38,15 @@ final class Driver implements RegistrarDriver, AvailabilityList
         return $reply->catalogueRows();
     }
 
+    public function inventoryPage(int $page, RequestContext $context): array
+    {
+        $reply = $this->read(Request::listDomains($page), $context);
+        if (!$reply->succeeded() || $reply->value('pager.page') !== (string) $page || $reply->value('pager.pageSize') !== '100') {
+            throw new \DomainException('Incomplete domain list.');
+        }
+        return [$reply->value('pager.total'), $reply->value('domains')];
+    }
+
     public function binding(): AccountBinding { return $this->client->binding; }
     public function accountCapabilities(#[\SensitiveParameter] RequestContext $context): Capabilities
     {

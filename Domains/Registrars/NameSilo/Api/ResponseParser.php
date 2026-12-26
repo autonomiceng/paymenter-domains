@@ -66,6 +66,8 @@ final class ResponseParser
         // Associative decoding collapses an empty object and an explicit empty order list.
         if ($request->command === 'listOrders' && $reply['order'] === []
             && !is_array(json_decode($body, false, 24)->reply->order)) { return new RegistrarResult(Outcome::Unknown, 300); }
+        if ($request->command === 'listDomains' && $reply['domains'] === []
+            && !is_array(json_decode($body, false, 24)->reply->domains)) { return new RegistrarResult(Outcome::Unknown, 300); }
         if ($request instanceof RegistrarRequest && $request->allowMissingExpiry && !is_string($reply['expires'] ?? null)) {
             unset($reply['expires']);
         }
@@ -190,6 +192,7 @@ final class ResponseParser
                 && $this->flags($reply, $request->allowMissingPrivacy),
             'checkTransferStatus' => is_string($reply['date'] ?? null) && is_string($reply['status'] ?? null) && is_string($reply['message'] ?? null),
             'getAccountBalance' => $this->amount($reply['balance'] ?? null),
+            'listDomains' => array_key_exists('domains', $reply) && is_array($reply['pager'] ?? null),
             'listOrders' => isset($reply['order']) && is_array($reply['order']),
             'orderDetails' => $this->identifier($reply['order_number'] ?? null) === $request->parameters()['order_number']
                 && isset($reply['order_details']) && is_array($reply['order_details']) && $this->amount($reply['total'] ?? null),
@@ -257,6 +260,7 @@ final class ResponseParser
                 'email_verification_required', 'portfolio', 'nameservers', 'contact_ids'],
             'checkTransferStatus' => ['date', 'status', 'expiration'],
             'getAccountBalance' => ['balance'],
+            'listDomains' => ['domains', 'pager'],
             'listOrders' => ['order'],
             'orderDetails' => ['order_number', 'order_date', 'method', 'total', 'order_details'],
             'registerDomain', 'transferDomain', 'renewDomain' => ['domain', 'order_amount'],
@@ -272,12 +276,23 @@ final class ResponseParser
             return $result;
         }
         $result = array_intersect_key($reply, array_flip($fields));
+        if ($command === 'listDomains') {
+            $domains = $result['domains'];
+            if ($domains === null) { $domains = []; }
+            elseif (is_array($domains) && array_keys($domains) === ['domain']) {
+                $domains = $domains['domain'];
+                if (isset($domains['domain'])) { $domains = [$domains]; }
+            }
+            if (!is_array($domains) || !array_is_list($domains)) { throw new \UnexpectedValueException; }
+            $result['domains'] = $domains;
+        }
         $complete = in_array($command, ['listOrders', 'orderDetails'], true)
             ? !array_diff(array_keys($reply), ['code', 'detail', 'message', ...$fields]) : null;
         $records = [
             'available' => ['domain', 'price', 'premium', 'duration'], 'unavailable' => ['domain'], 'invalid' => ['domain'],
             'nameservers' => ['nameserver', 'position'],
             'contact_ids' => ['registrant', 'administrative', 'technical', 'billing'],
+            'domains' => ['domain', 'expires'], 'pager' => ['page', 'pageSize', 'total'],
             'order' => ['order_number', 'order_date', 'method', 'total'],
             'order_details' => ['description', 'years_qty', 'price', 'subtotal', 'status', 'credited_date', 'credited_amount'],
         ];
@@ -299,6 +314,7 @@ final class ResponseParser
         foreach (array_diff_key($result, $records) as $value) {
             if (!is_scalar($value) && $value !== null) { throw new \UnexpectedValueException('Invalid registrar field shape.'); }
         }
+        if ($command === 'listDomains') { return $result; }
         $result = $this->normalize($result, in_array($command, ['checkRegisterAvailability', 'checkTransferAvailability'], true), $complete);
         return $complete === null ? $result : [...$result, 'history_complete' => $complete];
     }

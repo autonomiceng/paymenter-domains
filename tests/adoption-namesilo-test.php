@@ -69,3 +69,19 @@ expect(!str_contains(json_encode($reader->read('example.com','com')),'example.co
 $details=['renewal_eligibility'=>['eligible'=>false,'reason'=>'imported_renewal_unproven']];
 same('unproven',\Paymenter\Extensions\Servers\Domains\Data\Adoption\Review::renewalCase($details),'Missing import price evidence');
 echo "NameSilo import normalizes owned state, nullable reference and date precision without writes.\n";
+
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\ImportInventory;
+use Paymenter\Extensions\Servers\Domains\Data\{RequestContext as Context, RequestOrigin, RequestBudget};
+$inventory = fn () => ImportInventory::collect($reader, new Context($binding, RequestOrigin::Background, $clock->now()->modify('+90 seconds'), new RequestBudget(3), $clock));
+$wire->reply = ['code'=>300,'detail'=>'success','domains'=>null,'pager'=>['page'=>1,'pageSize'=>100,'total'=>0]];
+same([], $inventory(), 'Explicit empty account');
+same([WireEnvironment::Sandbox,RequestContext::Background,'listDomains',['skipExpired'=>1,'page'=>1,'pageSize'=>100],25000],end($wire->calls),'One bounded batch list read');
+$wire->reply['domains'] = (object) [];
+try { $inventory(); throw new RuntimeException('Malformed empty account accepted'); } catch (DomainException) {}
+$wire->reply['domains'] = ['domain'=>['domain'=>'EXAMPLE.com','expires'=>'2027-03-15']];
+$wire->reply['pager']['total'] = 1;
+same(['example.com'=>'2027-03-15'], $inventory(), 'Wrapped singleton');
+$wire->reply['pager']['total'] = 2;
+try { $inventory(); throw new RuntimeException('Truncated list accepted'); } catch (DomainException) {}
+$wire->reply['domains'] = array_fill(0, 2, $wire->reply['domains']['domain']);
+try { $inventory(); throw new RuntimeException('Repeated name accepted'); } catch (DomainException) {}
