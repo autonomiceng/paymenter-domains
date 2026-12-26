@@ -67,7 +67,8 @@ def paymenter():
         archive.rename(release/archive.name)
         if hashlib.sha256((release/'composer.lock').read_bytes()).hexdigest() != native.LOCK_SHA256:
             raise ValueError('Pinned dependency lockfile mismatch.')
-        subprocess.run(['docker', 'run', '--rm', '--memory=2g', '--memory-swap=2g',
+        auth = ['-e', 'COMPOSER_AUTH'] if os.environ.get('GITHUB_ACTIONS') == 'true' else []
+        subprocess.run(['docker', 'run', '--rm', '--memory=2g', '--memory-swap=2g', *auth,
                         '--user', f'{os.getuid()}:{os.getgid()}', '-e', 'COMPOSER_HOME=/tmp/composer',
                         '-v', f'{release}:/release', '-w', '/release', '--entrypoint', '/usr/bin/env',
                         COMPOSER_IMAGE, 'composer', 'install', '--no-interaction', '--no-scripts',

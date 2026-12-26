@@ -94,6 +94,8 @@ jobs:
           path: .cache/paymenter-*
           key: paymenter-native-${{ runner.os }}-${{ hashFiles('paymenter.version') }}
       - name: Prepare and verify Paymenter and AE Stripe
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
         run: python3 scripts/bootstrap.py --download --only native
       - name: Prepare the PHP suite image
         uses: ./.github/actions/php-suite-image
