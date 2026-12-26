@@ -30,6 +30,8 @@ final class DomainHistory
 {
     /** The kinds that buy a term. Every other request changes a setting. */
     public const ORDERS = ['register', 'transfer', 'renew'];
+    /** Outcomes of a request that ended. */
+    private const CLOSED = ['done', 'refused', 'unsent', 'unconfirmed'];
     /** The newest requests one page reads. */
     private const LIMIT = 100;
     /** Codes of a closed request that only the registrar's own answer writes. */
@@ -126,7 +128,7 @@ final class DomainHistory
             if ($reason !== null) { $facts['reason'] = StaffDomainStatus::sentence($reason); }
         }
         if ($outcome === 'unsent') { $facts['code'] = $op->safe_code; }
-        $this->add($kind, $outcome, in_array($outcome, ['done', 'refused', 'unsent', 'unconfirmed'], true) ? $op->completed_at ?? $op->created_at : $op->created_at, $facts, $by, $op, $invoice);
+        $this->add($kind, $outcome, in_array($outcome, self::CLOSED, true) ? $op->completed_at ?? $op->created_at : $op->created_at, $facts, $by, $op, $invoice);
     }
     /** Orders are off for this queued request's account. Only staff read that. */
     private function paused(Operation $op): bool
@@ -142,8 +144,8 @@ final class DomainHistory
             'forwarding' => ['on' => ($input['target'] ?? false) !== false, 'to' => ($input['target'] ?? false) ?: null],
             'ds' => ['change' => $op->action === 'ds_add' ? 'added' : 'deleted', 'key_tag' => $input['ds']['key_tag'] ?? null],
             'glue' => ['change' => ['glue_add' => 'added', 'glue_update' => 'changed', 'glue_delete' => 'deleted'][$op->action], 'host' => $input['host'] ?? '', 'ip' => $input['ip'] ?? ''],
-            // Only a registrar that takes one record at a time leaves what each change did.
-            'dns' => $outcome === 'done' && ManagementSequence::index($management) !== null ? ['records' => OwnerRecords::changes($op, $this->d, $all)] : [],
+            // Only a registrar that takes one record at a time leaves what each change did, also when a later one failed.
+            'dns' => in_array($outcome, self::CLOSED, true) && ManagementSequence::index($management) !== null ? ['records' => OwnerRecords::changes($op, $this->d, $all)] : [],
             default => [],
         };
     }

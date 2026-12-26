@@ -30,7 +30,7 @@ $ended=$seed->fresh();$copies=0;$finished=function(int $count,string $action='dn
     },range(1,$count)));
 };
 $finished(99-$d->operations()->where('id','>',$steps[3]->id)->count());$all=domainHistory($d,Reader::Customer,'dns');
-same('err',end($all)['tone'],'The oldest request of a full History is told by its refused step');
+same([100,'refused',1],[count($all),end($all)['outcome'],count(end($all)['facts']['records'])],'The oldest request of a full History is told by its refused step, with the record saved before it');
 // A domain with 300 finished changes works like one with 3.
 $restore();$d=$d->fresh();
 $names=fn()=>array_column(array_column($dnsOpen()->getOriginalContent()->getData()['page']->list,'row'),'name');

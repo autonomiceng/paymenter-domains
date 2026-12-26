@@ -24,13 +24,14 @@ function resetCurl(array $overrides = []): void
     $GLOBALS['enomCurl'] = $overrides + ['calls' => 0, 'inits' => 0, 'closed' => 0, 'options' => [], 'chunks' => ['xml'], 'timeout' => false, 'configFail' => false, 'status' => 200,'nanoseconds'=>0];
 }
 $transport = ReadAdapter::transport();
-foreach ([Environment::Test, Environment::Live] as $environment) {
+// A Live login the site's list doesn't name can only read its balance.
+foreach ([[Environment::Test, ReadCommand::Info, ['SLD' => 'example', 'TLD' => 'com']], [Environment::Live, ReadCommand::Balance, []]] as [$environment, $command, $parameters]) {
     resetCurl();
-    same('xml', $transport->send($environment, ReadCommand::Info, ['SLD' => 'example', 'TLD' => 'com'], 'private-uid', 'private-token', 1200), 'Complete body');
+    same('xml', $transport->send($environment, $command, $parameters, 'private-uid', 'private-token', 1200), 'Complete body');
     $options = $GLOBALS['enomCurl']['options'];
     same($environment === Environment::Live ? 'https://reseller.enom.com/interface.asp' : 'https://resellertest.enom.com/interface.asp', $options[CURLOPT_URL], 'Fixed endpoint');
     parse_str($options[CURLOPT_POSTFIELDS], $form);
-    same(['Command' => 'GetDomainInfo', 'UID' => 'private-uid', 'PW' => 'private-token', 'ResponseType' => 'XML', 'SLD' => 'example', 'TLD' => 'com'], $form, 'Source POST form');
+    same(['Command' => $command->value, 'UID' => 'private-uid', 'PW' => 'private-token', 'ResponseType' => 'XML', ...$parameters], $form, 'Source POST form');
     foreach ([CURLOPT_POST => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_MAXREDIRS => 0, CURLOPT_PROXY => '', CURLOPT_NOPROXY => '*',
         CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
         CURLOPT_CONNECTTIMEOUT_MS => 1200, CURLOPT_TIMEOUT_MS => 1200, CURLOPT_VERBOSE => false, CURLOPT_HEADER => false,

@@ -143,7 +143,7 @@ final class DomainOperations
             // After verified funds end the wait, a later local refusal has its own outcome.
             if ($purchasePreflight) { AcquisitionAuthority::requirePurchasePrice($op, $ready->cost); }
             if ($this->preflight instanceof TransferPreflight) {
-                $ready = $this->preflight->inspect($op, $domain, $context)->keepExpiry($ready);
+                $ready = $this->preflight->inspect($op, $domain, $context, $ready);
             }
             // A balance retry stops cheaply before account/profile reads. The account guard still precedes every seal.
             if($balanceRetry&&$this->writer instanceof RegistrationBridge){$this->writer->guardAccount($this->clock,$deadline);}

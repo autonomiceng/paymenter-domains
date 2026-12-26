@@ -115,7 +115,7 @@ $unreadable=$account('enom','unreadable-local-account');$second=$account('enom',
 DB::table('domains_accounts')->where('server_id',$unreadable->serverId)->update(['stable_identity'=>'unreadable']);
 config(['domains.enom_live.accounts.second-local-account'=>['fingerprint'=>$second->fingerprint,'daily_call_cap'=>1,'daily_spend_limit_usd'=>'1.00']]);
 Account::withVerifiedBindingWrite(fn()=>Account::where('server_id',$second->serverId)->sole()->update(['live_site'=>'https://billing.example.com']));
-same(LiveReservations::day(),EnomLiveCalls::read('Second-Local-Account'),'A listed login reads beside an account that can’t be read');
+same(LiveReservations::day(),EnomLiveCalls::read('Second-Local-Account',\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Balance),'A listed login reads beside an account that can’t be read');
 same(1,(int)DB::table(EnomLiveCallSchema::TABLE)->where('account',hash('sha256','second-local-account'))->value('used'),'That read takes one call of its own daily limit');
 // A lowered Live call cap counts for the next reservation, without resetting usage or the spend ceiling.
 require_once __DIR__.'/Support/staff-tlds.php';

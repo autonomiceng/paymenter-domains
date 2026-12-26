@@ -98,7 +98,7 @@ $hiddenWithout($retryPage,'credit',$retry);
 $retryPage->callAction('credit',['reason'=>'Retry verified retained credit'])->assertHasNoActionErrors()->assertNotified('Refund checked')
     ->assertSee('Added to account credit')->assertSee('Refund checked')->assertDontSee('No credit added');
 echo "Native credit passed.\n";
-$after=$credit();commerceReject(fn()=>$run($retry->fresh(),'credit'));same($after,$credit(),'request.refund-retry: Repeat credit never duplicates');
+$after=$credit();same(round((float)$retry->amount,2),round($after-$before,2),'request.refund-retry: The retry adds what the customer paid');commerceReject(fn()=>$run($retry->fresh(),'credit'));same($after,$credit(),'request.refund-retry: Repeat credit never duplicates');
 // Close request is only for a failed request nobody has closed yet.
 $failed=$new(placeholderComFixtureName('staff-close-placeholder.com'));[$claimed]=$claims->claim($failed->id);$claims->finish($claimed);
 $failed=Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::encode($claims,$failed->id);

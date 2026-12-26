@@ -133,7 +133,7 @@ foreach ([[true, true, 'premium'], [null, true, 'error'], [false, null, 'error']
     if ($state === 'error') { expect(str_contains(html_entity_decode($data['html'], ENT_QUOTES), 'The registrar’s answer for this name was incomplete. Retry in a minute.'), 'Incomplete answer words'); }
 }
 $reads->premium = false; $reads->available = true;
-foreach (['xn--example.com', 'éxample.com', str_repeat('a', 64).'.com', 'sub.example.com', '<script>.com', ['com']] as $invalid) {
+foreach (['xn--example.com', 'éxample.com', str_repeat('a', 64).'.com', 'sub.example.com', '<script>.com', "\xff.com", ['com']] as $invalid) {
     same(422, $check($invalid)->getStatusCode(), 'Unsupported/IDN/long/malformed input has neutral error');
 }
 same('available', $check(placeholderComFixtureName((str_repeat('a',51).'-placeholder').'.com'))->getData(true)['status'], '63-char label works');

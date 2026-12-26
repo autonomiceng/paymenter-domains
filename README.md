@@ -9,7 +9,7 @@ own services, invoices and admin pages.
 
 ```sh
 python3 scripts/build.py --output-dir /new/folder
-python3 scripts/build.py --verify /new/folder/paymenter-domains-<version>.zip
+python3 scripts/build.py --verify /new/folder/paymenter-domains-*.zip
 ```
 
 - Upload the ZIP in Paymenter on a site with no Domains data left from another package. Uploading the same package
@@ -23,10 +23,11 @@ python3 scripts/build.py --verify /new/folder/paymenter-domains-<version>.zip
 ## Turn on
 
 1. Before boot, set `domains.enom_identity.environment` or `domains.namesilo_account.environment` to `test` or
-   `live` in the site configuration, then restart workers.
+   `live` in the site configuration. Then rebuild the configuration cache, if the site keeps one, and restart PHP and
+   queue workers.
 2. In **Domains → Settings → Registrars**, add the account and connect its credentials.
-3. In **Domains → TLDs & pricing → For sale**, tick the TLDs and terms to sell, sync prices and choose the registrar
-   for new orders.
+3. In **Domains → TLDs & pricing**, sync prices, tick the TLDs to sell and use **Set up sales** to set their terms and
+   the registrar for new orders. If the list is empty, turn off its **For sale** filter.
 4. Turn **Registrar requests** on for the account. Registrations, renewals, transfers and changes all follow this one
    switch. On a Live account turning it on is the approval: see [Live approval](docs/design/live-activation.md) and
    the settings in the [release runbook](docs/release-runbook.md#settings-and-safe-defaults).

@@ -30,8 +30,11 @@ config(['domains.enom_live.accounts.live-uid.evidence'=>$evidence]);
 // A dated answer added while requests are on: nothing is sold or sent until the worker has saved the History that proves the charge.
 expect(!Policy::accepted($binding),'An answer added later takes no transfers before its History is saved');$publicOffers(false,'Answer added, History not saved');$deny(fn()=>TransferPrecheck::rules($selection));
 $deny(fn()=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::withPurchase($binding,static fn()=>null,null,'transfer'));
-DB::table('domains_runtime_turns')->where(['producer'=>'operation','server_id'=>$server->id])->delete(); // The fixture parks the worker an hour ahead.
-app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class)->tickOperations();
+$turn=static function()use($server):void {
+    DB::table('domains_runtime_turns')->where(['producer'=>'operation','server_id'=>$server->id])->delete(); // The fixture parks the worker an hour ahead.
+    app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class)->tickOperations();
+};
+$turn();
 expect(Policy::accepted($binding),'The worker saves the History and transfers open without a toggle');$write('publish',[],$tld->id);$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class)->product($tld,'transfer');expect($transferProduct!==null,'Reviewed active Live transfer has its published native product');$publicOffers(true,'After acceptance');$listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$publicOffers(false,'Off the site list');config(['domains.enom_live.accounts'=>$listed]);$publicOffers(true,'Listed again');
 $liveStore = app(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);
 $livePrice = $transferProduct->plans()->sole()->prices()->sole()->getRawOriginal();
@@ -50,6 +53,13 @@ Cache::flush();
 $off();$publicOffers(false,'Requests off');
 $activate();$publicOffers(true,'Requests back on');
 same([60,60],TransferPrecheck::rules($selection),'TLDs for sale are used only after Live acceptance');
+// Another answer about the order history: the saved History no longer proves a charge, so transfers wait until the worker has saved the new one.
+$lag=$evidence['history']['transfer']['lag'];
+foreach([$lag+60,$lag] as $answered){
+    config(['domains.enom_live.accounts.live-uid.evidence.history.transfer.lag'=>$answered]);
+    expect(!Policy::accepted($binding),'A changed answer takes no transfers before its History is saved');$turn();
+    expect(Policy::accepted($binding),'The worker saves the changed History and transfers open again');
+}
 foreach(['requests_off','evidence_removed'] as $missing){
     $blockedCart=commerceCart($user);commerceAdd($blockedCart,$transferProduct,placeholderComFixtureName('live-transfer-'.str_replace('_','-',$missing).'-placeholder.com'));
     $sale=CallerRouting::resolve(AcquisitionOffers::class)->selection('com','transfer',1);

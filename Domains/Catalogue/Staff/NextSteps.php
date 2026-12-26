@@ -27,7 +27,8 @@ final class NextSteps
         $offer=$offers[$action.':'.$term]??null;$reason=$offer?->decision->reason;$now=$this->clock->now();
         if(!$offers){return self::missing('Check saved settings on .'.$t->tld.'.');}
         if($reason==='account_unavailable'){
-            $off=$once['sales_off'][$t->server_id]??=Accounts::salesStop(Account::pageOrFail((int)$t->server_id))===RuntimeReason::SalesOff;
+            // New sales off never stops a renewal, so a renewal that waits here needs the account's own setup.
+            $off=$action!=='renew'&&($once['sales_off'][$t->server_id]??=Accounts::salesStop(Account::pageOrFail((int)$t->server_id))===RuntimeReason::SalesOff);
             return $off?self::missing(TldFacts::SALES_OFF.'. '.TldFacts::FIXES[TldFacts::SALES_OFF],'account'):self::setup((int)$t->server_id,$once);
         }
         try{$rule=StaffCatalogue::ruleOnce($t,$once);}catch(\DomainException|\InvalidArgumentException){return self::missing(TldFacts::ruleProblem([]));}

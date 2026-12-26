@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest;
 use App\Models\{Invoice, InvoiceItem, Server, Service, ServiceCancellation};
-use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\NameHosting;
 use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\StaffContext;
@@ -240,12 +240,12 @@ $hostingProduct = $product->replicate(); $hostingProduct->slug = 'synthetic-host
 $hosting = Service::withoutEvents(static function()use($owner,$order,$hostingProduct,$plan):Service {
     $row = Service::create(['user_id'=>$owner->id,'order_id'=>$order->id,'product_id'=>$hostingProduct->id,
         'plan_id'=>$plan->id,'quantity'=>1,'price'=>'5.00','currency_code'=>'USD','status'=>'active']);
-    $row->properties()->create(['key'=>'domain','value'=>'example.com']); return $row;
+    $row->properties()->create(['key'=>'domain','value'=>'Example.com.']); return $row;
 });
 $r = $reader->preview($target, $context); same('ready', $r->code, 'Hosting on a server does not block the import');
 $d = $commit->confirm($r->ticket(), $staff);
 same(['adopted', 'active', 'active'], [$d->fresh()->provenance, $service->fresh()->status, $hosting->fresh()->status], 'Confirm imports the domain and leaves the hosting as it was');
-expect(RecordFamilies::hosted($owner->id, 'example.com'), 'The imported domain finds that hosting as its own');
+expect(NameHosting::active($owner->id, 'example.com'), 'The imported domain finds that hosting as its own');
 };
 nativeFixtureCases($cases,$fixture);
 $nativeSuccessful=true;

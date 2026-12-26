@@ -54,6 +54,8 @@ expect($a->evidence['do_not_renew'], 'Preview retains adopted renewal Off');
 $d = $commit->confirm($a->ticket(), $staff);
 $clock->time = new DateTimeImmutable('2027-09-29T00:00:00Z');
 $before = scenarioMoney();
+// With Registrar requests on, scheduled invoices go out: only the imported stop keeps this one back.
+Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id', $d->server_id)->update(['processing_enabled'=>true]);
 same(null, (new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null))->invoice($d->id), 'Scheduled adopted renewal Off creates no debt');
 same($before, scenarioMoney(), 'Adopted renewal Off preserves native money');
 same(0, AdoptedAutoPayGateway::$calls, 'Saved method never charged for adopted renewal Off');

@@ -50,7 +50,7 @@ final class ReadAdapter
     {
         return new CurlTransport(static function (WireEnvironment $environment, ReadCommand $command, #[\SensitiveParameter] string $uid): \Closure {
             try {
-                $day = $environment === WireEnvironment::Live ? EnomLiveCalls::read($uid) : '';
+                $day = $environment === WireEnvironment::Live ? EnomLiveCalls::read($uid, $command) : '';
                 ProviderSendGuard::beforeSend('enom', $environment->value, $command->value);
                 EnomTestSendLimit::admit(Environment::from($environment->value), $uid, $command->value);
             } catch (EnomTestCallLimit $refusal) {

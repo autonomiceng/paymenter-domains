@@ -55,5 +55,13 @@ $noCosts=Livewire::actingAs($viewer)->test(WhatYouSell::class)
     ->assertTableColumnHidden('register_cost')->assertTableColumnHidden('register_profit')->assertTableColumnVisible('renewal')
     ->assertActionHidden('csv');
 $noCosts->call('downloadCsv')->assertForbidden();
+// With nothing for sale, Choose on the account page opens the TLD list. Staff who may only look have no Choose, so they get View.
+$none=static fn()=>\Paymenter\Extensions\Servers\Domains\Models\Tld::pluck('id')->mapWithKeys(static fn($id)=>[$id=>['acquisition'=>['register'=>false,'transfer'=>false],'selected'=>false]])->all();
+$opens=static function(\App\Models\User $user)use($namesilo,$none):array{
+    \Illuminate\Support\Facades\Auth::setUser($user);$account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$namesilo->server_id)->sole();
+    $rows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account,['label'=>'Active','reason'=>null],null,$none),null,'label');
+    return array_values(array_map(static fn($b)=>(string)$b->getLabel(),array_filter([...$rows['TLDs for sale']['buttons'],...$rows['TLD prices']['buttons']],static fn($b)=>$b->isVisible()&&$b->getUrl()!==null)));
+};
+same([['Choose'],['View']],[$opens(staffUser([Staff::VIEW,Staff::POLICY,StaffSettingsReview::permission('seller')])),$opens($viewer)],'Each role has one button to the TLD list');
 same(0,$reads->calls,'Reading, filtering and redirecting never contact the registrar');
 $nativeSuccessful=true;

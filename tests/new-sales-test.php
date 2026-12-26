@@ -76,6 +76,12 @@ $server = Server::findOrFail($here); $binding = $bindings::binding($account($her
 same(['renew'], $bindings->requireOfferAccount($binding, $server, $account($here)), 'Renewals keep their price');
 $bindings->requireProcessing($binding);
 same(TldFacts::SALES_OFF, $reason($org), 'A TLD that still points here says why it is not for sale');
+$hint = static function (string $action) use ($org, $here): string {
+    $waits = [$here.':org' => ['offers' => [$action.':1' => (object) ['decision' => (object) ['reason' => 'account_unavailable']]]]];
+    return json_encode(StaffCatalogue::routed()->nextSteps(collect([$org->fresh()]), $waits, $action, 1), JSON_THROW_ON_ERROR);
+};
+same([true, true, false], array_map(static fn (string $action): bool => str_contains($hint($action), TldFacts::SALES_OFF), ['register', 'transfer', 'renew']),
+    'The switch explains what it stops. A renewal that waits for the account does not blame it');
 $choice = TldRegistrar::choices((int) $tld->id, true, true);
 same([true, false], [$choice[$here]['disabled'], $choice[$there]['disabled']], 'An account that takes no new sales cannot be chosen');
 same(State::NotSelling, RegistrarFacts::state(RegistrarFacts::status($server, $account($here))), 'The account head says it is not selling');

@@ -10,7 +10,7 @@ One MIT Paymenter server extension that sells and manages domains through Enom a
   name only their own namespace and the shared types listed in `tests/test_registrar_api_imports.py`.
   Other code reaches providers through `Registrars/Dispatch/` and shares types in `Registrars/Contract/`.
 - AE Stripe is resolved and called only through `Domains/Money/StripeGateway.php` (checked by `tests/test_stripe_boundary.py`).
-- A directory holds at most 40 PHP files of its own (`tests/test_directory_sizes.py`, no exceptions). Split a full
+- A directory under `Domains/` holds at most 40 PHP files of its own (`tests/test_directory_sizes.py`, no exceptions). Split a full
   folder by job and add the new folder to the layout guide.
 - `tests/registrar-reverse-imports.json` lists today's direct provider references. It may only shrink: call
   `Registrars/Dispatch/` instead of adding an entry.
@@ -31,7 +31,7 @@ translate:
 | server, account (`Server`, `domains_accounts`) | Registrar account |
 | operation, attempt, intent (`Operation`, `domains_operations`) | Request |
 | adoption (`Holding/Adoption`, `domains.adoption.enabled`) | Import |
-| processing (`processing_enabled`) | Orders (on, off) |
+| processing (`processing_enabled`) | Registrar requests (on, off) |
 | catalogue, offer (`Catalogue/`, `domains_tlds`) | TLDs & pricing, For sale |
 | holding (`Domain`, `domains_domains`) | domain |
 | reconcile, readback | Check at the registrar |
@@ -42,7 +42,7 @@ translate:
 ## Tests
 
 - Read [testing](docs/testing.md) before you run, add or delete a test.
-- Before a commit, run `python3 scripts/affected.py --base origin/main` and pass the paths it prints to `scripts/test.py --only`;
+- Before a commit, run `python3 scripts/affected.py --files <changed paths>` and pass the paths it prints to `scripts/test.py --only`;
   `--suite` picks a category from `tests/suites.json` (native when left out).
 - Test behavior: data and who sees it, status, actions, links, money, refusal reasons, escaping, legal and consent words,
   accessible names. Do not pin other copy; words are reviewed, and a reword must not break a test.

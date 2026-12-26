@@ -226,6 +226,8 @@ same([false,true,false],[$on['notice'],$on['choose'],$switchPage(staffUser([Staf
 expect(!str_contains(Livewire::actingAs($admin)->test(RegistrarHistory::class,['account'=>$enom->server_id])->html(),'registrar-status'),'With no TLD selected the History tab adds no notice either');
 $history=['timezone'=>'America/Los_Angeles','lag'=>60,'retention'=>86400];config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence.history.transfer'=>$history]);
 expect(!in_array('Transfers',$switchPage()['checks'],true),'With the transfer answer the check goes');
+$answer='domains.enom_live.accounts.'.$enom->stable_identity.'.evidence';$recorded=config($answer);config([$answer=>null]);
+expect(in_array('Transfers',$switchPage()['checks'],true),'With the whole answer gone while requests are on, the check says why no transfer goes out');config([$answer=>$recorded]);
 $money=static fn(bool $answered)=>$activationClass::charges(Account::findOrFail($enom->id),$answered);
 expect($money(true)!==$money(false),'The charge line names transfers only when the recorded reply covers them');
 config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence'=>$liveEvidence]);

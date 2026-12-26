@@ -26,7 +26,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as R
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment as WireEnvironment;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, ReadCommand};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestRenewal};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomTestCalls, EnomTestCallLimit};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
@@ -100,19 +100,20 @@ $listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts
 foreach(['renewal'=>'Extend','management'=>'SetRegLock'] as $role=>$command){$typedRefusal(fn()=>$exchange($role)(WireEnvironment::Live->origin(),$command,[],25000));}
 config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_call_cap'=>0]]]);
 $typedRefusal(fn()=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter::transport()->send(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment::Live,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Balance,[],'live-uid','LIVE-SECRET-TOKEN',25000));
-config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);same('',EnomLiveCalls::read('unbound-live-uid'),'A login no list names keeps the identity-only read');
+config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);same('',EnomLiveCalls::read('unbound-live-uid',ReadCommand::Balance),'A login no list names keeps the balance read that checks its key');
+$typedRefusal(fn()=>EnomLiveCalls::read('unbound-live-uid',ReadCommand::Info));
 // A listed login no account holds yet: its first check is on this Live site and takes a call of the limit the list sets. Zero sends nothing.
 $firstCheck=static fn(int $limit)=>config(['domains.enom_live.accounts.first-live-uid'=>[...$accountConfig,'daily_call_cap'=>$limit]]);
 $counters=Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::TABLE;$counted=DB::table($counters)->pluck('account');
-$firstCheck(0);$typedRefusal(fn()=>EnomLiveCalls::read('first-live-uid'));
+$firstCheck(0);$typedRefusal(fn()=>EnomLiveCalls::read('first-live-uid',ReadCommand::Balance));
 $firstCheck(1);
-same(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations::day(),EnomLiveCalls::read('first-live-uid'),'The first check takes one call of the login’s daily limit');
-$typedRefusal(fn()=>EnomLiveCalls::read('first-live-uid'));config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
+same(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations::day(),EnomLiveCalls::read('first-live-uid',ReadCommand::Balance),'The first check takes one call of the login’s daily limit');
+$typedRefusal(fn()=>EnomLiveCalls::read('first-live-uid',ReadCommand::Balance));config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 same(1,DB::table($counters)->whereNotIn('account',$counted)->delete(),'The first check leaves one counter, for its own login');
 // A listed login an account holds reads under its entry too.
 $heldCalls=static fn():int=>(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations(new Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomLiveReservationPolicy))->usage($binding)['used'];
 $heldBefore=$heldCalls();
-same(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations::day(),EnomLiveCalls::read('live-uid'),'A listed login reads under its entry');
+same(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations::day(),EnomLiveCalls::read('live-uid',ReadCommand::Balance),'A listed login reads under its entry');
 same($heldBefore+1,$heldCalls(),'That read takes one call of its daily limit');
 same($wireBefore,count($GLOBALS['enomWire']['forms']),'Physical guards send no fake requests');
 
@@ -146,8 +147,9 @@ same($used + 1, $usage(), 'The expired reservation remains booked on its origina
 $before=count($GLOBALS['enomWire']['forms']);
 foreach([null,'http://billing.example.com'] as $site){
     config(['app.url'=>$site]);expect(!$ports->accepted($a->fresh()),'A site with no HTTPS address refuses composition');
-    $deny(fn()=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls::reserve($binding));
+    $deny(fn()=>EnomLiveCalls::reserve($binding));
 }
+config(['app.url'=>'https://billing.example.com']);
 DB::table('domains_accounts')->where('server_id',$server->id)->update(['live_site'=>'https://copied.example.com']);expect(!$ports->accepted($a->fresh()),'Retained site must match deployment');$deny(fn()=>EnomLiveCalls::reserve($binding));DB::table('domains_accounts')->where('server_id',$server->id)->update(['live_site'=>'https://billing.example.com']);
 // Once an account is tied to its site, a copy of the site under another address composes nothing.
 config(['app.url'=>'https://copied.example.com']);expect(!$ports->accepted($a->fresh()),'Copied application URL refuses live composition');$deny(fn()=>EnomLiveCalls::reserve($binding));config(['app.url'=>'https://billing.example.com']);

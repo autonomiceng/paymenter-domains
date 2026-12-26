@@ -137,7 +137,10 @@ function siteAction(string $action): \Filament\Actions\Testing\TestAction
 function panelSwitches(string $html): array
 {
     $dom=new DOMDocument();@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$html);$on=[];
-    foreach((new DOMXPath($dom))->query('//*[@role="switch"]') as $switch){$on[$switch->getAttribute('aria-label')]=$switch->getAttribute('aria-checked')==='true';}
+    foreach((new DOMXPath($dom))->query('//*[@role="switch"]') as $switch){
+        $name=$switch->getAttribute('aria-label');expect($name!==''&&!isset($on[$name]),'Every switch has its own name: '.$name);
+        $on[$name]=$switch->getAttribute('aria-checked')==='true';
+    }
     return $on;
 }
 

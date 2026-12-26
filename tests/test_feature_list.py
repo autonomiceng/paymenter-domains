@@ -57,6 +57,8 @@ class FeatureListTests(unittest.TestCase):
         self.assertIn('cart.move has a check. Take "(no test yet)" off', self.refused(LINES, checked)[0])
         self.assertEqual(self.refused(LINES | {'cart.move': 'Move a plan.'}, checked), [])
         self.assertIn('is not in the form', self.refused(LINES | {'Cart.empty': 'Go to the shop.'}, CHECKS)[0])
+        twice = listing(LINES) + '\n- cart.undo: Undo a removal.'
+        self.assertIn('an id of its own', feature_list.refusals(listing(LINES), twice.replace('\n## Approved changes', ''), CHECKS)[0])
 
     def test_a_branch_is_compared_with_its_merge_base(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -293,7 +293,7 @@ final class DomainPage
     public static function orderProgress(OwnedDomain $d): array
     {
         return ['pending' => ($d->order['processing'] ?? false) || $d->setupPending || in_array($d->status, ['Pending registration', 'Pending transfer'], true),
-            'state' => hash('sha256', json_encode([$d->status, $d->statusReason, $d->setupPending, $d->order, $d->expiry], JSON_THROW_ON_ERROR))];
+            'state' => hash('sha256', json_encode([$d->status, $d->statusReason, $d->setupPending, $d->order, $d->expiry, isset($d->actions['setup'])], JSON_THROW_ON_ERROR))];
     }
     /** Auth code: Saved with its link, or Missing with the step for this transfer phase. Null while it can still be entered: the page notice asks for it. */
     public static function authCode(OwnedDomain $d, ?string $support): ?array

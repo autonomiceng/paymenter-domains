@@ -95,7 +95,7 @@ final readonly class RuntimeWork
     }
     private function operations(Account $a): void
     {
-        Accounts::saveTransferHistory($a);
+        $this->attempt('transfer_history',fn()=>Accounts::saveTransferHistory($a),(int)$a->server_id);
         $q=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
                 ->where(fn($q)=>$q->whereIn('state',[...OperationEvent::CLAIMABLE, ...OperationEvent::UNCONFIRMED])
             ->orWhere(fn($held)=>$held->where('state','held')->whereIn('retry_lane',[AcquisitionLane::BalanceWait->value, AcquisitionLane::PriceWait->value, AcquisitionLane::ContactWait->value]))

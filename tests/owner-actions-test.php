@@ -59,6 +59,16 @@ same([null,false],[$nextStep($op),isset($owners->present($op->domain)->actions['
 // The registry changes the list between the lookup and the paid preflight: the list read last is sent and saved.
 $state->during=static function(int $read)use($state,$now2):void{$state->nameservers=$now2;};
 same([$now2,$now2,null],$sendRound($op,$old),'transfer.nameservers: A list that changed before the send goes as it is now');$state->during=null;
+// Two lookups come before the send. The newest list read goes, never the older saved one, also from an answer without an expiry date.
+$last=['ns1.last.example','ns2.last.example'];
+foreach(['fails'=>[false,null,$now2],'fails after one without a date'=>[true,null,$now2],'has no date'=>[false,$last,$last]]as$case=>[$undated,$second,$sent]){
+    $op=$newTransfer('owner-ns-last-'.str_replace(' ','-',$case).'-placeholder.com',1);$lookups=0;
+    $state->during=static function()use($state,$now2,$undated,$second,&$lookups):void{
+        $final=++$lookups>1;$state->nameservers=$final?$second:$now2;$state->rdapUnknown=$final&&$second===null;$state->rdapUndated=$final||$undated;
+    };
+    same([$sent,$sent,null],$sendRound($op,$old),'The last lookup before the send '.$case);
+    $state->during=null;$state->rdapUnknown=$state->rdapUndated=false;
+}
 // No list or an empty one: nothing is sent, and the customer is asked with the reason. An answer later sends it without them.
 // While we ask the registry again by ourselves the customer has no step.
 foreach(['unread'=>null,'none'=>[]]as$case=>$listed){

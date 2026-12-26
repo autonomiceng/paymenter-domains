@@ -128,9 +128,9 @@ nothing: the usual alert stays, nothing is sent again and nothing is refunded. A
 login, for the same name and in those seconds can't be told from ours if ours never arrived.
 
 A job may run 300 seconds (`Jobs/RunOperation`). Two separate limits apply inside it. A registration makes at most ten
-registrar requests and a transfer twelve, each of at most 25 seconds. The last request must end 270 seconds after entry,
-counted before routing and claim locks, which leaves up to 30 seconds to save its answer under the domain and operation
-locks; seal and send need 25 of those 270 seconds left.
+registrar requests and a transfer twelve, each of at most 25 seconds. The last request must end 270 seconds after the
+order's execution starts, counted before its claim locks, which leaves up to 30 seconds to save its answer under the
+domain and operation locks; seal and send need 25 of those 270 seconds left.
 
 Sent rejections keep their reservation; the payment exit is the reviewed staff answer above. Rejected status
 combined with owned readback or any charge candidate remains uncertain with a contradiction alert, never terminal.

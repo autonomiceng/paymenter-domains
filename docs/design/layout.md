@@ -14,7 +14,7 @@ go in `Data/`.
 
 ## Rules
 
-- A directory holds at most 40 PHP files of its own (a test enforces it, no exceptions). Split a full
+- A directory under `Domains/` holds at most 40 PHP files of its own (a test enforces it, no exceptions). Split a full
   folder by job, not by class kind.
 - `Registrars/<Provider>/Api/` is wire protocol code. It names only its own namespace, global PHP names such as
   `\InvalidArgumentException` and the shared contract types listed in `tests/test_registrar_api_imports.py`.
@@ -46,7 +46,7 @@ its callers, and keep this list and that test together.
 | `Storefront/Storefront` | `endings`, `check`, `transferForRegistered`, `offer`, `termFacts`, `checkoutPlans`, `registrationConfig` |
 | `Presentation/TermChoice` | `years`, `cartTotal`, `cartSaving`, `renewal` |
 | `Presentation/TermFacts` | `registrationSaving` |
-| `Holding/Customer/NativePresenter` | `service`, `services`, `invoice`, `invoiceServices`, `closedOrder`, `invoiceOutcome` |
+| `Holding/Customer/NativePresenter` | `service`, `services`, `invoice`, `invoiceServices`, `closedOrder`, `invoiceOutcome`, `invoiceHistory` |
 | `Presentation/DomainPage` | the constant `EXPIRY_PENDING`: what stands beside an expiry while a paid renewal is under way |
 | `Registration/Checkout/PayCheck` | `stop` (at Pay), `held`, `heldAmong` (for a page or a list: read our own records, close nothing) |
 | `Money/Returns/StaffRefund` | `quote`, `decide` |
@@ -60,8 +60,11 @@ arguments, where the `domains.domains.search` route is registered. It is empty w
 
 `invoiceOutcome` serves the Paid mail: it reads the owner's USD invoice after commit, before any return is recorded, and
 calls no registrar or gateway and writes nothing. Its `lines` are only that owner's Domains lines closed unsent; null means
-none, or the payment covered only the invoice's other lines. `money` stays `pending` while a return is unrecorded,
-unfinished or unreadable, and `amount` is the recorded return, null until there is one: neither is a refund promise.
+none, or the payment covered only the invoice's other lines. Each line's `kind` is why it closed:
+`acquisition_cancelled_unpaid`, `renewal_cancelled_unpaid` or `renewal_funds_expired`, and the invoice's own `kind` is
+`mixed` when they differ. `money` is `pending` while any return is unrecorded, unfinished or unreadable, then `returned`,
+`credit`, or `mixed` when some went back to the payment method and some became credit. `amount` is the recorded return,
+null until there is one, so it can stand beside `pending`: neither is a refund promise.
 
 ## Feature folders
 
@@ -125,7 +128,7 @@ unfinished or unreadable, and `amount` is the recorded return, null until there 
 - `Contracts/`: interfaces implemented by another folder or by tests.
 - `Presentation/`: customer and staff view values. New ones take their facts as arguments instead of querying.
 - `Dns/`: resolvers, resolver settings and neutral DNS types.
-- `Support/`: the clock, demo data, the fresh transaction helper and the log of unexpected errors. Nothing about domains.
+- `Support/`: the clock, demo data, the fresh transaction helper, one page's shared account reads and the log of unexpected errors. Nothing about domains.
 - `Http/`, `Jobs/`, `Mail/`, `Console/`, `Models/`, `Policies/`, `routes/`, `database/`: Laravel roles.
 - `resources/views/`: `admin/` staff pages, `storefront/` search and cart, `management/` the owner's domain page and
   forms, `components/` Blade components, `partials/` parts used by more than one of these.

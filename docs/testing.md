@@ -22,8 +22,8 @@ real registrar replies, MariaDB locking or an installed site.
 
 ## Run
 
-- `python3 scripts/test.py` runs every registered category. Without `PAYMENTER_TEST_APP` it leaves out native and UI
-  and says so in the receipt.
+- `python3 scripts/test.py` runs every category but MariaDB, which has [its own command](#mariadb). Without
+  `PAYMENTER_TEST_APP` it also leaves out native and UI and says so in the receipt.
 - `--suite <category>` runs one category from `tests/suites.json`, or `native`.
 - `--only tests/<file> ...` runs exact test paths. It adds no lint and does not count as a full run.
 - `--suite lint --lint-base origin/main` lints only the PHP changed since that commit.
@@ -57,8 +57,8 @@ A new test file is native unless it is listed in its `tests/suites.json` categor
 
 ## CI
 
-- `.github/workflows/ci.yml` checks repository hygiene, runs every non-native category, parses shipped PHP on 8.3 and
-  calls the native workflow.
+- `.github/workflows/ci.yml` checks repository hygiene, runs the categories that need no Paymenter checkout, parses
+  shipped PHP on 8.3 and calls the native workflow. No UI or MariaDB test runs there: run those yourself.
 - `.github/workflows/native.yml` runs the native tests `scripts/affected.py` picks: for a pull request its change, for
   a push to main what the push changed. It caps a change at 120 tests in up to six shards. Its daily scheduled run
   uses `--all` and never blocks a pull request. Run it by hand with a base, paths or all.
@@ -81,10 +81,14 @@ PAYMENTER_TEST_APP=/path/to/paymenter scripts/ote-contract.sh --write --max-requ
 - OTE blocks 18:00 to 20:59 UTC, so the script refuses then.
 - `--max-requests N` (1 to 60) caps the requests of every phase but `--self-test`.
 - The sender allows only `https://ote.namesilo.com`, no redirects or retries, one generated `.com` for one year.
-- `--write` keeps a mode 0600 `attempt-private.json` with the name, amount and time before it buys. Never copy it
-  into logs, fixtures or commits.
-- Exit 3 prints `purchase_unresolved: true`: a purchase may have gone through. Run
-  `--reconcile --attempt-receipt <receipt.json> --max-requests 15` before another write. It only reads.
+- `--write` buys that name. As far as its requests last, it then sets the nameservers, unlocks and locks it, turns
+  auto-renewal off, adds and deletes one TXT record, and renews the name for one year. Its funds must cover both.
+- It keeps a mode 0600 `attempt-private.json` with the name, amount and time before it buys. Never copy it into logs,
+  fixtures or commits.
+- Exit 3 prints `purchase_unresolved: true`: a purchase may have gone through. Keep the receipt and the attempt file,
+  and never repeat that write. For a registration run
+  `--reconcile --attempt-receipt <receipt.json> --max-requests 15`: it only reads, and its answer allows no new write.
+  It refuses a renewal: look for that order in the sandbox account.
 
 ### MariaDB
 

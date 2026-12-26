@@ -60,6 +60,8 @@ expect($cause!==null&&str_contains($shown,$cause),'A balance configuration failu
 $login->delete();$waiting=\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet->label();
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful()->assertActionHidden('checkBalance');$bare=$page->html();
 same('Not connected',RegistrarFacts::status($server->fresh(),$enom->fresh())['label'],'An account with no saved login is not connected');
+app()->instance($bindings::class,new ($bindings::class)(new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry));$off=RegistrarFacts::status($server->fresh(),$enom->fresh());app()->instance($bindings::class,$bindings);
+expect($off['label']!=='Not connected'&&$off['reason']!==null,'A registrar this site does not load comes before its missing login: staff cannot save one yet');
 same([\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label(),$waiting,$waiting],array_map(fn(string $row)=>panelRowValue($bare,$row),['API credentials','API connection','Available']),'Only the credentials row asks for something');
 expect(!str_contains(panelRowText($bare,'API connection'),'Test')&&!in_array('Site setup',array_column($page->instance()->checks()['failing'],'label'),true),'Nothing that waits for the login can be pressed or reads as failed');
 // The Note column shows only while some account has a note, and stays in the Columns menu's saved choices.

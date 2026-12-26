@@ -26,12 +26,16 @@ ENTRY = '- <date> {}: <what changed>. Owner: "<their words>" Why: <reason>'
 
 
 def parse(text):
-    """The listed features by id, the approved entries, and lines in neither form."""
+    """The listed features by id, the approved entries, and lines in neither form or with an id used before."""
     listed, _, approved = text.partition('\n## Approved changes\n')
     lines = [line for line in listed.splitlines() if line.startswith('- ')]
-    features = dict(match.groups() for line in lines if (match := FEATURE.fullmatch(line)))
-    entries = {line for line in approved.splitlines() if APPROVAL.fullmatch(line)}
-    return features, entries, [line for line in lines if not FEATURE.fullmatch(line)]
+    features, wrong = {}, []
+    for line in lines:
+        if (match := FEATURE.fullmatch(line)) and match[1] not in features:
+            features[match[1]] = match[2]
+        else:
+            wrong.append(line)
+    return features, {line for line in approved.splitlines() if APPROVAL.fullmatch(line)}, wrong
 
 
 def find_checks(root):
@@ -51,7 +55,7 @@ def refusals(base, head, checks):
     before, old, _ = parse(base)
     now, entries, malformed = parse(head)
     approved = {APPROVAL.fullmatch(entry)[1] for entry in entries - old}
-    problems = [f'"{line}" is not in the form "- area.name: What a person can do." Correct it.' for line in malformed]
+    problems = [f'"{line}" is not in the form "- area.name: What a person can do.", with an id of its own. Correct it.' for line in malformed]
     for name, text in now.items():
         if name not in checks and not text.endswith(UNTESTED):
             problems.append(f'{name} has no check. Restore the assertion under {TESTS} that tries it, or start the message '
