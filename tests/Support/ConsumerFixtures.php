@@ -14,7 +14,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, 
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, CostUnit, Environment, Money, NameserverEvidence, Query as OrderQuery, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Operations\Work\LifecycleProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionRetirement, CheckoutEvidence, PayCheck, UnpaidAcquisitionProof,
@@ -36,6 +35,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLi
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
+require_once __DIR__.'/LifecycleProof.php';
 require_once __DIR__.'/operation-row.php';
 require_once __DIR__.'/business-choices.php';
 require_once __DIR__.'/consumer-checkout.php';

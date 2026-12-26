@@ -7,11 +7,10 @@ use App\Models\{Server, User};
 use Illuminate\Console\Application;
 use Illuminate\Support\Facades\Schema;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, OfferScheduler};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{TestOfferFacts, TestSetup};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, SalesPolicy};
-use Paymenter\Extensions\Servers\Domains\Operations\Work\LifecycleProof;
+use Paymenter\Extensions\Servers\Domains\Tests\{LifecycleProof, TestOfferFacts, TestSetup};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Offers, RegistrarFactories, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
@@ -21,6 +20,10 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, L
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{SettingsInventory, SiteRules, StaffSettingsReview, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
+
+require_once __DIR__.'/LifecycleProof.php';
+require_once __DIR__.'/TestOfferFacts.php';
+require_once __DIR__.'/TestSetup.php';
 
 /** What happened and the fix, printed as one line. */
 final class TestRefused extends \RuntimeException
@@ -485,15 +488,24 @@ final class TestFacts extends TestConsole
         $bindings = app(AccountBindings::class);
         $registry = app(RegistrarRegistry::class);
         $status = $bindings->configurationStatus($id);
-        $reads = true;
-        try { $registry->requireDomainReads($account->registrar_key); } catch (\DomainException|\InvalidArgumentException) { $reads = false; }
+        // Inspect the declared TEST reader without creating a driver or sending a request.
+        $entry = (new \ReflectionProperty($registry, 'entries'))->getValue($registry)[$binding->registrarKey] ?? null;
+        $reads = $entry !== null && !$entry[4];
+        $overrides = (new \ReflectionProperty($registry, 'boundReaders'))->getValue($registry);
+        $endpoint = null;
+        if ($binding->environment === Environment::Test && ($entry[8] ?? null) === Environment::Test && !isset($overrides[$binding->fingerprint])) {
+            $endpoint = match ($binding->registrarKey) {
+                'enom' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment::Test->origin(),
+                'namesilo' => \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Sandbox->origin(),
+            };
+        }
         return ['server_id' => $id, 'registrar' => $account->registrar_key, 'environment' => $account->environment,
             'synthetic' => DemoData::is($account),
             // This conservative operator hint is not holding or purchase authority.
             'synthetic_hint' => preg_match('/(?:^|[-_])demo[-_:]|_domains_demo|offline[-_ ]demo|offline-v[0-9]|synthetic|(?:^|[^a-z])(?:fake|mock)(?:[^a-z]|$)/i', $account->stable_identity) === 1,
             'processing' => (bool) $account->processing_enabled,
             'configuration' => $status, 'domain_reads' => $reads,
-            'endpoint' => $registry->testReaderOrigin($binding),
+            'endpoint' => $endpoint,
             'balance_only' => !$reads && Offers::balanceEnrolled($account) && !app(RuntimePorts::class)->registered($account),
             'local_enrollment' => $account->registrar_key === 'namesilo' && $account->environment === 'test'
                 && (LocalAccountEnrollment::enrolled($account) || Server::find($id)?->settings()->where('key', LocalAccountEnrollment::KEY)->exists())];

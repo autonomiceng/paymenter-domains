@@ -15,7 +15,7 @@ extract(commerceFixture(registrars:['enom']));tldPanel();$target=$tlds[0];
 $sibling=$target->replicate();$sibling->tld='net';$sibling->save();
 foreach(Price::where('server_id',$target->server_id)->where('tld',$target->tld)->get() as $price){$copy=$price->replicate();$copy->tld='net';$copy->save();}
 $policy=\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld',$target->tld)->sole()->replicate();$policy->tld='net';
-\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::withPolicyWrite(static fn()=>$policy->save());
+$policy->saveQuietly();
 $actor=staffUser([...array_keys(Staff::permissions()),...array_map(Review::permission(...),array_keys(Review::ACTIONS))]);Auth::setUser($actor);
 // Each case arms its own retrieved listener on the same target, so only the target's saved facts differ. The reset
 // removes that listener and restores every row before the next case.

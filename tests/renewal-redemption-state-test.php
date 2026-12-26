@@ -156,7 +156,7 @@ $waits=array_map(static fn(string $name)=>$makeRenewal(placeholderComFixtureName
 $clock->instant=new DateTimeImmutable('2027-10-25T12:00:00Z');$observation->expiryYears=2;
 (new DomainObservation($readBindings,$clock,new AccountReadBudget($clock)))->run($bound->id);
 same([StaffHoldingReview::RESTORE_OWED,'2027-10-18'],[restoreRefusal($bound,$staff,$clock),$bound->fresh()->provider_expires_at->format('Y-m-d')],'An open renewal invoice refuses the restore');
-$cycles->retireUnpaid($owed->id);same(null,restoreRefusal($bound,$staff,$clock),'Once the invoice is cancelled staff can confirm it');
+MoneyFacts::retireUnpaid($owed, $clock);same(null,restoreRefusal($bound,$staff,$clock),'Once the invoice is cancelled staff can confirm it');
 // A slow registry never stands before billing: its reads come after every renewal invoice and stop at the first timeout.
 app()->instance(DomainBilling::class,$billing);$asks=[];
 $slow=static function(string $url)use(&$asks,$clock,$bound,$registry):array{

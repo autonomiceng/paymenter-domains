@@ -24,7 +24,7 @@ $cases['statuses'] = static function () use (&$submitted, &$prepare, &$binding, 
         same($rejected?'reconciliation_required':'transfer_needs_action',$r->safe_code,'Safe staff outcome retained'); expect($r->policy['reconciliation']['staff_alert'],'Staff alert retained');
         same(null,$r->acquisitionTerminalProof() ?: null,'A status alone never proves transfer finality');
         same(null,$refunds->creditRejected($r->id),'Unproved finality never grants credit');
-        commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::releaseTerminal($r->domain->domain));
+        expect(\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::held($r->domain->domain), 'The original order still holds the name');
         same(null,MoneyFacts::returnOf($r->fresh()),'Sent outcomes never credit'); same($r->domain->domain,$r->domain->fresh()->reservation_name,'Reservation retained');
         $nativeBeforeReplay = nativeFinancialSnapshot($r);
         $calls=$state->calls; $engine->execute($r->id); same($calls,$state->calls,'Sent needs-action never replays');

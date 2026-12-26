@@ -21,7 +21,7 @@ $rows = static fn()=>[Invoice::count(), InvoiceTransaction::count(), $balance()]
 
 // Fully returned retired debt leaves the owner free to choose a new renewal before one is billed.
 [$credited, $creditedDomain, , $creditedInvoice] = $makeRenewal('retired-credit-choices-placeholder.com', false);
-$cycles->retireUnpaid($credited->id);
+MoneyFacts::retireUnpaid($credited, $clock);
 $clock->instant = new DateTimeImmutable('2027-10-17T12:00:00Z');
 InvoiceTransaction::create(['invoice_id'=>$creditedInvoice->id, 'amount'=>$credited->amount, 'fee'=>'0.00', 'status'=>'succeeded']);
 same(['amount'=>$credited->amount,'currency'=>'USD'], $refunds->creditRejected($credited->id), 'Late credit is actually returned');
@@ -44,7 +44,7 @@ same($replacement->id, $billing->invoice($creditedDomain->id, $user)->id, 'Repla
 
 // A gateway has reserved the full receipt but Domains has not observed its return plan yet.
 [$pending, $pendingDomain, , $pendingInvoice] = $makeRenewal('retired-pending-replacement-placeholder.com', false);
-$cycles->retireUnpaid($pending->id);
+MoneyFacts::retireUnpaid($pending, $clock);
 $clock->instant = new DateTimeImmutable('2027-10-17T12:00:00Z');
 $gateway = Gateway::create(['extension'=>'AeStripe','name'=>'Offline settlement receipts','type'=>'gateway','enabled'=>true]);
 InvoiceTransaction::create(['invoice_id'=>$pendingInvoice->id, 'amount'=>$pending->amount, 'fee'=>'0.00', 'status'=>'succeeded',

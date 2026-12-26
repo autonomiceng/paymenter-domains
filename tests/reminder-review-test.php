@@ -26,7 +26,7 @@ $template->update(['body'=>$body]);$clock->instant=$clock->now()->modify('-3 day
 same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','template_failed')->whereNull('resolved_at')->count(),'Accepted notice resolves prior rendering failure');
 [$d]=$make(placeholderComFixtureName('missing-template-placeholder.com'));$template->delete();same(false,$reminders->remind($d->id),'Missing template never becomes a preference suppression');
 same(0,fixtureNoticeEvents($d->id)->count(),'No claim for absent template');ReminderTemplates::ensure();expect($reminders->remind($d->id),'Restored template remains retryable');
-[$d,$invoice,$op]=$make(placeholderComFixtureName('retired-unpaid-expiry-placeholder.com'));(new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles($bindings,$clock))->retireUnpaid($op->id);
+[$d,$invoice,$op]=$make(placeholderComFixtureName('retired-unpaid-expiry-placeholder.com'));MoneyFacts::retireUnpaid($op, $clock);
 $clock->instant=new DateTimeImmutable('2027-10-21T12:00:00Z');expect($reminders->remind($d->id),'Retired unpaid cycle still gets expiry notice');
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','renewal_unpaid')->exists(),'Retired unpaid debt has an accurate label');
 // An early renewal the sweep closed is not a missed renewal: the scheduled invoice is still to come.

@@ -168,7 +168,7 @@ $state->afterWrite=static function()use($op,$clock,&$onWire):void{
 try{$engine->run($op->id,$writer);}finally{$state->afterWrite=null;}
 same(['pending',true,false],$onWire,'A sealed renewal its worker holds is not a lost reply for history recovery');
 [$op,$d,,$invoice]=$makeRenewal('retired-loss-guard-placeholder.com',false);
-$cycles->retireUnpaid($op->id);
+MoneyFacts::retireUnpaid($op, $clock);
 $payment=InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_retired_loss']);
 $cid=MoneyFacts::creditOf($op);
 MoneyFacts::retainLate($op,MoneyFacts::credit($cid,[(int)$payment->id=>PricingRule::minor($op->amount)]));

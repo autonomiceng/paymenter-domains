@@ -147,8 +147,7 @@ foreach(['invoices','invoice_items','invoice_transactions','credits'] as $table)
 same($refund,MoneyFacts::returnRecords($result->fresh())['refund'],'Replay preserves the exact return record');
 same('registration_rejected',$result->domain->fresh()->status,'Existing credit recovery retains the rejected registration');
 expect(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::safe($result->fresh(),$result->domain->fresh()),'Terminal provider proof stays bound to its original holding');
-\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::releaseTerminal($result->domain->domain);
-same(null,$result->domain->fresh()->reservation_name,'Only completed refusal and credit can release the name');
+same(false, \Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::held($result->domain->domain),'Only completed refusal and credit can release the name');
 
 // Check the terminal outcome before diagnostics, so the old behavior fails on its unresolved paid order.
 foreach ($diagnostics as [$case, $expected, $reply]) {

@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
+namespace Paymenter\Extensions\Servers\Domains\Tests;
 
 use App\Models\User;
 use Illuminate\Support\Facades\{Auth, DB};

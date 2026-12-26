@@ -2,6 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, Operations, OperationEvent, OperationWriter};
@@ -18,6 +21,15 @@ use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
  */
 final class MoneyFacts
 {
+    /** Select one fixture debt without changing the holding's expiry or Auto-renew preference. */
+    public static function retireUnpaid(Operation $op, Clock $clock): void
+    {
+        OperationClaims::outside();
+        $retired = (new ReflectionMethod(RenewalCycles::class, 'retirePicked'))->invoke(null, $op->domain()->firstOrFail(),
+            static fn (Operation $row): bool => $row->is($op), 'Unpaid renewal cancelled', $clock);
+        if (!$retired) { throw new DomainException('Unpaid terminal proof unavailable.'); }
+    }
+
     /** An account credit return of $paid into Credit $credit, posted at $at. A $minor other than the shares' sum is a deliberate
      * mismatch. With no shares only the destination is written. */
     public static function credit(?int $credit, array $paid, ?string $at = null, ?int $minor = null): array

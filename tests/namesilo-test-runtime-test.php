@@ -25,7 +25,7 @@ function curl_exec($h): bool {
 }
 $binding=AccountBindings::binding($account->fresh());$ports=app(RuntimePorts::class);
 expect($ports->accepted($account->fresh()),'Installed composition includes genuine acquisition, renewal and management engines');
-same(['register'=>true,'transfer'=>true],$ports->acquisitionGates($account->fresh()),'TEST acquisition gates are installed');
+same(['register'=>true,'transfer'=>true],(new \ReflectionMethod($ports,'composition'))->invoke($ports,$account->fresh())['acquisition']->gates(),'TEST acquisition gates are installed');
 // One management class carries DNS records beside DS, and refresh reads the records it edits.
 same(\Paymenter\Extensions\Servers\Domains\Data\Support::Supported,$ports->management($binding)->capabilities()->get('dns')->support,'TEST runtime offers DNS record changes');
 same(['dns'=>'supported','ds'=>'supported'],array_intersect_key($ports->observationReader($binding)->observationCapabilities()['families'],['dns'=>1,'ds'=>1]),'TEST runtime refresh reads DNS and DS records');

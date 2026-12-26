@@ -15,8 +15,7 @@ staffPanel();Auth::login($staff);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
 [$d,$oldInvoice,$old]=$make(placeholderComFixtureName('renewal-invoice-status-placeholder.com'));
-$cycles=new RenewalCycles($bindings,$clock);
-$cycles->retireUnpaid($old->id);
+MoneyFacts::retireUnpaid($old, $clock);
 $openAlert=static fn()=>DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','renewal_unpaid')->whereNull('resolved_at')->exists();
 $reminders->remind($d->id);
 expect($openAlert(),'The latest cancelled renewal needs attention when nothing replaces it');
@@ -59,7 +58,7 @@ same(['review',false],[$open()['state']??null,isset(DomainDecisions::for($d->fre
 $clock->instant=$at;
 
 // If the replacement is itself cancelled, it becomes the latest unpaid renewal again.
-$cycles->retireUnpaid($replacementOp->id);
+MoneyFacts::retireUnpaid($replacementOp, $clock);
 $reminders->remind($d->id);$reminders->remind($d->id);
 expect($openAlert(),'Cancelling the latest invoice restores the actionable warning');
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()

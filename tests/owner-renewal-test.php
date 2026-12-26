@@ -144,7 +144,7 @@ StoredWait::unpaid($op,'pending')->check('The native cycle still waits on its un
 DB::transaction(fn()=>$invoice->fresh()->update(['status'=>'cancelled']));$cancelled=$ledger();
 same(['status'=>'cancelled'],$cycle(),'Cancelled invoice shows its status');$support=[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()];$shows('cancelled',$support,'Cancelled page');
 $refused($d,['years'=>'2'],OwnerRenewalController::CANCELLED);same($cancelled,$ledger(),'Cancelled cycle request creates no invoice');
-(new RenewalCycles($bindings,$clock))->retireUnpaid($op->id);
+MoneyFacts::retireUnpaid($op, $clock);
 DB::table('invoice_transactions')->insert(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
 same(['status'=>'review'],$cycle(),'Retired cycle with payment history shows review');DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();
 $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible after cutoff');

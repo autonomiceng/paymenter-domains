@@ -214,16 +214,16 @@ foreach (['after-cancel', 'before-cancel', 'late-observation', 'full-after-closu
 }
 same([], $replacementFailures, 'Settled early replacements: '.json_encode($replacementFailures));
 
-// AE can hold a payment with no native row yet. Retirement, expiry, early close and a receipt close wait until AE cancels
+// AE can hold a payment with no native row yet. Turning off Auto-renew, expiry, early close and a receipt close wait until AE cancels
 // it, and each write and replacement rechecks under AE's owner scope. Other invoices are never cancelled.
 MoneyReceiptGateway::$cancelledInvoices=[];MoneyReceiptGateway::$openChecks=[];$closing=[];
 \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
-foreach(['retire'=>'2027-09-27T12:00:00Z','off'=>'2027-09-27T12:00:00Z','expire'=>'2027-10-18T11:59:00Z','early'=>'2027-09-26T12:00:00Z'] as $path=>$time){
+foreach(['off'=>'2027-09-27T12:00:00Z','expire'=>'2027-10-18T11:59:00Z','early'=>'2027-09-26T12:00:00Z'] as $path=>$time){
     [$open,$od,,$oi]=$makeRenewal(placeholderComFixtureName('clearance-'.$path.'-placeholder.com'),false,1,false,
         $path==='early'?static function()use($clock,$time):void{$clock->instant=new DateTimeImmutable($time);}:null);
     $clock->instant=new DateTimeImmutable($time);$closing[]=(int)$oi->id;
     if($path==='early'){DB::transaction(fn()=>$oi->refresh()->update(['status'=>'cancelled']));}
-    $run=match($path){'retire'=>static function()use($cycles,$open):void{try{$cycles->retireUnpaid($open->id);}catch(DomainException){}},
+    $run=match($path){
         'expire'=>static fn()=>$cycles->expireUnpaid($od->id),'early'=>static fn()=>$cycles->closeEarlyUnpaid($od->id),
         'off'=>static function()use($clock,$user,$od):void{try{(new OwnerAutoRenew($clock))->set($user,$od->id,false);}catch(DomainException){}}};
     $seen=static fn()=>serialize([$open->fresh()->getRawOriginal(),$oi->fresh()->status,$od->fresh()->renewal_policy]);
@@ -245,10 +245,10 @@ same(['rejected',$before+100],[$early->fresh()->state,$cash()],'Once AE cancels 
 [$race,$raceDomain,,$raceInvoice]=$makeRenewal(placeholderComFixtureName('clearance-pending-race-placeholder.com'),false);
 $closing[]=(int)$raceInvoice->id;MoneyReceiptGateway::$openPayments[$raceInvoice->id]='cancellable';
 MoneyReceiptGateway::$afterCancel=static function(int $id):void{MoneyReceiptGateway::$openPayments[$id]='kept';};$checks=count(MoneyReceiptGateway::$openChecks);
-commerceReject(fn()=>$cycles->retireUnpaid($race->id));
+commerceReject(fn()=>MoneyFacts::retireUnpaid($race, $clock));
 StoredWait::unpaid($race,'pending')->check('A new open payment prevents retirement on replay');same('pending',$raceInvoice->fresh()->status,'A new open payment prevents retirement on replay');
 expect(in_array([(int)$raceInvoice->id,1,(int)$user->id],array_slice(MoneyReceiptGateway::$openChecks,$checks),true),'The retirement rechecks the invoice under the owner scope');
-unset(MoneyReceiptGateway::$openPayments[$raceInvoice->id]);$cycles->retireUnpaid($race->id);
+unset(MoneyReceiptGateway::$openPayments[$raceInvoice->id]);MoneyFacts::retireUnpaid($race, $clock);
 $clock->instant=$earlyTime;$billing->invoice($holding->id,$user);
 same(2,$holding->operations()->where('action','renew')->count(),'The cleared debt gets one replacement');
 // A long operation history must not impose the advisory page limit on the actual writer.
@@ -258,7 +258,7 @@ for($i=0;$i<101;$i++){
     DB::table('domains_operations')->insert([...$row,'operation_key'=>'fixture-history:'.$long->id.':'.$i,
         'invoice_id'=>null,'invoice_item_id'=>null,'action'=>'contacts','state'=>'succeeded']);
 }
-$cycles->retireUnpaid($long->id);
+MoneyFacts::retireUnpaid($long, $clock);
 same(['cancelled','rejected'],[$longInvoice->fresh()->status,$long->fresh()->state],'Retirement reads the full history and needs no cancellation when nothing is open');
 [$payable,,,$payableInvoice]=$makeRenewal(placeholderComFixtureName('clearance-payable-placeholder.com'),false);
 ExtensionHelper::addPayment($payableInvoice,null,$payable->amount,'0.00','clearance-payable');
@@ -271,7 +271,7 @@ $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$cancelledBefore=M
 ClearanceReceiptGateway::$scopeUnavailable=true;
 try{
     same($ui->id,$billing->invoice($ud->id,$user)->id,'Existing debt needs no clearance');
-    refusedWait(StoredWait::unpaid($unreadable,'pending'),fn()=>$cycles->retireUnpaid($unreadable->id),fn()=>MoneyReceiptGateway::$cancelledInvoices,'Unreadable owner scope cannot retire debt or cancel payments');same(['pending',$cancelledBefore],[$ui->fresh()->status,MoneyReceiptGateway::$cancelledInvoices],'Unreadable owner scope cannot retire debt or cancel payments');
+    refusedWait(StoredWait::unpaid($unreadable,'pending'),fn()=>MoneyFacts::retireUnpaid($unreadable, $clock),fn()=>MoneyReceiptGateway::$cancelledInvoices,'Unreadable owner scope cannot retire debt or cancel payments');same(['pending',$cancelledBefore],[$ui->fresh()->status,MoneyReceiptGateway::$cancelledInvoices],'Unreadable owner scope cannot retire debt or cancel payments');
 }finally{ClearanceReceiptGateway::$scopeUnavailable=false;}
 
 // Rejected receipt rerouting must not close the target invoice as a side effect.

@@ -257,7 +257,6 @@ same($ri->id, $paidProof($operation($ri))->invoiceId, 'Partial credit plus charg
 
 $warnings = [];
 Log::listen(static function ($event) use (&$warnings): void { if ($event->level === 'warning') { $warnings[] = [$event->message, $event->context]; } });
-$cycles = new RenewalCycles($bindings, $clock);
 $failed = $holder('failure'); DomainRenewalGateway::$mode = 'throws'; $count = count(DomainRenewalGateway::$calls);
 $notifications = Notification::count(); $failInvoice = $billing->invoice($failed->id); $failOp = $operation($failInvoice);
 same($count+1, count(DomainRenewalGateway::$calls), 'Throwing charge attempted once');
@@ -265,12 +264,12 @@ same('pending', $failInvoice->fresh()->status, 'Failed charge leaves invoice pen
 same($notifications, Notification::count(), 'Unknown collection sends no payment-failed notification');
 expect($warnings && !str_contains(serialize($warnings),'private gateway details'),'Warning does not retain exception details');
 same('Unpaid',RequestFacts::for($failOp,$grants)['invoice_state'],'Unresolved payment remains unpaid to staff');
-commerceReject(fn () => $cycles->retireUnpaid($failOp->id));
+commerceReject(fn () => MoneyFacts::retireUnpaid($failOp, $clock));
 same('pending', $failInvoice->fresh()->status, 'Unknown charge cannot retire unpaid debt');
 ExtensionHelper::addPayment($failInvoice, null, $failOp->amount, transactionId:'late-unknown');
 same($failOp->invoice_id, $paidProof($failOp)->invoiceId, 'Late lost-response settlement funds the original invoice');
 unset(DomainRenewalGateway::$openPayments[$failInvoice->id]);
-commerceReject(fn () => $cycles->retireUnpaid($failOp->id));
+commerceReject(fn () => MoneyFacts::retireUnpaid($failOp, $clock));
 $billing->invoice($failed->id); same($count+1, count(DomainRenewalGateway::$calls), 'Failed charge never automatically retries');
 expect(!str_contains(serialize(MoneyFacts::evidence($failOp)), 'private gateway'), 'No exception text retained');
 
@@ -305,14 +304,14 @@ $contextTime=$clock->instant;$clock->instant=(new DateTimeImmutable('@'.$context
 ExtensionHelper::addPayment($ctxInvoice,null,$ctxOp->amount);same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Settled invoice withdraws collection authority');
 same($says(null),$said($ctxDomain),'Paid by hand, the row reads the same');
 
-$cycles->retireUnpaid($operation($unreserved)->id);
+MoneyFacts::retireUnpaid($operation($unreserved), $clock);
 same('cancelled',$unreserved->fresh()->status,'No AE reservation permits unpaid retirement');
 
 $count=count(DomainRenewalGateway::$calls);
 $current = \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::cycle($declined->fresh(), \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::one($declined->fresh()), $clock->now())['current'];
 same(true, $current['declined'] ?? false, 'The owner page says the Auto Pay charge failed');
 expect(RenewalCycles::virgin($declinedOp), 'Definite decline permits unpaid retirement');
-$cycles->retireUnpaid($declinedOp->id);
+MoneyFacts::retireUnpaid($declinedOp, $clock);
 $replacement = $billing->invoice($declined->id, $user);
 expect($replacement->id !== $di->id, 'Definite decline allows a distinct replacement debt');
 same($replacement->id, $billing->invoice($declined->id)->id, 'Replacement reused without collection');
@@ -324,12 +323,12 @@ $count = count(DomainRenewalGateway::$calls);
 staffPanel();$autoPayStaff=staffUser(['admin.domains.view']);
 Livewire\Livewire::actingAs($autoPayStaff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$submittedOp->id])->assertSee($si->fresh()->number ?: 'Proforma #'.$si->id);
 same('Unpaid', RequestFacts::for($submittedOp,$grants)['invoice_state'], 'Reservation is not settlement');
-commerceReject(fn () => $cycles->retireUnpaid($submittedOp->id));
+commerceReject(fn () => MoneyFacts::retireUnpaid($submittedOp, $clock));
 ExtensionHelper::addProcessingPayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
 same('Unpaid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Processing remains pending');
 ExtensionHelper::addFailedPayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
 same('Unpaid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Failed native transaction is not settlement');
-commerceReject(fn () => $cycles->retireUnpaid($submittedOp->id));
+commerceReject(fn () => MoneyFacts::retireUnpaid($submittedOp, $clock));
 $restorePending=nativeFixtureCheckpoint();DB::transaction(fn()=>$si->refresh()->update(['status'=>'cancelled']));
 same('Cancelled', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Cancelled invoice state is current');
 commerceReject(fn () => $billing->invoice($submitted->id, $user));

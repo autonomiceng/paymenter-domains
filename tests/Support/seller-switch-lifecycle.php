@@ -87,6 +87,6 @@ $sellerLifecycle = static function (int $i, string $action) use ($fixturePorts, 
         }
         same($calls, $state->calls, 'Repeated workers cannot replay after seller changes');
         commerceReject(fn () => RefundProof::requireUnsent($result->fresh(), $result->domain->fresh()));
-        commerceReject(fn () => DomainReservations::releaseTerminal($result->domain->domain));
+        expect(DomainReservations::held($result->domain->domain), 'The original order still holds the name');
     }
 };

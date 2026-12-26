@@ -203,7 +203,7 @@ foreach (['pending','status','charge','duplicate','short','owner','expiry','late
 }
 $op=$prepare(placeholderComFixtureName('sent-rejected-transfer-placeholder.com')); $observe->fault='reject'; $r=$reconcile->run($op->id);
 same('uncertain',$r->state,'Rejected status and empty history cannot prove finality or the failed fee'); same('transfer_pending',$r->domain->status,'No invented terminal transfer observation');
-same(null,$refunds->creditRejected($r->id),'Unproved finality cannot return money'); commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::releaseTerminal($r->domain->domain));
+same(null,$refunds->creditRejected($r->id),'Unproved finality cannot return money'); expect(\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::held($r->domain->domain), 'The original order still holds the name');
 same(null,MoneyFacts::returnOf($r->fresh()),'Sent rejection never credited'); same($r->domain->domain,$r->domain->fresh()->reservation_name,'Sent rejection retains reservation');
 // Existing native fixture is needed for audited account/attempt locks and the real payment-return lifecycle.
 app()->instance(AccountBindings::class,$readBindings);app()->instance(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class,$refunds);
@@ -262,7 +262,7 @@ same(null,$refunds->creditRejected($r->id),'Repeated recovery never funds a seco
 commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($r,$r->domain));
 commerceReject(fn()=>$inputs->submitCode(tap(\Illuminate\Http\Request::create('/transfer','POST',['transfer_code'=>'Changed']),fn($q)=>$q->setUserResolver(fn()=>$user)),$r->id));
 $engine->execute($r->id);same($writes,$state->calls,'Settlement never replays awaiting_code or another purchase');
-commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::releaseTerminal($r->domain->domain));
+expect(\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::held($r->domain->domain), 'The original order still holds the name');
 commerceReject(fn()=>operationWrite($r->fresh(),['policy'=>[...$r->policy,'enom_answer'=>[...$final,'actor_id'=>0]]]));
 // The same finality proof uses the existing original-receipt port, including recovery after a lost refund reply.
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');

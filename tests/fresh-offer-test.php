@@ -183,7 +183,7 @@ $cases['refusal'] = static function () use (&$entry, &$legacy, &$why, &$category
     $legacy('Deleted Domains server identity');
     same($extension, (array) DB::table('extensions')->where('id',$extensionId)->sole(), 'Deleted identity evidence is preserved');
     DB::table('extensions')->where('id',$extensionId)->delete();
-    $payload = json_encode(['displayName'=>'Paymenter\\Extensions\\Servers\\Domains\\Jobs\\SyncPrices']);
+    $payload = json_encode(['displayName'=>Paymenter\Extensions\Servers\Domains\Jobs\RunRuntime::class]);
     $jobId = DB::table('jobs')->insertGetId(['queue'=>'default','payload'=>$payload,'attempts'=>0,'available_at'=>1,'created_at'=>1]);
     try { $entry->installed(); } catch (DomainException) {}
     $legacy('Queued Domains work');

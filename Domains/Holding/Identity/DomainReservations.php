@@ -26,12 +26,6 @@ final class DomainReservations
         });
     }
 
-    public static function releaseTerminal(string $input): void
-    {
-        $name = CanonicalName::normalize($input);
-        DB::transaction(static fn () => self::releaseLocked($name));
-    }
-
     /** Unfunded closure must release inside its SAME full native-prefix transaction. */
     public static function releaseUnfunded(array $locks): void
     {

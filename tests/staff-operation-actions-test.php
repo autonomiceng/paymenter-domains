@@ -81,8 +81,7 @@ $actions->assertActionVisible('refund')->callAction('refund',['reason'=>'Custome
 echo "Native refund passed.\n";
 same('rejected',$op->fresh()->state,'Native refund uses engine disposition');expect($credit()>$before,'Exact engine account credit applied');
 same('account_credit',MoneyFacts::returnOf($op->fresh())['to'],'Engine once marker');
-\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::releaseTerminal($op->domain->domain);
-same(null,$op->domain->fresh()->reservation_name,'Proven unsent registration releases only after committed credit');
+same(false, \Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::held($op->domain->domain),'Proven unsent registration releases only after committed credit');
 // A failed native credit keeps the audited rejection; the separately permitted UI retry succeeds once.
 $retry=$held('staff-credit-retry-placeholder.com'); $before=$credit();
 DB::unprepared("CREATE TRIGGER staff_credit_fail BEFORE UPDATE ON credits BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END");

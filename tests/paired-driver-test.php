@@ -37,7 +37,7 @@ foreach ([0, 1] as $i) {
         same($calls, $state->calls, 'Duplicate workers after repeated switches send nothing');
         same($money, scenarioMoney(), 'No duplicate invoice, charge or credit');
         commerceReject(fn () => RefundProof::requireUnsent($result->fresh(), $result->domain->fresh()));
-        commerceReject(fn () => DomainReservations::releaseTerminal($result->domain->domain));
+        expect(DomainReservations::held($result->domain->domain), 'The original order still holds the name');
         same($result->domain->domain, $result->domain->fresh()->reservation_name, 'Accepted and unknown names remain globally reserved');
         scenarioSwitch($fixturePorts, $tlds[1 - $i]->server_id);
         $cart = commerceCart($user);

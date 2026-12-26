@@ -167,7 +167,7 @@ $cases['pricing']=static function()use($fixed):void{extract($fixed);$pin();
     foreach (['8.00','5.00'] as $cost) {
         $rates = [];
         foreach ([['register',1],['register',3],['renew',1],['transfer',1]] as [$action,$term]) {
-            $rates[] = new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CatalogueRate($action,$term,$cost,'synthetic',$now,$now->modify('+1 day'));
+            $rates[] = [$action,$term,$cost];
         }
         fixtureObserveOfferEntry($fixturePorts,$fixtureClock,$binding,'com',$rates);
         Illuminate\Support\Once::flush(); $checkout->call('checkout',['contact'=>commerceOrderContact($user),'save_account'=>false]);
@@ -184,7 +184,7 @@ $cases['pricing']=static function()use($fixed):void{extract($fixed);$pin();
     // A new active offer revision refreshes evidence once even when the visible retail is unchanged.
     // Only the transfer cost moves here: a read that repeats every price keeps the revision and the cart's check.
     $beforeReads = $reads->calls;
-    $rates[3] = new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CatalogueRate('transfer',1,'5.10','synthetic',$now,$now->modify('+1 day'));
+    $rates[3] = ['transfer',1,'5.10'];
     fixtureObserveOfferEntry($fixturePorts,$fixtureClock,$binding,'com',$rates);
     Illuminate\Support\Once::flush(); $checkout->call('checkout',['contact'=>commerceOrderContact($user),'save_account'=>false]);
     same($ordersBefore+1,Order::count(),'A refreshed cart sells at the synced price');

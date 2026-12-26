@@ -66,7 +66,7 @@ $unavailable = []; $unreadable = [];
 foreach (['changed' => ['20.00', 'actual_charge_changed'], 'overrun' => ['14.00', 'actual_cost_overrun']] as $case => [$limit, $reason]) {
     config(['domains.enom_identity.environment' => null]);
     [$seed, $compDomain, $compBinding] = $makeRenewal(placeholderComFixtureName('multiyear-'.$case.'-placeholder.com'), false);
-    $cycles->retireUnpaid($seed->id);
+    MoneyFacts::retireUnpaid($seed, $clock);
     $clock->instant = new DateTimeImmutable('2027-09-27T12:00:00Z'); $review($compDomain);
     $comp = $cycles->complimentary($compDomain->id, $staff, 2, new Money($limit, 'USD'), 'staff_reviewed');
     same('0.00', $comp->amount, 'Complimentary two-year customer amount remains zero');

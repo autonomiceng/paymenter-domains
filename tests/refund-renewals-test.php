@@ -114,7 +114,7 @@ foreach(['reply_lost','fallback','possible_send','observed','missing_funding'] a
 $before=$credit(); $refunds->refundHeld($staff,$op->id,'service_cancelled');
 same($before+PricingRule::minor($op->amount),$credit(),'Proven prewire refusal credited'); same($attempt,renewalRecord($op),'Sealed audit untouched');
 // The balance forecast counts a renewal closed unpaid until the day its replacement would be due, but not while a payment on it is going back.
-[$early,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('refund-forecast-placeholder.com'),false);$cycles->retireUnpaid($early->id);
+[$early,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('refund-forecast-placeholder.com'),false);MoneyFacts::retireUnpaid($early, $clock);
 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id)->sole();
 $counted=static fn(string $day):int=>array_sum(array_map(static function(bool $managed)use($account,$d,$day):int {
     DB::table('domains_domains')->where('id',$d->id)->update(['billing_managed'=>$managed]);
@@ -126,7 +126,7 @@ DB::transaction(fn()=>InvoiceTransaction::create(['invoice_id'=>$bill->id,'amoun
 same(0,$counted($dayBefore),'Billing issues nothing while the payment is going back');
 $refunds->creditRejected($early->id);same(1,$counted($dayBefore),'It counts again once the payment is back');
 // Retired cancelled debt is never dispatched on late payment. Credit once to resolve financial conflict.
-[$retired,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('refund-late-retired-placeholder.com'),false); $cycles->retireUnpaid($retired->id);
+[$retired,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('refund-late-retired-placeholder.com'),false); MoneyFacts::retireUnpaid($retired, $clock);
 expect(\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::retired($retired->fresh(),$d->fresh()),'An unpaid closure stays retired on its rows');
 same('cancelled',$bill->fresh()->status,'Retired debt stays cancelled');
 same(0,InvoiceTransaction::where('invoice_id',$bill->id)->count(),'Retired debt has no transaction');
@@ -167,7 +167,7 @@ InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'1.00','fee'=>'0.0
 commerceReject(fn()=>DB::transaction(function()use($d,$replacement){$l=HoldingLocks::take($d);RenewalFunding::requireCurrent($replacement->fresh(),$l);}));
 same(null,$refunds->creditRejected($retired->id),'Later financial activity cannot create a second credit');
 // A retired invoice with only a partial/failed payment cannot borrow the replacement payment.
-[$partial,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('refund-retired-partial-placeholder.com'),false); $cycles->retireUnpaid($partial->id);
+[$partial,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('refund-retired-partial-placeholder.com'),false); MoneyFacts::retireUnpaid($partial, $clock);
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded']);
 $before=$credit();
 same(['amount'=>'1.00','currency'=>'USD'],$refunds->creditRejected($partial->id),'Partial retired payment returns immediately');
@@ -224,7 +224,7 @@ MoneyReceiptGateway::automatic($overBill,'receipt_overpaid',200);
 $refunds->creditRejected($over->id);$overOutcome=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($over->fresh());
 same([PricingRule::minor($over->amount),0],[$overOutcome->returned(),$overOutcome->refunded()],'The payment AE returned is not the closed renewal\'s line return');
 MoneyReceiptGateway::$sends=0; // The cases below count their own gateway sends.
-[$card,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('retired-card-partial-placeholder.com'),false);$cycles->retireUnpaid($card->id);
+[$card,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('retired-card-partial-placeholder.com'),false);MoneyFacts::retireUnpaid($card, $clock);
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_partial']);
 same('pending',$presenter->invoiceOutcome($user,(int)$bill->id)->money,'A capable receipt is not promised account credit before the sweep');
 $before=$credit();$refunds->creditRejected($card->id);same('Refunded',\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($card->fresh())[0]??null,'A closed receipt without an automatic return gets its own reserved return');
@@ -437,7 +437,7 @@ same($staff->id,$fallback->fresh()->policy['renewal_replacement']['actor_id'],'O
 // A reversed receipt retains its Domains credit attribution even after the pooled balance was spent.
 // The gateway boundary replays local observations only; no Stripe or registrar calls are installed.
 $legacyGateway=$gateway;
-[$reversed,$reversedDomain,,$reversedInvoice]=$makeRenewal(placeholderComFixtureName('reversed-credit-placeholder.com'),false);$cycles->retireUnpaid($reversed->id);
+[$reversed,$reversedDomain,,$reversedInvoice]=$makeRenewal(placeholderComFixtureName('reversed-credit-placeholder.com'),false);MoneyFacts::retireUnpaid($reversed, $clock);
 $receipt=InvoiceTransaction::create(['invoice_id'=>$reversedInvoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$legacyGateway->id,'transaction_id'=>'pi_domains_reversed']);
 InvoiceTransaction::create(['invoice_id'=>$reversedInvoice->id,'amount'=>'0.25','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$legacyGateway->id,'transaction_id'=>'pi_domains_other']);
 foreach(['pi_domains_reversed'=>100,'pi_domains_other'=>25] as $ref=>$minor){

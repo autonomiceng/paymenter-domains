@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{
-    CatalogueRate, NativeCatalogue, PriceCatalogue, PricingRules,
+    NativeCatalogue, PriceCatalogue, PricingRules,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;

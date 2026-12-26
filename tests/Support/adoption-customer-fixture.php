@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalCycles};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerRenewalController};
@@ -117,7 +117,7 @@ $renewalControls=static fn(string $html)=>storefrontDom($html)->query('//form[@a
 // Where the page leads to pay, wherever that link is. History only names past invoices.
 $payLinks=static fn(string $html)=>array_map(static fn($a)=>$a->value,iterator_to_array(storefrontDom($html)->query('//a[not(ancestor::section[@id="history"])]/@href[contains(.,"/invoices/")]')));
 DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'pending']);
-$cycles=new RenewalCycles($bindings,$clock);$cycles->retireUnpaid($op->id);
+MoneyFacts::retireUnpaid($op, $clock);
 same(['state'=>'cancelled'],$owners->present($d->fresh(),false)->renewalInvoice,'Adopted retired cycle remains visible without forms');
 config(['settings.credits_auto_use'=>false]);
 foreach(['unpaid','refund'] as $replacementCase){
