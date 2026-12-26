@@ -10,7 +10,6 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalAutoPay};
 set_exception_handler(static function(Throwable $e):never{fwrite(STDERR,$e::class.': '.$e->getMessage()."\n".$e->getTraceAsString()."\n");exit(1);});
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);Mail::fake();
@@ -21,7 +20,7 @@ $holder=static function(string $suffix)use($makeRenewal,$checkout,$on,$clock,$cy
     config($checkout);[$old,$d,$b]=$makeRenewal(placeholderComFixtureName('late-'.$suffix.'-placeholder.com'),false);
     $clock->instant=new DateTimeImmutable('2027-10-19T12:00:00Z');$cycles->expireUnpaid($d->id);
     same('renewal_cancelled_unpaid',$old->fresh()->safe_code,'Untouched ordinary debt closes at expiry');
-    config($on);$s=$server->settings()->firstOrNew(['key'=>EnomTestRenewal::KEY]);$s->encrypted=true;$s->type='string';$s->value=json_encode(['fingerprint'=>$b->fingerprint,...EnomTestRenewal::protocol($b)]);$s->save();
+    config($on);registrarFeaturesOn($server,'renewal');
     return [$d,$b];
 };
 $actor=staffUser(['admin.domains.view','admin.domains.manage-policy',StaffSettingsReview::permission('late_renewal')]);

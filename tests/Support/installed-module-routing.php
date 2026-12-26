@@ -14,13 +14,7 @@ function installedModuleRouting($bindings,$precheck): array
     app()->instance(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck::class,$precheck);
     enomTestSite();
     // Explicit local fixture premise; never inferred from the read reply or staff sales intent.
-    foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key','enom')->get() as $account){
-        $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
-        foreach([\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class] as $type){
-            \App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key'=>$type::KEY],
-                ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...$type::protocol($binding)])]);
-        }
-    }
+    foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key','enom')->get() as $account){registrarFeaturesOn((int)$account->server_id,'renewal','transfer');}
     installedFixtureRenewalReviews();
     foreach([
         \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class,
@@ -52,10 +46,7 @@ function installedFixtureRenewalReviews(): void
     if(!app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class)->hasRegistrar('namesilo')){return;}
     foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key','namesilo')->get() as $account){
         $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
-        $actor=\App\Models\User::where('email','fixture-enrollment@example.test')->sole();
-        $type=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::class;
-        $review=new $type($actor->id,$binding->serverId,null,'test_renewal',$type::ticket($actor->id,$binding->serverId,null,'test_renewal',$type::stamp($binding->serverId,null)),'Synthetic installed annual renewal review');
-        \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\NameSiloFeatureSettings::review($review,['accept'=>true,'verified'=>true],'renewal');
+        registrarFeaturesOn($binding->serverId,'renewal');
         expect(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\NameSiloFeatureSettings::accepted($binding,'renewal'),'Installed synthetic annual renewal acceptance is explicit');
     }
 }

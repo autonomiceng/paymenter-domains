@@ -33,7 +33,7 @@ enomTestSite();
 if(!isset($resumeEnomFixture)){
 saveDefaultRule(['mode'=>'markup_percent','markup'=>'30.00','round_up'=>'none']);
 $tld=installedOfferEvidence($binding,$clock);
-$write('test_renewal',['accept'=>true,'verified'=>true]);
+registrarFeaturesOn($server,'renewal');
 $write('tld_settings',['enabled'=>true,'register'=>true,'transfer'=>false,'renew'=>true,'min_years'=>1,'max_years'=>1,'verified'=>true],$tld->id);
 $write('publish',[],$tld->id);$write('seller',['seller'=>(string)$server->id,'register'=>true,'transfer'=>false],$tld->id);
 }

@@ -60,7 +60,7 @@ $profileReply=$exchange;$registration->mode='300';
 // The fixture's approved account gets this Live site's entry and limits before the paid requests.
 config(['domains.namesilo_account.environment'=>'live','domains.namesilo_live'=>[
     'accounts'=>[['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'40.00']]]]);
-Server::findOrFail($binding->serverId)->settings()->create(['key'=>'domains_namesilo_transfer','type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,'enabled'=>true])]);
+registrarFeaturesOn($binding->serverId,'transfer');
 $orders=[];
 foreach(['register','transfer'] as $action){
     foreach($action==='register'?['allowed','withdrawn','lost']:['allowed','withdrawn'] as $scenario){

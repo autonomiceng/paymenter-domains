@@ -68,9 +68,7 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         // retained plans; sale admission remains independently closed until acceptance returns.
         $deployment = config('domains');
         config(['domains.enom_identity.environment' => null]);
-        $renewal = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class;
-        App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key' => $renewal::KEY],
-            ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $binding->fingerprint, ...$renewal::protocol($binding)])]);
+        registrarFeaturesOn($binding->serverId, 'renewal');
         (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
         // Check before synthetic fixture ports or a later edit can repair the installed publication.
         Illuminate\Support\Once::flush();

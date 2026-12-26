@@ -21,10 +21,7 @@ app()->instance(Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCat
 // and the reviewed renewal and transfer protocols, then rebuild that composition with this fixture's account bindings.
 enomTestSite();
 $enom=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
-App\Models\Server::findOrFail($enom->serverId)->settings()->updateOrCreate(['key'=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::KEY],
-    ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$enom->fingerprint,...Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::protocol($enom)])]);
-App\Models\Server::findOrFail($enom->serverId)->settings()->updateOrCreate(['key'=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::key($enom,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::KEY)],
-    ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$enom->fingerprint,...Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::protocol($enom)])]);
+registrarFeaturesOn($enom->serverId,'renewal','transfer');
 Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();
 app('view')->addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 same(null,PricingEditorNotice::missing(),'Pinned pricing notice hooks are available');

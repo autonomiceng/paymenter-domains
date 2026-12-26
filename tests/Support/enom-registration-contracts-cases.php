@@ -117,7 +117,7 @@ same($before+1,count($GLOBALS['enomWire']['forms']),'Staff Refresh now makes one
 same('GetBalance',$GLOBALS['enomWire']['forms'][array_key_last($GLOBALS['enomWire']['forms'])]['Command'],'Existing staff Refresh now reads the opted-in TEST balance');
 $manualBalance=fixtureBalance((int) $server->id);
 same(['manual','USD',null],[$manualBalance->source,$manualBalance->currency,$manualBalance->last_error_code],'Staff balance action records fresh USD evidence');
-$write('test_renewal',['accept'=>true,'verified'=>true]);
+registrarFeaturesOn($server,'renewal');
 $write('processing',['enabled'=>true,'confirmed'=>true]);$write('publish',[],$tld->id);
 $product=app(NativeCatalogue::class)->product($tld,'register');expect($product!==null,'Real active publication follows deliberate processing activation');
 same('available',$front->check('paid-test-placeholder.com')['status'],'Explicit search');

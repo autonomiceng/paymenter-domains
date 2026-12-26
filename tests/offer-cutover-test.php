@@ -16,7 +16,6 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Illuminate\Support\Facades\DB;
 require_once __DIR__.'/Support/staff-panel.php';
@@ -39,7 +38,7 @@ same('10.40',$prices->renewal($binding->serverId,$binding->fingerprint,'com','US
 commerceReject(fn()=>$caps->requireRenewal($binding,'com'));
 // Explicit synthetic TEST deployment gates; protocol proof is independent of new offer facts.
 enomTestSite();
-App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key'=>EnomTestRenewal::KEY],['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...EnomTestRenewal::protocol($binding)])]);
+registrarFeaturesOn($binding->serverId,'renewal');
 $q=new Query($binding,['com'],'register');$revision=fn()=>$ports->readOffers($q,Context::Staff)[0]->revision;
 
 // Start with unknown facts and existing native rows. One bounded account feed
