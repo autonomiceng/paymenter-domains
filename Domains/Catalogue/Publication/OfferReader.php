@@ -76,7 +76,7 @@ final class OfferReader
         $tlds = $fetch(OfferState::query('domains_tlds')->where($scope)->orderBy('id'))->get()->keyBy(static fn ($t) => $t->server_id.':'.$t->tld);
         $prices = $fetch(OfferState::prices()->where($scope)->orderBy('id'))->get()->groupBy(static fn ($p) => $p->server_id.':'.$p->tld);
         // Native plan prices are read, not locked: locked callers already hold their native locks.
-        $models = Tld::hydrate($tlds->map(static fn ($t) => (array) $t)->values()->all());
+        $models = Tld::hydrate($tlds->map(static fn ($t) => (array) $t)->all());
         $native = NativeCatalogue::retail($models);
         // Longer renewals have no native plan. Staff see the same current retail rule as the owner.
         if ($context === Context::Staff) {
@@ -94,7 +94,7 @@ final class OfferReader
         }
         $retail = $tlds->map(static fn ($t) => $native[$t->id]);
         $freshness = $display ? CatalogueFreshness::readable() : CatalogueFreshness::current($lock);
-        if ($display) { return $this->displayRows($queries, $servers, $accounts, $defaults, $policies, $tlds, $prices, $retail, $context, $freshness, $project); }
+        if ($display) { return $this->displayRows($queries, $servers, $accounts, $defaults, $policies, $models, $prices, $retail, $context, $freshness, $project); }
         $result = []; $evaluator = new Evaluator; $now = $this->clock->now();
         foreach ($queries as $i => $query) {
             $binding = $query->binding; $d = $defaults[$binding->serverId]; $batch = [];
@@ -127,16 +127,16 @@ final class OfferReader
         return $result;
     }
 
-    private function displayRows(array $queries, $servers, $accounts, array $defaults, $policies, $tlds, $prices, $retail, Context $context, ?CatalogueFreshness $freshness, ?\Closure $project): array
+    private function displayRows(array $queries, $servers, $accounts, array $defaults, $policies, $models, $prices, $retail, Context $context, ?CatalogueFreshness $freshness, ?\Closure $project): array
     {
         $result = []; $ready = []; $evaluator = new Evaluator; $now = $this->clock->now();
         foreach ($queries as $query) {
             $b = $query->binding; $id = $b->serverId; $batch = [];
             foreach ($query->tlds as $name) {
-                $batch[$name] = [];
+                $batch[$name] = []; $model = $models[$id.':'.$name] ?? null;
                 try {
-                    $tld = $tlds[$id.':'.$name] ?? null; $rows = $prices[$id.':'.$name] ?? collect();
-                    if (!$tld || !$freshness) { continue; }
+                    if (!$model || !$freshness) { continue; }
+                    $tld = (object) $model->getAttributes(); $rows = $prices[$id.':'.$name] ?? collect();
                     foreach ([$tld, ...$rows] as $row) {
                         if ($row->account_fingerprint !== $b->fingerprint || $row->registrar_key !== $b->registrarKey) { throw new \DomainException(self::BINDING_CHANGED); }
                     }
@@ -161,7 +161,7 @@ final class OfferReader
                     }
                 } catch (\PDOException $error) { throw $error; } catch (\Throwable) { $batch[$name] = []; } // One malformed ending cannot poison its siblings.
                 finally {
-                    if ($project !== null) { $batch[$name] = $project($b, $name, $batch[$name], $policies[$name] ?? null); }
+                    if ($project !== null) { $batch[$name] = $project($b, $name, $batch[$name], $policies[$name] ?? null, $model); }
                 }
             }
             $result[] = $batch;
