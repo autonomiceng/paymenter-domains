@@ -517,7 +517,7 @@ class ViewDomain extends RecordDetailPage
             $request=DomainNotices::headRequest($d,$status,$held,$notice);
             if (($notice['resume']??false)&&$request&&!$held&&!$requestLinked) { $notice['action']=['label'=>'Check request #'.$request,'url'=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request'=>$request])]; }
             if ($d->adoptionPending() && Staff::can(Staff::ADOPT_PREVIEW)) {
-                $notice['action'] ??= ['label'=>'Check domain','url'=>DomainResource::getUrl('adopt',['service'=>$d->service_id])];
+                $notice['action'] ??= ['label'=>'Import domains','url'=>DomainResource::getUrl('adopt')];
             }
             $links=array_values(array_filter([$notice['action']??null,$notice['link']??null],fn(?array $l)=>$l!==null&&($l['url']??null)!==null));
             if (($next=DomainDecisions::nextStep($notice['title']??null))!==null) { $notice['title']=$next; }

@@ -81,20 +81,19 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     $nativeSuccessful=true; return;
 }
 $open(staffUser([Staff::VIEW]))->assertForbidden();
-foreach ([Staff::ADOPT, Staff::ADOPT_PREVIEW, 'admin.domains.manage', 'admin.services.update'] as $permission) {
-    $open(staffUser(array_values(array_diff($permissions,[$permission]))))->assertForbidden();
-}
+$open(staffUser([Staff::ADOPT_PREVIEW]))->assertForbidden();
+same([], $wire->calls, 'No discovery without view and preview');
 config(['domains.adoption.enabled'=>false]);
-$open($staff)->assertForbidden();
-$preview = Livewire::actingAs(staffUser([Staff::VIEW,Staff::ADOPT_PREVIEW]))->test(AdoptDomain::class, ['service'=>$service->id]);
-same([], $wire->calls, 'No discovery without all grants and enabled imports');
+$preview = $open(staffUser([Staff::VIEW,Staff::ADOPT_PREVIEW]))->assertSuccessful();
+same($service->id,$preview->get('rows')[$enom]['example.com']['service'],'Preview finds a staged native service');
 $preview->call('choose',$enom,'example.com')->set('reason','Verified customer')->call('check')->assertSet('review.code','ready')->call('confirm')->assertForbidden();
-same(0, Domain::count(), 'Direct preview cannot confirm');
+same(0, Domain::count(), 'Preview cannot confirm');
 config(['domains.adoption.enabled'=>true]);
+$used = DB::table('domains_read_budgets')->where('server_id',$enom)->value('used');
 $page = $open($staff)->assertSuccessful()->assertDontSee($owner->email)->assertDontSee('PRIVATE');
 expect(isset($page->get('accounts')[$ns]['error']), 'One account down');
 same($service->id, $page->get('rows')[$enom]['example.com']['service'], 'import.list: Matching service on the other account is usable');
-same(1, DB::table('domains_read_budgets')->where('server_id',$enom)->value('used'), 'List charged to account read budget');
+same($used+1, DB::table('domains_read_budgets')->where('server_id',$enom)->value('used'), 'List charged to account read budget');
 $otherWire->down = false; $calls = count($wire->calls);
 $page->call('scan',$ns);
 same($calls, count($wire->calls), 'Retry only the failed account');

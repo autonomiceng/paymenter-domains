@@ -20,6 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** The staff domain page head: the most urgent notice, its links, and request links in status text. Request-local; never cache across actors. */
 final class DomainNotices
 {
+    public const NEAR_DUE = 'No renewal invoice this time. Check with the customer about renewal before the domain expires.';
     /** The request a status step names, when this panel can open it. */
     public static function requestUrl(array $status): ?string
     { return $status['request']?Facts::url(fn()=>OperationResource::getUrl('view',['record'=>$status['request']])):null; }
@@ -122,7 +123,7 @@ final class DomainNotices
         }
         if ($payment!==null) { return $payment; }
         if ($d->provenance==='adopted'&&($d->observation['adoption_review']['near_due']??false)===true&&!RenewalStop::stopped(RenewalStop::read($d))) {
-            return ['title'=>'Imported after the invoice date. No renewal invoice was issued.','tone'=>'warning',
+            return ['title'=>self::NEAR_DUE,'tone'=>'warning',
                 'action'=>['label'=>'Open service','url'=>Facts::url(fn()=>\App\Admin\Resources\ServiceResource::getUrl('edit',['record'=>$d->service_id]))]];
         }
         if (!DomainDecisions::account($d)) { return ['title'=>DomainDecisions::NO_ACCOUNT,'tone'=>'warning']; }

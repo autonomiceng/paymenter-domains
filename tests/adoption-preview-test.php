@@ -133,7 +133,7 @@ config(['domains.adoption.enabled'=>true]); staffPanel();
 app()->instance(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionReader::class,$reader);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);
-$page=\Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\AdoptDomain::class, ['service'=>$service->id])
+$page=\Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\AdoptDomain::class)
     ->call('choose',$binding->serverId,'example.com')->set('reason','Synthetic TEST rehearsal')->call('check')->assertSet('review.details.test_only',true);
 $before=[Domain::count(),count($wire->calls)]; $denied=false;
 try { $commit->confirm($page->get('ticket'),$staff); } catch (\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRefused) { $denied=true; }

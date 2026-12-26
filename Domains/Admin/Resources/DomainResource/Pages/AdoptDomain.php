@@ -22,7 +22,8 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, State};
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
-use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionReader, AdoptionRefused, AdoptionRenewalEligibility, ImportInventory};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices;
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionDraft, AdoptionReader, AdoptionRefused, AdoptionRenewalEligibility, ImportInventory};
 
 class AdoptDomain extends Page
 {
@@ -35,7 +36,6 @@ class AdoptDomain extends Page
     #[Locked] public ?string $ticket = null;
     #[Locked] public ?int $adoptedId = null;
     #[Locked] public ?string $refusal = null;
-    #[Locked] public ?int $direct = null;
     public ?string $customer = null;
     public string $reason = '';
     public bool $stop = false;
@@ -43,33 +43,26 @@ class AdoptDomain extends Page
 
     public function getTitle(): string { return 'Import domains'; }
     public function getBreadcrumb(): string { return $this->getTitle(); }
-    public static function enabled(): bool
-    { return config('domains.adoption.enabled', false) === true && collect(AdoptionCommit::PERMISSIONS)->every(fn ($p) => Staff::can($p)); }
-
-    public function mount(?int $service = null): void
+    private function canConfirm(): bool
     {
-        $this->direct = $service ?? (request()->integer('service') ?: null);
-        $this->hydrate();
-        if (!$this->direct) { $this->scan(); return; }
-        $inventory = app(ImportInventory::class);
-        $this->accounts = $inventory->accounts();
-        $this->rows = $inventory->unmatched($this->accounts, $this->direct);
-        $this->accounts = array_intersect_key($this->accounts, $this->rows);
-        abort_unless(count($this->rows) === 1, 404);
+        return !$this->review['details']['test_only'] && config('domains.adoption.enabled', false) === true
+            && collect(AdoptionCommit::PERMISSIONS)->every(fn ($p) => Staff::can($p))
+            && ($this->target['service'] || AdoptionDraft::allowed(Staff::viewer(Auth::user())));
     }
-    public function hydrate(): void
-    { abort_unless($this->direct ? Staff::can(Staff::ADOPT_PREVIEW) : self::enabled(), 403); }
+
+    public function mount(): void { $this->scan(); }
+    public function hydrate(): void { abort_unless(Staff::can(Staff::ADOPT_PREVIEW), 403); }
 
     protected function getHeaderActions(): array
     {
-        return [Sheet::button(Action::make('refreshList')->label('Refresh')->visible(fn () => !$this->target && self::enabled())
+        return [Sheet::button(Action::make('refreshList')->label('Refresh')->visible(fn () => !$this->target)
             ->action(fn () => $this->scan()))];
     }
 
     public function scan(?int $retry = null): void
     {
-        abort_unless(self::enabled() && !$this->target, 403);
-        $this->reset('adoptedId', 'direct', 'refusal');
+        abort_unless(Staff::can(Staff::ADOPT_PREVIEW) && !$this->target, 403);
+        $this->reset('adoptedId', 'refusal');
         $inventory = app(ImportInventory::class);
         if ($retry === null) { $this->accounts = $inventory->accounts(); }
         foreach ($this->accounts as $id => $group) {
@@ -77,7 +70,7 @@ class AdoptDomain extends Page
             unset($group['names'], $group['error']);
             try { $group['names'] = $inventory->scan($id); }
             catch (\BadMethodCallException) { $group['error'] = 'Not supported by this registrar.'; }
-            catch (\Throwable $e) { $this->diagnostic($e, 'inventory'); $group['error'] = 'The registrar didn’t answer.'; }
+            catch (\Throwable $e) { $this->diagnostic($e, 'inventory'); $group['error'] = "Couldn't get the full list."; }
             $this->accounts[$id] = $group;
         }
         $this->rows = $inventory->unmatched($this->accounts);
@@ -127,7 +120,7 @@ class AdoptDomain extends Page
 
     public function confirm(): void
     {
-        abort_unless($this->ticket && self::enabled() && !$this->review['details']['test_only'], 403);
+        abort_unless($this->ticket && $this->canConfirm(), 403);
         try {
             $d = app(AdoptionCommit::class)->confirm($this->ticket, Auth::user(),
                 $this->standard && Review::renewalCase($this->review['details']) === 'unproven');
@@ -190,13 +183,13 @@ class AdoptDomain extends Page
         $labels = Staff::can('admin.users.view') ? User::whereKey($owners->all())->get()->keyBy('id') : [];
         if ($this->adoptedId) { $sections[] = $this->completed(Domain::findOrFail($this->adoptedId)); }
         if (!$this->accounts) { $sections[] = self::line('accounts', 'Connect a registrar account under Registrars.'); }
-        elseif (!$this->direct && !array_filter($this->rows) && !array_column($this->accounts, 'error')) {
-            $sections[] = self::line('empty', 'No domains to import.');
+        elseif (!array_filter($this->rows) && !array_column($this->accounts, 'error')) {
+            $sections[] = self::line('empty', 'No domains to import from '.collect($this->accounts)->pluck('label')->join(', ', ' or ').'.');
         } else {
             foreach ($this->accounts as $id => $group) {
                 $rows = [];
                 if ($error = $group['error'] ?? null) {
-                    $rows[] = self::line('failed-'.$id, $error, $this->target ? null : Sheet::button(Action::make('retry'.$id)->label('Try again')->action(fn () => $this->scan($id))));
+                    $rows[] = self::line('failed-'.$id, $error, $this->target ? null : Sheet::button(Action::make('retry'.$id)->label('Try again')->action(fn () => $this->scan($id))))->named('inventory-retry');
                 }
                 foreach ($this->rows[$id] ?? [] as $name => $row) {
                     $open = ($this->target['account'] ?? null) === $id && $this->target['name'] === $name;
@@ -214,7 +207,7 @@ class AdoptDomain extends Page
                     }
                     if ($open) { array_push($rows, ...$this->fields()); }
                 }
-                if ($rows || !$this->direct) { $sections[] = Sheet::section($group['label'], $rows ?: [self::line('empty'.$id, 'No domains to import.')], key: 'account'.$id); }
+                $sections[] = Sheet::section($group['label'], $rows ?: [self::line('empty'.$id, 'No domains to import.')], key: 'account'.$id);
             }
         }
         return $schema->components([Sheet::single($sections)]);
@@ -277,6 +270,7 @@ class AdoptDomain extends Page
                 ->extraAttributes(['class' => 'domains-import-fields']);
         }
         $window = false;
+        $near = !$r['do_not_renew'] && !$calendar;
         if ($r['do_not_renew']) {
             $terms[] = Row::make('Renewal', Value::fact(Fact::words('Do not renew'), 'No invoice, reminder or renewal request.'));
         } elseif (!$r['renewal_eligibility']['eligible'] && !($manual && $this->standard)) {
@@ -285,13 +279,16 @@ class AdoptDomain extends Page
             $terms[] = Row::make('Annual charge', Value::fact(Fact::words('Complimentary ($0.00)')));
         } else {
             $terms[] = Row::make('Annual charge', Value::fact(Fact::moneyText(Fact::money($r['gross'])->text.' including tax')));
-            $terms[] = Row::make('Renewal invoice', Value::fact(Fact::day($calendar['issue'])));
-            $terms[] = Row::make('Payment due', Value::fact(Fact::day($calendar['due'])));
-            $window = BillingCalendar::reached($calendar['issue'], app(Clock::class)->now());
+            if ($calendar) {
+                $window = BillingCalendar::reached($calendar['issue'], app(Clock::class)->now());
+                $terms[] = Row::make('Renewal invoice', Value::fact($window ? Fact::words('Today') : Fact::day($calendar['issue'])));
+                $terms[] = Row::make('Payment due', Value::fact(Fact::day($calendar['due'])));
+            }
         }
         if ($r['price_notice']) { $terms[] = self::line('price', Review::priceNotice($r['price_notice'])); }
+        if ($near) { $terms[] = self::line('cutoff', DomainNotices::NEAR_DUE); }
         $submit = $note = null;
-        if (!$r['test_only'] && self::enabled()) {
+        if ($this->canConfirm()) {
             $note = $window ? 'Import charges nothing. The renewal invoice may go out immediately.' : 'No charge or renewal now.';
             $submit = Action::make('confirm')->label('Confirm import')->action(fn () => $this->confirm());
         } elseif (!$r['test_only']) { $terms[] = self::line('preview', 'Preview only. Ask your site admin to enable imports and check your permissions.'); }
@@ -303,11 +300,13 @@ class AdoptDomain extends Page
     private function completed(Domain $d): Row
     {
         $r = $this->review['details'];
+        $flags = $d->observation['adoption_review'] ?? [];
         $outcome = match (true) {
             $r['do_not_renew'] => 'Renewal off.',
+            $flags['near_due'] ?? false => DomainNotices::NEAR_DUE,
             AdoptionRenewalEligibility::unproven($d) => 'Confirm the price on the domain page to enable renewal.',
             $r['complimentary'] => 'Complimentary renewal.',
-            BillingCalendar::reached($r['calendar']['issue'], app(Clock::class)->now()) => 'The renewal invoice may go out immediately.',
+            $flags['inside_issue_window'] ?? false => 'The renewal invoice may go out immediately.',
             default => 'Next renewal invoice on '.Fact::day($r['calendar']['issue'])->text.'.',
         };
         return Row::notice('done', Value::state(State::Completed, Reader::Staff, $d->domain.' · '.self::customerLabel($d->user_id).' · Service #'.$d->service_id)->note($outcome),

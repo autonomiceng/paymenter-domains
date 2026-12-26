@@ -247,6 +247,14 @@ $d = $commit->confirm($r->ticket(), $staff);
 same(['adopted', 'active', 'active'], [$d->fresh()->provenance, $service->fresh()->status, $hosting->fresh()->status], 'Confirm imports the domain and leaves the hosting as it was');
 expect(NameHosting::active($owner->id, 'example.com'), 'The imported domain finds that hosting as its own');
 };
+$cases['cutoff']=static function()use($fixture):void {extract($fixture);
+    foreach ($wire->payloads as $key=>$body) { $wire->payloads[$key]=str_replace('10/19/2027','10/25/2026',$body); }
+    $review=$reader->preview($target,$context);
+    same('2026-10-19',$review->evidence['calendar']['due'],'Review occurs on the cutoff');
+    $d=$commit->confirm($review->ticket(),$staff);
+    $result=$d->observation['adoption_review'];
+    same([null,false,true],[$review->details['renewal_due'],$result['inside_issue_window'],$result['near_due']],'No invoice scheduled from the due day onward');
+};
 $cases['draft']=static function()use($fixture):void {extract($fixture);
     DB::table('properties')->where('id', $property->id)->update(['value'=>'another.example']);
     $draft = new \Paymenter\Extensions\Servers\Domains\Data\Adoption\Target('example.com', null, $owner->id, $binding->serverId, $binding->environment);
@@ -254,9 +262,13 @@ $cases['draft']=static function()use($fixture):void {extract($fixture);
     $preview = fn () => $reader->preview($draft, $context);
     $role = fn (array $grants) => DB::table('roles')->where('id',$staff->role_id)->update(['permissions'=>json_encode([...$permissions,...$grants])]);
     foreach (['admin.orders.create','admin.services.create'] as $grant) {
-        $role([$grant]); same('create_denied', $preview()->code, 'Both create permissions required');
+        $role([$grant]); $read = $preview();
+        same('ready', $read->code, 'Preview needs no create grants');
+        try { $commit->confirm($read->ticket(),$staff); throw new RuntimeException('Missing create grant accepted'); }
+        catch (\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRefused $e) {
+            same(\Paymenter\Extensions\Servers\Domains\Data\Adoption\RefusalCode::Permission,$e->reason,'Both create permissions required to confirm');
+        }
     }
-    same([], $wire->calls, 'No check without permission');
     $role(['admin.orders.create','admin.services.create']);
     $counts = fn () => [App\Models\Order::count(), Service::count(), App\Models\Property::count(), Domain::count(), ServiceCancellation::count()];
     $before = $counts(); $money = scenarioMoney();

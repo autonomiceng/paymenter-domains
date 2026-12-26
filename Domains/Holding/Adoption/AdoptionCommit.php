@@ -49,6 +49,7 @@ final class AdoptionCommit
         if ($draft && $seed && ($seed->snapshot['holding']['draft_digest'] ?? null) !== $digest) { throw new AdoptionRefused(RefusalCode::ResultReview); }
         $observed = strtotime($e['read_started_at']); $code = $e['refusal'] ?? 'ready';
         if ($why = self::admission(User::find($actor->id), $code, $e['environment'], $observed, $this->clock->now()->getTimestamp(), $seed !== null)) { throw new AdoptionRefused($why); }
+        if ($draft && !$seed && !AdoptionDraft::allowed(User::find($actor->id))) { throw new AdoptionRefused(RefusalCode::Permission); }
         $fresh = $seed ? null : (new AdoptionReader($this->bindings, $this->mapping, $this->clock))->preview($target, $context);
         $name = CanonicalName::parse($target->name, Tld::where('server_id', $target->serverId)->pluck('tld')->all());
         $result = DB::transaction(function () use ($e, $digest, $fresh, $target, $context, $name, $observed, $code, $actor, $standardPrice, $draft, $seed): Domain {
@@ -101,9 +102,10 @@ final class AdoptionCommit
             $d->attachAdoption($lock, $e, $digest, $cancellation);
             NativeDomainGuard::adopt($lock, $d, $e);
             if ($standardPrice) { self::recordPrice($d, $rows['staff'], $now->getTimestamp()); }
-            $insideIssueWindow = BillingCalendar::reached($e['calendar']['issue'], $now);
-            if ($insideIssueWindow || $e['retail']['staff_alert'] !== null) {
-                $d->update(['observation' => [...($d->observation ?? []), 'adoption_review' => ['inside_issue_window' => $insideIssueWindow, 'near_due' => BillingCalendar::reached($e['calendar']['due'], $now), 'price' => $e['retail']['staff_alert']]]]);
+            $near = BillingCalendar::reached($e['calendar']['due'], $now);
+            $insideIssueWindow = !$near && BillingCalendar::reached($e['calendar']['issue'], $now);
+            if ($near || $insideIssueWindow || $e['retail']['staff_alert'] !== null) {
+                $d->update(['observation' => [...($d->observation ?? []), 'adoption_review' => ['inside_issue_window' => $insideIssueWindow, 'near_due' => $near, 'price' => $e['retail']['staff_alert']]]]);
             }
             return $d->fresh();
         }); // Every duplicate/deadlock/timeout aborts the complete transaction; never catch and continue.

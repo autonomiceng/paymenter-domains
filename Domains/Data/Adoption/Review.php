@@ -7,7 +7,6 @@ namespace Paymenter\Extensions\Servers\Domains\Data\Adoption;
 final readonly class Review implements \JsonSerializable
 {
     public const READY = 'ready';
-    public const CREATE_DENIED = 'create_denied';
     public const PERMISSION_DENIED = 'permission_denied';
     public const MAPPING_UNCONFIRMED = 'mapping_unconfirmed';
     public const NATIVE_EXPIRY_PRESENT = 'native_expiry_present';
@@ -27,7 +26,6 @@ final readonly class Review implements \JsonSerializable
     public const PRICE_UNCONFIRMED = 'price_unconfirmed';
     public const LABELS = [
         self::READY => '',
-        self::CREATE_DENIED => 'Ask a staff member who can create orders and services to import this domain.',
         self::PERMISSION_DENIED => "You don't have permission to preview imports.",
         self::MAPPING_UNCONFIRMED => "Couldn't confirm the customer, order or annual domain service.",
         self::NATIVE_EXPIRY_PRESENT => 'The service still has an expiry date. Ask the site administrator to set it up for Domains billing first.',

@@ -68,7 +68,7 @@ final readonly class ImportInventory
     }
 
     /** Compare all accounts together. A local service remains reachable when its registrar list fails. */
-    public function unmatched(array $accounts, ?int $direct = null): array
+    public function unmatched(array $accounts): array
     {
         $claims = $held = $services = $ended = $prices = [];
         foreach ($accounts as $server => $group) {
@@ -91,9 +91,7 @@ final readonly class ImportInventory
             foreach ($service->properties as $property) {
                 try { $name = CanonicalName::normalize($property->value); } catch (\InvalidArgumentException) { continue; }
                 $services[$name][] = [$server, $service->id, $service->user_id];
-                if (isset($accounts[$server]) && ($direct === $service->id || (!$direct && isset($accounts[$server]['error'])))) {
-                    $accounts[$server]['names'][$name] ??= null;
-                }
+                if (isset($accounts[$server])) { $accounts[$server]['names'][$name] ??= null; }
             }
         }
         $rows = [];

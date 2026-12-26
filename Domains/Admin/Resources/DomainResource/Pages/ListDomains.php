@@ -34,7 +34,7 @@ class ListDomains extends RecordListPage
     protected function actions(): array
     {
         return [Action::make('adopt')->label('Import domains')->url(DomainResource::getUrl('adopt'))
-            ->visible(fn (): bool => AdoptDomain::enabled())];
+            ->visible(fn (): bool => Staff::can(Staff::ADOPT_PREVIEW))];
     }
     /** Each held registrar account says what its paid orders wait for, with its request. A section starts with its one
      * notice, so each account gets its own section. */

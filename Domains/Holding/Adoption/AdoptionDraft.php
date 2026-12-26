@@ -16,13 +16,12 @@ final readonly class AdoptionDraft
 {
     public function __construct(public array $identity, public string $gross) {}
 
-    private static function allowed(?User $actor): bool
+    public static function allowed(?User $actor): bool
     { return $actor?->hasPermission('admin.orders.create') && $actor->hasPermission('admin.services.create'); }
 
     public static function preview(Target $target, StaffContext $context, NativeCatalogue $catalogue): array
     {
         $staff = HoldingNativeLocks::viewer($context->actorId);
-        if (!self::allowed($staff)) { throw new \DomainException(Review::CREATE_DENIED); }
         $user = User::findOrFail($target->customerId);
         $user->setRelation('properties', $user->properties()->orderBy('id')->get());
         $tax = HoldingNativeLocks::tax($user);
