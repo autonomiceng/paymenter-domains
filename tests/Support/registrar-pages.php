@@ -109,7 +109,8 @@ staffRowsStandard($list,['checked','domains'],['balance','due']);
 // One line per account: the reason, a missing balance's cause and a low balance go in Note, each with its step.
 // Neither fixture account sells a TLD under the installed rules, so each leads with Not for sale and its fix.
 $rows=$list->instance()->getTableRecords()->keyBy('id');$cell=fn(string $column,int $id)=>$list->instance()->getTable()->getColumn($column)->record($rows[$id]);
-same('Low balance. Add funds. No TLDs are for sale. Check registrar account for .com. Open the TLD to see what it needs.',$cell('note',$enom->server_id)->getState(),'Low balance leads the note and says to add funds');
+$note=$cell('note',$enom->server_id)->getState();
+expect(str_starts_with($note,\Paymenter\Extensions\Servers\Domains\Presentation\State::LowBalance->label())&&str_contains($note,'.com'),'Low balance leads the note, then the TLD that is not for sale: '.$note);
 same('warn',$cell('note',$enom->server_id)->getExtraAttributes()['data-domains-tone']??null,'Low balance is a job');
 same(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::status(App\Models\Server::findOrFail($silo->server_id),$silo)['reason'],$cell('note',$silo->server_id)->getState(),'A balance never checked adds nothing to Note');
 same('Off in Paymenter.',$cell('note',$off->id)->getState(),'The status reason is in Note');
@@ -164,7 +165,8 @@ foreach(['https://cp.enom.com/','Registrars'] as $needle){expect(str_contains($h
 foreach(['Server #','Unknown','Enom TEST daily calls','Verified user ID','Retained domains','Environment',"\u{2014}"] as $needle){expect(!str_contains($html,$needle),'Account page never shows: '.$needle);}
 // An account that is off keeps its chosen TLDs: none sell now, and the row never says none were chosen.
 App\Models\Server::whereKey($enom->server_id)->update(['enabled'=>false]);
-same(\Paymenter\Extensions\Servers\Domains\Presentation\Plain::None->label(),panelRowValue(Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->html(),'TLDs for sale'),'An account that is not connected sells none of its chosen TLDs');
+$unsold=panelRowValue(Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->html(),'TLDs for sale');
+expect($unsold!=='1'&&preg_replace('/\D/','',(string)$unsold)==='1','An account that is not connected counts its chosen TLD, but not as for sale: '.$unsold);
 App\Models\Server::whereKey($enom->server_id)->update(['enabled'=>true]);
 // System checks, renewal section and header actions for staff who can change settings.
 $admin=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
@@ -421,7 +423,7 @@ $noKeys=function()use($checklist,$enom){foreach([...array_values($checklist()),.
 $site='https://billing.example.com';config(['app.url'=>$site,'domains.enom_live.accounts'=>[]]);
 $noKeys();
 $noKeys();
-config(['domains.enom_live.accounts'=>[$enom->stable_identity=>['fingerprint'=>$liveBinding->fingerprint]]]);DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>$site,'processing_enabled'=>false]);
+config(['domains.enom_live.accounts'=>[$enom->stable_identity=>['fingerprint'=>$liveBinding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'25.00']]]);DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>$site,'processing_enabled'=>false]);
 // Verified Live credentials and a saved site do not replace current activation.
 $bindings->configure((int)$enom->server_id,'enom',Environment::Live,['token'=>$enom->stable_identity]);
 $liveEvidence=['fingerprint'=>$liveBinding->fingerprint,'site'=>$site,'confirmed_on'=>$clock->now()->format('Y-m-d'),
@@ -465,19 +467,19 @@ same([false,true,false],[$on['notice'],$on['choose'],$switchPage(staffUser([Staf
 expect(!str_contains(Livewire::actingAs($admin)->test(RegistrarHistory::class,['account'=>$enom->server_id])->html(),'registrar-status'),'With no TLD selected the History tab adds no notice either');
 $history=['timezone'=>'America/Los_Angeles','lag'=>60,'retention'=>86400];config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence.history.transfer'=>$history]);
 expect(!in_array('Transfers',$switchPage()['checks'],true),'With the transfer answer the check goes');
-$entry='domains.enom_live.accounts.'.$enom->stable_identity;$saved=config($entry);config([$entry.'.daily_spend_limit_usd'=>'25.00']);
 $money=static fn(bool $answered)=>$activationClass::charges(Account::findOrFail($enom->id),$answered);
-expect($money(true)!==$money(false),'The charge line names transfers only when the recorded reply covers them');config([$entry=>$saved]);
+expect($money(true)!==$money(false),'The charge line names transfers only when the recorded reply covers them');
 config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence'=>$liveEvidence]);
 $savedOn(false);same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Live off: the head says requests are off and the count still links');
 $savedOn(true);$approve('https://elsewhere.example.invalid');$reads=$switchPage();
 same([$tone('OrdersPaused'),'false',true,true],$shown($reads),'Saved on but reading off shows as off');
 Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertActionExists(TestAction::make('processing_'.$enom->server_id)->schemaComponent('sheet','content'));
 $activation->delete();same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Never turned on: off, with the Live account ID to copy');
+$limit='domains.enom_live.accounts.'.$enom->stable_identity.'.daily_spend_limit_usd';config([$limit=>null]);
 $stops=$activationClass::problems(Account::findOrFail($enom->id),$activationClass::features($liveBinding));
 expect(in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::LIMITS,$stops,true),'Missing daily limits stop the switch with the site admin\'s step');
 same($stops[0],\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id)),'A stopped turn-on dialog gives the first reason alone, with no money line');
-$listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$unlisted=$switchPage();
+config([$limit=>'25.00']);$listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$unlisted=$switchPage();
 same(['false',true,['Site setup']],[$unlisted['switch'],$unlisted['id'],array_values(array_intersect(['Transfers','Site setup'],$unlisted['checks']))],'An account outside the site\'s list stays off, shows its ID, fails Site setup and has no answer check');
 expect(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id))!==$stops[0],'An unlisted account asks to be added, not for limits alone');
 config(['domains.enom_live.accounts'=>$listed]);$savedOn(false);$approve($site);

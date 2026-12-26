@@ -160,13 +160,16 @@ final class OfferState
     /** The account sells this TLD to new customers: staff chose to sell it and its sales policy sends registrations or
      * transfers here. Costs, terms and publication are left out. */
     public static function sold(object $tld, array $defaults, ?object $policy): bool
+    { return self::soldActions($tld, $defaults, $policy) !== []; }
+    /** @return list<string> register, transfer or both */
+    public static function soldActions(object $tld, array $defaults, ?object $policy): array
     {
         $intent = self::decode($tld->catalogue_intent); $stops = $intent['stops'] ?? [];
-        if (($intent['salesPaused'] ?? false) || !($intent['sell'] ?? $defaults['defaultSell'] ?? true) || in_array('renew', $stops, true)) { return false; }
+        if (($intent['salesPaused'] ?? false) || !($intent['sell'] ?? $defaults['defaultSell'] ?? true) || in_array('renew', $stops, true)) { return []; }
         if (!$policy || (int) $policy->server_id !== (int) $tld->server_id || $policy->account_fingerprint !== $tld->account_fingerprint
-            || $policy->registrar_key !== $tld->registrar_key) { return false; }
-        return $policy->register_enabled && !in_array('register', $stops, true)
-            || $policy->transfer_enabled && Intent::transfersOn($intent, $defaults);
+            || $policy->registrar_key !== $tld->registrar_key) { return []; }
+        return array_keys(array_filter(['register' => $policy->register_enabled && !in_array('register', $stops, true),
+            'transfer' => $policy->transfer_enabled && Intent::transfersOn($intent, $defaults)]));
     }
     /** The offer's prices were published from its current revisions. A marker that can't be read counts as behind. */
     public static function isPublished(object $tld, array $defaults, ?object $policy): bool

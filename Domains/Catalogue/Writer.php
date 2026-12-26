@@ -86,6 +86,13 @@ final class Writer
             ->apply($review, $entries, $stamp);
     }
 
+    /** New sales on or off for one account, with the TLDs that move to another. */
+    public function sales(StaffSettingsReview $review, SalesMove $move, bool $on, \Closure $switch): void
+    {
+        (new ReviewedPublication($this->publication(), $this->projection, $this->clock, $this->authorize, $this->current))
+            ->sales($review, $move, $on, $switch);
+    }
+
     private function publication(): OfferPublication
     { return new OfferPublication($this->projection, $this->clock, $this->authorize, $this->ready, $this->actorId, $this->current); }
 }

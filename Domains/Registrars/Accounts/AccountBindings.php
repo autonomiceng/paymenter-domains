@@ -4,13 +4,13 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
 
 use App\Models\Server;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Disposition, Environment, RequestBudget, RequestContext, RequestOrigin, ResultReason};
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Tld};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
@@ -299,6 +299,16 @@ final class AccountBindings
         });
     }
 
+    /** New sales on or off. Prices, terms and which TLDs point here stay, so turning it on brings back what still does. */
+    public function setSales(int $serverId, bool $enabled): void
+    {
+        DB::transaction(function () use ($serverId, $enabled): void {
+            $this->server($serverId, true);
+            $account = Account::where('server_id', $serverId)->lockForUpdate()->firstOrFail();
+            $account->sales_enabled = $enabled; Account::withVerifiedBindingWrite(static fn () => $account->save());
+        });
+    }
+
     public function reader(int $serverId, bool $balanceOnly = false): RegistrarDriver
     {
         $this->server($serverId);
@@ -485,11 +495,14 @@ final class AccountBindings
 
     /** Base account readiness for catalogue caller ports, independent of price review.
      * Rows come from the whole batch prefix; never acquire a different account after offer locks.
-     * Feature/runtime acceptance is composed separately, using local existing gates only. */
-    public function requireOfferAccount(AccountBinding $expected, Server $server, Account $account): void
+     * Feature/runtime acceptance is composed separately, using local existing gates only.
+     * @return list<string> the actions it may offer: with New sales off, renewals alone */
+    public function requireOfferAccount(AccountBinding $expected, Server $server, Account $account): array
     {
         $this->requireOfferReadiness($expected, $server, $account);
-        if (!$account->processing_enabled) { throw new RuntimeIneligible(RuntimeReason::ProcessingOff); }
+        return match (Accounts::salesStop($account)) {
+            null => Tld::ACTIONS, RuntimeReason::SalesOff => ['renew'], default => throw new RuntimeIneligible(RuntimeReason::ProcessingOff),
+        };
     }
 
     /** Activation validates the same local prefix before it can turn processing on. */

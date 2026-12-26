@@ -58,6 +58,11 @@ $new = static function ($name) use ($user, $public): Operation {
 };
 $held = $new('held-current-placeholder.com');$held->update(['state'=>'held']);$heldInvoice=Invoice::findOrFail($held->invoice_id);$heldReads=$live->reads;
 same(null,$pay->stop($heldInvoice),'Current unsent held invoice does not trigger provider payment reads');same($heldReads,$live->reads,'Held current check is local only');
+// New sales off closes the shop, not an order already placed.
+DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['sales_enabled'=>false]);
+commerceReject(static fn()=>$offers->offer('com','register',1));
+$held->update(['safe_code'=>'processing']);same(null,checkedWait(StoredWait::heldBeforeAttempt($held,'processing','pending'),fn()=>$pay->stop($heldInvoice),fn()=>$live->reads,'New sales off'),'New sales off sells nothing new and an unpaid order stays payable');
+DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['sales_enabled'=>true]);
 $op = $new('cache-minute-placeholder.com'); $invoice = Invoice::findOrFail($op->invoice_id);
 Cache::put('domains.pay-check.'.$op->id, 'taken', 60); $live->available = true;
 same(null, $pay->stop($invoice), 'Old minute cache cannot manufacture a taken answer in the new namespace');

@@ -8,7 +8,7 @@ final class AccountStatus
     public const DEMO_PAUSED = 'Demo registrar off while Enom Test mode is on';
     /** key => [label, tone] */
     public const SET = [
-        'active' => ['Active', 'success'], 'orders_paused' => ['Requests off', 'warning'], 'not_selling' => ['Not for sale', 'warning'],
+        'active' => ['Active', 'success'], 'orders_paused' => ['Requests off', 'warning'], 'not_selling' => ['Not for sale', 'warning'], 'sales_off' => ['Not selling', 'gray'],
         'not_connected' => ['Not connected', 'gray'], 'connection_failed' => ['Connection failed', 'danger'],
     ];
     /** AccountBindings::configurationStatus() => [status key, default reason line] */
@@ -36,6 +36,9 @@ final class AccountStatus
         [$label, $tone] = self::SET['connection_failed'];
         return ['label' => $label, 'tone' => $tone, 'reason' => $reason, 'step' => $step, 'short' => $short, 'act' => $act, 'next' => $next, 'paused' => true];
     }
+    /** A connected account that sends requests with New sales off, as staff chose: nothing to fix.
+     * @return array{label:string,tone:string,reason:null} */
+    public static function salesOff(): array { return ['label' => self::SET['sales_off'][0], 'tone' => self::SET['sales_off'][1], 'reason' => null]; }
     /** A connected account with Orders on that sells no TLD. $reason names the cause and its fix, so staff must act.
      * @return array{label:string,tone:string,reason:string,act:true} */
     public static function notSelling(string $reason): array

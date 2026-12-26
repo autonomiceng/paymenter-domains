@@ -123,6 +123,13 @@ $choice=static fn():array=>[(bool)$a->fresh()->getRawOriginal('processing_enable
 $page=static fn()=>Livewire\Livewire::actingAs($full)->test($pages[0],['account'=>$server->id]);
 $savedOn();$listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);$page()->callAction($switch);config(['domains.namesilo_live.accounts'=>$listed]);
 same([false,false],$choice(),'Staff can turn a saved On off for good while it reads off');
+// A listed account whose limits can't be read sends nothing, so it reads off too, and comes back with them.
+$savedOn();$entry='domains.namesilo_live.accounts.'.$a->stable_identity;
+foreach(['daily_spend_limit_usd'=>null,'daily_call_cap'=>'1000'] as $limit=>$bad){
+    config([$entry=>[...$row,'evidence'=>$evidence,$limit=>$bad]]);
+    same([[true,false],true],[$choice(),$engine->stands($binding)],'Unreadable: '.$limit.' reads off and keeps the saved choice');
+}
+config([$entry=>[...$row,'evidence'=>$evidence]]);same([true,true],$choice(),'Readable limits bring it back');
 // A dialog does what it said when it opened, however the switch reads by the time it is answered.
 $savedOn();$open=$page()->mountAction($switch)->assertActionMounted($switch);
 $listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);$open->callMountedAction();config(['domains.namesilo_live.accounts'=>$listed]);

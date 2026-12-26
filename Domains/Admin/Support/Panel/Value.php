@@ -13,7 +13,7 @@ final class Value implements Htmlable
 {
     /** @param list<Fact> $extra Staff only. */
     private function __construct(public readonly string $kind, public readonly string $word, public readonly ?Tone $tone, public readonly ?Fact $fact,
-        public readonly ?string $sub, public readonly ?Reader $reader, public readonly ?string $record, public readonly array $extra = [], public readonly ?State $state = null, public readonly ?Fact $subAt = null, public readonly ?\Illuminate\Support\HtmlString $tag = null, public readonly bool $labelled = false, public readonly ?string $note = null)
+        public readonly ?string $sub, public readonly ?Reader $reader, public readonly ?string $record, public readonly array $extra = [], public readonly ?State $state = null, public readonly ?Fact $subAt = null, public readonly ?\Illuminate\Support\HtmlString $tag = null, public readonly bool $labelled = false, public readonly ?string $note = null, public readonly ?string $url = null)
     { assert($sub === null || trim($sub) !== '' && !Fact::isWord($sub), 'A line under a value is a sentence, never a state or plain word: '.$sub); }
 
     /** $record names the record the state belongs to, so a skin sweeps the mark only on a real change. */
@@ -71,6 +71,9 @@ final class Value implements Htmlable
     /** The Demo tag that belongs after the first line, beside the name it marks. */
     public function tagged(?\Illuminate\Support\HtmlString $tag): self
     { return $tag === null ? $this : new self($this->kind, $this->word, $this->tone, $this->fact, $this->sub, $this->reader, $this->record, $this->extra, $this->state, $this->subAt, $tag, $this->labelled, $this->note); }
+    /** The same value as a link to the list it counts. Say it last: the other builders start a value without it. */
+    public function linked(?string $url): self
+    { return $url === null ? $this : new self($this->kind, $this->word, $this->tone, $this->fact, $this->sub, $this->reader, $this->record, $this->extra, $this->state, $this->subAt, $this->tag, $this->labelled, $this->note, $url); }
     /** The first line only, for a list cell whose reason repeats on every row and is on the record's page. */
     public function line(): self
     { return new self($this->kind, $this->word, $this->tone, $this->fact, null, $this->reader, $this->record, [], $this->state, null, $this->tag); }

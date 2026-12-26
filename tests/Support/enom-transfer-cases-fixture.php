@@ -30,7 +30,7 @@ expect(!TransferPolicy::enabled(new \Paymenter\Extensions\Servers\Domains\Data\A
 
 $runtimeFactory=EnomTestRegistration::factory($binding);DB::enableQueryLog();DB::flushQueryLog();$composed=$runtimeFactory();same([],DB::getQueryLog(),'Returned transfer runtime factory remains pure');DB::disableQueryLog();same(['register'=>true,'transfer'=>true],$composed['acquisition']->gates(),'A Test site composes both purchases');
 $setupForms=$GLOBALS['enomWire']['forms'];$accountHtml=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])->assertDontSee('TEST-SECRET-TOKEN')->html();
-same(['Registrar requests'],array_keys(panelSwitches($accountHtml)),'Registrar requests is the account page\'s one switch');same($setupForms,$GLOBALS['enomWire']['forms'],'Staff account page zero provider calls');app('request')->setLaravelSession($session);
+same(['Registrar requests','New sales'],array_keys(panelSwitches($accountHtml)),'The account page has two switches');same($setupForms,$GLOBALS['enomWire']['forms'],'Staff account page zero provider calls');app('request')->setLaravelSession($session);
 expect(TransferPolicy::accepted($binding),'On a Test site, requests on are all a transfer needs');
 $write('publish',[],$tld->id);$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class)->product($tld,'transfer');expect($transferProduct!==null,'Current active transfer publication follows real account review');
 }else{$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class)->product($tld,'transfer');}

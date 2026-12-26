@@ -15,12 +15,12 @@ class Account extends Model
     protected $table = 'domains_accounts';
     protected $guarded = [];
     public const AUTHORITY_COLUMNS = ['id', 'server_id', 'registrar_key', 'account_fingerprint', 'identity_fingerprint',
-        'environment', 'stable_identity', 'profile_index_key', 'live_site', 'processing_enabled', 'created_at', 'updated_at',
+        'environment', 'stable_identity', 'profile_index_key', 'live_site', 'processing_enabled', 'sales_enabled', 'created_at', 'updated_at',
         'catalogue_defaults', 'balance_observation'];
     private const CHECKPOINT = ['offer_work', 'offer_claim', 'offer_lease', 'offer_feed_tried_at', 'offer_feed_succeeded_at',
         'offer_feed_failed_at', 'offer_feed_failure'];
     protected $hidden = ['profile_index_key', 'account_fingerprint', 'stable_identity', 'identity_fingerprint', 'live_site', 'catalogue_defaults', 'balance_observation', ...self::CHECKPOINT];
-    protected $casts = ['profile_index_key' => 'encrypted', 'stable_identity' => 'encrypted', 'processing_enabled' => 'boolean', 'balance_observation' => 'array'];
+    protected $casts = ['profile_index_key' => 'encrypted', 'stable_identity' => 'encrypted', 'processing_enabled' => 'boolean', 'sales_enabled' => 'boolean', 'balance_observation' => 'array'];
 
     /** Whether this account may send. Every reader asks here, so it needs the whole row. */
     protected function getProcessingEnabledAttribute(mixed $saved): bool
@@ -73,8 +73,8 @@ class Account extends Model
             if ($account->processing_enabled || $account->live_site !== null) { throw new \DomainException('New account processing and live site must start disabled.'); }
         });
         static::updating(static function (self $account): void {
-            if (self::$bindingWriteDepth === 0 && $account->isDirty(['live_site', 'processing_enabled'])) {
-                throw new \DomainException('Account site and processing require the binding service.');
+            if (self::$bindingWriteDepth === 0 && $account->isDirty(['live_site', 'processing_enabled', 'sales_enabled'])) {
+                throw new \DomainException('Account site, processing and sales require the binding service.');
             }
             if ($account->isDirty(['id', 'server_id', 'registrar_key', 'environment', 'stable_identity', 'account_fingerprint', 'identity_fingerprint', 'profile_index_key'])
                 || ($account->getOriginal('live_site') !== null && $account->isDirty('live_site'))) {

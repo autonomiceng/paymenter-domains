@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\{Blade,DB,Schema};
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Price};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
 use Paymenter\Extensions\Servers\Domains\Presentation\AccountStatus;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
@@ -28,7 +29,7 @@ final class RegistrarFacts
     public const CALLS_UNREAD='Count or limit unavailable';
     public const MODE_HELP='Test and Live have separate logins, domains and balances. To go live, connect a Live account.';
     /** Rows a link can land on: each switch's anchor name and row on the account page. */
-    public const SWITCHES=['orders'=>AccountChecklist::REQUESTS];
+    public const SWITCHES=['orders'=>AccountChecklist::REQUESTS,'sales'=>AccountChecklist::SALES];
     /** The link to a registrar account's page here, in one form on every staff page. */
     public const OPEN='Open registrar account';
     /** The account's own page, or the Registrars list when the account is gone. Null without access. $switch lands on that switch (SWITCHES). */
@@ -70,6 +71,7 @@ final class RegistrarFacts
         if ($refusal!==null) { return AccountStatus::paused(...self::refusedLogin($account->registrar_key,$refusal)); }
         if (($down=AccountReadBudget::down((int)$server->id))!==null) { return AccountStatus::paused(TldFacts::registrar($account->registrar_key).' is not answering.',null,'Not answering',false,$down['until']); }
         if (DemoData::paused($account)) { return AccountStatus::for($configuration,false,AccountStatus::DEMO_PAUSED); }
+        if (Accounts::salesStop($account)===RuntimeReason::SalesOff) { return AccountStatus::salesOff(); }
         if ($account->processing_enabled&&($why=self::notSelling($account, $sales))!==null) { return AccountStatus::notSelling($why); }
         return AccountStatus::for($configuration,(bool)$account->processing_enabled);
     }
@@ -104,7 +106,7 @@ final class RegistrarFacts
      * Only TLDs whose new orders go to this account can sell, so only those are read, and the first one for sale ends the read.
      * The most common reason names the cause; its fix is the one the TLD page gives. */
     /** No TLD is selected for this account. The TLDs for sale row asks staff to choose, so the account pages add no notice. */
-    public const NOTHING_SELECTED='No TLDs are for sale. Choose the TLDs you sell, or turn Registrar requests off.';
+    public const NOTHING_SELECTED='No TLDs are for sale. Choose the TLDs you sell, or turn New sales off.';
     public static function notSelling(Account $account, ?\Closure $sales = null): ?string
     {
         $selling=false;$reasons=[];
@@ -126,11 +128,11 @@ final class RegistrarFacts
                 });
         } catch (\Exception) { return null; }
         if ($selling) { return null; }
-        // A standby account that takes orders has a second fix: turn its Orders off.
+        // A standby account has a second fix: turn its New sales off.
         if ($reasons===[]) { return self::NOTHING_SELECTED; }
         uasort($reasons,static fn(array $x,array $y)=>count($y)<=>count($x));
         $label=(string)array_key_first($reasons);
-        return 'No TLDs are for sale. '.$label.' for '.\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($reasons[$label]).'. '.(TldFacts::FIXES[$label]??'Open the TLD to see what it needs.');
+        return $label.' for '.\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($reasons[$label]).'.'.(isset(TldFacts::FIXES[$label])?' '.TldFacts::FIXES[$label]:'');
     }
     /** Registrar requests list words that are still open: all but Completed, Failed and Cancelled. */
     public const OPEN_REQUESTS=['awaiting_payment','action_required','in_progress','on_hold','under_review','delayed'];
@@ -156,6 +158,7 @@ final class RegistrarFacts
     {
         return match ($status['label']) {
             AccountStatus::SET['orders_paused'][0] => \Paymenter\Extensions\Servers\Domains\Presentation\State::OrdersPaused,
+            AccountStatus::SET['sales_off'][0] => \Paymenter\Extensions\Servers\Domains\Presentation\State::NotSelling,
             AccountStatus::SET['not_selling'][0] => \Paymenter\Extensions\Servers\Domains\Presentation\State::NotForSale,
             AccountStatus::SET['not_connected'][0] => \Paymenter\Extensions\Servers\Domains\Presentation\State::NotConnected,
             AccountStatus::SET['connection_failed'][0] => \Paymenter\Extensions\Servers\Domains\Presentation\State::ConnectionFailed,

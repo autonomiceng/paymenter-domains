@@ -56,7 +56,7 @@ function approvedNameSiloLiveFixture(int $serverId): void
         'history' => ['registration' => ['timezone' => 'America/Los_Angeles', 'lag' => 600, 'retention' => 86400], 'renewal' => ['timezone' => 'America/Los_Angeles', 'lag' => 0, 'retention' => 86400],
             'transfer' => ['timezone' => 'America/Los_Angeles', 'lag' => 0, 'retention' => 86400]],
         'portal_controls' => ['reject_invalid_contacts' => true, 'restore_disabled' => true, 'auto_replenishment_disabled' => true]];
-    config(['domains.namesilo_account.environment' => 'live', 'domains.namesilo_live.accounts.'.$account->stable_identity => ['fingerprint' => $fingerprint, 'evidence' => $evidence]]);
+    config(['domains.namesilo_account.environment' => 'live', 'domains.namesilo_live.accounts.'.$account->stable_identity => ['fingerprint' => $fingerprint, 'daily_call_cap' => 1000, 'daily_spend_limit_usd' => '1000.00', 'evidence' => $evidence]]);
     syntheticApproval($account);
 }
 

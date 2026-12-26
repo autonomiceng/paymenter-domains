@@ -59,7 +59,7 @@ trait RegistrarPage
     {
         return match ($label) {
             AccountStatus::SET['orders_paused'][0] => State::OrdersPaused, AccountStatus::SET['not_connected'][0] => State::NotConnected,
-            AccountStatus::SET['connection_failed'][0] => State::ConnectionFailed, default => State::Active,
+            AccountStatus::SET['connection_failed'][0] => State::ConnectionFailed, AccountStatus::SET['sales_off'][0] => State::NotSelling, default => State::Active,
         };
     }
     /** Why the account is not simply Active, then the hold on its paid orders: the cause staff read first, said once. */

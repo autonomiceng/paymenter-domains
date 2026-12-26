@@ -54,7 +54,7 @@ function tldRefusal(callable $call,string $message): void
 /** Account actions shared by write assertions and rendered fixtures. */
 function staffSetupActions(): array
 {
-    return ['configure','probe','import','processing','enroll_sandbox'];
+    return ['configure','probe','import','processing','sales','enroll_sandbox'];
 }
 
 /** Where each settings action's button is for the Enom TEST fixture: the TLD page, the account page or an account price row.

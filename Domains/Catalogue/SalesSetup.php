@@ -5,7 +5,9 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
 use Illuminate\Support\Facades\{Auth, DB, Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Accounts\AccountReadBudget, Dispatch\Accounts};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 
 /** Local staff preview and one confirmation for a specific set of target offers. */
@@ -15,6 +17,32 @@ final readonly class SalesSetup
 
     public function __construct(private Writer $writer, private Clock $clock, private AccountBindings $bindings,
         private \Closure $feature, private \Closure $requestFacts) {}
+
+    /** Accounts of the same type that take new sales now and whose login works. @return list<int> */
+    private static function targets(int $from): array
+    {
+        $type = Account::where('server_id', $from)->value('environment');
+        return Account::where('environment', $type)->where('server_id', '!=', $from)->orderBy('server_id')->get()
+            ->filter(static fn (Account $a) => Accounts::salesStop($a) === null && AccountReadBudget::loginRefused((int) $a->server_id) === null)
+            ->map(static fn (Account $a) => (int) $a->server_id)->values()->all();
+    }
+    private function move(int $from, ?int $to): SalesMove { return new SalesMove($from, $to, $this->clock, $this->bindings, $this->feature); }
+
+    /** What turning New sales off here does: its TLDs move to the account that can take the most, for staff who may change registrars. */
+    public function salesOff(int $from): array
+    {
+        $best = $this->move($from, null)->plan();
+        foreach (Staff::can(Review::permission('seller')) ? self::targets($from) : [] as $to) {
+            $plan = $this->move($from, $to)->plan();
+            if (count($plan['moved']) > count($best['moved'])) { $best = $plan; }
+        }
+        return $best;
+    }
+    public function sales(Review $review, bool $on, ?int $to): void
+    {
+        if ($to !== null && ($on || !in_array($to, self::targets($review->serverId), true))) { throw new \DomainException(Review::CHANGED); }
+        $this->writer->sales($review, $this->move($review->serverId, $to), $on, fn () => $this->bindings->setSales($review->serverId, $on));
+    }
 
     private function draft(int $serverId, array $suffixes, array $options): SalesSetupDraft
     {

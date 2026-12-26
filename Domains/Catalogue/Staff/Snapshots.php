@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
@@ -134,7 +135,7 @@ final class Snapshots
     private static function label(Tld $t,?string $reason,bool $stopped,?Facts $facts,bool $selected,Collection $sellers,bool $unreadable,
         array $prices,?object $queue,?object $policy,array &$accountNames): array
     {
-        $label=match($reason){'staff_stopped','staff_term_stopped','renewal_stopped'=>'Stopped by staff','not_sold_by_default'=>'Not sold by default','seller_changed'=>TldFacts::NO_SELLER,'publication_pending'=>'Prices not published','stale_price'=>'Cost out of date','below_cost'=>'Below cost','unknown_price'=>'Cost missing','unknown_facts','stale_facts'=>TldFacts::TERMS_CHECKING,'unsupported_facts'=>TldFacts::unmet(OfferTerms::unsupportedCause($facts,(string)$t->registrar_key,(string)$t->tld),!$stopped),'unsupported_term','provider_disabled'=>'Not offered by this registrar','unpublished_price'=>'Price missing','account_unavailable'=>TldFacts::CHECK_ACCOUNT,'cost_limit'=>'Over the cost limit',default=>'Check TLD settings'};
+        $label=match($reason){'staff_stopped','staff_term_stopped','renewal_stopped'=>'Stopped by staff','not_sold_by_default'=>'Not sold by default','seller_changed'=>TldFacts::NO_SELLER,'publication_pending'=>'Prices not published','stale_price'=>'Cost out of date','below_cost'=>'Below cost','unknown_price'=>'Cost missing','unknown_facts','stale_facts'=>TldFacts::TERMS_CHECKING,'unsupported_facts'=>TldFacts::unmet(OfferTerms::unsupportedCause($facts,(string)$t->registrar_key,(string)$t->tld),!$stopped),'unsupported_term','provider_disabled'=>'Not offered by this registrar','unpublished_price'=>'Price missing','account_unavailable'=>$queue&&Accounts::salesStop($queue)===RuntimeReason::SalesOff?TldFacts::SALES_OFF:TldFacts::CHECK_ACCOUNT,'cost_limit'=>'Over the cost limit',default=>'Check TLD settings'};
         if(!$selected&&!isset($sellers[$t->tld])){$label=TldFacts::NO_SELLER;}
         // Another account takes this TLD's new orders: name it, so each account's page for one TLD tells the same story.
         $other=!$unreadable&&isset($sellers[$t->tld])&&(int)$sellers[$t->tld]!==(int)$t->server_id?(int)$sellers[$t->tld]:null;
@@ -156,10 +157,10 @@ final class Snapshots
         if(!$unreadable&&!collect($prices)->contains(fn($price)=>$price['synced'])&&($selected||isset($sellers[$t->tld]))){
             if($confirmed){$label="Not in the registrar's price feed; not for sale";}
             // Keep an account-unavailable status. A first read failure cannot establish a missing feed entry.
-            elseif($reason==='account_unavailable'||$refreshed['failure']){$label=TldFacts::CHECK_ACCOUNT;}
+            elseif($label!==TldFacts::SALES_OFF&&($reason==='account_unavailable'||$refreshed['failure'])){$label=TldFacts::CHECK_ACCOUNT;}
         }
         // This account can't take new orders anyway, so its own account check is not why the TLD isn't sold here.
-        if($other!==null&&$label===TldFacts::CHECK_ACCOUNT){$label=$otherSeller();}
+        if($other!==null&&in_array($label,[TldFacts::CHECK_ACCOUNT,TldFacts::SALES_OFF],true)){$label=$otherSeller();}
         return [$label,$refreshed,$other!==null];
     }
     /** @return array{0:array,1:bool} the account's saved defaults, and whether they fail their own checks.

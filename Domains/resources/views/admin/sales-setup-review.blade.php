@@ -103,10 +103,10 @@
                     @endif
                     @if ($blocked)
                         {{ SalesSetupReview::blocked($row['reason'], $names[$row['problem_account'] ?? $server] ?? 'the registrar account') }}
-                    @elseif ($row['orders_paused'])
-                        Registrar requests are off for {{ $account }}.
+                    @elseif ($row['account_off'])
+                        {{ SalesSetupReview::accountOff($row) }} for {{ $account }}.
                     @endif
-                    @if ($row['orders_paused'] || in_array($row['reason'], [StaffCommands::PRICE_MISSING, StaffCommands::PRICE_UNREADABLE, OfferPublication::ACCOUNT_OFF], true))
+                    @if ($row['account_off'] || in_array($row['reason'], [StaffCommands::PRICE_MISSING, StaffCommands::PRICE_UNREADABLE, OfferPublication::ACCOUNT_OFF], true))
                         {{ $accountLink }}
                     @endif
                 </p>
@@ -164,7 +164,7 @@
                                             @if ($blocked)
                                                 <div class="domains-sub">Not sold</div>
                                             @elseif ($amount !== null && !$price['available'])
-                                                <div class="domains-sub">{{ SalesSetupReview::priceNote($term, $price['reason'], $row['orders_paused']) ?? 'Not sold' }}</div>
+                                                <div class="domains-sub">{{ SalesSetupReview::priceNote($term, $price['reason'], SalesSetupReview::accountOff($row)) ?? 'Not sold' }}</div>
                                             @endif
                                         </td>
                                     </tr>

@@ -28,6 +28,9 @@
 .domains-panel-strip .domains-panel-head-fact:before{content:none}
 .domains-panel-strip :is(.domains-panel-head-detail,.domains-panel-head-note){grid-column:1/-1}
 }
+/* Why a TLD is not for sale reads like the line under a state's mark. The badge after a title wraps to the title's own edge. */
+.domains-panel-row[id$=-notice-sales]>.domains-panel-row-v>[data-domains-kind=fact]{padding-inline-start:21px;color:var(--panel-fg-3,var(--gray-400));font-size:13px;line-height:18px}
+.fi-header-heading .domains-panel-head-title:has(+.domains-demo-tag){margin-inline-end:8px}.fi-header-heading .domains-panel-head-title+.domains-demo-tag{margin-inline-start:0}
 /* A time stays with its AM or PM and its zone. */
 :is(.domains-page-list,.domains-page-history,.domains-page-settings,.domains-page-detail,.domains-dialog,.domains-panel-val) time{white-space:nowrap}
 .domains-title{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-width:0}
