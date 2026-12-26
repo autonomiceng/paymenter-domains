@@ -32,21 +32,28 @@ final class Registration extends RegistrationProtocol
             default => RefusalKind::Unknown,
         };
     }
+    /** The four contact roles sent with a purchase or transfer order. */
+    public static function contactParameters(#[\SensitiveParameter] mixed $contacts): array
+    {
+        $fields = ['first_name' => 'FirstName', 'last_name' => 'LastName', 'organization_name' => 'OrganizationName',
+            'address1' => 'Address1', 'address2' => 'Address2', 'city' => 'City', 'state_province' => 'StateProvince',
+            'postal_code' => 'PostalCode', 'country' => 'Country', 'email_address' => 'EmailAddress', 'phone' => 'Phone'];
+        $parameters = [];
+        foreach (ContactDetails::validate('enom', $contacts) as $role => $contact) {
+            $prefix = $role === 'auxbilling' ? 'AuxBilling' : ucfirst($role);
+            foreach ($fields as $local => $wire) { $parameters[$prefix.$wire] = $contact[$local]; }
+        }
+        return $parameters;
+    }
     protected function sendRegistration(AdmittedOperation $op, RequestContext $ctx, #[\SensitiveParameter] array $payload, string $origin, int $timeoutMs): DriverResult
     {
         $this->requireInFlight($op, $ctx, $payload, $origin, $timeoutMs);
-        $contacts = ContactDetails::validate('enom', $payload['contacts'] ?? null);
+        $contacts = self::contactParameters($payload['contacts'] ?? null);
         $parts = explode('.', $op->query->name, 2); $name = ['SLD' => $parts[0], 'TLD' => $parts[1]];
         $servers = $payload['nameservers'] ?? [];
         $parameters = $name + ['NumYears' => $op->query->years, 'UnLockRegistrar' => 0, 'RenewName' => 0,
             'EmailNotify' => 0, 'UseCreditCard' => 'no', 'QueueOrder' => 0, 'AllowQueuing' => 0, 'IgnoreNSFail' => 'No']
-            + ($servers ? self::nameservers($servers) : ['UseDNS' => 'default']);
-        $fields = ['first_name' => 'FirstName', 'last_name' => 'LastName', 'organization_name' => 'OrganizationName',
-            'address1' => 'Address1', 'address2' => 'Address2', 'city' => 'City', 'state_province' => 'StateProvince',
-            'postal_code' => 'PostalCode', 'country' => 'Country', 'email_address' => 'EmailAddress', 'phone' => 'Phone'];
-        foreach ($contacts as $role => $contact) {
-            foreach ($fields as $local => $wire) { $parameters[($role === 'auxbilling' ? 'AuxBilling' : ucfirst($role)).$wire] = $contact[$local]; }
-        }
+            + ($servers ? self::nameservers($servers) : ['UseDNS' => 'default']) + $contacts;
         $parameters += RegistryInputs::validate('enom', $parts[1], $payload['registry_schema'], $payload['registry']);
         $parser = new ResponseParser;
         $submittedAt = $ctx->now();
