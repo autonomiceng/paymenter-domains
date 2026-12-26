@@ -47,6 +47,10 @@ function curl_exec($h): bool {
         $body=json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>300,'detail'=>'success']+$reply]);
         return ($o[CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
     }
+    if ($url['path']==='/apibatch/listDomains') {
+        $body=json_encode(['request'=>['operation'=>'listDomains'],'reply'=>['code'=>300,'detail'=>'success','domains'=>null,'pager'=>['page'=>1,'pageSize'=>100,'total'=>0]]]);
+        return ($o[CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
+    }
     same(['https','www.namesilo.com','/api/getDomainInfo'],[$url['scheme'],$url['host'],$url['path']],'Import can only use the exact interactive read');
     same(['version'=>'1','type'=>'json','key'=>'placeholder-import-key','domain'=>$GLOBALS['importName']??'example-import-placeholder.com'],$params,'Exact bound domain and current key');
     $GLOBALS['importCalls']++;
@@ -198,9 +202,8 @@ $second=Service::withoutEvents(function()use($service){
     $copy->properties()->create(['key'=>'domain','value'=>$GLOBALS['importName']]);return $copy;
 });
 $page=Livewire::actingAs($staff)->test(AdoptDomain::class)
-    ->callAction('choose',data:['customer'=>$owner->id,'service'=>$second->id,'account'=>$server->id])
-    ->callAction('readback',data:['reason'=>'Verified service ownership'])
-    ->callAction('confirm',data:['verified'=>true,'standard_price'=>true])->assertHasNoActionErrors();
+    ->call('choose',$server->id,$GLOBALS['importName'])->set('reason','Verified service ownership')->call('check')
+    ->assertSet('standard',false)->set('standard',true)->call('confirm')->assertHasNoErrors();
 $import=Domain::findOrFail($page->get('adoptedId'));
 expect(!Eligibility::unproven($import),'Staff can confirm during import');
 same($staff->id,$import->renewal_policy['standard_price']['actor_id'],'Import records the actor');

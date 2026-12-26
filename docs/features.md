@@ -206,6 +206,8 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 - setting.new-accounts: Set the amount above which a new customer's order waits.
 - setting.resolver: Choose the DNS resolver.
 - setting.resolver-test: Test the DNS resolver.
+- import.list: Find domains still to import even when another registrar account is unavailable.
+- import.create: Create the customer’s order and annual service with the imported domain.
 - import.preview: Check a domain before importing it, without changing anything.
 - import.hosting: Hosting for the same name does not stop an import.
 - import.done: Import a domain without an invoice or a charge.

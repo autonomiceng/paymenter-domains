@@ -7,6 +7,7 @@ require __DIR__.'/Support/lifecycle-scenarios.php';
 use App\Models\{Invoice, InvoiceItem, Order, Service, ServiceCancellation};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomAdoptionReader;
@@ -165,8 +166,16 @@ same(null, \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::n
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class, ['record' => $promoted->id])
     ->assertSee($facts['Renewal price']['sub'])->assertDontSee('PRIVATE-PROVIDER-ALERT');
+app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $clock);
 $promoted->update(['observation' => ['adoption_review' => ['near_due' => true]]]);
 same(\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::serviceUrl((int) $service->id) ?? 'no service link', \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::notice($promoted->fresh())['action']['url'] ?? null, 'Reached-cutoff staff notice opens the service');
+$renewed = $promoted->fresh();
+$renewed->provider_expires_at = $renewed->provider_expires_at->addYear();
+$beforeExpiry = $clock->time;
+$clock->time = $promoted->provider_expires_at->addDay();
+$expiredNotice = DomainNotices::notice($promoted->fresh());
+$clock->time = $beforeExpiry;
+same([null, null], [DomainNotices::notice($renewed), $expiredNotice], 'Cutoff notice ends when the imported term changes or expires');
 // Converted holdings with renewal stopped create native cancellation before holding reads.
 DB::table('domains_domains')->where('id',$promoted->id)->delete();
 DB::table('services')->where('id',$service->id)->update(['status'=>'pending']);

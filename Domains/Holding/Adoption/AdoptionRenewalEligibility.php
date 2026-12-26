@@ -9,10 +9,10 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 /** Ownership alone does not prove a standard renewal price. */
 final class AdoptionRenewalEligibility
 {
-    public const STAFF = 'No renewal invoices until staff confirm the standard renewal price.';
+    public const STAFF = 'No invoices or renewals until staff confirm the price.';
     public static function priceLabel(string $domain, bool $showName = false): string
     {
-        return 'I checked on NameSilo that '.($showName ? $domain : 'this domain').' renews at the standard '.strstr($domain, '.').' rate.';
+        return 'I verified '.($showName ? $domain : 'this domain').' renews at NameSilo’s standard '.strstr($domain, '.').' rate.';
     }
     public static function forRegistrar(string $registrar): array
     {

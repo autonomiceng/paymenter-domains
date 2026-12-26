@@ -145,7 +145,7 @@ class Domain extends Model
             || !is_string($e['expiry']['value'] ?? null)) { throw new \DomainException('Committed adoption does not match this holding.'); }
         $expiry = substr($e['expiry']['value'], 0, 10);
         new \Paymenter\Extensions\Servers\Domains\Data\DateEvidence($expiry, \Paymenter\Extensions\Servers\Domains\Data\ExpiryPrecision::Date, 'adoption');
-        $holding = ['version' => 1, 'reviewed_digest' => $digest, 'do_not_renew' => $e['do_not_renew'], 'cancellation_id' => $cancellation,
+        $holding = ['version' => 1, 'reviewed_digest' => $digest, 'draft_digest' => $e['draft_digest'] ?? null, 'do_not_renew' => $e['do_not_renew'], 'cancellation_id' => $cancellation,
             'actor_id' => $e['actor_id'], 'reason' => $e['reason'], 'prior_operations_stamp' => $e['revisions']['operations'], 'settings' => $e['settings'],
             'name' => $d->domain, 'native_identity' => $native, 'registrar_key' => $d->registrar_key,
             'environment' => $e['environment'], 'account_fingerprint' => $d->account_fingerprint,

@@ -35,7 +35,7 @@ final class AdmittedTransport implements DeadlineTransport
     public static function feature(string $command): string
     {
         return match($command){
-            'getAccountBalance','getPrices','checkRegisterAvailability','checkTransferAvailability','getDomainInfo','checkTransferStatus','listOrders','orderDetails','contactList','listRegisteredNameServers','dnsListRecords','dnsSecListRecords'=>'catalogue',
+            'getAccountBalance','getPrices','checkRegisterAvailability','checkTransferAvailability','getDomainInfo','listDomains','checkTransferStatus','listOrders','orderDetails','contactList','listRegisteredNameServers','dnsListRecords','dnsSecListRecords'=>'catalogue',
             'registerDomain'=>'registration','transferDomain'=>'transfer','renewDomain'=>'renewal',
             'contactAdd','contactDomainAssociate','domainForward','changeNameServers','domainLock','domainUnlock','addPrivacy','removePrivacy','removeAutoRenewal','retrieveAuthCode',
             'addRegisteredNameServer','modifyRegisteredNameServer','deleteRegisteredNameServer','dnsAddRecord','dnsUpdateRecord','dnsDeleteRecord','dnsSecAddRecord','dnsSecDeleteRecord'=>'management',
@@ -46,6 +46,11 @@ final class AdmittedTransport implements DeadlineTransport
     public static function parameters(string $command,#[\SensitiveParameter] array $parameters): void
     {
         self::feature($command);
+        if ($command === 'listDomains') {
+            $page = $parameters['page'] ?? null;
+            if (!is_int($page) || $page < 1 || $parameters !== RegistrarRequest::listDomains($page)->parameters()) { throw new LiveReservationLimit; }
+            return;
+        }
         $dsWrite=in_array($command,['dnsSecAddRecord','dnsSecDeleteRecord'],true);
         if($dsWrite||$command==='dnsSecListRecords'){
             $keys=array_keys($parameters);sort($keys);

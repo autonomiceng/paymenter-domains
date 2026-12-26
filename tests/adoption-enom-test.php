@@ -102,3 +102,24 @@ for ($i = 0; $i < 7; $i++) { try { $client->read(ReadCommand::Info, ['SLD' => 'e
 same(6, count($wire->calls), 'Seventh request is refused before wire');
 expect(!str_contains(json_encode($facts), 'synthetic-secret'), 'Normalized facts contain no credentials');
 echo "Closed adoption read scenarios passed\n";
+
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\ImportInventory;
+$wire = new AdoptionWire;
+$reader = new EnomAdoptionReader($binding, 'synthetic-uid', 'synthetic-secret', $wire, $clock);
+$inventory = fn () => ImportInventory::collect($reader, new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+90 seconds'), new RequestBudget(3), $clock));
+$wire->during = static function () use ($wire): void {
+    $start = end($wire->calls)[1]['Start'];
+    $end = min(101, $start + 99); $next = $end === 101 ? 0 : 101; $rows = '';
+    foreach (range($start, $end) as $i) {
+        $date = $i === 101 ? '1/3/2027' : '12/30/2027';
+        $rows .= "<domain><sld>Name$i</sld><tld>COM</tld><expiration-date>$date</expiration-date></domain>";
+    }
+    $wire->payloads['GetDomains'] = "<GetDomains><tab>iown</tab><Result>True</Result><domain-list type=\"Registered\">$rows</domain-list>
+        <StartPosition>$start</StartPosition><EndPosition>$end</EndPosition><NextRecords>$next</NextRecords><DomainCount>101</DomainCount></GetDomains>";
+};
+$list = $inventory();
+same([101, 'name101.com'], [count($list), array_key_first($list)], 'Full account sorted by expiry');
+same(['GetDomains', 'GetDomains'], array_column($wire->calls, 0), 'No other commands');
+same(['Tab'=>'IOwn','Display'=>100,'Start'=>101], $wire->calls[1][1], 'Next position requested');
+$wire->during = null;
+try { $inventory(); throw new RuntimeException('Wrong page accepted'); } catch (DomainException) {}

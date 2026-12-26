@@ -2,13 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Contracts\{AdoptionSource,Clock,ReadLimiter};
+use Paymenter\Extensions\Servers\Domains\Contracts\{InventorySource,Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Disposition, ExpiryPrecision, Query, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\AdoptionReadback;
 
 /** Exact-name import through the admitted read runtime; no writer or renewal quote is exposed. */
-final readonly class NameSiloAdoptionReader implements AdoptionSource
+final readonly class NameSiloAdoptionReader implements InventorySource
 {
     public function __construct(private Driver $driver,private Clock $clock,private ?ReadLimiter $limiter=null) {}
     /** Pass AccountBindings::nameSiloRuntimeReaderFactory with revision-bound acceptance. Does not register anything. */
@@ -22,6 +22,8 @@ final readonly class NameSiloAdoptionReader implements AdoptionSource
         };
     }
     public function binding(): AccountBinding {return $this->driver->binding();}
+    public function inventoryPage(int $page, RequestContext $context): array
+    { return $this->driver->inventoryPage($page, $context); }
     public function read(string $name,string $suffix): AdoptionReadback
     {
         Query::requireName($name);CanonicalName::parse($name,[$suffix]);
