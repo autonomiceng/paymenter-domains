@@ -188,136 +188,16 @@ final class SettingsActions
         foreach($names as $id){
             $name=$id;$switch=in_array($id,['processing','sales'],true);$on=fn()=>self::switchOn($server,$name);
             $fields=[Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,$tld,$name,value($stamp)))];
-            if(in_array($name,['default_pricing','override'],true)){
-                // Saving writes rule and fee together. The form shows only the rule's own fields, so no fee may swap them for the built-in rule.
-                $savedRule=self::cached(static function()use($tld,$name,$server):array{
-                    $kind='default';
-                    try{
-                        $t=$tld&&$name==='override'?Tld::findOrFail($tld):null;
-                        if($t){$kind='pricing';$kind=SettingsCatalogue::ruleKind($t);}
-                        $rule=SettingsCatalogue::savedRule($server,$t);
-                        return ['rule'=>$rule,'error'=>null];
-                    }catch(\Throwable){return ['rule'=>null,'error'=>TldFacts::ruleProblem(['invalid_rule_kind'=>$kind],$name)];}
-                });
-                $rule=static fn()=>$savedRule()['rule'];
-                $fields[]=\Filament\Schemas\Components\Text::make(fn()=>$savedRule()['error'])
-                    ->key('invalid_saved_rule')->visible(fn()=>$savedRule()['error']!==null);
-                $default=self::cached(static function(){try{return (new PricingRules)->defaultRule();}catch(\Exception){return null;}});
-                $own=static fn($get)=>$name!=='override'||$get('pricing')!=='default';
-                if($name==='override'){
-                    // "Use Default pricing" saves as remove_override, so it keeps that permission and history label.
-                    $fields[]=Hidden::make('default_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,$tld,'remove_override',value($stamp)));
-                    $fields[]=Radio::make('pricing')->hiddenLabel()->live()->required()
-                        ->options(fn()=>array_filter(['default'=>'Use Default pricing'.($default()===null?' (not readable)':''),'custom'=>'Set prices for this TLD only'],
-                            fn($key)=>self::canSee(Review::permission($key==='default'?'remove_override':'override')),ARRAY_FILTER_USE_KEY))
-                        ->default(fn()=>(SettingsCatalogue::usesDefault($tld)&&self::canSee(Review::permission('remove_override')))||!self::canSee(Review::permission('override'))?'default':'custom');
-                }
-                array_push($fields,...self::pricingRuleFields($rule,$own,allowFixed:$name!=='default_pricing'));
-                $saved=self::cached(static function():?array{try{return CardFee::read();}catch(\Exception){return null;}});
-                if($name==='default_pricing'){
-                    $fields[]=TextInput::make('fee_percent')->label('Card fee (%)')->default(fn()=>$saved()['percent']??null)->required()->maxLength(6)->live(debounce:500);
-                    $fields[]=TextInput::make('fee_fixed')->label('Fixed fee per payment (USD)')->default(fn()=>$saved()['fixed']??null)->required()->maxLength(12)->live(debounce:500)
-                        ->helperText('Estimated per payment. International cards and refunds can cost more.');
-                }
-                $newFee=static fn($get)=>CardFee::validate(['percent'=>$get('fee_percent'),'fixed'=>$get('fee_fixed')]);
-                $entered=static function($get)use($name,$default,$saved,$newFee,$rule):?array{
-                    if($name==='override'&&$get('pricing')==='default'){return $default();}
-                    if($get('mode')!=='fixed'&&self::margin($get('markup'),$rule()['markup']??null,$get('mode'),$rule()['mode']??null)!==null){return null;}
-                    try{return PricingRule::validate(['mode'=>$get('mode'),'markup'=>$get('markup')??'0','round_up'=>$get('round_up')??'none',
-                        'fixed'=>['register'=>$get('fixed_register'),'renew'=>$get('fixed_renew'),'transfer'=>$get('fixed_transfer')],
-                        ...($get('mode')==='markup_fee_percent'?['card_fee'=>$name==='override'?$saved():$newFee($get)]:[])]);}
-                    catch(\Exception){return null;}
-                };
-                $pays=fn($get,string $before='')=>($r=$entered($get))!==null?$before.PricingRule::describe($r,true)
-                    :($get('mode')!=='fixed'&&($bad=self::margin($get('markup'),$rule()['markup']??null,$get('mode'),$rule()['mode']??null))!==null?$bad:'Enter prices to see what customers pay.');
-                if($name==='override'){$fields[]=\Filament\Schemas\Components\Text::make(fn($get)=>$pays($get,'Customer pays: '))->key('formula');$fields[]=\Filament\Schemas\Components\Html::make(fn($get)=>self::preview($tld,$entered($get)))->key('preview');}
-                else{
-                    $reach=self::cached(static fn()=>self::reach());
-                    $feeMoves=static function($get)use($saved,$newFee):bool{try{return $newFee($get)!==$saved();}catch(\Exception){return false;}};
-                    $fields[]=TextEntry::make('customer_pays')->label('Customer pays')->state(fn($get)=>$pays($get))->helperText(fn()=>self::reachDefault($reach()));
-                    $fields[]=\Filament\Schemas\Components\Text::make(fn()=>$reach()['own'].' '.($reach()['own']===1?'TLD':'TLDs').' with '.($reach()['own']===1?'its':'their').' own pricing '.($reach()['own']===1?'counts':'count').' the card fee and also '.($reach()['own']===1?'changes':'change').'.')->key('reach_own')->visible(fn($get)=>$reach()['own']>0&&$feeMoves($get));
-                    $fields[]=\Filament\Schemas\Components\Text::make(fn()=>'Off in Paymenter, so skipped: '.implode(', ',$reach()['off']).'. Prices there catch up once it is back on.')->key('reach_off')->visible(fn()=>$reach()['off']!==[]);
-                }
-            }
-                if($name==='tld_settings'){
-                // Offer only what the saved account terms allow; the writer still checks every change.
-                $allowed=self::cached(static fn()=>self::allowedTerms($server,$tld));
-                $fields[]=\Filament\Schemas\Components\Text::make(fn()=>($a=$allowed())===null?'':($a['register']===[]?'This account is not set up to sell new .'.$a['ending'].' registrations. Change sales in TLDs & pricing.':'This account is set up to sell .'.$a['ending'].' for '.self::years($a['register']).'. Change years in TLDs & pricing.'))->key('allowed')->visible(fn()=>$allowed()!==null);
-                foreach(['min_years'=>'Minimum registration years','max_years'=>'Maximum registration years'] as $key=>$label){
-                    $max=fn()=>$key==='min_years'?TermSupport::MIN_YEARS:($allowed()['max']??TermSupport::MAX_YEARS);
-                    $fields[]=TextInput::make($key)->label($label)->integer()->minValue(TermSupport::MIN_YEARS)->maxValue($max)->required()->default(fn()=>SettingsCatalogue::setting($tld,$key))
-                        ->validationMessages(['min'=>fn()=>'Pick from '.TermSupport::MIN_YEARS.' to '.$max().'.','max'=>fn()=>'Pick from '.TermSupport::MIN_YEARS.' to '.$max().'.']);
-                }
-                foreach(['enabled'=>'For sale','register'=>'Allow registrations','transfer'=>'Allow transfers','renew'=>'Allow renewals'] as $key=>$label){
-                    $column=match($key){'enabled'=>'enabled',default=>$key.'_enabled'};
-                    $field=Checkbox::make($key)->label($label)->default(fn()=>SettingsCatalogue::setting($tld,$key));
-                    if(in_array($key,['register','transfer'],true)){
-                        $refused=static fn()=>($a=$allowed())!==null&&!$a[$key.'_allowed']&&!Tld::findOrFail($tld)->$column;
-                        $field->disabled($refused)->helperText(fn()=>$refused()?($key==='register'?'Registrations':'Transfers').' are not set up for .'.$allowed()['ending'].' on this account. Change sales in TLDs & pricing.':null);
-                    }
-                    $fields[]=$field;
-                }
-                $fields[]=\Filament\Schemas\Components\Text::make('These switches control new sales here. They do not renew domains at the registrar.');
-                $fields[]=Checkbox::make('verified')->label('I checked these against this account’s setup');
-            }
+            if(in_array($name,['default_pricing','override'],true)){array_push($fields,...self::pricingFields($name,$server,$tld,$stamp));}
+            if($name==='tld_settings'){array_push($fields,...self::termFields($server,$tld));}
             $sellerSubmit=true;$submitLabel='Confirm';$cancelLabel=null;$submitAction=null;
             if($name==='seller'){
-                $policy=self::cached(static fn()=>\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld',Tld::findOrFail($tld)->tld)->first());
-                $choices=static function(bool $register,bool $transfer)use($tld):array {
-                    static $results=[];
-                    $key=(int)$register.':'.(int)$transfer;
-                    return $results[$key]??=TldRegistrar::choices($tld,$register,$transfer);
-                };
-                $proposed=fn(Get $get)=>$choices((bool)$get('register'),(bool)$get('transfer'));
-                $selectable=fn()=>TldRegistrar::selectable($choices(false,false))
-                    ||TldRegistrar::selectable($choices(false,true));
-                $hasSeller=fn()=>$policy()?->server_id!==null;
-                $sellerSubmit=fn()=>$selectable()||$hasSeller();
-                $submitLabel=fn()=>$selectable()?'Confirm':'Remove registrar';
-                $cancelLabel=fn()=>$sellerSubmit()?'Cancel':'Close';
-                $submitAction=static function(Action $action,$livewire)use($sellerSubmit,$choices): Action|false {
-                    if(!$sellerSubmit()){return false;}
-                    $data=$livewire->getMountedAction()?->getRawData()??[];
-                    $selected=$data['seller']??null;
-                    return $action->disabled(filled($selected)
-                        &&($choices((bool)($data['register']??false),(bool)($data['transfer']??false))[(int)$selected]['disabled']??true));
-                };
-                $fields[]=Text::make(fn(Get $get)=>TldRegistrar::choiceSummary($proposed($get)));
-                $fields[]=Select::make('seller')->label('Registrar for new orders')
-                    ->options(fn(Get $get)=>array_map(static fn($row)=>$row['label'],$proposed($get)))
-                    ->disableOptionWhen(fn($value,Get $get)=>$proposed($get)[(int)$value]['disabled']??true)
-                    ->placeholder('None')->default(fn()=>$policy()?->server_id)->live()->visible($sellerSubmit)->dehydratedWhenHidden();
-                $fields[]=Checkbox::make('register')->label('Allow registrations')->default(fn()=>$policy()?->register_enabled??false)->live()->visible($selectable)->dehydratedWhenHidden();
-                $fields[]=Checkbox::make('transfer')->label('Allow transfers')->default(fn()=>$policy()?->transfer_enabled??false)->live()->visible($selectable)->dehydratedWhenHidden();
-                $fields[]=View::make('domains::admin.seller-sale-preview')->visible($selectable)
-                    ->viewData(fn (Get $get) => ['preview' => self::sellerSalePreview(
-                        Tld::findOrFail($tld)->tld, $policy()?->server_id, $proposed($get), $get)]);
+                ['fields'=>$sellerFields,'policy'=>$policy,'selectable'=>$selectable,'submit'=>$sellerSubmit,'submitLabel'=>$submitLabel,'cancelLabel'=>$cancelLabel,'submitAction'=>$submitAction]=self::sellerForm($tld);
+                array_push($fields,...$sellerFields);
             }
-            if($name==='enroll_sandbox'){
-                $fields[]=Hidden::make('environment')->default('test');
-                $fields[]=TextInput::make('label')->label('Account label')->helperText('For example, test-west. Do not enter personal data or an API key. You can’t change it later.')->hintAction(HelpHint::make('One line, up to 128 bytes (non-ASCII characters count as more), with no spaces at the start or end. NameSilo does not confirm this label. Staff can see it on this page.'))->required()->maxLength(128);
-                $fields[]=TextInput::make('api_key')->label('NameSilo test API key')->password()->autocomplete('new-password')->required()->maxLength(256);
-                $fields[]=Checkbox::make('confirmed')->label('I understand this is a test account and NameSilo has not confirmed who owns it')->accepted()->required();
-            }
-            if($name==='configure'){
-                $fields[]=Select::make('registrar')->label('Registrar')->options(Accounts::NAMES)->default(fn()=>Account::where('server_id',$server)->value('registrar_key'))->live()->required();
-                $fields[]=Select::make('environment')->label('Account type')->options(['test'=>'Test','live'=>'Live'])->default(fn()=>Account::where('server_id',$server)->value('environment')??'test')->required();
-                $labels=['uid'=>'Enom user ID','token'=>'Enom API token','api_key'=>'NameSilo API key'];
-                foreach(RegistrarRegistry::CREDENTIAL_KEYS as $registrar=>$keys){
-                    foreach($keys as $key){$fields[]=TextInput::make($key)->label($labels[$key])->password()->autocomplete('new-password')->maxLength(RegistrarRegistry::CREDENTIAL_MAX)->visible(fn($get)=>$get('registrar')===$registrar)->required();}
-                }
-            }
-            if($name==='call_limits'){
-                $account=Account::where('server_id',$server)->firstOrFail();
-                $limits=RegistrarRegistry::callLimits($account);
-                $test=$account->environment==='test';
-                // Filament casts numeric fields to floats after validating integer input.
-                $fields[]=TextInput::make('day')->label('Daily call limit')->default($limits['day']??null)->required()->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
-                    ->dehydrateStateUsing(static fn($state):int=>(int)$state)
-                    ->helperText($test?'Counts sends in this 24-hour window.':'Resets at midnight UTC.');
-                $fields[]=TextInput::make('minute')->label('Calls per minute')->default($limits['minute']??null)->visible($test)->required($test)->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
-                    ->dehydrateStateUsing(static fn($state):int=>(int)$state);
-            }
+            if($name==='enroll_sandbox'){array_push($fields,...self::sandboxFields());}
+            if($name==='configure'){array_push($fields,...self::connectionFields($server));}
+            if($name==='call_limits'){array_push($fields,...self::callLimitFields($server));}
             if(!in_array($name,Review::NO_REASON,true)){$fields[]=FieldRules::reason()->visible($sellerSubmit);}
             if(($help=self::details($name))!==null){(collect($fields)->last(fn($f)=>$f instanceof Checkbox&&in_array($f->getName(),['verified','confirmed'],true))
                 ??collect($fields)->first(fn($f)=>$f instanceof Select||$f instanceof Textarea))?->hintAction(HelpHint::make($help));}
@@ -369,6 +249,159 @@ final class SettingsActions
                 });
         }
         return $out;
+    }
+    /** The pricing form for Default pricing or one TLD: its saved rule, the card fee and what customers pay. */
+    private static function pricingFields(string $name,int $server,?int $tld,string|\Closure $stamp): array
+    {
+        $fields=[];
+        // Saving writes rule and fee together. The form shows only the rule's own fields, so no fee may swap them for the built-in rule.
+        $savedRule=self::cached(static function()use($tld,$name,$server):array{
+            $kind='default';
+            try{
+                $t=$tld&&$name==='override'?Tld::findOrFail($tld):null;
+                if($t){$kind='pricing';$kind=SettingsCatalogue::ruleKind($t);}
+                $rule=SettingsCatalogue::savedRule($server,$t);
+                return ['rule'=>$rule,'error'=>null];
+            }catch(\Throwable){return ['rule'=>null,'error'=>TldFacts::ruleProblem(['invalid_rule_kind'=>$kind],$name)];}
+        });
+        $rule=static fn()=>$savedRule()['rule'];
+        $fields[]=\Filament\Schemas\Components\Text::make(fn()=>$savedRule()['error'])
+            ->key('invalid_saved_rule')->visible(fn()=>$savedRule()['error']!==null);
+        $default=self::cached(static function(){try{return (new PricingRules)->defaultRule();}catch(\Exception){return null;}});
+        $own=static fn($get)=>$name!=='override'||$get('pricing')!=='default';
+        if($name==='override'){
+            // "Use Default pricing" saves as remove_override, so it keeps that permission and history label.
+            $fields[]=Hidden::make('default_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,$tld,'remove_override',value($stamp)));
+            $fields[]=Radio::make('pricing')->hiddenLabel()->live()->required()
+                ->options(fn()=>array_filter(['default'=>'Use Default pricing'.($default()===null?' (not readable)':''),'custom'=>'Set prices for this TLD only'],
+                    fn($key)=>self::canSee(Review::permission($key==='default'?'remove_override':'override')),ARRAY_FILTER_USE_KEY))
+                ->default(fn()=>(SettingsCatalogue::usesDefault($tld)&&self::canSee(Review::permission('remove_override')))||!self::canSee(Review::permission('override'))?'default':'custom');
+        }
+        array_push($fields,...self::pricingRuleFields($rule,$own,allowFixed:$name!=='default_pricing'));
+        $saved=self::cached(static function():?array{try{return CardFee::read();}catch(\Exception){return null;}});
+        if($name==='default_pricing'){
+            $fields[]=TextInput::make('fee_percent')->label('Card fee (%)')->default(fn()=>$saved()['percent']??null)->required()->maxLength(6)->live(debounce:500);
+            $fields[]=TextInput::make('fee_fixed')->label('Fixed fee per payment (USD)')->default(fn()=>$saved()['fixed']??null)->required()->maxLength(12)->live(debounce:500)
+                ->helperText('Estimated per payment. International cards and refunds can cost more.');
+        }
+        $newFee=static fn($get)=>CardFee::validate(['percent'=>$get('fee_percent'),'fixed'=>$get('fee_fixed')]);
+        $entered=static function($get)use($name,$default,$saved,$newFee,$rule):?array{
+            if($name==='override'&&$get('pricing')==='default'){return $default();}
+            if($get('mode')!=='fixed'&&self::margin($get('markup'),$rule()['markup']??null,$get('mode'),$rule()['mode']??null)!==null){return null;}
+            try{return PricingRule::validate(['mode'=>$get('mode'),'markup'=>$get('markup')??'0','round_up'=>$get('round_up')??'none',
+                'fixed'=>['register'=>$get('fixed_register'),'renew'=>$get('fixed_renew'),'transfer'=>$get('fixed_transfer')],
+                ...($get('mode')==='markup_fee_percent'?['card_fee'=>$name==='override'?$saved():$newFee($get)]:[])]);}
+            catch(\Exception){return null;}
+        };
+        $pays=fn($get,string $before='')=>($r=$entered($get))!==null?$before.PricingRule::describe($r,true)
+            :($get('mode')!=='fixed'&&($bad=self::margin($get('markup'),$rule()['markup']??null,$get('mode'),$rule()['mode']??null))!==null?$bad:'Enter prices to see what customers pay.');
+        if($name==='override'){$fields[]=\Filament\Schemas\Components\Text::make(fn($get)=>$pays($get,'Customer pays: '))->key('formula');$fields[]=\Filament\Schemas\Components\Html::make(fn($get)=>self::preview($tld,$entered($get)))->key('preview');}
+        else{
+            $reach=self::cached(static fn()=>self::reach());
+            $feeMoves=static function($get)use($saved,$newFee):bool{try{return $newFee($get)!==$saved();}catch(\Exception){return false;}};
+            $fields[]=TextEntry::make('customer_pays')->label('Customer pays')->state(fn($get)=>$pays($get))->helperText(fn()=>self::reachDefault($reach()));
+            $fields[]=\Filament\Schemas\Components\Text::make(fn()=>$reach()['own'].' '.($reach()['own']===1?'TLD':'TLDs').' with '.($reach()['own']===1?'its':'their').' own pricing '.($reach()['own']===1?'counts':'count').' the card fee and also '.($reach()['own']===1?'changes':'change').'.')->key('reach_own')->visible(fn($get)=>$reach()['own']>0&&$feeMoves($get));
+            $fields[]=\Filament\Schemas\Components\Text::make(fn()=>'Off in Paymenter, so skipped: '.implode(', ',$reach()['off']).'. Prices there catch up once it is back on.')->key('reach_off')->visible(fn()=>$reach()['off']!==[]);
+        }
+        return $fields;
+    }
+    /** A TLD's terms and sale switches, offered within what the account's saved terms allow. */
+    private static function termFields(int $server,?int $tld): array
+    {
+        $fields=[];
+        // Offer only what the saved account terms allow; the writer still checks every change.
+        $allowed=self::cached(static fn()=>self::allowedTerms($server,$tld));
+        $fields[]=\Filament\Schemas\Components\Text::make(fn()=>($a=$allowed())===null?'':($a['register']===[]?'This account is not set up to sell new .'.$a['ending'].' registrations. Change sales in TLDs & pricing.':'This account is set up to sell .'.$a['ending'].' for '.self::years($a['register']).'. Change years in TLDs & pricing.'))->key('allowed')->visible(fn()=>$allowed()!==null);
+        foreach(['min_years'=>'Minimum registration years','max_years'=>'Maximum registration years'] as $key=>$label){
+            $max=fn()=>$key==='min_years'?TermSupport::MIN_YEARS:($allowed()['max']??TermSupport::MAX_YEARS);
+            $fields[]=TextInput::make($key)->label($label)->integer()->minValue(TermSupport::MIN_YEARS)->maxValue($max)->required()->default(fn()=>SettingsCatalogue::setting($tld,$key))
+                ->validationMessages(['min'=>fn()=>'Pick from '.TermSupport::MIN_YEARS.' to '.$max().'.','max'=>fn()=>'Pick from '.TermSupport::MIN_YEARS.' to '.$max().'.']);
+        }
+        foreach(['enabled'=>'For sale','register'=>'Allow registrations','transfer'=>'Allow transfers','renew'=>'Allow renewals'] as $key=>$label){
+            $column=match($key){'enabled'=>'enabled',default=>$key.'_enabled'};
+            $field=Checkbox::make($key)->label($label)->default(fn()=>SettingsCatalogue::setting($tld,$key));
+            if(in_array($key,['register','transfer'],true)){
+                $refused=static fn()=>($a=$allowed())!==null&&!$a[$key.'_allowed']&&!Tld::findOrFail($tld)->$column;
+                $field->disabled($refused)->helperText(fn()=>$refused()?($key==='register'?'Registrations':'Transfers').' are not set up for .'.$allowed()['ending'].' on this account. Change sales in TLDs & pricing.':null);
+            }
+            $fields[]=$field;
+        }
+        $fields[]=\Filament\Schemas\Components\Text::make('These switches control new sales here. They do not renew domains at the registrar.');
+        $fields[]=Checkbox::make('verified')->label('I checked these against this account’s setup');
+        return $fields;
+    }
+    /** Who sells a TLD's new orders: the registrar choice, its saved policy, and whether the dialog can submit it. */
+    private static function sellerForm(?int $tld): array
+    {
+        $fields=[];
+        $policy=self::cached(static fn()=>\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld',Tld::findOrFail($tld)->tld)->first());
+        $choices=static function(bool $register,bool $transfer)use($tld):array {
+            static $results=[];
+            $key=(int)$register.':'.(int)$transfer;
+            return $results[$key]??=TldRegistrar::choices($tld,$register,$transfer);
+        };
+        $proposed=fn(Get $get)=>$choices((bool)$get('register'),(bool)$get('transfer'));
+        $selectable=fn()=>TldRegistrar::selectable($choices(false,false))
+            ||TldRegistrar::selectable($choices(false,true));
+        $hasSeller=fn()=>$policy()?->server_id!==null;
+        $sellerSubmit=fn()=>$selectable()||$hasSeller();
+        $submitLabel=fn()=>$selectable()?'Confirm':'Remove registrar';
+        $cancelLabel=fn()=>$sellerSubmit()?'Cancel':'Close';
+        $submitAction=static function(Action $action,$livewire)use($sellerSubmit,$choices): Action|false {
+            if(!$sellerSubmit()){return false;}
+            $data=$livewire->getMountedAction()?->getRawData()??[];
+            $selected=$data['seller']??null;
+            return $action->disabled(filled($selected)
+                &&($choices((bool)($data['register']??false),(bool)($data['transfer']??false))[(int)$selected]['disabled']??true));
+        };
+        $fields[]=Text::make(fn(Get $get)=>TldRegistrar::choiceSummary($proposed($get)));
+        $fields[]=Select::make('seller')->label('Registrar for new orders')
+            ->options(fn(Get $get)=>array_map(static fn($row)=>$row['label'],$proposed($get)))
+            ->disableOptionWhen(fn($value,Get $get)=>$proposed($get)[(int)$value]['disabled']??true)
+            ->placeholder('None')->default(fn()=>$policy()?->server_id)->live()->visible($sellerSubmit)->dehydratedWhenHidden();
+        $fields[]=Checkbox::make('register')->label('Allow registrations')->default(fn()=>$policy()?->register_enabled??false)->live()->visible($selectable)->dehydratedWhenHidden();
+        $fields[]=Checkbox::make('transfer')->label('Allow transfers')->default(fn()=>$policy()?->transfer_enabled??false)->live()->visible($selectable)->dehydratedWhenHidden();
+        $fields[]=View::make('domains::admin.seller-sale-preview')->visible($selectable)
+            ->viewData(fn (Get $get) => ['preview' => self::sellerSalePreview(
+                Tld::findOrFail($tld)->tld, $policy()?->server_id, $proposed($get), $get)]);
+        return ['fields'=>$fields,'policy'=>$policy,'selectable'=>$selectable,'submit'=>$sellerSubmit,'submitLabel'=>$submitLabel,'cancelLabel'=>$cancelLabel,'submitAction'=>$submitAction];
+    }
+    /** A NameSilo test account to enroll. */
+    private static function sandboxFields(): array
+    {
+        $fields=[];
+        $fields[]=Hidden::make('environment')->default('test');
+        $fields[]=TextInput::make('label')->label('Account label')->helperText('For example, test-west. Do not enter personal data or an API key. You can’t change it later.')->hintAction(HelpHint::make('One line, up to 128 bytes (non-ASCII characters count as more), with no spaces at the start or end. NameSilo does not confirm this label. Staff can see it on this page.'))->required()->maxLength(128);
+        $fields[]=TextInput::make('api_key')->label('NameSilo test API key')->password()->autocomplete('new-password')->required()->maxLength(256);
+        $fields[]=Checkbox::make('confirmed')->label('I understand this is a test account and NameSilo has not confirmed who owns it')->accepted()->required();
+        return $fields;
+    }
+    /** The registrar login for an account. */
+    private static function connectionFields(int $server): array
+    {
+        $fields=[];
+        $fields[]=Select::make('registrar')->label('Registrar')->options(Accounts::NAMES)->default(fn()=>Account::where('server_id',$server)->value('registrar_key'))->live()->required();
+        $fields[]=Select::make('environment')->label('Account type')->options(['test'=>'Test','live'=>'Live'])->default(fn()=>Account::where('server_id',$server)->value('environment')??'test')->required();
+        $labels=['uid'=>'Enom user ID','token'=>'Enom API token','api_key'=>'NameSilo API key'];
+        foreach(RegistrarRegistry::CREDENTIAL_KEYS as $registrar=>$keys){
+            foreach($keys as $key){$fields[]=TextInput::make($key)->label($labels[$key])->password()->autocomplete('new-password')->maxLength(RegistrarRegistry::CREDENTIAL_MAX)->visible(fn($get)=>$get('registrar')===$registrar)->required();}
+        }
+        return $fields;
+    }
+    /** The account's saved call limits; the per-minute limit applies to test accounts only. */
+    private static function callLimitFields(int $server): array
+    {
+        $fields=[];
+        $account=Account::where('server_id',$server)->firstOrFail();
+        $limits=RegistrarRegistry::callLimits($account);
+        $test=$account->environment==='test';
+        // Filament casts numeric fields to floats after validating integer input.
+        $fields[]=TextInput::make('day')->label('Daily call limit')->default($limits['day']??null)->required()->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
+            ->dehydrateStateUsing(static fn($state):int=>(int)$state)
+            ->helperText($test?'Counts sends in this 24-hour window.':'Resets at midnight UTC.');
+        $fields[]=TextInput::make('minute')->label('Calls per minute')->default($limits['minute']??null)->visible($test)->required($test)->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
+            ->dehydrateStateUsing(static fn($state):int=>(int)$state);
+        return $fields;
     }
     /** The toast title after a save. A Default pricing save that left some TLDs unpublished says so, beside its warning colour. */
     public static function savedTitle(string $name,?array $summary,?Account $account,bool $setup): string

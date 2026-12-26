@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, Read
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer,Profiles,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
-use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AttemptEvidence, RequestBudget, RequestContext, RequestOrigin, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalOwnership, RenewalRedemption};
@@ -30,20 +30,7 @@ final class DomainObservation
     {
         OperationClaims::outside(); if($current){$current();} $seed=Domain::findOrFail($id);
         if (($generation!==null&&$seed->authority_generation!==$generation)||($fingerprint!==null&&$seed->account_fingerprint!==$fingerprint)) { throw new ReadDeferred('Stale observation work.'); }
-        [$binding,$stamp,$attempt,$seed,$knownGlue,$recordOverflow,$recordEnabled,$recordProtected]=FreshTransaction::run(function () use ($seed,$readRecords,$current): array {
-            $l=HoldingLocks::take($seed,beforeCatalogue:$current); $this->available($l); $this->bindings->requireReadableLocked($l['server'],$l['account']);
-            if (ObservationRecords::identity($seed)!==ObservationRecords::identity($l['domain'])) { throw new ReadDeferred('Stale observation work.'); }
-            $binding=AccountBindings::binding($l['account']); $attempt=null;
-            if ($l['domain']->status==='transfer_pending') {
-                $op=$l['operations']->first(fn($o)=>$o->action==='transfer'&&$o->authority_generation===$l['domain']->authority_generation&&in_array($o->state,OperationEvent::SENT,true)&&$o->acquisitionAttempt()?->sealed());
-                if ($op) { $attempt=ReconciliationEvidence::attempt($op,$l['domain'],$binding); }
-            }
-            $recordProtected=$this->readsRecords() && (!$this->recordGate || ($this->recordGate)($l));
-            $recordEnabled=$readRecords && $recordProtected;
-            $knownGlue=$recordEnabled ? (ObservationProjection::sections($l['domain'])['known_glue']??[]) : [];
-            $recordOverflow=count($knownGlue)>GlueDiscoveryLimit::HOSTS;
-            return [$binding,$l['stamp'],$attempt,$l['domain'],$knownGlue,$recordOverflow,$recordEnabled,$recordProtected];
-        });
+        [$binding,$stamp,$attempt,$seed,$knownGlue,$recordOverflow,$recordEnabled,$recordProtected]=$this->lockedAuthority($seed,$readRecords,$current);
         $credential=$current?$this->bindings->holdingCredentialRevision($binding):null;
         // Report only the configuration this attempt verified, never a later repaired configuration.
         if($attempted){$attempted($credential);}
@@ -56,25 +43,9 @@ final class DomainObservation
             observationName:$recordEnabled && $seed->status==='active' && !$recordOverflow ? $seed->domain : null,
             retainDiscovery:$scheduled && $recordEnabled && RegistrarRegistry::retainsDiscovery($binding->registrarKey) ? ObservationRecords::weekly($seed, $this->clock->now()) : [],
             observationCredential:$scheduled && empty($seed->observation['discovery_due']['contacts']) ? $credential : null);
-        $snapshot=null; $transfer=TransferStatus::Unknown; $records=null; $failed=false; $recordFailed=false; $deferred=false; $failureCode=null; $failureDetail=null; $capabilities=null; $failedFamily=null;
+        $records=null; $recordFailed=false; $deferred=false; $capabilities=null; $failedFamily=null;
         $recordHeld=ObservationRecords::held($seed) && !$readRecords;
-        try {
-            if($current){$current();}
-            $reader=$this->bindings->reader($binding->serverId);
-            $consumer = $scheduled ? CallConsumer::Holding : CallConsumer::Staff;
-            if ($attempt) {
-                $result=LiveReservations::forConsumer($consumer, fn () => $reader->reconcile($attempt,$ctx)); $result->requireAttempt($attempt); $facts=$result->result()->evidence();
-                $snapshot=$facts->domain; $transfer=$facts->transfer;
-            } else { $result=LiveReservations::forConsumer($consumer, fn () => $reader->readDomain($seed->domain,$ctx)); $binding->requireMatch($result->binding); $snapshot=$result->evidence()->domain; }
-            if ($snapshot) { $binding->requireMatch($snapshot->binding); if ($snapshot->name!==$seed->domain) { throw new \DomainException(self::NAME_CHANGED); } }
-            if ($this->clock->now()>=$ctx->deadline) { throw new \DomainException(self::DEADLINE_REACHED); }
-            if (!$snapshot&&$transfer===TransferStatus::Unknown) { throw new \DomainException(self::UNAVAILABLE); }
-        } catch (ReadDeferred|EnomTestCallLimit $e) { throw $e; }
-        catch (\Throwable $e) {
-            $failureCode=ReadFailure::code($e); $failureDetail=ReadFailure::detail($e);
-            if (!in_array($seed->status,Domain::REGISTERED,true)||(!$recordProtected&&$failureCode!=='domain_not_in_account')) { throw $e; }
-            $snapshot=null; $transfer=TransferStatus::Unknown; $failed=true;
-        }
+        [$snapshot,$transfer,$failed,$failureCode,$failureDetail]=$this->registrarRead($seed,$binding,$attempt,$ctx,$current,$scheduled,$recordProtected);
         // A failed primary read retains inventory; record failures retain successful domain facts.
         if (!$failed && $recordEnabled && $seed->status==='active' && !$recordOverflow && !$recordHeld) {
             $records=['glue'=>['state'=>'partial','records'=>$knownGlue]];
@@ -138,6 +109,47 @@ final class DomainObservation
         FreshTransaction::run(function()use($seed,$code):void { $d=HoldingLocks::take($seed)['domain'];
             if(ObservationRecords::identity($d)===ObservationRecords::identity($seed)){DepartureChecks::capture($d,$this->clock->now()->getTimestamp(),$code==='domain_not_in_account');} });
         return $completion ? $completion($code,$wireGuard) : $code;
+    }
+    /** Under the holding locks: the binding and stamp this read works under, the transfer attempt to reconcile, and which records it may read. */
+    private function lockedAuthority(Domain $seed, bool $readRecords, ?\Closure $current): array
+    {
+        return FreshTransaction::run(function () use ($seed,$readRecords,$current): array {
+            $l=HoldingLocks::take($seed,beforeCatalogue:$current); $this->available($l); $this->bindings->requireReadableLocked($l['server'],$l['account']);
+            if (ObservationRecords::identity($seed)!==ObservationRecords::identity($l['domain'])) { throw new ReadDeferred('Stale observation work.'); }
+            $binding=AccountBindings::binding($l['account']); $attempt=null;
+            if ($l['domain']->status==='transfer_pending') {
+                $op=$l['operations']->first(fn($o)=>$o->action==='transfer'&&$o->authority_generation===$l['domain']->authority_generation&&in_array($o->state,OperationEvent::SENT,true)&&$o->acquisitionAttempt()?->sealed());
+                if ($op) { $attempt=ReconciliationEvidence::attempt($op,$l['domain'],$binding); }
+            }
+            $recordProtected=$this->readsRecords() && (!$this->recordGate || ($this->recordGate)($l));
+            $recordEnabled=$readRecords && $recordProtected;
+            $knownGlue=$recordEnabled ? (ObservationProjection::sections($l['domain'])['known_glue']??[]) : [];
+            $recordOverflow=count($knownGlue)>GlueDiscoveryLimit::HOSTS;
+            return [$binding,$l['stamp'],$attempt,$l['domain'],$knownGlue,$recordOverflow,$recordEnabled,$recordProtected];
+        });
+    }
+    /** What the registrar reports for the domain now, or the read failure the save step records for a registered domain. */
+    private function registrarRead(Domain $seed, AccountBinding $binding, ?AttemptEvidence $attempt, RequestContext $ctx, ?\Closure $current, bool $scheduled, bool $recordProtected): array
+    {
+        $snapshot=null; $transfer=TransferStatus::Unknown; $failed=false; $failureCode=null; $failureDetail=null;
+        try {
+            if($current){$current();}
+            $reader=$this->bindings->reader($binding->serverId);
+            $consumer = $scheduled ? CallConsumer::Holding : CallConsumer::Staff;
+            if ($attempt) {
+                $result=LiveReservations::forConsumer($consumer, fn () => $reader->reconcile($attempt,$ctx)); $result->requireAttempt($attempt); $facts=$result->result()->evidence();
+                $snapshot=$facts->domain; $transfer=$facts->transfer;
+            } else { $result=LiveReservations::forConsumer($consumer, fn () => $reader->readDomain($seed->domain,$ctx)); $binding->requireMatch($result->binding); $snapshot=$result->evidence()->domain; }
+            if ($snapshot) { $binding->requireMatch($snapshot->binding); if ($snapshot->name!==$seed->domain) { throw new \DomainException(self::NAME_CHANGED); } }
+            if ($this->clock->now()>=$ctx->deadline) { throw new \DomainException(self::DEADLINE_REACHED); }
+            if (!$snapshot&&$transfer===TransferStatus::Unknown) { throw new \DomainException(self::UNAVAILABLE); }
+        } catch (ReadDeferred|EnomTestCallLimit $e) { throw $e; }
+        catch (\Throwable $e) {
+            $failureCode=ReadFailure::code($e); $failureDetail=ReadFailure::detail($e);
+            if (!in_array($seed->status,Domain::REGISTERED,true)||(!$recordProtected&&$failureCode!=='domain_not_in_account')) { throw $e; }
+            $snapshot=null; $transfer=TransferStatus::Unknown; $failed=true;
+        }
+        return [$snapshot,$transfer,$failed,$failureCode,$failureDetail];
     }
     /** Observation must yield before it can invalidate a live management/financial grant. */
     private function available(array $locked): void
