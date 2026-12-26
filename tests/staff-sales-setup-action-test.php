@@ -226,5 +226,11 @@ same((int) $other->server_id, $seller(), 'The second click moves new orders');
 same($today, $paid($other), 'Keep prices leaves what customers pay as it was');
 expect($three($other) !== null && $three($other) !== $todayThree, 'Three years sell at the price the dialog spoke of');
 same(0, $reads->calls, 'Staff setup uses saved prices and terms');
+// Staff who lose the right to see costs while the dialog is open lose its amounts with it.
+$move = Livewire::actingAs($staff)->withQueryParams([])->test(WhatYouSell::class)
+    ->mountAction('sellHere', ['tld' => 'com', 'server' => (int) $target->server_id]);
+expect($move->get('move') !== [], 'The dialog opens on its amounts');
+$staff->role->update(['permissions' => array_values(array_diff($staff->role->permissions, [Staff::COSTS]))]);
+$move->call('$refresh')->assertSet('move', []);
 $nativeSuccessful = true;
 echo "Single and bulk sales setup pages require a matching review.\n";

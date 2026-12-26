@@ -96,7 +96,8 @@ class WhatYouSell extends Page implements HasTable
             $this->selectedTableRecords = array_map('strval', $return['ids']);
         }
     }
-    public function hydrate(): void {Staff::requireView();}
+    /** The open Sell here dialog holds costs and profits, so it goes with the right to see them. */
+    public function hydrate(): void {Staff::requireView();if($this->move!==[]&&!SellHere::allowed()){$this->move=[];}}
     /** Account and staff checks are read once while the page is drawn, as on the pages of RendersType: the first load
      * goes on with the reads its mount began, and a later request reads for its drawing afresh, after its action. */
     public function rendering(): void {AccountPageReads::open();}
@@ -605,7 +606,7 @@ class WhatYouSell extends Page implements HasTable
                 $this->lines('registrar','Registrar',fn(OfferRow $record,Tld $line)=>$this->reads()->name($line))->toggleable(),
                 $this->lines('status','Status',fn(OfferRow $record,Tld $line)=>$this->statusLine($record,$line))->disabledClick()->toggleable(),
                 ...array_map(fn(string $action)=>$this->moneyGroup($action),array_keys(SellTable::SALES)),
-                TextColumn::make('renewal')->label('Renewal price')->visible(fn()=>!$this->canSeeCosts())->alignEnd()
+                TextColumn::make('renewal')->label('Renewal price')->visible(fn()=>!$this->canSeeCosts())->alignEnd()->extraCellAttributes(['data-label'=>'Renewal price'])
                     ->state(fn(OfferRow $record)=>$this->reads()->renewal($record)),
                 $this->lines('account_name','Registrar account',fn(OfferRow $record,Tld $line)=>new HtmlString(e($this->accounts()[(int)$line->server_id]??'').DemoData::label($this->reads()->isDemo($line),$this->reads()->isTest($line),inline:true)))->extraCellAttributes(['class'=>'domains-sell-more'])->toggleable(isToggledHiddenByDefault:true),
                 $this->lines('holders','Domains',fn(OfferRow $record,Tld $line)=>Fact::count($this->reads()->holders($line))->text)->alignEnd()->extraCellAttributes(['class'=>'domains-sell-more'])->toggleable(isToggledHiddenByDefault:true),
