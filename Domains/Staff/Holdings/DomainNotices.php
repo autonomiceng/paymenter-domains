@@ -127,7 +127,8 @@ final class DomainNotices
             &&$d->provider_expires_at&&$d->provider_expires_at->format('Y-m-d')===($d->snapshot['holding']['expiry']??null)
             &&!DomainBilling::expired($d,$now=app(Clock::class)->now())) {
             $in=DomainStateInputs::one($d);
-            $invoice=DomainStates::renewalInvoice($d,$in,$now);
+            // A returned payment can leave the old invoice marked paid after billing released the cycle.
+            $invoice=$in->owned($d)?DomainStates::renewalInvoice($d,$in,$now):[];
             if (!RenewalStop::stopped($in->stops($d))&&!($invoice['open']??false)&&!($invoice['paid']??false)) {
                 return ['title'=>self::NEAR_DUE,'tone'=>'warning',
                     'action'=>['label'=>'Open service','url'=>Facts::url(fn()=>\App\Admin\Resources\ServiceResource::getUrl('edit',['record'=>$d->service_id]))]];

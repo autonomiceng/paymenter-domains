@@ -36,6 +36,12 @@ $cases['cutoff']=static function()use($fixed):void {extract($fixed);
     same(null, $notice(), 'The owner requested an invoice for the coming term');
     \App\Helpers\ExtensionHelper::addPayment($invoice, null, $invoice->total);
     same(['paid', null], [$invoice->fresh()->status, $notice()], 'A paid renewal awaiting the registrar still has an invoice');
+    $renewal = Operation::where('invoice_id', $invoice->id)->sole();
+    $renewal->update(['state'=>'held', 'safe_code'=>'renewal_funding_or_authority']);
+    $refundStaff = staffUser(['admin.domains.manage', 'admin.invoices.update']);
+    (new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock))->refundHeld($refundStaff, $renewal->id, 'service_cancelled');
+    \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::recoverDomain($domain->fresh(), $clock);
+    same(['paid', true], [$invoice->fresh()->status, isset($notice()['action'])], 'After a full refund staff need to follow up again');
 };
 
 // Two paid renewal cycles complete on the adoption anchor and keep the original provenance bytes.
