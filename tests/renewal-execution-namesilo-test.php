@@ -14,14 +14,15 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, Rene
 
 require __DIR__.'/Support/namesilo-renewal-fixture.php';
 // Management for the holding's automatic corrections, over a registrar whose auto-renew starts on.
-$autoRenew='Yes';$managementCalls=[];
-$managementDriver=new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management($binding,static function($origin,$command,$params,$timeout)use(&$autoRenew,&$managementCalls):string{
+$autoRenew='Yes';$managementCalls=[];$locked='Yes';
+$managementDriver=new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management($binding,static function($origin,$command,$params,$timeout)use(&$autoRenew,&$managementCalls,&$locked):string{
     same(0,Illuminate\Support\Facades\DB::transactionLevel(),'Correction wire outside locks');$managementCalls[]=$command;
     if($command==='removeAutoRenewal'){$autoRenew='No';}
     $reply=match($command){
-        'getDomainInfo'=>['created'=>'2026-10-18','expires'=>'2028-10-18','status'=>'Active','locked'=>'Yes','private'=>'Yes','auto_renew'=>$autoRenew,
+        'getDomainInfo'=>['created'=>'2026-10-18','expires'=>'2028-10-18','status'=>'Active','locked'=>$locked,'private'=>'Yes','auto_renew'=>$autoRenew,
             'nameservers'=>[['nameserver'=>'ns1.example.com'],['nameserver'=>'ns2.example.com']],'contact_ids'=>[]],
         'removeAutoRenewal'=>[],
+        'domainUnlock'=>throw new RuntimeException('Lost unlock reply'),
         default=>throw new LogicException('Unexpected correction exchange'),
     };
     return json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>300,'detail'=>'synthetic']+$reply]);
@@ -128,6 +129,10 @@ for ($cycle=0;$cycle<2;$cycle++) {
         same(null,\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::handler($early,$clock->now(),true,true),'Read is not due before saved history delay');
         same([$calls,0],[$wire->calls,$early->policy['renewal_polls']??0],'History lag consumes neither a provider read nor a poll');
         $clock->instant=$clock->now()->setTimestamp($saved['next_at']);
+        // The unanswered unlock must not block the renewal's own auto-renew correction or its settlement.
+        Cache::flush();
+        $unlock=$managementEngine->request($user,$holding->id,'lock',['locked'=>false],hash('sha256','unlock'),$managementDriver);
+        same('uncertain',$managementEngine->run($unlock->id,$managementDriver)->state,'The unlock lost its reply');
         require __DIR__.'/Support/namesilo-renewal-readback.php';
     }
     if($cycle===1){
@@ -146,6 +151,11 @@ for ($cycle=0;$cycle<2;$cycle++) {
         $wire->historyDate=$end->modify('+3 seconds')->format('Y-m-d H:i:s');
     }
     $completed=$completeRenewal($renewal);
+    if($cycle===0){
+        same('uncertain',$unlock->fresh()->state,'The renewal leaves the unanswered change alone');
+        $locked='No';$clock->instant=$clock->now()->modify('+16 minutes');
+        same('succeeded',$managementEngine->reconcile($unlock->id,$managementDriver)->state,'A later read confirms the unlock');
+    }
     same(null,$produceCorrection(),'A renewal with matching privacy needs no correction');
     if($cycle===1){
         same([$end->modify('+3 seconds')->format(DATE_ATOM),$window->format(DATE_ATOM),'903'],[RenewalAttempt::of($completed)->readProof()['processed_at']??null,

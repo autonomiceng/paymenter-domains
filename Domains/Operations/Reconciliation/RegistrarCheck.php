@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteMoney};
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -324,8 +324,7 @@ final class RegistrarCheck
         return (in_array($outcome,['checked','scheduled','unavailable'],true)||$outcome==='deferred'&&($check['reason']??null)==='scheduled') && isset($check['next_at']);
     }
     /** The registrar's answer is still due from a planned check inside its normal time, so nobody has a step yet. Staff alerts and both
-     * Histories read this one rule. A lost renewal reply, a lost registration reply before its first check, a failed read, a saved cause, a check that did not run and one past the read
-     * limit are not a normal wait. */
+     * Histories read this one rule. A planned order check proves neither acceptance nor a matching charge. */
     public static function ahead(Operation $op, int $now): bool
     {
         if (!in_array($op->state, OperationEvent::UNCONFIRMED, true)) { return false; }
@@ -333,19 +332,36 @@ final class RegistrarCheck
             if (ChangeRequest::is($op)) {
                 $attempt = $op->managementAttempt();
                 $next = $op->funding_basis === 'non_billable_management' && ($attempt?->observations ?? 0) < OperationReconciliation::POLL_LIMIT ? $attempt?->nextRead() : null;
-            } elseif ($op->action === 'renew' && $op->state === 'pending' && in_array($op->safe_code, [null, 'renewal_confirmation_required'], true) || $op->action === 'register' && $op->safe_code === 'reconciliation_required') {
-                $next = SavedCheck::exists($op) ? SavedCheck::plannedAt($op) : self::acceptedAt($op)?->getTimestamp();
+            } elseif ($op->state === 'pending' && match ($op->action) {
+                'renew' => in_array($op->safe_code, [null, 'renewal_confirmation_required'], true),
+                'register' => in_array($op->safe_code, ['registration_evidence_required', 'reconciliation_required'], true),
+                default => false,
+            }) {
+                $sent = self::acceptedAt($op);
+                if ($sent === null) { return false; }
+                $next = SavedCheck::exists($op) ? SavedCheck::plannedAt($op) : $sent->getTimestamp();
             } else { return false; }
         } catch (DecryptException) { return false; }
         return $next !== null && $next > $now - RunOperation::LEASE_SECONDS;
     }
-    /** When a renewal or registration the registrar took was sent. Null when its reply is unknown. */
+    /** The send time of an accepted order with no known charge difference. */
     private static function acceptedAt(Operation $op): ?\DateTimeImmutable
     {
         $renewal = $op->action === 'renew' ? RenewalAttempt::of($op) : null;
-        $outcome = $renewal ? $renewal->replyOutcome() : $op->acquisitionAttempt()?->reply()['outcome'] ?? null;
+        $registration = $renewal ? null : $op->acquisitionAttempt();
+        $reply = $registration?->reply();
+        $outcome = $renewal ? $renewal->replyOutcome() : $reply['outcome'] ?? null;
         if (!in_array($outcome, [Disposition::Accepted->value, Disposition::Pending->value], true)) { return null; }
-        return $renewal ? $renewal->sentAt() : $op->acquisitionAttemptFacts()?->sealedAt;
+        if ($renewal) { return $renewal->sentAt(); }
+        $facts = $op->acquisitionAttemptFacts();
+        $read = $facts?->purchaseEvidence;
+        $charge = $reply['evidence']['charge'] ?? null;
+        $cost = $registration->authorizedCost();
+        if (!$read || $read->conflict || !$cost || $cost['currency'] !== 'USD' || ($charge && $charge['currency'] !== 'USD')) { return null; }
+        foreach ([$charge['amount'] ?? null, $read->order['charged_usd'] ?? null] as $amount) {
+            if ($amount !== null && WriteMoney::compare($amount, $cost['amount']) !== 0) { return null; }
+        }
+        return $facts->sealedAt;
     }
     /** Checks of this attempt have stopped: a read happened and none is scheduled. Staff now record the registrar's answer. */
     public static function stopped(Operation $op): bool

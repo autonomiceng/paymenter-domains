@@ -90,9 +90,8 @@ final readonly class RenewalCompletion
             if (!$proof) {
                 $policy['renewal_execution']['reason'] = $autoRenewUnconfirmed ? 'provider_auto_renew_unconfirmed'
                     : ($policy['renewal_polls'] >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved');
-                $changed = isset($policy['renewal']['late']) && Profiles::of($op->registrar_key)?->pauseLateOnDifference
-                    && ($op->safe_code === 'actual_charge_changed' || $matchedCharge && $attempt->expectedCharge
-                        && WriteMoney::compare($matchedCharge->amount, $attempt->expectedCharge->amount) !== 0);
+                $changed = $op->safe_code === 'actual_charge_changed' || $matchedCharge && $attempt->expectedCharge
+                    && WriteMoney::compare($matchedCharge->amount, $attempt->expectedCharge->amount) !== 0;
                 $code = $autoRenewUnconfirmed ? 'provider_auto_renew_unconfirmed'
                     : ($autoRenewConfirmed && $op->safe_code === 'provider_auto_renew_unconfirmed' ? null : $op->safe_code);
                 Operations::apply($op, OperationEvent::Note, ['safe_code' => $changed ? 'actual_charge_changed' : $code, 'policy' => $policy]); return $op;

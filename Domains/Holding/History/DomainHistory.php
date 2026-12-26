@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, ManagementProgress, ManagementSequence};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, ManagementEvidence, ManagementProgress, ManagementSequence};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome;
@@ -82,6 +82,7 @@ final class DomainHistory
     /** Null while it waits for the customer, and once it was closed on purpose. */
     private function outcome(Operation $op, string $key): ?string
     {
+        if (ManagementEvidence::emailUnproven($op)) { return 'unconfirmed'; }
         $left = StaffReviewHistory::leftAt($op, $this->renewals[$op->id] ?? null) !== null;
         if ($op->state === 'rejected' && ($key !== 'under_review' || !$left)) {
             $final = in_array($op->safe_code, WriteHeld::FINAL_REFUSALS, true);

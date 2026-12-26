@@ -286,7 +286,12 @@ final class DomainManagement
     private function unresolved(array $l, ?int $except = null, ?string $correction = null, ?string $action = null): ?Operation
     {
         $b = AccountBindings::binding($l['account']);
+        $order = $action === 'auto_renew_off' && $correction !== null ? $l['operations']->firstWhere('operation_key', $correction) : null;
+        $paidRenewal = $order?->action === 'renew' && $order->funding_basis === 'paid_invoice' && $order->state === 'pending';
         foreach ($l['operations'] as $op) {
+            // A change sent during the renewal wait cannot affect the registrar auto-renew check needed for settlement.
+            if ($paidRenewal && $op->action !== $action && $op->state === 'uncertain' && ChangeRequest::is($op)
+                && $op->funding_basis === 'non_billable_management' && $op->managementAttempt()?->sealed()) { continue; }
             if ($correction !== null && $op->operation_key === $correction && ManagementCorrections::pending($l, $action ?? '', $correction)) { continue; }
             if($op->id!==$except&&$op->action==='renew'&&in_array($op->state,OperationEvent::UNSENT,true)&&self::renewalUntouched($op)){continue;}
             if(self::renewalAccepted($op)){continue;}
