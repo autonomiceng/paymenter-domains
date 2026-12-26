@@ -28,6 +28,6 @@ A DS change is a [sequence](management-sequence.md) of one step:
 - `observe` proves the exact change with every other record kept (`Ds::confirm`). An acknowledgement alone proves nothing.
   A refusal ends the request once the complete list is still the one it started from.
 
-Proved through the owner page's own code on OTE on 2026-12-23, on one `.com`: algorithm 15 with digest type 4 was added,
-read back exactly and removed as the last record, and the list was empty again. The domain was on NS1 and NS2.NAMESILO.COM,
-since OTE accepts no other hosts. Our rule counts only NameSilo's `dnsowl.com` hosts as the registrar's own.
+On OTE, algorithm 15 with digest type 4 was added, read back and removed as the last record on a `.com`. OTE accepts
+only NAMESILO.COM nameservers, so the domain was on NS1 and NS2.NAMESILO.COM. A set with even one of the registrar's own nameservers
+counts as unsigned (`RegistrarProfile::unsigned`).

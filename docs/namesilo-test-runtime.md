@@ -1,16 +1,16 @@
 # Installed NameSilo TEST runtime
 
-Set `domains.namesilo_account.environment` to `test`, connect a key through the existing reviewed account action,
+Set `domains.namesilo_account.environment` to `test`, connect a key through the account's reviewed action,
 and turn Registrar requests on. The local enrollment must match the current encrypted credentials. Shared queue/cache/session
 requirements still apply. This installs the shared acquisition, reconciliation, renewal and baseline management
-ports without a provider call. Orders starts Off; turning it Off preserves readers and reconciliation.
+ports without a provider call. **Registrar requests** starts off; turning it off keeps reads and reconciliation running.
 
-For an existing OTE enrollment, disable legacy sandbox enrollment before boot and run
+For an OTE key enrolled for balance reads only, set `domains.namesilo_sandbox_enrollment.enabled` to false before boot and run
 `domains:test-enroll <server> --staff=<email> --upgrade` with the same `{"api_key":"..."}` on stdin. The first upgrade
-leaves Orders off; a repeat on a matched account changes nothing, so Orders keep their current setting.
+leaves **Registrar requests** off; a repeat on a matched account changes nothing.
 
 TEST uses only `https://ote.namesilo.com`, named API commands, current credential revisions, and the same
-pre-seal reservation controls as the existing admitted NameSilo transport. TEST call/spend counters are separate
+pre-seal reservation controls as the admitted NameSilo transport. TEST call/spend counters are separate
 from Live. `domains.namesilo_test.daily_call_cap` and `daily_spend_limit_usd` default to 1000 and `1000.00`;
 these are local OTE limits, not provider limits. To stop Test work, turn **Registrar requests** off on the account,
 or take the site out of Test mode.
@@ -28,6 +28,4 @@ when the history cannot confirm the order. After the fifth, checks stop and staf
 record its answer. A saved history setting replaces these values, and the staff settings review marks the built-in
 values as built in. A failed call keeps only its fixed failure kind, such as `http 500`, for staff.
 
-No settings page or Live approval is added. Live deployment, site, controls, receipts and transport policy
-retain their existing gates; TEST evidence cannot authorize Live. Offline fixtures do not prove OTE or Live
-provider acceptance.
+TEST evidence cannot authorize Live.

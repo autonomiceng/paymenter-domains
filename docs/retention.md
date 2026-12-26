@@ -1,6 +1,6 @@
 # Domains retention
 
-Policy approved 2026-11-11. Money, tax and registrar-operation evidence is retained for at least seven years and never deleted automatically. The sweep has no financial-table deletion path.
+Money, tax and registrar-operation evidence is retained for at least seven years and never deleted automatically. The sweep has no financial-table deletion path.
 
 The runtime examines at most 100 events using its own native setting cursor, resumes by primary key and wraps. Each cold transition or payload expiry commits in a row transaction.
 
@@ -12,6 +12,6 @@ Events have a UTC occurrence time and encrypted details. Only known ordinary eve
 
 Customer deletion removes the owner's active and cold event history and retained contact properties within the native deletion transaction. Any owner-scoped replay key survives without owner, subject, actor, time, details or comparison digest.
 
-Paymenter cascades native invoices when deleting a user. This extension therefore refuses native deletion when invoices, holdings, routed services or registrar/profile-operation evidence exist. It cannot complete the requested invoice-bearing customer deletion with only retained name/email without a separate native financial-retention boundary. No invoice, payment, snapshot or uncertain operation is cascaded by this change. This is a remaining policy gap, not completed customer anonymization.
+Paymenter cascades native invoices when deleting a user. This extension therefore refuses native deletion when invoices, holdings, routed services or registrar/profile-operation evidence exist. It cannot complete the requested invoice-bearing customer deletion with only retained name/email without a separate native financial-retention boundary. It cascades no invoice, payment, snapshot or uncertain operation. Anonymizing a customer who has invoices is an open policy gap.
 
 The installer verifies all retained tables and refuses partial or unrecorded history. Rollback refuses to drop history or replay protection.

@@ -1,16 +1,13 @@
 # Customer notices and staff alerts
 
-Source: MIT Enom `444f31ce0bfd07216e5200544bffe863119d0e7d`,
-`Services/Reminders.php`, `Services/TransferNotifications.php` and reminder scenarios.
 Customer copy and data are registrar-neutral. Native notification templates remain
 staff-editable and use Paymenter's template audit and customer channel preferences.
 Installation creates missing keys only; it never resets a customized template.
 
 The minute runtime runs the worker (`Operations/Work/RuntimeWork`); it sends nothing to a registrar.
-Enrollment turns an account's schedule on with the default days; staff turn it off to stop its
-customer reminders. Schedule edits require fresh staff permissions,
-a revision and a safe reason; encrypted retained history records the actor and
-before/after values. Migration rollback retains schedules, delivery claims and alerts.
+One schedule covers the whole site (`ReminderSchedules`, **Domains → Settings → Expiry reminder emails**): on by
+default at 60, 30, 7, 3 and 1 days before expiry and 3 days after. Staff turn it off to stop customer reminders.
+Migration rollback retains the schedule, delivery claims and alerts.
 
 Every planner inspects each holding, even when another notice was already accepted;
 selection skips claimed identities so a new credit cannot be hidden by a renewal window.
@@ -40,8 +37,8 @@ Check failures require a future staff disposition.
 
 Unknown expiry or price never becomes a customer guess or zero. Missing/held renewal
 invoices, unknown cost, immutable per-operation below-cost evidence, unknown payment
-time and notification failures create deduplicated retained staff alerts. Existing
-domain details show safe labels; account setup shows saved reminder configuration.
+time and notification failures create deduplicated retained staff alerts. Domain
+details show safe labels.
 Inspection runs even with customer delivery off; binding drift alerts and blocks
 customer delivery. Successful inspections resolve obsolete evidence alerts without
 deleting history. Unknown cost is staff-only; an exact issued invoice remains known
@@ -60,6 +57,5 @@ Expired notices do not require a live invoice, including after unpaid retirement
 They make no
 restoration or automatic-renewal promise.
 
-Each registrar account row holds its reminder policy; runtime turns hold
-five-minute reminder progress independently of operation scans.
-Paid missing-code and account-credit notices go out while customer schedules are off.
+Reminder progress is kept per account, apart from operation scans.
+Paid missing-code and account-credit notices go out while expiry reminder emails are off.

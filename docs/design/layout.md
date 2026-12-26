@@ -14,7 +14,7 @@ go in `Data/`.
 
 ## Rules
 
-- A directory holds at most 40 PHP files of its own (`tests/test_directory_sizes.py`, no exceptions). Split a full
+- A directory holds at most 40 PHP files of its own (a test enforces it, no exceptions). Split a full
   folder by job, not by class kind.
 - `Registrars/<Provider>/Api/` is wire protocol code. It names only its own namespace, global PHP names such as
   `\InvalidArgumentException` and the shared contract types listed in `tests/test_registrar_api_imports.py`.
@@ -29,9 +29,9 @@ go in `Data/`.
 
 ## Names that are stored or used outside
 
-- Queued jobs in `Jobs/`, models in `Models/` and casts in `Casts/` keep their names: queued jobs and saved rows hold them.
+- Queued jobs in `Jobs/` and models in `Models/` keep their names: queued jobs and saved rows hold them.
 - `Catalogue/CallerRouting` hashes the short names of the classes it wires. Installed sites store that hash, so these
-  classes may move but not change name. `tests/offer-contract-admission-test.php` checks it.
+  classes may move but not change name.
 - `scripts/build.py` packs a top folder only when `Domains.php`, `Admin/` or a folder they reach names it.
 - A host panel or theme uses `Domains`, `Registrars/Accounts/ProviderSendGuard`, `Installation/FreshInstallation`,
   `Support/DemoData`, parts of `Admin/Support/`, `Presentation/`, `Contracts/` and `Data/`, and the methods in the next section.
@@ -53,6 +53,11 @@ its callers, and keep this list and that test together.
 | `Money/Native/InvoiceTotals` | `noteRefusal`: why staff can add no credit or debit note now, or null. The save refuses with the same words |
 | `Storefront/Checkout/CartNotice` | `priceMissing`, `clear` |
 | `Catalogue/Publication/PolicyEndings` | `parse` |
+
+`invoiceOutcome` serves the Paid mail: it reads the owner's USD invoice after commit, before any return is recorded, and
+calls no registrar or gateway and writes nothing. Its `lines` are only that owner's Domains lines closed unsent; null means
+none, or the payment covered only the invoice's other lines. `money` stays `pending` while a return is unrecorded,
+unfinished or unreadable, and `amount` is the recorded return, null until there is one: neither is a refund promise.
 
 ## Feature folders
 
@@ -117,6 +122,6 @@ its callers, and keep this list and that test together.
 - `Presentation/`: customer and staff view values. New ones take their facts as arguments instead of querying.
 - `Dns/`: resolvers, resolver settings and neutral DNS types.
 - `Support/`: the clock, demo data, the fresh transaction helper and the log of unexpected errors. Nothing about domains.
-- `Http/`, `Jobs/`, `Mail/`, `Console/`, `Models/`, `Policies/`, `Casts/`, `routes/`, `database/`: Laravel roles.
+- `Http/`, `Jobs/`, `Mail/`, `Console/`, `Models/`, `Policies/`, `routes/`, `database/`: Laravel roles.
 - `resources/views/`: `admin/` staff pages, `storefront/` search and cart, `management/` the owner's domain page and
   forms, `components/` Blade components, `partials/` parts used by more than one of these.

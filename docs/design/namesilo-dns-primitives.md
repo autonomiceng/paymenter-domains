@@ -21,7 +21,7 @@ byte (tab, newline) or DEL is refused, so its row prevents completeness. CAA req
 8-bit flag, alphanumeric tag and nonempty value (which can contain colons); malformed
 CAA prevents completeness while valid siblings survive. SRV retains its wire value (`weight:port:target`), with
 `priority`, `weight`, `port` and `target` beside it. NameSilo keeps the priority in `distance`
-(measured on OTE on 2026-12-22). The editor writes flags 0 and 128 with tags issue, issuewild and iodef. Other CAA records stay read-only. What a record may hold is in `Management/Records/DnsRecord`. Unknown types cannot produce a
+(measured on OTE). The editor writes flags 0 and 128 with tags issue, issuewild and iodef. Other CAA records stay read-only. What a record may hold is in `Management/Records/DnsRecord`. Unknown types cannot produce a
 complete inventory. These server-side facts are not public DTOs or log content.
 
 `DnsMapping::listRecords/add/update/delete` build documented per-record commands.
@@ -47,7 +47,3 @@ content under distinct IDs. The [sequence](management-sequence.md) establishes u
 rechecks ownership/configuration/preimage, and pauses ambiguous steps without
 rollback or replay. An empty inventory proves final-record deletion;
 an unread one cannot.
-
-Evidence: synthetic `namesilo-dns-{inventory,mapping,readback}-test.php` fixtures,
-based on saved dnsList/Add/Update/DeleteRecord schemas. They establish no
-provider acceptance.

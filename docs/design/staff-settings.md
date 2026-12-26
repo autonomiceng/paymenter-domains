@@ -10,19 +10,18 @@ The first audit event of a reviewed action has a unique identity derived from it
 the event and write together. I/O request phases commit consumption before leaving the
 transaction; only the same verified review instance can perform its in-flight recheck.
 Tickets bind actor, account, TLD, action, expiry and current state. Reinstallation retains
-the events; retention outlasts every ticket. No legacy schema conversion runs.
+the events; retention outlasts every ticket.
 
 Each review appends one encrypted event (at most 64,000 bytes) to `domains_events`.
 Its subject and kind index separates the staff, catalogue and reminder history windows
 from native settings, which upstream loads in full. Replay lookups use the unique
 notice key and do not depend on the recent window or retained payload.
-Stamps and non-audit settings locks exclude legacy audit setting keys in SQL.
 Recent history displays at most 50 records per staff or catalogue window. TLD
 filtering applies within the account window; older events remain retained according
 to the retention policy. Corrupt current history is unreadable; corrupt older
 events cannot block a safe change or force a full-history scan.
 
-Narrowing terms or pausing existing sale flags requires no catalogue acceptance proof.
+Narrowing terms or pausing sale flags requires no catalogue acceptance proof.
 Widening bounds and restoring withdrawn sales still require explicit confirmation and
 current acceptance/import evidence. Disabling renewal support remains forbidden while
 retained holders depend on it.
@@ -65,8 +64,6 @@ the authorized price alerts staff and stops further late renewals on that accoun
 At Enom, the expired list, exact expiry, TLD lifecycle and matching prices must agree.
 Live also requires normal activation and dated account evidence. See the release runbook.
 
-Rows left by older versions under `domains_lifecycle.<tld>` are ignored. Their
-audit history still shows on the TLD page as "Grace and redemption changed".
 Cancellation/refund GracePeriod is never a post-expiry renewal window. The reader
 uses fresh GetTLDDetails Renewal DeleteDay only with supported reactivation flags;
 its expiry offset and fee semantics require confirmation before Live enablement.
@@ -81,8 +78,8 @@ confirmed expiry. An open renewal refuses it. A renewal refunded in full does no
 
 ## TLD prices
 
-**Edit prices** is the blue button at the top of the TLD page. Its **More** menu holds **Change registrar**,
-**Open in TLDs & pricing**, where terms are bulk edited, and **Restore sales** when a sale is turned off. **Edit prices**
+The top of the TLD page holds **Start selling** (when the TLD can sell), **Edit prices** and a **More** menu with
+**Change registrar** and **Stop selling**. **Edit prices**
 offers Default pricing or prices for that TLD only, shows the formula in words
 
 and previews register, renew and transfer for each sold term (cost, current price,
@@ -121,7 +118,7 @@ it shows saved exact-term prices, never a recalculated or invented multi-year pr
 with registrar costs and estimated profit after the account's current card fee. Gray
 1-year Register prices are estimates and stay out of the CSV. The fixed fee counts once
 per chosen term. Each TLD shows Default or Custom pricing in the Pricing column. The Show
-filter and CSV use the same matrix. All accounts is view only. `/price-list` redirects here. Loss after fees is a separate flag from
+filter and CSV use the same matrix. All accounts is view only. Loss after fees is a separate flag from
 below registrar cost. The explanation names the current rule;
 a missed publication can leave a saved price on an earlier rule. Issued invoices never
 change. These are estimates: international cards, refunds and shared payments differ.

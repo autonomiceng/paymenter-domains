@@ -1,54 +1,46 @@
 # Domains for Paymenter
 
-An in-development [Paymenter](https://paymenter.org) extension for selling and managing domain names through supported registrars.
+A [Paymenter](https://paymenter.org) server extension that sells, renews, transfers and manages domain names through
+Enom and NameSilo. It is in development: its registrar paths have run against Enom TEST and NameSilo OTE, never a
+live account. It targets the Paymenter release pinned in [`paymenter.version`](paymenter.version) and uses Paymenter's
+own services, invoices and admin pages.
 
-**Provider writes ship held.** The native runtime ZIP, installation, retained-data lifecycle and synthetic offline scenarios target the pinned Paymenter release (see [`paymenter.version`](paymenter.version)). Provider paths have been exercised against the Enom TEST and NameSilo OTE test environments. This is development evidence, not a released or live-provider compatibility claim.
+## Install
 
-The repository follows the layout of [Paymenter Enom](https://github.com/autonomiceng/paymenter-enom). It uses Paymenter's native server extension, services, invoices and administration interfaces.
-
-## Operator enablement
-
-Fresh installation creates no registrar account or sale offer. Verified credentials alone leave account processing off. The runtime includes the Enom and NameSilo senders; registration, transfer, renewal and management are separate write features. On Live accounts each defaults off and needs its deployment configuration, a separate staff acceptance for that account and a reviewed [Live activation](docs/design/live-activation.md). On an Enom TEST account all four start off. On a NameSilo TEST account registration, transfer and management start on, registration has no staff switch, and renewal stays off until scheduled billing below is on. Processing, sale and funding gates apply everywhere.
-
-Enablement requires trusted deployment composition for the exact account binding and explicit staff review in **Domains → Settings → Registrars**. **Domains → TLDs & pricing → For sale** lists the TLDs the account offers. Staff tick TLDs and terms, and each save is recorded in the staff audit. Terms and prices are read only for the TLDs staff turn on. Processing requires a fresh confirmed review, accepted runtime composition and shared cache/session/queue workers. Neither catalogue review nor credential verification alone enables processing, publishes prices, selects a seller or enables sales. Registration also needs eligible current prices, explicit TLD/seller availability and the registration feature/acceptance in that reviewed composition.
-
-Transfers retain their separate write feature, accepted ending/precheck evidence, funded native invoice and owner-supplied transfer code before its deadline. Renewals and their scheduled invoices follow each account's **Registrar requests** switch, under the accepted ordinary renewal policy (grace is an additional explicit opt-in); the rules every account shares are in **Domains → Settings**. Redemption restores are always refused; this build has no restore path. These gates preserve existing obligations and uncertain history; pausing or disabling sales grants no retry, refund or registrar fallback.
-
-Build with `python3 scripts/build.py --output-dir /fresh/output`, then verify the ZIP with `python3 scripts/build.py --verify /fresh/output/paymenter-domains-0.1.0.zip` before native upload. Use a trusted artifact source: checksums establish integrity, not publisher identity. Refresh PHP workers after replacing runtime files. Uninstall retains domain and billing evidence; retained registrar accounts cannot be deleted.
-
-The development checkout adds `domains:test-*` commands through `tests/Support/demo-console.php`; the
-released ZIP does not include them. On a local TEST site, `domains:test-facts SERVER --ending=com` adds
-an `offer` object for that account and TLD to the saved facts. It includes the TLD id, revision, default or fixed pricing,
-registration product presence and annual USD plan price. A missing product or price has null
-retail. This read makes no provider requests and does not refresh or publish prices.
-
-## Layout
-
-```text
-Domains/    Native runtime and distributable license
-docs/       Public development conventions and verification guidance
-scripts/    Pinned PHP bootstrap and offline test runner
-tests/      Synthetic provider, transport and native package acceptance
-.github/    CI, contribution templates, and dependency update configuration
+```sh
+python3 scripts/build.py --output-dir /new/folder
+python3 scripts/build.py --verify /new/folder/paymenter-domains-<version>.zip
 ```
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md), [extension conventions](docs/paymenter-extension-conventions.md), and [verification guidance](docs/testing.md). See the [API contract](docs/design/api-contract.md), [runtime boundaries](docs/runtime.md), and [NameSilo facts and differences from Enom](docs/design/namesilo-provider-facts.md). Offline native SQLite acceptance does not establish shared-database locking, real provider acceptance or a production deployment.
+- Upload the ZIP in Paymenter on a site with no Domains data left from another package. Uploading the same package
+  again keeps domains, settings and billing records.
+- Restart PHP and queue workers after replacing files.
+- A checksum proves the file is intact, not who built it. Take the ZIP from a source you trust.
+- Uninstall keeps domain and billing records. A Domains server with a registrar account can't be deleted; turn
+  **Registrar requests** off instead.
+- A fresh install creates no registrar account and sells nothing.
 
-## Installation
+## Turn on
 
-Install the current Domains ZIP on a Paymenter site with no retained Domains data. Reinstalling
-the same package verifies its schema and preserves holdings, settings and billing records.
-If activation refuses retained data or an incompatible catalogue contract, preserve the
-database and verify the installation. Staff can import individual domains through **Import**.
+1. Before boot, set `domains.enom_identity.environment` or `domains.namesilo_account.environment` to `test` or
+   `live` in the site configuration, then restart workers.
+2. In **Domains → Settings → Registrars**, add the account and connect its credentials.
+3. In **Domains → TLDs & pricing → For sale**, tick the TLDs and terms to sell, sync prices and choose the registrar
+   for new orders.
+4. Turn **Registrar requests** on for the account. Registrations, renewals, transfers and changes all follow this one
+   switch. On a Live account turning it on is the approval: see [Live approval](docs/design/live-activation.md) and
+   the settings in the [release runbook](docs/release-runbook.md#settings-and-safe-defaults).
+
+The site needs shared cache, session and queue workers and a running scheduler ([runtime](docs/runtime.md)).
+Imports stay off until a site admin turns them on ([imports](docs/adoption.md)). Staff see registrar balances on
+the Registrars page ([balances](docs/design/registrar-balances.md)).
+
+## Develop
+
+Read [AGENTS.md](AGENTS.md) for where code lives and which page to read, [CONTRIBUTING.md](CONTRIBUTING.md) before a
+pull request and [testing](docs/testing.md) to run the tests.
 
 ## License
 
-[MIT](LICENSE), copyright 2026 Autonomic Engineering. NameSilo and Paymenter are trademarks of their respective owners; this is an independent project.
-
-Staff account balances and renewal forecasts: [Registrar balances](docs/design/registrar-balances.md).
-
-Staff see Import domain only when `domains.adoption.enabled` is on and their role has the
-import permission. Before turning it on: run an end-to-end check on the site, confirm the
-live registrar account and its standard renewal pricing, and check simultaneous staff
-and customer edits against the site's database. Then let in-progress customer, order and
-service edits finish, and restart web and queue workers.
+[MIT](LICENSE), copyright 2026 Autonomic Engineering. Enom, NameSilo and Paymenter are trademarks of their owners;
+this is an independent project.

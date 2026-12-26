@@ -1,15 +1,13 @@
 # Domain management
 
 The engine and provider ports behind owner and staff domain changes.
-Source: Enom `444f31ce0bfd07216e5200544bffe863119d0e7d`, accepted fixes through
-`f7175ff`, MIT copyright Autonomic Engineering. No provider acceptance is established offline.
 
 `DomainManagement::request` authorizes the current native owner or freshly locked
 `admin.domains.manage` staff. It freezes actor/reason/input/account/generation and an idempotency
 key in a separate operation. Unsupported/unknown capabilities refuse. Holder processing and
 native service/annual route/reservation/cancellation checks do not depend on today's seller.
-Management writes, DNS/SRV/DS included, require `WriteFeatures.management` (default false) and
-Registrar requests on for the account. Nothing else is saved for them.
+Management writes, DNS/SRV/DS included, need the account's composed management feature (`WriteFeatures`) and
+Registrar requests on. Nothing else is saved for them.
 The staff domain page edits nameservers, lock, contacts and DNS/SRV through `ManagementForms`, the
 owner forms' path, so staff hit the same checks and `authorized_by` credits them: History names
 them and the customer sees Staff.
@@ -26,9 +24,9 @@ free. Each scheduler pass first wakes queued changes that were never sent, the n
 
 Every write obtains fresh owned readback for its named section. Email acceptance means only
 that the provider accepted an email request, never delivery or a displayed code. A ten-minute
-cooldown covers owner and staff requests. Successful normalized facts are retained encrypted in
-append-only `attempt.management_reads`, with action/key/generation/time; original acquisition
-`attempt.corrections` remains unchanged. Completion does not advance domain expiry, native
+cooldown covers owner and staff requests. Successful normalized facts are retained encrypted as
+append-only `management_readback` evidence rows (`ManagementEvidenceKind::Readback`); the original acquisition's
+corrections remain unchanged. Completion does not advance domain expiry, native
 service expiry or the renewal billing anchor. Unknown after sealing never re-enters dispatch.
 Explicit `reconcile` performs reads only and cannot replay a write/email. After twenty fast
 observations, sealed uncertain attempts reserve at most one recovery read per six hours;
@@ -44,23 +42,18 @@ A completed transfer missing requested protection can get a free correction. Ext
 Only a confirmed customer change updates the saved preference. Unlock and auth code requests can proceed
 while a privacy change awaits confirmation.
 
-## Source scenario inventory
+## Enom facts
 
-| Frozen source behavior | Target test or explicit disposition |
-| --- | --- |
-| DomainManager/DomainOperations owner, staff, stale permission, active service, unresolved sibling and duplicate request | `management-test`: stranger, staff revocation, native drift, repeated key/write, completed evidence; native holding checks reuse the renewal holding checks |
-| Empty nameserver list / UseDNS=default | Owner reset is an explicit confirmed `use_default` intent under a fresh nameservers form key and the existing engine grant. Enom alone accepts it and requires default-DNS readback. Bare empty lists remain invalid. |
-| ModifyNS/GetDNS canonical hosts and Enom default nameserver equivalence | `management-test`; source-equivalent `.name-services.com` sets are normalized before readback comparison |
-| Contacts one role/all four in one request; optional fields; collected roles; malformed/conflicting aliases | `management-test`; the owner form always sends all four, so a NotCollected role is skipped; a one-role request read back NotCollected can never confirm and ends `rejected`, not uncertain, because Enom accepts writes to roles it no longer keeps; `Contacts::read` and existing `enom-read-test` retain attributed fields/NotCollected/conflicting aliases; no account profile mutation |
-| SetRegLock/GetRegLock and provider renewal-off | `management-test`; nullable flags never fabricate desired state; customer provider-renewal enable remains unsupported |
-| epp_email success/unknown/cooldown; epp_sync acknowledgement | Email action tested with cooldown; acknowledgement-only sync has no retrieval result and is explicitly unsupported. No plaintext auth-code capability |
-| EnableServices/DisableServices existing subscription | `management-privacy-test`; toggles have no invoice; free privacy ports use the same actions without paid assumptions |
-| SetHosts complete 0–50, all source types, MX-only preference, TXT bytes, stale preimage | `management-records-test`; `ManagementInput` retains A/AAAA/CNAME/URL/FRAME/MX/MXE/TXT; an empty list is a reply with `DomainServices/HostRecords` (True or blank) and no `host` |
-| SetDomainSRVHosts service/protocol/target/uints; a name below the domain sent as `TCP.office`; unordered readback; explicit empty srv-records container | `management-records-test`; each send reuses the HostIDs read just before it (`Enom/SrvRecords`), because Enom keeps a record left out when the same call adds one without an ID |
-| Add/DeleteDnsSec tuples; zero/single/repeated KeyData; count/duplicate/mixed/error refusal | `management-records-test`; accepted source algorithm/digest sets retained; unknown schemas refuse |
-| Glue child-domain validation; public IPv4/IPv6 CIDRs; add/update/delete, fresh old IP, binary IP equality; unknown≠absent | `management-records-test`; only exact known 545 missing-host response proves absence. At both registrars a refused add or delete reads the host, and already as asked is done. A refused add that finds another address ends as `glue_host_exists`; any other refusal ends as `management_provider_refused`. An edit of a missing host ends unsent as `glue_host_gone`. Either way the address read is saved and nothing is tried again |
-| Unknown mutations/read-only reconciliation/no refund or replay | All three new suites; missing original paid ID remains unresolved |
-| Snapshot refresh/known-glue merge, safe client DTOs/masked email/CSRF/confirmation fields, staff forms, jobs | Shared refresh and projection come from retained facts; presentation, forms and staff workflows live in the owner and staff pages |
+- Contacts: Enom accepts a write to a role it reports as `NotCollected` and keeps nothing, so a one-role change read
+  back as `NotCollected` ends rejected, never confirmed. The owner form sends all four roles.
+- Nameservers: an empty list is invalid. A reset to Enom's own DNS is an explicit `use_default` choice, read back as
+  Enom's `.name-services.com` set. NameSilo offers no reset.
+- SRV: one call replaces the whole list only if every saved HostID is reused before a new row goes without one; Enom
+  keeps a record whose ID is left out (`Enom/SrvRecords`).
+- Glue: only the exact "Error 545 - Name server does not exist" reply proves a host is absent
+  (`Enom/Api/ResponseParser`). A refused add or delete reads the host, and one already as asked is done. A refused add
+  that finds another address ends as `glue_host_exists`, any other refusal as `management_provider_refused`, and an
+  edit of a missing host ends unsent as `glue_host_gone`.
 
 ## Provider adapter contract
 
@@ -121,7 +114,7 @@ refuses while the list stays the same [ends the request](management-sequence.md)
 and auth-code display refuse before I/O or billing. Interactive calls use `/api`,
 background/reconciliation `/apibatch`; the injected sender inherits deadlines, budgets and the
 1 MiB response bound. Preparation preserves every frozen desired key; the engine permits only
-Enom's existing `old_ip` and paid `privacy_terms` enrichment (base remains frozen; renewal expected date follows that base, purchase target follows dispatch day).
+Enom's `old_ip` and paid `privacy_terms` enrichment (base remains frozen; renewal expected date follows that base, purchase target follows dispatch day).
 
 Contacts require two explicitly authorized operations. `contact_profile` takes role/contact,
 creates one non-default profile, retains its original acknowledged ID and exact field readback
@@ -150,11 +143,10 @@ continue to block until staff disposition. Unrelated management does not gain th
 reuse the originally frozen stage even when a newer matching stage has since been created.
 Contact staging/association recheck an explicitly empty supported ordinary registry schema.
 
-NameSilo support reply 2026-10-18: registered-nameserver glue is IPv4 only for now. The adapter supports glue
+NameSilo support: registered-nameserver glue is IPv4 only. The adapter supports glue
 add, update and delete (`addRegisteredNameServer`, `modifyRegisteredNameServer`, `deleteRegisteredNameServer`)
-with one public IPv4 address per host and refuses IPv6 input before a write (`Registrars/NameSilo/Glue`;
-`management-glue-namesilo-test`). NameSilo takes several, but its list then leaves out the host's name
-(recorded 2026-12-22), so the shared input takes one address at every registrar. There is no provider
+with one public IPv4 address per host and refuses IPv6 input before a write (`Registrars/NameSilo/Glue`). NameSilo takes several, but its list then leaves out the host's name
+so the shared input takes one address at every registrar. There is no provider
 idempotency key: unknown-after-send stays read-only reconciliation and never replays. NameSilo's stated limits are per-account `/api` concurrency 1 with at least
 1-second spacing and `/apibatch` concurrency 2 to 4.
 
@@ -198,9 +190,8 @@ Enom's SRV list can be unread while the DNS list is there. The page then says so
 
 Nameservers, transfer lock, contacts, DNS/SRV and auth-code email save one durable operation,
 then enter the interactive engine after the response, after commit. This path has our 75-second
-execution budget and needs no permanent worker. The existing minute scheduler/worker remains
-recovery if the response process dies or cannot start. Claims and send seals are unchanged;
-a sealed unclear reply can only be read back.
+execution budget and needs no permanent worker. The minute scheduler and worker recover the
+operation if the response process dies or cannot start. A sealed unclear reply can only be read back.
 
 Under the domain lock, new nonces for the same unfinished setting return its operation. A new
 choice retires an older definitely-unsent, unsealed request; claimed or sealed work finishes
@@ -212,13 +203,13 @@ Both pages show stored progress on the control. Staff Livewire and the owner-onl
 poll every two seconds, then every ten seconds after thirty seconds. Polls never call a provider.
 Completion restores controls and reads confirmed facts; Saved does not mean DNS propagation.
 NameSilo uses one contact Save. The same transaction freezes a prerequisite profile operation
-and its association request. Each enters the existing engine with its own deadline, current
+and its association request. Each enters the engine with its own deadline, current
 authority checks, reservation and sealed one-write grant; only one operation runs per entry.
 The next worker entry continues the association after verified creation, without another owner
 or staff action. Untouched replacement retires both operations. A proven unconsumed prerequisite
 grant also permits a fresh ordinary save, closing the old pair while preserving its seal and
-evidence. Sent or possibly sent creation cannot be replaced or replayed. Existing correction/profile
-operations remain compatible. Shared owner/staff progress shows verified creation awaiting
+evidence. Sent or possibly sent creation cannot be replaced or replayed.
+Shared owner/staff progress shows verified creation awaiting
 application, amber support guidance for a lost creation ID, and association readback separately.
 
 Profile readback reuses the registration verifier: exact returned ID, non-default profile,
@@ -229,6 +220,5 @@ also reconciles read-only. No contactUpdate or shared/default profile edit is pe
 The shared protocol prerequisite descriptor is optional; Enom still enters one operation.
 
 Enom's deployment protocol includes SynchAuthInfo. Live activation gates remain.
-Email goes to the domain owner's address at Enom, or NameSilo's administrative contact under its existing
-API contract. The ten-minute cooldown is our rule. Accepted means accepted for sending, never
+Email goes to the domain owner's address at Enom, or NameSilo's administrative contact. The ten-minute cooldown is our rule. Accepted means accepted for sending, never
 proof of delivery; no plaintext auth code is returned, displayed or logged.

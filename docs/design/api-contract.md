@@ -1,7 +1,7 @@
 # NameSilo API contract
 
-Public documentation read 2026-10-17 (Pacific); later support confirmations are recorded in
-[provider facts](namesilo-provider-facts.md), which also lists what differs from Enom and what is still unchecked.
+Support confirmations are in [provider facts](namesilo-provider-facts.md), which also lists what differs from Enom
+and what is still unchecked.
 This page records commands, fields and reply handling; it is not provider acceptance.
 
 ## Wire and outcome rules
@@ -105,35 +105,33 @@ Separate engine-admitted writers consume one sealed, live grant after current fu
 ownership, premium, cost, prior-outcome and account-acceptance checks. A mapping alone never
 grants dispatch authority; the renewal-specific acceptance contract is stated below.
 Availability collections normalize to lists and must cover exactly the requested names once;
-missing premium evidence is explicit null, never ordinary-name proof. On 2026-10-18, the
+missing premium evidence is explicit null, never ordinary-name proof. The
 [registration availability reference](https://www.namesilo.com/api-reference/pages?uid=domains/check-register-availability)
-showed list rows for `available`, and direct domain-string objects for `unavailable`/`invalid`.
+shows list rows for `available`, and direct domain-string objects for `unavailable`/`invalid`.
 For one requested name, OTE also returned a single row under `available.domain` for registration
 and transfer. The transfer row carried domain, price, premium and renew. Registration also carried
 duration. Normalize only that exact wrapper for one requested name into one row.
 Correlate every row by exact lowercase name; do not trim or infer identity. In a multi-name registration check, a
 missing row or one with a malformed price or premium leaves only that name unknown; an unrequested or repeated name
-makes the whole reply unknown. A one-name reply stays all or nothing. The existing row
-price/premium validation, optional duration projection and missing-premium unknown eligibility stay
-identical. Reject nested wrappers for unavailable and invalid answers.
+makes the whole reply unknown. A one-name reply stays all or nothing. Each row's price and premium are
+validated, duration is optional, and a missing premium leaves the name unknown. Reject nested wrappers for unavailable and invalid answers.
 Monetary JSON lexemes are preserved before float conversion. Grouping was observed only in balance and catalogue amounts. Financial amounts accept plain digits or strictly grouped thousands
 with a nonzero first group and exactly two fractional digits when commas are present. Ungrouped
 financial amounts allow at most two fractional digits. Normalize grouping away and pad to two decimals. Availability
 prices also accept plain decimal lexemes with longer fractions, preserving every digit; they are
-informational, never funded quote authority. Neutral Money and pricing admission limits are unchanged.
+informational, never funded quote authority.
 `getPrices` requires a successful correlated envelope and at least one well-formed row. Each row
 requires all three positive exact prices. A valid TLD with a missing, null, zero or malformed price
 is quarantined as a whole row with unknown cost; valid rows remain usable. One invalid TLD key makes
 the whole reply unknown (no row is kept), as does an entirely unpriceable catalogue. Quarantine never supplies a quote or a zero price.
-The OTE runner additionally requires complete positive com/net rows before any write. See
-[catalogue quarantine and revision handling](catalogue.md).
+See [catalogue quarantine](catalogue.md).
 The optional OTE availability `renew` field is explicitly ignored by name: it is not an independently
 accepted account renewal quote and cannot substitute for a missing price. Numeric IDs are
 normalized to digit strings. Unknown three-digit codes remain available for diagnosis.
 
 ### Refused records
 
-Measured on OTE on 2026-12-23, each followed by a complete list that had not changed:
+Measured on OTE, each followed by a complete list that had not changed:
 
 | Sent | Reply |
 | --- | --- |
@@ -175,9 +173,9 @@ All rows: **I/B**, common JSON envelope and code table above. Optional parameter
 | [transferUpdateResubmitToRegistry](https://www.namesilo.com/api-reference/pages?uid=transfers/transfer-update-resubmit-registry) | `domain` | Ack. Not implemented. |
 | [retrieveAuthCode](https://www.namesilo.com/api-reference/pages?uid=transfers/retrieve-auth-code) | `domain` | Ack; **emails administrative contact**, does not return an auth code. Acceptance is not delivery. |
 | [getDomainInfo](https://www.namesilo.com/api-reference/pages?uid=domains/get-domain-info) | `domain` | `{created,expires,status,locked,private,auto_renew,traffic_type,email_verification_required,portfolio,forward_url,forward_type,nameservers:[{nameserver,position}],contact_ids:{registrant,administrative,technical,billing}}`. Flags are Yes/No; date-only expiry. |
-| [listDomains](https://www.namesilo.com/api-reference/pages?uid=domains/list-domains) | `portfolio?`, `pageSize?`, `page?`, `withBid?`, `skipExpired?`, `expiredGrace?` | `{domains:[{domain,created,expires,maxBid?}],pager:{page,pageSize,total}}`. The contract runner normalizes `domains:null` to empty only on matching-operation code 300, string detail/IP, and a pager with positive integer page/pageSize and explicit zero total. Missing/invalid pager, failed envelopes and malformed nonempty records still fail. The observed singleton `domains:{domain:{domain,created,expires}}` and flat singleton objects normalize to one row; empty and multi-row lists remain lists. Unknown fields and invalid row dates still fail. This runner projection adds no production inventory capability. Account inventory is not permission to adopt domains. |
+| [listDomains](https://www.namesilo.com/api-reference/pages?uid=domains/list-domains) | `portfolio?`, `pageSize?`, `page?`, `withBid?`, `skipExpired?`, `expiredGrace?` | `{domains:[{domain,created,expires,maxBid?}],pager:{page,pageSize,total}}`. OTE returns `domains:null` for an empty account and an object, not a list, for one domain (`domains:{domain:{domain,created,expires}}`). Domains does not send this command; account inventory is not permission to adopt domains. |
 | [getAccountBalance](https://www.namesilo.com/api-reference/pages?uid=account/get-account-balance) | none | `{balance}`. Read-only evidence; this extension sends no funding command. |
-| [listOrders](https://www.namesilo.com/api-reference/pages?uid=account/list-orders) | `date_from?`, `date_to?`: date or date-time | `{order:[{order_number,order_date,method,total}]}`. Complete history advertised; timezone, pagination, consistency and lag unknown. |
+| [listOrders](https://www.namesilo.com/api-reference/pages?uid=account/list-orders) | `date_from?`, `date_to?`: date or date-time | `{order:[{order_number,order_date,method,total}]}`. Complete history advertised; timezone, pagination, consistency and lag unknown. On OTE, `date_to` of today leaves out today's orders, so we ask through the next day. |
 | [orderDetails](https://www.namesilo.com/api-reference/pages?uid=account/order-details) | `order_number` | `{order_number,order_date,method,total,order_details:[{description,years_qty,price,subtotal,status,credited_date?,credited_amount?}]}`. Example statuses Processed/Credited; description embeds domain/action rather than structured fields. Match the exact domain and term with case-insensitive action text (OTE returned `Registration` and `Renewal`). No exhaustive status vocabulary. |
 
 The linked register/transfer pages explicitly define value-based `private` and `auto_renew`:
@@ -190,15 +188,15 @@ later is compared only for auto-renew.
 **Renewal gate:** purchase mappings retain explicit `auto_renew=0` and privacy parameters;
 the standalone client cannot send them. The separate admitted renewal writer sends
 `renewDomain` with the exact name, selected term and `auto_renew=0`, without changing privacy.
-Its default-off renewal feature and binding-scoped USD, batch/rate and per-TLD renewal
+**Registrar requests** and the binding-scoped USD, batch/rate and per-TLD renewal
 acceptance must pass before the sealed engine grant can be consumed. Support recommended
-explicit `auto_renew=0` on 2026-10-18; parameter output alone does not prove it is honored.
+explicit `auto_renew=0`; parameter output alone does not prove it is honored.
 Completion requires fresh auto-renew-off readback plus unique charge and full-term expiry proof.
 Turn on **Block Restorations** in API Manager. The API cannot read that setting.
-Ordinary [renewal terms](demo-c-terms.md) require an active domain. The site can also allow
+Ordinary renewal terms (1 to 10 years, at most ten years ahead) require an active domain. The site can also allow
 [one year in grace](staff-settings.md#after-expiry). Redemption stays closed.
 
-NameSilo confirmed on 2026-12-23 that a blocked restoration costs nothing. Only a matching
+NameSilo confirmed that a blocked restoration costs nothing. Only a matching
 `renewDomain` reply with code `210` and the exact detail below proves this refusal. The reply
 must contain only those two fields. Staff can cancel and refund the paid renewal. Other
 210 replies to this command stay uncertain.
@@ -252,8 +250,7 @@ All rows: **I/B**, common envelope/code table. Ack mutations require later readb
 | [dnsSecListRecords](https://www.namesilo.com/api-reference/pages?uid=dns/dns-seclist-records) | `domain` | `{ds_record:[{digest,digest_type,algorithm,key_tag}]}`. |
 | [dnsSecAddRecord](https://www.namesilo.com/api-reference/pages?uid=dns/dns-secadd-records) / [dnsSecDeleteRecord](https://www.namesilo.com/api-reference/pages?uid=dns/dns-secdelete-record) | `domain,digest,keyTag,digestType,alg` | Ack. Deletion identifies DS tuple, not record ID. Offer the algorithms and digest types supported by NameSilo. NameSilo can refuse a record for a particular TLD. The [DS guide](https://www.namesilo.com/support/v2/articles/domain-manager/ds-records) says some TLDs instead need public-key input, not documented here. |
 
-DNS add/update say `rrdistance` is MX-only (default 10). It also carries the SRV **priority** (measured on OTE,
-2026-12-22); weight/port/target are documented. TTL default is 7207; send an explicit validated TTL. Preserve
+DNS add/update say `rrdistance` is MX-only (default 10). It also carries the SRV **priority** (measured on OTE); weight/port/target are documented. TTL default is 7207; send an explicit validated TTL. Preserve
 TXT bytes up to 2048 with no C0 or DEL byte (the adapter refuses them) and verify readback. Registered nameservers are IPv4 only (provider-confirmed);
 IPv6 glue is refused. We write SRV records with an explicit priority.
 
@@ -265,11 +262,8 @@ that exact hyphen pattern for US/CA only when its ten digits equal the frozen su
 other countries, prefixes, whitespace, missing values and changed digits get no normalization.
 All other identity fields stay exact strings, including empty optional company/address2.
 
-OTE targeted contactList returns a singleton object; inventory returns a list. The contract
-projection normalizes only this collection shape, preserving every field and unknown-field
-mismatch. `nickname` and `fax` are explicitly ignored for registration identity (retained in
-structural checks); no undocumented contact fields were observed or silently ignored. The
-contact ID must still correlate to this worker's fresh contactAdd acknowledgement, the profile
-must be non-default, and original claim/binding authority is rechecked. Inventory read probes
-never adopt profiles or constitute production creation proof. Their diagnostic gate requires
-exactly one non-default, valid-ID identity match; it grants no purchase authority by itself.
+OTE's targeted contactList returns a singleton object; the inventory returns a list. Readback turns only that
+object into one row (`ObservationReader`), keeping every field. `nickname` and `fax` are ignored for registration
+identity. The contact ID must still correlate to this worker's fresh contactAdd acknowledgement, the profile
+must be non-default, and original claim/binding authority is rechecked. Reading the contact inventory never adopts
+a profile or proves its creation.

@@ -15,9 +15,8 @@ constructs a null withdrawal. PriceCatalogue alone creates revisioned PriceSnaps
 The quote lifetime is a local freshness horizon, not provider validity. Unsupported/unverified reads are definitely unsent read
 refusals, never evidence rejecting a historical purchase.
 
-Each wire read claims the shared budget and shortens the transport timeout to the deadline.
-The additive DeadlineTransport interface leaves standalone read calls intact and gives neutral
-reads a mandatory bounded transport. PurchaseMapping still cannot reach either path.
+Each wire read claims the shared budget and shortens the transport timeout to the deadline
+(`DeadlineTransport`). `PurchaseMapping` cannot reach the read path.
 
 Domain expiry keeps date-only precision with no timezone. Missing premium stays null. Account-
 scoped domain info observes ownership but does not prove which purchase executed. No domain or
@@ -34,13 +33,6 @@ Naive timestamps have no DateEvidence; a date-only value retains date precision.
 line subtotal is a candidate amount, never the whole order total or confirmed actual charge;
 credited/unknown-status lines have unknown charge. History may lag, be incomplete, or have unknown
 timezone. Zero, one, many or truncated searches all remain unknown with no replay/refund authority.
-
-Source scenarios: existing `tests/api-test.php` and synthetic-success.json cover the wire shapes
-and absent purchase IDs; namesilo-read-test.php covers neutral facts/bounds/precision/uncertainty;
-namesilo-pricing-test.php covers native binding and pricing persistence. Enom 0.5 frozen reference
-is `444f31ce0bfd07216e5200544bffe863119d0e7d`.
-
-Offline tests establish no provider acceptance.
 
 Before a paid registration, transfer or renewal, the account must still be enabled, bound as the request expects and
 configured; otherwise the funded request is held before any paid call. Availability and pricing reads do not use this check.

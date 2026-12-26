@@ -1,12 +1,12 @@
 # Native runtime
 
-For how native service states relate to registrar states, see the [Option E native lifecycle contract](design/native-lifecycle.md).
+For how native service states relate to registrar states, see the [native lifecycle](design/native-lifecycle.md).
 
 Install `Domains/` as the native `Servers/Domains` extension. Run the native extension install/upgrade lifecycle before adding registrar accounts. Installation verifies every retained schema after migration; incomplete history or shape requires restoring the original database and migration history. Rollback and uninstall retain financial records, global reservations, templates and accounts. No automatic retained-data adoption or repair exists.
 
-One boot authority registers the native financial guards, cart admission before invoice binding, authenticated routes, permissions, policies, both navigation collections, paid-invoice work and the minute scheduler. Native server-edit permission includes access to saved credentials in native encrypted settings. Native editors and routes remain unchanged; scoped model guards refuse unsafe writes. Rebuild route caches and reload open editor pages after removing the old Secure editors. Disabling a native server pauses account processing; retained server identities cannot be repurposed or deleted. Legacy Enom processing must be paused before installation; it cannot be re-enabled while this runtime is installed. Returning authority to the legacy extension requires a separately reviewed migration.
+One boot authority registers the native financial guards, cart admission before invoice binding, authenticated routes, permissions, policies, both navigation collections, paid-invoice work and the minute scheduler. Native server-edit permission includes access to saved credentials in native encrypted settings. Native editors and routes remain unchanged; scoped model guards refuse unsafe writes. Disabling a native server pauses account processing; retained server identities cannot be repurposed or deleted. Legacy Enom processing must be paused before installation; it cannot be re-enabled while this runtime is installed. Returning authority to the legacy extension requires a separately reviewed migration.
 
-Processing defaults off. Customer reminder schedules start on ([reminders](design/reminders.md)). Each account page's setup actions require a current permission, one-use confirmation, reason and encrypted before/after audit. Enabling additionally requires a complete account-bound runtime composition, verified credentials, shared atomic cache/session storage and an asynchronous database/Redis queue with retry_after of at least 900 seconds. Run the worker with a timeout above 840 seconds and below retry_after; the unique tick times out at 840 seconds, operation jobs at 300 seconds. Installation alone connects no account and accepts no writes. Provider and database concurrency acceptance remain deployment gates. Live-site confirmation currently requires the trusted AccountBindings integration; the staff activation form cannot provision live-site acceptance.
+**Registrar requests** defaults off. Customer reminder schedules start on ([reminders](design/reminders.md)). Each account page's setup actions require a current permission, one-use confirmation, reason and encrypted before/after audit. Enabling additionally requires a complete account-bound runtime composition, verified credentials, shared atomic cache/session storage and an asynchronous database/Redis queue with retry_after of at least 900 seconds. Run the worker with a timeout above 840 seconds and below retry_after; the unique tick times out at 840 seconds, operation jobs at 300 seconds. Installation alone connects no account and accepts no writes. Provider and database concurrency acceptance remain deployment gates. Turning **Registrar requests** on for a Live account binds it to this site (`live_site`), and that binding never changes.
 
 `RuntimePorts::register` attaches an independently reviewed factory to one immutable account fingerprint. It supplies acquisition, reconciliation, renewal execution/writer/completion and management engine/protocol objects. Every engine retains its funding, identity, generation, current ownership and uncertainty checks. Missing or incomplete factories cannot enable processing. `registerInitialManagedRecordObservations` is the single producer attachment. Native registration attaches separate bounded holding and offer turns. Record discovery additionally requires current locked processing approval and a complete accepted account composition; ordinary domain facts continue to refresh while processing or record checks are paused. The standalone unregistered seam remains a tested no-op.
 
@@ -25,9 +25,8 @@ refund scan, and credit money that reaches a closed order whose invoice stayed
 cancelled: all send nothing to the registrar, and a customer must
 not wait on the full runtime for them. Operation
 completion and its required notices still run through the ordinary worker path.
-When the full runtime is enabled again, missing reminder policy settings are repaired independently of existing scan positions.
 
-The account page shows the last completed operation turn, current binding status and saved wire usage. Unresolved notification claims show on the domain page. Compare rotation lag with account count; inspect failed native queue jobs before retrying. After twenty fast management observations, uncertain sealed requests continue read-only recovery at most once every six hours through the account read allowance. Staff Check status can make one real read after fifteen minutes since the last reserved read; a busy allowance, outage or recent read gives a plain retry step. Neither path resets or replays the original send. The first twenty completed reads remain immutable; a monotonic recovery reservation and the latest recovery result keep subsequent evidence bounded. An expired scheduler lock does not authorize an uncertain registrar write. Restore the original binding rather than rebind retained history. Notification check review records independent inspection; a continuing failure reopens the alert. Notification handoff review records independent staff inspection and never releases or resends the original claim. Render/check failures remain retryable before handoff; uncertain handoffs never replay automatically. Schedule audit segments rotate after 100 edits or before the encrypted text limit into encrypted native settings under the same account lock; retain previous application encryption keys until audited re-encryption.
+The account page shows the last completed operation turn, current binding status and saved wire usage. Unresolved notification claims show on the domain page. Compare rotation lag with account count; inspect failed native queue jobs before retrying. After twenty fast management observations, uncertain sealed requests continue read-only recovery at most once every six hours through the account read allowance. Staff Check status can make one real read after fifteen minutes since the last reserved read; a busy allowance, outage or recent read gives a plain retry step. Neither path resets or replays the original send. The first twenty completed reads remain immutable; a monotonic recovery reservation and the latest recovery result keep subsequent evidence bounded. An expired scheduler lock does not authorize an uncertain registrar write. Restore the original binding rather than rebind retained history. Notification check review records independent inspection; a continuing failure reopens the alert. Notification handoff review records independent staff inspection and never releases or resends the original claim. Render/check failures remain retryable before handoff; uncertain handoffs never replay automatically.
 
 `Domains hook unavailable.` describes missing listeners in the process that logged it.
 New registrations and transfers wait when executed there; a healthy worker can pick them up.
@@ -56,7 +55,7 @@ Initial DNS/SRV inventories unlock editing only after a complete current-identit
 
 The native producer seam is owned at registration and runs independent holding and offer producers; deployment code registers account port factories, not another producer. Port factories must be pure and perform no I/O: acceptance is checked within both locked observation windows. Customer recovery notes and staff alerts also recognize stopped current-generation/current-phase scheduled jobs; stale jobs do not hold the current domain. Staff alerts link to the bound registrar request and name its existing Resume scheduled reads action, with administrator guidance when no current request exists.
 
-Each registrar account page (Domains → Settings → Registrars) shows its go-live facts in the Setup checklist
+Each registrar account page (Domains → Settings → Registrars) shows its go-live facts in its sections
 and System checks, from saved local facts only, without constructing provider readers or
 executors. Transfer and renewal acceptance remain independent. Registration and management follow Registrar requests.
 Runtime diagnostics use bounded reasons and numeric locators. Expected ineligibility uses an
@@ -93,8 +92,8 @@ The frozen agreement, gateway and AE consent count must still match. Off then On
 does not revive permission. The calendar reader uses saved dates, not retail quotes.
 After native credit, new ordinary scheduled debt hands off to AE after commit. AE
 owns reservations, recovery, notices and temporary-decline retries (three at most,
-48 hours apart, before cutoff). Manual, late, unsupported and missed-before-reservation
-debt stays payable without automatic collection; there is no dispatch sweep.
+48 hours apart, before cutoff). Manual, late and unsupported debt stays payable without
+automatic collection. Minute work starts a lost first charge again until the due day; AE ignores an invoice it already started.
 
 Corrections are queued from frozen original details with deterministic operation keys.
 A sealed management request is only read back. A proved unsent preparation can retry
@@ -107,9 +106,8 @@ A retry is a new attempt row on the same request step, numbered by its `ordinal`
 keeps one row per invoice item and action (`domains_operations` unique key). `OperationWriter`
 alone adds attempts, and an attempt's identity and frozen terms never change.
 
-For an Enom registration or renewal with a lost reply older than 24 hours, the registrar
-account's **More > Record what Enom said** action requires its own permission and a
-current review. The system cannot settle a missing reply beyond its proved history
+For an Enom registration or renewal with a lost reply older than 24 hours, the request
+page's **Record answer** action requires its own permission and a current review. The system cannot settle a missing reply beyond its proved history
 window; staff must obtain Enom's final answer for that account and exact attempt.
 A sent Enom renewal that kept its order number gets the same action once its checks
 stop at the read limit; every completed check counts, whatever the reply. A processed
@@ -127,7 +125,8 @@ To turn off or delete the template used for new registrations, select a replacem
 
 ## TEST setup commands
 
-For demo and local sites only. Each command refuses on a production site, when `domains.enom_identity.environment`
+For demo and local sites only. The commands come from `tests/Support/demo-console.php`; the package does not ship
+them. Each command refuses on a production site, when `domains.enom_identity.environment`
 is not `test`, and on a server that is not an enabled Domains server or holds a live account; the refusal names
 the fix. Credentials are read as one JSON object from standard input. Every setup change goes through the
 reviewed staff writers in the name of `--staff=<email>`.

@@ -7,34 +7,25 @@ Keep credentials, contact data, transfer codes and raw provider replies out of t
 
 ## Qualification and installed candidate
 
-1. Start from a clean reviewed commit. Run the complete offline runner described in
-   [verification setup](testing.md), with its pinned native fixture. Retain `receipt.json`,
+1. Start from a clean reviewed commit. Run the full suite as [testing](testing.md#setup) sets it up,
+   with `PAYMENTER_TEST_APP`. Retain `receipt.json`,
    selected/omitted suites and command counts; a partial or skipped run is not a green run.
 2. Build and verify a runtime archive in a fresh output directory:
 
    ```sh
    python3 scripts/build.py --output-dir /fresh/output
-   python3 scripts/build.py --verify /fresh/output/paymenter-domains-0.1.0.zip
+   python3 scripts/build.py --verify /fresh/output/paymenter-domains-<version>.zip
    ```
 
    Verification checks the embedded manifest and payload. Obtain the archive from a
    trusted source; a matching hash alone does not establish publisher identity.
    Development fixtures and the supplied site
    shell are separate artifacts and must not be added to the runtime ZIP.
-3. Rehearse native upload, install and uninstall/reinstall with synthetic holdings and money.
-   `tests/test_installed_package.py` and `tests/test_installed_package_fresh.py` exercise
-   the native uploader, default-held registration and preservation of records across reinstalls.
-   `tests/runtime-install-test.php` covers refusal of damaged retained storage.
-   `tests/test_installed_package_upgrade.py` upgrades a retained install across one
-   test-only schema step and installs the same package fresh.
-   Also run `python3 scripts/test.py --only tests/test_schema_mariadb.py` with the prerequisites in
-   [coverage notes](testing-coverage/native-lifecycle.md#mysqlmariadb-schema-identifiers-and-native-lifecycle).
-   This opt-in rehearsal proves fresh install and retained reinstall/upgrade on real
-   MariaDB, including reference cleanup, with empty and prefixed table names. Retain its
-   receipt separately; the default native install tests use SQLite.
-   A database created before the catalogue publication split still has the retired
-   `catalogue_converted` TLD column, and the retained check refuses it as a schema
-   mismatch. No upgrade drops that column: rebuild such a database with a fresh install.
+3. Rehearse native upload, install and uninstall/reinstall with synthetic holdings and money:
+   run the full suite (`python3 scripts/test.py`) with `PAYMENTER_TEST_APP` set ([testing](testing.md#setup)); its
+   native tests install the package through the native uploader. Also run the [MariaDB suite](testing.md#mariadb), which proves fresh install and
+   retained reinstall or upgrade on real MariaDB with empty and prefixed table names. Keep its
+   receipt separately; the default install tests use SQLite.
 4. Record the settings and acceptance checks below. Inspect both registrar accounts independently: binding/environment, exact accepted
    terms, annual renewal support, retail publication and selected seller. Install
    creates no account or sale offer. Processing, billing, optional reminders and every
@@ -46,9 +37,7 @@ Keep credentials, contact data, transfer codes and raw provider replies out of t
    cleanup, then validate again before restarting any worker. Installation does not
    repair these dates. Preserve provider-confirmed expiry and hosting dates. Repeat
    validation after privileged maintenance. Rebuild route caches and restart PHP/queue
-   workers only after that check passes. Upgrades from a build with Secure editor
-   remaps must rebuild caches before serving requests; reload every open admin editor
-   tab because its saved component class no longer exists. Check the
+   workers only after that check passes. Check the
    native staff setup, owned pages, cart/checkout and invoice DTOs with the supplied
    site shell. Cover engine absent, Enom-only, NameSilo-only and both holders; inspect
    long names, keyboard access, narrow layouts, errors and distinct renewal due/expiry
@@ -64,19 +53,21 @@ Keep credentials, contact data, transfer codes and raw provider replies out of t
 A green synthetic receipt establishes only the scope named in that receipt. Separate
 provider acceptance, concurrent database schedules, delivered-mail checks and installed
 shell/browser acceptance remain release gates. Adoption remains off until its native
-mutation, consumer and concurrency prerequisites are independently qualified. The concurrent User-deletion/checkout gap is closed by owner locks and retained deletion intent.
+mutation, consumer and concurrency prerequisites are independently qualified.
 Verify the user deletion intent table before reopening domain checkout. Missing storage refuses domain acquisition
 and customer deletion. Drain old requests and restart web/queue workers to install the guard.
 If a customer deletion fails after the guard passes, retry and finish deletion. Domain
 checkout and adoption for that customer stay blocked until then. Do not clear or expire
 the marker: an original request may still resume its DELETE. Completed deletions retain
-the marker too; manual numeric user-ID reuse is privileged maintenance. A safe action to
-cancel abandoned deletion remains deferred.
+the marker too; manual numeric user-ID reuse is privileged maintenance. There is no action to
+cancel an abandoned deletion.
 
-New Paymenter releases run full qualification, the pinned-source tripwire and the
-supplied-shell override diff. Re-review changed hook/template dependencies and update
-pins only with that reviewed change. A green upstream qualification needs no extension
-release. Runtime activation must never refuse solely because a version string changed.
+For a new Paymenter release, run `php tests/paymenter-upgrade-tripwire-test.php <copy of the new release>`: it compares
+the copy with the pinned release's hashes. Each changed, missing or added file it names lists the Domains code that
+depends on it. Review that upstream diff, then add the new version and its hashes to
+`tests/data/paymenter-upgrade-hashes.json`, keeping the old entry, in the same change
+([conventions](paymenter-extension-conventions.md)). Never refresh hashes in bulk to turn CI green. Runtime
+activation never refuses because a version string changed.
 
 ## Request body limits
 
@@ -96,21 +87,21 @@ Staff changes require current permissions, a fresh confirmation and a reason.
 
 | Setting or control | Fresh default / safe release value | Staff page and verification |
 | --- | --- | --- |
-| Enom identity: `domains.enom_identity.environment` | Unset; choose `test` deliberately | **Registrars → account → Edit API credentials**. Use a new enabled Domains server; confirm TEST and the original lowercase UID, blank credential fields after reload and Processing Off. Saving a new key for the same account leaves Orders as staff left them. `live` permits identity/balance reads. Live catalogue and writes require the separate deployment settings below; identity never accepts a site or action. |
+| Enom identity: `domains.enom_identity.environment` | Unset; choose `test` deliberately | **Registrars → account → Edit API credentials**. Use a new enabled Domains server; confirm TEST and the original lowercase UID, blank credential fields after reload and **Registrar requests** off. Saving a new key for the same account leaves **Registrar requests** as staff left them. `live` permits identity/balance reads. Live catalogue and writes require the separate deployment settings below; identity never accepts a site or action. |
 | Live site: the app URL; account `live_site` | Unbound | Live needs a canonical HTTPS app URL, for example `https://billing.example.com`. Pause processing before re-verification. Turning **Registrar requests** on binds the account to this site, and that binding never changes. A copied site, mismatched fingerprint or UID retained as TEST refuses live composition and sends. |
-| Live accounts: `domains.enom_live.accounts[lowercase_uid]`; NameSilo `domains.namesilo_live.accounts[]`, found by `fingerprint` | Empty | The entry is the one site setting a Live account needs, the same for both registrars: no site switch per action. Use the same identity, exact catalogue terms, USD balance, processing and action review steps as TEST, against the Enom live API endpoint. Copy **Live account ID** from the account page on **Registrars**. Each entry requires that `fingerprint` for the exact live account/server, integer `daily_call_cap` (default `0`) and decimal string `daily_spend_limit_usd` (default `"0.00"`). Our safety limits are per UID per UTC day, shared across servers and actions. Calls and admitted USD cost are reserved before seal/send; failures, timeouts and unsent reservations retain usage. No automatic refund or counter reset. Invalid/unreadable limits refuse sends. Use PHP booleans, integers and decimal strings; string `"true"` and numeric spend values refuse sends. No environment-variable mapping is installed. A login this list names reads under its entry and daily call limit from its first check. A login it does not name keeps the identity-only read and sends nothing else: connect the account first, then list it. |
+| Live accounts: `domains.enom_live.accounts[lowercase_uid]`; NameSilo `domains.namesilo_live.accounts[]`, found by `fingerprint` | Empty | The entry is the one site setting a Live account needs, the same for both registrars: no site switch per action. Use the same identity, exact catalogue terms, USD balance, processing and action review steps as TEST, against the Enom live API endpoint. Copy **Live account ID** from the account page on **Registrars**. Each entry requires that `fingerprint` for the exact live account/server, integer `daily_call_cap` (default `0`) and decimal string `daily_spend_limit_usd` (default `"0.00"`). Our safety limits are per UID per UTC day, shared across servers and actions. Calls and admitted USD cost are reserved before seal/send; failures and timeouts keep their usage. Enom keeps an unsent reservation too; NameSilo returns it when the request stopped before transport. No automatic refund or counter reset. Invalid/unreadable limits refuse sends. Use PHP booleans, integers and decimal strings; string `"true"` and numeric spend values refuse sends. No environment-variable mapping is installed. A login this list names reads under its entry and daily call limit from its first check. A login it does not name keeps the identity-only read and sends nothing else: connect the account first, then list it. |
 | Live approval: `domains_live_activation` | Off | Turn **Registrar requests** on at the registrar account. It checks support, the login and site, the worker, a fresh USD balance, the daily limits, current USD prices and the dated reply, then saves the approval and On together ([Live approval](design/live-activation.md)). Renewals, their scheduled invoices, transfers and DNS, nameserver and contact changes have no switch: they follow Registrar requests. A Live transfer also needs the dated reply to cover transfers. Turning on refuses while the invoice days in **Domains → Settings** can't be read. Late renewal needs its rule in **Domains → Settings** and this account's recorded evidence. **TLDs for sale → Change** stays. Saving records the fixed live route and 25-second interval; staff do not tick them. TEST rows and TEST checkboxes grant no live authority. Ordinary annual renewal and the same six management actions as TEST only. |
-| TEST catalogue | On with the `test` identity | **Registrars → account** Setup checklist **TLDs for sale → Change**; **TLDs** for Sync prices, pricing, publication and seller. Tick TLDs and terms first. Import does not enable processing, sales or select a seller. Scheduled refresh keeps costs current (see below). Publish and reselect as needed. Old TEST cart lines are removed. |
-| Live evidence: `domains.enom_live.accounts[lowercase_uid].evidence` | Missing; P35 has not been obtained | Site admin installs a reviewed, dated, redacted Enom answer retained separately: `fingerprint` and canonical `site` must match this account, `confirmed_on` is a YYYY-MM-DD date, `reference` is its safe case/document ID, `sha256` identifies the retained answer, `currency` is `USD`, and `complete_history` must be confirmed `true`. `history.registration`, `.renewal` and (only if offered) `.transfer` carry the confirmed `timezone` string and integer `lag`/`retention` in seconds, within the existing history reader’s supported ranges. No values are prefilled. Turning **Registrar requests** on saves the registration, renewal and transfer history settings from that evidence. The worker saves a transfer answer added later on the account's next turn. A contract the current reader cannot support needs a code change, never guessed values. Do not create this evidence from fixture data. Missing/changed evidence refuses new authority. |
-| TEST send limit: `domains.enom_test_sends_per_day`, `domains.enom_test_sends_per_minute` | Integers `1000` and `60`; `0` refuses all TEST requests | **Registrars → account** **API calls, this 24-hour window** shows the count for that login. These are our own safety limits. Each Enom TEST login (UID) has its own limit: a daily and minute ceiling in cache-backed windows. Server rows with the same UID share it. Failed and timed-out requests count. Counts expire with their windows; cache clearing can reset them. Admitted attempts are never refunded. Valid values are 0 to 100000; an invalid value or an unreadable count refuses sends. The development-only conversion collector is not counted, because it runs with the app stopped and a read-only database. The cache-backed guard starts with empty windows after cutover. |
-| Registration | On with the `test` identity; TEST only | **Registrars**, **TLDs**, **Registrar requests**. Review Purchase at the Enom TEST API endpoint, request interval (at least 25 seconds), exact terms, processing and sufficient USD funds checked by preflight immediately before sending. Require native funding before one Purchase; original order, charge, ownership and full-term expiry must confirm completion. |
+| TEST catalogue | On with the `test` identity | **Registrars → account → Sales**: **TLDs for sale → Change**; **TLDs** for Sync prices, pricing, publication and seller. Tick TLDs and terms first. Import does not enable processing, sales or select a seller. Scheduled refresh keeps costs current (see below). Publish and reselect as needed. Old TEST cart lines are removed. |
+| Live evidence: `domains.enom_live.accounts[lowercase_uid].evidence` | Missing | Site admin installs a reviewed, dated, redacted Enom answer retained separately: `fingerprint` and canonical `site` must match this account, `confirmed_on` is a YYYY-MM-DD date, `reference` is its safe case/document ID, `sha256` identifies the retained answer, `currency` is `USD`, and `complete_history` must be confirmed `true`. `history.registration`, `.renewal` and (only if offered) `.transfer` carry the confirmed `timezone` string and integer `lag`/`retention` in seconds, within the existing history reader’s supported ranges. No values are prefilled. Turning **Registrar requests** on saves the registration, renewal and transfer history settings from that evidence. The worker saves a transfer answer added later on the account's next turn. A contract the current reader cannot support needs a code change, never guessed values. Do not create this evidence from fixture data. Missing/changed evidence refuses new authority. |
+| TEST send limit: `domains.enom_test_sends_per_day`, `domains.enom_test_sends_per_minute` | Integers `1000` and `60`; `0` refuses all TEST requests | **API calls** on the account page shows the count for that login. These are our own safety limits. Each Enom TEST login (UID) has its own limit: a daily and minute ceiling in cache-backed windows. Server rows with the same UID share it. Failed and timed-out requests count. Counts expire with their windows; cache clearing can reset them. Admitted attempts are never refunded. Valid values are 0 to 100000; an invalid value or an unreadable count refuses sends. |
+| Registration | Follows **Registrar requests**; Live also needs [Live approval](design/live-activation.md) | **Registrars**, **TLDs**, **Registrar requests**. Review Purchase at the Enom TEST API endpoint, request interval (at least 25 seconds), exact terms, processing and sufficient USD funds checked by preflight immediately before sending. Require native funding before one Purchase; original order, charge, ownership and full-term expiry must confirm completion. |
 | Renewals: no setting of their own | Follow **Registrar requests**; TEST ordinary renewal only | Renewal sends and scheduled renewal invoices follow **Registrar requests** at both registrars, with nothing else saved. Off stops new invoices and sends. Issued invoices stay payable, and paid renewals wait until it is back on. An account gets no new invoice while it can't send, TEST or Live, including on a site set to the other environment. Review annual renewal catalogue support separately. **Registrar requests** must show original charge and full-term expiry; late renewal needs the site switch below; redemption still needs support. |
 | Late renewal, site rule `late_renewal` | Off | **Domains → Settings → Late renewal** applies to accounts with Registrar requests on. At NameSilo, enable **Block Restorations** in API Manager first. Enom Live requires the evidence below. See [After expiry](design/staff-settings.md#after-expiry) for terms, invoice deadlines and payment returns. |
-| Live late-renewal evidence: `domains.enom_live.accounts[lowercase_uid].late_renewal_evidence` | Missing; P35 is still required | Registrar requests on and the recorded reply remain required. A reviewed dated Enom answer must additionally establish the exact supported lifecycle contract: `contract` = `enom_grace_v1`, safe `reference`, retained-answer `sha256` (64 lowercase hex), UTC `verified_at` in DATE_ATOM format, `expiry_timezone` = `America/Los_Angeles`, `deadline` = `expiry_plus_delete_day`, `price` = `getextendinfo_check_renewal`. This names the only implemented reader, not a claim that Enom guarantees it. Confirm the authenticated GetDomainInfo timestamp timezone, GetTLDDetails Renewal DeleteDay offset and reactivation flags, matching GetExtendInfo/Check renewal cost, and UpdateExpiredDomains fee/term semantics for this account before installing evidence. If Enom describes different rules, change the reader first. Never build this evidence from TEST captures or TLD database defaults. The evidence binds to the account. Missing or invalid evidence refuses late renewal while the site switch is on. No evidence is shipped. |
-| Owner requests: site rule `early_renewal` | Off; works only on accounts with Registrar requests on | **Domains → Settings → Early renewal**, one switch for every account. Off stops new owner invoices only; existing debts remain payable. Billing needs processing, active native authority and a genuine confirmed acquisition/adoption anchor; display fixtures cannot qualify. |
+| Live late-renewal evidence: `domains.enom_live.accounts[lowercase_uid].late_renewal_evidence` | Missing | Registrar requests on and the recorded reply remain required. A reviewed dated Enom answer must additionally establish the exact supported lifecycle contract: `contract` = `enom_grace_v1`, safe `reference`, retained-answer `sha256` (64 lowercase hex), UTC `verified_at` in DATE_ATOM format, `expiry_timezone` = `America/Los_Angeles`, `deadline` = `expiry_plus_delete_day`, `price` = `getextendinfo_check_renewal`. This names the only implemented reader, not a claim that Enom guarantees it. Confirm the authenticated GetDomainInfo timestamp timezone, GetTLDDetails Renewal DeleteDay offset and reactivation flags, matching GetExtendInfo/Check renewal cost, and UpdateExpiredDomains fee/term semantics for this account before installing evidence. If Enom describes different rules, change the reader first. Never build this evidence from TEST captures or TLD database defaults. The evidence binds to the account. Missing or invalid evidence refuses late renewal while the site switch is on. No evidence is shipped. |
+| Owner requests: site rule `early_renewal` | Off; works only on accounts with Registrar requests on | **Domains → Settings → Early renewal**, one switch for every account. Off stops new owner invoices only; existing debts remain payable. While its issue date is still ahead, an early invoice nobody pays closes after 7 days, or at once when staff cancel it, and the scheduled invoice comes on its date. From the issue date an open early invoice is that cycle's invoice and stays payable (`RenewalCycles::early`). Billing needs processing, active native authority and a genuine confirmed acquisition/adoption anchor; display fixtures cannot qualify. |
 | Invoice calendar: site rule `invoice_days` | 21 / 7 days before confirmed expiry | **Domains → Settings → Auto-renew invoices**. Require whole days: `3 ≤ due < issue ≤ 365`. Scheduled issuance runs from issue day up to, but excluding, due day. An invoice the customer asks for after the due day is due that day, until the last day to order. Uses billing-clock and confirmed-expiry dates without timezone conversion. Invalid saved calendars refuse new debt. Later changes retain issued amount, term and dates. |
 | Owner auto-renew: domain `renewal_policy.owner_auto_renew` | On when absent; account invoice gates still Off | **Domains → Domains → domain** shows Owner auto-renew changes; customer **Domains → domain** has the switch. Off cancels the unpaid renewal invoice and stops future scheduled invoices, complimentary cycles and Auto Pay. An invoice with a processing payment stays; the runtime cancels it if that payment fails. A partly paid invoice refuses Off until staff cancel it, which returns its payment. Staff **Turn off** and **Block renewals** on the domain page treat the invoice the same way. On restores only that preference, and the next billing run issues a new invoice before the due date. It does not change registrar auto-renew or prevent an otherwise eligible Renew now request. Staff/adoption stops and native cancellations take precedence. |
-| Owner **Renew now** | Unavailable until owner requests and processing are enabled | **Domains → Domains**, **Registrar requests**, native **Invoices**. Request before the confirmed expiry date, including after the usual due day; a new late invoice is due today. The expiry date itself refuses online renewal. Offer only terms within ten years ahead; repeat the same request to reuse its invoice. A cancelled/review cycle needs staff disposition; do not create duplicate debt. Provider acceptance may support fewer terms than billing offers. |
+| Owner **Renew now** | Unavailable until owner requests and processing are enabled | **Domains → Domains**, **Registrar requests**, native **Invoices**. Request before the confirmed expiry date, including after the usual due day; a new late invoice is due today. From the expiry date ordinary renewal stops; where **Late renewal** allows it, the owner can still order one year ([after expiry](design/staff-settings.md#after-expiry)). Offer only terms within ten years ahead; repeat the same request to reuse its invoice. A cancelled/review cycle needs staff disposition; do not create duplicate debt. Provider acceptance may support fewer terms than billing offers. |
 | Renewal **Auto Pay** and native `settings.credits_auto_use` | No Domains Auto Pay switch; native credit use defaults On | New ordinary scheduled USD invoices apply sufficient allowed credit first. AE Stripe alone collects the remaining balance under the frozen agreement and consent count (up to three temporary-refusal retries 48 hours apart before due). Manual, late and unsupported debt never auto-charges. If the first charge doesn't start, minute work starts it again until the due day, once for each invoice. Staff use the native invoice and AE payment records; only succeeded transactions prove payment. |
 | Management: follows **Registrar requests** | Off with it | **Registrars → account**: **Registrar requests**, then **Domains → Domains**. Nothing is saved for changes alone. TEST supports nameservers, lock, DNS, SRV and DS only. Whole-list DNS/SRV edits require complete current inventory. Verify each change by readback; uncertain writes get reads only. Other management capabilities remain unavailable in this composition. |
 | Inbound transfer: site rule `transfer_lock_days` | Follows **Registrar requests**; only TLDs with Transfers on in TLDs & pricing; both lock periods 60 days (0–365) | No switch of its own. On Live the dated reply must cover transfers, read at each send; until it does the account page shows **Transfers: Not set**. **TLDs for sale → Change**, **TLDs**, **Registrar requests**. Tick annual terms and Transfers; confirm USD balance and complete transfer charge history with timezone/lag/retention. Require fresh provider/RDAP checks and owner code via POST. Code edits stop at verified payment +30×24 hours (UTC); status/charge/owned added-year expiry must agree. No provider-supported TEST transfer fixture is accepted yet: TEST transfers are for trying, and do not prove transfers work. |
@@ -118,13 +109,13 @@ Staff changes require current permissions, a fresh confirmation and a reason.
 
 The scheduler queues a price feed when it is due. Enom only reads prices when the account allows catalogue reads. In Live this requires the account's entry in the site list. When reads are off, including identity-only Live setups, a due feed can show **Sync failed** without contacting Enom. Check the account settings before troubleshooting the connection.
 
-A successful feed is next due 24 hours later. A failed feed retries with backoff and shows **Sync failed** under **TLD prices** in the account's Setup checklist. **Prices stay current for** controls how long new orders can use saved costs. The default is 48 hours and the range is 24 to 168 hours. A limit above 24 hours leaves room for a delayed refresh. Use **Sync prices** to request a refresh after accepting terms. If a feed failed, fixing the cause and pressing **Sync prices** leaves the scheduled retry time in place. A checkout price check covers one order and never refreshes the catalogue.
+A successful feed is next due 24 hours later. A failed feed retries with backoff and shows **Sync failed** on the **TLD prices** row of the account's **Sales** section. **Maximum age of synced prices (hours)** controls how long new orders can use saved costs. The default is 48 hours and the range is 24 to 168 hours. A limit above 24 hours leaves room for a delayed refresh. Use **Sync prices** to request a refresh after accepting terms. If a feed failed, fixing the cause and pressing **Sync prices** leaves the scheduled retry time in place. A checkout price check covers one order and never refreshes the catalogue.
 
 Keep catalogue reads enabled while sent operations need reconciliation. Discovery, reads and writes share one daily allowance. Leave room for renewal and reconciliation. Readiness checks and each send refuse invalid bindings. Deployment can still boot the application.
 
-Read-only recovery can hold queued work as **Registrar writes disabled** while writes are off. After turning them back on, review and release those holds before resuming processing.
+Read-only recovery can hold queued work (reason `write_disabled`) while writes are off. After turning them back on, review and release those holds before resuming processing.
 
-Each account's **Setup checklist** on Registrars reports saved local gates only; opening staff pages is not a provider
+Each account page on **Registrars** reports saved local facts only; opening staff pages is not a provider
 probe. Leave NameSilo sales and adoption off until their separate
 acceptance is complete. Native server-edit permission includes access to saved credentials.
 
@@ -166,10 +157,6 @@ Uninstall and migration `down()` retain evidence; they do not undo purchases, re
 invoices or reservations. A seller change changes future offers only.
 It cannot migrate holdings, restore legacy authority or settle an unknown operation.
 
-Before verifying the cache-backed TEST release on a retained demo, drain the old
-workers and back up the database. Remove the two retired tables,
-`domains_enom_test_send_accounts` and `domains_enom_test_sends`, before verification.
-
 ### Stored-schema changes before production
 
 No production installation exists yet. Before the first production install, every
@@ -177,9 +164,7 @@ stored-schema change reaches the demo by a fresh install; releases ship no
 conversion of retained schema. After the first production install, a retained
 database changes only by a release that ships its own schema step (below).
 
-The release that moves renewal attempts to the operation step, attempt and evidence
-tables registers a baseline without the four retired renewal columns. A retained
-database from the earlier JSON-backed release has 42 tables, so the installer refuses it
+When a retained database does not match the package baseline, the installer refuses it
 with its history intact. Use this fresh-install procedure for the demo:
 
 1. Pause sales, renewals and processing, then drain workers until no claim, send or
@@ -200,9 +185,9 @@ Never point the new package at the old database.
 
 ### Schema steps after launch
 
-The November baseline uses the frozen definitions in `Domains/Installation/Baseline/`
+The baseline uses the frozen definitions in `Domains/Installation/Baseline/`
 and seeds no rows. Keep those definitions, `Registry::BASELINE_SCHEMAS` and the
-baseline migration unchanged. `tests/test_metrics.py` fails when a definition changes.
+baseline migration unchanged.
 Keep `Registry::SCHEMAS` current and ship each later change with a new migration after
 the baseline.
 
@@ -234,7 +219,7 @@ For a release that carries a schema step:
 4. Rehearse on a private clone restored from that backup: upload the package and confirm
    the step is recorded after the baseline, the full check records verification, and
    every invoice, payment, credit, operation and evidence row is unchanged. On MariaDB
-   also run `tests/test_schema_step_mariadb.py`.
+   also run the [MariaDB suite](testing.md#mariadb).
 5. Upload the package. Confirm the same three results.
 6. Reopen: turn **Registrar requests** back on per account once the feature checks
    above pass, and confirm one checkout.
@@ -293,9 +278,7 @@ and approved daily limits in deployment configuration. Staff turn on only separa
 turning **Registrar requests** on binds the account to this site.
 Restart workers after configuration changes. Keep TEST credentials and acceptance separate.
 
-The installed offline live test uses a socket-free transport. It proves native funded registration,
-ordinary renewal, original charge/expiry reconciliation and pre-send refusals. It grants no provider,
-production access or spending approval. Qualify the actual account, rates, site and shared database
+Offline tests grant no provider, production access or spending approval. Qualify the actual account, rates, site and shared database
 before enabling production. Spend limits bound admitted costs; a provider charge discrepancy still
 requires staff review and never permits a second write. Retained reservations are not actual charges.
 

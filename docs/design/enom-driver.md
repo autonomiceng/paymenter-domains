@@ -1,11 +1,6 @@
 # Enom read driver
 
-MIT adaptation from [autonomiceng/paymenter-enom](https://github.com/autonomiceng/paymenter-enom),
-frozen commit `444f31ce0bfd07216e5200544bffe863119d0e7d`. Original copyright:
-2026 Autonomic Engineering; license retained in `Domains/LICENSE`.
-
-`Enom/Api/` holds the bounded protocol files adapted from the source `RegistrarClient.php` and
-`RegistrarResult.php`. A closed `ReadCommand` enum excludes every mutation. `Client` checks
+`Enom/Api/` holds the bounded protocol files. A closed `ReadCommand` enum excludes every mutation. `Client` checks
 its Enom UID against the supplied account binding and claims the neutral context before each
 request. Acceptance and live-site guards belong to `AccountBindings::reader`; the internal constructor
 does not verify ownership.
@@ -14,21 +9,13 @@ shortened by the context's engine-selected clock deadline, 1 MiB responses and 8
 limits apply to injected responses too. Read failures cannot reject a historical operation.
 Raw replies/credentials are excluded from generic diagnostics and serialization.
 
-## Source scenario → target checks
+Purchase commands live in `Api/RegistrationCommand.php` and management writes in `Api/ManagementCommand.php`.
 
-| Frozen source | Target synthetic test |
-| --- | --- |
-| `tests/Enom/provider-contracts.php`: clean/malformed/duplicate envelope, contradictory errors, XXE, response cap | `enom-protocol-test.php`: parser input loop and catalogue limits |
-| Same: secret-bearing transport exception, unsafe request overrides, no retry | `enom-protocol-test.php`: injection, invalid parameters, enum exclusion |
-| `Api/RegistrarClient.php::send`: TLS, POST, fixed origins, response streaming, redirect/timeout refusal | `enom-curl-test.php`: namespaced cURL functions, no sockets |
-| Neutral/account-binding additions | `enom-protocol-test.php`: wrong account, expired deadline, budget, summary/cast/serialize/clone |
+## Identity
 
-Only synthetic fixtures were ported. Source captured account fixtures are excluded. Purchase commands
-live in `Api/RegistrationCommand.php` and management writes in `Api/ManagementCommand.php`; offline tests
-use synthetic replies, so no provider acceptance is established offline.
-
-The test DOM module links the host libxml2; fixture pinning covers the PHP module archive, not a separately
-pinned libxml2 build.
+Account-only `GetBalance` proves the account: only a successful reply with `ErrCount 0`, `Done true` and a readable
+balance for the exact UID and token sets the lowercase UID identity. The reply does not echo the UID, and a wrong UID
+and a wrong token get the same refusal. Zero balance and no domains are valid.
 
 ## Named read normalization
 
@@ -36,20 +23,9 @@ pinned libxml2 build.
 inside named paths; no caller can supply a raw reply or financial evidence. `Client` remains an
 internal constructor: factories are registered with `RegistrarRegistry` and reached
 through `AccountBindings::reader` after provider identity acceptance and the live-site guard.
-Tests use a synthetic verifier and a registry factory.
 Suffixes are explicit, including compound endings; there are no default sellable endings.
 
-| Frozen source | Target synthetic test (`enom-read-test.php`) |
-| --- | --- |
-| `Services/Catalogue.php`, `EnomApi::tldList/tldInfo` | Repeated/compound/malformed catalogue; bounded registration terms; paid privacy and unknown flags |
-| `EnomApi::productPrice` / provider contracts | Exact lexical zero and action/term parameters; explicit false/0 is `no_price`; malformed/refusal/timeout is failed `unknown` |
-| `Services/RegistryFields.php::normalize/supported` | Conditional child schema; malformed/empty dependencies close; explicit empty and frozen no-Attributes/ResponseCount=0 schema |
-| `EnomApi::normalize(info)` / `DomainObservation` | Domain/SLD/TLD/owner UID/provider ID proof; another owner suppresses extra reads; per-read budget |
-| `RegistrarResult::confirmedExpiry`, provider contracts | Date-only precision; Pacific winter/DST and UTC attributes; invalid/conflicting aliases unknown; GetDomainExp |
-| `RegistrarClient::validPayload`, flag normalizers | Check one domain/recognized status; premium/platinum/EAP; nullable/conflicting renew/lock/privacy; GetExtendInfo no grace inference |
-| `EnomApi::normalize(contacts)`, contacts-regressions | Four domain roles; account billing excluded; attributed/prefixed fields; empty vs missing; NotCollected; alias conflicts and redaction |
-
-Protocol parameters now have per-command keys and bounded values. Non-UTF-8/NUL XML is refused
+Protocol parameters have per-command keys and bounded values. Non-UTF-8/NUL XML is refused
 before parsing. `ReadResult` holds server-only catalogue/schema/contact facts outside diagnostic
 serialization. It is not a customer DTO. Missing facts stay unknown independently.
 
@@ -58,59 +34,53 @@ An acknowledgement never establishes completion, no-charge proof, ordinary renew
 
 Private contacts/expiry/renewal-info reads first obtain fresh GetDomainInfo ownership proof with
 that same context budget; unknown or another owner blocks the follow-up request. Returned facts
-include the proven name and provider reference. No ownership cache is introduced. The frozen
-no-Attributes/ResponseCount=0 envelope is a supported empty schema; the count alone does not
-prove emptiness when Attributes are present. Enom TEST GetTLDList (2026-10-22) mixes in IDN and numeric endings; those are
-skipped, and a list with no supported ending stays unavailable. Registry flag requirements are stricter than the source fallback.
+include the proven name and provider reference; ownership is never cached. The
+no-Attributes, ResponseCount=0 envelope is a supported empty schema; the count alone does not
+prove emptiness when Attributes are present. Enom TEST GetTLDList mixes in IDN and numeric endings; those are
+skipped, and a list with no supported ending stays unavailable.
 This server-only bag cannot authorize writes. Registration status comes from the request ledger and reconciliation; owned=true by itself never
 establishes registration completion.
 
 ## Price and order evidence
 
-Adapted from the same frozen revision's `Services/Catalogue.php::productCost`,
-`RegistrarMoney.php`, `RenewalAdmission.php` and `Api/EnomApi.php` price/order reads.
-`catalogueRate` retains selected-term annual registration rates and annual renewal/transfer,
-using source USD semantics. `quote` exposes exact term totals, advisory for acquisition:
+Catalogue rates keep the selected-term annual registration rate and the annual renewal and transfer rates, in USD.
+`quote` exposes exact term totals, advisory for acquisition:
 ordinary/premium/availability acceptance remains separate. A failed neutral quote never means
 no-price. Only successful explicit `ProductEnabled=false/0` supplies null
 catalogue rates, whatever the precision or currency fields say; for other successful replies,
-unsupported decimal precision/currency fails instead. Live prices retain the source four-decimal limit; extra precision fails the read
+unsupported decimal precision/currency fails instead. Live prices keep Enom's four-decimal limit; extra precision fails the read
 instead of withdrawing a prior price. Only database padding is trimmed when excess digits
 are zero (shared pricing code owns that mapping). No floats or rounding are used.
 `Cost::advisory` validates account, query, units, precision and observation dates before using the exact total.
-Persisted PriceSnapshot contracts remain unchanged. Quotes use a local age
+Quotes use a local age
 (default 300 seconds, maximum one day), not a provider charge guarantee. Catalogue reads
-require a separate age, set from the account's price freshness (24 to 168 hours, default 48; `Catalogue/CatalogueFreshness`). The source daily sync did not expire prices;
-this explicit policy is required by the neutral catalogue contract.
-RequestContext's additive `now()` accessor uses its accepted deadline clock for these checks.
+use a separate age, the site rule `price_age_hours` (24 to 168 hours, default 48; `Catalogue/CatalogueFreshness`).
+`RequestContext::now()` uses the context's deadline clock for these checks.
 
 Renewal assessment authenticates membership then reads GetExtendInfo/Check and, if expired,
 GetExpiredDomains using precise instant comparison. Complete quotes require matching ordinary-name prices/currency, term limits,
-known hold and corroborated precise expiry. Only the frozen scalar US local-date shape reconciles
+known hold and corroborated precise expiry. Only the scalar US local-date shape reconciles
 against a scalar authenticated precise Pacific expiry across UTC dates; attributed authenticated
-expiration shapes fail closed as in the frozen source. Date-only/unknown/restorable
+expiration shapes fail closed. Date-only/unknown/restorable
 facts never infer grace. Grace requires one matching Expired row and one year; restoration is
 not authorized. Missing cost stays unknown independently of ordinary provider state. Failed required reads
-return Unknown. Unobserved redemption vocabulary stays Unknown; Ineligible reflects the
-source term/hold refusals without granting admission. Expired inventory is capped at 200 rows.
+return Unknown. Unobserved redemption vocabulary stays Unknown; Ineligible reflects Enom's
+term and hold refusals without granting admission. Expired inventory is capped at 200 rows.
 
 OrderCharge reads GetOrderDetail for a captured ID and requires a retained successful matching
 Purchase/Register or Extend/Renew execution plus one exact successful closed item. Equal header
-and item amounts prove USD using source OrderBillAmount semantics; different authorized charge
+and item amounts prove USD (`orderbillamount`); different authorized charge
 is retained as a discrepancy. Split/unknown/pending orders and UpdateExpiredDomains remain
 unconfirmed. Captured-ID BillDate retains local wall-clock seconds with unknown timezone;
 a matching retained execution permits the original window widened by -12h/+14h. History
-candidates keep Pacific provenance and the strict window; expiry parsing is unchanged. This is read evidence,
+candidates keep Pacific provenance and the strict window. Enom's order list gives only the order ID, OrderDate
+and status, with no domain or product type, so each row in the window needs a GetOrderDetail read; a row counts as
+settled only when the list says `Order complete` and processed. `Enom/History` reads at most 20 details a turn and
+resumes next turn; only a full scan with every order resolved is complete. This is read evidence,
 not completion, no-charge proof, unique attempt correlation, replay/refund or spending authority.
 The execution input is the request's persisted execution record (`PersistedExecution`) and attempt
 evidence; reconciliation decides unique original-attempt charge
 acceptance.
-
-| Frozen source scenario | Target test |
-| --- | --- |
-| Catalogue product_price_unavailable vs other read failure, selected-term annual costs | `enom-money-test.php`, `enom-pricing-test.php`: null vs throw, four-decimal live rates, rejected extra precision, eight-decimal DB padding, exact rates/totals, DB retention and PriceSnapshot |
-| RegistrarMoney renewal currency, matching Check, max term/hold, precise local-date reconciliation; RenewalAdmission expired one-year rule | `enom-money-test.php`: ordinary/grace/unknown, foreign owner, budget, conflicting dates/prices/currency, scalar-only authenticated expiry, UTC/local midnight, hold/term/cap and restorable/redemption refusal |
-| RegistrarMoney actualCost single item, execution/ID/domain/action/term/status/currency/total binding | `enom-money-test.php`: register/renew charge, malformed/split/unknown/null execution, expired-command refusal, exact discrepancy and date/redaction |
 
 An explicitly admitted one-year UpdateExpiredDomains accepts its nested ReactivateDomainName acknowledgement/order ID, then
 requires the same exact singleton successful closed Renew item, original order/time binding and
@@ -127,14 +97,13 @@ the same supported management actions as TEST. No entry allows none. TEST opt-in
 
 Each live account requires a deployment entry keyed by its lowercase UID, the exact account
 fingerprint, a canonical HTTPS site equal to the running app URL and the retained account site.
-An identity retained as TEST cannot supply live authority. Staff live catalogue and renewal
-acceptance remain separate from TEST, including their route and account fingerprint.
-Credential verification and acceptance do not enable processing or renewal billing.
+An identity retained as TEST cannot supply live authority. Credential verification does not enable processing or
+renewal billing.
 Live transfer has no acceptance of its own: it needs the dated reply to cover transfers, read at each send.
 Live writes also need Registrar requests on for the account, which is its [approval](live-activation.md). Transfers use TLDs for sale only
 while that approval and the transfer answer stand.
 
-The retained `domains_enom_live_calls` table records daily UTC calls and reserved USD cost in
+The `domains_enom_live_calls` table records daily UTC calls and reserved USD cost in
 integer millionths. A single conditional update checks both of our account safety limits before incrementing
 them. Registration, transfer and renewal reserve their admitted cost before the durable seal. The physical
 wire consumes that same request reservation once. Free management reserves a call with zero cost;
@@ -143,16 +112,6 @@ Failed, timed-out, uncertain and reserved-but-unsent requests retain usage. UTC 
 an old reservation; it never creates a fresh send or frees an earlier reservation. A login the
 site's list names reads under its entry and daily limit from its first check.
 A login no list names keeps the identity/balance read.
-
-Upgrade adds only the retained counter schema. It creates no account, site binding, acceptance,
-opt-in or processing authority. Installed synthetic tests exercise funded live registration and
-renewal through the actual ZIP with fake cURL, original charge/full-term expiry completion,
-duplicate workers, separate acceptance and binding/call/spend refusals. They establish no provider
-or production acceptance. See the release settings table for deployment keys and defaults.
-The native Live transfer fixture also checks one TP_CreateOrder on the live route, unknown-status
-alerts, original charge/full-year expiry completion and recovery with Registrar requests off. Transfer
-reply fields and status vocabulary remain synthetic; unknown replies retain visible uncertainty
-without a second purchase or automatic credit.
 
 Live renewal reserves its admitted cost before the final cost-cap and funding checks. A later
 refusal retains that reservation, even though no mutation was sent, matching the conservative

@@ -14,8 +14,8 @@ no prices itself. `EnomLiveActivation` is the entry point for both registrars.
 
 The switch writer reads the balance once, outside the locks. Then, under the lock and in one
 transaction, it checks the dialog is still current, the person's right, and readiness; binds
-the account to this site if no site holds it; saves the registration history rule from the
-dated answer; saves the approval; and saves On. A refusal saves none of these and names what
+the account to this site if no site holds it; saves the history rule of each feature it turns on
+from the dated answer; saves the approval; and saves On. A refusal saves none of these and names what
 to fix. Turning off checks nothing, so an account that can't be read can still be paused.
 
 An account no site has bound yet may check its login, read its balance and sync prices once
@@ -62,11 +62,15 @@ The NameSilo adapter reads `domains.namesilo_account.environment` and
 the canonical HTTPS app URL. This matches the [admitted transport](namesilo-admitted-transport.md)'s
 account configuration; the switch need not be on to read readiness.
 RuntimePorts independently checks actual composition.
+Scheduled holding refreshes and transfer checks stop once the calls used today reach half the daily limit, leaving the
+rest for checkout, staff Sync now and renewals (`Registrars/Dispatch/BackgroundReads`). Live catalogue reads also keep
+their own count, at most 30% of the same limit (`CatalogueShare`). Usage follows the account's stable identity, so a
+new key gets no fresh calls.
 
 Evidence carries `fingerprint`, `site`, `confirmed_on` (YYYY-MM-DD, not future),
 redacted `reference`, `sha256`, `currency: USD`, `complete_history: true` and
 `history[registration|renewal|transfer]` with timezone, integer lag and retention.
-The same dated packet records `portal_controls` with all three strictly true:
+A NameSilo packet also records `portal_controls` with all three strictly true:
 `reject_invalid_contacts`, `restore_disabled`, `auto_replenishment_disabled`.
 Retain the underlying redacted portal/provider evidence. These controls are checked
 when requests turn on; they introduce no routine button or identity check.
@@ -75,4 +79,3 @@ Transfer history is required when transfers turn on; neither registrar requires 
 NameSilo checks the current [local enrollment](local-account-binding.md) and credential revision without
 reading a default contact or asserting provider account identity. Saved choices stay readable
 with missing evidence, so every switch can still be turned off.
-A synthetic approval in a test proves local policy only.
