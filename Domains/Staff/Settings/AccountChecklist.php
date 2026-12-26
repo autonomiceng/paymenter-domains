@@ -166,23 +166,22 @@ final class AccountChecklist
     {
         $failed=null;
         try {
-            $offers??=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed();$endings=[];$chosen=[];
+            $offers??=StaffCatalogue::routed();$endings=$chosen=0;
             if($offers){
-                $snapshot=$sales?->__invoke();
-                \Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)
-                    ->orderBy('id')->chunkById(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::ACCOUNT_BATCH,function($rows)use($offers,$snapshot,&$endings,&$chosen):void {
-                        $page=$snapshot??$offers->accountSales($rows);
-                        foreach($rows as $t){$sales=$page[$t->id]['acquisition'];if($page[$t->id]['selected']){$chosen[]=$t->tld;}if($sales['register']||$sales['transfer']){$endings[]=$t->tld;}}
-                    });
+                $snapshot=$sales?->__invoke()??$offers->saleSnapshots($binding);
+                foreach($snapshot as $row){
+                    if($row['selected']){$chosen++;}
+                    if($row['acquisition']['register']||$row['acquisition']['transfer']){$endings++;}
+                }
             }
-        } catch (\Throwable $error) { $endings=[];$chosen=[];$failed=DomainDecisions::unreadable($error,(int)$a->server_id); }
+        } catch (\Throwable $error) { $endings=$chosen=0;$failed=DomainDecisions::unreadable($error,(int)$a->server_id); }
         // A switch that is off or a connection problem pauses sales but keeps the saved choices, so the row counts both.
         $paused=!$endings&&$chosen&&(Accounts::salesStop($a)!==null||$connectionPaused);
         // With nothing for sale the For sale list is empty, so the row opens every TLD of the account. Choose is for staff who can set up sales.
         $choose=!$endings&&!$paused&&$failed===null;
         try { $url=match(true){$endings||$failed!==null=>WhatYouSell::salesUrl(['account'=>$a->server_id]),$paused||SetUpSales::canAccess()=>TldResource::getUrl('index',['account'=>$a->server_id]),default=>null}; } catch (\Throwable) { $url=null; }
         $cause=match(true){$failed!==null=>$failed,$paused||$endings=>null,default=>$url===null&&$a->sales_enabled?'Choose the TLDs you sell.':null};
-        return [...self::row('TLDs for sale',match(true){(bool)$endings=>number_format(count($endings)),$paused=>'None of '.number_format(count($chosen)),$choose&&!$a->sales_enabled=>'None',default=>null},null,$cause),
+        return [...self::row('TLDs for sale',match(true){(bool)$endings=>number_format($endings),$paused=>'None of '.number_format($chosen),$choose&&!$a->sales_enabled=>'None',default=>null},null,$cause),
             'url'=>$endings||$paused?$url:null,
             'selected'=>(bool)$chosen,'choosing'=>$choose&&$url!==null,'buttons'=>[Sheet::go('what_you_sell_'.$a->server_id,$choose&&$a->sales_enabled?'Choose':'Change',$url)]];
     }

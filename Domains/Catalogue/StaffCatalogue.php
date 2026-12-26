@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,OfferRow,Tld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
@@ -26,7 +27,7 @@ final class StaffCatalogue
     public const ACCOUNT_BATCH = 350;
     public const STARTS=['staff_stopped','staff_term_stopped','renewal_stopped'];
     public function __construct(private readonly CallerPorts $ports,private readonly Clock $clock,private readonly ?OfferWork $work=null,private readonly ?\Closure $readable=null) {}
-    public function readable(\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $b,bool $requireFeed=true): bool
+    public function readable(AccountBinding $b,bool $requireFeed=true): bool
     {
         Staff::requireView();
         return AccountPageReads::get(__METHOD__, $b->fingerprint.':'.(int) $requireFeed,
@@ -201,6 +202,16 @@ final class StaffCatalogue
     }
     /** Same evaluator and observation evidence as the public adapter. A list that hides its Domains column leaves the counts out. */
     public function page(Collection $tlds,bool $holders=true): array { return $this->pageFor($tlds,Staff::requireView(),$holders); }
+    /** One account's sales by TLD id, shared by its status and checklist. */
+    public function saleSnapshots(AccountBinding $binding): array
+    {
+        $sales = [];
+        Tld::where('server_id', $binding->serverId)->where('account_fingerprint', $binding->fingerprint)
+            ->chunkById(self::ACCOUNT_BATCH, function ($rows) use (&$sales): void {
+                $sales += $this->accountSales($rows);
+            });
+        return $sales;
+    }
     /** Account-wide summaries only need the sales decisions and can use a full offer batch. */
     public function accountSales(Collection $tlds): array
     {
