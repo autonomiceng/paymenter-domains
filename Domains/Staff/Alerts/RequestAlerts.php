@@ -3,15 +3,17 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Alerts;
 use Illuminate\Support\Facades\Log;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, ManagementEvidence, ManagementReadRecovery, ManagementSequence};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, ManagementEvidence, ManagementSequence};
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
-/** Staff bell notice when a domain change request starts to need staff: Failed, or Under review once a registrar read has
- * not confirmed it, or held with no automatic retry left. The receipt key is the request and its status word, so later
+/** Staff bell notice when a domain change request starts to need staff: Failed, or Under review once its first registrar
+ * reads have not confirmed it, or held with no automatic retry left. The receipt key is the request and its status word, so later
  * reads of the same request never notify again. A paid order held with no automatic retry notifies once per hold, and
  * its notice is marked read when the hold ends. */
 final class RequestAlerts
@@ -46,7 +48,7 @@ final class RequestAlerts
             $status=RequestStatus::key(RequestStatus::readsAs($op->state,$op->safe_code));
             if(!isset(self::WORDS[$status])){return;}
             // Automatic checks and retries are still working on these, so staff have nothing to do yet.
-            if($status==='under_review'&&($op->state==='uncertain'?ManagementReadRecovery::latest($op)===[]:ManagementEvidence::recoverable($op))){return;}
+            if($status==='under_review'&&($op->state==='uncertain'?RegistrarCheck::ahead($op,app(Clock::class)->now()->getTimestamp()):ManagementEvidence::recoverable($op))){return;}
             // A change that ended with another step's refusal sent nothing itself: that step's notice tells it.
             if($status==='failed'&&ManagementSequence::linked($op->policy['management'])&&!$op->managementAttempt()?->recorded()){return;}
             $id=(int)$op->id;

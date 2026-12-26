@@ -102,7 +102,7 @@ final class ManagementProgress
         $sent=$op->managementAttempt()?->sealed()??false;
         $refused=!$pending && $op->action==='nameservers' && $op->safe_code==='management_provider_refused';
         // A read can't confirm an email the registrar's send reply never confirmed, so the customer gets a step, not a wait.
-        $unconfirmedEmail=$op->action==='auth_code_email'&&$pending&&$sent&&$op->state==='uncertain'&&($op->managementAttempt()?->ack['email_accepted']??null)!==true;
+        $unconfirmedEmail=$pending&&ManagementEvidence::emailUnproven($op);
         $privacy=self::setting($op->action)==='privacy';
         $text=match(true){
             $pending && $op->action==='forwarding'=>$sent?'Checking':'Saving…',

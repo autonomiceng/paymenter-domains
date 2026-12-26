@@ -63,4 +63,28 @@ same([true,[],$sealed,true],$inFlight,'A change being sent, sealed on its own at
 $state->apply=true;[$doneDomain,$doneDriver]=$holding(placeholderComFixtureName('outcome-done-placeholder.com'));
 Cache::flush();$done=$submit($doneDomain,$doneDriver,'lock',['locked'=>false]);same('succeeded',$management->run($done->id,$doneDriver)->state,'A confirmed change');
 $page($done)->assertActionHidden('mark_failed');commerceReject(fn()=>$run($done));
+// An auth code email the registrar never confirmed closes by itself as that staff step closes it, and only then.
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs;
+use Paymenter\Extensions\Servers\Domains\Holding\History\DomainHistory;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates;
+use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
+$email=static function(string $name)use($holding,$submit,$management,$state):array{
+    [$d,$driver]=$holding(placeholderComFixtureName($name));$state->fault='empty_ack';
+    $op=$submit($d,$driver,'auth_code_email');same('uncertain',$management->run($op->id,$driver)->state,'The registrar never confirmed the email');
+    $state->fault='';return [$d,$driver,$op];
+};
+$story=static fn($d)=>collect(DomainHistory::entries($d->fresh(),DomainStateInputs::one($d->fresh()),Reader::Customer))->firstWhere('kind','auth_code_email');
+$at=static function(string $wait)use($clock):void{$clock->instant=$clock->now()->modify($wait);Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());Cache::flush();};
+[$pressed,,$byStaff]=$email('outcome-email-staff-placeholder.com');$run($byStaff);$staffStory=$story($pressed);
+[$d,$driver,$op]=$email('outcome-email-self-placeholder.com');
+$alert=static fn()=>ObligationAlerts::review($op->fresh(),$d->operations()->get(),$d->fresh(),$clock->now()->getTimestamp());
+$at('+9 minutes');same('uncertain',$management->reconcile($op->id,$driver)->state,'It waits its ten minutes');
+same(ObligationAlerts::CLEAR,$alert(),'Nobody has a step while it waits');commerceReject(fn()=>$submit($d->fresh(),$driver,'lock',['locked'=>false]));
+$sent=count(array_filter($state->calls,static fn($call)=>$call[0]==='SynchAuthInfo'));
+$at('+1 minute');same('management_read',RuntimeCandidates::handler($op->fresh(),$clock->now(),true,true),'The scheduler closes it as soon as it may');
+$closed=$management->reconcile($op->id,$driver);$ownStory=$story($d);
+same([$byStaff->fresh()->state,$byStaff->fresh()->safe_code],[$closed->state,$closed->safe_code],'It ends as the staff step ends it');
+same([$staffStory['title'],$staffStory['lines'],$staffStory['outcome']],[$ownStory['title'],$ownStory['lines'],$ownStory['outcome']],'History tells both the same way');
+same([$sent,ObligationAlerts::CLEAR],[count(array_filter($state->calls,static fn($call)=>$call[0]==='SynchAuthInfo')),$alert()],'It is never sent again and leaves no alert');
+same('queued',$submit($d->fresh(),$driver,'lock',['locked'=>false])->state,'The transfer lock opens again without staff');
 $nativeSuccessful=true;echo "staff-management-outcome-test.php passed\n";

@@ -76,7 +76,9 @@ final readonly class RenewalCompletion
         if (!$financialRead && !$covered && !$autoRenewUnconfirmed && !$autoRenewConfirmed && !$ran) { return Operation::findOrFail($id); }
         return $this->decide($seed, function (MoneyLockContext $locks) use ($id, $stamp, $proof, $matchedCharge, $attempt, $covered, $autoRenewUnconfirmed, $autoRenewConfirmed,$financialRead,$check,$scan,$ran,$saved) {
             $op = $locks->operation($id); $d = $locks->domain(); $l = $locks->facts();
-            if (!$op || !self::eligible($op,$this->clock) || $l['stamp'] !== $stamp || ($proof && $proof['provider_domain_id'] !== $d->provider_domain_id)) { return $op; }
+            // A change saved while this check read the registrar makes its answer unusable. The read runs again soon instead of a doubled wait later.
+            if ($l['stamp'] !== $stamp) { $check->continued = true; return $op; }
+            if (!$op || !self::eligible($op,$this->clock) || ($proof && $proof['provider_domain_id'] !== $d->provider_domain_id)) { return $op; }
             try { $this->bindings->requireReadableLocked($l['server'], $l['account']); RenewalFunding::requireCurrent($op, $l, true); }
             catch (\PDOException|RenewalBusy $e) { throw $e; } catch (\Throwable) { return $op; }
             if($financialRead){CapturedChargeReview::retain($op,$financialRead,$proof,$this->clock);return $op;}

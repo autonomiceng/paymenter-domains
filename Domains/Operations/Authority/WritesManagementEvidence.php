@@ -51,7 +51,7 @@ trait WritesManagementEvidence
         self::requireTransaction();
         $facts = OperationAttempts::attempt($token, true);
         if (!$facts?->current || !$facts->sealed() || $facts->reading($this->clock->now())) { return Transition::Stale; }
-        return $this->append($token->operationId, $token->attemptId, 'management_failed', 'staff_review',
+        return $this->append($token->operationId, $token->attemptId, 'management_failed', isset($approval['actor_id']) ? 'staff_review' : 'schedule',
             'failed', $approval, 'settlement') ? Transition::Applied : Transition::Stale;
     }
 

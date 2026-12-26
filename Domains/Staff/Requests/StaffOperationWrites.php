@@ -54,11 +54,11 @@ final class StaffOperationWrites
         return is_array($p)&&!($op->managementAttempt()?->facts?->reading(app(Clock::class)->now()) ?? false)
             &&$op->funding_basis==='non_billable_management'&&$op->invoice_id===null&&$op->state==='uncertain'&&$sealed;
     }
-    /** Records the final failed result. Sends nothing; the domain's real settings still come from the normal reads. */
-    public static function markFailed(Operation $op,array $l,\DateTimeImmutable $now): void
+    /** Records the final failed result. Sends nothing; the domain's real settings still come from the normal reads. $actor: the staff member, or null when it closes by itself. */
+    public static function markFailed(Operation $op,array $l,\DateTimeImmutable $now,?int $actor): void
     {
         if(!self::failable($op)){throw new \DomainException('Only an unconfirmed free change can be marked as failed.');}
-        (new ManagementAuthority(app(Clock::class)))->fail($op, ['actor_id'=>(int) $l['staff']->id, 'at'=>$now->format(DATE_ATOM)]);
+        (new ManagementAuthority(app(Clock::class)))->fail($op, ['actor_id'=>$actor, 'at'=>$now->format(DATE_ATOM)]);
         Operations::apply($op, OperationEvent::Close, ['safe_code'=>ManagementEvidence::STAFF_FAILED, 'completed_at'=>$now]);
         ManagementSequence::end($op, $l['operations'], $now);
     }

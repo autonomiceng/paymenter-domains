@@ -43,7 +43,9 @@ final class Value implements Htmlable
         if ($at !== null && $sub === null) { throw new \InvalidArgumentException('A time follows a label.'); }
         return new self('fact', $fact->text, null, $fact, $sub, null, null, [], null, $at);
     }
-    /** A staff time. Each labelled time gets its own line, as in "Next request check <time>". */
+    /** The staff line's next automatic step: "Next request check <time>", or that it is due now. */
+    public function next(int $at, string $label): self { return $this->detail(Fact::next($at, $label)); }
+    /** A staff time. Each labelled time gets its own line. */
     public function when(int|\DateTimeInterface $at, ?string $label = null): self { return $this->detail(Fact::date($at, Reader::Staff, $label)); }
     /** Codes, provider names or times for staff, on the line under the reason. */
     public function detail(Fact ...$facts): self

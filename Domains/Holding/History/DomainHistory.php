@@ -10,11 +10,11 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress, ManagementSequence};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, ManagementProgress, ManagementSequence};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome;
-use Paymenter\Extensions\Servers\Domains\Operations\{Authority\Operations, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Operations\{Authority\Operations, Reconciliation\RegistrarCheck, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Reader, RequestStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefusals;
@@ -93,7 +93,7 @@ final class DomainHistory
         return match ($key) {
             'completed' => 'done', 'in_progress' => $left ? 'sent' : 'queued',
             // The page's own notice asks the customer to act at the old registrar, so support isn't checking it.
-            'under_review' => !$left ? 'held' : ($op->safe_code === RequestStatus::NEEDS_ACTION || $op->state === 'uncertain' && rescue(fn () => $this->in->scheduled($op, $this->renewals[$op->id] ?? null), false, false) ? 'sent' : 'review'), default => null,
+            'under_review' => !$left ? 'held' : ($op->safe_code === RequestStatus::NEEDS_ACTION || $op->state === 'uncertain' && rescue(fn () => ChangeRequest::is($op) ? RegistrarCheck::ahead($op, $this->now->getTimestamp()) : $this->in->scheduled($op, $this->renewals[$op->id] ?? null), false, false) ? 'sent' : 'review'), default => null,
         };
     }
     /** A registration, transfer or renewal. */

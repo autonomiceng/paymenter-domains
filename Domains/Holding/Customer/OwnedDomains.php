@@ -322,7 +322,8 @@ final readonly class OwnedDomains
             $supported=$caps!==null&&collect($wanted)->contains(fn($action)=>$caps->get(DomainManagement::capability($action))->support===Support::Supported);
             if ($busyLabel!==null && $supported) { $section['waiting']=true; } elseif ($own===null) { unset($management[$key]); }
         } unset($section);
-        foreach ($management as $key=>$section) { if (ManagementProgress::setting($key)===$busy && array_column($management,'waiting')) { $management[$key]['resumes']='Other changes can resume when the '.$busyLabel.($busy==='auth_code_email'?' request':' change').' finishes.';break; } }
+        // An auth code email holds only some rows, so each of them says it too.
+        if (array_column($management,'waiting')) { foreach ($management as $key=>&$section) { if (ManagementProgress::setting($key)===$busy || $busy==='auth_code_email' && isset($section['waiting'])) { $section['resumes']='Other changes can resume when the '.$busyLabel.($busy==='auth_code_email'?' request':' change').' finishes.'; if ($busy!=='auth_code_email') { break; } } } unset($section); }
         $unavailable=!array_filter($management,fn($section)=>$section['actions']) && !array_filter($progressBySetting,fn($row)=>$row['pending']);
         return ['management'=>$management,'unavailable'=>$unavailable,'refused'=>$refused];
     }

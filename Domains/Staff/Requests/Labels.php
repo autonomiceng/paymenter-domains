@@ -165,7 +165,7 @@ final class Labels
             'registration_correction_required'=>'Not sent: contact details need fixing','registration_evidence_required'=>'Not sent: contact details need fixing',
             'transfer_setup_review_required'=>'Not sent: registrar account not set up',
             FundsWaits::RENEWAL_CLOSED=>'Closed before it was sent to the registrar',
-            'renewal_cancelled_unpaid'=>'Renewal cancelled: not paid','management_retired'=>'Cancelled','management_staff_failed'=>'Marked as failed by staff',
+            'renewal_cancelled_unpaid'=>'Renewal cancelled: not paid','management_retired'=>'Cancelled','management_staff_failed'=>'Marked as failed',
             'management_preparation_failed'=>RequestStatus::UNSENT.' Preparation failed. The customer can try again.',
             'management_unconfirmed'=>RequestStatus::UNCONFIRMED,'management_provider_refused'=>self::refused(),
             'nameservers_ds'=>RequestStatus::UNSENT.' '.DsState::REMOVE_STAFF,

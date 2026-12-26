@@ -90,7 +90,10 @@ Documented Enom validation/policy/glue refusals are normalized separately from u
 nonfinancial refusal is terminal rejected when readback does not confirm or is unavailable; it retains sealed
 provider-refusal evidence and releases peer/renewal blocking. Any sealed uncertain operation, including
 nonfinancial actions and auto-renewal-off, still blocks its own domain until resolved; it never blocks
-spending on another domain merely because it is nonfinancial. Slot availability is checked before
+spending on another domain merely because it is nonfinancial. Two sent requests hold less. An auth code email the
+registrar's reply never confirmed holds only contacts, the lock, privacy and another email, and closes itself as not
+confirmed ten minutes after it was sent, with nothing sent again. A renewal the registrar accepted holds no change
+while it waits for its confirmation; one with an unknown reply holds them all. Slot availability is checked before
 claim and acquired at consume. A temporary postclaim slot/spending conflict or our own call limit leaves the
 request queued and uses no try. A failed preparation is held and queued again after 15 minutes, up to five
 times. Both may be claimed again only before any seal; old contexts fail changed-stamp validation, and the
@@ -104,6 +107,10 @@ actor ownership.
 
 A staff disposition of sealed-uncertain management may release domain/renewal peer blocking, but must never imply definitely-unsent proof, a refund, resend or
 financial settlement; paid financial uncertainty remains separate.
+
+Staff alerts, the bell and History share one rule for a normal wait (`RegistrarCheck::ahead`): a sent request asks
+nobody while its next planned check is ahead. A lost renewal reply, a failed order check, a charge difference, a check that did
+not run and one past the read limit (five reads) alert at once.
 
 ## NameSilo management
 

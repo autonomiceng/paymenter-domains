@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus, State};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
@@ -86,13 +86,11 @@ final class StaffDomainStatus
         }
         return [...$shared, 'step' => $step, 'request' => $request, 'act' => $act, 'alert' => $named, 'next' => $next];
     }
-    /** When the request's scheduled registrar check runs, while it is inside its normal time (RequestFacts::checkState).
-     * A booked time already past means the check did not run, so staff keep their step. */
+    /** When the request's scheduled registrar check runs, while it is inside its normal time (RegistrarCheck::ahead). */
     private static function nextCheck(Operation $op): ?int
     {
-        try { $at = RegistrarCheck::scheduled($op) && RequestFacts::checkState($op) !== State::Delayed ? RegistrarCheck::nextAt($op) : null; }
+        try { return RegistrarCheck::ahead($op, app(Clock::class)->now()->getTimestamp()) ? RegistrarCheck::nextAt($op) : null; }
         catch (\Exception) { return null; }
-        return $at !== null && $at >= app(Clock::class)->now()->getTimestamp() ? $at : null;
     }
     /** Late money is checked first by the caller, so it takes the step. */
     public static function late(array $shared): array

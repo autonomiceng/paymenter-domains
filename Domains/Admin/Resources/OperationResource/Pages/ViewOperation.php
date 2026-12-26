@@ -290,7 +290,7 @@ class ViewOperation extends RecordDetailPage
             $next=Row::make('Next check',match(true){
                 $checks['checking']=>Value::state(State::Checking,Reader::Staff),
                 $checks['manual_queued']=>Value::state(State::Queued,Reader::Staff),
-                $checks['next_at']!==null=>Value::fact(Fact::date($checks['next_at'],Reader::Staff)),
+                $checks['next_at']!==null=>Value::fact(Fact::next($checks['next_at'])),
                 default=>RequestRows::text('None scheduled'),
             });
             $review[]=$line===null && $lead?$next->actions($lead):$next;

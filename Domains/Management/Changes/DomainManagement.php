@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, Registra
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
-use Paymenter\Extensions\Servers\Domains\Data\{PrivacyMode, RequestBudget, RequestContext, RequestOrigin, Support};
+use Paymenter\Extensions\Servers\Domains\Data\{Disposition, PrivacyMode, RequestBudget, RequestContext, RequestOrigin, Support};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
@@ -274,12 +274,22 @@ final class DomainManagement
     /** An open renewal with nothing recorded on its attempt rows holds no registrar change; rows that no longer read hold it. */
     private static function renewalUntouched(Operation $op): bool
     { try { return RenewalAttempt::of($op)->untouched(); } catch (\Illuminate\Contracts\Encryption\DecryptException) { return false; } }
+    /** A renewal the registrar took, waiting for its confirmation. The renewal's check, settlement and recovery read only the order, its charge,
+     * the owner, the expiry and the registrar's own auto-renew, which a change can only turn off, as the check wants it. Nothing there reads DNS,
+     * contacts, the transfer lock, WHOIS privacy or the code, so it holds no change. A send still running, unknown or failed holds them all. */
+    private static function renewalAccepted(Operation $op): bool
+    {
+        if($op->action!=='renew'||$op->state!=='pending'){return false;}
+        try { return in_array(RenewalAttempt::of($op)->replyOutcome(),[Disposition::Accepted->value,Disposition::Pending->value],true); }
+        catch (\Illuminate\Contracts\Encryption\DecryptException) { return false; }
+    }
     private function unresolved(array $l, ?int $except = null, ?string $correction = null, ?string $action = null): ?Operation
     {
         $b = AccountBindings::binding($l['account']);
         foreach ($l['operations'] as $op) {
             if ($correction !== null && $op->operation_key === $correction && ManagementCorrections::pending($l, $action ?? '', $correction)) { continue; }
             if($op->id!==$except&&$op->action==='renew'&&in_array($op->state,OperationEvent::UNSENT,true)&&self::renewalUntouched($op)){continue;}
+            if(self::renewalAccepted($op)){continue;}
             if (in_array($action,['lock','auth_code_email'],true) && in_array($op->action,['privacy_enable','privacy_disable'],true)) { continue; }
             if(in_array($action,self::BESIDE_EMAIL,true)&&self::unconfirmedEmail($op)){continue;}
             if ($op->id !== $except && !ManagementEvidence::resolved($op, $l['domain']) && !RenewalAuthority::resolved($op, $l['domain'], $b)) { return $op; }

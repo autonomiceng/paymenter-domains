@@ -22,6 +22,14 @@ final class SavedCheck
         return $next === null ? null : (int) $next;
     }
 
+    /** The next automatic check while the checks work: null once one could not read the registrar, or our own limits paused it. */
+    public static function plannedAt(Operation $op): ?int
+    {
+        $check = self::saved($op) ?? []; $outcome = $check['outcome'] ?? null;
+        $works = !isset($check['unread']) && (in_array($outcome, ['checked', 'scheduled'], true) || $outcome === 'deferred' && ($check['reason'] ?? null) === 'scheduled');
+        return $works ? self::nextAt($op) : null;
+    }
+
     /** The latest exchange with the registrar. */
     public static function readAt(Operation $op): ?int { return self::saved($op)['read_at'] ?? null; }
 
