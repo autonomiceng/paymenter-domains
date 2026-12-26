@@ -11,13 +11,6 @@ final readonly class DispatchReadiness
         public Money $cost, public bool $eligible, public ?bool $premium,
         public \DateTimeImmutable $observedAt, public \DateTimeImmutable $validUntil, public string $payloadDigest, public ?array $transfer = null) {}
 
-    /** A transfer reads the registry twice. When the later read got no date, what the earlier one saw stands: the date proves the added year, and its nameservers are newer than the saved ones. */
-    public function keepEarlierRead(self $earlier): self
-    {
-        if ($this->transfer === null || $this->transfer['base_expiry'] !== null || ($earlier->transfer['base_expiry'] ?? null) === null) { return $this; }
-        return new self(...[...get_object_vars($this), 'transfer' => [...$this->transfer, ...array_intersect_key($earlier->transfer, ['base_expiry' => 0, 'rdap_unchecked' => 0, 'nameservers' => 0])]]);
-    }
-
     /** What the order sends: its saved details, with the nameservers a transfer was read to have. */
     public function payload(#[\SensitiveParameter] array $saved): array
     { return [...$saved, ...array_intersect_key($this->transfer ?? [], ['nameservers' => true])]; }

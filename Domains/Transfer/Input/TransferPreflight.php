@@ -27,15 +27,16 @@ final readonly class TransferPreflight implements SealPreflight
     public function readNameservers(Operation $op, \DateTimeImmutable $now): Operation { return TransferNameservers::read($op, $this->precheck, $now); }
     private static function selection(Operation $op, Domain $d): SaleSelection
     { return new SaleSelection($d->tld, (int) $op->server_id, $op->registrar_key, $op->account_fingerprint, 0, $op->action, $op->term, 'USD', 0, 0); }
-    public function inspect(Operation $op, Domain $domain, RequestContext $context): DispatchReadiness
+    /** With $earlier, what this read of the registry leaves out stands as the read before it had it. */
+    public function inspect(Operation $op, Domain $domain, RequestContext $context, ?DispatchReadiness $earlier = null): DispatchReadiness
     {
-        $ready = $this->inspectFunds($op, $domain, $context);
+        $ready = $this->inspectFunds($op, $domain, $context, $earlier?->transfer);
         AcquisitionAuthority::requirePurchasePrice($op, $ready->cost);
         return $ready;
     }
 
     /** Return verified reads before evaluating the order's local price authority. */
-    public function inspectFunds(Operation $op, Domain $domain, RequestContext $context): DispatchReadiness
+    public function inspectFunds(Operation $op, Domain $domain, RequestContext $context, ?array $earlier = null): DispatchReadiness
     {
         OperationClaims::outside(); $query = OperationClaims::query($op, $domain); $this->features->requireEnabled(Action::Transfer);
         if ($query->action !== Action::Transfer || $query->years !== 1 || !TransferInputs::validCode($op->payload['epp'] ?? null)) { throw new \DomainException('Transfer inputs incomplete.'); }
@@ -56,8 +57,10 @@ final readonly class TransferPreflight implements SealPreflight
         $capability = $this->accepted->requireCurrent($context->binding, $query, $op);
         $reader = $this->bindings->acquisitionPreflightReader($context->binding, Action::Transfer);
         $observed = $context->now(); $transfer = $this->precheck->check($query->name, self::selection($op, $domain), $reader, $context);
-        // A usable answer replaces the list saved before the claim. Without either, nothing is sent.
-        if ($kept) { $servers = TransferNameservers::usable($op, $transfer['nameservers']) ?? TransferNameservers::saved($op) ?? throw new WriteHeld('nameservers_required'); }
+        // The date proves the added year, so one that only the earlier read saw is still needed.
+        if ($transfer['base_expiry'] === null && isset($earlier['base_expiry'])) { $transfer = [...$transfer, ...array_intersect_key($earlier, ['base_expiry' => 0, 'rdap_unchecked' => 0])]; }
+        // The newest usable list goes, with or without a date: this read, the earlier one, the one saved before the claim. Without any, nothing is sent.
+        if ($kept) { $servers = TransferNameservers::usable($op, $transfer['nameservers']) ?? $earlier['nameservers'] ?? TransferNameservers::saved($op) ?? throw new WriteHeld('nameservers_required'); }
         unset($transfer['nameservers']); if ($servers) { $transfer['nameservers'] = $servers; }
         $quote = $reader->quote($query, $context); $balance = $retryBalance??BalanceReads::read($reader, $context, 'preflight');
         WriteMoney::requireRead($context->binding, price: $quote, balance: $balance);

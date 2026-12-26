@@ -33,7 +33,7 @@ extract(commerceFixture(true,environment:$transferEnvironment??Environment::Test
 if(($fixtureTransferRegistrars??null)===['namesilo']){$tlds=[1=>$tlds[0]];}
 $guard=new Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing(),$clock); $guard->boot();
 Carbon\Carbon::setTestNow($now); Carbon\CarbonImmutable::setTestNow($now); \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
-$state = (object) ['query'=>null,'calls'=>[],'reads'=>0,'readers'=>[],'premium'=>false,'available'=>true,'funds'=>'100.00','mode'=>'','profile'=>[], 'id'=>100,'during'=>null,'rdap'=>0,'rdapUnknown'=>false,'rdap404'=>false,'createShape'=>'nested','enomOrigin'=>($transferEnvironment??Environment::Test)===Environment::Live?'https://reseller.enom.com/interface.asp':'https://resellertest.enom.com/interface.asp'];
+$state = (object) ['query'=>null,'calls'=>[],'reads'=>0,'readers'=>[],'premium'=>false,'available'=>true,'funds'=>'100.00','mode'=>'','profile'=>[], 'id'=>100,'during'=>null,'rdap'=>0,'rdapUnknown'=>false,'rdapUndated'=>false,'rdap404'=>false,'createShape'=>'nested','enomOrigin'=>($transferEnvironment??Environment::Test)===Environment::Live?'https://reseller.enom.com/interface.asp':'https://resellertest.enom.com/interface.asp'];
 if (isset($tlds[0]) && ($transferEnvironment??Environment::Test)===Environment::Live) {
     // Synthetic Live reconciliation starts with a transfer approved for this site and login.
     $account=Account::where('server_id',$tlds[0]->server_id)->sole();
@@ -63,7 +63,7 @@ $rdap = new Rdap(static function ($url) use ($state): array {
     if ($state->rdap404 && !str_contains($url,'dns.json')) { return ['status'=>404,'body'=>'']; }
     return ['status'=>200, 'body'=>json_encode(str_contains($url,'dns.json') ? ['services'=>[[['com','us','app'],['https://rdap.example.com/']]]]
         : ['objectClassName'=>'domain','ldhName'=>$state->query?->name ?? 'example.com','status'=>['active'],'nameservers'=>array_map(fn($host)=>['ldhName'=>$host],$state->nameservers??['ns1.provider.example','ns2.provider.example']),'events'=>[
-            ['eventAction'=>'registration','eventDate'=>'2020-01-01T00:00:00Z'],['eventAction'=>'expiration','eventDate'=>'2027-01-01T00:00:00Z']]])];
+            ['eventAction'=>'registration','eventDate'=>'2020-01-01T00:00:00Z'],...($state->rdapUndated?[]:[['eventAction'=>'expiration','eventDate'=>'2027-01-01T00:00:00Z']])]])];
 });
 $checkoutTransfer=new TransferPrecheck(new Rdap(fn()=>throw new RuntimeException('Synthetic checkout lookup')));
 require_once __DIR__.'/offer-commerce.php';
