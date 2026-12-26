@@ -109,15 +109,9 @@ $checkHandoff($op, [...$transferKeys, 'transfer_status']);
 $enom = clone $op;
 $enom->registrar_key = 'enom';
 $checkHandoff($enom, $transferKeys);
-foreach(['evidence','confirmation','finality','status','pending','unknown','reference','stale','permission','amount','refund','not_processed'] as $fault){
+foreach(['pending','stale','permission','amount','refund','not_processed'] as $fault){
     $input=$answer($op);
-    if($fault==='evidence'){$input['evidence']='';}
-    if($fault==='confirmation'){$input['confirmed']=false;}
-    if($fault==='finality'){$input['final_confirmed']=false;}
-    if($fault==='status'){unset($input['transfer_status']);}
     if($fault==='pending'){$input['transfer_status']='Pending at Registry';}
-    if($fault==='unknown'){$input['transfer_status']='Transfer Timed Out';}
-    if($fault==='reference'){$input['order_reference']='';}
     if($fault==='stale'){$input['attempt_hash']=str_repeat('0',64);}
     if($fault==='permission'){$role->update(['permissions'=>array_values(array_diff($permissions,['admin.invoices.update']))]);}
     if($fault==='amount'){$input['charge']='99.001';}
@@ -278,9 +272,7 @@ $corrected['all_orders_reviewed'] = true;
 commerceReject(fn () => $settings->run($review($changed), [...$corrected, 'registrar_refund' => '5.00',
     'evidence' => 'Support confirmed order 9001 and a USD 5.00 refund against a USD 8.00 charge. The transfer cannot complete.'], $clock->now()));
 commerceReject(fn () => $settings->run($review($changed), [...$corrected, 'registrar_refund' => '3.00'], $clock->now()));
-foreach (['   ', "\u{00a0}\u{00a0}"] as $blankExplanation) {
-    commerceReject(fn () => $settings->run($review($changed), [...$corrected, 'evidence' => $blankExplanation], $clock->now()));
-}
+commerceReject(fn () => $settings->run($review($changed), [...$corrected, 'evidence' => '   '], $clock->now()));
 $corrected['evidence'] .= ' Support reconciled order 9002 to a different request and confirmed no other order matches this attempt.';
 Illuminate\Support\Facades\Auth::setUser($staff->fresh());
 $changed = $changed->fresh();

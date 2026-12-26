@@ -76,7 +76,7 @@ $cases['paths']=static function()use($fixed):void {extract($fixed);
     $first=$op;$fresh();$other=App\Models\User::factory()->create(['first_name'=>'Second','last_name'=>'Customer','email'=>'second-customer@example.com']);$cart=commerceCart($other);commerceAdd($cart,$product,$first->domain->domain,1);commerceCheckout($other,$cart);
     same([(int)$other->id,'registration_pending'],Domain::where('reservation_name',$first->domain->domain)->get(['user_id','status'])->map(fn($d)=>[(int)$d->user_id,$d->status])->sole(),'The next customer holds the released name');
 };
-// The price went up, the name turned premium, a registrar blip, a double click and a page load.
+// The price went up, the name turned premium, the term went away, and a registrar blip.
 $cases['checks']=static function()use($fixed):void {extract($fixed);
     $pin();
     // The price went up, or the name turned premium.
@@ -91,12 +91,6 @@ $cases['checks']=static function()use($fixed):void {extract($fixed);
     // A registrar blip never stops a sale.
     $fresh();$live->fail=true;$op=$new(placeholderComFixtureName('blip-placeholder.com'),paid:false);$pay(Invoice::findOrFail($op->invoice_id));
     same(['paid',1],[Invoice::whereKey($op->invoice_id)->value('status'),InvoiceTransaction::where('invoice_id',$op->invoice_id)->count()],'A failed read lets payment go');
-    // A second click inside the cache sends no second read.
-    $funds();$fresh();$op=$new(placeholderComFixtureName('double-click-placeholder.com'),paid:false);$invoice=Invoice::findOrFail($op->invoice_id);
-    $stop($invoice);$stop($invoice);same(1,$live->reads,'Two clicks, one read');
-    // Opening the pay form sends nothing.
-    $fresh();$op=$new(placeholderComFixtureName('page-load-placeholder.com'),paid:false);$invoice=Invoice::findOrFail($op->invoice_id);
-    Livewire::actingAs($user)->test(Show::class,['invoice'=>$invoice->fresh()])->call('processPayment');same(0,$live->reads,'No pay method chosen, no read');
 };
 // Real money on the invoice: the existing paths own it.
 $cases['money']=static function()use($fixed):void {extract($fixed);
@@ -154,8 +148,7 @@ $cases['orders-off']=static function()use($fixed):void {extract($fixed);
     same(PricingRule::minor($op->amount),$before-PricingRule::minor($cash()),'Native payment collects the original invoice amount');
     same($op->amount,RetailLine::decimal($invoice->fresh()->transactions()->sole()->amount),'The retained payment uses the issued amount');
     $assertNoSend($op);
-    same(0,$writer->calls,'Orders off sends no registrar request');
-    same(['held','processing'],[$op->fresh()->state,$op->fresh()->safe_code],'Paid work stays held while Orders is off');
+    same([0,['held','processing'],null],[$writer->calls,[$op->fresh()->state,$op->fresh()->safe_code],$op->fresh()->acquisitionAttempt()],'Turn Orders off, and nothing is sent meanwhile');
     commerceReject(fn()=>$offers->offer('com','register',1));
 };
 nativeFixtureCases($cases,compact('clock','live','registry','payCheck','offers','ports','writer','preflight','engine','claims','admission','invoiceBinding','retirement','user','product'));

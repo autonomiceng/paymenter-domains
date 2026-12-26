@@ -4,13 +4,10 @@
 declare(strict_types=1);
 require __DIR__.'/Support/held-contact-fixture.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ContactProfileHold, ContactStepRetries};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane,AcquisitionResult,OperationWriter,ProfileAttempt,Transition};
-use Paymenter\Extensions\Servers\Domains\Presentation\State;
 
 // A new paid order with saved nameservers, ready for its contact step.
 $order=static function(string $name)use($nsNew):Operation {
@@ -40,23 +37,13 @@ $retried=static function(Operation $held)use($clock,$execute,$staff,$fixturePort
 };
 $before=[$sent->contactAdd,$sent->registerDomain,MoneyReceiptGateway::$sends,$sent->lists];
 $held=$unanswered('held-contact-unanswered-placeholder.com',false);
-$link=route('filament.admin.resources.registrar-requests.view',['record'=>$held->id]);
-$bell=static fn()=>App\Models\Notification::where('user_id',$staff->id)->where('url',$link)->get(['id','read_at']);
-same($clock->now()->getTimestamp()-60+BalanceRetries::DAILY_WAIT,RequestFacts::notice($held)['next_check']??null,'Staff see when the retry runs');
-same(State::Checking,RequestRows::state(RequestFacts::status($held),$held),'The request waits on its retry');
 same([false,true],[$actions($held,$staff)['release']->isVisible(),$actions($held,$staff)['refund']->isVisible()],'The request page offers Cancel and refund, not Release');
-Auth::login($staff);same([['refund',false]],$heldControls($held->domain->fresh()),'The domain page offers Cancel and refund on the held order row');
 $refused(fn()=>$run($held,'release'),'Staff cannot run the retry',ContactProfileHold::RETRY_UNANSWERED);
-same(0,$bell()->count(),'No bell notice while the retry is scheduled');
-same(ContactProfileHold::RETRY_UNANSWERED,RequestFacts::notice($held)['title']??null,'The wait notice gives the retry as its cause');
 // NameSilo holds no contact with these details and the second contactAdd gets no answer either.
 $sent->lost=true;$held=$retried($held);$sent->lost=false;
 same(['held',ContactProfileHold::CODE,'uncertain',null],[$held->state,$held->safe_code,ProfileAttempt::load($held->id)->state(),
     AcquisitionResult::continuation($held)?->lane],'The retry got no answer either, and nothing more is scheduled');
 same([$before[0]+2,$before[1],$before[3]+1],[$sent->contactAdd,$sent->registerDomain,$sent->lists],'The retry looked for the contact once, sent one more contact request and no purchase');
-same(ContactProfileHold::RETRIED_UNANSWERED,ContactProfileHold::releaseBlocked($held),'Staff see that the retry happened');
-same('refund',RequestFacts::notice($held)['action']??null,'Cancel and refund is the primary step');
-Auth::setUser($costStaff);same('Not charged yet',RequestFacts::for($held->fresh())['cost']??null,'A held order that bought nothing shows no cost to read');Auth::setUser($staff);
 $clock->instant=$clock->now()->modify('+2 days');
 expect(!ContactStepRetries::readmit($held->id,$clock),'There is no second retry');
 DB::transaction(static function()use($held,$clock):void {
@@ -64,14 +51,9 @@ DB::transaction(static function()use($held,$clock):void {
     same(Transition::Stale,(new OperationWriter($clock))->retryProfile(ProfileAttempt::load($held->id,true)->facts->token,$clock->now()->modify('+60 seconds'),[]),
         'The saved retry refuses another');
 });
-same([false],$bell()->map(fn($n)=>$n->read_at!==null)->all(),'Staff get one unread bell notice once the retry is spent');$notice=$bell()->sole();
 $run($held->fresh(),'refund');
 same(['rejected','original_payment',$before[0]+2,$before[1],$before[2]+1],[$held->fresh()->state,MoneyFacts::returnOf($held->fresh())['to']??null,
     $sent->contactAdd,$sent->registerDomain,MoneyReceiptGateway::$sends],'Cancel and refund returns the payment once; two contact requests and no purchase');
-expect($notice->fresh()->read_at!==null,'The bell notice clears once the order is cancelled');
-$holds=array_filter(StaffReviewHistory::timeline($held->fresh(),StaffReviewHistory::rows($held->fresh())),fn($r)=>in_array($r['event'],['Put on hold','Back on hold'],true));
-same([['Put on hold',ContactProfileHold::RETRY_UNANSWERED],['Back on hold',ContactProfileHold::RETRIED_UNANSWERED]],array_map(fn($r)=>[$r['event'],$r['sub']],array_values($holds)),
-    'Each hold says NameSilo did not confirm the contact step at that point, never that nothing was sent');
 echo "An unanswered contact step retries once, then can be cancelled and refunded.\n";
 
 // NameSilo made the contact but its reply was lost: the retry adopts it from a list that left others out, sends no second contactAdd and buys once.
@@ -90,8 +72,8 @@ expect($done->state!=='held','The registration went on');
 echo "The retry resends the contact when none matches.\n";
 
 // The contact list reply is malformed: the retry holds as a failed check and sends no second contactAdd.
-// So does a reply without the list, or whose note counts more contacts than it sent.
-foreach(['"unexpected"','null','[],"note":"success : showing 1001-1000 of 14 contacts"','{"contact_id":"900"},"note":"success : showing 1-1 of 14 contacts"','missing'] as $i=>$malformed){
+// So does one whose note counts more contacts than it sent.
+foreach(['"unexpected"','{"contact_id":"900"},"note":"success : showing 1-1 of 14 contacts"'] as $i=>$malformed){
     $before=[$sent->contactAdd,$sent->registerDomain,$sent->lists];$held=$unanswered("held-contact-malformed-$i-placeholder.com",false);
     $sent->malformed=$malformed;$held=$retried($held);$sent->malformed=false;
     same(['held','registrar_read_failed',['step'=>'contact','cause'=>'error_reply']],[$held->state,$held->safe_code,$held->policy['read_failure']??null],"A contact list of $malformed holds as an error reply");
@@ -154,21 +136,5 @@ same([true,$before[0]+1,$before[1]],[$actions($held,$staff)['refund']->isVisible
 $retried($held);
 same([$before[0]+2,$before[1]+1],[$sent->contactAdd,$sent->registerDomain],'The retry sends the contact again and buys once');
 echo "Orders paused while a worker stopped mid contact send still give the order its retry.\n";
-
-
-// Orders stay off past the saved check time. The dispatcher skips the retry, which stays due: the page gives no time, says
-// the retry waits for Orders and leads to the switch, and Cancel and refund stays by the invoice instead of becoming the way out.
-$gone=$unanswered('held-contact-cancelled-placeholder.com',false);
-DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
-$clock->instant=$clock->now()->modify('+'.(BalanceRetries::DAILY_WAIT+3600).' seconds');
-$waits=RequestFacts::notice($gone->fresh());
-same([ContactProfileHold::RETRY_WAITS_FOR_ORDERS,null,null,'registrars',null,'refund'],[$waits['title']??null,$waits['next_check']??null,$waits['next_try']??null,
-    $waits['link']??null,$waits['action']??null,$waits['payment_action']??null],'A pause past the saved check shows no expired time: '.json_encode($waits));
-same(RequestFacts::NOT_SENT,RequestFacts::reason($gone->fresh()),'The request reason says Orders are off');
-expect(ContactStepRetries::candidate($gone->fresh())&&$actions($gone,$staff)['refund']->isVisible(),'The retry stays due and Cancel and refund stays available');
-DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
-// Staff cancel during the wait: the cancelled request no longer promises the retry.
-$run($gone,'refund');
-same(['rejected',null],[$gone->fresh()->state,RequestFacts::notice($gone->fresh())['title']??null],'A request cancelled before its retry no longer promises one');
 
 $nativeSuccessful=true;

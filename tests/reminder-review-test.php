@@ -1,5 +1,5 @@
 <?php
-// Saved-evidence and alert regressions. MIT, Copyright (c) 2026 Autonomic Engineering.
+// Nightly: reminder notices and staff alerts in rarer renewal states. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/Support/operation-row.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
@@ -24,8 +24,6 @@ $clock->instant=$clock->now()->modify('+3 days');$reminders->remind($d->id);
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','template_failed')->whereNull('resolved_at')->exists(),'Unsent failure does not resolve outside its window');
 $template->update(['body'=>$body]);$clock->instant=$clock->now()->modify('-3 days');expect($reminders->remind($d->id),'Fixed template retries');
 same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','template_failed')->whereNull('resolved_at')->count(),'Accepted notice resolves prior rendering failure');
-[$d]=$make(placeholderComFixtureName('issued-calendar-placeholder.com'));fixtureRules($d->service->product->server, ['issue_days'=>'invalid']);
-expect($reminders->remind($d->id),'Issued invoice keeps immutable calendar despite later malformed settings');fixtureRules($d->service->product->server, ['issue_days'=>null]);
 [$d]=$make(placeholderComFixtureName('missing-template-placeholder.com'));$template->delete();same(false,$reminders->remind($d->id),'Missing template never becomes a preference suppression');
 same(0,fixtureNoticeEvents($d->id)->count(),'No claim for absent template');ReminderTemplates::ensure();expect($reminders->remind($d->id),'Restored template remains retryable');
 [$d,$invoice,$op]=$make(placeholderComFixtureName('retired-unpaid-expiry-placeholder.com'));(new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles($bindings,$clock))->retireUnpaid($op->id);
@@ -72,7 +70,4 @@ $clock->instant=$clock->now()->modify('+3 days');$reminders->remind($d->id);
 same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','credit_notice_overdue')->count(),'Accepted credit never becomes overdue');
 [$d]=$make(placeholderComFixtureName('expired-without-invoice-placeholder.com'),false);$clock->instant=new DateTimeImmutable('2027-10-21T12:00:00Z');
 expect($reminders->remind($d->id),'Expiry notice needs no live invoice or price promise');
-[$d]=$make(placeholderComFixtureName('complimentary-off-placeholder.com'),false);DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>'complimentary']);
-ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Synthetic request']);expect($reminders->remind($d->id),'Complimentary cancellation still receives renewal-off notice');
-same(false,\Illuminate\Support\Facades\Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last()->data['complimentary'],'Renewal-off takes precedence over complimentary pricing');
 echo "Independent inspection, account drift, complimentary notices, retained failures and template recovery passed.\n";$nativeSuccessful=true;

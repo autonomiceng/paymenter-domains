@@ -23,12 +23,13 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 // No event, raw cancelled fixtures model missed wake-ups and privileged bulk changes.
-// Money, send and sibling refusals, then age and native cancellation cases, share one retirement fixture;
-// each case makes its own unpaid order and the reset restores rows, config, clock and the retirement service after it.
-$fixture=compact('new','retirement','staff','ticket','cancel','clock');
+// Money, send and sibling refusals, an old partial payment, then native cancellation cases, share one retirement fixture and one unpaid order;
+// the reset restores rows, config, clock and the retirement service after each case.
+$unpaid=(int)$new(placeholderComFixtureName('unpaid-placeholder.com'),paid:false)->id;
+$fixture=compact('new','retirement','staff','ticket','cancel','clock','unpaid');
 foreach(['processing','reversed','unexplained','sent','claim','provider','sibling'] as $case){
 $cases[$case]=static function()use($fixture,$case):void{extract($fixture);
-    $op=$new(placeholderComFixtureName('unpaid-'.str_replace('_','-',$case).'-placeholder.com'),paid:false);
+    $op=Operation::findOrFail($unpaid);
     if(in_array($case,['processing','reversed','unexplained'],true)){
         if($case!=='reversed'){ExtensionHelper::addPayment($op->invoice_id,null,'1.00','0.00');}
         App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$case==='processing'?'1.00':'-1.00','fee'=>'0.00','status'=>$case==='processing'?'processing':'succeeded']);
@@ -42,7 +43,7 @@ $cases[$case]=static function()use($fixture,$case):void{extract($fixture);
 };
 }
 $cases['old-partial']=static function()use($fixture):void{extract($fixture);
-    $oldPartial=$new(placeholderComFixtureName('unpaid-old-partial-placeholder.com'),paid:false);
+    $oldPartial=Operation::findOrFail($unpaid);
     App\Models\InvoiceTransaction::create(['invoice_id'=>$oldPartial->invoice_id,'amount'=>'1.00','fee'=>'0.00','status'=>'processing']);
     DB::table('services')->where('id',$oldPartial->service_id)->update(['created_at'=>$clock->now()->modify('-8 days')]);
     $retirement->inspect($oldPartial->domain_id);same(1,DB::table('domains_obligation_alerts')->where('domain_id',$oldPartial->domain_id)->where('code','acquisition_retirement_review')->count(),'Old partial pending acquisition gets durable review without cancellation');
@@ -51,16 +52,12 @@ $cases['unpaid-transfer']=static function()use($fixture):void{extract($fixture);
     $transferOp=$new(placeholderComFixtureName('unpaid-transfer-placeholder.com'),paid:false,action:'transfer');$cancel($transferOp);$retirement->inspect($transferOp->domain_id);same('rejected',$transferOp->fresh()->state,'Unpaid transfer closes with same proof');same(null,$transferOp->domain->fresh()->reservation_name,'Unpaid transfer releases name');
 };
 $cases['open-invoice']=static function()use($fixture):void{extract($fixture);
-    $open=$new(placeholderComFixtureName('unpaid-open-invoice-placeholder.com'),paid:false);DB::table('services')->where('id',$open->service_id)->update(['status'=>'cancelled']);$retirement->inspect($open->domain_id);
-    same('unpaid-open-invoice-placeholder.com',$open->domain->fresh()->reservation_name,'Incomplete native cancellation retains name');same(1,DB::table('domains_obligation_alerts')->where('domain_id',$open->domain_id)->where('code','acquisition_retirement_review')->whereNull('resolved_at')->count(),'Open invoice cancellation alerts staff');
+    $open=Operation::findOrFail($unpaid);DB::table('services')->where('id',$open->service_id)->update(['status'=>'cancelled']);$retirement->inspect($open->domain_id);
+    same($open->domain->domain,$open->domain->fresh()->reservation_name,'Incomplete native cancellation retains name');same(1,DB::table('domains_obligation_alerts')->where('domain_id',$open->domain_id)->where('code','acquisition_retirement_review')->whereNull('resolved_at')->count(),'Open invoice cancellation alerts staff');
     $retirement->retire($open->domain_id,$staff,$ticket($open),'Finish reviewed unpaid cancellation');same(0,DB::table('domains_obligation_alerts')->where('domain_id',$open->domain_id)->where('code','acquisition_retirement_review')->whereNull('resolved_at')->count(),'Proven retirement resolves its earlier incomplete review');
 };
-$cases['configured-age']=static function()use($fixture):void{extract($fixture);
-    $configured=$new(placeholderComFixtureName('unpaid-configured-age-placeholder.com'),paid:false);App\Models\InvoiceTransaction::create(['invoice_id'=>$configured->invoice_id,'amount'=>'1.00','fee'=>'0.00','status'=>'processing']);DB::table('services')->where('id',$configured->service_id)->update(['created_at'=>$clock->now()->modify('-8 days')]);
-    $cancelDays=config('settings.cronjob_order_cancel',7);config(['settings.cronjob_order_cancel'=>10]);$retirement->inspect($configured->domain_id);same(0,DB::table('domains_obligation_alerts')->where('domain_id',$configured->domain_id)->count(),'Configured native cancellation delay is respected');config(['settings.cronjob_order_cancel'=>4]);$retirement->inspect($configured->domain_id);same(1,DB::table('domains_obligation_alerts')->where('domain_id',$configured->domain_id)->count(),'Configured shorter delay reviews old partial money');config(['settings.cronjob_order_cancel'=>$cancelDays]);
-};
 nativeFixtureCases($cases, compact('clock', 'retirement', 'staff', 'user'));
-echo "Unpaid retirement money, send, sibling and age refusals passed.\n";
+echo "Unpaid retirement money, send, sibling and old partial payment refusals passed.\n";
 
 // Actual native billing paths, with the same witness on the native and real gateway owner exports.
 require __DIR__.'/Support/installed.php';

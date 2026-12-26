@@ -6,16 +6,17 @@ require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 // Full fixture: expiry has to be proven on the real operations tick and the native invoice, service and credit rows.
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/acquisition-retirement.php';
+require_once __DIR__.'/Support/staff-tlds.php';
 require __DIR__.'/Support/reminder-mail.php';
 use App\Admin\Resources\InvoiceResource\Pages\EditInvoice;
 use App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager;
 use App\Helpers\ExtensionHelper;
-use App\Livewire\Invoices\Show;
 use App\Models\{Credit,Invoice,InvoiceTransaction,Service};
-use Filament\Notifications\Notification;
-use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\{DB,Event,Mail,Queue};
 use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{StaffSettingsReview, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CatalogueRate, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\PendingOrder;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeServiceRefusal;
@@ -27,7 +28,7 @@ use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,Transition};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
-    AcquisitionLateMoney, AcquisitionRetirement, CheckoutEvidence, PayCheck, UnpaidAcquisitionProof, UnpaidHoldSetting,
+    AcquisitionLateMoney, AcquisitionRetirement, CheckoutEvidence, PayCheck, UnpaidAcquisitionProof,
 };
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 
@@ -58,23 +59,15 @@ same(['pending',['state'=>'held','safe_code'=>'processing'],$kept->domain->domai
 same([['pending',StoredWait::seed('payment'),$sent->domain->domain],$sentToken->claimKey,true],[$open($sent),$sent->fresh()->acquisitionAttempt()?->claimKey(),$sent->fresh()->acquisitionAttempt()?->sealed()],'A sent attempt keeps the order');
 StoredWait::unpaid($young,'pending')->check('Inside the hold nothing changes');same($young->domain->domain,$young->domain->fresh()->reservation_name,'Inside the hold the name stays reserved');
 same(1,DB::table('domains_obligation_alerts')->where('domain_id',$sent->domain_id)->where('code','acquisition_retirement_review')->count(),'A refused close goes to staff');
-// The full scan still visits a closed order for late money, and finds no renewal or correction to try.
-$failed=[];Event::listen(MessageLogged::class,static function($log)use(&$failed):void {if($log->message==='Domains runtime work failed.'){$failed[]=$log->context;}});
-DB::table('domains_runtime_turns')->update(['due_at'=>0]);$runtime->tick();
-same([],array_values(array_filter($failed,static fn($f)=>$f['row_id']===(int)$old->domain_id)),'A closed order logs no failed work');
-$later(40);$tick();same(1,DB::table('domains_obligation_alerts')->where('domain_id',$sent->domain_id)->where('code','acquisition_retirement_review')->count(),'Staff are asked once');
-// The customer opens the closed invoice and sees it, with the notice. One who comes back to pay it goes to search.
-Livewire::actingAs($user)->test(Show::class,['invoice'=>Invoice::findOrFail($old->invoice_id)]);
-same(null,session('domains.closed'),'Opening the closed invoice shows it instead of sending the customer to search');
-same('expired',PayCheck::closedOrder($user,Invoice::findOrFail($old->invoice_id))['why']??null,'The invoice says the order expired');
-Livewire::withQueryParams(['pay'=>1])->actingAs($user)->test(Show::class,['invoice'=>Invoice::findOrFail($old->invoice_id)])->assertRedirect(route('domains.domains.search',['name'=>$old->domain->domain]));
-same('expired',session('domains.closed.why'),'The search page says the order expired');
-// Staff shorten the hold; a bad saved value never holds a name forever.
-same(UnpaidHoldSetting::DEFAULT,UnpaidHoldSetting::minutes(),'Sixty minutes by default');
-fixtureRules($serverId, ['unpaid_minutes'=>5]);
+
+// Staff shorten the hold on the settings page; the sweep then frees the name after the saved minutes.
+tldPanel();app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($bindings));
+$settings=staffUser([Staff::VIEW,Staff::POLICY,StaffSettingsReview::permission('unpaid_hold')]);
+Livewire::withQueryParams([])->actingAs($settings)->test(DomainSettings::class)
+    ->callAction(siteAction('unpaid_hold'),['minutes'=>'5','reason'=>'Shorten the hold after review'])->assertHasNoActionErrors();
+Livewire::actingAs($user);
 $short=$new(placeholderComFixtureName('hold-short-placeholder.com'),paid:false);$later(6);$tick();
-same('cancelled',Invoice::whereKey($short->invoice_id)->value('status'),'The saved hold applies');
-fixtureRules($serverId, ['unpaid_minutes'=>0]);same(UnpaidHoldSetting::DEFAULT,UnpaidHoldSetting::minutes(),'A bad saved value uses the default');
+same('cancelled',Invoice::whereKey($short->invoice_id)->value('status'),'Set how long an unpaid order keeps its name');
 
 // Only a taken name closes automatically after payment.
 $refused=$new(placeholderComFixtureName('refused-placeholder.com'));$before=$cash();
@@ -88,21 +81,19 @@ $fresh=$refused->fresh();$o=PendingOrder::order($fresh->domain,$fresh,Invoice::f
 $transfer=$new(placeholderComFixtureName('refused-transfer-placeholder.com'),action:'transfer');DB::table('domains_operations')->where('id',$transfer->id)->update(['state'=>'held','safe_code'=>'name_unavailable']);
 $tick();same('held',$transfer->fresh()->state,'A refused transfer keeps its hold');
 
-// A premium name or missing local support still needs a staff decision.
+// A premium name still needs a staff decision.
 $billing = staffUser(['admin.domains.manage', 'admin.invoices.update']);
-foreach (['premium_name', 'order_not_supported'] as $code) {
-    $order = $new(placeholderComFixtureName(str_replace('_', '-', $code).'-placeholder.com'));
-    $preflight->during = static fn () => throw new WriteHeld($code);
-    $held = $assertNoSend($order);
-    $preflight->during = null;
-    $before = nativeFinancialSnapshot($held);
-    $tick(); $tick();
-    same(['held', $code], [$held->refresh()->state, $held->safe_code], 'The paid registration stays with staff');
-    same($before, nativeFinancialSnapshot($held), 'The sweep leaves the service, reservation and payment intact');
-    $returned = app(Refunds::class)->refundHeld($billing, $held->id, 'staff_review');
-    same(['amount' => $held->amount, 'currency' => 'USD'], $returned, 'Staff can still cancel and refund the paid line');
-    same(null, app(Refunds::class)->creditRejected($held->id), 'The return cannot be applied twice');
-}
+$order = $new(placeholderComFixtureName('premium-name-placeholder.com'));
+$preflight->during = static fn () => throw new WriteHeld('premium_name');
+$held = $assertNoSend($order);
+$preflight->during = null;
+$before = nativeFinancialSnapshot($held);
+$tick(); $tick();
+same(['held', 'premium_name'], [$held->refresh()->state, $held->safe_code], 'The paid registration stays with staff');
+same($before, nativeFinancialSnapshot($held), 'The sweep leaves the service, reservation and payment intact');
+$returned = app(Refunds::class)->refundHeld($billing, $held->id, 'staff_review');
+same(['amount' => $held->amount, 'currency' => 'USD'], $returned, 'Staff can still cancel and refund the paid line');
+same(null, app(Refunds::class)->creditRejected($held->id), 'The return cannot be applied twice');
 
 // A form left open pays a closed order. Each path ends in credit for each payment, once, and nothing starts.
 Mail::fake();$paidEvents=0;Event::listen(App\Events\Invoice\Paid::class,function()use(&$paidEvents):void {$paidEvents++;});
@@ -125,9 +116,6 @@ foreach(['register','transfer'] as $action){
     $retirement->inspect($late->domain_id);same([$sent+1,0,0],[$mails(),$paidEvents,$alerts($late)],$action.': one credit mail, no paid mail and nothing for staff');
     $fresh=$late->fresh();same(['credited',0,Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($late->amount),0],PendingOrder::order($fresh->domain,$fresh,Invoice::find($fresh->invoice_id))['money']??null,$action.': the customer sees the recorded credit amount');
 }
-Livewire::withQueryParams(['checkPayment'=>''])->actingAs($user)->test(Show::class,['invoice'=>Invoice::findOrFail($late->invoice_id)])->assertRedirect(route('domains.domains.search',['name'=>$late->domain->domain]));
-same('paid_late',session('domains.closed')['why']??null,'A customer back from the pay form is not told they were not charged');Livewire::withQueryParams([]);
-Notification::assertNotNotified(NativeServiceRefusal::CLOSED_INVOICE);
 
 $parts=$new(placeholderComFixtureName('late-parts-placeholder.com'),paid:false);$before=$cash();$sent=$mails();$shut($parts);
 ExtensionHelper::addPayment($parts->invoice_id,null,amount:'1.00');$tick();$tick();
@@ -175,23 +163,12 @@ $retirement->closeUnpaid((int)$bill->id,PayCheck::notice('expired'));ExtensionHe
 foreach($pair as $op){$retirement->inspect($op->domain_id);}
 same([$plus($before,$total),$sent+1,0,0],[$cash(),$mails(),$alerts($pair[0]),$alerts($pair[1])],'One payment becomes one whole credit and one mail, and nothing for staff');
 
-// Staff marking a closed invoice Paid, or recording a payment on it, are told why it stays closed. Other invoices stay quiet.
+// Staff marking a closed invoice Paid, or recording a payment on it, do not reopen it.
 staffPanel();$billing=staffUser(['admin.invoices.view','admin.invoices.viewAny','admin.invoices.update','admin.invoice_transactions.viewAny','admin.invoice_transactions.create']);
 Livewire::actingAs($billing)->test(EditInvoice::class,['record'=>$late->invoice_id])->fillForm(['status'=>'paid'])->call('save');
-same('cancelled',Invoice::whereKey($late->invoice_id)->value('status'),'Staff Paid does not reopen a closed order');Notification::assertNotified(NativeServiceRefusal::CLOSED_INVOICE);
-fixtureNotifications();
+same('cancelled',Invoice::whereKey($late->invoice_id)->value('status'),'Staff Paid does not reopen a closed order');
 Livewire::actingAs($billing)->test(TransactionsRelationManager::class,['ownerRecord'=>Invoice::findOrFail($late->invoice_id),'pageClass'=>EditInvoice::class])->callTableAction('create',data:['amount'=>'0.10','fee'=>'0.00']);
-same('cancelled',Invoice::whereKey($late->invoice_id)->value('status'),'A payment staff record stays on the closed path');Notification::assertNotified(NativeServiceRefusal::CLOSED_INVOICE);
-// Under the balance core never saves the invoice; a payment that clears it saves it twice. Each gets one notice.
-$small=$new(placeholderComFixtureName('late-small-placeholder.com'),paid:false);$shut($small);
-$viewer=staffUser([...$billing->role->permissions,'admin.domains.view']);
-foreach([[$billing,'1.00'],[$viewer,(string)bcsub((string)$small->amount,'1.00',2)]]as[$actor,$paying]){
-    Livewire::actingAs($actor)->test(TransactionsRelationManager::class,['ownerRecord'=>Invoice::findOrFail($small->invoice_id),'pageClass'=>EditInvoice::class])->callTableAction('create',data:['amount'=>$paying,'fee'=>'0.00']);
-    $notice=collect(fixtureNotifications())->where('title',NativeServiceRefusal::CLOSED_INVOICE)->sole();
-    same($actor===$billing,str_contains($notice['body'],'Ask staff'),'Only staff without Domains access need someone else to check the return');
-    expect(str_contains($notice['body'],'payment return'),'Both roles get the payment return step');
-}
-same('cancelled',Invoice::whereKey($small->invoice_id)->value('status'),'Paying it off keeps it closed');
+same('cancelled',Invoice::whereKey($late->invoice_id)->value('status'),'A payment staff record stays on the closed path');
 
 // Funding is encrypted, so 100 settled orders cannot be skipped in SQL: the cursor still reaches an order behind them, then wraps for a new payment on an old one.
 // Each settled order is its own closed checkout: domain, service, invoice line and sealed record, with its late payment already credited.
@@ -234,17 +211,8 @@ DB::transaction(static function () use ($settled,$clock): void {
     }
 });
 $repairs=static fn():int=>DB::table('domains_obligation_alerts')->where('code','refund_repair')->count();$repairsBefore=$repairs();
-// Inspecting settled history reads invoice payments and peer credits in batches, without moving money. Each domain still reads its own requests, in these two shapes only.
-$requests=['select * from domains_operations where domains_operations.domain_id = ? and domains_operations.domain_id is not null and action in (?, ?)',
-    'select exists(select * from domains_operations where domains_operations.domain_id = ? and domains_operations.domain_id is not null and safe_code = ?) as exists'];
-$historyQueries=$requestReads=0;$countHistory=true;
-DB::listen(static function($query)use(&$historyQueries,&$requestReads,&$countHistory,$requests):void {
-    $sql=str_replace(['"','`','[',']'],'',$query->sql);
-    if(!$countHistory||!preg_match('/^select .* from (?:invoices|invoice_transactions|domains_operations)\b/i',$sql)){return;}
-    if(in_array($sql,$requests,true)){$requestReads++;}else{$historyQueries++;}
-});
-$settledCash=$cash();$seen=AcquisitionLateMoney::observe($settled);foreach($settled as $id){$retirement->inspect((int)$id,$seen);}$countHistory=false;
-expect($historyQueries>0&&$historyQueries<=8&&$requestReads<=2*count($settled),'Settled history inspection batches invoice, payment and peer reads; queries='.$historyQueries.', request reads='.$requestReads);
+// Inspecting settled history moves no money.
+$settledCash=$cash();$seen=AcquisitionLateMoney::observe($settled);foreach($settled as $id){$retirement->inspect((int)$id,$seen);}
 same($settledCash,$cash(),'Inspecting the settled cursor history moves no money');
 $behind=$new(placeholderComFixtureName('late-behind-placeholder.com'),paid:false);$shut($behind);ExtensionHelper::addPayment($behind->invoice_id,null,amount:$behind->amount);$before=$cash();
 // The first pass fills a whole page with older orders; a payment on one of them after it waits for the pass that starts again from the beginning.

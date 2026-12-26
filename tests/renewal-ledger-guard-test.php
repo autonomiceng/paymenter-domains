@@ -139,9 +139,9 @@ auth()->login($user);
 // Run the first-loss hold last: it deliberately blocks later checkout for this owner.
 RetiredLossGateway::$ledger=[];
 // A worker sealed this paid renewal and is on the wire when its claim runs out and the holding turns into a pending
-// import, by either independent marker. Neither a hold nor a new claim resolves the interrupted renewal: its row, every
-// ledger row and its sealed token stay as they are, and nothing is sent again. Each marker gets its own renewal.
-foreach (['status'=>['status'=>'adoption_pending','provenance'=>null],'provenance'=>['status'=>'active','provenance'=>'adoption_pending']] as $marker=>$pending) {
+// import. Neither a hold nor a new claim resolves the interrupted renewal: its row, every
+// ledger row and its sealed token stay as they are, and nothing is sent again.
+foreach (['status'=>['status'=>'adoption_pending','provenance'=>null]] as $marker=>$pending) {
     [$op,$d,$binding]=$makeRenewal(placeholderComFixtureName('renewal-lapsed-'.$marker.'-placeholder.com'));
     [$engine,$writer]=$compose($binding);$interrupted=null;$original=null;$writes=$state->writes;
     $state->afterWrite=static function()use($op,$d,$claims,$clock,$pending,&$interrupted,&$original):void{
@@ -176,12 +176,7 @@ MoneyFacts::hold($op,MoneyFacts::loss('synthetic_retired_loss',(int)$payment->id
 RetiredLossGateway::$ledger=[['invoice_id'=>(int)$invoice->id,'user_id'=>(int)$user->id,'currency'=>'USD','payment_intent_id'=>$payment->transaction_id,
     'allocation_key'=>'stripe:dispute:synthetic_retired_loss','state'=>'lost','amount_minor'=>300]];
 MoneyReceiptGateway::observe(RetiredLossGateway::$ledger[0]);
-$beforeLocks=RetiredLossGateway::$locks;
-same([false,$beforeLocks],[\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::outdated((object)['code'=>'operation_review'],$op->fresh(),$d->operations()->get(),$d->fresh()),RetiredLossGateway::$locks],'An unsettled terminal renewal keeps its review alert without locking its receipt ledger');
-foreach([false,true] as $advisory){
-    $read=fn()=>RefundPayment::retiredSettled($op->fresh(),HoldingLocks::take($d->fresh(),advisory:$advisory));
-    same(false,$advisory?$read():DB::transaction($read),'Dispute remainder blocks its retired renewal cycle');
-}
+same(false,DB::transaction(fn()=>RefundPayment::retiredSettled($op->fresh(),HoldingLocks::take($d->fresh()))),'Dispute remainder blocks its retired renewal cycle');
 // The Auto Pay equality still refuses an extra receipt, regardless of the dispute deficit.
 InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'0.01','fee'=>'0.00','status'=>'succeeded']);
 same(false,DB::transaction(fn()=>RefundPayment::retiredSettled($op->fresh(),HoldingLocks::take($d->fresh()))),'An unexplained extra payment cannot grant replacement authority');

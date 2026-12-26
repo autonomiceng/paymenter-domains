@@ -91,7 +91,6 @@ FROZEN_WAIT_SITES = {
         'unchecked commerceCheckout': 2, 'unchecked execute': 3, 'unchecked operation': 1,
         'unchecked paymentAccepted': 1,
     },
-    'Support/staff-filter-lookalikes.php': {'wait literal': 2},
     'Support/staff-operation-fixture.php': {'ledger read': 1, 'ledger write': 2},
     'Support/staff-panel.php': {'input write': 1},
     'Support/staff-release-states.php': {'input write': 2, 'unchecked retireUnpaid': 1},
@@ -130,7 +129,7 @@ FROZEN_WAIT_SITES = {
     'enom-multiyear-native-test.php': {'ledger read': 1, 'ledger write': 2},
     'invoice-binding-test.php': {'unchecked commerceCheckout': 5},
     'late-renewal-deadline-test.php': {
-        'unchecked addPayment': 3, 'unchecked invoice': 5, 'unchecked run': 7,
+        'unchecked addPayment': 3, 'unchecked invoice': 5, 'unchecked run': 6,
     },
     'namesilo-profile-operations-test.php': {'ledger read': 1, 'ledger write': 1},
     'native-paid-runtime-ports-test.php': {'unchecked operation': 1},

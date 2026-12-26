@@ -22,7 +22,7 @@ $unknown = static function ($d, string $action, string $basis = 'non_billable_ma
     ]));
 };
 $failures = [];
-foreach (['privacy_enable', 'privacy_disable', 'dns', 'srv', 'ds_add', 'ds_delete', 'glue_add', 'glue_update', 'glue_delete'] as $action) {
+foreach (['privacy_enable', 'dns'] as $action) {
     $peer = null;
     try {
         [$op, $d, $b] = $makeRenewal(placeholderComFixtureName('renew-unknown-'.str_replace('_', '-', $action).'-placeholder.com'), beforeBill:

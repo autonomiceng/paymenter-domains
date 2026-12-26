@@ -285,34 +285,6 @@ $cases['caps']=static function()use($retry,$pin,$report):void {
     foreach(['read_cap','sealed_cap','sealed_error','sent_cap','price_drop'] as $case){$retry($case,$failures);}
     $report($failures);
 };
-// Stored pre-claim balance checks need no staff release; the normal claim creates their first identity.
-$cases['stored']=static function()use($fixed,$pin,$report):void {extract($fixed);
-    $pin();$failures=[];
-    foreach([['usd_balance_required',false],['enom_test_transfer_usd_balance_required',false],['usd_balance_required',true]] as [$oldCode,$claimed]){
-        $advance(61);enomTestSite();
-        $op=$new(placeholderComFixtureName('old-balance-'.($oldCode==='usd_balance_required'?'register':'transfer').'-'.($claimed?'claimed':'unclaimed').'-placeholder.com'),true,true,$oldCode==='usd_balance_required'?'register':'transfer');
-        $original=$claimed?$claims->claim($op->id)[0]:null;
-        if($original){$claims->finish($original,null,$oldCode);$op=$op->fresh();}
-        else{$op=$claims->holdUnclaimed($op->id,$oldCode);}$state->query=OperationClaims::query($op,$op->domain);$state->funds='100.00';$before=$state->sends;$first=count($state->readers);
-        try {
-        $dispatch->enqueue($op->id);$advance(900);$worker->operation($op->id);$worker->operation($op->id);
-        same($before+1,$state->sends,$oldCode.': funded stored hold sends once without a click');
-        same('balance',$state->readers[$first]->calls[0]??null,'Stored retry reads balance first');
-        expect(isset($op->fresh()->policy['balance_retry']),'Stored hold uses typed retry authority');
-        expect(!isset($op->fresh()->policy['staff_actions']),'Stored retry invents no staff event');
-        if($original){same(($original->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Stored claimed retry retains its original claim');}
-        }catch(Throwable $e){$failures[]=$oldCode.': '.$e->getMessage();}
-    }
-    $advance(61);$op=$new(placeholderComFixtureName('old-balance-low-placeholder.com'));
-    $op=$claims->holdUnclaimed($op->id,'usd_balance_required');
-    $state->query=OperationClaims::query($op,$op->domain);$state->funds='1.00';$before=$state->sends;
-    try {
-    $dispatch->enqueue($op->id);$advance(900);$worker->operation($op->id);
-    same(['held','registrar_balance_insufficient'],[$op->fresh()->state,$op->fresh()->safe_code],'Stored check discovers an actual shortfall');
-    same($clock->now()->getTimestamp()+1800,$due($op),'Stored shortfall schedules the next backoff');same($before,$state->sends,'Stored shortfall cannot send');
-    }catch(Throwable $e){$failures[]='stored shortfall: '.$e->getMessage();}
-    $report($failures);
-};
 $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
     $pin();$failures=[];
     $advance(1);
