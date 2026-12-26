@@ -337,22 +337,20 @@ final class SellTable
         return $this->savedRead=$this->costs?$this->source()->matrix(collect($this->mains)->values(),$this->years,read:collect($this->mains)->mapWithKeys(fn(Tld $t)=>[$t->id=>$this->saleFacts[self::key($t)]])->all()):['rows'=>[],'skipped'=>[],'warnings'=>[]];
     }
     /** Left-out TLDs the page does not show, without loading their offer/price snapshots: on other pages, or dropped by For sale.
-     * Reads identities in bounded chunks, names at most WARNING_LIMIT and counts the rest.
+     * Rank the filtered rows once, name at most WARNING_LIMIT and count the rest.
      * @return array{count:int,rows:list<array{id:int,tld:string,cause:string}>,causes:list<string>} */
     public function hiddenWarnings(): array
     {
         if(!$this->grants()->costs||!$this->costs||$this->warningRows===null){return ['count'=>0,'rows'=>[],'causes'=>[]];}
         if($this->hiddenWarnings!==null){return $this->hiddenWarnings;}
         $this->facts();$count=0;$rows=[];$causes=[];
-        Tld::whereIn('id',($this->warningRows)()->select('id'))
-            ->select(['id','server_id','tld','catalogue_intent'])
-            ->chunkById(500,function($chunk)use(&$count,&$rows,&$causes):void {
-                $hidden=$chunk->reject(fn(Tld $t)=>($this->mains[$t->tld]??null)?->id===$t->id)->keyBy(fn(Tld $t)=>$t->server_id.':'.$t->tld);
-                foreach($this->source()->omissionCauses($hidden) as $key=>$cause){
-                    $count++;$causes[$cause]=true;
-                    if(count($rows)<self::WARNING_LIMIT){$rows[]=['id'=>(int)$hidden[$key]->id,'tld'=>'.'.$hidden[$key]->tld,'cause'=>$cause];}
-                }
-            });
+        $hidden=Tld::whereIn('id',($this->warningRows)()->select('id'))
+            ->select(['id','server_id','tld','catalogue_intent'])->orderBy('id')->cursor()
+            ->reject(fn(Tld $t)=>($this->mains[$t->tld]??null)?->id===$t->id);
+        foreach($this->source()->omissionCauses($hidden) as [$t,$cause]){
+            $count++;$causes[$cause]=true;
+            if(count($rows)<self::WARNING_LIMIT){$rows[]=['id'=>(int)$t->id,'tld'=>'.'.$t->tld,'cause'=>$cause];}
+        }
         return $this->hiddenWarnings=['count'=>$count,'rows'=>$rows,'causes'=>array_keys($causes)];
     }
     /** The shared setting that can't be read and its fix, when every cause is one, or null when a TLD's own pricing needs fixing.
