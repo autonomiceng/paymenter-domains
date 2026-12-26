@@ -117,6 +117,26 @@ class CartAdmission
             self::PRICE => ($sameOffer ? ($original[self::PRICE] ?? null) : null) ?? json_encode([$retail], JSON_THROW_ON_ERROR)];
     }
 
+    /** One fresh mapping batch per cart pass. A product can have lines with different plans. */
+    private function mappedLines(bool $reloadProducts = false): \Generator
+    {
+        $items = NativeCart::items();
+        if ($items->isEmpty()) { return; }
+        $products = ($reloadProducts ? Product::findOrFail($items->pluck('product_id')->all())
+            : $items->map(static fn (CartItem $item): Product => $item->product))->keyBy('id');
+        $mappings = $this->native->mappings($products);
+        foreach ($items as $item) {
+            $product = $products[$item->product_id];
+            $mapping = $mappings[$product->id];
+            if (!$mapping) { continue; }
+            if ($plan = $item->plan) {
+                $this->native->requirePlan($product, $plan, $mapping['action']);
+                $mapping['term'] = $plan->billing_period;
+            }
+            yield [$item, $mapping, $product];
+        }
+    }
+
     /** Before native mount/checkout only. Quiet CAS avoids update hooks and stale-tab overwrites.
      * Lines staff took off sale are removed and reported with CartLinesRemoved before any other line refreshes. */
     public function refresh(): void
@@ -126,10 +146,7 @@ class CartAdmission
         if (!$cart->exists || ($cart->user_id !== null && (int) $cart->user_id !== (int) Auth::id())) { return; }
         $batch = new CheckoutRefreshBudget; $removed = []; $lines = [];
         // Local removal pass first, so a later refresh failure cannot swallow its one-time notice.
-        foreach ($cart->items as $item) {
-            $product = Product::findOrFail($item->product_id);
-            $mapping = $this->native->mapping($product, $item->plan);
-            if (!$mapping || !in_array($mapping['action'], ['register', 'transfer'], true)) { continue; }
+        foreach ($this->mappedLines(reloadProducts: true) as [$item, $mapping, $product]) {
             if ($this->catalogue()->offSale((int) $product->server_id, $mapping['tld']->tld, $mapping['action'], $mapping['term'])) {
                 $name = $this->name($item, $mapping);
                 $removed[$item->id] = [$name, $item->product_id, $item->plan_id]; continue;
@@ -200,9 +217,7 @@ class CartAdmission
         $offers = [];
         $complimentary = $restore && ComplimentaryAccounts::authorization((int) Auth::id());
         $catalogue = null;
-        foreach (NativeCart::items() as $item) {
-            $mapping = $this->native->mapping($item->product, $item->plan);
-            if (!$mapping || !in_array($mapping['action'], ['register', 'transfer'], true)) { continue; }
+        foreach ($this->mappedLines() as [$item, $mapping]) {
             // Carts without domain lines never need the catalogue route.
             $catalogue ??= $restore ? $this->catalogue() : null;
             $name = $this->name($item, $mapping);
@@ -271,9 +286,7 @@ class CartAdmission
     public function contactLines(): array
     {
         $lines = [];
-        foreach (NativeCart::items() as $item) {
-            $mapping = $this->native->mapping($item->product, $item->plan);
-            if (!$mapping) { continue; }
+        foreach ($this->mappedLines() as [$item, $mapping]) {
             $tld = $this->catalogue()->contactTld($mapping['tld']);
             $named = $tld->tld === 'us' || in_array($tld->tld, CanonicalName::HTTPS_REQUIRED, true);
             $lines[$item->id] = ['tld'=>$tld, 'action'=>$mapping['action'], 'name'=>$named ? $this->name($item, $mapping) : null];

@@ -8,6 +8,7 @@ require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/offer-commerce.php';
 require_once __DIR__.'/Support/storefront.php';
 use App\Models\{Invoice, Order};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Edit, Intent, Query};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
@@ -70,6 +71,22 @@ $scanCart = commerceCart($user); $scanCom = commerceAdd($scanCart, $com, 'scan-p
 $scanNet = commerceAdd($scanCart, $second['product'], 'example.net');
 $raceCart = commerceCart($user); $raceLine = commerceAdd($raceCart, $com, 'race-placeholder.com', 3);
 $replacement = commerceHosting();
+// Ordinary hosting lines go through the same mapping checks on cart load, offer review and contact display.
+$cartReads = static function (int $rows) use ($user, $replacement, $admission): int {
+    $cart = commerceCart($user);
+    foreach (range(1, $rows) as $i) { commerceAdd($cart, $replacement, "site-$i.example.com"); }
+    Illuminate\Support\Once::flush(); app('request')->cookies->set('cart', $cart->ulid);
+    same($rows, App\Classes\Cart::items()->count(), 'The native cart has every hosting line');
+    DB::flushQueryLog(); DB::enableQueryLog();
+    try {
+        $admission->refresh();
+        same([[], []], [$admission->offers(), $admission->contactLines()], 'Hosting has no domain offers or contacts');
+        return count(DB::getQueryLog());
+    } finally { DB::disableQueryLog(); DB::flushQueryLog(); }
+};
+$small = $cartReads(3); $large = $cartReads(12);
+echo "Cart mapping reads for 3 and 12 hosting lines: $small and $large\n";
+same($small, $large, 'Cart mapping reads do not grow with hosting lines');
 $ports->apply(Edit::override($binding, 'com', new Intent(sell: false, longest: 3, transfers: true)), $rev());
 $netRow = Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id', $secondBinding->serverId)->where('tld', 'net')->sole();
 $savedIntent = $netRow->catalogue_intent;
@@ -84,8 +101,8 @@ Illuminate\Support\Facades\DB::table('domains_tlds')->where('id', $netRow->id)->
 // Simulate another tab replacing the observed line between mapping and the removal write.
 $raceNative = new class extends Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue {
     public Closure $replace;
-    public function mapping(App\Models\Product $product, ?App\Models\Plan $plan = null): ?array {
-        $mapping = parent::mapping($product, $plan); ($this->replace)(); return $mapping;
+    public function mappings(Illuminate\Support\Collection $products): array {
+        $mappings = parent::mappings($products); ($this->replace)(); return $mappings;
     }
 };
 $raceNative->replace = static function () use ($raceLine, $replacement): void {

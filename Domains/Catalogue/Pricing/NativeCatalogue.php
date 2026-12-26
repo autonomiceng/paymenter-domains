@@ -63,8 +63,14 @@ class NativeCatalogue
     {
         $settings = Setting::where('settingable_type', (new Product)->getMorphClass())->whereIn('settingable_id', $products->modelKeys())
             ->whereIn('key', self::KEYS)->get()->groupBy('settingable_id');
-        $tlds = Tld::whereIn('id', $settings->flatten()->where('key', SettingsInventory::TLD_ID)->pluck('value'))->get()->keyBy('id');
-        $display = $this->owners($tlds, $products);
+        if ($settings->isEmpty()) {
+            // A cart without markers still has to reject an unmarked product on a Domains server.
+            $servers = $products->pluck('server_id')->filter()->unique()->all();
+            $display = ['servers' => $servers ? Server::whereKey($servers)->get()->keyBy('id') : collect()];
+        } else {
+            $tlds = Tld::whereIn('id', $settings->flatten()->where('key', SettingsInventory::TLD_ID)->pluck('value'))->get()->keyBy('id');
+            $display = $this->owners($tlds, $products);
+        }
         return $products->mapWithKeys(fn (Product $p) => [$p->id => $this->mappingSettings($p, $settings[$p->id] ?? collect(), display: $display)])->all();
     }
 
