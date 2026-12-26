@@ -36,6 +36,19 @@ same([],$notices($blind,'Registrar request needs a check',$op),'Staff who cannot
 $later('+2 hours');
 same('uncertain',$management->reconcile($op->id,$driver)->state,'Fixture: a later read still cannot confirm it');
 same(1,count($notices($viewer,'Registrar request needs a check',$op)),'A later read of the same request does not notify again');
+// A read that throws still counts towards the five reads before staff take over.
+[$d,$driver]=$holding(placeholderComFixtureName('request-alert-failed-read-placeholder.com'));
+$state->apply=false;$op=$submit($d,$driver,'lock',['locked'=>false]);
+$management->run($op->id,$driver);
+foreach([1,2,3] as $read){$later('+16 minutes');$management->reconcile($op->id,$driver);}
+$bells=static fn()=>NativeNotification::where('user_id',$viewer->id)->where('url',$link($op))->count();
+same(0,$bells(),'The first four reads stay quiet');
+$later('+21 minutes');$state->during=static fn()=>throw new RuntimeException('No reply to the status read');
+$failed=$management->reconcile($op->id,$driver);
+same([5,null,ObligationAlerts::ACTIVE],[$failed->managementAttempt()->observations,$failed->managementAttempt()->facts->readToken,$alert($op)],'The fifth reservation closed without a result');
+same(1,$bells(),'A failed fifth read rings the staff bell');
+$later('+2 hours');$management->reconcile($op->id,$driver);
+same(1,$bells(),'The next read cannot ring it twice');
 // A planned read cannot make up for a lost registration reply.
 [$lost]=$prepare(placeholderComFixtureName('request-alert-lost-placeholder.com'),'null');
 same(ObligationAlerts::ACTIVE,$alert($lost),'A lost reply needs staff at once');

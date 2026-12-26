@@ -89,8 +89,9 @@ trait ManagementReadback
         }
         catch (\Throwable $error) {
             FreshTransaction::run(function () use ($id, $token): void {
-                Operation::whereKey($id)->lockForUpdate()->firstOrFail();
+                $op = Operation::whereKey($id)->lockForUpdate()->firstOrFail();
                 $this->attempts->close($token);
+                RequestAlerts::readback($op);
             });
             if ($reviewed) { throw $error; }
             return Operation::findOrFail($id);
