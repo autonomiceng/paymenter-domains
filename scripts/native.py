@@ -308,10 +308,12 @@ def git_tree(directory):
 
 
 def ae_source(root, checkout=None):
-    """Verify the AE export native tests read, first exporting AE_COMMIT from DOMAINS_TEST_AE when it is missing."""
+    """Return None only for an absent partner. A supplied checkout or export must verify."""
     pair = Path(root)/'.cache/ae-pair'
     checkout = checkout or os.environ.get('DOMAINS_TEST_AE')
-    if not pair.exists() and not pair.is_symlink() and checkout:
+    if not pair.exists() and not pair.is_symlink():
+        if not checkout:
+            return None
         def git(*args):
             return subprocess.run(['git', '-C', checkout, *args], check=True, capture_output=True, timeout=60,
                                   env=dict(_suite.host_environment(), GIT_NO_LAZY_FETCH='1')).stdout

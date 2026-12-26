@@ -661,7 +661,11 @@ def main(*, launch=False):
         if 'mariadb' in selected and len(selected) > 1:
             raise ValueError('Run MariaDB separately from the pinned PHP suites.')
         test_workers.caller_settings(selected, args.only or [])
-        test_workers.pinned_inputs(ROOT, any(suites[kind] for kind in FIXTURE_SUITES.intersection(selected)), 'mariadb' in selected)
+        omitted = set()
+        if FIXTURE_SUITES.intersection(selected) or 'mariadb' in selected:
+            omitted = test_workers.pinned_inputs(ROOT, suites['native'], requested)
+        if omitted and coverage == 'full':
+            coverage = 'standalone'
     except BaseException as error:
         setup_failure(setup_output(), error)
         raise
@@ -732,7 +736,7 @@ def main(*, launch=False):
         for kind, paths in suites.items():
             if kind in selected:
                 for path in paths:
-                    if requested and path not in requested:
+                    if (requested and path not in requested) or path in omitted:
                         continue
                     argv = [sys.executable] if path.endswith('.py') else [php]
                     if kind == 'native' and path.endswith('.php') and env.get('DOMAINS_TEST_FIXTURE_COSTS') == '1':

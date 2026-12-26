@@ -94,6 +94,7 @@ if __name__ == '__main__':
     parser.add_argument('--download', action='store_true')
     parser.add_argument('--native', action='store_true', help=argparse.SUPPRESS)  # Legacy no-op.
     parser.add_argument('--only', choices=['image', 'native'], help='Prepare just the PHP image or the native fixtures.')
+    parser.add_argument('--without-ae', action='store_true', help='Do not fetch the optional AE Stripe fixture.')
     args = parser.parse_args()
     try:
         if args.only != 'native':
@@ -103,7 +104,8 @@ if __name__ == '__main__':
         if args.download and args.only != 'image':
             paymenter()
             print(f'Paymenter {native.COMMIT} with locked vendor verified at {native.APP}.', flush=True)
-            partner()
-            print(f'AE Stripe {native.AE_COMMIT} verified.')
+            if not args.without_ae:
+                partner()
+                print(f'AE Stripe {native.AE_COMMIT} verified.')
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error)) from None

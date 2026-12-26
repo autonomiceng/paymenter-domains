@@ -78,13 +78,18 @@ def caller_settings(selected, only):
             for name in dropped)]))
 
 
-def pinned_inputs(root, fixture, mariadb):
-    """Refuse a FIXTURE (native or UI) run without the pinned Paymenter release, and a fixture or MARIADB run without
-    the pinned AE Stripe export, before anything starts."""
-    if fixture and not os.environ.get('PAYMENTER_TEST_APP'):
-        raise ValueError('Native and UI suites require PAYMENTER_TEST_APP, the pinned Paymenter release: '+php_suite.RELEASE_FIX+'.')
-    if fixture or mariadb:
-        native.ae_source(root)
+def pinned_inputs(root, native_tests, requested):
+    """Require Paymenter for all app tests. Only named pairing tests require AE Stripe."""
+    if not os.environ.get('PAYMENTER_TEST_APP'):
+        raise ValueError('These tests require PAYMENTER_TEST_APP, the pinned Paymenter release: '+php_suite.RELEASE_FIX+'.')
+    if native.ae_source(root) is not None:
+        return set()
+    missing = {path for path in native_tests if path.startswith('tests/paired/')}
+    if missing.intersection(requested):
+        raise ValueError('The requested pairing tests require AE Stripe: '+native.AE_FIX+'.')
+    if not os.environ.get('PHP_SUITE_OUTPUT'):
+        print('AE Stripe absent. Omitting pairing checks. Run python3 scripts/bootstrap.py --download --only native to include them.', flush=True)
+    return missing
 
 
 def docker_daemon(environ):

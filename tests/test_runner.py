@@ -244,8 +244,18 @@ class RunnerTests(unittest.TestCase):
              mock.patch.object(runner, 'prepare', return_value=(Path(temp)/'runtime', Path(temp)/'runtime/php', Path(temp)/'runtime/curl.so')), \
              mock.patch.object(runner, 'run', return_value=0) as run, contextlib.redirect_stdout(io.StringIO()):
             (Path(temp)/'runtime').mkdir()
+            with mock.patch.object(runner.native, 'ae_source', return_value=None), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(runner.main(), 0)
+                standalone = run.call_args.args[0]
+                self.assertEqual(run.call_args.kwargs['coverage'], 'standalone')
+                pair = next(path for path in suites['native'] if path.startswith('tests/paired/'))
+                with mock.patch.object(sys, 'argv', ['test.py', '--only', pair]), self.assertRaises(ValueError):
+                    runner.main()
+                run.assert_called_once()
             self.assertEqual(runner.main(), 0)
         commands = run.call_args.args[0]
+        self.assertEqual(standalone, [(kind, argv) for kind, argv in commands
+                                      if kind != 'native' or not argv[-1].startswith('tests/paired/')])
         expected = [(kind, path) for kind, paths in suites.items() if kind != 'mariadb' for path in paths]
         expected.sort(key=lambda item: (runner.ORDER.index(item[0]), not (item[0]=='native' and Path(item[1]).name.startswith(('test_installed_package','test_installed_namesilo_enrollment')))))
         self.assertEqual([(kind, argv[-1]) for kind, argv in commands if kind != 'lint'], expected)
