@@ -1,40 +1,51 @@
 # Testing
 
-How to set up, run and choose the offline tests. Synthetic tests make no registrar call: a pass says nothing about
-real registrar replies, MariaDB locking or an installed site.
+The offline tests use synthetic data and make no registrar or payment calls. You can run them from this
+repository alone. A pass covers the named fixtures and says nothing about a live account or a site's theme.
 
 ## Setup
 
-1. Build the PHP suite image: `python3 scripts/bootstrap.py --download`. It needs Docker with BuildKit, Linux
-   cgroup v2, rootless runc and user namespaces. Repeat `--download` to pick up a new PHP patch. Without
-   `--download` it only checks the local image.
-2. Native and UI tests also need two checkouts, given as absolute paths:
+Use a full Git clone on Linux x86-64 with Python 3.12+, local Docker with BuildKit and a user who can run Docker.
+The runner uses cgroup v2 with memory and swap limits, a systemd user session, rootless `runc`, `unshare` and
+unprivileged user namespaces. Run as your normal user. No host PHP, Composer, Node or database is needed.
 
-   ```sh
-   export PAYMENTER_TEST_APP=/path/to/paymenter        # pristine pinned release, with vendor
-   export DOMAINS_TEST_AE=/path/to/paymenter-stripe    # contains AE_COMMIT from scripts/native.py
-   ```
+```sh
+python3 scripts/bootstrap.py --download
+python3 scripts/test.py --all
+python3 scripts/build.py
+```
 
-   `PAYMENTER_TEST_APP` is the release named in `paymenter.version`, extracted with `vendor/` and its original
-   uncompressed tar at `.paymenter-source.tar`. Follow the download and Composer steps in
-   `.github/workflows/native.yml`. The runner checks the commit and hashes and refuses any change to the copy.
-3. Export `TMPDIR` to a writable scratch folder.
+Bootstrap builds the PHP 8.4 image with Chromium and the database driver, pulls the pinned MariaDB image and
+downloads the Paymenter source named in [paymenter.version](../paymenter.version). It checks the tar and lock
+hashes before installing Composer dependencies with scripts and plugins disabled in Docker. It verifies the
+installed packages and the pinned AE Stripe export, both under the ignored `.cache/`. Repeat after pin changes.
+Without `--download`, bootstrap only checks the local PHP image.
+
+AE Stripe is optional. On a fresh clone add `--without-ae` to bootstrap for Domains alone. The runner announces
+missing pairing coverage, lists omitted files in the receipt and still runs the standalone money and refund cases.
+A named `tests/paired/` file requires the partner. Add it with `python3 scripts/bootstrap.py --download --only native`.
+A supplied but invalid export fails setup. Move stale `.cache/ae-pair` aside before fetching a new pin.
+
+To reuse existing inputs, set `PAYMENTER_TEST_APP` to the absolute path of a pristine pinned release with
+`vendor/` and the uncompressed source tar at `.paymenter-source.tar`. Set `DOMAINS_TEST_AE` to a local checkout
+containing `AE_COMMIT` from `scripts/native.py` to export it when absent. Never point tests at an installed site.
 
 ## Run
 
-- `python3 scripts/test.py` runs every category but MariaDB, which has [its own command](#mariadb). Without
-  `PAYMENTER_TEST_APP` it also leaves out native and UI and says so in the receipt.
+- `--all` runs [MariaDB](#mariadb) first, then lint and all offline categories, including native and UI.
+  Each phase writes its own receipt. A failed or skipped database run stops the command.
+- `python3 scripts/test.py` runs the second phase alone. Without Paymenter it leaves out native and UI and
+  records `fixture-free` coverage. With Paymenter but no AE Stripe it records `standalone`.
 - `--suite <category>` runs one category from `tests/suites.json`, or `native`.
 - `--only tests/<file> ...` runs exact test paths. It adds no lint and does not count as a full run.
 - `--suite lint --lint-base origin/main` lints only the PHP changed since that commit.
-- `--jobs N` (or `DOMAINS_TEST_JOBS`) sets workers; the default is half the CPUs, one to four. Each worker reserves
-  1 GiB of `--memory-mib` (default 2048). A count that does not fit fails and names the count that fits.
-  Free memory is `MemAvailable` lowered to the cgroup v2 headroom. Cache that another group holds with `memory.min`
-  still counts as free, so on such a host set `DOMAINS_TEST_JOBS` to a count that fits.
+- `--jobs N` (or `DOMAINS_TEST_JOBS`) sets workers. The default is half the CPUs, one to four.
+  `--memory-mib` sets the worker reservation budget (default 2048). MariaDB always runs serially.
 - `--fail-fast` stops running checks at the first failure.
 
-Each run writes `$TMPDIR/domains-tests-*/receipt.json` with every command, its exit and output files. A skip, a
-partial run or zero tests is not a pass.
+Each run prints the path to its private `receipt.json` under the system temporary directory or a writable
+`TMPDIR`. Check `complete`, `coverage`, omitted tests and every command's result. A skip, a partial run or
+zero tests cannot qualify a release. The [build](../README.md#install) verifies the ZIP and manifest in a fresh `dist/`.
 
 ## Choose the tests a change needs
 
@@ -43,7 +54,14 @@ python3 scripts/affected.py --files <changed paths> --suite <category>   # each 
 python3 scripts/affected.py --base origin/main --suite native             # for committed changes
 ```
 
-Pass the paths it prints to `scripts/test.py --only`. `tests/affected.json` drives the choice:
+Pass the paths after the shard labels to `python3 scripts/test.py --only`. Keep MariaDB in a separate call.
+For example, to rehearse a ZIP upload, retained reinstall, removal and upgrade on stock Paymenter, run
+
+```sh
+python3 scripts/test.py --only tests/test_installed_package_fresh.py tests/test_installed_package_upgrade.py
+```
+
+`tests/affected.json` drives the choice:
 
 - A changed test, and tests that reach a changed file within `depth` hops, are picked.
 - `explicit` adds tests no file reference finds. `core` files and files that reach a quarter of all tests widen the
@@ -93,16 +111,20 @@ PAYMENTER_TEST_APP=/path/to/paymenter scripts/ote-contract.sh --write --max-requ
 ### MariaDB
 
 ```sh
-CONVERSION_MARIADB_PHP=/path/to/php-with-pdo_mysql python3 scripts/test.py --suite mariadb
+python3 scripts/test.py --suite mariadb
 ```
 
-It also needs `TMPDIR` and `PAYMENTER_TEST_APP`, and the local `mariadb:11.4.5` image; nothing is pulled. Without
-Docker or the image it exits 77, which is a skip, not a pass. `DOMAINS_MARIADB_READ_COMMITTED=1` runs the lock tests
-under READ COMMITTED instead of REPEATABLE READ. Run it before a release with a schema step.
+The runner uses the suite image's PHP client and a disposable, socket-only MariaDB 11.4.5 server pinned by
+digest. The Docker context must use a local Unix socket. Keep `TMPDIR` short enough for a 107-byte socket path.
+Tests never pull images. A missing daemon or MariaDB image skips the run (exit 77). An existing PHP launcher
+with `pdo_mysql` can be supplied through `CONVERSION_MARIADB_PHP`.
+Set `DOMAINS_MARIADB_READ_COMMITTED=1` for READ COMMITTED in place of REPEATABLE READ.
 
 ### Screenshots
 
-These render pages with sample data for a screenshot beside the approved mock. They boot no site and call no registrar.
+The optional host renderers need `PAYMENTER_TEST_APP` set to the canonical path of the app
+printed by bootstrap (use `realpath`) and the PHP shared libraries on the host. They render sample data
+for screenshots, boot no site and call no registrar.
 
 - `python3 scripts/render-storefront.py SHELL_DIR OUTPUT_DIR`: search and pricing pages.
 - `python3 scripts/render-reminders.py OUTPUT_DIR [test paths]`: customer mail, or the page a render test names,

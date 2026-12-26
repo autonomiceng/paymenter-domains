@@ -2,8 +2,8 @@
 
 How to run them: [testing](../docs/testing.md).
 
-- `bootstrap.py`: builds (`--download`) or checks the pinned PHP suite image.
-- `test.py`: runs the registered offline suites and lint and writes a private receipt.
+- `bootstrap.py`: prepares the PHP and MariaDB images, Paymenter and optional AE Stripe with `--download`.
+- `test.py`: runs all offline checks with `--all` and writes a private receipt for each phase.
 - `affected.py`: picks the tests a change affects and splits them into CI shards, from `tests/affected.json`.
 - `native.py`: checks the pristine Paymenter copy and makes a disposable fixture; downloads nothing.
 - `build.py`: builds the runtime ZIP and its manifest; `--verify` checks a ZIP against the manifest beside it.
@@ -18,7 +18,7 @@ CI resolves the imports and static class names in Domains and test PHP, compiled
 follow names in strings or variables. Run the same check with the native fixture:
 
 ```sh
-PAYMENTER_TEST_APP=/path/to/paymenter DOMAINS_TEST_AE=/path/to/paymenter-stripe python3 scripts/test.py --only tests/test_class_references.py
+python3 scripts/test.py --only tests/test_class_references.py
 ```
 
 ## Hosted Ubuntu runners

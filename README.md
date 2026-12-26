@@ -7,25 +7,34 @@ own services, invoices and admin pages.
 
 ## Install
 
+From a trusted checkout, build a ZIP with Python 3 and check it before upload. Use a fresh output directory
+(`dist/` by default). Keep the adjacent `manifest.json` for verification. A checksum proves integrity only.
+
 ```sh
-python3 scripts/build.py --output-dir /new/folder
-python3 scripts/build.py --verify /new/folder/paymenter-domains-*.zip
+python3 scripts/build.py
+python3 scripts/build.py --verify dist/paymenter-domains-*.zip
 ```
 
-- Upload the ZIP in Paymenter on a site with no Domains data left from another package. Uploading the same package
-  again keeps domains, settings and billing records.
-- Restart PHP and queue workers after replacing files.
-- A checksum proves the file is intact, not who built it. Take the ZIP from a source you trust.
-- Uninstall keeps domain and billing records. A Domains server with a registrar account can't be deleted; turn
-  **Registrar requests** off instead.
-- A fresh install creates no registrar account and sells nothing.
+1. Start with a stock Paymenter site with no Domains data from another package. Pause legacy Enom processing.
+   In the admin panel open **Extensions → Available Extensions → Ready to Install / Upload → Upload Extension**.
+   Upload the ZIP as built. Paymenter puts it in `extensions/Servers/Domains/` and runs the install hook.
+2. [Check the installed schema](docs/release-runbook.md#verify-an-upload). In **Extensions → Servers**, create
+   the first server with a name and **Server** set to **Domains**. Paymenter loads the extension through this
+   record. A fresh installation has no connected registrar account and sells nothing.
+3. Rebuild any route cache and restart PHP and queue workers. Check that **Domains → Settings → Registrars**
+   shows the server. Leave registrar requests off until the site is ready.
+
+For an upgrade, upload the new ZIP through the same page and keep the existing servers. Follow the
+[upgrade and removal steps](docs/release-runbook.md#upgrade-or-remove) before replacing any files.
+Uninstall retains domain and billing records.
 
 ## Turn on
 
 1. Before boot, set `domains.enom_identity.environment` or `domains.namesilo_account.environment` to `test` or
    `live` in the site configuration. Then rebuild the configuration cache, if the site keeps one, and restart PHP and
    queue workers.
-2. In **Domains → Settings → Registrars**, add the account and connect its credentials.
+2. In **Domains → Settings → Registrars**, open the server and connect its credentials.
+   Add another account there for a second registrar.
 3. In **Domains → TLDs & pricing**, sync prices, tick the TLDs to sell and use **Set up sales** to set their terms and
    the registrar for new orders. If the list is empty, turn off its **For sale** filter.
 4. Turn **Registrar requests** on for the account. Registrations, renewals, transfers and changes all follow this one
@@ -38,8 +47,10 @@ the Registrars page ([balances](docs/design/registrar-balances.md)).
 
 ## Develop
 
-Read [AGENTS.md](AGENTS.md) for where code lives and which page to read, [CONTRIBUTING.md](CONTRIBUTING.md) before a
-pull request and [testing](docs/testing.md) to run the tests.
+Follow [testing](docs/testing.md#setup) for Linux prerequisites and optional AE Stripe coverage. From a clone,
+`python3 scripts/bootstrap.py --download` prepares the dependencies and `python3 scripts/test.py --all` runs
+the offline tests including MariaDB. See [AGENTS.md](AGENTS.md) for code ownership and
+[CONTRIBUTING.md](CONTRIBUTING.md) before a pull request.
 
 ## License
 
