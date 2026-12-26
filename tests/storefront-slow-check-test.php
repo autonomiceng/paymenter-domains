@@ -69,7 +69,7 @@ same('error', $data['status'], 'A late answer is a failed check');
 expect(str_contains($data['html'], 'Couldn’t check'), 'The row says it could not check');
 expect(str_contains($data['html'], 'We couldn’t get an answer from the registrar for this name. Retry in a minute.'), 'The row gives the reason and the next step');
 expect(str_contains($data['html'], 'https://support.example.test/help'), 'The row links to support');
-expect(str_contains($data['html'], 'data-domains-retry'), 'The row keeps Retry');
+expect(str_contains($data['html'], 'data-domains-retry'), 'shop.retry: The row keeps Retry');
 // When the check request itself fails, the page gives the same reason and support link.
 $script = file_get_contents(dirname(__DIR__).'/Domains/resources/views/partials/client-script.blade.php');
 expect(str_contains($script, ": 'We couldn’t check this name right now. Retry in a minute.'"), 'A failed request names the next step');

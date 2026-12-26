@@ -24,7 +24,7 @@ foreach([0,1] as $i){
     expect(ComplimentaryCosts::message($held)!==null,'Transfer cost increase gives staff an approval');same(0,count(array_intersect($state->calls,['TP_CreateOrder','transferDomain'])),'Held transfer costs nothing');
     ComplimentaryCosts::approve($held->id,$staff,$held->policy['complimentary_cost_review']['amount'],'Approved exact transfer cost',$clock);
     $makeTransfer($i);$sent=$engine->execute($op->id);expect(in_array($sent->state,['pending','uncertain'],true),'Approved transfer can send: '.$sent->safe_code);
-    same(1,count(array_intersect($state->calls,['TP_CreateOrder','transferDomain'])),'Approval grants exactly one send');
+    same(1,count(array_intersect($state->calls,['TP_CreateOrder','transferDomain'])),'staff.free-cost-transfer: Approval grants exactly one send');
 }
 // A complimentary transfer whose contact read still fails at its auth code deadline closes by itself: nothing sent, nothing to return.
 $state->calls=[];$op=$newTransfer(placeholderComFixtureName('comp-transfer-cutoff-placeholder.com'),1,false);

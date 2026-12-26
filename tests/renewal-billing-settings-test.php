@@ -41,14 +41,14 @@ $name=siteAction('renewal_billing');$open=static fn()=>Livewire::actingAs($u)->t
 $page=$open();$defaults=$page->get('mountedActions.0.data');
 same([21,7],[(int)$defaults['issue_days'],(int)$defaults['due_days']],'The form opens with the saved days');
 $page->setActionData(['issue_days'=>'30','due_days'=>'10','reason'=>'Move the renewal calendar after review'])->callMountedAction()->assertHasNoActionErrors()->assertNotified()->assertSet('mountedActions',[]);
-same(['issue'=>30,'due'=>10],BillingCalendar::timing(),'Every invoice reads the saved days');
+same(['issue'=>30,'due'=>10],BillingCalendar::timing(),'setting.renewal-invoices: Every invoice reads the saved days');
 foreach([$enom,$silo] as $server){
     same(1,count($history($server)),'One audit row per change on '.$server->name);$entry=$history($server)[0];
     same([$u->id,'completed','Move the renewal calendar after review',['issue'=>21,'due'=>7],['issue'=>30,'due'=>10]],
-        [$entry['actor_id'],$entry['phase'],$entry['reason'],$entry['before']['renewal_billing'],$entry['after']['renewal_billing']],'The account history keeps who, why and both values');
+        [$entry['actor_id'],$entry['phase'],$entry['reason'],$entry['before']['renewal_billing'],$entry['after']['renewal_billing']],'registrar.history: The account history keeps who, why and both values');
 }
 fixtureSaveRule($u,'reminders',['before'=>'14','after'=>'2, 5']);
-same(['enabled'=>true,'before'=>[14],'after'=>[2,5]],ReminderSchedules::read(),'New reminder days keep the emails on');
+same(['enabled'=>true,'before'=>[14],'after'=>[2,5]],ReminderSchedules::read(),'setting.reminders: New reminder days keep the emails on');
 
 // Replay of a used review refuses, and unchanged values refuse without a second audit row.
 $saved=$state();
@@ -73,7 +73,7 @@ same('included',BusinessSetting::value(SettingsInventory::PRIVACY)['other']??nul
 same('not_offered',last($history($silo))['after']['registrar_privacy']['namesilo']??null,'History records the choice for the edited registrar');
 same('not_offered',$edit()->get('mountedActions.0.data.privacy'),'A fresh form reads the saved choice');
 foreach (['enom','namesilo'] as $key) {
-    same(false,SiteRules::included($key,'com'),'A new order gets no protection when not offered');
+    same(false,SiteRules::included($key,'com'),'setting.privacy: A new order gets no protection when not offered');
     $imported=new Domain(['registrar_key'=>$key,'tld'=>'com','provenance'=>'adopted']);
     foreach ([true,false] as $kept) {
         $imported->snapshot=['holding'=>['settings'=>['privacy'=>$kept]]];

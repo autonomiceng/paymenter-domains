@@ -51,7 +51,7 @@ $second=[...$row,'dispute'=>'stripe:dispute:synthetic_second','state'=>'open','b
 LostHoldGateway::$accountRows[$user->id]=[[...$row,'state'=>'open','bill_invoice_id'=>null],$second];
 $before=$nativeMoney();
 AccountMoneyHolds::release($staff,(int)$user->id,$key);
-same([$second],AccountMoneyHolds::open($user),'Release affects only one dispute');
+same([$second],AccountMoneyHolds::open($user),'request.dispute: Release affects only one dispute');
 $audit=Audit::where('event','account_money_hold_released')->sole();
 same([(new Invoice)->getMorphClass(),(int)$invoice->id,(int)$staff->id],[$audit->auditable_type,(int)$audit->auditable_id,(int)$audit->user_id],'Native Audit identifies original invoice and actor');
 same($before,$nativeMoney(),'Release changes no financial rows');
@@ -150,21 +150,21 @@ $preflight->cost='1.00';
 $before=$writer->calls;
 $engine->execute($newOrder->id);
 same(['held','new_account_review_required',$before],[$newOrder->fresh()->state,$newOrder->fresh()->safe_code,$writer->calls],
-    'A new account cannot send an over-limit order before a staff confirmation');
+    'request.new-account: A new account cannot send an over-limit order before a staff confirmation');
 $held=$newOrder->fresh();
 $viewer=staffUser(['admin.domains.view']);
 $restricted=Livewire\Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$held->id])
     ->assertActionHidden('release')->assertActionHidden('refund');
 $notice=RequestFacts::notice($held->fresh());
 $handoff=$notice['fallback']??null;
-expect($handoff && $handoff!==$notice['title'],'New account confirmation gives staff without either control a handoff');
+expect($handoff && $handoff!==$notice['title'],'request.reason: New account confirmation gives staff without either control a handoff');
 $restricted->assertSeeText($handoff)->assertDontSeeText($notice['title']);
 Livewire\Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$held->id])->assertActionVisible('release')->assertSeeText($notice['title'])->assertDontSeeText($handoff);
 $ticket=fn()=>StaffOperationReview::ticket($staff->id,$held->domain_id,$held->id,'release',StaffOperationReview::stamp($held->fresh(),$held->domain->fresh()),$clock);
 $confirm=fn()=> (new StaffOperations($clock))->run($staff,$held->domain_id,$held->id,'release',$ticket(),'Confirm order');
 LostHoldGateway::$accountRows[$user->id]=[$second];
 commerceReject($confirm);
-same('held',$held->fresh()->state,'Dispute hold blocks order confirmation');
+same('held',$held->fresh()->state,'request.dispute-open: Dispute hold blocks order confirmation');
 LostHoldGateway::$accountRows[$user->id]=[$row];
 $confirm();
 $engine->execute($held->id);
@@ -183,7 +183,7 @@ $saveLimits=fn(string $key,int $amount)=>(new StaffSettingsReview($staff->id,Sta
 commerceReject(fn()=>$saveLimits($settingsTicket(),$minor));
 $staff->role->update(['permissions'=>[...$staff->role->permissions,'admin.domains.manage-policy',StaffSettingsReview::permission('new_account_limits'),StaffOperationReview::permission('refund')]]);
 $key=$settingsTicket();$saveLimits($key,$minor);
-same(['age_days'=>60,'limit_minor'=>$minor],NewAccountLimits::read(),'Authorized reviewed settings save both values');
+same(['age_days'=>60,'limit_minor'=>$minor],NewAccountLimits::read(),'setting.new-accounts: Authorized reviewed settings save both values');
 commerceReject(fn()=>$saveLimits($key,1));
 $pay=static function(Operation $op):void {
     $bill=Invoice::findOrFail($op->invoice_id);

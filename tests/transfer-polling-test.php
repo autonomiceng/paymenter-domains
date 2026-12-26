@@ -20,7 +20,7 @@ for($i=0;$i<6;$i++){
     $clock->instant=$clock->now()->modify('+12 hours');
 }
 $observe->status='Transfer Completed';
-same('succeeded',$reconcile->run($op->id)->state,'Transfer completes automatically after the old poll stop');
+same('succeeded',$reconcile->run($op->id)->state,'transfer.completes: Transfer completes automatically after the old poll stop');
 same($sent,$state->calls,'Waiting and completion never resend the transfer');
 // Old registrar action stays visible, and the runtime completes a held transfer while writes are paused.
 use Illuminate\Support\Facades\{DB,Queue};

@@ -202,7 +202,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         await tiles.getByRole('combobox', {name: 'Years for example.org'}).selectOption('3');
         submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
         await tiles.getByRole('button', {name: 'Add to cart, example.org'}).click();
-        assert.deepEqual(await fields(submitted), ['example.org', '3', '4000'], 'A suggestion adds the chosen term at its shown total');
+        assert.deepEqual(await fields(submitted), ['example.org', '3', '4000'], 'shop.other-years: A suggestion adds the chosen term at its shown total');
 
         await tiles.locator('[data-domain="example.org"][data-state="in_cart"]:focus').waitFor();
         assert.deepEqual(await shownTiles(), ['example.org', 'retry.test'], 'An added suggestion keeps its place');
@@ -228,7 +228,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         release(); answerAdd = null;
         await typed.and(page.locator('[data-state="in_cart"]')).waitFor();
         assert.deepEqual(adds[1], ['example.net', '1', '1200'], 'A waiting add keeps the years and price it was pressed with');
-        assert.equal(await tiles.locator('[data-domain="example.org"]').getAttribute('data-state'), 'in_cart', 'Both names are in the cart');
+        assert.equal(await tiles.locator('[data-domain="example.org"]').getAttribute('data-state'), 'in_cart', 'shop.keep-searching: Both names are in the cart');
         // The name went in but its row can't be read: the cart says so, not the search.
         inCart.clear();
         await page.goto(localUrl('/'));

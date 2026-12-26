@@ -63,7 +63,7 @@ foreach([false,true]as$save){
     app('request')->cookies->set('cart',$cart->ulid);Illuminate\Support\Once::flush();
     storefrontViews();app('view')->getFinder()->flush();
     $checkout=view('domains::checkout-contact')->render();$fields=storefrontDom($checkout);
-    same('1 Synthetic Street',$fields->query('//input[@name="contact[address1]"]')->item(0)->getAttribute('value'),'Checkout contact prefills from account');
+    same('1 Synthetic Street',$fields->query('//input[@name="contact[address1]"]')->item(0)->getAttribute('value'),'cart.contact: Checkout contact prefills from account');
     same(1,$fields->query('//form[@id="domains-checkout-contact"]')->length,'Shared contact form compiles on native checkout');
     same(0,$fields->query('//input[@name="save_account"][@checked]')->length,'Account saving defaults off');
     $shown=$fields->query('//input[@name="contact[phone]"]')->item(0)->getAttribute('value');
@@ -97,11 +97,11 @@ foreach([false,true]as$save){
     same($account,ContactDetails::collect($user),'Invalid recovery cannot save account fields');
     $contact['phone']='+1.2065550199';$response=$actions->contacts($post($op,$contact,$save),$op->domain_id);
     same(302,$response->getStatusCode(),'Valid inline recovery proceeds');$fixed=$op->fresh();
-    same(['queued',null],[$fixed->state,$fixed->safe_code],'Corrected registration enters the existing queue path');
+    same(['queued',null],[$fixed->state,$fixed->safe_code],'order.fix-contact: Corrected registration enters the existing queue path');
     same('42 Corrected Street',$fixed->payload['contacts']['tech']['address1'],'Whole validated order contact replaces all roles');
     same(1,count(\Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery::readmissions($fixed)),'Exactly one audited replacement');
     same($save,\Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery::readmissions($fixed)[0]['saved_account'],'Explicit account choice audited');
-    same($save?'+1.2065550199':'',ContactDetails::collect($user)['registrant']['phone'],'Account changes only with the separate checkbox');
+    same($save?'+1.2065550199':'',ContactDetails::collect($user)['registrant']['phone'],'cart.contact-saved: Account changes only with the separate checkbox');
     Queue::assertPushed(RunOperation::class,fn($job)=>$job->operationId===$fixed->id);
     $raw=$fixed->getRawOriginal();$actions->contacts($post($fixed,$contact),$fixed->domain_id);
     same($raw,$fixed->fresh()->getRawOriginal(),'Repeated submitted contact form cannot replace a queued snapshot');

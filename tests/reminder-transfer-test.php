@@ -38,7 +38,7 @@ foreach([0,1] as $i){
     $renders[]=str_replace([$d->domain,url('/domains/'.$d->id.'/transfer-code')],['example.com','https://example.test/domain'],$mail->render());
     $clock->instant=$now->modify('+23 days');expect($reminders->remind($d->id),'Final-week notice');
     expect(!str_contains(Mail::queued(DomainNotice::class)->last()->render(),'$'),'Deadline reminder names no amount');
-    expect($lastFullDay(Mail::queued(DomainNotice::class)->last()->data['deadline'],$op),'Deadline reminder shows the last full day');
+    expect($lastFullDay(Mail::queued(DomainNotice::class)->last()->data['deadline'],$op),'email.auth-code: Deadline reminder shows the last full day');
     same(false,$reminders->remind($d->id),'Final-week notice deduplicates');
     $clock->instant=$now->modify('+30 days');same(false,$reminders->remind($d->id),'No code request at cutoff');
     $inputs->expireMissingCode($op->id);config(['settings.mail_disable'=>true]);
@@ -54,7 +54,7 @@ foreach([0,1] as $i){
     same('notice_accepted',fixtureNoticeEvents($d->id,'domains_domain_order_refunded')->sole()->kind,'Restored credit claim is accepted');
     same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','template_failed')->whereNull('resolved_at')->count(),'Accepted credit resolves unavailable-mail alert');
     same(false,$reminders->remind($d->id),'Credit notice deduplicates');
-    $last=Mail::queued(DomainNotice::class)->last();same('domains_domain_order_refunded',$last->emailTemplate->key,'Account credit wording');
+    $last=Mail::queued(DomainNotice::class)->last();same('domains_domain_order_refunded',$last->emailTemplate->key,'email.credit: Account credit wording');
     expect(str_contains($last->render(),(string)$op->amount),'The receipt names the amount returned');
     expect(!str_contains($last->render(),'registry did not accept'),'No invented registry rejection');
     $credited=$op->fresh();$initial=MoneyFacts::returnOf($credited);MoneyFacts::retainLate($credited,MoneyFacts::credit($initial['credit'],[array_key_first($initial['paid'])=>100],$initial['at']));expect($reminders->remind($d->id),'A later credit on the same request gets its own notice');same(false,$reminders->remind($d->id),'Later credit notice deduplicates');

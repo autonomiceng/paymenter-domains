@@ -74,7 +74,7 @@ $holdText='Put on hold by '.trim($staff->first_name.' '.$staff->last_name);
 $actions=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id]);$hiddenWithout($actions,'hold',$op);
 $actions->callAction('hold')->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::DONE['hold'])
     ->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertSee(trim($staff->first_name.' '.$staff->last_name))->assertActionHidden('hold')->assertActionVisible('release');
-echo "Native hold passed.\n"; same('held',$op->fresh()->state,'Native hold action'); $before=$credit();
+echo "Native hold passed.\n"; same('held',$op->fresh()->state,'request.hold: Native hold action'); $before=$credit();
 $actions->assertActionVisible('refund')->callAction('refund',['reason'=>'Customer cancelled this unsent order'])->assertHasNoActionErrors()->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::DONE['refund'])
     ->assertSee('Cancelled')->assertSee('Added to account credit')->assertDontSee('On hold')->assertDontSee($holdText)
     ->assertActionHidden('release')->assertActionHidden('refund')->assertActionHidden('disposition');
@@ -98,14 +98,14 @@ $hiddenWithout($retryPage,'credit',$retry);
 $retryPage->callAction('credit',['reason'=>'Retry verified retained credit'])->assertHasNoActionErrors()->assertNotified('Refund checked')
     ->assertSee('Added to account credit')->assertSee('Refund checked')->assertDontSee('No credit added');
 echo "Native credit passed.\n";
-$after=$credit();commerceReject(fn()=>$run($retry->fresh(),'credit'));same($after,$credit(),'Repeat credit never duplicates');
+$after=$credit();commerceReject(fn()=>$run($retry->fresh(),'credit'));same($after,$credit(),'request.refund-retry: Repeat credit never duplicates');
 // Close request is only for a failed request nobody has closed yet.
 $failed=$new(placeholderComFixtureName('staff-close-placeholder.com'));[$claimed]=$claims->claim($failed->id);$claims->finish($claimed);
 $failed=Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::encode($claims,$failed->id);
 $unchanged=[$nativeMoney(),$failed->acquisitionAttempt()?->attempt(),$failed->acquisitionTerminalProof(),$failed->domain->reservation_name];
 $closing=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$failed->id]);$hiddenWithout($closing,'disposition',$failed);
 $closing->callAction('disposition')->assertNotified('Request closed')->assertSee('Request closed')->assertActionHidden('disposition');
-same($unchanged,[$nativeMoney(),$failed->fresh()->acquisitionAttempt()?->attempt(),$failed->fresh()->acquisitionTerminalProof(),$failed->domain->fresh()->reservation_name],'Closing real unsent proof changes no money, send evidence or reservation');
+same($unchanged,[$nativeMoney(),$failed->fresh()->acquisitionAttempt()?->attempt(),$failed->fresh()->acquisitionTerminalProof(),$failed->domain->fresh()->reservation_name],'request.close: Closing real unsent proof changes no money, send evidence or reservation');
 echo "Native disposition passed.\n";
 // Open page and old tickets cannot act after state changes, expiration, domain spoofing or role revocation.
 $staleWarning=static fn()=>same('warning',collect(fixtureNotifications())->where('title','This request changed')->sole()['status'],'A stale request warns staff');

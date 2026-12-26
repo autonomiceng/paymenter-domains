@@ -27,7 +27,7 @@ same('123', $review->evidence['provider_domain_id'], 'Exact parsed identity revi
 same($review->evidence, decrypt($review->ticket()), 'Encrypted ticket carries the exact reviewed facts');
 $safe = json_encode($review);
 foreach (['account-enom', 'synthetic-secret', 'provider_domain_id', 'request_digest', 'account_fingerprint'] as $secret) { expect(!str_contains($safe, $secret), 'Safe DTO excludes '.$secret); }
-same($nativeBefore, [$service->fresh()->getAttributes(), $order->fresh()->getAttributes(), Invoice::count(), Domain::count(), Operation::count()], 'Preview cannot mutate native or holding authority');
+same($nativeBefore, [$service->fresh()->getAttributes(), $order->fresh()->getAttributes(), Invoice::count(), Domain::count(), Operation::count()], 'import.preview: Preview cannot mutate native or holding authority');
 expect(isset(Staff::permissions()[Staff::ADOPT_PREVIEW]), 'Dedicated default-deny permission registered');
 $limited = staffUser([Staff::VIEW]); $count = count($wire->calls);
 same('permission_denied', $reader->preview($target, new StaffContext($limited->id, 'Reason'))->code, 'View permission alone insufficient');
@@ -205,7 +205,7 @@ $hosting=Service::withoutEvents(static function()use($owner,$order,$hostingProdu
         'plan_id'=>$plan->id,'quantity'=>1,'price'=>'10.00','currency_code'=>'USD','status'=>'active']);
     $row->properties()->create(['key'=>'domain','value'=>'example.com']);return $row;
 });
-same('ready', $run()->code, 'Ordinary hosting source may coexist with dedicated domain service');
+same('ready', $run()->code, 'import.hosting: Ordinary hosting source may coexist with dedicated domain service');
 $hostingServer = Server::create(['name' => 'Synthetic hosting', 'extension' => 'SyntheticHosting', 'type' => 'server', 'enabled' => true]);
 DB::table('products')->where('id', $hostingProduct->id)->update(['server_id' => $hostingServer->id]);
 same('ready', $run()->code, 'Hosting on a server keeps the name beside the domain service');

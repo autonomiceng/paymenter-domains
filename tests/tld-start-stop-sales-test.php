@@ -38,7 +38,7 @@ $page->assertActionVisible('stop_selling');
 same('For sale',$head($page),'The head says For sale and nothing else');
 $page->mountAction('stop_selling')->callMountedAction()->assertHasNoActionErrors()->assertNotified('Change recorded');
 $catalogue=StaffCatalogue::routed();$current=$t->fresh();
-same([false,true,false],array_map(fn($key)=>$catalogue->setting($current,$key),['register','renew','transfer']),'Stop selling keeps renewals');
+same([false,true,false],array_map(fn($key)=>$catalogue->setting($current,$key),['register','renew','transfer']),'sale.stop: Stop selling keeps renewals');
 same(false,$offer('register')->available,'Stop selling ends registrations');
 // A term saved while sales are paused keeps the pause, and renewals stay on.
 $review=new StaffSettingsReview($actor->id,$binding->serverId,null,'acceptance',StaffSettingsReview::ticket($actor->id,$binding->serverId,null,'acceptance',StaffCommands::stamp($binding->serverId)),'');

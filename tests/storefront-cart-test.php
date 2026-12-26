@@ -556,7 +556,7 @@ $cases['replace'] = static function () use (&$clock, &$now, &$eligibility, &$bin
     foreach ([placeholderComFixtureName('unknown-placeholder.com'), $second] as $name) {
         same(['removed' => true], $remove($name), 'The search page hears the name is out of the cart');
     }
-    same([$other->id, $retained->id], $cart->items()->orderBy('id')->pluck('id')->all(), 'Only the removed name left the cart');
+    same([$other->id, $retained->id], $cart->items()->orderBy('id')->pluck('id')->all(), 'shop.remove: Only the removed name left the cart');
     // What the registrar said is kept for the next search; the price is not, and Add to cart still asks.
     $third = placeholderComFixtureName('third-placeholder.com');
     $shown = static fn (): array => [($row = $check($third)->getData(true))['status'], storefrontDom($row['html'])->evaluate('string(//*[@data-register-total])')];

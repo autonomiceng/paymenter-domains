@@ -254,7 +254,7 @@ foreach ($chargeCases as $case => [$limit, $reason]) {
         $holding = $domain->fresh();
         same(['succeeded', '2029-10-18', '2029-10-18'],
             [$done->state, $done->confirmed_expires_at?->format('Y-m-d'), $holding->provider_expires_at?->format('Y-m-d')],
-            'Approval completes only the proved expiry');
+            'request.charge: Approval completes only the proved expiry');
         $settled = renewalAttempt($done);
         same(['succeeded', $heldProof], [$settled?->settlement()['outcome'], $settled?->settlement()['evidence']],
             'Approval settles the exact held proof on the attempt');

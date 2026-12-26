@@ -121,7 +121,7 @@ $switch=function(array $ds)use($read,&$d,$dnsSend):array{
     same('refreshed',$read($ds),'The DS list is read');
     return [$dnsSend(['do'=>'switch'])->getStatusCode(),$d->operations()->where('action','nameservers')->count()];
 };
-$ds=[['keyTag'=>'27578','algorithm'=>'13','digestType'=>'2','digest'=>str_repeat('a',64)]];same([422,0],$switch($ds),'A DS record blocks the switch');
+$ds=[['keyTag'=>'27578','algorithm'=>'13','digestType'=>'2','digest'=>str_repeat('a',64)]];same([422,0],$switch($ds),'dns.dnssec-switch: A DS record blocks the switch');
 same(true,DsState::nameserversWait($d->fresh()),'The record itself was read');
 $remove=DsState::waitText(true);$dns=domainPage($dnsOpen()->getContent())['dns'];same(['ds',true],[$dns['state'],str_contains($dns['text'],$remove)],'The DNS page names the way out');
 // The customer form and the staff form refuse any other nameservers too.
@@ -134,7 +134,7 @@ $bad=['digest'=>'XYZ']+$ds[0];
 foreach([[$bad],[$ds[0],$bad]] as $rows){
     $read($rows);same([false,true],[isset(ObservationProjection::sections($d->fresh())['ds']),DsState::nameserversWait($d->fresh())],'A partly read DS list: '.count($rows));}
 same($remove,(function()use($move,$user,$d){try{$move('other.example.net',$user);}catch(OwnerFormValidation $e){return $e->messages($d->domain,[],$d->registrar_key)['nameservers'];}})(),'So a partly read list blocks the switch');
-same([302,1],$switch([]),'A domain without DS records can switch');
+same([302,1],$switch([]),'dns.registrar: A domain without DS records can switch');
 // The nameserver editor's registrar choice, without script, shows this registrar's own nameservers to confirm: the ones the switch above sent.
 $own=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of('namesilo')->nameservers;
 $choose=static function()use(&$d,$user,$session,$controller):array{
@@ -162,7 +162,7 @@ same(true,DsState::nameserversWait($d->fresh()),'It blocks a switch of nameserve
 $wire->answer=$refusing('dnsSecAddRecord',['code'=>280,'detail'=>'Synthetic registry refusal']);$dsSend('ds_add',['key_tag'=>'1']+$key);$op=$dsRun();$wire->answer=null;
 same(['rejected','management_provider_refused',[$tuple]],[$op->state,$op->safe_code,$saved()],'A refused record leaves the saved list as it was');
 same([422,2],[$dsSend('ds_delete',$key)->getStatusCode(),count($wire->writes)],'Removing the record asks first');
-$dsSend('ds_delete',$key,true);same('succeeded',$dsRun()->state,'The last record is removed');same([[],[]],[$saved(),$wire->ds],'The list is empty');
+$dsSend('ds_delete',$key,true);same('succeeded',$dsRun()->state,'The last record is removed');same([[],[]],[$saved(),$wire->ds],'dns.dnssec: The list is empty');
 // A TLD whose registry takes public keys.
 $wire->ds=[['keyTag'=>'27578','algorithm'=>'15']];$dsSend('ds_add',$key);
 same([DsState::KEY_RECORDS,3],[$session->get('errors')?->first('owner_action'),count($wire->writes)],'Key records are left alone, and the customer reads what to do');

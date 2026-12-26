@@ -21,7 +21,7 @@ $back=static function(string $html)use($path):array {
 };
 $list=[$path(route('domains.domains.index')),'Domains'];
 $response=$visit(null,'/domains/transfer');
-same(200,$response->getStatusCode(),'Guest reaches the real transfer page without a login redirect');
+same([200,200,200],[$response->getStatusCode(),$visit(null,'/domains/register')->getStatusCode(),$visit(null,'/domains/pricing')->getStatusCode()],'shop.guest: Guest reaches the real pages without a login redirect');
 $transfer=storefrontDom($response->getContent());
 same(1,$transfer->query('//nav[@aria-label="Get a domain"]//a[@aria-current="true" and normalize-space()="Transfer"]')->length,'Transfer tab is current');
 same([],$back($response->getContent()),'Guest transfer has no breadcrumb: the Register tab is the way to registration');
@@ -47,7 +47,7 @@ $row = $search->query('//li[@data-state="available"]')->item(0);
 same(['10', '$1,234.00'], [$search->evaluate('string(.//select[@name="term"]/option[@selected]/@value)', $row),
     $search->evaluate('string(.//*[@data-register-total])', $row)], 'The selected ten-year term shows its exact total');
 same(['1200', '3000', '123400'], array_map(static fn ($option) => $option->getAttribute('data-cents'),
-    iterator_to_array($search->query('.//select[@name="term"]/option', $row))), 'Each search term provides its exact quote to the order form');
+    iterator_to_array($search->query('.//select[@name="term"]/option', $row))), 'shop.years: Each search term provides its exact quote to the order form');
 same(0,$transfer->query('//form[@role="search"]/@novalidate')->length,'Transfer keeps native required validation');
 same(1,$transfer->query('//input[@name="name" and @required and @pattern]')->length,'Whitespace names fail native form validation');
 foreach(['/domains/register','/domains/transfer'] as $page){

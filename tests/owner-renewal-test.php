@@ -34,7 +34,7 @@ same($before,$ledger(),'Off request creates no invoice');
 
 // No exact multi-year quotes: offer annual renewal while preserving the registry horizon checks.
 $setting('early_renewal',true);$dto=$owners->present($d->fresh());
-same(['url'=>route('domains.domains.renew',$d->id),'terms'=>[1],'order_by'=>'2027-10-17'],$dto->renewNow,'Request offers horizon-bounded terms until the day before expiry');
+same(['url'=>route('domains.domains.renew',$d->id),'terms'=>[1],'order_by'=>'2027-10-17'],$dto->renewNow,'setting.early-renewal: Request offers horizon-bounded terms until the day before expiry');
 $html=$page($d);
 $assertRenewalForm=static function(string $html)use($d):void {
  $dom=storefrontDom($html);$forms=$dom->query('//form[@method="POST" and @action="'.route('domains.domains.renew',$d->id).'"]');same(1,$forms->length,'One actual owner renewal POST form');
@@ -94,11 +94,11 @@ $inputs=[];foreach(storefrontDom($page($d))->query('//form[@data-renewal-form]//
 same([$d->provider_expires_at->format('Y-m-d'),$shown($d)['totals'][1]],[$inputs['expiry']??null,$inputs['totals[1]']??null],'The form carries what it shows');
 $before=$ledger();
 foreach([['totals'=>['1'=>'1.00']],['totals'=>[]],['expiry'=>'2026-10-18'],['expiry'=>['2027-10-18']]] as $old){$refused($d,['years'=>'1']+$old,Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerRenewalController::CHANGED);}
-same($before,$ledger(),'An outdated form creates no invoice');
+same($before,$ledger(),'domain.renew-price: An outdated form creates no invoice');
 // Success sends the owner to the invoice; duplicates return the same invoice.
 $first=$req($d,['years'=>'1']);$stale=clone $first;$response=$controller->renew($first,$d->id);
 $op=Operation::where('domain_id',$d->id)->where('action','renew')->sole();$invoice=Invoice::findOrFail($op->invoice_id);
-same(route('invoices.show',['invoice'=>$invoice,'pay'=>1]),$response->getTargetUrl(),'Owner lands on the renewal invoice');
+same(route('invoices.show',['invoice'=>$invoice,'pay'=>1]),$response->getTargetUrl(),'domain.renew: Owner lands on the renewal invoice');
 StoredWait::unpaid($op,'pending')->check('Requested term, due date and owner recorded');same([1,'2027-10-11',(int)$user->id,'pending'],[(int)$op->term,$invoice->due_at->format('Y-m-d'),(int)$invoice->user_id,$invoice->status],'Requested term, due date and owner recorded');
 same('Domain renewal: owner-renew-placeholder.com (1 year, Oct 18, 2027 to Oct 18, 2028)',$invoice->items->sole()->description,'Invoice names the requested term');
 $replay(fn()=>$controller->renew($stale,$d->id));$issued=$ledger();

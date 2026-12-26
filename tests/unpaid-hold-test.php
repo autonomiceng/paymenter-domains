@@ -67,7 +67,7 @@ Livewire::withQueryParams([])->actingAs($settings)->test(DomainSettings::class)
     ->callAction(siteAction('unpaid_hold'),['minutes'=>'5','reason'=>'Shorten the hold after review'])->assertHasNoActionErrors();
 Livewire::actingAs($user);
 $short=$new(placeholderComFixtureName('hold-short-placeholder.com'),paid:false);$later(6);$tick();
-same('cancelled',Invoice::whereKey($short->invoice_id)->value('status'),'Set how long an unpaid order keeps its name');
+same('cancelled',Invoice::whereKey($short->invoice_id)->value('status'),'setting.unpaid-orders: Set how long an unpaid order keeps its name');
 
 // Only a taken name closes automatically after payment.
 $refused=$new(placeholderComFixtureName('refused-placeholder.com'));$before=$cash();

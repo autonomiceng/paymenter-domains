@@ -41,7 +41,7 @@ same(['name'=>'Synthetic Person','email'=>'synthetic@example.com'],$rows['contac
 same([['other','registrar'],State::NotSupported],[array_column(RecordFamilies::lines($rows['dns'],null),'key'),DomainRows::family($rows['srv'])->state],'External DNS has no stale record warning: its row has a line for who answers and one for the registrar');
 // The places that keep the domain's records, the one in use first. On our nameservers only the owner of the hosting service gets its action.
 $step=static fn():array=>array_map(static fn(array $place)=>[$place['key'],$place['in_use']],array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns']['places']);
-same($external=[['other',true],['registrar',false]],$step(),'Another provider answers, and the registrar keeps a list nobody uses');
+same($external=[['other',true],['registrar',false]],$step(),'dns.places: Another provider answers, and the registrar keeps a list nobody uses');
 // Staff read the same places on the same lines, each with whether it is in use and its own control. Under a name stays only what the registrar keeps, or that the hosting is suspended.
 require_once __DIR__.'/Support/staff-panel.php';require_once __DIR__.'/Support/storefront.php';staffPanel();
 $staffPage=static function(string ...$more)use($d,$user):string{
@@ -121,7 +121,7 @@ same([],$staffDns()['links'],'Staff who cannot edit services get no link to one'
 HostingFixture::$mode='signed';
 foreach([$customer(),$staffPage('admin.services.view','admin.services.update')] as $html){
     $form=storefrontDom($html)->query('//*[@data-domains-place="ours"]//form')->item(0);
-    same(['post',url('/sign-in/'.$hosting->id).'?page=dns','_blank',1],[strtolower((string)$form?->getAttribute('method')),$form?->getAttribute('action'),$form?->getAttribute('target')?:$form?->getElementsByTagName('button')->item(0)?->getAttribute('formtarget'),$form?->getElementsByTagName('button')->length],'Our place signs in to the control panel\'s DNS page');
+    same(['post',url('/sign-in/'.$hosting->id).'?page=dns','_blank',1],[strtolower((string)$form?->getAttribute('method')),$form?->getAttribute('action'),$form?->getAttribute('target')?:$form?->getElementsByTagName('button')->item(0)?->getAttribute('formtarget'),$form?->getElementsByTagName('button')->length],'dns.control-panel: Our place signs in to the control panel\'s DNS page');
 }
 HostingFixture::$mode='link';
 $saved=$d->fresh()->observation;$newer=$saved;

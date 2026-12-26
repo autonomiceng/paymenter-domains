@@ -74,8 +74,8 @@ same(['com'], array_column($store->endings(), 'tld'), 'Only selected seller endi
     same(['com', 'io', 'app'], $checked(['name' => 'example']), 'The default list leads with .com, then follows its order');
     // The saved list alone decides: its first TLD on sale leads a bare name, a saved TLD not on sale and an unsaved one on sale are left out.
     Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings::save(['.IO', 'unsold', 'com']);
-    same(['io', 'com'], $checked(['name' => 'example']), 'Saved suggestions set which TLDs are checked and their order');
-    same(['app', 'io', 'com'], $checked(['name' => 'example.app']), 'A typed TLD leads, then the saved list in its order');
+    same(['io', 'com'], $checked(['name' => 'example']), 'setting.suggested-tlds: Saved suggestions set which TLDs are checked and their order');
+    same(['app', 'io', 'com'], $checked(['name' => 'example.app']), 'shop.other-tlds: A typed TLD leads, then the saved list in its order');
     App\Models\Setting::where('key', 'domains_suggested_endings')->delete();
     same('app', $controller->search($req(['tld' => 'app'], 'GET'))->getData()['preferred'], 'A chosen TLD beats the default');
     $forged = $controller->search($req(['name' => 'example', 'tld' => 'unsold'], 'GET'))->getData();
@@ -227,7 +227,7 @@ $ownRegistration = $controller->check($req(['domain' => 'private-placeholder.com
 same('in_account', $ownRegistration['status'], 'Registration search recognizes the owner');
 $links = storefrontDom($ownRegistration['html'])->query('//li//a/@href');
 same([route('domains.domains.show', $domain->id)], array_map(static fn ($href) => $href->value, iterator_to_array($links)),
-    'The registration result links only to the owned domain page');
+    'shop.owned: The registration result links only to the owned domain page');
 same($transferCheck(null), $transferCheck($other), 'Another customer gets the reserved transfer answer, as a guest does');
 same('transfer_refused', $transferCheck($other)['status'], 'Another customer cannot see the holding');
 same($before, $reads->calls, 'Own and reserved transfer checks need no registrar read');
@@ -321,7 +321,7 @@ same((str_repeat('a',51).'-placeholder'), $dom->query('//li[@data-domains-result
 $data['results'][0]['sld'] = '<img src=x onerror=alert(1)>';
 same(0, storefrontDom(view('domains::search', $data)->render())->query('//img')->length, 'Names are escaped');
 $pricing = view('domains::pricing', ['rows' => $data['endings'], 'guest' => true, 'testEnvironment' => false])->render();
-same(3, storefrontDom($pricing)->query('//tbody/tr')->length, 'Selected seller pricing table renders');
+same(3, storefrontDom($pricing)->query('//tbody/tr')->length, 'shop.price-list: Selected seller pricing table renders');
 foreach (['1 or 3 years', '1 to 10 years', '1 year'] as $terms) { expect(str_contains($pricing, $terms), 'Approved exact term list: '.$terms); }
 same(1, $dom->query('//*[@aria-live="polite"]')->length, 'One aggregate search announcement');
 same(0, $dom->query('//li[@data-domains-result]//*[@role="status"]')->length, 'No noisy per-result live regions');

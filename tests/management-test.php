@@ -19,14 +19,14 @@ $nonce=$key();$op=$management->request($user,$d->id,'lock',['locked'=>false],$no
 same($op->id,$management->request($user,$d->id,'lock',['locked'=>false],$nonce,$driver)->id,'Idempotent request');
 commerceReject(fn()=>$management->request($user,$d->id,'lock',['locked'=>true],$nonce,$driver));
 $off=new DomainManagement($bindings,$clock);same('queued',$off->run($op->id,$driver)->state,'Disabled writes leave virgin request queued');same([],$state->calls,'Default gate no provider I/O');
-same('succeeded',$management->run($op->id,$driver)->state,'Lock fresh readback confirms');same(['GetDomainInfo','SetRegLock','GetDomainInfo','GetRegLock'],array_column($state->calls,0),'One lock write with owned readback');
+same('succeeded',$management->run($op->id,$driver)->state,'domain.lock: Lock fresh readback confirms');same(['GetDomainInfo','SetRegLock','GetDomainInfo','GetRegLock'],array_column($state->calls,0),'One lock write with owned readback');
 $nativeBeforeReplay = nativeFinancialSnapshot($op);
 $before=count($state->calls);$management->run($op->id,$driver);same($before,count($state->calls),'Completed write never replayed');same(true,ManagementEvidence::resolved($op->fresh(),$d),'Durable proof resolves management');
 same($nativeBeforeReplay, nativeFinancialSnapshot($op), 'Replay preserves native/financial state');
 commerceReject(fn()=>operationWrite($op->fresh(),['policy'=>array_diff_key($op->fresh()->policy,['management'=>true])]));
 $r=new ManagementRequest($driver->capabilities()->binding,'forged',$d->domain,'lock',['locked'=>true],'456');$ctx=new RequestContext($r->binding,RequestOrigin::Interactive,$clock->now()->modify('+100 seconds'),new RequestBudget(10),$clock);
 commerceReject(fn()=>$driver->perform($r,$ctx,$management));same($before,count($state->calls),'Forged descriptor no wire authority');
-Cache::flush();$ns=$submit($d,$driver,'nameservers',['nameservers'=>['NS3.Example.com.','ns4.example.com']]);same('succeeded',$management->run($ns->id,$driver)->state,'Canonical nameservers read back');
+Cache::flush();$ns=$submit($d,$driver,'nameservers',['nameservers'=>['NS3.Example.com.','ns4.example.com']]);same('succeeded',$management->run($ns->id,$driver)->state,'dns.nameservers: Canonical nameservers read back');
 Cache::flush();$state->fault='refused';$no=$submit($d,$driver,'nameservers',['nameservers'=>['ns7.example.net','ns8.example.net']]);same('rejected',$management->run($no->id,$driver)->state,'The registrar refuses a nameserver change');$state->fault='';
 $told=array_values(array_filter($history($d,Reader::Customer),static fn($e)=>$e['kind']==='nameservers'))[0];
 same(['refused',['ns7.example.net','ns8.example.net'],2],[$told['outcome'],$told['facts']['to'],count($told['lines'])],'domain.refused: Learn that the registrar refused a change, and what to do.');
@@ -36,7 +36,7 @@ $holderPrice=(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\Holder
 $acquisition=$stopped->only(['catalogue_intent']);$stopped->update(tldColumns(['register_enabled'=>false,'transfer_enabled'=>false],$stopped));
 activeFixtureRepublish($fixturePorts,$fixtureClock,$stopped->id,$clock->now());
 same($holderPrice,(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing())->renewal($d,'USD',$clock->now())->retail,'New-sales stop keeps the holder renewal price');
-Cache::flush();$email=$submit($d,$driver,'auth_code_email');same('auth_email_accepted',$management->run($email->id,$driver)->safe_code,'Email accepted distinct from delivery');commerceReject(fn()=>$submit($d,$driver,'auth_code_email'));
+Cache::flush();$email=$submit($d,$driver,'auth_code_email');same('auth_email_accepted',$management->run($email->id,$driver)->safe_code,'domain.auth-code: Email accepted distinct from delivery');commerceReject(fn()=>$submit($d,$driver,'auth_code_email'));
 $stopped->update($acquisition);activeFixtureRepublish($fixturePorts,$fixtureClock,$stopped->id,$clock->now());
 [$d,$driver]=$holding(placeholderComFixtureName('manage-unknown-placeholder.com'));$state->fault='SetRegLock';$op=$submit($d,$driver,'lock',['locked'=>false]);same('uncertain',$management->run($op->id,$driver)->state,'Malformed write and unmatched readback uncertain');$nativeBeforeReplay=nativeFinancialSnapshot($op);
 $calls=count($state->calls);$management->run($op->id,$driver);same($calls,count($state->calls),'Unknown send never replayed');

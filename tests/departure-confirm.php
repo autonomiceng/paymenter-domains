@@ -103,7 +103,7 @@ $held=$d->fresh();
 $openAlert=static fn(string $code)=>DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',$code)->whereNull('resolved_at')->count();
 same([0,1],[$openAlert('observation_review'),$openAlert('unknown_expiry')],'Confirmation resolves the stopped-sync alert and keeps other alerts open');
 same(['departed','other_account',true],[$held->status,$held->renewal_policy['departure']['reason'],DepartureProof::matches($held)],'The holding is departed with its frozen record');
-same(['cancelled','rejected','renewal_cancelled_unpaid'],[$invoice->fresh()->status,$renewal->fresh()->state,$renewal->fresh()->safe_code],'The unpaid renewal invoice is cancelled and its request closed unsent');
+same(['cancelled','rejected','renewal_cancelled_unpaid'],[$invoice->fresh()->status,$renewal->fresh()->state,$renewal->fresh()->safe_code],'staff.left: The unpaid renewal invoice is cancelled and its request closed unsent');
 same('cancelled',$held->service->status,'The native service is cancelled');
 same($credit,DB::table('credits')->where('user_id',$d->user_id)->get()->map(fn($r)=>(array)$r)->all(),'An unpaid renewal adds no account credit');
 same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',RenewalOwnership::REVIEW)->whereNull('resolved_at')->count(),'Confirmation resolves the departure review');

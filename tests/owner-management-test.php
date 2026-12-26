@@ -29,7 +29,7 @@ same(['target'=>$typed],$session->get('_old_input'),'Only the address is kept');
 same(['target'],$session->get('errors')->keys(),'The refusal is about the address');app('view')->share('errors',$session->get('errors'));
 $shown=static fn()=>(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($r,$d->id)->render();
 $field=static fn(string $of='value')=>storefrontDom($shown())->query('//input[@name="target"]')->item(0)?->getAttribute($of);
-same($typed,$field(),'The form keeps the address');same(1,storefrontDom($shown())->query('//dialog[@id="edit-forwarding"]//*[@id="'.$field('aria-describedby').'"]')->length,'Its reason is in the dialog');
+same($typed,$field(),'dns.forwarding-refused: The form keeps the address');same(1,storefrontDom($shown())->query('//dialog[@id="edit-forwarding"]//*[@id="'.$field('aria-describedby').'"]')->length,'Its reason is in the dialog');
 // Any other refusal of this form is said in the dialog too, where the customer can act on it.
 $controller->manage($r=$post('forwarding',['digest'=>'older','target'=>$first]),$d->id,'forwarding');app('view')->share('errors',$session->get('errors'));
 same([['owner_action'],1],[$session->get('errors')->keys(),storefrontDom($shown())->query('//dialog[@id="edit-forwarding"]//*[@role="alert"]')->length],'A stale form says so in the dialog');
@@ -61,7 +61,7 @@ foreach ([[$first,'','succeeded'],[false,'refused','rejected'],[$next,'','succee
     $progress=ManagementProgress::for($d->fresh())['forwarding'];
     same([$expected==='rejected',$expected==='uncertain'],[$progress['refused'],$progress['unknown']],'The row separates refusal and uncertainty');
     $saved=OwnerRecords::forDomain($d->fresh())['dns'];
-    same($fault?$row['state']:$target,OwnerRecords::pair($saved),'Both sources agree after readback');
+    same($fault?$row['state']:$target,OwnerRecords::pair($saved),'dns.forwarding: Both sources agree after readback');
     if ($expected==='succeeded' && $target===$first) {
         $state->dns[]=$other;$readZone();
         same($first,$forward()['state'],'An unrelated record leaves the existing forward visible');

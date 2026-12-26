@@ -19,7 +19,7 @@ $page->callMountedAction()->assertHasNoActionErrors();expect(EnomLateRenewal::ac
 $coldAdmission=new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission($authority,$renewBindings,$coldAcceptance,$clock);
 $lateRequest=new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($d->id,$d->authority_generation,$d->confirmed_revision,$d->provider_expires_at->format('Y-m-d'),$d->provider_domain_id,manual:true);
 Cache::flush();expect($coldAdmission->check($lateRequest)->allowed(),'Retained worker observes late renewal switched On');
-$toggle(false);Cache::flush();expect(!$coldAdmission->check($lateRequest)->allowed(),'Retained worker observes late renewal switched Off');$toggle(true);
+$toggle(false);Cache::flush();expect(!$coldAdmission->check($lateRequest)->allowed(),'setting.late-renewal: Retained worker observes late renewal switched Off');$toggle(true);
 same([],$cycles->complimentaryOptions($d->id,staffUser(['admin.domains.manage','admin.domains.fund']))['terms'],'Late renewals need a quote on an invoice, so staff get no free one after the last day');
 $live=new AccountBinding($b->registrarKey,$b->serverId,Environment::Live,$b->fingerprint);expect(!EnomLateRenewal::available($live),'Missing Live evidence refuses even with TEST switch on');
 $state->price='12.00';
@@ -72,6 +72,6 @@ foreach(['connection','orders'] as $cause){
     $clock->instant=new DateTimeImmutable($uo->policy['renewal']['late']['deadline']);$deliver($uo);
     same(['held','renewal_definitely_unsent'],[$uo->fresh()->state,$uo->fresh()->safe_code],'No retry from the cutoff on: '.$cause);
     $clock->instant=$stoppedAt->modify('+16 minutes');Cache::flush();
-    $deliver($uo);$ue->run($uo->id,$uw);$ue->run($uo->id,$uw);same(['pending',1],[$uo->fresh()->state,$state->writes-$sent],'The worker sends it once by itself: '.$cause);
+    $deliver($uo);$ue->run($uo->id,$uw);$ue->run($uo->id,$uw);same(['pending',1],[$uo->fresh()->state,$state->writes-$sent],'domain.late-renewal: The worker sends it once by itself: '.$cause);
 }
 echo "Late renewal admission and frozen quote passed\n";$nativeSuccessful=true;

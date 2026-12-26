@@ -115,7 +115,7 @@ $before=count($GLOBALS['enomWire']['forms']);Livewire::actingAs($staff)->test(Pa
 same($before+1,count($GLOBALS['enomWire']['forms']),'Staff Refresh now makes one counted balance read');
 same('GetBalance',$GLOBALS['enomWire']['forms'][array_key_last($GLOBALS['enomWire']['forms'])]['Command'],'Existing staff Refresh now reads the opted-in TEST balance');
 $manualBalance=fixtureBalance((int) $server->id);
-same(['manual','USD',null],[$manualBalance->source,$manualBalance->currency,$manualBalance->last_error_code],'Staff balance action records fresh USD evidence');
+same(['manual','USD',null],[$manualBalance->source,$manualBalance->currency,$manualBalance->last_error_code],'registrar.balance-check: Staff balance action records fresh USD evidence');
 $write('processing',['enabled'=>true,'confirmed'=>true]);$write('publish',[],$tld->id);
 $product=app(NativeCatalogue::class)->product($tld,'register');expect($product!==null,'Real active publication follows deliberate processing activation');
 same('available',$front->check('paid-test-placeholder.com')['status'],'Explicit search');
