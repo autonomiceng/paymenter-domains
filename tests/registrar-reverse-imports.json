@@ -116,10 +116,6 @@
   "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
- "Staff/Settings/RegistrarFacts.php": [
-  "Registrars\\Enom\\Accounts\\ApiCallLimits",
-  "Registrars\\Enom\\Accounts\\EnomLive"
- ],
  "Staff/Settings/StaffSettingsReview.php": [
   "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\Enom\\Accounts\\ApiCallLimits"

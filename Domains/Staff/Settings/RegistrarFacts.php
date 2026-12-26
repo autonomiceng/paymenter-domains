@@ -15,11 +15,10 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
 use Paymenter\Extensions\Servers\Domains\Presentation\AccountStatus;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, LiveReservations, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers, Profiles};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
@@ -224,8 +223,6 @@ final class RegistrarFacts
         if ($gap['act']) { return self::warn($gap['text']); }
         return new HtmlString(e($gap['text']).($gap['at']===null?'':', '.Sheet::moment($gap['at'])->toHtml()).'.');
     }
-    public static function testCallFacts(?Account $account): string
-    {return Offers::enomTestFacts($account);}
 
     private const LIMIT_UNSET='Daily call limit not set.';
     /** Each Enom login shares our saved cap; TEST uses a 24-hour window and Live resets at UTC midnight. A reached limit reads Paused,
@@ -233,38 +230,45 @@ final class RegistrarFacts
      * @return ?array{value:?string,tone:?string,state:?\Paymenter\Extensions\Servers\Domains\Presentation\State,sub:?string,help:?string} */
     public static function calls(Account $account): ?array
     {
-        if ($account->registrar_key === 'namesilo') {
-            $counts = self::nameSiloCalls($account);
-            if ($counts === null) { return ['value'=>self::CALLS_UNREAD, 'tone'=>null, 'state'=>null, 'sub'=>null, 'help'=>null]; }
-            $off = !is_int($counts['limit']) || $counts['limit'] < 1;
-            if ($off) { return ['value'=>null, 'tone'=>'danger', 'state'=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Failed, 'sub'=>self::LIMIT_UNSET, 'help'=>null]; }
-            $full = $counts['used'] >= $counts['limit'];
-            return ['value'=>number_format($counts['used']).' of '.number_format($counts['limit']), 'tone'=>null, 'state'=>$full ? \Paymenter\Extensions\Servers\Domains\Presentation\State::Paused : null,
-                'sub'=>($full ? 'Limit reached. ' : '').'Resets at midnight UTC', 'help'=>null];
+        $profile = Profiles::of($account->registrar_key);
+        if (!$profile) { return null; }
+        if ($profile->editableCallLimits && $account->environment !== 'live') {
+            $u=Offers::enomTestUsage($account);
+            if ($u===null||$u['day_limit']===null||$u['minute_limit']===null||$u['day']===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>Offers::enomTestFacts($account),'help'=>null]; }
+            $full=$u['day']>=$u['day_limit']||$u['minute']>=$u['minute_limit'];
+            $off=$u['day_limit']===0||$u['minute_limit']===0;
+            return ['value'=>number_format($u['day']).' of '.number_format($u['day_limit']),'tone'=>$off?'danger':null,'state'=>$full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null,'sub'=>$off?Offers::enomTestFacts($account):($full?'Limit reached. Try again later.':'Current 24-hour window'),
+                'help'=>'We also limit this login to '.$u['minute_limit'].' calls per minute. Failed calls count.'];
         }
-        if ($account->registrar_key!=='enom') { return null; }
-        if ($account->environment==='live') {
+        if ($profile->editableCallLimits) {
             try {
-                $binding=AccountBindings::binding($account);
-                $u=EnomLive::deployment($binding)?\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits::usage($binding):null;
-            } catch (\Throwable) { $u=null; }
-            if ($u===null) { return ['value'=>self::CALLS_UNREAD,'tone'=>null,'state'=>null,'sub'=>'Check the API credentials and Live account setup.','help'=>null]; }
-            $full=$u['used']>=$u['limit'];$off=$u['limit']===0;
-            return ['value'=>$off?null:number_format($u['used']).' of '.number_format($u['limit']),'tone'=>$off?'danger':null,'state'=>match(true){$off=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Failed,$full=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused,default=>null},'sub'=>$off?self::LIMIT_UNSET:($full?'Limit reached. ':'').'Resets at midnight UTC','help'=>'Failed and unsent calls count.'];
+                $binding = AccountBindings::binding($account);
+                $limit = Offers::reservations($binding)->limits($binding)['daily_call_cap'] ?? 0;
+                $used = LiveReservations::loginUsage($binding->registrarKey, $account->stable_identity, $binding->environment);
+                $counts = ['used'=>$used, 'limit'=>$limit];
+            } catch (\Throwable) { $counts = null; }
+        } else {
+            $counts = self::nameSiloCalls($account);
         }
-        $u=Offers::enomTestUsage($account);
-        if ($u===null||$u['day_limit']===null||$u['minute_limit']===null||$u['day']===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>Offers::enomTestFacts($account),'help'=>null]; }
-        $full=$u['day']>=$u['day_limit']||$u['minute']>=$u['minute_limit'];
-        $off=$u['day_limit']===0||$u['minute_limit']===0;
-        return ['value'=>number_format($u['day']).' of '.number_format($u['day_limit']),'tone'=>$off?'danger':null,'state'=>$full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null,'sub'=>$off?Offers::enomTestFacts($account):($full?'Limit reached. Try again later.':'Current 24-hour window'),
-            'help'=>'We also limit this login to '.$u['minute_limit'].' calls per minute. Failed calls count.'];
+        if ($counts === null) {
+            $sub = $profile->editableCallLimits ? 'Check the API credentials and Live account setup.' : null;
+            return ['value'=>self::CALLS_UNREAD, 'tone'=>null, 'state'=>null, 'sub'=>$sub, 'help'=>null];
+        }
+        $help = $profile->editableCallLimits ? 'Failed and unsent calls count.' : null;
+        if (!is_int($counts['limit']) || $counts['limit'] < 1) {
+            return ['value'=>null, 'tone'=>'danger', 'state'=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Failed, 'sub'=>self::LIMIT_UNSET, 'help'=>$help];
+        }
+        $full = $counts['used'] >= $counts['limit'];
+        return ['value'=>number_format($counts['used']).' of '.number_format($counts['limit']), 'tone'=>null,
+            'state'=>$full ? \Paymenter\Extensions\Servers\Domains\Presentation\State::Paused : null,
+            'sub'=>($full ? 'Limit reached. ' : '').'Resets at midnight UTC', 'help'=>$help];
     }
     public static function nameSiloCalls(Account $account): ?array
     {
         try {
             $binding = AccountBindings::binding($account);
             $policy = Offers::reservations($binding);
-            $calls = (new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations($policy, $binding->environment))->dailyCalls($binding);
+            $calls = (new LiveReservations($policy, $binding->environment))->dailyCalls($binding);
             foreach (['commands', 'consumers'] as $group) { arsort($calls[$group]); }
             return [...$calls, 'limit'=>$policy->limits($binding)['daily_call_cap']];
         } catch (\Exception) { return null; }

@@ -12,7 +12,7 @@ use Filament\Notifications\Notification;
 use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers, Profiles};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarPage, RegistrarRows, Sheet};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\{RestoreCostAction, SettingsActions};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost;
@@ -74,7 +74,7 @@ class RegistrarAccount extends DetailPage
         $toast=Notification::make()->title(match($code){'refreshed'=>'Balance updated','rate_limited'=>'Wait a minute before checking again.',default=>self::BALANCE_UNCHECKED})
             ->body(match($code){'configuration_unavailable'=>'Check the account settings in the System checks.',
                 'not_answering'=>$this->status()['reason'],
-                'test_call_refused'=>$record?->environment==='live'?'Our live Enom safety check stopped this request. Check our daily safety limits on this page.':RegistrarFacts::testCallFacts($record),default=>null});
+                'test_call_refused'=>$record?->environment==='live'?'Our live Enom safety check stopped this request. Check our daily safety limits on this page.':Offers::enomTestFacts($record),default=>null});
         match($code){'refreshed'=>$toast->success(),'rate_limited'=>$toast->warning(),default=>$toast->danger()};
         $toast->send();
     }
@@ -269,7 +269,7 @@ class RegistrarAccount extends DetailPage
         // An unlisted Live account has no limits to read, and Site setup says so.
         if ($calls['value'] === RegistrarFacts::CALLS_UNREAD && AccountChecklist::unlisted($a)) { $calls['sub'] = null; }
         $row = [...self::fact('API calls', $calls['value'], $calls['sub'], $calls['help']), 'tone' => $calls['tone'], 'state' => $calls['state']];
-        if ($a->registrar_key !== 'namesilo') { return [[...$row, 'edit' => true, 'buttons' => [$this->setup('call_limits')]]]; }
+        if (Profiles::of($a->registrar_key)?->editableCallLimits) { return [[...$row, 'edit' => true, 'buttons' => [$this->setup('call_limits')]]]; }
         return [[...$row, 'buttons' => [self::short(Action::make('api_calls')->label('View calls')->modalWidth('md')
             ->modalHeading('API calls, today (UTC)')
             ->modalContent(function () {

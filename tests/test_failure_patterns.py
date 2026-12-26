@@ -48,7 +48,7 @@ DATABASE = {
     'Dispatch/RegistrarRegistry.php': (2, 'A credential check that fails is unconfirmed, never verified.'),
     'Enom/AccountVerifier.php': (1, 'As above.'),
     'NameSilo/CredentialAuthenticator.php': (1, 'As above.'),
-    'Enom/Accounts/ApiCallLimits.php': (2, 'Unknown limits show as unknown; sends check their own.'),
+    'Enom/Accounts/ApiCallLimits.php': (1, 'Unknown limits show as unknown; sends check their own.'),
     'Enom/Accounts/EnomBillZones.php': (1, 'An unsaved sample is logged and taken again.'),
     'Enom/Accounts/TestReservationPolicy.php': (1, 'An unreadable count stays unknown on the staff page.'),
     'Enom/Driver.php': (1, 'Keeps only a used-up budget; every subclass, so a database error, is thrown on.'),
