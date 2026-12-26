@@ -83,14 +83,7 @@
   "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
  ],
  "Registrars/Accounts/LocalAccountEnrollment.php": [
-  "Registrars\\NameSilo\\AccountVerifier",
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox",
-  "Registrars\\NameSilo\\Api\\DeadlineTransport",
-  "Registrars\\NameSilo\\Client",
-  "Registrars\\NameSilo\\CredentialAuthenticator",
-  "Registrars\\NameSilo\\Driver",
-  "Registrars\\NameSilo\\LiveRuntime",
-  "Registrars\\NameSilo\\TestRuntime"
+  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
  "Registrars/Accounts/NameSiloFeatureSettings.php": [
   "Registrars\\Accounts\\EnomLiveActivation",

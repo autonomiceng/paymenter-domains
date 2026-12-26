@@ -3,11 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 /** Stable local lineage independent of credentials and provider contacts. */
 final class LocalAccountEnrollment
@@ -16,29 +13,6 @@ final class LocalAccountEnrollment
     public const PREFIX = 'local-account-enrollment:';
     public static function enrolled(Account $account): bool
     { return str_starts_with($account->stable_identity, self::PREFIX); }
-    public static function bootstrap(RegistrarRegistry $registry, ?NameSilo\Api\DeadlineTransport $transport = null): bool
-    {
-        $environment = Environment::tryFrom((string) config('domains.namesilo_account.environment', ''));
-        if (!$environment) { return false; }
-        if (NameSiloSandbox::enabled()) { throw new \DomainException('Choose one NameSilo enrollment composition.'); }
-        // The admitted read runtime for this deployment: the domain reader and the adoption reader share it.
-        $runtime = static function(AccountBinding $binding, Clock $clock) use ($environment): \Closure {
-            if($binding->environment!==$environment){throw new \DomainException('Credential environment changed.');}
-            return $environment===Environment::Test?NameSilo\TestRuntime::reader($binding,$clock):NameSilo\LiveRuntime::reader($binding,$clock);
-        };
-        $registry->register('namesilo', RegistrarRegistry::CREDENTIAL_KEYS['namesilo'], new NameSilo\AccountVerifier,
-            static fn(AccountBinding $binding): NameSilo\Driver => $runtime($binding, app(Clock::class))($binding),
-            static function (AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): NameSilo\Driver {
-                if ($binding->environment !== $environment) { throw new \DomainException('Credential environment changed.'); }
-                if($environment===Environment::Live){
-                    return (NameSilo\LiveRuntime::reader($binding,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)))($binding);
-                }
-                return new NameSilo\Driver(new NameSilo\Client($binding, $credentials['api_key']), []);
-            }, false,
-            adoptionReaderFactory: RegistrarFactories::nameSiloAdoption($runtime),
-            authenticator: new NameSilo\CredentialAuthenticator($environment, $transport), readerEnvironment: $environment);
-        return true;
-    }
     /** Encoding failures must never retain a built-in trace containing the submitted key. */
     public static function keyFingerprint(#[\SensitiveParameter] array $credentials): string
     {

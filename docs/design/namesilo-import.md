@@ -1,7 +1,7 @@
 # NameSilo import
 
 The deployment supplies the shared [import path](adoption-preview.md) through
-`RegistrarFactories::nameSiloAdoption`. Discovery sends `listDomains` on the batch route
+`RegistrarFactories::bootstrapNameSilo`. Discovery sends `listDomains` on the batch route
 with skipExpired=1 and pageSize=100, starting at page 1. It requires code 300 and
 checks the returned page, size and total. A wrapped singleton becomes one row.
 An explicit null or empty list requires a zero total.
