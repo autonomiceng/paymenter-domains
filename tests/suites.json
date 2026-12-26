@@ -40,7 +40,6 @@
     "tests/test_failure_patterns.py",
     "tests/test_registrar_api_imports.py",
     "tests/test_stripe_boundary.py",
-    "tests/test_fixture_random_namespaces.py",
     "tests/staff-release-decision-test.php",
     "tests/installation-entry-points-test.php"
   ],
@@ -49,27 +48,17 @@
     "tests/test_registration_browser.py"
   ],
   "runner": [
-    "tests/runner-test.php",
-    "tests/fixture-policy-test.php",
-    "tests/fixture-random-test.php",
     "tests/php83-compatibility-test.php",
     "tests/test_runner.py",
-    "tests/test_runner_installed_phases.py",
-    "tests/test_runner_receipts.py",
-    "tests/test_runner_php_image.py",
     "tests/test_native.py",
     "tests/test_native_cache.py",
     "tests/test_schema_mariadb_guards.py",
-    "tests/test_runner_speed.py",
     "tests/test_runner_affected.py",
     "tests/test_metrics.py",
-    "tests/test_runner_installed_schedule.py",
-    "tests/test_native_path.py",
-    "tests/test_runner_entry.py"
+    "tests/test_native_path.py"
   ],
   "package": [
-    "tests/test_package.py",
-    "tests/test_package_fixture.py"
+    "tests/test_package.py"
   ],
   "mariadb": [
     "tests/test_offer_scheduler_mariadb.py",

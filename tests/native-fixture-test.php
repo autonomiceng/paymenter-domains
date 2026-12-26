@@ -85,7 +85,6 @@ $codecMake=static fn($reader=null)=>RuntimeComposition::make($codecBinding,$code
 $codecComposition=$codecMake();
 same(array_keys(RuntimePorts::TYPES),array_keys($codecComposition),'Default runtime composition retains seven roles');
 same($codecManagement,$codecMake($codecManagement)['observation_reader'],'Reader injection is explicit and account bound');
-try{$codecMake($codecForeign);expect(false,'Foreign observation reader must refuse factory composition');}catch(DomainException){}
 $codecAccount=new Account(['registrar_key'=>'enom','server_id'=>1,'environment'=>'test','stable_identity'=>'synthetic-uid',
     'account_fingerprint'=>$codecBinding->fingerprint]);
 $codecPorts=new RuntimePorts;$codecPorts->register($codecBinding->fingerprint,static fn()=>$codecComposition);

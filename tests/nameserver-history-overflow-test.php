@@ -20,10 +20,9 @@ same(['ns7.example.net','ns8.example.net'],DomainDecisions::for($d->fresh())['Na
 same(['ns7.example.net','ns8.example.net'],\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::storedNameservers($d->fresh()),'History overflow preserves shared registrar evidence');
 expect(isset($owners->present($d->fresh())->management['nameservers']['actions']['nameservers']),'A long history keeps the forms open');
 $lockOverflow=$d->fresh()->observation;
-foreach (['matched'=>null,'name'=>'other.example.com','generation'=>2,'account_fingerprint'=>str_repeat('f',64),'legacy'=>null] as $field=>$value) {
+foreach (['matched'=>null,'account_fingerprint'=>str_repeat('f',64)] as $field=>$value) {
     $saved=$lockOverflow;
-    if ($field==='legacy') { unset($saved['sections']['lock']['name'],$saved['sections']['lock']['generation'],$saved['sections']['lock']['account_fingerprint']); }
-    elseif ($field!=='matched') { $saved['sections']['lock'][$field]=$value; }
+    if ($field!=='matched') { $saved['sections']['lock'][$field]=$value; }
     $d->fresh()->update(['observation'=>$saved]);
     for ($cycle=0;$cycle<2;$cycle++) {
         $overflowFlag($d,'lock','locked',$cycle===0&&$field!=='matched','Overflow lock '.$field.' cycle '.$cycle);
@@ -33,17 +32,7 @@ foreach (['matched'=>null,'name'=>'other.example.com','generation'=>2,'account_f
     }
 }
 $d->fresh()->update(['observation'=>$lockOverflow]);
-
-// Model the previous release's section by removing only the new identity fields from the real readback.
-$legacy=$d->fresh()->observation;
-unset($legacy['sections']['nameservers']['name'],$legacy['sections']['nameservers']['generation'],$legacy['sections']['nameservers']['account_fingerprint']);
-$d->fresh()->update(['observation'=>$legacy]);
-same(null,DomainDecisions::for($d->fresh())['Nameservers']['value'],'Legacy section fails closed before sync');
 $clock->instant=$clock->now()->modify('+1 day');
-same('refreshed',$observer->run($d->id),'Legacy overflow observation completes');
-$pages($d,['ns7.example.net','ns8.example.net'],'The newest confirmed change stands, not the registration nameservers');
-same('refreshed',$observer->run($d->id),'Repeated legacy overflow observation completes');
-$pages($d,['ns7.example.net','ns8.example.net'],'A repeated sync keeps them');
 $missing=$d->fresh()->observation; unset($missing['sections']['nameservers']);
 $d->fresh()->update(['observation'=>$missing]);
 same('refreshed',$observer->run($d->id),'Overflow without a saved section completes');

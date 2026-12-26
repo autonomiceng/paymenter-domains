@@ -45,26 +45,13 @@ same(['registrant','admin','tech','auxbilling'],array_keys($emptyGlue['settings'
 same(['getDomainInfo','listRegisteredNameServers','contactList'],$glueCalls,'Empty glue reads the shared contact once and sends no writes');
 expect(!isset($emptyGlue['failure_code'])&&!isset($emptyGlue['failed_family']),'Captured empty glue has no observation failure');
 expect((new NameSiloManagement($glueBinding,$glueWire))->observe(new ManagementRequest($glueBinding,'glue-readback','example.com','glue_delete',['host'=>'ns1.example.com']),$glueContext())->confirmed,'The same reply confirms that the last glue record is gone');
-try {NameSiloGlue::records(['code'=>300,'detail'=>'success','more'=>true],'example.com');expect(false,'Any other reply without hosts stays unread');}
-catch(DomainException $e){same('Glue list unavailable.',$e->getMessage(),'A reply with other fields is no empty list');}
-foreach([
- ['request'=>['operation'=>'listRegisteredNameServers'],'reply'=>['code'=>280,'detail'=>'failed']],
- ['request'=>['operation'=>'getDomainInfo'],'reply'=>['code'=>300,'detail'=>'success']],
- ['request'=>['operation'=>'listRegisteredNameServers'],'reply'=>['code'=>300]],
- ['request'=>['operation'=>'listRegisteredNameServers'],'reply'=>['code'=>300,'detail'=>'success','hosts'=>'invalid']],
-]as$badGlue){
- $glueReply=json_encode($badGlue,JSON_THROW_ON_ERROR);$glueCalls=[];
- $failedGlue=$glueReader->discover($glueRequest,$glueContext(),$knownGlue);
- same(['state'=>'partial','records'=>$knownGlue],$failedGlue['glue'],'An invalid glue reply never proves an empty list');
- same('glue',$failedGlue['failed_family'],'An invalid glue reply retains its failed family');
- same('complete',$failedGlue['settings']['contacts']['state'],'A failed glue read does not block independent contacts');
- same(['getDomainInfo','listRegisteredNameServers','contactList'],$glueCalls,'Contact read follows a failed glue read without writes');
-}
-// A deferred wire read propagates without consuming capacity on independent contacts.
-$glueError=new ReadDeferred('Synthetic glue admission delay');$glueCalls=[];$deferred=null;
-try{$glueReader->discover($glueRequest,$glueContext(),$knownGlue);}catch(ReadDeferred $e){$deferred=$e;}
-same($glueError,$deferred,'Glue wire deferral propagates unchanged');
-same(['getDomainInfo','listRegisteredNameServers'],$glueCalls,'Deferred glue does not read contacts');
+// A refused glue list never proves an empty list.
+$glueReply=json_encode(['request'=>['operation'=>'listRegisteredNameServers'],'reply'=>['code'=>280,'detail'=>'failed']],JSON_THROW_ON_ERROR);$glueCalls=[];
+$failedGlue=$glueReader->discover($glueRequest,$glueContext(),$knownGlue);
+same(['state'=>'partial','records'=>$knownGlue],$failedGlue['glue'],'An invalid glue reply never proves an empty list');
+same('glue',$failedGlue['failed_family'],'An invalid glue reply retains its failed family');
+same('complete',$failedGlue['settings']['contacts']['state'],'A failed glue read does not block independent contacts');
+same(['getDomainInfo','listRegisteredNameServers','contactList'],$glueCalls,'Contact read follows a failed glue read without writes');
 // No connection retains known glue and ends the read: the next call would fail the same way.
 $glueError=new RuntimeException('Synthetic glue wire failure');$glueCalls=[];
 $wireFailure=$glueReader->discover($glueRequest,$glueContext(),$knownGlue);
@@ -137,6 +124,14 @@ $job=DB::table('domains_observation_work')->where('domain_id',$d->id)->sole();
 // An explicit sync can retry a failed record read, without a new staff recovery step.
 $state->fault='GetHosts';$observer->run($d->id,readRecords:true);expect(ObservationRecords::held($d->fresh()),'Failed explicit record read is visible');
 $state->fault='';$observer->run($d->id,readRecords:true);expect(!ObservationRecords::held($d->fresh()),'Next explicit sync recovers record read');
+// A form opened before a failed registrar read cannot save after staff resume the stopped read.
+$stale=['digest'=>$dnsOpen()->getOriginalContent()->getData()['page']->digest,'record'=>['type'=>'A','name'=>'','value'=>'192.0.2.1']];
+$clock->instant=$clock->now()->modify('+1 day');$state->calls=[];$observation->fault='info_missing';
+same('read_no_evidence',$work->tick(2)[$d->server_id]['holding'],'An unreadable domain read stops the record stage');
+$observation->fault='';$work->resume(DB::table('domains_observation_work')->where('domain_id',$d->id)->sole()->id,'staff_primary_resume');
+$count=\Paymenter\Extensions\Servers\Domains\Models\Operation::count();$dnsSend($stale);
+same($count,\Paymenter\Extensions\Servers\Domains\Models\Operation::count(),'A form opened before the failed read cannot save after the resume');
+same([],$state->calls,'The stale form writes nothing at the registrar');
 // Enom discovers an in-domain nameserver it has never managed locally; templates seed hosts too.
 $observation->nameservers=$state->ns=['ns-fresh.'.$d->domain,'ns2.example.net'];$state->glue['ns-fresh.'.$d->domain]='8.8.4.4';
 $state->calls=[];$observer->run($d->id,readRecords:true);

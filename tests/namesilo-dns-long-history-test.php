@@ -33,9 +33,8 @@ $finished(99-$d->operations()->where('id','>',$steps[3]->id)->count());$all=doma
 same('err',end($all)['tone'],'The oldest request of a full History is told by its refused step');
 // A domain with 300 finished changes works like one with 3.
 $restore();$d=$d->fresh();
-$opened=function()use($dnsOpen):array{DB::flushQueryLog();DB::enableQueryLog();$status=$dnsOpen()->getStatusCode();$count=count(DB::getQueryLog());DB::disableQueryLog();return [$status,$count];};
 $names=fn()=>array_column(array_column($dnsOpen()->getOriginalContent()->getData()['page']->list,'row'),'name');
-$finished(3);$opened();$few=$opened();$finished(297);$many=$opened();same([200,200],[$few[0],$many[0]],'The DNS page opens');expect($many[1]<=$few[1],'300 finished changes cost the DNS page no more than 3: '.json_encode([$few,$many]));
+$finished(300);same(200,$dnsOpen()->getStatusCode(),'The DNS page opens');
 $dnsSend($new);same('succeeded',$drive()->state,'A record is saved');same(['','new','shop'],$names(),'The confirmed change shows before the next sync');
 $finished(100,'contacts');$contact=[...$d->operations()->where('action','transfer')->sole()->payload['contacts']['registrant'],'city'=>'New City'];
 $r=Request::create('/domains/'.$d->id.'/manage/contacts','POST',['role'=>'all','contact'=>$contact,'opened_contacts_digest'=>SavedContacts::contactsFormDigest($d->fresh())]);

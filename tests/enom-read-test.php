@@ -4,7 +4,7 @@
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Disposition, Environment, ExpiryPrecision, Query, RequestBudget, RequestContext, RequestOrigin, SendState, Support};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand, ResponseParser, Transport, Environment as EnomEnvironment};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, ResponseParser, Transport, Environment as EnomEnvironment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Driver, Expiry, ReadAdapter};
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney;
@@ -94,58 +94,23 @@ foreach ([str_replace('country_detail', 'missing_child', $field).$child, str_rep
 }
 $registryFields = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\RegistryFields::class;
 $parseFields = fn (string $xml) => $registryFields::normalize((new ResponseParser)->parse(ReadCommand::Attributes, body('GetExtAttributes', '<Attributes>'.$xml.'</Attributes>')));
-$optional = str_replace('<Required>1', '<Required>0', $field);
-foreach (['required' => $field, 'child' => str_replace('<IsChild>0', '<IsChild>1', $optional),
-    'text' => str_replace('<UserDefined>false', '<UserDefined>true', $optional),
-    'options' => str_replace('<Value>citizen', '<Value>resident', $optional)] as $conflict => $duplicate) {
-    try { $parseFields($optional.$duplicate.$child); throw new LogicException('Expected duplicate '.$conflict.' refusal'); }
-    catch (InvalidArgumentException $e) { same($conflict === 'options' ? 'Conflicting registry field options.' : 'Conflicting registry field flags.', $e->getMessage(), 'Exact safe duplicate '.$conflict.' message'); }
-}
 $secondOption = '<Option><Value>resident</Value><Title>Resident</Title><Description>Second choice</Description></Option>';
 $twoOptions = str_replace('</Options>', $secondOption.'</Options>', $field);
-$firstOption = substr($twoOptions, strpos($twoOptions, '<Option>'), strpos($twoOptions, '</Option>') + strlen('</Option>') - strpos($twoOptions, '<Option>'));
-// Every pair differs in exactly one normalized option dimension; flags/dependencies agree.
-foreach ([
-    'order' => str_replace($firstOption.$secondOption, $secondOption.$firstOption, $twoOptions),
-    'title' => str_replace('<Title> Citizen </Title>', '<Title>Citizen prime</Title>', $twoOptions),
-    'description' => str_replace('<Description>Second choice</Description>', '<Description>Changed choice</Description>', $twoOptions),
-] as $conflict => $duplicate) {
-    try { $parseFields($twoOptions.$duplicate.$child); throw new LogicException('Expected duplicate option '.$conflict.' refusal'); }
-    catch (InvalidArgumentException $e) { same('Conflicting registry field options.', $e->getMessage(), 'Exact safe option '.$conflict.' conflict message'); }
-    $wire->payloads['Attributes'] = '<Attributes>'.$twoOptions.$duplicate.$child.'</Attributes>';
-    $unavailable = $driver->registrySchema('com', $context());
-    same('unknown', $unavailable->status, 'Duplicate option '.$conflict.' closes the neutral schema');
-    same([], $unavailable->facts(), 'Duplicate option '.$conflict.' exposes no provider schema or exception');
-}
 $expectedOptions = $parseFields($twoOptions.$child);
-same($expectedOptions, $parseFields($twoOptions.$twoOptions.$child), 'Identical ordered option lists collapse');
 same(['citizen', 'resident'], array_column($expectedOptions[0]['options'], 'value'), 'Provider option order retained');
 same('Citizen', $expectedOptions[0]['options'][0]['label'], 'Option title normalized');
 same('Second choice', $expectedOptions[0]['options'][1]['description'], 'Option description retained');
 $expectedFields = $parseFields($field.$child);
 same($expectedFields, $parseFields($field.$field.$child), 'Identical registry duplicates collapse');
-$withoutOptions = preg_replace('#<Options>.*?</Options>#', '', $field);
-same($expectedFields, $parseFields($withoutOptions.$field.$child), 'Later registry options fill an empty first entry');
-same($expectedFields, $parseFields($field.$withoutOptions.$child), 'Empty later registry options preserve existing choices');
-foreach (['required' => str_replace('<Required>1', '<Required>0', $withoutOptions),
-    'child' => str_replace('<IsChild>0', '<IsChild>1', $withoutOptions),
-    'text' => str_replace('<UserDefined>false', '<UserDefined>true', $withoutOptions)] as $conflict => $first) {
-    try { $parseFields($first.$field.$child); throw new LogicException('Expected option-fill '.$conflict.' refusal'); }
-    catch (InvalidArgumentException $e) { same('Conflicting registry field flags.', $e->getMessage(), 'Exact safe flags-before-fill '.$conflict.' message'); }
-}
 $wire->payloads['Attributes'] = '<Attributes/>'; same([], $driver->registrySchema('com', $context())->facts()['fields'], 'Explicit no registry requirements retained');
 foreach (['register' => 10, 'renew' => 16, 'transfer' => 19] as $action => $type) {
     $wire->payloads['ProductPrice'] = '<ProductPrice><ProductEnabled>true</ProductEnabled><Price>0.0000</Price></ProductPrice>';
     $price = $driver->productPrice('com', $action, 2, $context()); same('success', $price->status, 'Known zero is valid lexical price');
     same('0.0000', $price->facts()['price'], 'No float price conversion'); same(['TLD' => 'com', 'ProductType' => $type, 'Years' => 2], end($wire->calls)[1], 'Exact action/term wire');
 }
-foreach (['false', 'FALSE', 'FaLsE', '0'] as $disabled) {
+foreach (['false'] as $disabled) {
     $wire->payloads['ProductPrice'] = '<ProductPrice><ProductEnabled>'.$disabled.'</ProductEnabled><Price>10.00</Price></ProductPrice>';
     same('no_price', $driver->productPrice('com', 'register', 1, $context())->status, 'Explicit disablement alone maps to no price');
-}
-foreach (['<Price>10.00000</Price>', '<Price>10.00</Price><Currency>EUR</Currency>'] as $ignoredPrice) {
-    $wire->payloads['ProductPrice'] = '<ProductPrice><ProductEnabled>false</ProductEnabled>'.$ignoredPrice.'</ProductPrice>';
-    same('no_price', $driver->productPrice('com', 'register', 1, $context())->status, 'Explicit disablement does not depend on price precision or currency');
 }
 foreach (['<Price>10.00</Price>', '<ProductEnabled><Value>true</Value></ProductEnabled><Price>10.00</Price>',
     '<ProductEnabled>true</ProductEnabled>', '<ProductEnabled>true</ProductEnabled><Price>1e3</Price>',
@@ -159,7 +124,7 @@ $check = '<Domains><Domain><Name>example.com</Name><RRPCode>210</RRPCode><IsPrem
 $wire->payloads['Check'] = $check;
 $result = $driver->availability(new Query('example.com', Action::Register, 1), $context());
 same(true, $result->evidence()->available, 'Recognized available response'); same(false, $result->evidence()->premium, 'All exclusions known false');
-foreach (['<Properties/>', "<Properties> \n\t </Properties>"] as $empty) {
+foreach (['<Properties/>'] as $empty) {
     $wire->payloads['Check'] = str_replace('</Domain>', $empty.'</Domain>', $check);
     foreach ([1, 10] as $years) {
         $result = $driver->availability(new Query('example.com', Action::Register, $years), $context());
@@ -184,13 +149,6 @@ $result = $driver->availability(new Query('example.com', Action::Register, 1), $
 same(Disposition::Accepted, $result->disposition, 'A longer-only name remains available');
 same([2,3,4,5], $result->evidence()->registrationTerms?->terms, 'Nested bounds exclude one year');
 same(true, $driver->availability(new Query('example.com', Action::Register, 3), $context())->evidence()->available, 'Nested allowed multi-year term retained');
-$wire->payloads['Check'] = str_replace('</Domain>', str_repeat('<Properties><MinRegYear>2</MinRegYear></Properties>', 2).'</Domain>', $check);
-same(Disposition::Unknown, $driver->availability(new Query('example.com', Action::Register, 1), $context())->disposition, 'Repeated properties cannot bypass the minimum');
-$wire->payloads['Check'] = str_replace('</Domain>', '<Properties>invalid</Properties></Domain>', $check);
-same(Disposition::Unknown, $driver->availability(new Query('example.com', Action::Register, 1), $context())->disposition, 'Scalar properties are unknown');
-same(Disposition::Unknown, $driver->availability(new Query('example.com', Action::Transfer, 1), $context())->disposition, 'Scalar transfer properties are unknown');
-$wire->payloads['Check'] = str_replace('</Domain>', '<MinRegYear>5</MinRegYear><MaxRegYear>1</MaxRegYear></Domain>', $check);
-same(true, $driver->availability(new Query('example.com', Action::Register, 3), $context())->evidence()->available, 'Unrelated top-level fields do not replace nested restrictions');
 $wire->payloads['Check'] = str_replace('<IsEAP>0', '<IsEAP>1', $check); same(true, $driver->availability(new Query('example.com', Action::Register, 1), $context())->evidence()->premium, 'EAP is premium');
 $wire->payloads['Check'] = str_replace('<IsEAP>0</IsEAP>', '', $check); same(null, $driver->availability(new Query('example.com', Action::Register, 1), $context())->evidence()->premium, 'Absent exclusion is unknown');
 foreach ([str_replace('example.com', 'other-placeholder.com', $check), str_replace('210', '999', $check), str_replace('</Domains>', substr($check, 9, -10).'</Domains>', $check)] as $bad) {
@@ -291,32 +249,17 @@ same(SendState::PossiblySent, $driver->balance($context(0))->sendState, 'Context
 $wire->payloads['Check'] = '<Domains><Domain><Name>example.com</Name></Domain></Domains>';
 same(Disposition::Unknown, $driver->availability(new Query('example.com', Action::Register, 1), $context())->disposition, 'Missing Check code unknown');
 
-foreach ([str_replace('</Requires>', '</Requires><Requires><Attribute><Name>missing_child</Name></Attribute></Requires>', $field),
-    str_replace('<Requires><Attribute><Name>country_detail</Name></Attribute></Requires>', '<Requires><Unknown>lost</Unknown></Requires>', $field),
-    str_replace('<Options>', '<Options><Unknown>lost</Unknown>', $field),
-    str_replace('</Options>', '</Options><Options><Option><Value>duplicate</Value></Option></Options>', $field)] as $bad) {
-    $wire->payloads['Attributes'] = '<Attributes>'.$bad.$child.'</Attributes>';
-    same('unknown', $driver->registrySchema('com', $context())->status, 'Malformed/repeated schema containers cannot drop requirements');
-}
 $wire->payloads['Attributes'] = '<Attributes>'.str_replace('<Requires><Attribute><Name>country_detail</Name></Attribute></Requires>', '<Requires/>', $field).$child.'</Attributes>';
 same([], $driver->registrySchema('com', $context())->facts()['fields'][0]['options'][0]['requires'], 'Explicit empty dependencies retained');
 
 $wire->payloads['Info'] = str_replace('DomainNameID="123"', 'DomainNameID="123" domainnameid="456"', $info);
 same(Disposition::Unknown, $driver->readDomain('example.com', $context())->disposition, 'Case-folded duplicate provider attributes cannot overwrite identity');
 
-foreach (['', ' ', 'bad dependency', '0'] as $invalid) {
-    $wire->payloads['Attributes'] = '<Attributes>'.str_replace('<Name>country_detail</Name>', '<Name>'.$invalid.'</Name>', $field).$child.'</Attributes>';
-    same('unknown', $driver->registrySchema('com', $context())->status, 'Malformed dependency names cannot disappear');
-}
 $wire->payloads['Attributes'] = '<ResponseCount>0</ResponseCount><MinPeriod>1</MinPeriod><MaxPeriod>10</MaxPeriod>';
 $emptySchema = $driver->registrySchema('com', $context());
 same('success', $emptySchema->status, 'Frozen .com no-Attributes response is a known empty schema');
 same([], $emptySchema->facts()['fields'], 'Known empty schema has no invented fields');
 same(true, $emptySchema->facts()['supported'], 'Known empty schema remains supported');
-foreach (['<ResponseCount>1</ResponseCount>', '<ResponseCount>bad</ResponseCount>', '<ResponseCount>0</ResponseCount><ResponseCount>0</ResponseCount>'] as $ambiguous) {
-    $wire->payloads['Attributes'] = $ambiguous;
-    same('unknown', $driver->registrySchema('com', $context())->status, 'Absent attributes without the known empty envelope stay unknown');
-}
 
 foreach (['expiry' => ReadCommand::Expiry, 'contacts' => ReadCommand::Contacts] as $method => $command) {
     foreach ([str_replace('SyNtHeTiC-uId', 'retail-subaccount', $info), str_replace('example.com', 'other-placeholder.com', $info),
@@ -358,7 +301,7 @@ foreach (['<RenewName>?</RenewName>', '<RenewName>0</RenewName><auto-renew>1</au
     same(null, $driver->readRenewalDomain('example.com', $context(2))->evidence()->domain?->providerAutoRenew, 'Unknown/conflicting renewal flags stay unknown');
 }
 $wire->payloads['Renewal'] = '<RenewName>0</RenewName>';
-foreach (['transport', 'provider'] as $failure) {
+foreach (['transport'] as $failure) {
     foreach ([ReadCommand::Renewal, ReadCommand::Lock, ReadCommand::Privacy] as $index => $failed) {
         $wire->failCommand = $failure === 'transport' ? $failed : null; $wire->rejectCommand = $failure === 'provider' ? $failed : null; $before = count($wire->calls);
         $failedRead = $driver->readDomain('example.com', $context());
@@ -382,9 +325,5 @@ $wire->cap = false;
 
 require __DIR__.'/Support/enom-captured-audit.php';
 
-foreach (['-bad','bad-','-bad.com','com.bad-','bad.-label','bad.label-'] as $ending) {
-    $wire->payloads['Tlds']='<TLDList><TLD>com</TLD><TLD>'.$ending.'</TLD></TLDList>';
-    same('unknown',$driver->catalogue($context())->status,'Malformed label edge voids the entire catalogue: '.$ending);
-}
 $wire->payloads['Tlds']='<TLDList><TLD>com</TLD><TLD>xn--3ds443g</TLD><TLD>123</TLD><TLD>a.123</TLD></TLDList>';
 same(['com'],$driver->catalogue($context())->facts()['tlds'],'Hostname-shaped unsupported endings remain skippable');

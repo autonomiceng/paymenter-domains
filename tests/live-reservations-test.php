@@ -13,6 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{ApiCallLimits, EnomLive, EnomTestCallLimit};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 (new Installation)->install();
@@ -115,6 +117,19 @@ config(['domains.enom_live.accounts.second-local-account'=>['fingerprint'=>$seco
 Account::withVerifiedBindingWrite(fn()=>Account::where('server_id',$second->serverId)->sole()->update(['live_site'=>'https://billing.example.com']));
 same(LiveReservations::day(),EnomLiveCalls::read('Second-Local-Account'),'A listed login reads beside an account that can’t be read');
 same(1,(int)DB::table(EnomLiveCallSchema::TABLE)->where('account',hash('sha256','second-local-account'))->value('used'),'That read takes one call of its own daily limit');
+// A lowered Live call cap counts for the next reservation, without resetting usage or the spend ceiling.
+require_once __DIR__.'/Support/staff-tlds.php';
+$staff=staffUser(['admin.domains.view','admin.domains.manage-policy',Review::permission('configure')]);
+$capped=$account('enom','live-cap-uid');
+Account::withVerifiedBindingWrite(fn()=>Account::where('server_id',$capped->serverId)->sole()->update(['live_site'=>'https://billing.example.com']));
+config(['domains.enom_live.accounts.live-cap-uid'=>['fingerprint'=>$capped->fingerprint,'daily_call_cap'=>6,'daily_spend_limit_usd'=>'25.00']]);
+EnomLiveCalls::reserve($capped);EnomLiveCalls::reserve($capped);
+$ticket=Review::ticket($staff->id,$capped->serverId,null,'call_limits',Review::stamp($capped->serverId,null));
+ApiCallLimits::save(new Review($staff->id,$capped->serverId,null,'call_limits',$ticket,'Adjust our Live runaway guard'),['day'=>1,'minute'=>3]);
+$refused=false;try{EnomLiveCalls::reserve($capped);}catch(EnomTestCallLimit){$refused=true;}
+expect($refused,'A lowered Live cap counts for the next reservation');
+same(['25.00',2],[EnomLive::account($capped)['daily_spend_limit_usd'],(int)DB::table(EnomLiveCallSchema::TABLE)->where('account',hash('sha256','live-cap-uid'))->value('used')],
+    'Lowering keeps the spend ceiling and never resets reservations');
 // A day change after the conditional update must refuse while retaining that reservation.
 DB::listen(static function($query)use($clock):void {
     if(str_starts_with($query->sql,'update')&&str_contains($query->sql,EnomLiveCallSchema::TABLE)){$clock->instant=$clock->instant->modify('+1 day');}

@@ -178,7 +178,7 @@ def main(scenario, *, private_copy=False):
             phase(name)
         if scenario == 'held':
             phase('held')
-            # Staff identity, balance and rotation run from source in tests/enom-identity-*-test.php.
+            # Staff identity and rotation run from source in tests/enom-identity-*-test.php.
             phase('catalogue')
             phase('upload', 'current')
             phase('catalogue-retained')

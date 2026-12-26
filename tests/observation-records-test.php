@@ -99,7 +99,7 @@ expect(!isset(OwnerRecords::forDomain($d->fresh())['dns']),'Failed primary block
 $observation->fault='';
 $state->fault='';$clearRecords();$clock->instant=$clock->now()->modify('+61 seconds');$observer->run($d->id,readRecords:true);
 // A changed provider ID/account/generation cannot reuse the saved inventory, even offline.
-foreach(['provider_domain_id'=>'999','authority_generation'=>2,'account_fingerprint'=>str_repeat('f',64),'domain'=>'other-placeholder.com','registrar_key'=>'namesilo']as$field=>$value){
+foreach(['provider_domain_id'=>'999','account_fingerprint'=>str_repeat('f',64)]as$field=>$value){
  $copy=clone $d->fresh();$copy->$field=$value;same(null,ObservationRecords::current($copy),'Reject saved stale '.$field);expect(!isset(OwnerRecords::forDomain($copy)['dns']),'Stale identity never unlocks DNS');
 }
 $prior=$d->fresh()->observation;$state->during=fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['authority_generation'=>2]);

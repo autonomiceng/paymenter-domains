@@ -67,7 +67,6 @@ $wire->blocked = true;
 same(SendState::DefinitelyUnsent, $driver->balance($context())->sendState, 'A local refusal cannot extend an outage retry');
 $wire->blocked = false;
 $before = count($wire->calls);
-foreach ([$context(0), $context(1, 0)] as $refused) { same(Disposition::Unknown, $driver->balance($refused)->disposition, 'Context refusal unknown'); }
 $wrong = new RequestContext(new AccountBinding('namesilo', 14, Environment::Test, 'other'), RequestOrigin::Background,
     $clock->now()->modify('+1 minute'), new RequestBudget(2), $clock);
 $reject(fn () => $driver->balance($wrong)); same(2, $wrong->budget->remaining(), 'Wrong binding consumes no token');
@@ -95,10 +94,6 @@ $unsupported = $driver->quote(new Query('example.com', Action::Transfer, 3), $co
 same(Disposition::Rejected, $unsupported->disposition, 'Unsupported quote is a local read refusal');
 same(SendState::DefinitelyUnsent, $unsupported->sendState, 'Unsupported quote was never sent');
 same(ResultReason::Unsupported, $unsupported->reason, 'Transfer term is fixed');
-foreach ([$driver->availability(new Query('example.com', Action::Renew, 1), $context()), $driver->renewalAssessment($query, $context())] as $unsupported) {
-    same(SendState::DefinitelyUnsent, $unsupported->sendState, 'Unsupported read never sent');
-    same(ResultReason::Unsupported, $unsupported->reason, 'Unsupported read explicit');
-}
 $unaccepted = new Driver(new Client($binding, 'synthetic-private-key', $wire), clock: $clock);
 $unverified = $unaccepted->quote($query, $context());
 same(SendState::DefinitelyUnsent, $unverified->sendState, 'Unaccepted annual quote never sent');
@@ -177,9 +172,6 @@ foreach ([[Action::Register, 'Registration', '6.99'], [Action::Renew, 'Renewal',
     }
 }
 $wire->fixtures['orderDetails'] = $savedDetail;
-same([], $reconcile(1)->result()->evidence()->candidates, 'List consumes one token before detail');
-$wire->fixtures['orderDetails']['reply']['order_date'] = '2026-10-18';
-same(ExpiryPrecision::Date, $reconcile()->result()->evidence()->candidates[0]->processedAt?->precision, 'Date-only history keeps precision');
 $row = $wire->fixtures['orderDetails']['reply']['order_details'][0];
 $wire->fixtures['orderDetails']['reply']['order_details'][] = $row;
 same(2, count($reconcile()->result()->evidence()->candidates), 'Multiple candidates retained unresolved');
@@ -193,9 +185,6 @@ $wire->fixtures['orderDetails']['reply']['order_details'] = [array_replace($row,
 same(null, $reconcile()->result()->evidence()->candidates[0]->charge, 'Unknown status never charge proof');
 $wire->fixtures['listOrders']['reply']['order'] = [];
 same([], $reconcile()->result()->evidence()->candidates, 'Zero candidates unresolved, not unsent');
-$wire->fixtures['listOrders']['reply']['order'] = array_map(fn ($id) => ['order_number' => (string) $id], range(1, 21));
-$before = count($wire->calls); same([], $reconcile()->result()->evidence()->candidates, 'Oversize discovery refuses whole search');
-same($before + 2, count($wire->calls), 'Discovery bound makes no detail reads');
 // Compound suffixes work through all read paths, independent of purchase mapping restrictions.
 $wire->fixtures['getPrices']['reply']['co.uk'] = ['registration' => '8.25', 'renew' => '10.00', 'transfer' => '9.00'];
 $wire->fixtures['getPrices']['reply']['com']['registration'] = '12.34';

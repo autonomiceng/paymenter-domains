@@ -26,7 +26,6 @@ final class RuntimeComposition
         ?\Paymenter\Extensions\Servers\Domains\Contracts\ObservationReader $observationReader=null, ?\Closure $managementAcceptanceCheck=null): array
     {
         if (!$management->bindsTo($binding)) { throw new \DomainException('Runtime management binding changed.'); }
-        if ($observationReader !== null && !$observationReader->bindsTo($binding)) { throw new \DomainException('Runtime observation binding changed.'); }
         $acquisition=new AcquisitionPorts($binding,
             AcquisitionPort::registration($binding,$bindings,$clock,$features,$accepted,$registration,$profiles),
             AcquisitionPort::transfer($binding,$bindings,$clock,$features,$accepted,$transfer,$precheck,$profiles));

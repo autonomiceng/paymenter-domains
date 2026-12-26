@@ -132,8 +132,6 @@ FROZEN_WAIT_SITES = {
     },
     'namesilo-profile-operations-test.php': {'ledger read': 1, 'ledger write': 1},
     'native-paid-runtime-ports-test.php': {'unchecked operation': 1},
-    'observation-acquisition-work-test.php': {'wait literal': 2},
-    'observation-namesilo-followup-test.php': {'unchecked run': 1},
     'observation-test.php': {'ledger write': 1},
     'offer-pay-check-test.php': {'unchecked commerceCheckout': 2, 'unchecked creditRetired': 2, 'unchecked stop': 9},
     'operation-writer-test.php': {'ledger read': 2, 'ledger write': 4},
@@ -143,7 +141,6 @@ FROZEN_WAIT_SITES = {
         'unchecked addPayment': 1, 'unchecked invoice': 4, 'unchecked retireUnpaid': 1, 'unchecked run': 2,
     },
     'pay-check-test.php': {'unchecked commerceCheckout': 1, 'unchecked stop': 1},
-    'provider-send-guard-operation-test.php': {'ledger read': 1},
     'refund-renewals-test.php': {'ledger read': 3, 'ledger write': 8},
     'registrar-balances-test.php': {'seed': 1, 'unchecked addPayment': 1},
     'registrar-purchase-answer-test.php': {'ledger read': 1},
@@ -222,6 +219,7 @@ FROZEN_WAIT_CHECKPOINTS = {
 # listed here by file and count, with its meaning, and is added to that file's allowed wait literals.
 ORDINARY_WAITING = {
     'Support/demo-console.php': (1, 'the TEST purchase outcome for every unfinished registration without a staff stop'),
+    'observation-test.php': (2, 'unsent orders waiting as observation inputs'),
     'staff-domain-page-test.php': (5, 'the row progress flag'),
     'staff-domains-test.php': (1, 'a SellRule row decision word'),
     'tld-pricing-publish-test.php': (1, 'the pricing dialog list of accounts still to publish'),

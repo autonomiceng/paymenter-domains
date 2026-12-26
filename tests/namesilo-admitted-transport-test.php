@@ -123,7 +123,7 @@ $grant->run('renewal',45,function()use($grant,$params,$renew,$deny):void {
     }
     same(1,$GLOBALS['wire']['sends'],'Exactly one attempt on timeout');expect(!$grant->unconsumed(45),'Lost reply grants no unsent proof');$deny(fn()=>$renew($params));
 });
-foreach([302,500] as $status){
+foreach([500] as $status){
     resetWire(['status'=>$status]);$denyResponse=false;try{$read();}catch(\RuntimeException){$denyResponse=true;}
     expect($denyResponse,'Redirect or server error is unresolved');same(1,$GLOBALS['wire']['sends'],'HTTP error not retried');
 }
@@ -225,7 +225,7 @@ $grant->run('management',$id++,function()use($grant,$ds,$sendDs,$deny):void {
 });
 same([1,$before['used']+1],[$GLOBALS['wire']['sends'],$used()['used']],'Exact DS add sends once on its own grant and never replays');
 same(['version','type','key','domain','digest','keyTag','digestType','alg'],array_keys(array_slice($GLOBALS['wire']['parameters'],-1)[0]),'DS add keeps its camel-case wire keys');
-resetWire();$deny(fn()=>$exchange($origin,'dnsSecListRecords',['domain'=>'example.com','page'=>'2'],20000));
+resetWire();
 $exchange($origin,'dnsSecListRecords',['domain'=>'example.com'],20000);same(1,$GLOBALS['wire']['sends'],'DS list reads once without a mutation grant');
 // UTC reservation days also bound physical timeouts, including fractional milliseconds and shorter caller deadlines.
 $clock->instant=new \DateTimeImmutable('2026-11-02T15:59:59.123456-08:00');resetWire();

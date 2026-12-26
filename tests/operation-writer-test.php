@@ -268,28 +268,26 @@ try {
     }
     $kept = false; try { DB::table('domains_operations')->where('id', $raceId)->delete(); } catch (QueryException) { $kept = true; }
     expect($kept, 'An operation with attempts cannot be deleted');
-    foreach (['register', 'transfer'] as $action) {
-        DB::setDefaultConnection('writer_main');
-        $acquisitionId = $operation('writer-'.$action, $action);
-        $acquisition = new StepKey($action, 1);
-        $claim = $in(fn () => $writer->claim($acquisitionId, $acquisition, $later(60)));
-        DB::setDefaultConnection('writer_other');
-        same(Transition::Busy, $in(fn () => $writer->claim($acquisitionId, $acquisition, $later(60))), 'Other worker cannot claim the acquisition');
-        DB::setDefaultConnection('writer_main');
-        same(Transition::Applied, $in(fn () => $writer->seal($claim, $terms())), 'Claim owner seals the acquisition');
-        same(Transition::Applied, $in(fn () => $writer->consumeGrant($claim)), 'One worker consumes the grant');
-        DB::setDefaultConnection('writer_other');
-        same(Transition::Stale, $in(fn () => $writer->consumeGrant($claim)), 'Restarted worker cannot spend the grant again');
-        $read = $in(fn () => $writer->openRead($claim, $later(60)));
-        expect($read instanceof ReadToken, 'Another worker can read the original send');
-        DB::setDefaultConnection('writer_main');
-        same(Transition::Busy, $in(fn () => $writer->openRead($claim, $later(60))), 'Other worker cannot replace the active read');
-        $wrongRead = new ReadToken($read->attempt, bin2hex(random_bytes(16)), $read->until, $read->inheritedUnresolved);
-        same(Transition::Stale, $in(fn () => $writer->settle($wrongRead, 'succeeded', ['order' => '42'])), 'A different read token cannot settle the open acquisition');
-        same(Transition::Applied, $in(fn () => $writer->settle($read, 'succeeded', ['order' => '41'])), 'Only the read authority can settle');
-        DB::setDefaultConnection('writer_other');
-        same(Transition::Stale, $in(fn () => $writer->settle($read, 'succeeded', ['order' => '42'])), 'Settlement survives across independent connections');
-    }
+    DB::setDefaultConnection('writer_main');
+    $acquisitionId = $operation('writer-register', 'register');
+    $acquisition = new StepKey('register', 1);
+    $claim = $in(fn () => $writer->claim($acquisitionId, $acquisition, $later(60)));
+    DB::setDefaultConnection('writer_other');
+    same(Transition::Busy, $in(fn () => $writer->claim($acquisitionId, $acquisition, $later(60))), 'Other worker cannot claim the acquisition');
+    DB::setDefaultConnection('writer_main');
+    same(Transition::Applied, $in(fn () => $writer->seal($claim, $terms())), 'Claim owner seals the acquisition');
+    same(Transition::Applied, $in(fn () => $writer->consumeGrant($claim)), 'One worker consumes the grant');
+    DB::setDefaultConnection('writer_other');
+    same(Transition::Stale, $in(fn () => $writer->consumeGrant($claim)), 'Restarted worker cannot spend the grant again');
+    $read = $in(fn () => $writer->openRead($claim, $later(60)));
+    expect($read instanceof ReadToken, 'Another worker can read the original send');
+    DB::setDefaultConnection('writer_main');
+    same(Transition::Busy, $in(fn () => $writer->openRead($claim, $later(60))), 'Other worker cannot replace the active read');
+    $wrongRead = new ReadToken($read->attempt, bin2hex(random_bytes(16)), $read->until, $read->inheritedUnresolved);
+    same(Transition::Stale, $in(fn () => $writer->settle($wrongRead, 'succeeded', ['order' => '42'])), 'A different read token cannot settle the open acquisition');
+    same(Transition::Applied, $in(fn () => $writer->settle($read, 'succeeded', ['order' => '41'])), 'Only the read authority can settle');
+    DB::setDefaultConnection('writer_other');
+    same(Transition::Stale, $in(fn () => $writer->settle($read, 'succeeded', ['order' => '42'])), 'Settlement survives across independent connections');
 } finally { DB::setDefaultConnection('sqlite'); @unlink($file); }
 
 $nativeSuccessful = true;

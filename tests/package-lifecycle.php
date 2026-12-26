@@ -225,7 +225,6 @@ if($phase==='server-delete'){
     require __DIR__.'/Support/runtime-activation.php';
 }elseif($phase==='namesilo-enrollment'){
     require __DIR__.'/Support/namesilo-enrollment-wire.php';
-    $enrollmentInstalledSmoke=true;
     require __DIR__.'/Support/namesilo-enrollment-staff.php';
     expect(str_starts_with((new ReflectionClass(Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox::class))->getFileName(),base_path('extensions/Servers/Domains/')),'Enrollment uses installed ZIP');
 }elseif($phase==='catalogue'){

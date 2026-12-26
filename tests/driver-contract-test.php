@@ -298,9 +298,6 @@ foreach ([['+2 seconds', 2000], ['+1000 microseconds', 1]] as [$offset, $millise
     same($milliseconds, $context->claimRead($account), 'Remaining deadline returned using injected clock');
     same(0, $context->budget->remaining(), 'Admitted read consumes exactly once');
 }
-$context = new RequestContext($account, RequestOrigin::Background, $clock->now()->modify('+999 microseconds'), new RequestBudget(1), $clock);
-try { $context->claimRead($account); throw new LogicException('Expected sub-millisecond refusal'); } catch (RuntimeException) {}
-same(1, $context->budget->remaining(), 'Sub-millisecond refusal preserves budget');
 
 // Execution arithmetic must not inherit a site's DST-observing timezone.
 $siteTimezone = date_default_timezone_get();

@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 // Retired synchronous import/fill algorithm coverage lives in offer-feed-test.php and
 // offer-work-test.php. Active review/withdrawal/restore coverage: offer-staff-policy-test.php,
-// offer-restore-sales-test.php; physical cap/stale reviews: enom-test-send-limit-test.php.
+// offer-restore-sales-test.php.
 // Frozen checkout/funding remains in offer-commerce-test.php and installed registration phases.
 $clock=new class implements \Paymenter\Extensions\Servers\Domains\Contracts\Clock { public DateTimeImmutable $at;public function __construct(){$this->at=new DateTimeImmutable('2026-11-02T12:00:00Z');}public function now():DateTimeImmutable{return $this->at;} };
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();

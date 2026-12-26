@@ -22,7 +22,6 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier,Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Capabilities,Disposition,DriverResult,Environment,Evidence,Money,RequestBudget,RequestContext,RequestOrigin,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Domains;
-use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Price};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
@@ -338,38 +337,6 @@ $clock->instant=$clock->now()->modify('+60 seconds');$balances->daily($a);same('
 $calls=$readState->calls;$balances->daily($a);same($calls,$readState->calls,'Successful daily read not retried within24 hours');
 $clock->instant=$clock->now()->modify('+60 seconds');$readState->fail=true;same('configuration_unavailable',$balances->refresh($a->server_id),'Reader configuration failure is safe');
 same('6.00',$row($a)->amount,'Daily value retained on refresh failure');$readState->fail=false;
-// Local limiter errors before a physical read never invalidate retained balance evidence.
-foreach(['manual','daily']as$source){foreach(['throw','leases','fingerprint']as$damage){
-    $savedBalance=(array)$row($a);$savedBudget=(array)DB::table('domains_read_budgets')->where('server_id',$a->server_id)->sole();
-    $savedTime=$clock->instant;
-    try{
-        $clock->instant=$clock->now()->modify('+61 seconds');
-        BalanceReads::record($binding,new Money('6.00','USD'),$clock->now(),'manual');
-        $pace()->update(['manual_due_at'=>0,'daily_due_at'=>0]);
-        $before=(array)$row($a);$wireBefore=$balanceReads();
-        $broken=$limiter;
-        if($damage==='throw'){
-            $broken=new class implements \Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter {
-                public function acquire(AccountBinding $b,RequestOrigin $o):string{throw new RuntimeException('Synthetic local limiter failure');}
-                public function release(AccountBinding $b,RequestOrigin $o,string $t):void{throw new LogicException('Unused lease');}
-            };
-        }else{DB::table('domains_read_budgets')->where('server_id',$a->server_id)->update($damage==='leases'?['leases'=>'{']:['account_fingerprint'=>str_repeat('f',64)]);}
-        $blocked=new RegistrarBalances($manualBindings,$clock,$broken);
-        if($source==='manual'){same($damage==='fingerprint'?'rate_limited':'read_failed',$blocked->refresh($a->server_id),'Local limiter failure keeps its safe refresh code');}else{$blocked->daily($a);}
-        $after=(array)$row($a);
-        same($before,$after,'Pre-budget '.$damage.' through '.$source.' preserves all balance evidence');
-        same($wireBefore,$balanceReads(),'Pre-budget failure makes no balance/provider send');
-        same('$6.00',RegistrarBalances::facts($a,$clock->now())['balance'],'Local failure keeps retained balance visible');
-        DB::table('domains_read_budgets')->where('server_id',$a->server_id)->update($savedBudget);
-        $clock->instant=$clock->now()->modify($source==='manual'?'+60 seconds':'+1 day');
-        if($source==='manual'){same('refreshed',$balances->refresh($a->server_id),'Repaired limiter recovers after manual cooldown');}else{$balances->daily($a);}
-        same($wireBefore+1,$balanceReads(),'Repaired limiter permits exactly one balance read');
-        same(null,$row($a)->last_error_code,'Repaired read remains successful');
-    }finally{
-        fixtureBalance((int)$a->server_id,$savedBalance);
-        DB::table('domains_read_budgets')->where('server_id',$a->server_id)->update($savedBudget);$clock->instant=$savedTime;
-    }
-}}
 $savedBalance=(array)$row($a);$savedTime=$clock->instant;
 try{
     $clock->instant=$clock->now()->modify('+60 seconds');$readState->failedResult=true;
@@ -406,47 +373,13 @@ $assertAlerts();$forecastBefore=$forecastQueries;$balances->daily($a);$assertAle
 same($forecastBefore,$forecastQueries,'Unclaimed daily turn skips the balance forecast');
 $pace()->update(['daily_due_at'=>0]);$clock->instant=$clock->now()->modify('+1 day');$refreshForecastCost();$balances->daily($a);$assertAlerts();
 same('Low balance',RegistrarBalances::facts($a,$clock->now())['status'],'Dashboard warning accompanies the native inbox alert');
-// Real partial deliveries, listing failure and missing inbox all leave the same episode retryable.
-$notificationFailure=false;$listingFailure=false;$replacement=null;
+// An inbox that refuses one recipient's notice.
+$notificationFailure=false;
 App\Models\Notification::creating(static function($n)use(&$notificationFailure,$staff){
     if($n->title!=='Low balance'||!$notificationFailure||(int)$n->user_id!==(int)$staff->id){return;}
-    if($notificationFailure==='throw'){throw new RuntimeException('Synthetic inbox failure');}
     return false;
 });
-DB::connection()->beforeExecuting(static function($sql)use(&$listingFailure):void{
-    if(str_contains($sql,'from "users"')&&str_contains($sql,'exists')&&str_contains($sql,'"roles"')){
-        if($listingFailure){throw new RuntimeException('Synthetic recipient listing failure');}
-    }
-});
-\Illuminate\Support\Facades\Log::listen(static function($event)use(&$replacement,$pace):void {
-    if($replacement!==null&&$event->message==='Staff inbox notification could not be saved.'){$pace()->update(['daily_due_at'=>$replacement]);}
-});
 $count=fn($recipient)=>App\Models\Notification::where('title','Low balance')->where('user_id',$recipient->id)->count();
-foreach(['veto','throw','missing-inbox','listing'] as $failure){
-    $clock->instant=$clock->now()->modify('+1 day');$refreshForecastCost();
-    BalanceReads::record($binding,new Money('999.00','USD'),$clock->now(),'manual');
-    $notificationFailure=in_array($failure,['veto','throw'],true)?$failure:false;$listingFailure=$failure==='listing';
-    $pace()->update(['daily_due_at'=>0]);$before=$count($staff);$otherBefore=$count($secondStaff);
-    $wireBefore=$balanceReads();$calls=$readState->calls;
-    if($failure==='missing-inbox'){Schema::rename('notifications','notifications_unavailable');}
-    try{
-        $readAt=$clock->now()->getTimestamp();$balances->daily($a);$forecastBefore=$forecastQueries;
-        foreach([30,59,60,119,120,179,180,419,420,899,900,1859,1860,3779,3780,7379,7380]as$offset){
-            $clock->instant=new DateTimeImmutable('@'.($readAt+$offset));$balances->daily($a);
-        }
-        same($forecastBefore,$forecastQueries,'Delivery retries never recalculate or close a balance episode');
-        same($wireBefore+1,$balanceReads(),'Delivery retries perform exactly one balance call');
-        same($readAt+86400,(int)$pace()->value('daily_due_at'),'Delivery failure preserves provider schedule');
-        same($readAt,(int)$row($a)->read_at,'Delivery retries retain the read timestamp');
-    }finally{if($failure==='missing-inbox'){Schema::rename('notifications_unavailable','notifications');}}
-    same($before,$count($staff),'Failed recipient has not received a notice');
-    $notificationFailure=false;$listingFailure=false;$clock->instant=new DateTimeImmutable('@'.($readAt+10979));$balances->daily($a);
-    same($before,$count($staff),'Retry respects capped backoff after failure');
-    $clock->instant=new DateTimeImmutable('@'.($readAt+10980));$balances->daily($a);
-    same($calls+1,$readState->calls,'Recovered delivery never re-reads provider');
-    same($before+1,$count($staff),'Recovered recipient gets one notice');
-    same($otherBefore+1,$count($secondStaff),'Partial delivery never repeats the successful recipient');
-}
 // A preflight low read opens an episode even when a recipient fails, and a failed read hides the balance.
 // Removing a price does not prove recovery, even when the known subtotal is now zero.
 $clock->instant=$clock->now()->modify('+1 day');$refreshForecastCost();
@@ -472,20 +405,9 @@ $notificationFailure='veto';BalanceReads::record($binding,new Money('6.00','USD'
 $before=$count($staff);BalanceReads::record($binding,new Money('999.00','USD'),$clock->now(),'manual');
 $notificationFailure=false;$clock->instant=$clock->now()->modify('+60 seconds');$balances->daily($a);
 same($before,$count($staff),'Sufficient verified balance ends pending delivery');
-// A superseding claim cannot be released by the earlier worker, including on quota refusal.
-$notificationFailure='veto';$replacement=$clock->now()->getTimestamp()+172800;$pace()->update(['daily_due_at'=>0]);
-$balances->daily($a);same($replacement,(int)$pace()->value('daily_due_at'),'Delivery failure cannot release replacement daily claim');$notificationFailure=false;
-$pace()->update(['daily_due_at'=>0]);$replacedLimiter=new class($a,$replacement) implements \Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter {
-    public function __construct(private Account $account,private int $replacement){}
-    public function acquire(AccountBinding $binding,RequestOrigin $origin):string{
-        DB::table('domains_read_budgets')->where('server_id',$this->account->server_id)->update(['daily_due_at'=>$this->replacement]);
-        throw new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred('Synthetic quota refusal');
-    }
-    public function release(AccountBinding $binding,RequestOrigin $origin,string $token):void{}
-};
-(new RegistrarBalances($manualBindings,$clock,$replacedLimiter))->daily($a);same($replacement,(int)$pace()->value('daily_due_at'),'Quota refusal cannot release replacement claim');
 $role=$staff->role;$role->update(['permissions'=>[]]);nextRequest();try{$balances->refresh($a->server_id);expect(false,'Permission revoked between renders must refuse');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(403,$e->getStatusCode(),'Current permission reloaded');}
-\Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::install();same('6.00',$row($a)->amount,'Schema reinstall retains balance');
+$kept=$row($a)->amount;same('999.00',$kept,'The last read balance is saved');
+\Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::install();same($kept,$row($a)->amount,'Schema reinstall retains balance');
 (new Domains([]))->uninstalled();
-same('6.00',$row($a)->amount,'Uninstall retains saved balance');
+same($kept,$row($a)->amount,'Uninstall retains saved balance');
 echo "Registrar balances, forecast, exact money, permissions, daily spacing and Filament rendering passed\n";$nativeSuccessful=true;

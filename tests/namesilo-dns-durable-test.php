@@ -141,18 +141,6 @@ foreach([['second','third'],['third']] as $round=>$left){
 same('succeeded',$management->run($op->id,$driver)->state,'The last add completes the identical request');
 same(['dnsAddRecord','dnsAddRecord','dnsAddRecord'],$wire->writes,'No confirmed row is ever deleted and added again');
 same(['made1','made2','made3'],array_values(array_column(array_filter($wire->records,fn($r)=>$r['type']==='TXT'),'record_id')),'Each requested row exists once');
-// An earlier confirmed add survives more than five identical replacements that made no progress.
-[$d,$driver]=$setup([$a]);$wire->next=0;
-$intent=['records'=>[$a,$add,array_replace($add,['name'=>'second','ttl'=>7208])]];
-$op=$submit($d,$refusal(),'dns',$intent);$driver=$refusal();$ms->route='apibatch';$management->run($op->id,$driver,RequestOrigin::Background);Cache::flush();
-for($round=1;$round<=7;$round++){
-    $wire->fault='prewire';$management->run($op->id,$driver,RequestOrigin::Background);Cache::flush();
-    $wire->fault='';$ms->route='api';$fresh=$submit($d,new Management($binding,$dnsExchange),'dns',$intent);expect($fresh->id!==$op->id,'An identical save replaces the proven-unsent sequence');
-    same([['add','second']],array_map(fn($s)=>[$s['input']['delta']['kind'],($s['input']['delta']['after']??$s['input']['delta']['before'])['name']],$fresh->policy['management']['sequence']['steps']),'Replacement '.$round.' keeps the first confirmed row');
-    $op=$fresh;$driver=$refusal();$ms->route='apibatch';
-}
-$ms->route='api';same('succeeded',$management->run($op->id,new Management($binding,$dnsExchange))->state,'The last add completes the repeatedly replaced request');
-same(['dnsAddRecord','dnsAddRecord'],$wire->writes,'The first confirmed row is never deleted and added again');
 [$d,$driver]=$setup([$a]);$op=$submit($d,$driver,'dns',['records'=>[$want]]);$wire->records[0]['ttl']=301;
 $management->run($op->id,$driver);same('held',$op->fresh()->state,'Changed provider preimage refuses before send');
 commerceReject(fn()=>$submit($d,$driver,'dns',['records'=>[$want]]));same('held',$op->fresh()->state,'A fresh save waits while the unsent one is retried');

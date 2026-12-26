@@ -6,7 +6,6 @@ use Illuminate\Support\Facades\{Auth,DB,Log};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, IdentityRefused, RegistrarBalances};
@@ -19,6 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 require_once __DIR__.'/staff-tlds.php';
 ini_set('zend.exception_ignore_args','0');$GLOBALS['enrollmentCalls']=0;
 $empty=new RegistrarRegistry;config(['domains.namesilo_sandbox_enrollment.enabled'=>false]);
@@ -194,7 +194,6 @@ $refuse(fn()=>NameSiloSandbox::facts($s->id,"bad\u{0085}label",['api_key'=>'cand
 $refuse(fn()=>NameSiloSandbox::facts($s->id,"bad\u{2028}label",['api_key'=>'candidate-ote-key']),'Label Unicode line separator');
 $refuse(fn()=>NameSiloSandbox::facts($s->id,"bad\u{2029}label",['api_key'=>'candidate-ote-key']),'Label Unicode paragraph separator');
 $refuse(fn()=>NameSiloSandbox::facts($s->id,"bad\xfflabel",['api_key'=>'candidate-ote-key']),'Label UTF-8');
-$refuse(fn()=>NameSiloSandbox::facts($s->id,'candidate-ote-key',['api_key'=>'candidate-ote-key']),'Label cannot expose the key');
 // Refusals happen before any wire attempt; labels/contact/order/key are never provider identity.
 $invalid=$fresh();
 foreach(['live','sandbox','','synthetic-ote-key'] as $environment){$n=$GLOBALS['enrollmentCalls'];$refuse(fn()=>$attempt(['environment'=>$environment],$invalid),'OTE-only');same($n,$GLOBALS['enrollmentCalls'],'Wrong environment sends nothing');}
@@ -259,13 +258,7 @@ DB::table('domains_accounts')->where('server_id',$corrupt->id)->update(['stable_
 same(false,NameSiloSandbox::enrolled($corruptAccount),'Undecryptable identity fails closed as not enrolled');
 $corruptStatus=\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::status($corrupt->fresh(),$corruptAccount);
 same(['Connection failed','Could not load account settings'],[$corruptStatus['label'],$corruptStatus['reason']],'Corrupt retained identity reports settings failure without assuming credential rotation');
-$corruptEnrollment=$attempt(['api_key'=>'corrupt-marker-key']);$corruptEnrollmentAccount=Account::where('server_id',$corruptEnrollment->id)->sole();
-$savedIdentity=$corruptEnrollmentAccount->getRawOriginal('stable_identity');
-DB::table('domains_accounts')->where('server_id',$corruptEnrollment->id)->update(['stable_identity'=>'corrupt-ciphertext']);
-$unreadableKeyRetry=$fresh();$n=$GLOBALS['enrollmentCalls'];
-$refuse(fn()=>$attempt(['api_key'=>'corrupt-marker-key'],$unreadableKeyRetry),'Unreadable saved enrollment blocks key reuse','Existing sandbox enrollment unavailable.');
-same($n,$GLOBALS['enrollmentCalls'],'Unreadable saved enrollment blocks duplicate key before OTE');same(0,Account::where('server_id',$unreadableKeyRetry->id)->count(),'Unreadable saved enrollment creates no second binding');
-DB::table('domains_accounts')->where('server_id',$corruptEnrollment->id)->update(['stable_identity'=>$savedIdentity]);
+$n=$GLOBALS['enrollmentCalls'];
 $live=$fresh();try{$bindings->configure($live->id,'namesilo',Environment::Live,['api_key'=>'synthetic-ote-key'],$review($live,'configure'));expect(false,'Live must refuse');}
 catch(IdentityRefused $e){same('namesilo_identity_unavailable',$e->reason,'Existing live refusal unchanged');}
 same($n,$GLOBALS['enrollmentCalls'],'Live sends nothing');

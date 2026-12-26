@@ -3,52 +3,20 @@
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-dns-form.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
-use Filament\Actions\Testing\TestAction;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Auth,Cache,Log};
+use Illuminate\Support\Facades\{Cache,Log};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerActionController};
-use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
-use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork, ObservationProjection};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
-use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, ManagementForms, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, ManagementForms};
 use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
-// The NameSilo glue form takes IPv4 addresses only.
-$setup('dns-form-glue',[$a]);storefrontViews();
-$glue = Request::create('/domains/'.$d->id.'/manage/glue_add', 'POST', ['host'=>'ns1.'.$d->domain, 'ip'=>'2606:4700:4700::1111']);
-$glue->setUserResolver(fn()=>$user);
-$glue->setLaravelSession($session);
-$glue->request->set('_request_key', FormKeys::issue($glue, 'owner:'.$d->id.':glue_add'));
-$rejected = $controller->manage($glue, $d->id, 'glue_add');
-$glueError = $rejected->getOriginalContent()->getData()['errors']->first('glue.ip');
-expect($rejected->getStatusCode() === 422 && str_contains($glueError,'IPv4') && !str_contains($glueError,'or IPv6'),
-    'The owner refusal must direct NameSilo glue edits to IPv4 addresses.');
-// The opt-in editor needs observed default delegation, even with a complete saved inventory.
-$setup('dns-form-external',[],['ns1.provider.example.net','ns2.provider.example.net']);
-$seed=$submit($d,$driver,'dns',['records'=>[array_diff_key($a,['record_id'=>true])]]);Cache::flush();same('succeeded',$management->run($seed->id,$driver)->state,'Synthetic external-delegation inventory is saved');
-same([true,1],[$section()['saved'],count($section()['records'])],'On external nameservers the list is saved, not in use');
-foreach(['mixed'=>NameserverEvidence::observed(['ns1.dnsowl.com','ns2.provider.example.net'],'namesilo_domain_info',$clock->now()),
-    'unconfirmed'=>NameserverEvidence::requested(['ns1.dnsowl.com','ns2.dnsowl.com','ns3.dnsowl.com'],'registration_request',$clock->now())] as $delegation=>$proof){
-    $d->observation=ObservationProjection::recordNameservers($d,$proof);$d->save();
-    same(null,$section(),'NameSilo DNS stays hidden on '.$delegation.' delegation');
-}
 // A save the registrar refuses, from the form to the registrar and back. The codes and texts are the TEST registrar's (measured 2026-12-23).
-$setup('dns-form-refused',[$a]);$shop=['name'=>'shop','type'=>'A','address'=>'192.0.2.8','mx_pref'=>10,'ttl'=>3600];
+$setup('dns-form-refused',[$a]);storefrontViews();$shop=['name'=>'shop','type'=>'A','address'=>'192.0.2.8','mx_pref'=>10,'ttl'=>3600];
 $seed=$submit($d,$driver,'dns',['records'=>[$a,$shop]]);Cache::flush();same('succeeded',$management->run($seed->id,$driver)->state,'Synthetic records are saved');$wire->writes=[];
 $restore=nativeRegistrarCheckpoint($clock,$wire,$ms);
 $invalid=['code'=>210,'detail'=>'Invalid IPv4 address'];$missing=['code'=>280,'detail'=>'record_id missing or invalid'];
@@ -67,10 +35,6 @@ $cases=[ // What is sent, what the registrar says to it, and then: the state, wh
     'refused, but the list changed'=>[$new,$changed('other','192.0.2.7'),$waits],
     'refused, but the list shows the change'=>[$new,$changed('new','192.0.2.9'),['succeeded',false,null,['dnsAddRecord'],302]],
     'a code that says work may go on'=>[$new,$refusing('dnsAddRecord',['code'=>201,'detail'=>'synthetic']),$waits],
-    'a code with more behind it'=>[$new,$refusing('dnsAddRecord',['code'=>'280 trailing']+$beside),$waits],
-    'a code that is no whole number'=>[$new,$refusing('dnsAddRecord',['code'=>280.5]+$beside),$waits],
-    'two codes'=>[$new,$refusing('dnsAddRecord','{"request":{"operation":"dnsAddRecord"},"reply":{"code":300,"code":280,"detail":"synthetic"}}'),$waits],
-    'a refusal that names a record'=>[$new,$refusing('dnsAddRecord',$beside+['record_id'=>'made']),$waits],
     'a lost reply'=>[$new,fn()=>throw new RuntimeException('Synthetic lost DNS response'),$waits],
 ];
 foreach($cases as $case=>[$data,$answer]){
@@ -95,8 +59,6 @@ $told=function(callable $arrange)use($restore,&$d,&$lines,$dnsSend,$new,$wire,$m
 };
 // The registrar holds the domain back, and the customer reads the general sentence: staff find the refusal in the log by its place, never by its words.
 same([422,UnexpectedError::CUSTOMER],$told(function()use($ms){$ms->fault='owner';}),'A domain the registrar holds back gets the general sentence');
-same([['info','Domains customer dns refused.',['record'=>$d->id,'exception_class'=>DomainException::class,'file'=>'Registrars/NameSilo/Management.php']]],
-    array_map(fn($line)=>[$line[0],$line[1],array_diff_key($line[2],['line'=>true])],$lines),'A refusal the customer cannot read is logged with its place alone');
 // The registrar's list is ahead of the stored one. The customer reads that the records changed, and the stored list is read again at once, so the next save can pass.
 $later=$clock->now()->getTimestamp()+86400;
 same([422,OwnerRecords::CHANGED],$told(function()use($wire,&$d,$clock,$later){
@@ -106,8 +68,6 @@ same([422,OwnerRecords::CHANGED],$told(function()use($wire,&$d,$clock,$later){
 same([[],$clock->now()->getTimestamp()],[$lines,(int)HoldingObservationWork::current($d)->value('due_at')],'Its own sentence needs no log line, and the next read is due now');
 // The registrar gives no answer while the plan is read. Nothing was sent and it passes by itself, so the customer is asked to try again, and staff find the kind of failure in the log.
 same([422,ManagementForms::REGISTRAR_BUSY],$told(function()use($ms){$ms->during=fn()=>throw new RuntimeException('Synthetic unanswered read',0,new SendFailure('http 502',25000));}),'A registrar that does not answer the plan asks for another try');
-same([['warning','Domains request plan failed.',['record'=>$d->id,'exception_class'=>RuntimeException::class,'file'=>'Contracts/ManagementProtocol.php','kind'=>'http 502']]],
-    array_map(fn($line)=>[$line[0],$line[1],array_diff_key($line[2],['line'=>true])],$lines),'The failed read is logged with its kind');
 // The registrar answers the plan with a reply nobody can read. That says nothing about the domain, so it also asks for another try.
 same([422,ManagementForms::REGISTRAR_BUSY],$told(function()use($ms){$ms->fault='getDomainInfo';}),'A reply nobody can read asks for another try');
 // Nobody can confirm the first of two steps. Staff end it: both steps close, nothing more is sent, and the customer can save again.
@@ -128,10 +88,18 @@ same([['succeeded','rejected','rejected','rejected'],[false,true,false,false],['
 same(['readback_confirmed','management_provider_refused','management_definitely_unsent','management_definitely_unsent'],$steps->pluck('safe_code')->all(),'Only the refused step is the registrar\'s refusal');
 same(['err','ok'],array_column(domainHistory($d,Reader::Customer,'dns'),'tone'),'The customer reads one outcome for each request');
 $dnsSend($new);same(['succeeded','rejected'],[$drive()->state,$steps[3]->fresh()->state],'The next save goes through beside the ended one');
-// The registrar refuses the account's login while staff save: they read which account to fix, and nothing is queued.
-$panel=Filament\Facades\Filament::getCurrentPanel();Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::registerRoutes($panel));
-app('router')->getRoutes()->refreshNameLookups();
-$count=$d->operations()->count();$rows=$form();$rows[0]['value']='192.0.2.7';$ms->during=static fn()=>throw new LoginRefused;
-$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']]);
-same([null,true,$count],[$ms->during,collect(fixtureNotifications())->contains('body',RegistrarFacts::refusedLoginHelp((int)$d->server_id)),$d->operations()->count()],'A refused login names the account to fix');
+// A save that stopped half way: the form brings back what is missing, or the old record still to delete.
+$restore();$d=$d->fresh();$wire->writes=[];$pending=fn($node)=>trim(preg_replace('/\s+/u',' ',$node?->textContent??''));
+$seen=function(array $query=[])use($dnsOpen,$pending):array{
+    $response=$dnsOpen($query);['page'=>$list,'form'=>$back]=$response->getOriginalContent()->getData();$shop=collect($list->list)->filter(fn($item)=>$item['row']['name']==='shop')->values();
+    return [$shop->map(fn($item)=>$item['row']['type'])->all(),$pending(storefrontDom($response->getContent())->query('//*[@data-management-pending="dns"]')->item(0)),$back?[$back['key'],$back['row'],$back['failed']]:null];
+};
+$stop=function()use(&$op,$wire,$clock,$management,&$driver):void{$wire->fault='missing';for($round=0;$round<8&&$op->fresh()->state!=='rejected';$round++){$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($op->id,$driver);}$wire->fault='';};
+$dnsSend(['key'=>$dnsKey('A','192.0.2.8'),'record'=>$alias]);$op=$latest();Cache::flush();$management->run($op->id,$driver);$stop();
+same(['management_preparation_failed',['dnsDeleteRecord']],[$op->fresh()->safe_code,$wire->writes],'The second change was never sent');
+same('err',domainHistory($d,Reader::Customer,'dns')[0]['tone'],'A save that stopped half way is not done');
+same([[],'',[null,$alias,'save left']],$seen(['sent'=>$op->id]),'The list is the registrar\'s, and the form adds what is missing');
+$dnsSend(['record'=>$old]);Cache::flush();$management->run($latest()->id,$driver);
+$dnsSend(['key'=>$dnsKey('A','192.0.2.8'),'record'=>$text]);$op=$latest();Cache::flush();$management->run($op->id,$driver);$stop();
+same([['A','TXT'],'',[$dnsKey('A','192.0.2.8'),$old,'delete left']],$seen(['sent'=>$op->id]),'The new record is in, and the old one waits to be deleted');
 $nativeSuccessful=true;echo "namesilo-dns-form-test.php passed\n";

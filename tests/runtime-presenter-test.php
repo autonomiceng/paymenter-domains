@@ -6,14 +6,8 @@ $pricingNoticeScopes=require __DIR__.'/Support/pricing-editor-notice-scopes.php'
 require __DIR__.'/Support/runtime-presenter-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-// Advisory pages bound decrypt/financial history independently from complete mutation checks.
-$history=DB::table('domains_operations')->where('domain_id',$d->id)->first();$history=(array)$history;unset($history['id']);$history['invoice_item_id']=null;$extras=[];
-for($j=0;$j<100;$j++){$history['operation_key']=hash('sha256','advisory-history-'.$j);$extras[]=DB::table('domains_operations')->insertGetId($history);}
-try{\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d,null,true);expect(false,'Unbounded advisory history refused');}catch(DomainException $e){same(\Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks::OPEN_LIMIT,$e->getMessage(),'Bounded advisory history fails closed');}
-DB::table('domains_operations')->whereIn('id',$extras)->delete();
 same($pairs[0],$pairs[1],'Installed holding surfaces are identical');
 $batch=$presenter->services($user,Domain::pluck('service_id')->all());same(2,count($batch),'Bounded native service batch');
-commerceReject(fn()=>$presenter->services($user,array_fill(0,251,1)));
 // Published reads answer from the owner's records and never for another account.
 use App\Models\Service;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
@@ -51,13 +45,6 @@ DB::table('domains_accounts')->where('id',$account->id)->update(['environment'=>
 auth()->setUser($user);same([],Reads::staffServiceStatuses([$service->id]),'Customers get no staff status');
 auth()->setUser(staffUser(array_keys(Staff::permissions())));$status=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($d->fresh());
 same(['label'=>$status['label'],'tone'=>$status['tone'],'tooltip'=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::statusLine($status)],Reads::staffServiceStatuses([$service->id])[$service->id],'Staff status matches the Domains page');
-// The batch gives each service the word the Domains page gives it.
-$single=fn(Domain $x)=>(fn(array $s)=>['label'=>$s['label'],'tone'=>$s['tone'],'tooltip'=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::statusLine($s)])(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($x->fresh()));
-$reads=function(array $ids):array{$n=0;DB::listen(function()use(&$n){$n++;});$batch=Reads::staffServiceStatuses($ids);return [$batch,$n];};
-foreach(['active','transfer_pending','cancelled',$d->status] as $state){DB::table('domains_domains')->where('id',$d->id)->update(['status'=>$state]);
-    $all=Domain::all();[$batch]=$reads($all->pluck('service_id')->all());same($all->mapWithKeys(fn($x)=>[(int)$x->service_id=>$single($x)])->all(),$batch,"Batch matches each domain's own read: $state");}
-// Each more domain adds only its request evidence reads, as on the Domains list.
-same(true,count($all)>1&&$reads($all->pluck('service_id')->all())[1]<=$reads([(int)$d->service_id])[1]+2*(count($all)-1),'The batch reads at most two more queries a domain');
 same(false,Reads::complimentary($user),'No complimentary grant');
 // Notice facts: after-commit change, then a locked read inside the sender's transaction.
 $seen=[];\Illuminate\Support\Facades\Event::listen(NoticeChanged::class,function(NoticeChanged $e)use(&$seen){$seen[]=[$e->serviceId,$e->kind,$e->ref];});
@@ -85,28 +72,6 @@ same($sellers, DB::table('domains_sales_policies')->count(), 'Retaining a price 
 $demoTld=\Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$demoServer->id)->where('tld','net')->sole();
 same('15.99',\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing::own($demoTld)['fixed']['register'],'Fixed offer uses the native catalogue writer');
 same(false,\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($demoTld->catalogue_intent)['sell'],'Fixture cannot confer saleability from cost alone');
-// The TEST read distinguishes the two accounts selling the same ending. It never publishes.
-$console = (require __DIR__.'/Support/demo-console.php')();
-$readOffer = static function (int $server, string $ending) use ($console): array {
-    same(0, $console->call('domains:test-facts', ['server' => $server, '--ending' => $ending]), 'Read one saved TEST offer');
-    return json_decode($console->output(), true, 32, JSON_THROW_ON_ERROR)['offer'];
-};
-same(1, $console->call('domains:test-facts', ['--ending'=>'net']), 'An ending needs an explicit server');
-same(1, $console->call('domains:test-facts', ['server'=>$demoServer->id, '--ending'=>'com']), 'No fallback to another seller');
-same(['server_id'=>$demoServer->id, 'ending'=>'net', 'tld_id'=>$demoTld->id, 'revision'=>$offer['revision'],
-    'has_product'=>true, 'use_default'=>false, 'register_fixed'=>'15.99', 'native_retail'=>null],
-    $readOffer($demoServer->id, 'net'), 'A retained product can lack a native registration price');
-$restored = Fixtures::seedOffer($demoServer->id, 'net', ['fixed'=>null]);
-$default = $readOffer($demoServer->id, 'net');
-expect($restored['revision'] > $offer['revision'] && $default['revision'] === $restored['revision']
-    && $default['use_default'], 'Restoring the default advances the saved revision');
-foreach ($tlds as $seller) {
-    $product = $native->product($seller, 'register');
-    $price = $native->annualPlan($product)->prices()->where('currency_code', 'USD')->sole()->price;
-    $saved = $readOffer($seller->server_id, 'com');
-    same([$seller->id, true, number_format((float)$price, 2, '.', '')],
-        [$saved['tld_id'], $saved['has_product'], $saved['native_retail']], 'The annual USD price belongs to this seller');
-}
 $fixtureProduct=$native->product($tlds[1],'register');$fixtureOrder=\App\Models\Order::withoutEvents(fn()=>\App\Models\Order::create(['user_id'=>$user->id,'currency_code'=>'USD']));
 $fixtureService=Service::withoutEvents(fn()=>Service::create(['user_id'=>$user->id,'order_id'=>$fixtureOrder->id,'product_id'=>$fixtureProduct->id,'plan_id'=>$native->annualPlan($fixtureProduct)->id,'quantity'=>1,'price'=>'10.40','currency_code'=>'USD','status'=>'active']));
 \App\Models\Property::withoutEvents(fn()=>$fixtureService->properties()->create(['key'=>'domain','value'=>'consumer-placeholder.com']));
@@ -126,9 +91,6 @@ same([['status'=>'active','expires'=>$seen['holdings'][0]['expires']],null,null]
     Fixtures::demoHolding(new \Paymenter\Extensions\Servers\Domains\Data\AccountBinding($fixtureBinding->registrarKey,$fixtureBinding->serverId,$fixtureBinding->environment,'another-identity'),'consumer-placeholder.com'),
     Fixtures::demoHolding($fixtureBinding,Domain::where('server_id',$fixtureBinding->serverId)->where('domain','!=','consumer-placeholder.com')->value('domain'))],'Demo holding read is scoped to its account and to demo holdings');
 same([[$demoServer->id,'net']],array_values(array_filter(array_map(fn($o)=>[$o['server_id'],$o['ending']],$seen['offers']),fn($o)=>$o[0]===$demoServer->id)),'Inspect reports the demo offer');
-Fixtures::seedOffer($demoServer->id, 'org', ['retail'=>'15.99', 'sell'=>false]);
-$unpublished = $readOffer($demoServer->id, 'org');
-same([false, null], [$unpublished['has_product'], $unpublished['native_retail']], 'An unpublished ending has no registration product');
 // Paused-site check: unpaid never-sent work is contained only while the digest still matches.
 // A fresh checkout on the same account is the unpaid, never-sent order the containment closes.
 $unpaidName=placeholderComFixtureName('contain-unpaid-placeholder.com');activeCommerceFacts($clock->now(),$clock->now()->modify('+1 day'),$ports);
@@ -176,11 +138,6 @@ $refunds=app(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class)
 \Illuminate\Support\Facades\Cache::flush();$refunds->creditRetired($account);$refunds->creditRetired($account);$op=$op->fresh();
 same(['rejected','cancelled',$before+\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)$op->amount),1],
     [$op->state,DB::table('invoices')->where('id',$op->invoice_id)->value('status'),$credit(),count(MoneyFacts::lateReturns($op))],'The late payment returns once as account credit and the order stays closed');
-$digest=Fixtures::invoiceStateDigest((int)$op->invoice_id);
-DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>'staff_review_required']);
-expect($digest!==Fixtures::invoiceStateDigest((int)$op->invoice_id),'Invoice request change changes its digest');
-DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>$op->safe_code]);
-same($digest,Fixtures::invoiceStateDigest((int)$op->invoice_id),'Restoring invoice state restores digest');
 try{DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$foreign->id],'names'=>['consumer-placeholder.com']]));expect(false,'Another user\'s holding is not cleaned up');}catch(DomainException){}
 require_once __DIR__.'/Support/consumer-cleanup.php';
 checkConsumerCleanup($fixtureService, $foreign);

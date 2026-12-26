@@ -1,6 +1,5 @@
 <?php
 // Reviewed NameSilo TEST account with requests on; MIT, Copyright (c) 2026 Autonomic Engineering.
-// Setup only: namesilo-test-activation-test.php owns the assertions on this state.
 declare(strict_types=1);
 require __DIR__.'/namesilo-test-enrolled.php';
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;

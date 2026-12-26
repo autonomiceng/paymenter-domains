@@ -60,7 +60,7 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         $nativeIds = $product->plans()->orderBy('id')->pluck('id')->all();
         $priceIds = DB::table('prices')->whereIn('plan_id', $nativeIds)->orderBy('id')->pluck('id')->all();
         $published = OfferState::decode($tlds[0]->fresh()->catalogue_published_revision);
-        unset($published['retailRule']); // Legacy publications have only offer/defaults/selection.
+        $published['retailRule'] = 1; // Published under an earlier retail rule.
         DB::table('domains_tlds')->where('id', $tlds[0]->id)->update(['catalogue_published_revision' => OfferState::json($published)]);
         $evidence = DB::table('domains_prices')->orderBy('id')->get()->mapWithKeys(fn($p)=>[$p->id=>costEvidence($p)])->all();
         $readsBefore = $reads->calls;

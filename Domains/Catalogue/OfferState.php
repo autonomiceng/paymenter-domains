@@ -148,14 +148,14 @@ final class OfferState
         return self::published($marker)?->retailRule === Retail::VERSION;
     }
     /** The saved publication, or null when there is none or it can't be read. Null reads as publication pending,
-     * so a bad marker never counts as current. A marker without retailRule predates retail versions. */
+     * so a bad marker never counts as current. */
     public static function published(mixed $marker): ?Revision
     {
         try { $saved = self::decode($marker); } catch (\JsonException|\TypeError) { return null; }
         $keys = array_keys($saved); sort($keys);
-        if (!in_array($keys, [['defaults', 'offer', 'selection'], ['defaults', 'offer', 'retailRule', 'selection']], true)) { return null; }
+        if ($keys !== ['defaults', 'offer', 'retailRule', 'selection']) { return null; }
         foreach ($saved as $value) { if (!is_int($value) || $value < 0) { return null; } }
-        return new Revision($saved['offer'], $saved['defaults'], $saved['selection'], $saved['retailRule'] ?? 0);
+        return new Revision($saved['offer'], $saved['defaults'], $saved['selection'], $saved['retailRule']);
     }
     /** The account sells this TLD to new customers: staff chose to sell it and its sales policy sends registrations or
      * transfers here. Costs, terms and publication are left out. */

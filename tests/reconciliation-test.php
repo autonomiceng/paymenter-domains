@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as EnomEnvironment, ReadCommand, Transport};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 // A sealed unknown attempt is otherwise eligible; current native funding must refuse before any read.
 foreach (['pending', 'paid'] as $invoiceStatus) {
@@ -51,5 +51,46 @@ foreach (['zero', 'multiple', 'term'] as $fault) {
     same(null, $result->cost['actual'] ?? null, 'No manufactured actual charge');
     same(null, $result->domain->provider_expires_at, 'No anchor from provider observation alone');
     same(true, $result->policy['reconciliation']['staff_alert'], 'Durable unresolved alert');
+}
+// An unavailable optional DNS read after a proven, charged registration still completes it once, with no second Purchase.
+require_once __DIR__.'/Support/WireLimit.php';
+$dnsDown = new class($wire, $observation) implements Transport {
+    public function __construct(private $inner, private $state) {}
+    public function send(EnomEnvironment $env, ReadCommand $command, array $parameters, string $uid, string $token, int $timeoutMs): string {
+        if ($command !== ReadCommand::Nameservers) { return $this->inner->send($env, $command, $parameters, $uid, $token, $timeoutMs); }
+        $this->state->calls[] = $command; throw new RuntimeException('Synthetic transport failure');
+    }
+};
+$dnsRegistry = new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+$dnsRegistry->register('enom', ['token'], $verify, fn ($b, $c) => new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(
+    new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($b, 'account-enom', $c['token'], $dnsDown), [$fixtureEnding]));
+$dnsReconcile = new \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation($claims,
+    new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($dnsRegistry), $clock);
+// A busy read slot at the DNS read after exact payment proof also leaves the registration to complete, with no DNS wire.
+$runtimeClass = \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class;
+$limiterClass = \Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class;
+foreach (['unavailable' => 8, 'busy' => 7] as $fault => $slots) {
+    [$op] = $prepare(reservedFixtureName('dns-'.$fault.'.example.com')); $observation->fault = ''; $observation->calls = [];
+    $savedBindings = app()->getBindings(); $savedInstances = [];
+    foreach ([$runtimeClass, $limiterClass] as $class) { if (app()->bound($class)) { $savedInstances[$class] = app($class); } }
+    $limiter = new WireLimit($slots);
+    app()->instance($runtimeClass, new stdClass); app()->instance($limiterClass, $limiter);
+    try {
+        $money = $nativeMoney(); $writes = $writer->calls;
+        $result = $dnsReconcile->run($op->id);
+        if ($fault === 'unavailable') { same(ReadCommand::Nameservers, end($observation->calls), 'The optional DNS read was tried and failed'); }
+        else { same([8, false], [$limiter->calls, in_array(ReadCommand::Nameservers, $observation->calls, true)], 'The busy slot refuses the DNS read after the payment proof, before any DNS wire'); }
+        same('succeeded', $result->fresh()->state, 'A DNS read that is '.$fault.' does not stop the paid registration from completing');
+        same(['9001', ['amount' => '8.95', 'currency' => 'USD'], '2027-10-18', '456'],
+            [$result->provider_order_id, $result->cost['actual'], $result->confirmed_expires_at->format('Y-m-d'), $result->domain->fresh()->provider_domain_id],
+            'The completed registration keeps its order, charge, expiry and registrar domain ID: '.$fault);
+        same([$money, $writes], [$nativeMoney(), $writer->calls], 'The registration keeps its money and is never purchased again: '.$fault);
+    } finally {
+        foreach ([$runtimeClass, $limiterClass] as $class) {
+            app()->offsetUnset($class);
+            if (isset($savedBindings[$class])) { app()->bind($class, $savedBindings[$class]['concrete'], $savedBindings[$class]['shared']); }
+            if (isset($savedInstances[$class])) { app()->instance($class, $savedInstances[$class]); }
+        }
+    }
 }
 $nativeSuccessful=true;echo "Native reconciliation scenario passed.\n";

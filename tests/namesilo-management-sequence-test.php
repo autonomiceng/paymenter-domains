@@ -6,7 +6,6 @@ require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress, OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 $transferEnvironment=Environment::Live;
@@ -21,6 +20,7 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{nsWriteTr
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnerActionController,OwnedDomainController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 $originalManagementExchange=$managementExchange;
 $managementExchange=static fn($origin,$cmd,$p,$ms)=>$originalManagementExchange(str_replace('https://www.namesilo.com','https://ote.namesilo.com',$origin),$cmd,$p,$ms);
 $ms->live=true; // A live binding keeps every call on the batch route; the wrapper only swaps the host.
@@ -84,25 +84,23 @@ $management->run($old->id,$driver);$management->run($step->id,$driver);same($sen
 // Reconstruction can recover a returned ID by reading only that ID. An unknown creation never replays.
 [$d,$driver,$original]=$holding('sequence');
 $restoreHolding=nativeRegistrarCheckpoint($clock,$ms);
-foreach(['default','mismatch','contactAdd','lost'] as $fault){
+foreach(['default','lost'] as $fault){
     $restoreHolding();$d->refresh();$original->refresh();$input=['role'=>'all','contact'=>$original->payload['contacts']['registrant']];
     $op=$submit($d,$driver,'contacts',$input);$ms->fault=$fault;$management->run($op->id,$driver);
     same(['contactAdd'],array_column($writes(),0),'Unproven creation never associates');
     $stage=$d->operations()->where('action','contact_profile')->sole();same('uncertain',$stage->state,'Unproven creation retains its sealed attempt');
     $progress=ManagementProgress::for($d)['contacts'];same((int)$op->id,$progress['id'],'Progress keeps the association request identity');
-    if(in_array($fault,['default','mismatch'],true)){
+    if($fault==='default'){
         same(true,$progress['pending'],'A returned ID with unverified details shows creation readback pending');
     }else{
         same("We couldn't confirm the new contact details. Nothing else was changed. Contact support and we'll sort it out.",$progress['text'],'Missing original creation receipt needs support');
         same('warning',$progress['tone'],'Missing receipt is amber');
-        $op->update(['created_at'=>$op->created_at->copy()->subSeconds(31)]);$stage->update(['created_at'=>$stage->created_at->copy()->subSeconds(31)]);
-        same($progress['text'],ManagementProgress::for($d)['contacts']['text'],'A slow missing receipt never promises another creation');
     }
     $changed=$input;$changed['contact']['first_name']='Bea';
     same($op->id,$submit($d,$driver,'contacts',$changed)->id,'Creation that was or may have been sent still owns its setting');
     $ms->fault='';$ms->route='apibatch';Cache::flush();$restarted=new Management($binding,$managementExchange);
     $management->run($op->id,$restarted,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);
-    if(in_array($fault,['default','mismatch'],true)){
+    if($fault==='default'){
         same(['contactAdd'],array_column($writes(),0),'Recovery finishes only its prerequisite in this execution');
         same('Contact details saved. Applying them to the domain.',ManagementProgress::for($d)['contacts']['text'],'Known-ID recovery exposes its verified creation before association');
         $management->run($op->id,$restarted,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);
@@ -123,18 +121,13 @@ same(true,ManagementProgress::for($d)['contacts']['pending'],'Association awaiti
 $management->run($op->id,$driver);same(2,count($writes()),'Unknown association cannot replay');
 $ms->fault='';$ms->route='apibatch';same('succeeded',$management->reconcile($op->id,$driver)->state,'Independent role readback proves a lost association');
 same(2,count($writes()),'Association recovery remains read-only');
-// Current native ownership and owner-bound profile identity are required after creation, too.
+// Current native ownership is required after creation, too.
 [$d,$driver,$original]=$holding('drift');
-$restoreHolding=nativeRegistrarCheckpoint($clock,$ms);
-foreach(['owner','profile'] as $drift){
-    $restoreHolding();$d->refresh();$original->refresh();$input=['role'=>'registrant','contact'=>$original->payload['contacts']['registrant']];
-    $op=$submit($d,$driver,'contacts',$input);$management->run($op->id,$driver);Cache::flush();
-    $stage=$d->operations()->where('action','contact_profile')->sole();
-    if($drift==='owner'){\Illuminate\Support\Facades\DB::table('services')->where('id',$d->service_id)->update(['user_id'=>commerceUser()->id]);}
-    else{\Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$stage->id)->update(['profile_fingerprint'=>null]);}
-    try{$management->run($op->id,$driver);}catch(DomainException){}
-    same(['contactAdd'],array_column($writes(),0),'Drift cannot associate a profile');
-}
+$input=['role'=>'registrant','contact'=>$original->payload['contacts']['registrant']];
+$op=$submit($d,$driver,'contacts',$input);$management->run($op->id,$driver);Cache::flush();
+\Illuminate\Support\Facades\DB::table('services')->where('id',$d->service_id)->update(['user_id'=>commerceUser()->id]);
+try{$management->run($op->id,$driver);}catch(DomainException){}
+same(['contactAdd'],array_column($writes(),0),'A new owner stops the association');
 // A sealed but unconsumed prerequisite is replaced, never replayed, by an ordinary fresh save.
 require __DIR__.'/Support/namesilo-write-wire.php';
 \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::install();

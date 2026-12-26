@@ -1,6 +1,5 @@
 <?php
 // NameSilo TEST account enrolled with a reviewed key, Orders and transfers not yet chosen; MIT, Copyright (c) 2026 Autonomic Engineering.
-// Setup only: namesilo-test-activation-test.php owns the assertions on this state.
 declare(strict_types=1);
 require dirname(__DIR__).'/native-app.php';
 require __DIR__.'/namesilo-enrollment-wire.php';

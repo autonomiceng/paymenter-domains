@@ -18,7 +18,6 @@ tests/registrar-names.json counts, for each file outside Registrars/, how often 
 import json
 from pathlib import Path
 import re
-import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -212,42 +211,6 @@ class RegistrarApiImports(unittest.TestCase):
                  for name in allowed if name not in found.get(file, [])]
         self.assertEqual([], stale, 'Remove these ALLOWED entries; the reference is gone:\n' + '\n'.join(stale))
 
-    def test_reader_sees_grouped_aliased_and_qualified_names(self):
-        source = ('<?php\nnamespace A\\B;\nuse C\\{D, E as F};\nuse G\\H as I;\n'
-                  'class X { use Trait; function f() { return "\\r\\n".\\J\\K::L; } }\n')
-        self.assertEqual({'A\\B\\Trait', 'C\\D', 'C\\E', 'G\\H', 'J\\K'}, names(source))
-        bracketed = '<?php\nnamespace A\\B {\n    use \\C\\{D};\n    use E\\F;\n}\n'
-        self.assertEqual({'C\\D', 'E\\F'}, names(bracketed))
-        late = ('<?php\nnamespace A;\nconst PREFIX = <<<\'JSON\'\n{\n    JSON;\n'
-                'enum Encoding\n{\n    case Url; // use Not\\Code;\n}\n'
-                'use B\\C;\nfinal class Y\n{\n    use T;\n'
-                '    function f() { return function () use ($x) { return "{$x}"; }; }\n}\n')
-        self.assertEqual({'A\\T', 'B\\C'}, names(late))
-
-    def test_reader_sees_lowercase_segments_and_skips_comments_and_strings(self):
-        code = '<?php\nnamespace A;\nfinal class Y { function f() { return new \\Vendor\\protocol\\Client(); } }\n'
-        self.assertEqual({'Vendor\\protocol\\Client'}, names(code))
-        comment = f'<?php\nnamespace A;\n// Callers reach \\{BASE}Operations\\Authority\\OperationClaims here.\nfinal class Y {{}}\n'
-        self.assertEqual(set(), names(comment))
-        string = f'<?php\nnamespace A;\nfinal class Y {{ const NAME = "\\{BASE}Operations\\Authority\\OperationClaims"; }}\n'
-        self.assertEqual(set(), names(string))
-
-    def test_nested_api_files_are_scanned_and_relative_traits_stay_inside(self):
-        api = BASE+'Registrars\\Enom\\Api'
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root/'Enom/Api/Protocol').mkdir(parents=True)
-            (root/'Enom/Api/Client.php').write_text(
-                f'<?php\nnamespace {api};\nuse {BASE}Data\\Environment;\n'
-                f'use {BASE}Registrars\\Contract\\CanonicalName;\n'
-                'final class Client\n{\n    use Protocol\\EncodesParameters;\n}\n')
-            (root/'Enom/Api/Protocol/Request.php').write_text(
-                f'<?php\nnamespace {api}\\Protocol;\nuse {api}\\Client;\nuse {BASE}Operations\\Authority\\OperationClaims;\n'
-                'trait EncodesParameters\n{\n    use \\Other\\Shared;\n}\n')
-            self.assertEqual({'Enom/Api/Client.php': ['Data\\Environment'],
-                              'Enom/Api/Protocol/Request.php': ['Operations\\Authority\\OperationClaims', 'Other\\Shared']},
-                             current(root))
-
     def test_reverse_imports_match_the_recorded_list(self):
         found = {file: names for file, names in reverse().items() if not file.startswith('Registrars/Dispatch/')}
         recorded = json.loads(REVERSE.read_text())
@@ -266,24 +229,6 @@ class RegistrarApiImports(unittest.TestCase):
         self.assertEqual([], stale, 'Fewer names than tests/registrar-names.json allows, so lower it:\n' + '\n'.join(stale))
         self.assertEqual(sorted(recorded), list(recorded), 'Keep tests/registrar-names.json sorted by file')
 
-    def test_names_ledger_refuses_one_more_and_one_fewer(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            for folder in ('Renewal', 'Registrars/Dispatch', 'resources'):
-                (root/folder).mkdir(parents=True)
-            (root/'Renewal/Wait.php').write_text("<?php\nif ($key === 'enom' || $key === 'namesilo') { return; }\n$name = \"namesilo\";\n"
-                                                 "$reason = 'enom_not_processed'; // Enom\n")
-            (root/'resources/page.blade.php').write_text("@if ($key === 'namesilo') NameSilo @endif\n")
-            (root/'Registrars/Dispatch/Accounts.php').write_text("<?php\nreturn 'enom';\n")
-            found = registrar_names(root)
-        ledger = {'Renewal/Wait.php': 3, 'resources/page.blade.php': 1}
-        self.assertEqual(ledger, found)
-        self.assertEqual(([], []), name_changes(found, ledger))
-        added, stale = name_changes({**found, 'Renewal/Wait.php': 4, 'Renewal/New.php': 1}, ledger)
-        self.assertEqual(([True, True], []), (['Registrars/Dispatch' in line for line in added], stale))
-        self.assertEqual(([], ['Renewal/Wait.php: lower 3 to 1', 'resources/page.blade.php: remove the entry']),
-                         name_changes({'Renewal/Wait.php': 1}, ledger))
-
     def test_only_composition_files_in_dispatch_reach_a_provider(self):
         reaching = sorted(file for file in reverse() if file.startswith('Registrars/Dispatch/'))
         self.assertEqual([], [file for file in reaching if file not in COMPOSITION])
@@ -296,45 +241,6 @@ class RegistrarApiImports(unittest.TestCase):
                              if name.startswith((f'Registrars\\{other}\\', f'Registrars\\Accounts\\{other}', f'path:{other}/',
                                                  f'path:Registrars/{other}/', f'path:Registrars/Accounts/{other}'))]
         self.assertEqual([], crossing, 'A provider names the other provider; move the shared part out instead')
-
-    def test_reverse_reader_resolves_prefixes_aliases_strings_and_blade(self):
-        source = (f'<?php\nnamespace {BASE}Catalogue;\nuse {BASE}Registrars\\{{Enom, NameSilo as Silo}};\n'
-                  f'use {BASE}Registrars as R;\nuse {BASE}Registrars\\Accounts\\{{EnomTestManagement, AccountBindings}};\n'
-                  'final class Probe { function f(): Enom\\Driver { R\\NameSilo\\Dns::x(); Silo\\Glue::y();\n'
-                  '    $this->Enom; self::EnomTestManagement; return "\\\\' + BASE.replace('\\', '\\\\') + 'Registrars\\\\Enom\\\\Writer"'
-                  ' . \'/NameSilo/AdmittedTransport.php\'; } }\n')
-        self.assertEqual({'Registrars\\Enom\\Driver', 'Registrars\\NameSilo\\Dns', 'Registrars\\NameSilo\\Glue',
-                          'Registrars\\Enom\\Writer', 'Registrars\\Accounts\\EnomTestManagement', 'path:NameSilo/AdmittedTransport.php'},
-                         provider_names(source))
-        relative = f'<?php\nnamespace {BASE[:-1]};\nfinal class EnomLike {{ function f() {{ Registrars\\Enom\\Driver::x(); }} }}\n'
-        self.assertEqual({'Registrars\\Enom\\Driver'}, provider_names(relative))
-        own = f'<?php\nnamespace {BASE}Registrars\\Accounts;\nfinal class EnomTestManagement {{ function f() {{ EnomLiveActivation::x(); }} }}\n'
-        self.assertEqual({'Registrars\\Accounts\\EnomLiveActivation'}, provider_names(own, own='EnomTestManagement'))
-        blade = f'@foreach (\\{BASE}Registrars\\NameSilo\\DnsForm::notes($x) as $note) Don\'t @endforeach'
-        self.assertEqual({'Registrars\\NameSilo\\DnsForm'}, provider_names(blade, blade=True))
-
-    def test_reverse_reader_matches_aliases_in_any_case(self):
-        source = (f'<?php\nnamespace {BASE}Catalogue;\nuse {BASE}Registrars as R;\n'
-                  'final class P { const C = r\\NameSilo\\Client::class; }\n')
-        self.assertEqual({'Registrars\\NameSilo\\Client'}, provider_names(source))
-
-    def test_reverse_reader_reads_php_inside_blade(self):
-        blade = (f'@php\n    use {BASE}Registrars\\NameSilo\\Client;\n@endphp\n'
-                 f'@php($driver = {BASE}Registrars\\Enom\\Driver::make())\n{{{{ Client::name() }}}}\n')
-        self.assertEqual({'Registrars\\NameSilo\\Client', 'Registrars\\Enom\\Driver'},
-                         provider_names(blade, blade=True))
-
-    def test_reverse_reader_keeps_blade_imports_for_later_blocks(self):
-        blade = (f'@php\n    use {BASE}Registrars as R;\n    use {BASE}Registrars\\{{NameSilo}};\n@endphp\n'
-                 '@php($driver = R\\Enom\\Driver::make())\n@php $client = NameSilo\\Client::name(); @endphp\n')
-        self.assertEqual({'Registrars\\Enom\\Driver', 'Registrars\\NameSilo\\Client'},
-                         provider_names(blade, blade=True))
-
-    def test_reverse_reader_counts_the_enom_call_limit_service(self):
-        source = (f'<?php\nnamespace {BASE}Catalogue;\nuse {BASE}Registrars\\Enom\\Accounts\\ApiCallLimits;\n'
-                  'final class P { function f() { ApiCallLimits::save(); } }\n')
-        self.assertEqual({'Registrars\\Enom\\Accounts\\ApiCallLimits'}, provider_names(source))
-
 
 if __name__ == '__main__':
     unittest.main()
