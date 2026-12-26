@@ -18,9 +18,6 @@ final class LiveActivation
 {
     public const KEY=SettingsInventory::LIVE_ACTIVATION;
     public const FEATURES=['registration','renewal','management','transfer'];
-    /** The site has not turned this Live feature on. */
-    public static function siteOff(string $feature): string
-    {return 'Ask your site admin to turn on '.match($feature){'renewal'=>'Live renewals','transfer'=>'Live transfers',default=>'Live sales'}.' for this site.';}
     /** The site lists this account without a daily call or spend limit. */
     public const LIMITS='Ask your site admin to set this account’s daily limits.';
     public static function loginRefused(string $registrar): string
@@ -129,11 +126,9 @@ final class LiveActivation
         $check(function()use($b):void {$this->limits($b);});
         $check(function()use($b):void {$this->provider->login($b);});
         if($status!=='matched'){$missing[]=self::loginRefused($b->registrarKey);}
-        $check(function()use($a,$b,$features):void {
-            foreach(['catalogue',...(Profiles::of($b->registrarKey)?->profileFirst&&(($features['registration']??false)||($features['transfer']??false))?['management']:[]),...array_keys(array_filter($features))] as $feature){
-                if(!$this->provider->enabled($b,$feature)){throw new \DomainException(self::siteOff($feature));}
-            }
-            if(!app(RuntimePorts::class)->accepted($a)){throw new \DomainException('Your site admin must finish Site setup.');}
+        $check(function()use($a,$b):void {
+            // An account the site's list doesn't hold is already named by its limits above.
+            if($this->provider->enabled($b,'catalogue')&&!app(RuntimePorts::class)->accepted($a)){throw new \DomainException('Your site admin must finish Site setup.');}
         });
         if(StaffSettingsWrites::workerBlocker()!==null||!$this->workerReady()){
             $missing[]='The background worker is not running. Your site admin can start it.';

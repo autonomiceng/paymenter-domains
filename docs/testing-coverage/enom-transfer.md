@@ -13,13 +13,13 @@ Installed socket-free fixtures exercise guest native-cart/login continuity and g
 These are synthetic protocol fixtures. No real registrar or RDAP request is made, and no provider-supported TEST transfer fixture has been accepted. Actual-stack transfer acceptance remains open until such a fixture and an explicit request/spend budget are supplied. Production locking and visual acceptance require separate evidence.
 Owner JSON code rejection scrubs the request and preserves saved transfer data; the contact-validation hold preserves encrypted payload bytes.
 
-Live uses the same bounded protocol with its own strict `domains.enom_live.transfer` flag,
+Live uses the same bounded protocol with the account's entry in the site list,
 site/account binding, `domains_enom_live_transfer` route/fingerprint acceptance and Live call/spend
-guard. The native socket-free Live regression checks default-off and strict flags, refusal while
+guard. The native socket-free Live regression checks an account the list does not name, refusal while
 Registrar requests are off, separation from TEST acceptance, TLDs for sale fallback only after
 acceptance, native funding/code, missing configuration/acceptance,
 call/spend refusals before seal, one live-route TP_CreateOrder, original history/status/expiry
-completion after opt-out and no replay on unknown status or duplicate completion.
+completion with the switch off and no replay on unknown status or duplicate completion.
 Transfers turn on with their own switch once Registrar requests are on, without a
 paid pilot packet; saved account/TLD Off remains Off. Nothing turns on at upgrade.
 

@@ -7,7 +7,7 @@ use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\LiveActivationEvidence;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LocalAccountEnrollment};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveActivation, LocalAccountEnrollment};
 /** Local Live evidence for LiveActivation and the NameSilo feature switches. It never calls the provider. */
 final class ActivationEvidence implements LiveActivationEvidence
 {
@@ -27,21 +27,17 @@ final class ActivationEvidence implements LiveActivationEvidence
     {return $binding->registrarKey==='namesilo'&&$binding->environment===Environment::Live&&config('domains.namesilo_account.environment')==='live';}
     public function site(): string
     {
-        $site=config('domains.namesilo_live.site');$parts=is_string($site)?parse_url($site):false;
-        if(!$parts||($parts['scheme']??null)!=='https'||empty($parts['host'])||isset($parts['user'])||isset($parts['pass'])
-            ||isset($parts['query'])||isset($parts['fragment'])||strlen($site)>255||rtrim($site,'/')!==$site
-            ||$site!==rtrim((string)config('app.url'),'/')){throw new \DomainException('Live NameSilo site unavailable.');}
-        return $site;
+        try{return AccountBindings::site();}catch(\DomainException){throw new \DomainException('Live NameSilo site unavailable.');}
     }
-    /** @return array{Account,array} The enabled server's account on this Live site and its USD balance-funded row. */
+    /** @return array{Account,array} The enabled server's account on this Live site and its entry in the site's list. */
     public function siteAccount(AccountBinding $binding): array
     {
         $site=$this->site();$account=Account::where('server_id',$binding->serverId)->sole();
         $binding->requireMatch(AccountBindings::binding($account));
         Server::whereKey($binding->serverId)->where('extension','Domains')->where('enabled',true)->sole();
-        $rows=config('domains.namesilo_live.accounts',[]);$row=is_array($rows)?collect($rows)->firstWhere('fingerprint',$binding->fingerprint):null; // Listed by the Live account ID the page shows.
-        if(($account->live_site??$site)!==$site||!is_array($row)||($row['fingerprint']??null)!==$binding->fingerprint
-            ||($row['currency']??null)!=='USD'||($row['balance_funding']??null)!==true){throw new \DomainException('Live NameSilo account unavailable.');}
+        $rows=config('domains.namesilo_live.accounts',[]);$row=is_array($rows)?collect($rows)->firstWhere('fingerprint','===',$binding->fingerprint):null; // Listed by the Live account ID the page shows.
+        if(($account->live_site??$site)!==$site){throw new \DomainException('Live NameSilo account unavailable.');}
+        if(!is_array($row)){throw new \DomainException(LiveActivation::UNLISTED);}
         return [$account,$row];
     }
     public function account(AccountBinding $binding): array
@@ -54,20 +50,16 @@ final class ActivationEvidence implements LiveActivationEvidence
     }
     public function enabled(AccountBinding $binding,string $feature): bool
     {
-        if(!in_array($feature,['catalogue','registration','transfer','renewal','management'],true)
-            ||config('domains.namesilo_live.catalogue')!==true||config('domains.namesilo_live.'.$feature)!==true){return false;}
-        if(self::contactCreationDisabled($feature)){return false;}
+        if(!in_array($feature,['catalogue','registration','transfer','renewal','management'],true)){return false;}
         try{$this->account($binding);return true;}catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
     }
-    public static function contactCreationDisabled(string $feature): bool
-    {return in_array($feature,['registration','transfer'],true)&&config('domains.namesilo_live.management')!==true;}
     public function label(): string {return 'NameSilo';}
     private static function settings(): array {return [config('domains.namesilo_live'),config('domains.namesilo_account.environment')];}
     public function requireControls(array $evidence): void
     {
         foreach(['reject_invalid_contacts','restore_disabled','auto_replenishment_disabled'] as $control){
             if(($evidence['portal_controls'][$control]??null)!==true){
-                throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::replyMissing($this->label(),'account settings'));
+                throw new \DomainException(LiveActivation::replyMissing($this->label(),'account settings'));
             }
         }
     }
@@ -77,10 +69,7 @@ final class ActivationEvidence implements LiveActivationEvidence
     /** The site's settings a running Live runtime was built under. */
     public function receiptContext(AccountBinding $binding): array
     {
-        $this->account($binding);$revision=config('domains.namesilo_live.runtime_revision');
-        if(!is_string($revision)||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/D',$revision)){
-            throw new \DomainException('Your site admin must finish Site setup.');
-        }
+        $this->account($binding);
         return ['deployment'=>hash('sha256',json_encode(self::settings(),JSON_THROW_ON_ERROR))];
     }
 }

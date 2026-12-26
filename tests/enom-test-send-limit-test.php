@@ -147,7 +147,7 @@ same(0,$allowance(),'Unknown usage keeps active feed allowance closed');
 $fault=false;
 $write($review(),200,3);
 RateLimiter::clear('domains.enom_test.'.Limit::account($uid).':minute');same(3,$allowance(),'Raised daily cap still honors the saved minute allowance');
-config(['app.url'=>'https://billing.example.test','domains.enom_live.site'=>'https://billing.example.test','domains.enom_identity.environment'=>'live']);
+config(['app.url'=>'https://billing.example.test','domains.enom_identity.environment'=>'live']);
 $liveServer=Server::create(['name'=>'Synthetic live cap','type'=>'server','extension'=>'Domains','enabled'=>true]);
 $live=Account::withVerifiedBindingWrite(static fn()=>Account::create(['server_id'=>$liveServer->id,'registrar_key'=>'enom','environment'=>'live','stable_identity'=>'live-cap-uid']));
 Account::withVerifiedBindingWrite(fn()=>$live->update(['live_site'=>'https://billing.example.test']));

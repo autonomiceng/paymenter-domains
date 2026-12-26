@@ -49,11 +49,6 @@ $turnOn();
 expect($engine->current($binding),'Synthetic receipt models local activation only');
 expect(Offers::salesFeature($binding,'register',false),'Live catalogue recognizes the accepted registration choice');
 same(['register'=>true,'transfer'=>true],$ports->acquisitionGates($account),'Current receipt and feature choices enable the installed acquisition gates');
-// Even a receipt for this deployment cannot supply its missing contact-creation capability.
-config(['domains.namesilo_live.management'=>false]);$receipt();
-expect($engine->current($binding),'Contact prerequisite test uses a current receipt, not a stale deployment');
-same(['register'=>false,'transfer'=>false],$ports->acquisitionGates($account),'Acquisitions close before checkout when deployment contact creation is Off');
-config(['domains.namesilo_live.management'=>true]);$receipt();
 $cached=$composition();$features=(new \ReflectionProperty($cached['renewal'],'features'))->getValue($cached['renewal']);
 expect($features->renewal&&$features->management,'Current reviewed renewal and management choices reach the shared engines');
 $deny=static function(callable $work):void {
@@ -246,15 +241,14 @@ $server->settings()->where('key',LiveActivation::KEY)->delete();
 $deny(fn()=>$accepted->requireCurrent($binding));same(['register'=>false,'transfer'=>false],$ports->acquisitionGates($account),'Receipt withdrawal closes writes but preserves recovery composition');
 same('123.45',$reader->balance($context())->evidence()->balance?->amount,'Receipt withdrawal retains admitted read-only recovery');
 $receipt();
-config(['domains.namesilo_live.runtime_revision'=>'OFFLINE-v2']);
-$deny(fn()=>$reader->balance($context()));$deny(fn()=>$accepted->requireCurrent($binding));
-// The approval names the account, mode, key and site. A new runtime revision stops what was built under the old one and needs no new approval.
-same(['register'=>true,'transfer'=>true],$ports->acquisitionGates($account),'A new runtime revision keeps the approval');
-config(['domains.namesilo_live.runtime_revision'=>'OFFLINE-v1']);
-foreach(['domains.namesilo_live.catalogue','domains.namesilo_live.accounts.'.$identity.'.balance_funding'] as $key){
-    config([$key=>false]);expect(!$ports->accepted($account),'Withdrawn admission closes automatic runtime');$deny(fn()=>$reader->balance($context()));config([$key=>true]);
-}
+$listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);expect(!$ports->accepted($account),'An account off the site list closes automatic runtime');$deny(fn()=>$reader->balance($context()));
+// The entry is found by the account's exact Live account ID: a row whose fingerprint is anything else admits no account.
+config(['domains.namesilo_live.accounts'=>array_map(static fn(array $row):array=>['fingerprint'=>true]+$row,$listed)]);
+expect(!$ports->accepted($account)&&\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::holdsRenewalInvoices($binding),'A row with another fingerprint composes nothing and issues no renewal invoice');
+$deny(fn()=>$reader->balance($context()));config(['domains.namesilo_live.accounts'=>$listed]);
 config(['app.url'=>'https://copied.example.com']);expect(!$ports->accepted($account),'Copied site cannot reuse Live runtime');$deny(fn()=>$reader->balance($context()));config(['app.url'=>'https://billing.example.com']);
+// The site's mode is the one gate between Test and Live: on a Test site this listed Live account composes and reads nothing.
+config(['domains.namesilo_account.environment'=>'test']);expect(!$ports->accepted($account),'A Live account on a Test site composes nothing');$deny(fn()=>$reader->balance($context()));$deny(fn()=>$accepted->requireCurrent($binding));config(['domains.namesilo_account.environment'=>'live']);
 $server->update(['enabled'=>false]);expect(!$ports->accepted($account),'Disabled server cannot compose Live runtime');$deny(fn()=>$reader->balance($context()));$server->update(['enabled'=>true]);
 $wrong=new AccountBinding('namesilo',$binding->serverId+1,Environment::Live,LocalAccountEnrollment::PREFIX.'other');
 $factory=LiveRuntime::factory($binding);$deny(fn()=>$factory($wrong));

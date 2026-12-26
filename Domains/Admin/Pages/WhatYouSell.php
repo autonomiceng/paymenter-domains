@@ -167,7 +167,7 @@ class WhatYouSell extends Page implements HasTable
     private function readerNeedsAttention(?AccountBinding $binding=null): bool
     {
         $binding??=$this->binding();
-        return $binding!==null&&Offers::catalogueExpected($binding)&&!$this->catalogue()->readable($binding);
+        return $binding!==null&&!$this->catalogue()->readable($binding);
     }
     private function readerReason(int $server): string
     {
@@ -363,8 +363,6 @@ class WhatYouSell extends Page implements HasTable
             }elseif(!$readerFailed&&isset($this->table)&&($feed=$this->reasons()['feeds'][$server]??null)){
                 $components[]=Html::make(StatusMark::line($feed['tone'],$name.' prices: '.State::from($feed['state'])->label(),'sell-feed-'.$server,$feed['next']));
             }
-            // The warning above already names an unreadable account's cause and fix.
-            if(!$readerFailed&&isset($this->table,$this->reasons()['setup'][$server])){$components[]=Html::make(StatusMark::act(new HtmlString(TldFacts::SETUP.\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestLink(RegistrarAccount::getUrl(['account'=>$server]),$name).'.')));}
         }
         // Account notices are available before Filament boots the table. Row notices need its columns and records.
         if(!isset($this->table)){return $schema->components($components);}
@@ -440,11 +438,11 @@ class WhatYouSell extends Page implements HasTable
         return $this->readerNeedsAttention()?'No prices have been read from this account.':'Prices appear after the first update.';
     }
     private ?array $reasons=null;
-    /** Show each step once per row, preferring Status, then visible prices, then costs. A wait on the price feed and an account's own setup show once per account. */
+    /** Show each step once per row, preferring Status, then visible prices, then costs. A wait on the price feed shows once per account, and an account that can't be read has the warning above the list. */
     private function reasons(): array
     {
         if($this->reasons!==null){return $this->reasons;}
-        $unique=$feeds=$setup=[];$visible=$this->getTable()->getVisibleColumns();
+        $unique=$feeds=[];$visible=$this->getTable()->getVisibleColumns();
         foreach($this->getTableRecords()->items() as $row){
             $seen=[];$cells=isset($visible['status'])?['status'=>$this->reads()->status($row)]:[];
             foreach(['price','cost'] as $field){
@@ -454,15 +452,14 @@ class WhatYouSell extends Page implements HasTable
                 }
             }
             foreach($cells as $column=>$cell){
-                if(empty($cell['next'])||!empty($cell['sellerChoice'])||!empty($cell['accountFailure'])){continue;}
+                if(empty($cell['next'])||!empty($cell['sellerChoice'])||!empty($cell['accountFailure'])||!empty($cell['setup'])){continue;}
                 if(!empty($cell['feedWait'])){$feeds[$row->server_id]??=$cell;continue;}
-                if(!empty($cell['setup'])){$setup[$row->server_id]=true;continue;}
                 if(isset($seen[(string)$cell['next']])){continue;}
                 $seen[(string)$cell['next']]=true;
                 $unique[SellTable::key($row)][$column]=$cell['next'];
             }
         }
-        return $this->reasons=compact('unique','feeds','setup');
+        return $this->reasons=compact('unique','feeds');
     }
     /** A search or filter is why rows are gone, so the way back is to clear it, not to read prices again. */
     private function narrowed(): bool {return $this->otherNarrowing()||$this->switchedOn('for_sale');}

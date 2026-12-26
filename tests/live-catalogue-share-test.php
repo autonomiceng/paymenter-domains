@@ -33,9 +33,7 @@ $registry->register('namesilo',['api_key'],new class implements AccountVerifier 
     public function authenticate(Environment $environment,array $credentials):void {throw new LogicException('No provider authentication.');}
 });
 $bindings=new AccountBindings($registry);$ports=new OfferPorts($bindings,$clock);
-config(['app.url'=>'https://billing.example.com','domains.enom_identity.environment'=>'live',
-    'domains.enom_live.site'=>'https://billing.example.com','domains.enom_live.catalogue'=>true,
-    'domains.namesilo_live.site'=>'https://billing.example.com','domains.namesilo_live.catalogue'=>true]);
+config(['app.url'=>'https://billing.example.com','domains.enom_identity.environment'=>'live']);
 foreach(['enom','namesilo'] as $provider){
     $identity=$provider==='namesilo'?LocalAccountEnrollment::PREFIX.'synthetic-live-namesilo':'synthetic-live-enom';
     $server=Server::create(['name'=>'Synthetic Live catalogue','extension'=>'Domains','type'=>'server','enabled'=>true]);
@@ -53,7 +51,7 @@ foreach(['enom','namesilo'] as $provider){
     }
     Account::withVerifiedBindingWrite(fn()=>Account::where('server_id',$server->id)->sole()->update(['live_site'=>'https://billing.example.com']));
     $setting='domains.'.$provider.'_live.accounts.'.$identity;
-    config([$setting=>['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'1.00','currency'=>'USD','balance_funding'=>true]]);
+    config([$setting=>['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'1.00']]);
     $key=hash('sha256',$provider==='enom'?$identity:$provider."\0live\0".$identity);
     $ledger=new LiveReservations($provider==='enom'?new EnomLiveReservationPolicy:new NameSiloLiveReservationPolicy);
     // Old rows do not carry a purpose. All their usage must remain other work, even after upgrade.

@@ -76,17 +76,7 @@ $settings=app(StaffSettingsWrites::class);$write=static function(string $action,
 if(!isset($resumeTransfer)){$write('configure',['registrar'=>'enom','environment'=>$transferEnvironment,'uid'=>$transferUid,'token'=>'TEST-SECRET-TOKEN']);}$a=Account::where('server_id',$server->id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
 if ($live) {
     $site = 'https://billing.example.com';
-    config(['domains.enom_live.site'=>$site,'domains.enom_live.accounts'=>['live-uid'=>['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'100.00']],'domains.enom_live.catalogue'=>true]);
-    if ($withTransfer) {
-        expect(!EnomTestTransfer::enabled($binding),'Live transfer defaults off despite Live catalogue and TEST opt-in');
-        foreach ([false,'true',1,null] as $off) {
-            config(['domains.enom_live.transfer'=>$off]);
-            expect(!EnomTestTransfer::enabled($binding),'Live transfer requires boolean true');
-        }
-        config(['domains.enom_live.transfer'=>true]);
-        expect(EnomTestTransfer::enabled($binding),'Live transfer has independent deployment authority');
-    }
-    config(['domains.enom_live.renewal'=>true]);
+    config(['domains.enom_live.accounts'=>['live-uid'=>['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'100.00']]]);
 }
 require_once __DIR__.'/installed-offer-evidence.php';
 if(!isset($resumeTransfer)){

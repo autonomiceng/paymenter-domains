@@ -36,10 +36,9 @@ $history=['timezone'=>'UTC','lag'=>60,'retention'=>86400];
 $evidence=['fingerprint'=>$binding->fingerprint,'site'=>'https://billing.example.com','confirmed_on'=>'2026-10-20',
     'reference'=>'OFFLINE synthetic NameSilo answer','sha256'=>hash('sha256','OFFLINE synthetic answer'),
     'currency'=>'USD','complete_history'=>true,'history'=>['registration'=>$history,'renewal'=>$history,'transfer'=>$history]];
-$row=['fingerprint'=>$binding->fingerprint,'currency'=>'USD','balance_funding'=>true,
+$row=['fingerprint'=>$binding->fingerprint,
     'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'100.00','evidence'=>$evidence];
-config(['domains.namesilo_live'=>['site'=>'https://billing.example.com','catalogue'=>true,'registration'=>true,
-    'renewal'=>true,'management'=>true,'transfer'=>true,'runtime_revision'=>'OFFLINE-v1','accounts'=>[$a->stable_identity=>$row]]]);
+config(['domains.namesilo_live'=>['accounts'=>[$a->stable_identity=>$row]]]);
 $engine=new LiveActivation(new NameSilo\ActivationEvidence);
 expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::accepted($binding)&&!$a->fresh()->processing_enabled,
     'A connected account has neither a transfer approval nor requests on');
@@ -72,20 +71,6 @@ foreach(['registration','renewal','transfer'] as $feature){
 }
 $readiness=static fn(array $features=['registration'=>true])=>$engine->problems($a,$features,static function():void {});
 $readyProblems=$readiness();
-foreach([null,'invalid revision'] as $invalid){
-    config(['domains.namesilo_live.runtime_revision'=>$invalid]);
-    expect(count($readiness())>count($readyProblems),'A missing or malformed runtime revision blocks turning on');
-    $denied(fn()=>$engine->receiptFor($binding),'An invalid runtime revision refuses an approval');
-}
-config(['domains.namesilo_live.runtime_revision'=>'OFFLINE-v1']);
-same($readyProblems,$readiness(),'Restoring a valid runtime revision restores readiness');
-// Registration and transfer each need contact creation even with the staff management choice Off.
-foreach(['registration','transfer'] as $feature){
-    $choices=['registration'=>false,'transfer'=>false,'renewal'=>false,'management'=>false,$feature=>true];
-    $before=$readiness($choices);config(['domains.namesilo_live.management'=>false]);
-    expect(count($readiness($choices))>count($before),'Turning on refuses '.$feature.' when the site cannot create contacts');
-    config(['domains.namesilo_live.management'=>true]);
-}
 // A missing transfer answer stops transfers only.
 $setEvidence($withoutTransfer);
 same([$readyProblems,true],[$readiness(),count($readiness(['transfer'=>true]))>count($readyProblems)],'Requests can turn on without the transfer answer; transfers cannot');
@@ -97,14 +82,17 @@ $approve();
 expect($engine->current($binding),'The approval names this account, mode, key and site');
 expect(!$a->fresh()->processing_enabled,'Reading readiness or saving an approval turns nothing on');
 $setEvidence([...$evidence,'reference'=>'OFFLINE changed answer']);expect($engine->current($binding),'The proof hash is kept for audit and never compared');$setEvidence($evidence);
-config(['domains.namesilo_live.runtime_revision'=>null]);expect(!$engine->current($binding),'An unreadable runtime reads off');config(['domains.namesilo_live.runtime_revision'=>'OFFLINE-v1']);
 config(['app.url'=>'https://copied.example.com']);expect(!$engine->current($binding),'A copied site reads off');config(['app.url'=>'https://billing.example.com']);
 expect($engine->current($binding),'Restoring the site restores the reading');
 $adapter=new NameSilo\ActivationEvidence;
 foreach(['catalogue','registration','renewal','management','transfer'] as $feature){
-    expect($adapter->enabled($binding,$feature),'Explicit deployment feature is available locally');
-    config(['domains.namesilo_live.'.$feature=>false]);expect(!$adapter->enabled($binding,$feature),'Deployment Off refuses the feature');config(['domains.namesilo_live.'.$feature=>true]);
+    expect($adapter->enabled($binding,$feature),'Its entry gives a listed account every feature locally');
+    $listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);expect(!$adapter->enabled($binding,$feature),'An account the site list does not name has none');config(['domains.namesilo_live.accounts'=>$listed]);
 }
+$listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);
+try{$engine->limits($binding);$said=null;}catch(DomainException $error){$said=$error->getMessage();}
+same([LiveActivation::UNLISTED,LiveActivation::UNLISTED],[$said,\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn($a->fresh())],'An unlisted account asks to be listed, in the refusal and the turn-on dialog');
+config(['domains.namesilo_live.accounts'=>$listed]);
 // The saved On is kept while the approval names another key, so it reads off until staff turn requests on again.
 $bindings->setProcessing($server->id,true,syntheticActivation());expect($a->fresh()->processing_enabled,'A saved On with a current approval sends');
 $bindings->configure($server->id,'namesilo',Environment::Live,['api_key'=>'placeholder-key-two'],$configure());
@@ -127,11 +115,11 @@ expect(!$a->fresh()->processing_enabled,'Missing prices keep Live spending close
 $savedOn=static function()use($approve,$bindings,$server):void {$approve();$bindings->setProcessing($server->id,true,syntheticActivation());};
 $choice=static fn():array=>[(bool)$a->fresh()->getRawOriginal('processing_enabled'),$a->fresh()->processing_enabled];
 $page=static fn()=>Livewire\Livewire::actingAs($full)->test($pages[0],['account'=>$server->id]);
-$savedOn();config(['domains.namesilo_live.runtime_revision'=>null]);$page()->callAction($switch);config(['domains.namesilo_live.runtime_revision'=>'OFFLINE-v1']);
+$savedOn();$listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);$page()->callAction($switch);config(['domains.namesilo_live.accounts'=>$listed]);
 same([false,false],$choice(),'Staff can turn a saved On off for good while it reads off');
 // A dialog does what it said when it opened, however the switch reads by the time it is answered.
 $savedOn();$open=$page()->mountAction($switch)->assertActionMounted($switch);
-config(['domains.namesilo_live.runtime_revision'=>null]);$open->callMountedAction();config(['domains.namesilo_live.runtime_revision'=>'OFFLINE-v1']);
+$listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);$open->callMountedAction();config(['domains.namesilo_live.accounts'=>$listed]);
 same([false,false],$choice(),'A Turn off dialog turns requests off even when they read off by then');
 // One left open while someone else turns requests off writes nothing.
 $history=static fn():int=>DB::table(Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->count();
@@ -184,11 +172,6 @@ try{
     foreach(['register','renew','transfer'] as $action){
         expect(!CallerPorts::routed()->loadBatch([new Query($binding,['com'],$action)],Context::Staff)[0][0]->decision->available,
             'Receipt-independent setup grants no '.$action.' sales permission');
-    }
-    foreach(['renewal','transfer'] as $feature){
-        config(['domains.namesilo_live.'.$feature=>false]);
-        expect($ready->review($a->fresh(),$features)['missing']!==null,'Deployment Off still refuses '.$feature.' setup');
-        config(['domains.namesilo_live.'.$feature=>true]);
     }
     same(null,$ready->review($a->fresh(),['registration'=>true])['missing'],'Live registration setup can verify prices before activation');
     expect(!$engine->current($binding),'Reading setup prices never creates an approval');

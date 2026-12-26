@@ -44,7 +44,7 @@ same([0, 0, 0], [App\Models\Order::count(), App\Models\Invoice::count(), Operati
     'Purchase starts before any native orders, invoices or registrar operations');
 
 $reset();
-config(['domains.enom_live.registration' => true, 'domains.enom_live.accounts.live-uid.daily_spend_limit_usd' => '300.00']);
+config(['domains.enom_live.accounts.live-uid.daily_spend_limit_usd' => '300.00']);
 $write('processing', ['enabled' => true, 'confirmed' => true]); $write('live_renewal', ['accept' => true]);
 $write('publish', [], $tld->id);
 $product = app(NativeCatalogue::class)->product($tld->fresh(), 'register');

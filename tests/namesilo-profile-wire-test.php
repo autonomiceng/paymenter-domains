@@ -33,9 +33,8 @@ function curl_exec($h):bool {
 function curl_getinfo($h,int $option):int {return 200;}
 function curl_close($h):void {}
 $account=Account::where('server_id',$binding->serverId)->sole();
-config(['domains.namesilo_live.site'=>'https://billing.example.com','domains.namesilo_live.accounts'=>[$account->stable_identity=>[
-    'fingerprint'=>$binding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'1000.00','currency'=>'USD','balance_funding'=>true]],
-    'domains.namesilo_live.catalogue'=>true,'domains.namesilo_live.registration'=>true,'domains.namesilo_live.management'=>true]);
+config(['domains.namesilo_live.accounts'=>[$account->stable_identity=>[
+    'fingerprint'=>$binding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'1000.00']]]);
 $ledger=new LiveReservations(new NameSiloLiveReservationPolicy);
 foreach(['ok','unsent','lost','badread','readfail','refused','guarded','drift'] as $mode){
     $op=$nsNew(placeholderComFixtureName('durable-wire-'.$mode.'-placeholder.com'));$GLOBALS['profilePhysical']=[];

@@ -27,7 +27,7 @@ $panel = [
     'requests' => '/admin/registrar-requests',
     'holdings' => '/admin/domains',
 ];
-config(['domains.enom_identity.environment' => $environment, ...($live ? ['app.url' => $site, 'domains.enom_live.transfer' => true] : [
+config(['domains.enom_identity.environment' => $environment, ...($live ? ['app.url' => $site] : [
     'domains.enom_test_sends_per_minute' => 1000,
     'domains.enom_test_sends_per_day' => 1000,
 ])]);
@@ -37,7 +37,6 @@ app()->instance(Transport::class, $registrar);
 $extension = new Domains();
 $extension->installed();
 $extension->boot();
-config(['domains.enom_live.transfer' => false]); // Boot wires transfer checkout; staff verify with Live actions off.
 $server = Server::create(['name' => 'Acceptance registrar', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]);
 installedPanel();
 require_once app_path('Classes/helpers.php');
@@ -111,10 +110,9 @@ if ($live) {
     $account = $ownerDocument($staffPage($panel['account'].$server->id)->html());
     $fingerprint = $account->evaluate('normalize-space(//*[normalize-space(text())="Live account ID"]/following-sibling::*[1])');
     expect($fingerprint !== '', 'The staff page shows the Live account ID');
-    $features = array_fill_keys(['registration', 'renewal', 'transfer', 'management'], true);
     $reference = 'Synthetic offline Enom history';
     $history = ['timezone' => $historyTimezone, 'lag' => 60, 'retention' => 86400];
-    config(['domains.enom_live' => ['site' => $site, 'catalogue' => true, ...$features, 'accounts' => ['acceptance-uid' => [
+    config(['domains.enom_live' => ['accounts' => ['acceptance-uid' => [
         'fingerprint' => $fingerprint, 'daily_call_cap' => 1000, 'daily_spend_limit_usd' => '100.00',
         'evidence' => ['fingerprint' => $fingerprint, 'site' => $site, 'confirmed_on' => now()->toDateString(),
             'reference' => $reference, 'sha256' => hash('sha256', $reference), 'currency' => 'USD', 'complete_history' => true,

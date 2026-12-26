@@ -8,36 +8,15 @@ require __DIR__.'/Support/namesilo-live.php';
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Query as OfferQuery};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferPorts;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestHoldReasons;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $turnOn();$catalogue=$publishPrices();
 // The daily balance read opens the account's call record, where a refused address or key is saved.
 (new RegistrarBalances($bindings,$clock,new AccountReadBudget($clock)))->daily($account);
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
-
-// Staff should be directed to the site switch before retrying a paid registration.
-$restore = nativeFixtureCheckpoint();
-$registrationId = $orders['register']['allowed'];
-$before = count($GLOBALS['liveCalls']);
-try {
-    config(['domains.namesilo_live.management' => false]);
-    (new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock, $ports))->operation($registrationId);
-    $held = Operation::findOrFail($registrationId);
-    same(['held', 'write_disabled'], [$held->state, $held->safe_code], 'Worker saves a no-send hold');
-    expect(RequestOffers::relevant('release', $held), 'Staff can otherwise release this held purchase');
-    expect(RequestHoldReasons::releaseBlocked($held) !== null, 'Release is blocked until Live Management is on');
-    config(['domains.namesilo_live.management' => true]);
-    same(null, RequestHoldReasons::releaseBlocked($held->fresh()), 'Restoring Live Management removes that block');
-    same($before, count($GLOBALS['liveCalls']), 'The hold and guidance made no registrar requests');
-} finally {
-    config(['domains.namesilo_live.management' => true]);
-    $restore();
-}
 
 // A failed query is our own database, never an answer about the account or its contact: the paid order stays unsent with no hold, and the next worker buys it.
 $GLOBALS['liveProfileReply']=$profileReply;$broken=null;$restore=nativeRegistrarCheckpoint($clock,$registration);

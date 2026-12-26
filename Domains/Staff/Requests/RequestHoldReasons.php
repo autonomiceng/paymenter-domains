@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
@@ -25,7 +24,7 @@ final class RequestHoldReasons
         $connection=$registrar+['step'=>'check the registrar account connection'];
         $settings=$domain+['step'=>'check the domain settings'];
         $profile=ContactProfileHold::CODE===$op->safe_code?ContactProfileHold::releaseBlocked($op):null;
-        [$feature,$switch]=match($op->action){'register'=>['registration','Registrations'],'transfer'=>['transfer','Transfers'],'renew'=>['renewal','Renewals'],default=>['management','DNS, nameservers and contacts']};
+        $switch=match($op->action){'register'=>'Registrations','transfer'=>'Transfers','renew'=>'Renewals',default=>'DNS, nameservers and contacts'};
         $fix=match($op->safe_code){
             'staff_review_required'=>$account?->processing_enabled&&RequestOffers::relevant('release',$op)?self::staffHold($op):$staff+['cause'=>''],
             'new_account_review_required'=>['blocked'=>NewAccountLimits::read()===null?NewAccountLimits::UNREADABLE:null],
@@ -68,14 +67,6 @@ final class RequestHoldReasons
             $fix=$orders+['blocked'=>$fix['blocked']??self::ORDERS_FIRST];
         }
         if (isset($fix['feature']) && $account) {
-            // A Test site offers every feature. Only a Live site can leave one off.
-            if($account->environment==='live'&&config('domains.'.$op->registrar_key.'_live.'.$feature)!==true){
-                $fix['blocked']='Ask the site administrator to turn on '.($feature==='management'?$switch:lcfirst($switch)).' for this site.';
-            } elseif (!isset($fix['blocked']) && $op->safe_code==='write_disabled' && $feature==='registration'
-                && $op->registrar_key==='namesilo' && $account->environment==='live' && Accounts::nameSiloLiveContactCreationDisabled($feature)) {
-                $fix['link']=$fix['link_label']=null;
-                $fix['blocked']='Ask the site administrator to turn on Management in the NameSilo Live site configuration.';
-            }
             $fix['line']=$fix['blocked']??$fix['line'];
         }
         return $fix+['link'=>null,'link_label'=>null,'blocked'=>null];

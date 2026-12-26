@@ -32,7 +32,7 @@
   "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
  ],
  "Installation/Runtime/Runtime.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
+  "Registrars\\Enom\\Accounts\\EnomTestRegistration"
  ],
  "Installation/Runtime/RuntimePorts.php": [
   "Registrars\\Accounts\\EnomTestManagement",

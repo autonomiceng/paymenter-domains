@@ -10,10 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 final class Catalogue
 {
     public static function readable(AccountBinding $binding): bool
-    { return EnomLive::enabled($binding, 'catalogue') || (self::expected($binding) && self::testDeployment($binding)); }
-
-    public static function expected(AccountBinding $binding): bool
-    { return $binding->environment !== Environment::Live || config('domains.enom_live.catalogue') === true; }
+    { return EnomLive::enabled($binding, 'catalogue') || self::testDeployment($binding); }
 
     public static function testDeployment(AccountBinding $binding): bool
     {
