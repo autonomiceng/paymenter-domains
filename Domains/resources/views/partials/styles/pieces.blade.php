@@ -81,6 +81,9 @@
 .domains .domains-trace li:not([data-domains-tone]) > div > b { font-weight: 400; color: var(--e-muted); }
 .domains .domains-panel-sub { font-size: .75rem; line-height: 1.125rem; font-weight: 400; color: var(--e-muted); }
 .domains .domains-panel-fact[data-domains-fact="host"], .domains .domains-panel-fact[data-domains-fact="code"] { font-family: var(--e-mono); }
+/* Values kept from an earlier read look as they do after a good one: nameservers as .domains-ns-list, the contact's email as .domains-sub. */
+.domains .domains-row .domains-panel-fact[data-domains-fact="host"] { font-size: .8125rem; }
+.domains #contacts .domains-panel-fact[data-domains-list] > li + li { font-size: .75rem; font-weight: 400; color: var(--e-muted); }
 .domains [data-domains-fact="host"] .domains-panel-sub { font-family: var(--font-sans, sans-serif); }
 .domains .domains-panel-fact[data-domains-fact="money"], .domains .domains-panel-fact[data-domains-fact="count"] { font-variant-numeric: tabular-nums; }
 /* Page head: crumbs or back link, the title with the page's actions, then the one status line. */
@@ -116,7 +119,6 @@
 /* Notices */
 .domains .domains-notice { display: flex; align-items: flex-start; gap: .75rem; padding: .875rem 1rem; border-radius: .5rem; font-size: .875rem; line-height: 1.375rem;
     border: 1px solid var(--tone, var(--e-prog)); background: transparent; }
-.domains .domains-notice > svg { width: 1.25rem; height: 1.25rem; flex: none; color: var(--tone, var(--e-prog)); margin-top: .0625rem; }
 .domains .domains-notice--ok { --tone: var(--e-ok); }
 .domains .domains-notice--warn { --tone: var(--e-warn); }
 .domains .domains-notice--err { --tone: var(--e-err); }

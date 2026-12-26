@@ -53,6 +53,7 @@ its callers, and keep this list and that test together.
 | `Money/Native/InvoiceTotals` | `noteRefusal`: why staff can add no credit or debit note now, or null. The save refuses with the same words |
 | `Storefront/Checkout/CartNotice` | `priceMissing`, `clear` |
 | `Catalogue/Publication/PolicyEndings` | `parse` |
+| `Storefront/Checkout/CartLineRemoving` | an event, sent before the search removes cart line `line`: a host that offers Undo keeps the line then |
 
 A theme can also draw the domain search with `@include('domains::storefront.search-field')`: once per page, with no
 arguments, where the `domains.domains.search` route is registered. It is empty while nothing is for sale.

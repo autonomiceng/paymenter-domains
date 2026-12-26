@@ -32,15 +32,22 @@ final class Labels
             'ds_add'=>'Add DNSSEC record','ds_delete'=>'Remove DNSSEC record','glue_add'=>'Add glue record',
             'glue_update'=>'Change glue record','glue_delete'=>'Remove glue record'][$value] ?? 'Other';
     }
+    /** A refused change: no reason is saved, so it says what staff can do next. */
+    public static function refused(?string $action=null): string
+    {
+        return match($action){
+            'nameservers'=>RequestStatus::NAMESERVERS_REFUSED,
+            'auth_code_email'=>'The registrar did not send the code. Ask the customer to try again, or send it at the registrar.',
+            default=>RequestStatus::REFUSED.' Ask the customer to try again, or make the change at the registrar.',
+        };
+    }
     public static function operationReason(\Paymenter\Extensions\Servers\Domains\Models\Operation $op, ?StaffGrants $grants=null): ?string
     {
         if (($late=\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::lateNote($op))!==null) { return $late; }
         if(RequestFacts::quietRegistrationDns($op)){
             return \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns::pending($op,$op->domain)?'Domain registered. Chosen nameservers not confirmed':null;
         }
-        if ($op->action==='nameservers'&&$op->safe_code==='management_provider_refused') {
-            return RequestStatus::NAMESERVERS_REFUSED;
-        }
+        if ($op->safe_code==='management_provider_refused') { return self::refused($op->action); }
         // What the switch waits for now, as the customer's row says it.
         if ($op->safe_code==='nameservers_ds') {
             try{$wait=DsState::nameserversWait($op->domain);}
@@ -160,7 +167,7 @@ final class Labels
             FundsWaits::RENEWAL_CLOSED=>'Closed before it was sent to the registrar',
             'renewal_cancelled_unpaid'=>'Renewal cancelled: not paid','management_retired'=>'Cancelled','management_staff_failed'=>'Marked as failed by staff',
             'management_preparation_failed'=>RequestStatus::UNSENT.' Preparation failed. The customer can try again.',
-            'management_unconfirmed'=>RequestStatus::UNCONFIRMED,'management_provider_refused'=>\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::REFUSED.' The customer can try again.',
+            'management_unconfirmed'=>RequestStatus::UNCONFIRMED,'management_provider_refused'=>self::refused(),
             'nameservers_ds'=>RequestStatus::UNSENT.' '.DsState::REMOVE_STAFF,
             'ds_unsigned'=>RequestStatus::UNSENT.' '.DsState::UNSIGNED,
             'glue_host_exists'=>'Nothing changed. This host already exists. The customer can edit the record.',

@@ -22,7 +22,7 @@
     $current = $replace && $replace['name'] === $result['domain'];
     $orderable = in_array($state, ['available', 'transferable'], true);
     $lines = match (true) {
-        isset($result['paid']) => [$result['term'] => ['total' => $result['paid'], 'cents' => null, 'saving' => null, 'then' => TermChoice::renewal($result['facts'])]],
+        isset($result['paid']) => [$result['term'] => TermChoice::paid($result['paid'], $result['facts'])],
         $orderable && $state === 'available', $state === 'in_cart' && isset($result['facts']) => TermChoice::lines($result['facts']),
         $orderable => [$result['term'] => ['total' => $result['price'], 'cents' => $result['cents'] ?? null, 'saving' => null, 'then' => null]],
         default => [],
@@ -63,12 +63,7 @@
         <div class="domains-result__action">
             @if ($orderable)
                 <form id="{{ $formId }}" method="POST" action="{{ route('domains.domains.order') }}">
-                    @include('domains::partials.form-key', ['keys' => ['order' => $result['key']], 'action' => 'order'])
-                    @if ($replace)<input type="hidden" name="replace" value="{{ $replace['id'] }}">@endif
-                    <input type="hidden" name="domain" value="{{ $result['domain'] }}">
-                    <input type="hidden" name="action" value="{{ $state === 'available' ? 'register' : 'transfer' }}">
-                    @if (count($lines) === 1)<input type="hidden" name="term" value="{{ $result['term'] }}">@endif
-                    <input type="hidden" name="quoted_total" value="{{ $lines[$result['term']]['cents'] }}">
+                    @include('domains::storefront.order-fields')
                     @if ($replace)
                         <button type="submit" class="domains-btn domains-btn--primary" data-register-order aria-label="Replace {{ $replace['name'] ?? 'domain' }} with {{ $state === 'transferable' ? 'a transfer of ' : '' }}{{ $result['domain'] }}">Replace {{ $replace['name'] ?? 'domain' }}</button>
                     @elseif ($state === 'transferable')

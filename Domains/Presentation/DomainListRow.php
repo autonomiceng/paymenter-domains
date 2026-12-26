@@ -52,6 +52,12 @@ final class DomainListRow
     /** The Expires column's name over the rows shown: Expired on only when every one is past its date. */
     public static function expiresHead(array $cells): string
     { $labels = array_unique(array_column($cells, 'expiresLabel')); return count($labels) === 1 ? reset($labels) : DomainPage::expiryLabel(null); }
+    /** Which of the last two columns the page draws: one no row has a value for is left out, as on ended domains. @return array{expires: bool, renew: bool} */
+    public static function columns(array $cells): array
+    {
+        $any = static fn (string ...$keys): bool => $cells === [] || array_filter($cells, static fn (array $c) => array_filter(array_intersect_key($c, array_flip($keys)))) !== [];
+        return ['expires' => $any('expires', 'expiresText', 'fix'), 'renew' => $any('renew', 'invoice', 'renewAt')];
+    }
     /** Display values for one visible row. An ended domain keeps the expiry date on record and has no auto-renew: a value that does not apply leaves its cell empty. */
     public static function cells(DomainSummary $s): array
     {

@@ -184,7 +184,7 @@ $cases['handoff'] = static function () use (&$registry, &$environment, &$credent
     $faultStore=new class extends Storefront {
         public Throwable $fault;
         public function __construct() {}
-        public function checkAll(array $names,bool $transferOnly=false): array { return array_map(fn()=>$this->fault,$names); }
+        public function checkAll(array $names,bool $transferOnly=false,?\Paymenter\Extensions\Servers\Domains\Storefront\Search\SearchAnswers $answers=null): array { return array_map(fn()=>$this->fault,$names); }
     };
     $failureController=new StorefrontController($faultStore);
     foreach([new \Paymenter\Extensions\Servers\Domains\Operations\WriteHeld('registrar_read_failed'),new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred($secret),new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\EligibilityUnconfirmed('115')] as $failure){
@@ -355,12 +355,12 @@ $cases['replace'] = static function () use (&$clock, &$now, &$eligibility, &$bin
     foreach ([
         'a higher renewal' => [8299, [[1 => '7.99', 2 => '90.98'], '82.99']],
         'an equal renewal' => [null, [[1 => '12.00', 2 => '24.00'], '12.00']],
-        'a lower renewal' => [null, [[1 => '12.00'], '9.00']],
+        'a lower renewal' => [900, [[1 => '12.00'], '9.00']],
         'a transfer' => [null, [[1 => '7.99'], '82.99', 'transfer']],
         'two years only, below the renewal' => [1500, [[2 => '29.99'], '15.00']],
         'two years only, at the renewal' => [null, [[2 => '30.00'], '15.00']],
     ] as $case => [$shown, $terms]) {
-        same($shown, storefrontTermFacts(...$terms)->higherRenewal(), 'The renewal price to show for '.$case);
+        same($shown, storefrontTermFacts(...$terms)->changedRenewal(), 'The renewal price to show for '.$case);
     }
     // The badge's percent, on the first year only: nearest whole number, an exact half down, none below 1%.
     foreach ([
@@ -551,6 +551,29 @@ $cases['replace'] = static function () use (&$clock, &$now, &$eligibility, &$bin
     }
     same(route('cart'), $order($first)->getTargetUrl(), 'The old seller offers a one-year line');
     $retained = $cart->items()->get()->firstWhere('checkout_config.domain', $first);
+    // Remove on a name in the search takes out only that name. A name that is not in the cart changes nothing.
+    $remove = static fn (string $name) => $controller->remove(tap($request('/domains/remove', ['domain' => $name]), static fn ($r) => $r->headers->set('Accept', 'application/json')))->getData(true);
+    foreach ([placeholderComFixtureName('unknown-placeholder.com'), $second] as $name) {
+        same(['removed' => true], $remove($name), 'The search page hears the name is out of the cart');
+    }
+    same([$other->id, $retained->id], $cart->items()->orderBy('id')->pluck('id')->all(), 'Only the removed name left the cart');
+    // What the registrar said is kept for the next search; the price is not, and Add to cart still asks.
+    $third = placeholderComFixtureName('third-placeholder.com');
+    $shown = static fn (): array => [($row = $check($third)->getData(true))['status'], storefrontDom($row['html'])->evaluate('string(//*[@data-register-total])')];
+    $before = $shown(); $calls = $reads->calls;
+    $publish('60.00');
+    $after = $shown();
+    same([['available', $quote(1)], $calls], [[$after[0], str_replace(['$', '.'], '', $after[1])], $reads->calls], 'A second search reads no registrar and shows the new price');
+    expect($before[1] !== $after[1], 'The price did change');
+    $reads->available = false;
+    $response = $order($third);
+    same([$calls + 1, 2], [$reads->calls, $cart->items()->count()], 'Add to cart asks the registrar and refuses a name taken since');
+    same('taken', $shown()[0], 'After the refusal the search asks again');
+    $reads->available = true;
+    // So does a refusal over a changed price, though the registrar's answer is the same.
+    $store->forgetAnswer($third); $shown(); $calls = $reads->calls;
+    $order($third, '1', ['quoted_total' => '1']); $asked = $reads->calls;
+    same(['available', 1, 2], [$shown()[0], $reads->calls - $asked, $cart->items()->count()], 'After a refused price the search asks again');
     $nextSeller = AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $tlds[1]->server_id)->sole());
     $ports->apply(Edit::seller($nextSeller, 'com', ['register', 'transfer']), $revision($nextSeller));
     $publicOffer = $store->offer('com', 'register', 1);
@@ -560,9 +583,9 @@ $cases['replace'] = static function () use (&$clock, &$now, &$eligibility, &$bin
     Illuminate\Support\Facades\Auth::login($user);
     DB::table('domains_complimentary_accounts')->insert(['user_id' => $user->id, 'revision' => 1, 'enabled' => true, 'actor_id' => $user->id,
         'reason' => 'Synthetic grant', 'changed_at' => $clock->now()->getTimestamp()]);
-    same(null, storefrontTermFacts([1 => '7.99'], '82.99')->higherRenewal(), 'A complimentary account renews free');
+    same(null, storefrontTermFacts([1 => '7.99'], '82.99')->changedRenewal(), 'A complimentary account renews free');
     DB::table('domains_complimentary_accounts')->where('user_id', $user->id)->delete();
-    same(8299, storefrontTermFacts([1 => '7.99'], '82.99')->higherRenewal(), 'A signed-in customer without a grant sees the renewal price');
+    same(8299, storefrontTermFacts([1 => '7.99'], '82.99')->changedRenewal(), 'A signed-in customer without a grant sees the renewal price');
     echo "Storefront in-cart and replace checks passed.\n";
     Illuminate\Support\Carbon::setTestNow();
 };

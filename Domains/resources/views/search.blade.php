@@ -46,18 +46,21 @@
             <section aria-labelledby="domains-results-heading">
                 <h2 id="domains-results-heading" class="domains-sr">Results for {{ $sld }}</h2>
                 {{-- The requested domain and all suggestions share a single availability check. --}}
-                <div tabindex="-1" autofocus aria-labelledby="domains-results-heading" data-register-results
+                <div tabindex="-1" aria-labelledby="domains-results-heading" data-register-results
                     data-support-url="{{ \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl() }}" data-domains-results="{{ route('domains.domains.check') }}"
                     data-request-key="{{ $checkKey }}" @if ($replace) data-replace="{{ $replace['id'] }}" @endif @if ($notice) data-instead="1" @endif>
                     @if (!$own)
                         <ul class="domains-results" data-register-found>@include('domains::partials.result', ['result' => $results[0]])</ul>
                     @endif
                     @if (count($results) > 1)
-                        <ul class="domains-register-tiles" aria-label="Other TLDs">
+                        @php($cards = \Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings::CARDS)
+                        <ul class="domains-register-tiles" aria-label="Other TLDs" data-register-cards="{{ $cards }}">
                             @foreach (array_slice($results, 1) as $result)
-                                @include('domains::partials.result', ['tile' => true])
+                                @include('domains::partials.result', ['tile' => true, 'spare' => $loop->index >= $cards])
                             @endforeach
                         </ul>
+                        <p class="domains-registered" data-registered hidden></p>
+                        <template data-registered-several>Some names are already registered.<span data-registered-yours> Is one yours? <span class="domains-registered__list">Transfer </span></span></template>
                     @endif
                     @if (count($results) > 1)
                         <div role="status"><p class="domains-register-failed domains-small" data-register-failed hidden><span data-register-failed-count></span>

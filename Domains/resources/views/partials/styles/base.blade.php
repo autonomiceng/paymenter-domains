@@ -65,6 +65,7 @@
 .domains :is(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2px; }
 .domains .domains-i { width: 1rem; height: 1rem; flex: none; }
 .domains .domains-muted { color: var(--e-muted); }
+.domains .domains-whole { display: inline-block; max-width: 100%; overflow-wrap: anywhere; } /* A name or address moves to the next line whole, and breaks only when wider than one. */
 .domains .domains-small { font-size: .8125rem; line-height: 1.25rem; }
 .domains .domains-num { font-variant-numeric: tabular-nums; }
 .domains .domains-nowrap { white-space: nowrap; }

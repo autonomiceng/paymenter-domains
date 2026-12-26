@@ -22,7 +22,7 @@ async function main() {
             await page.setContent(html);
             const rows = page.locator('#domains-price-rows tr');
             const visible = page.locator('#domains-price-rows tr:visible');
-            const input = page.getByLabel('Filter by TLD');
+            const input = page.getByLabel('Find a TLD');
             const count = page.locator('#domains-price-count');
             const waitCount = async expected => page.waitForFunction(n =>
                 [...document.querySelectorAll('#domains-price-rows tr')].filter(row => row.getBoundingClientRect().height > 0).length === n, expected);
@@ -58,7 +58,7 @@ async function main() {
             await noScript.route('**/*', route => { requests.push(route.request().url()); return route.abort(); });
             const fallback = await noScript.newPage(); await fallback.setContent(html);
             assert.equal(await fallback.locator('#domains-price-rows tr:visible').count(), 599, 'No-script keeps every price visible');
-            assert.equal(await fallback.getByLabel('Filter by TLD').isVisible(), false);
+            assert.equal(await fallback.getByLabel('Find a TLD').isVisible(), false);
             await noScript.close();
         }
         assert.deepEqual(requests, []); assert.deepEqual(errors, []);

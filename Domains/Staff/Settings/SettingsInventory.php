@@ -52,7 +52,7 @@ final class SettingsInventory
         self::SCHEMA_VERIFIED => ['owner'=>'Verification', 'type'=>'json', 'default'=>null],
         self::CATALOGUE_ACTIVATION => ['owner'=>'CatalogueActivation', 'type'=>'encrypted-json', 'default'=>['state'=>'absent', 'generation'=>0]],
         self::NEW_ACCOUNT_LIMITS => ['owner'=>'NewAccountLimits', 'type'=>'json', 'default'=>['age_days'=>60, 'limit_minor'=>2000]],
-        self::SUGGESTED_ENDINGS => ['owner'=>'SuggestedEndings', 'type'=>'json', 'default'=>['com','net','org','co','io','ai','app','dev','us','info','biz','xyz']],
+        self::SUGGESTED_ENDINGS => ['owner'=>'SuggestedEndings', 'type'=>'json', 'default'=>['com','net','org','co','io','app','dev','us','info','biz','xyz','me','pro','club']],
         self::DNS_RESOLVER => ['owner'=>'DnsResolverSettings', 'type'=>'encrypted-json', 'default'=>null],
     ];
     public const BUSINESS = [

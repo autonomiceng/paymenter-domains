@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
 use Paymenter\Extensions\Servers\Domains\Storefront\{AfterExpiry, Storefront};
-use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartHandoffFailure, CartLines};
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartHandoffFailure, CartLineRemoving, CartLines};
 
 /** Public search and order pages. Runtime loads their routes, views and the shared native cart admission hooks. */
 final class StorefrontController extends Controller
@@ -96,7 +96,10 @@ final class StorefrontController extends Controller
             return response()->json(['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422);
         }
         $transfer = $request->input('mode') === 'transfer';
-        $sends = $transfer ? array_keys($rows) : $this->storefront->requests(array_map(static fn ($row) => $row['domain'] ?? null, $rows));
+        // A name asked a few minutes ago answers from there: no registrar request, so nothing to count.
+        $asked = array_map(static fn ($row) => $row['domain'] ?? null, $rows);
+        $kept = $transfer ? null : $this->storefront->answers($asked);
+        $sends = $transfer ? array_keys($rows) : $this->storefront->requests($asked, $kept, array_map(static fn ($row) => empty($row['tile']), $rows));
         if (!is_int($admitted = $this->limit($request, $sends, of: $transfer ? 'transfer' : 'search'))) { return $admitted; }
         $replace = $this->replacement($request->input('replace'));
         // A replace page whose line left the cart (removed in another tab) stays in replace mode: order() refuses it
@@ -118,7 +121,7 @@ final class StorefrontController extends Controller
             $reads[$index] = [$input, !empty($row['tile'])];
         }
         // The order keys are issued together in this one request, so the session saves all of them.
-        $results = $this->storefront->checkAll($reads, $transfer);
+        $results = $this->storefront->checkAll($reads, $transfer, $kept);
         $offer = $transfer ? null : self::offer($results, $rows, $replace !== null);
         foreach ($results as $index => $result) {
             $answers[$index] = $this->answer($request, $result, $rows[$index], $replace, $mode, $offer === null ? null : $offer === $index);
@@ -142,9 +145,9 @@ final class StorefrontController extends Controller
     private function inCart(string $name, int $line, bool $transfer, ?array $replace, bool $tile, bool|string $mode): array
     {
         $result = self::row($name, 'in_cart', $transfer);
-        // The card shows what the line costs in the cart, tax and coupon included. The replace page compares list prices. A tile only says it is in the cart.
+        // The card shows what the line costs in the cart, tax and coupon included. The replace page compares list prices.
         $current = ($replace['name'] ?? null) === $name;
-        $own = match (true) { $tile => null, $current => $replace, default => $this->replacement((string) $line) };
+        $own = $current ? $replace : $this->replacement((string) $line);
         if (isset($own['price'])) {
             $result += ['facts' => $own['facts'], 'term' => $own['term'], 'action' => $own['action'], 'paid' => $current || $own['paid'] === $own['price'] ? null : $own['paid']];
         }
@@ -224,15 +227,28 @@ final class StorefrontController extends Controller
             $name = CanonicalName::normalize($input); $action = $request->input('action'); $term = TermSupport::parse($request->input('term'));
             if (!in_array($action, ['register', 'transfer'], true) || $term === null) { throw new \DomainException; }
             $this->add($name, $action, $term, $replace['id'] ?? null, $request->input('quoted_total', ''));
-        } catch (\App\Exceptions\DisplayException $e) {
-            return $this->refused($request, $input, $e->getMessage());
         } catch (\Throwable $e) {
+            // The page this returns to asks the registrar again instead of offering the name from a kept answer.
+            $this->storefront->forgetAnswer(strtolower($input));
+            if ($e instanceof \App\Exceptions\DisplayException) { return $this->refused($request, $input, $e->getMessage()); }
             $key = CartHandoffFailure::key($e);
             \Illuminate\Support\Facades\Log::warning('Domains cart handoff failed.',CartHandoffFailure::context($e,'cart_handoff'));
             $notice = $key === 'eligibility_unconfirmed' ? 'We couldn’t confirm this name right now. Try again.' : 'We couldn’t add that name to your cart. Check the latest results below and try again.';
             return $this->refused($request, $input, $notice);
         }
         return redirect()->route('cart');
+    }
+
+    /** Takes a name out of the cart from the search, as the cart's own Remove does. A name that already left it needs nothing. */
+    public function remove(Request $request)
+    {
+        $name = $request->input('domain');
+        abort_unless(is_string($name) && strlen($name) <= 253, 422);
+        if (($line = $this->lines()->named($name)) !== null) {
+            event(new CartLineRemoving($line));
+            Cart::remove($line);
+        }
+        return $request->expectsJson() ? response()->json(['removed' => true]) : redirect()->route('domains.domains.search', ['name' => $name]);
     }
 
     /** Recheck the chosen replacement term, which may differ from the unchanged cart line. */
@@ -263,7 +279,7 @@ final class StorefrontController extends Controller
 
     private const TOO_MANY = 'Too many searches. Wait a minute, then retry.';
     /**
-     * How many names fit, in page order. $sends has the registrar request each goes out in, and each request counts once;
+     * How many names fit, in page order. $sends has the registrar request each goes out in, and each request counts once, null not at all;
      * transfer checks count apart. Leave room for the native cart's ten adds even after a full minute of searches.
      */
     private function limit(Request $request, array $sends = [0], bool $order = false, string $of = 'search'): int|\Illuminate\Http\JsonResponse
@@ -273,14 +289,15 @@ final class StorefrontController extends Controller
         $max = ($user ? 60 : 48) + ($order ? 10 : 0);
         $left = $max - RateLimiter::attempts($key); $counted = []; $admitted = 0;
         foreach ($sends as $send) {
-            if (!isset($counted[$send]) && count($counted) >= $left) { break; }
-            $counted[$send] = true; $admitted++;
+            if ($send !== null && !isset($counted[$send]) && count($counted) >= $left) { break; }
+            if ($send !== null) { $counted[$send] = true; }
+            $admitted++;
         }
         if ($admitted === 0) {
             return response()->json(['status' => 'error', 'message' => self::TOO_MANY], 429)
                 ->header('Retry-After', (string) RateLimiter::availableIn($key));
         }
-        RateLimiter::increment($key, 60, count($counted));
+        if ($counted) { RateLimiter::increment($key, 60, count($counted)); }
         return $admitted;
     }
     /** The TLD a search starts on: .com when it is on sale, otherwise the first A to Z. */

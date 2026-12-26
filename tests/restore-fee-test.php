@@ -55,7 +55,8 @@ $enomTotal = static fn (string $cost, array $rule): string => '$'.bcadd(RestoreC
 $nameSilo = (int) DB::table('domains_accounts')->where('registrar_key', 'namesilo')->value('server_id');
 $renews('com', '20.00'); $renews('net', '20.00');
 same(['com' => '$299.99', 'net' => '$299.99'], $fees(), 'The default cost applies until the registrar or staff give another');
-same(1, substr_count($rendered()->document->textContent, '$299.99'), 'One fee for every TLD is stated once');
+$dom = $rendered();
+foreach (['com', 'net'] as $tld) { same(1, $shown($dom, $tld, '$299.99'), 'Each TLD names its fee, also when all are the same: .'.$tld); }
 $renews('net', '23.50');
 same(['com' => '$299.99', 'net' => '$303.49'], $fees(), "Each TLD's fee includes its own renewal price");
 $renews('net', null);
@@ -87,6 +88,18 @@ $page($staff, $first)->assertSee('$321.00'); $page($noCosts, $first)->assertDont
 $history = static function ($user) use ($first): array { Auth::login($user); return TldFacts::accountHistory($first); };
 expect(str_contains(json_encode($history($staff)), '$321.00'), 'History shows the change to staff who can see costs');
 same(count($history($staff)) - 1, count($history($noCosts)), 'History leaves the change out for other staff');
+// An entry that does not decrypt, one in a shape we no longer write and one with only an amount are a line each. The rest stay readable.
+$events = static fn () => DB::table('domains_events')->where('subject_type', 'server')->where('subject_id', $first)->where('kind', 'staff_settings');
+$kept = (array) $events()->orderByDesc('id')->first(); unset($kept['id']);
+$shape = [...$saved, 'before' => ['restore_cost' => null]];
+$unreadable = static fn (): int => count(array_filter($history($staff), static fn (array $row): bool => !str_contains($row['reason'], '$')));
+[$lines, $before] = [count($history($staff)), $unreadable()];
+foreach (['not encrypted', ...array_map(static fn (array $entry): string => Illuminate\Support\Facades\Crypt::encryptString(json_encode($entry)), [$shape, ['cost' => '1.00']])] as $i => $details) {
+    DB::table('domains_events')->insert([...$kept, 'details' => $details, 'notice_key' => str_repeat((string) $i, 64)]);
+}
+same([$lines + 3, $before + 3, 1], [count($history($staff)), $unreadable(), count(array_filter($history($staff), static fn (array $row): bool => str_contains($row['reason'], '$321.00')))],
+    'Unreadable entries hide no others');
+$events()->whereIn('notice_key', [str_repeat('0', 64), str_repeat('1', 64), str_repeat('2', 64)])->delete();
 Auth::login($noCosts);
 commerceReject(static fn () => app(StaffSettingsWrites::class)->run(new Review($noCosts->id, $first, null, 'restore_cost',
     Review::ticket($noCosts->id, $first, null, 'restore_cost', Review::stamp($first, null)), 'Synthetic restore cost'), ['cost' => '5']));
@@ -125,9 +138,9 @@ same([[1, 3, 7, 30, 60], [3]], $days(), 'The default schedule');
 $set(['before_days' => '[7,45]']); same([[7, 45], [3]], $days(), 'The saved days');
 $set(['before_days' => '[7]', 'after_days' => '[0]']); same([[7], [0]], $days(), 'Day 0 is kept: the schedule says it is the expiry date');
 $set(['after_days' => '[3]']);
-$emails = static fn (): int => $rendered()->query('//section[@aria-labelledby="domains-after-expiry"]//dt')->length;
-$listed = $emails();
-config(['settings.mail_disable' => true]); same([null, $listed - 1], [$days(), $emails()], 'No promise while the site sends no mail'); config(['settings.mail_disable' => false]);
+$emails = static fn (): int => $rendered()->query('//*[@data-expiry-emails]')->length;
+same(1, $emails(), 'The price list says when expiry emails go out');
+config(['settings.mail_disable' => true]); same([null, 0], [$days(), $emails()], 'No promise while the site sends no mail'); config(['settings.mail_disable' => false]);
 $template = NotificationTemplate::where('key', 'domains_domain_expired')->sole();
 $template->update(['mail_enabled' => 'choice_on']); same(null, $days(), 'No promise while customers can turn an expiry email off');
 ReminderTemplates::ensure(); same([[7], [3]], $days(), 'An upgrade makes both expiry emails required again');

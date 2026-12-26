@@ -1,6 +1,8 @@
 # MIT, Copyright (c) 2026 Autonomic Engineering.
 """Affected-test selection for pull request CI: reach and the status check."""
+import contextlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -48,6 +50,16 @@ class AffectedTests(unittest.TestCase):
         self.assertEqual(self.pick('Domains/Support/Clock.php'), (['tests/billing-test.php', 'tests/clock-test.php'], 2, []))
         self.assertEqual(self.pick('Domains/Support/Billing.php'),
                          (['tests/other-0-test.php', 'tests/billing-test.php'], 2, []))
+
+    def test_direct_tests_are_named_and_an_unknown_suite_names_the_valid_ones(self):
+        self.assertEqual(affected.select(['Domains/Support/Clock.php'], MAP, self.tests, self.tests, 120)[2],
+                         ['tests/billing-test.php', 'tests/clock-test.php'])
+        runner = mock.Mock(manifest=lambda: {'native': [], 'ui': []})
+        with mock.patch.object(affected, 'load_runner', return_value=runner), \
+                mock.patch.object(sys, 'argv', ['affected.py', '--all', '--suite', 'offline']), \
+                contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+            affected.main()
+        self.assertIn('unknown suite offline; use one of: native, ui', err.getvalue())
 
     def test_nightly_test_runs_when_it_changed_when_named_and_in_the_full_run(self):
         spec = {**MAP, 'nightly': ['tests/billing-test.php', 'tests/other-0-test.php'], 'every_change': ['tests/other-0-test.php']}

@@ -63,7 +63,8 @@ final class ComplimentaryAccountSetting extends Component implements HasActions,
     }
     public function toggle(Schema $schema):Schema
     {
-        return $schema->components([Toggle::make('on')->label('Complimentary domains')->live()->afterStateUpdated(fn(bool $state)=>$this->mountAction($state?'turnOn':'turnOff'))]);
+        return $schema->components([Toggle::make('on')->label('Complimentary domains')
+            ->hintAction(HelpHint::make('This customer pays nothing for domain registrations, transfers and renewals.','About Complimentary domains'))->live()->afterStateUpdated(fn(bool $state)=>$this->mountAction($state?'turnOn':'turnOff'))]);
     }
     public function turnOnAction():Action
     {

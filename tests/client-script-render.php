@@ -17,12 +17,12 @@ $domain = new OwnedDomain('example.com', 'Active', 'ok', '2027-10-01', 'On', '$1
     ['show' => '/domains/1'], ['contacts' => false, 'required' => false], [], [], false);
 $registration = storefrontData();
 $registration['endings'][] = [...$registration['endings'][0], 'tld' => 'test'];
-// The typed name fails once, then offers 1 to 3 years; one suggestion is available, one taken and one never answers.
+// The typed name fails once, then offers 1 to 3 years; one suggestion is available for 1 or 3, one is taken and one never answers.
 $typed = [...$registration['results'][0], 'domain' => 'example.net', 'sld' => 'example', 'tld' => 'net',
     'term' => 1, 'facts' => storefrontTermFacts([1 => '12.00', 2 => '26.00', 3 => '40.00'])];
 $suggested = [
-    [...$typed, 'domain' => 'example.org', 'tld' => 'org', 'facts' => storefrontTermFacts([1 => '12.00'])],
-    [...$typed, 'domain' => 'example.example', 'tld' => 'example', 'status' => 'taken'],
+    [...$typed, 'domain' => 'example.org', 'tld' => 'org', 'facts' => storefrontTermFacts([1 => '12.00', 3 => '40.00'])],
+    [...$typed, 'domain' => 'example.example', 'tld' => 'example', 'status' => 'taken', 'transfer' => ['price' => '$11.00']],
     [...$typed, 'domain' => 'retry.test', 'sld' => 'retry', 'tld' => 'test'],
 ];
 $registration['results'] = array_map(static fn (array $offer) => [...$offer, 'status' => 'idle'], [$typed, ...$suggested]);
@@ -33,7 +33,7 @@ foreach ([$typed, ...$suggested] as $offer) {
 }
 // Two of them once they are in the cart.
 $answers['cart:example.net'] = ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => [...$typed, 'status' => 'in_cart', 'term' => 3]])->render()];
-$answers['cart:example.org'] = ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => [...$suggested[0], 'status' => 'in_cart'], 'tile' => true])->render()];
+$answers['cart:example.org'] = ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => [...$suggested[0], 'status' => 'in_cart', 'term' => 3], 'tile' => true])->render()];
 foreach (['com', 'test'] as $ending) {
     $offer = [...$typed, 'domain' => 'example.'.$ending, 'tld' => $ending];
     $answers[$offer['domain']] = view('domains::partials.result', ['result' => $offer])->render();

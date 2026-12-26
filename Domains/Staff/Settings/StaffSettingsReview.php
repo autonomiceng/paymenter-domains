@@ -121,17 +121,18 @@ final class StaffSettingsReview
         DB::table('settings')->where('settingable_type',$server->getMorphClass())->where('settingable_id',$this->serverId)
             ->where('key','!=',self::KEY)->whereRaw("`key` NOT LIKE ? ESCAPE '!'",[str_replace('_','!_',self::KEY).'.%'])->orderBy('id')->lockForUpdate()->get();
     }
-    /** Independent recent windows: bulk syncs cannot evict staff saves. Never replay authority. */
+    /** Independent recent windows: bulk syncs cannot evict staff saves. Never replay authority. Time and actor are the event row's own, so an entry that can't be read has them too. */
     public static function historyRows(Server $s,bool $lock=false): array
     {
-        $rows=Audit::recentById(0,'staff_settings',self::HISTORY_LIMIT,$lock)+self::historyWindow($s,'staff_settings',$lock)+self::historyWindow($s,'catalogue_sync',$lock);
+        $rows=self::historyWindow(0,'staff_settings',$lock)+self::historyWindow((int)$s->id,'staff_settings',$lock)+self::historyWindow((int)$s->id,'catalogue_sync',$lock);
         // Saves in the same second keep their write order.
-        uksort($rows,static fn(int $a,int $b)=>[strtotime($rows[$a]['at']),$a]<=>[strtotime($rows[$b]['at']),$b]);
+        uksort($rows,static fn(int $a,int $b)=>[$rows[$a]['at'],$a]<=>[$rows[$b]['at'],$b]);
         return array_values($rows);
     }
-    private static function historyWindow(Server $s,string $family,bool $lock): array
+    private static function historyWindow(int $server,string $family,bool $lock): array
     {
-        return Audit::recentById((int)$s->id,$family,self::HISTORY_LIMIT,$lock);
+        return Audit::rows('server',$server,$family,self::HISTORY_LIMIT,$lock)->reverse()
+            ->mapWithKeys(static fn($r)=>[(int)$r->id=>['at'=>$r->occurred_at.' UTC','actor_id'=>$r->actor_id]+rescue(static fn()=>Audit::details($r),['unreadable'=>true],false)+['action'=>'','phase'=>'','input'=>[]]])->all();
     }
     /** @param array<int,Tld> $sellerTlds Source and destination rows keyed by TLD id. */
     public function record(string $phase='completed',?array $outcome=null,array $outgoing=[],array $sellerTlds=[]): void

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Storefront;
 
 use Paymenter\Extensions\Servers\Domains\{Contracts\AvailabilityList, Contracts\Clock, Contracts\RegistrarDriver, Catalogue\TermSupport};
-use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Query, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Evidence, Query, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Presentation\{StaffTime, TermFacts, TransferWay};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, CurlGroup, Dispatch\CallConsumer, Dispatch\RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, SalesPolicy, Tld};
@@ -21,6 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionOffers, CheckoutEligibility, EligibilityUnconfirmed,
 };
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartHandoffFailure};
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\SearchAnswers;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Illuminate\Support\Facades\{Cache, Log};
@@ -135,7 +136,8 @@ class Storefront
             // Keep each ending's shown amounts only; its native models are released with its read batch.
             foreach ($this->displayEach($endings, $transferOpen) as $ending => $display) {
                 $offers = $this->registerOffers($display); $transfer = $display['transfer:1'] ?? null;
-                $read[$ending] = ['terms' => TermFacts::of($offers)?->years() ?? [], 'register' => $offers[1]['price'] ?? null,
+                $facts = TermFacts::of($offers);
+                $read[$ending] = ['terms' => $facts?->years() ?? [], 'register' => $offers[1]['price'] ?? null, 'saving' => isset($offers[1]) ? $facts->savingPercent(1) : null,
                     'renew' => $offers ? reset($offers)['renew'] : null,
                     'transfer' => $transfer === null ? null : ['price' => $transfer['price'], 'renew' => $transfer['renew']]];
             }
@@ -146,7 +148,7 @@ class Storefront
             $offer = $open ? ($read[$ending]['transfer'] ?? null) : null;
             if (!$terms && !$open) { continue; }
             $register = $read[$ending]['register'] ?? null;
-            $rows[] = ['tld' => $ending, 'price' => $register, 'register' => $register, 'transfer' => $offer['price'] ?? null,
+            $rows[] = ['tld' => $ending, 'price' => $register, 'register' => $register, 'saving' => $read[$ending]['saving'] ?? null, 'transfer' => $offer['price'] ?? null,
                 'transfersOn' => $open, 'renew' => $terms ? $read[$ending]['renew'] : ($offer['renew'] ?? null), 'terms' => $terms];
         }
         return $rows;
@@ -199,55 +201,114 @@ class Storefront
      * One search: each [input, suggestion] pair's check() result under the same key, or the \Throwable that check() would
      * throw for it. The names a seller account reads in one list call share that call; others get full checks, a few at
      * once (group()). Every read shares one search deadline, and each answer is kept as it returns, however long later
-     * reads take. The typed name's transfer read waits until every group has released its account.
+     * reads take. The typed name's transfer read waits until every group has released its account. A name with an answer in
+     * $answers is not asked again, and what this search learns is kept there; without it every name is read live.
      */
-    public function checkAll(array $names, bool $transferOnly = false): array
+    public function checkAll(array $names, bool $transferOnly = false, ?SearchAnswers $answers = null): array
     {
         $deadline = $this->clock->now()->modify('+'.self::SEARCH_SECONDS.' seconds');
         $results = []; $groups = [];
-        foreach ($names as $key => [$input, $suggestion]) {
-            try {
-                $row = $this->prepare($input, $transferOnly, $suggestion && !$transferOnly);
-                if (isset($row['read'])) { $groups[$row['read']['selection']->serverId][$key] = $row['read']; } else { $results[$key] = $row; }
-            } catch (\Throwable $error) { $results[$key] = $error; }
-        }
+        // Reads from here only, once for all names; a registrar request below reads its account again.
+        AccountPageReads::during(function () use ($names, $transferOnly, $answers, &$results, &$groups): void {
+            $asked = [];
+            foreach ($names as $key => [$input]) {
+                try { $asked[$key] = self::named($input); } catch (\Throwable $error) { $results[$key] = $error; }
+            }
+            try { $shop = $this->shop(array_values(array_unique(array_column($asked, 1)))); }
+            catch (\Throwable $error) { $results += array_fill_keys(array_keys($asked), $error); return; }
+            foreach ($asked as $key => [$name, $ending]) {
+                try {
+                    $row = $this->prepare($name, $ending, $shop, $transferOnly, $names[$key][1] && !$transferOnly);
+                    if ($row instanceof \Closure || !isset($row['read'])) { $results[$key] = $row; continue; }
+                    $kept = $answers?->availability($row['read']['selection']->fingerprint, $name);
+                    if ($kept === null) { $groups[$row['read']['selection']->serverId][$key] = $row['read']; continue; }
+                    $this->catalogue()?->validate($row['read']['selection']);
+                    $results[$key] = $this->answered($row['read'], $transferOnly, $kept, $answers);
+                } catch (\Throwable $error) { $results[$key] = $error; }
+            }
+        });
         foreach ($groups as $serverId => $group) {
             try {
                 foreach ($this->read($serverId, $group, $deadline) as $key => $answer) {
-                    try { $results[$key] = $answer instanceof \Throwable ? throw $answer : $this->project($group[$key], $transferOnly, $answer); }
+                    try { $results[$key] = $answer instanceof \Throwable ? throw $answer : $this->project($group[$key], $transferOnly, $answer, $answers); }
                     catch (\Throwable $error) { $results[$key] = $error; }
                 }
             } catch (\Throwable $error) { $results += array_fill_keys(array_keys($group), $error); }
         }
         $results = array_map(static fn ($result) => $result instanceof \Closure ? $result() : $result, $results);
+        $answers?->save();
         return array_replace(array_fill_keys(array_keys($names), null), $results);
     }
 
-    /** The registrar request each name's search goes out in, in the same order: the names an account reads in one list share one. */
-    public function requests(array $names): array
+    /** What the registrars said about these names in the last minutes, for one search. */
+    public function answers(array $names): SearchAnswers
     {
-        $endings = array_map(static fn ($name) => is_string($name) ? strtolower(substr((string) strstr(substr($name, 0, 253), '.'), 1)) : '', $names);
+        $names = array_values(array_unique(array_map(strtolower(...), array_filter($names, static fn ($name) => is_string($name) && strlen($name) <= 253))));
+        $accounts = $this->accounts(array_map(self::ending(...), $names));
+        return SearchAnswers::read(array_combine($names, array_map(static fn ($name) => $accounts[self::ending($name)] ?? null, $names)));
+    }
+
+    /** After a refused Add to cart, so the next search asks again. */
+    public function forgetAnswer(string $name): void
+    { foreach ($this->accounts([self::ending($name)]) as $account) { SearchAnswers::forget($account, $name); } }
+
+    /** @return array<string, string> the fingerprint of the account that sells each ending */
+    private function accounts(array $endings): array
+    {
+        return SalesPolicy::query()->join('domains_accounts', 'domains_accounts.server_id', '=', 'domains_sales_policies.server_id')
+            ->whereIn('domains_sales_policies.tld', $endings)->toBase()->pluck('domains_accounts.account_fingerprint', 'domains_sales_policies.tld')->all();
+    }
+
+    private static function ending(string $name): string { return strtolower(substr((string) strstr($name, '.'), 1)); }
+
+    /**
+     * The registrar request each name's search goes out in, in the same order: the names an account reads in one list share one.
+     * Null for a name that $answers already holds. $typed says by the same keys which name is the visitor's own; the others are suggestions.
+     */
+    public function requests(array $names, ?SearchAnswers $answers = null, array $typed = []): array
+    {
+        $endings = array_map(static fn ($name) => is_string($name) ? self::ending(substr($name, 0, 253)) : '', $names);
         $lists = SalesPolicy::whereIn('tld', $endings)->whereIn('server_id', Account::whereIn('registrar_key', RegistrarRegistry::LISTS)->select('server_id'))->pluck('server_id', 'tld');
-        return array_map(static fn ($ending, $index) => isset($lists[$ending]) ? 'list '.$lists[$ending] : 'name '.$index, $endings, array_keys($names));
+        return array_map(static fn ($name, $ending, $index) => match (true) {
+            is_string($name) && $answers?->holds(strtolower($name), !empty($typed[$index])) => null,
+            isset($lists[$ending]) => 'list '.$lists[$ending],
+            default => 'name '.$index,
+        }, $names, $endings, array_keys($names));
     }
 
     /** Follow a taken result with the independent transfer precheck, without repeating the registration lookup. */
     public function transferForRegistered(string $name): array
     {
-        return $this->prepare($name, true, false, registered: true);
+        [$name, $ending] = self::named($name);
+        $row = $this->prepare($name, $ending, $this->shop([$ending]), true, false);
+        return match (true) {
+            $row instanceof \Closure => $row(),
+            isset($row['read']) => $this->transferResult($name, $row['read']['transfer'], $row['read']['base'], true),
+            default => $row,
+        };
     }
 
-    /** The result decided before any registrar read, or ['read' => what the availability read needs]. */
-    private function prepare(string $input, bool $transferOnly, bool $suggestion, bool $registered = false): array
+    /** @return array{string, string} the name as we keep it, and its ending */
+    private static function named(string $input): array
+    { $name = CanonicalName::normalize($input); return [$name, PolicyEndings::parse($name)['tld']]; }
+
+    /** What the shop sells of these endings today, from one read. A failed read is thrown, so a row says it couldn't
+     * check, never that we don't take the TLD.
+     * @return array{offers: array<string, array>, transferOpen: array<string, true>, tests: list<string>} */
+    private function shop(array $endings): array
     {
-        $name = CanonicalName::normalize($input);
-        $ending = PolicyEndings::parse($name)['tld'];
-        $base = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending)-1), 'tld' => $ending, 'status' => 'taken',
-            'testEnvironment' => $this->testEndings([['tld' => $ending]]) !== []];
-        if ($transferOnly) { $base['transferPage'] = true; }
         $transferOpen = [];
-        // A failed read is thrown, so the row says it couldn't check, never that we don't take the TLD.
-        $display = $this->catalogue()?->display([$ending], $transferOpen)[$ending] ?? [];
+        return ['offers' => $this->catalogue()?->display($endings, $transferOpen) ?? [], 'transferOpen' => $transferOpen,
+            'tests' => $this->testEndings(array_map(static fn ($ending) => ['tld' => $ending], $endings))];
+    }
+
+    /** The result decided before any registrar read, ['read' => what the availability read needs], or the transfer check still to run. $shop is shop() of its ending. */
+    private function prepare(string $name, string $ending, array $shop, bool $transferOnly, bool $suggestion): array|\Closure
+    {
+        $base = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending)-1), 'tld' => $ending, 'status' => 'taken',
+            'testEnvironment' => in_array($ending, $shop['tests'], true)];
+        if ($transferOnly) { $base['transferPage'] = true; }
+        $transferOpen = $shop['transferOpen']; $display = $shop['offers'][$ending] ?? [];
         $transfer = isset($transferOpen[$ending]) ? ($display['transfer:1'] ?? null) : null;
         // A taken name on Register links to the transfer search when we transfer the ending, with the price it shows there.
         // Both depend on the ending only, so a local reservation still gets the same response.
@@ -258,10 +319,9 @@ class Storefront
             return isset($transferOpen[$ending])
                 ? [...$base, 'status' => 'transfer_quote', 'message' => TransferWay::QUOTE_NOTE] : $this->transferRefusal($base, 'ending');
         }
-        if ($registered) { return $this->transferResult($name, $transfer, $base, true); }
         $offers = $this->registerOffers($display);
         if (!$offers && !$transfer) { return [...$base, 'status' => 'held']; }
-        if (!$offers) { return $suggestion ? [...$base, 'status' => 'held'] : $this->transferResult($name, $transfer, $base, $transferOnly); }
+        if (!$offers) { return $suggestion ? [...$base, 'status' => 'held'] : fn () => $this->transferResult($name, $transfer, $base, $transferOnly); }
         return ['read' => ['name' => $name, 'base' => $base, 'offers' => $offers, 'transfer' => $transfer, 'suggestion' => $suggestion,
             'selection' => reset($offers)['selection']]];
     }
@@ -345,9 +405,9 @@ class Storefront
         }
     }
 
-    private function project(array $row, bool $transferOnly, ?array $answer): array|\Closure
+    private function project(array $row, bool $transferOnly, ?array $answer, ?SearchAnswers $answers): array|\Closure
     {
-        ['name' => $name, 'base' => $base, 'offers' => $offers, 'transfer' => $transfer, 'suggestion' => $suggestion] = $row;
+        $base = $row['base'];
         if ($answer === null) { return [...$base, 'status' => 'busy']; }
         [$r, $context, $started, $answered] = $answer; // A late answer is judged when its read returned.
         $context->binding->requireMatch($r->binding);
@@ -359,31 +419,49 @@ class Storefront
                 'seconds' => $answered->getTimestamp() - $started->getTimestamp()]);
             return $transferOnly?$this->transferRefusal($base):$this->unchecked($base);
         }
-        if ($r->evidence()->premium === true) { return $transferOnly ? $this->transferRefusal($base, 'premium') : [...$base, 'status' => 'premium']; }
+        $result = $this->answered($row, $transferOnly, $r->evidence(), $answers);
+        if (!is_array($result) || $result['status'] !== 'error') { $answers?->keepAvailability($row['selection']->fingerprint, $row['name'], $r->evidence()); }
+        return $result;
+    }
+
+    /** The row for an accepted answer, just read or kept: today's offers, prices and transfer terms over what the registrar said. */
+    private function answered(array $row, bool $transferOnly, Evidence $evidence, ?SearchAnswers $answers): array|\Closure
+    {
+        ['name' => $name, 'base' => $base, 'offers' => $offers, 'transfer' => $transfer, 'suggestion' => $suggestion] = $row;
+        if ($evidence->premium === true) { return $transferOnly ? $this->transferRefusal($base, 'premium') : [...$base, 'status' => 'premium']; }
         // A taken name may have no registration price class. On Transfer, require the transfer read’s own class below.
-        if (!$transferOnly && $r->evidence()->available === false && $r->evidence()->premium === null) { return $base; }
-        if ($r->evidence()->available === null || ($r->evidence()->available && $r->evidence()->premium !== false)) { return $transferOnly?$this->transferRefusal($base):$this->unchecked($base,answered:true); }
-        if ($r->evidence()->available) {
+        if (!$transferOnly && $evidence->available === false && $evidence->premium === null) { return $base; }
+        if ($evidence->available === null || ($evidence->available && $evidence->premium !== false)) { return $transferOnly?$this->transferRefusal($base):$this->unchecked($base,answered:true); }
+        if ($evidence->available) {
             if ($transferOnly) { return $this->transferRefusal($base, 'transfer_not_registered'); }
-            $offers = array_filter($offers, $r->evidence()->allowsRegistrationTerm(...), ARRAY_FILTER_USE_KEY);
+            $offers = array_filter($offers, $evidence->allowsRegistrationTerm(...), ARRAY_FILTER_USE_KEY);
             if (!$offers) { return [...$base, 'status' => 'held']; }
             $facts = TermFacts::of($offers); $term = $facts->pick(null);
             return [...$base, 'status' => 'available', 'price' => $offers[$term]['price'], 'renew' => $offers[$term]['renew'],
                 'term' => $term, 'terms' => array_map(static fn ($offer) => $offer['price'], $offers), 'facts' => $facts];
         }
         // The typed name's transfer read needs the account's read slot, so checkAll() runs it once the search's reads are done.
-        return $transfer && !$suggestion ? fn () => $this->transferResult($name, $transfer, $base, $transferOnly, registrationTaken: !$transferOnly) : $base;
+        return $transfer && !$suggestion ? fn () => $this->transferResult($name, $transfer, $base, $transferOnly, registrationTaken: !$transferOnly, answers: $answers) : $base;
     }
 
     /** Transfer eligibility has its own registrar/RDAP checks; registration term gates grant no authority here. */
-    private function transferResult(string $name, array $transfer, array $base, bool $transferOnly, bool $registrationTaken = false): array
+    private function transferResult(string $name, array $transfer, array $base, bool $transferOnly, bool $registrationTaken = false, ?SearchAnswers $answers = null): array
     {
+        $account = $transfer['selection']->fingerprint;
         try {
-            $this->eligibility->observe($name, $transfer['selection'], ['storefront'], consumer: CallConsumer::Storefront);
+            $kept = $answers?->transferable($account, $name);
+            if ($kept === false) { return $base; }
+            if ($kept) {
+                $this->catalogue()?->validate($transfer['selection'], name: $name);
+            } else {
+                $this->eligibility->observe($name, $transfer['selection'], ['storefront'], consumer: CallConsumer::Storefront);
+                $answers?->keepTransferable($account, $name, true);
+            }
             return [...$base, 'status' => 'transferable', 'price' => $transfer['price'], 'cents' => TermFacts::of([$transfer])->totals[1], 'renew' => $transfer['renew'], 'term' => 1];
         } catch (ReadDeferred) {
             return $registrationTaken ? $base : [...$base, 'status' => 'busy'];
         } catch (\Throwable $error) {
+            if ($error instanceof TransferRestriction) { $answers?->keepTransferable($account, $name, false); }
             if ($transferOnly) {
                 // Only known local reason codes can reach customers, never exception/provider text.
                 $reason = $error instanceof WriteHeld ? $error->reason : ($error instanceof TransferRestriction ? $error->getMessage()

@@ -87,6 +87,8 @@ $cases['registrar'] = static function () use (&$bindings, &$clock, &$io, &$staff
         // The account shows Connection failed with its cause; Balance reads Couldn't read with the same cause and Add funds stays available.
         Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSee('Connection failed')->assertSee('Could not load account settings')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->label())
             ->assertSee('Add funds')->assertSeeHtml(RegistrarBalances::fundsUrl($a->registrar_key,'test'))->assertDontSee('PRIVATE-WRONG');
+        // Its History opens too, with the cause as a sentence under the state.
+        Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarHistory::class,['account'=>$server->id])->assertSee('Could not load account settings.');
         $balanceState=(array)fixtureBalance((int) $server->id);
         try{Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->call('checkBalance')
             ->assertNotified(\Filament\Notifications\Notification::make()->title(RegistrarAccount::BALANCE_UNCHECKED)

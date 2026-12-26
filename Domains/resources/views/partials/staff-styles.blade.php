@@ -205,11 +205,11 @@ td.domains-history-detail{min-width:20rem}
 :where(.domains-panel-row[data-domains-row=notice]){grid-template-columns:minmax(0,1fr) auto}
 /* A hold on the whole page is one notice under the page head: its state mark and a 1px edge in the state's tone, no
    tint. The edge replaces the row's divider. Real specificity, so a skin's notice divider can't draw inside it. */
-.domains-page-notice{--domains-edge:var(--panel-line,color-mix(in srgb,currentColor 20%,transparent));border:1px solid var(--domains-edge);border-radius:8px;background:var(--panel-card,transparent)}
+.domains-page-notice{--domains-edge:var(--panel-line,color-mix(in srgb,currentColor 20%,transparent));border:1px solid var(--domains-edge);border-radius:8px}
 .domains-page-notice:has(.domains-panel-st[data-domains-tone=prog]){--domains-edge:var(--panel-cyan,var(--info-500))}
 .domains-page-notice:has(.domains-panel-st[data-domains-tone=warn]){--domains-edge:var(--panel-warn,var(--warning-500))}
 .domains-page-notice:has(.domains-panel-st[data-domains-tone=err]){--domains-edge:var(--panel-err,var(--danger-500))}
-.domains-page-notice .domains-panel-row[data-domains-row=notice]{border:0}
+.domains-page-notice .domains-panel-row[data-domains-row=notice]{border:0;padding:12px 16px}
 /* Below 640px a notice's action goes under its sentence at full touch size: from where the sentence starts in the page's own notice, in the rows' action column inside a sheet.
    Real specificity, so a skin's two-column row can't keep it beside the sentence. */
 @media(max-width:39.99rem){.domains-panel-row[data-domains-row=notice]{grid-template-columns:minmax(0,1fr);row-gap:10px}

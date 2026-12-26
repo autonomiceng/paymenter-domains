@@ -94,7 +94,7 @@ function storefrontCorruptionChecks(array $fixture, Storefront $store): void
         }
         Cache::flush(); $before = $reads->calls; $public = array_column($store->endings(), null, 'tld');
         same(['com', 'net', 'test'], array_keys($public), 'Corrupt '.$corruption.' isolates broken, stale, below-cost and unknown acquisition offers');
-        same(['tld' => 'net', 'price' => '$20.00', 'register' => '$20.00', 'transfer' => '$22.00', 'transfersOn' => true, 'renew' => '$21.00', 'terms' => [1, 3], 'testEnvironment' => true],
+        same(['tld' => 'net', 'price' => '$20.00', 'register' => '$20.00', 'saving' => null, 'transfer' => '$22.00', 'transfersOn' => true, 'renew' => '$21.00', 'terms' => [1, 3], 'testEnvironment' => true],
             $public['net'], 'Corrupt '.$corruption.' preserves exact healthy row');
         expect(!isset($public['old']),'Stale cost cannot publish a new acquisition');
         same(null, $public['test']['transfer'], 'Corrupt transfer never leaks a price');

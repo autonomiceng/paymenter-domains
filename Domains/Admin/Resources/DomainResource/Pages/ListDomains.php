@@ -27,7 +27,7 @@ class ListDomains extends RecordListPage
     protected ?array $orders = null;
     /** Renewal stops and sync state for the visible page, keyed by domain id: one batch of reads per page. */
     protected ?\WeakMap $rows = null;
-    /** The list's Needs attention filter and the menu count name the same domains; opening the list refreshes the count. */
+    /** The list's Open alerts filter and the menu count name the same domains; opening the list refreshes the count. */
     public function mount(): void { parent::mount(); NavigationCount::forget('domains'); }
     public function getBreadcrumbs(): array { return []; }
     public function getSubNavigation(): array { return StaffTabs::domains('All domains'); }
@@ -50,10 +50,10 @@ class ListDomains extends RecordListPage
     {
         return [
             Column::domain('domain', 'Domain')->searchable()->sortable(),
-            // Whose domain it is comes next, as in the approved table, then what state it is in.
+            // The status follows the name, so a phone shows both.
+            Column::value('status', 'Status', fn (Domain $d): Value => Value::state(DomainDecisions::state($this->status($d)), Reader::Staff, null, 'domain-'.$d->id)),
             Column::text('customer', 'Customer', fn (Domain $d): ?string => $d->user ? (trim($d->user->first_name.' '.$d->user->last_name) ?: $d->user->email) : null)
                 ->person()->searchable(fn (Builder $query, string $search): Builder => self::customerSearch($query, $search)),
-            Column::value('status', 'Status', fn (Domain $d): Value => Value::state(DomainDecisions::state($this->status($d)), Reader::Staff, null, 'domain-'.$d->id)),
             Column::value('provider_expires_at', 'Expires', fn (Domain $d): ?Value => $this->expires($d))
                 ->sortable(fn (Builder $query, string $direction): Builder => $query->orderBy('provider_expires_at', $direction)),
             Column::value('auto_renew', 'Auto-renew', fn (Domain $d): ?Value => $this->renewal($d)),
@@ -80,7 +80,7 @@ class ListDomains extends RecordListPage
                     ->whereDate('provider_expires_at', '<=', BillingCalendar::shift($today, $days));
             }),
             // The account page's Domain alerts row links here with this filter and the account.
-            Filter::toggle('alerts', 'Needs attention', fn (Builder $query): Builder => DomainQueries::alerting($query)),
+            Filter::toggle('alerts', 'Open alerts', fn (Builder $query): Builder => DomainQueries::alerting($query)),
         ];
     }
     protected function defaultSort(): ?array { return ['domain', 'asc']; }

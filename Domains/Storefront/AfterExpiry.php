@@ -4,10 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Storefront;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost;
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, SalesPolicy};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, SalesPolicy};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
@@ -17,9 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderDelivery, Re
 /** The facts about expired domains on the price list and the domain pages: each TLD's restore fee with one year of renewal and when expiry emails go out. */
 final class AfterExpiry
 {
-    /** Beside every restore fee, whichever registrar it comes from. */
-    public const INCLUDES = 'Includes a one-year renewal.';
-    /** The same fact in a sentence of its own. */
+    /** True of every restore fee, whichever registrar it comes from. */
     public const RESTORES = 'The restore fee includes a one-year renewal.';
 
     /** What this customer pays to restore the domain at the registrar that holds it, tax included like the renewal price
@@ -32,13 +27,11 @@ final class AfterExpiry
         return $fee === null ? null : MoneyDisplay::charge(NativeDomainGuard::gross($fee, HoldingNativeLocks::tax($user)));
     }
 
-    /** @param list<string> $endings @return array{late: bool, fees: array<string, string>, emails: ?array{list<int>, list<int>}} late: Late renewal is on and an account that sells one of these endings accepts it. */
+    /** @param list<string> $endings @return array{fees: array<string, string>, emails: ?array{list<int>, list<int>}} */
     public static function read(array $endings): array
     {
         $sellers = SalesPolicy::whereIn('tld', $endings)->pluck('server_id', 'tld')->filter();
-        $accepts = static fn (int $server): bool => rescue(static fn () => LateRenewal::accepted(AccountBindings::binding(Account::pageOrFail($server))), false, false);
-        return ['late' => SiteRules::on('late_renewal') && $sellers->unique()->contains($accepts),
-            'fees' => array_map(MoneyDisplay::charge(...), RestoreCost::totals($sellers)),
+        return ['fees' => array_map(MoneyDisplay::charge(...), RestoreCost::totals($sellers)),
             'emails' => ReminderDelivery::emailsEveryone() ? self::days($sellers->isNotEmpty()) : null];
     }
 

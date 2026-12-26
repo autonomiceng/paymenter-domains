@@ -1,8 +1,7 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. Fields, labels, checkboxes and the contact form. Part of partials/styles, in its order. --}}
 /* Forms */
-.domains .domains-label { display: block; font-size: .8125rem; font-weight: 600; margin-bottom: .375rem; }
-.domains .domains-label .domains-opt { font-weight: 400; color: var(--e-muted); }
-.domains .domains-input { display: block; width: 100%; min-height: 2.625rem; padding: .5rem .75rem; font-size: .875rem; line-height: 1.5rem; color: var(--e-fg);
+.domains .domains-label { display: block; font-size: .8125rem; font-weight: 500; margin-bottom: .375rem; color: var(--e-muted); }
+.domains .domains-input { display: block; width: 100%; min-height: 2.5rem; padding: .5rem .75rem; font-size: .875rem; line-height: 1.25rem; color: var(--e-fg);
     background: var(--e-field); border: 1px solid var(--line-control, var(--e-line)); border-radius: .375rem; transition: border-color .15s, box-shadow .15s; }
 .domains textarea.domains-input { min-height: 6.5rem; resize: vertical; }
 .domains select.domains-input { appearance: none; padding-right: 2.25rem;

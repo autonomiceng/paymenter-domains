@@ -90,7 +90,8 @@ final class DomainHistory
         }
         return match ($key) {
             'completed' => 'done', 'in_progress' => $left ? 'sent' : 'queued',
-            'under_review' => !$left ? 'held' : ($op->state === 'uncertain' && rescue(fn () => $this->in->scheduled($op, $this->renewals[$op->id] ?? null), false, false) ? 'sent' : 'review'), default => null,
+            // The page's own notice asks the customer to act at the old registrar, so support isn't checking it.
+            'under_review' => !$left ? 'held' : ($op->safe_code === RequestStatus::NEEDS_ACTION || $op->state === 'uncertain' && rescue(fn () => $this->in->scheduled($op, $this->renewals[$op->id] ?? null), false, false) ? 'sent' : 'review'), default => null,
         };
     }
     /** A registration, transfer or renewal. */

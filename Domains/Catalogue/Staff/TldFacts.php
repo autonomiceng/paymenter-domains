@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Intent;
+use Paymenter\Extensions\Servers\Domains\Holding\History\HistoryWords;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Presentation\TldNames;
@@ -243,90 +244,90 @@ final class TldFacts
             rtrim((string)TldRegistrar::transfersPause($count('paused'),count($moved),$to,'paused'),'.'),
             $rest===[]?null:($input['enabled']?'Set to sell here: ':'Stopped selling: ').TldNames::summary($rest,2)])];
     }
-    /** Newest first: time, change, reason and who made it. Null when the saved history can't be read. */
+    /** Newest first: time, change, reason and who made it. An entry that can't be read or worded is one line. Null when none can be decrypted. */
     public static function history(int $serverId,?int $tldId=null): ?array
     {
-        try{
-            $ending=null;
-            $rows=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::historyRows(\App\Models\Server::findOrFail($serverId));
-            if($tldId){
-                // A price sync is saved for the account; show it only on the TLDs it synced.
-                $ending=Tld::whereKey($tldId)->value('tld');
-                $rows=array_filter($rows,static function($r)use($tldId,$ending):bool {
-                    if($r['tld_id']??null){return $r['tld_id']===$tldId;}
-                    if(isset($r['tld'])){return $r['tld']===$ending;}
-                    if($r['action']==='Sync TLD prices'){return is_string($ending)&&(($r['input']['ending']??null)===$ending||in_array($ending,(array)($r['input']['endings']??[]),true));}
-                    if($r['action']==='Set up TLD sales'){return isset($r['input']['rows'][$ending]);}
-                    if($r['action']===self::SALES_SWITCH){return isset($r['input']['rows'][$ending])||isset($r['input']['changes'][$ending]);}
-                    if($r['action']==='Edit TLDs for sale'){return is_string($ending)&&(self::unknownSalesScope($r['input'])||isset($r['input']['rows'][$ending])||array_key_exists($ending,(array)($r['input']['changes']??[]))||($r['input']['rule_changed']??false));}
-                    return in_array($r['action'],['Edit card fee','Edit default rule','Edit default pricing','Publish prices'],true);
-                });
+        $ending=null;
+        $rows=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::historyRows(\App\Models\Server::findOrFail($serverId));
+        if($rows!==[]&&!array_filter($rows,static fn($r)=>!isset($r['unreadable']))){return null;}
+        if($tldId){
+            // A price sync is saved for the account; show it only on the TLDs it synced.
+            $ending=Tld::whereKey($tldId)->value('tld');
+            $rows=array_filter($rows,static function($r)use($tldId,$ending):bool {
+                if($r['tld_id']??null){return $r['tld_id']===$tldId;}
+                if(isset($r['tld'])){return $r['tld']===$ending;}
+                if($r['action']==='Sync TLD prices'){return is_string($ending)&&(($r['input']['ending']??null)===$ending||in_array($ending,(array)($r['input']['endings']??[]),true));}
+                if($r['action']==='Set up TLD sales'){return isset($r['input']['rows'][$ending]);}
+                if($r['action']===self::SALES_SWITCH){return isset($r['input']['rows'][$ending])||isset($r['input']['changes'][$ending]);}
+                if($r['action']==='Edit TLDs for sale'){return is_string($ending)&&(self::unknownSalesScope($r['input'])||isset($r['input']['rows'][$ending])||array_key_exists($ending,(array)($r['input']['changes']??[]))||($r['input']['rule_changed']??false));}
+                return in_array($r['action'],['Edit card fee','Edit default rule','Edit default pricing','Publish prices'],true);
+            });
+        }
+        if(!Staff::can(Staff::COSTS)){$rows=array_filter($rows,static fn($r)=>$r['action']!=='Edit restore cost');}
+        // One row per sync, not one per TLD it wrote.
+        $rows=array_filter($rows,fn($r)=>$r['phase']!=='catalogue_imported');
+        $names=Staff::can('admin.users.view')?\App\Models\User::whereIn('id',array_column($rows,'actor_id'))->get(['id','first_name','last_name','email'])->mapWithKeys(fn($u)=>[$u->id=>trim($u->first_name.' '.$u->last_name)?:$u->email])->all():[];
+        $by=static fn($r)=>$r['actor_id']===null?'System':($names[$r['actor_id']]??'Staff #'.$r['actor_id']);
+        $at=static fn($r):string=>\Carbon\CarbonImmutable::parse($r['at'])->toIso8601String();
+        $line=static function($r)use($tldId,$ending,$by,$at){
+            $change=self::CHANGES[$r['action']]??($r['action']?:HistoryWords::UNREADABLE);
+            if($r['action']==='Sync TLD prices'&&is_string($r['input']['ending']??null)){$change.=' for .'.$r['input']['ending'];}
+            $detail=[];
+            if($r['action']===self::SALES_SWITCH){[$change,$detail]=self::salesSwitch($r['input'],$ending);}
+            if(($rule=SiteRules::change($r))!==null){[$change,$line]=$rule;if($line!==null){$detail[]=$line;}}
+            if($r['action']==='catalogue_republish'){$detail[]='.'. $r['tld'].': Prices recalculated using the current pricing and sales settings.';}
+            if($r['action']==='catalogue_feed'){$detail[]='.'. $r['tld'].': Registrar costs checked.';}
+            if($r['action']==='catalogue_facts'){$detail[]='.'. $r['tld'].': Registrar terms and requirements checked.';}
+            if($r['action']==='Edit call limits'){
+                foreach(['day'=>'Daily calls','minute'=>'Calls per minute'] as $key=>$label){
+                    $old=$r['before']['call_limits'][$key]??null;$new=$r['after']['call_limits'][$key]??null;
+                    if($old!==$new){$detail[]=$label.': '.($old??'Missing').' → '.($new??'Missing');}
+                }
             }
-            if(!Staff::can(Staff::COSTS)){$rows=array_filter($rows,static fn($r)=>$r['action']!=='Edit restore cost');}
-            // One row per sync, not one per TLD it wrote.
-            $rows=array_filter($rows,fn($r)=>$r['phase']!=='catalogue_imported');
-            $names=Staff::can('admin.users.view')?\App\Models\User::whereIn('id',array_column($rows,'actor_id'))->get(['id','first_name','last_name','email'])->mapWithKeys(fn($u)=>[$u->id=>trim($u->first_name.' '.$u->last_name)?:$u->email])->all():[];
-            return array_map(static function($r)use($names,$tldId,$ending){
-                $change=self::CHANGES[$r['action']]??$r['action'];
-                if($r['action']==='Sync TLD prices'&&is_string($r['input']['ending']??null)){$change.=' for .'.$r['input']['ending'];}
-                $detail=[];
-                if($r['action']===self::SALES_SWITCH){[$change,$detail]=self::salesSwitch($r['input'],$ending);}
-                if(($rule=SiteRules::change($r))!==null){[$change,$line]=$rule;if($line!==null){$detail[]=$line;}}
-                if($r['action']==='catalogue_republish'){$detail[]='.'. $r['tld'].': Prices recalculated using the current pricing and sales settings.';}
-                if($r['action']==='catalogue_feed'){$detail[]='.'. $r['tld'].': Registrar costs checked.';}
-                if($r['action']==='catalogue_facts'){$detail[]='.'. $r['tld'].': Registrar terms and requirements checked.';}
-                if($r['action']==='Edit call limits'){
-                    foreach(['day'=>'Daily calls','minute'=>'Calls per minute'] as $key=>$label){
-                        $old=$r['before']['call_limits'][$key]??null;$new=$r['after']['call_limits'][$key]??null;
-                        if($old!==$new){$detail[]=$label.': '.($old??'Missing').' → '.($new??'Missing');}
+            if($r['action']==='Edit restore cost'){
+                $detail[]=implode(' → ',array_map(static fn($state)=>MoneyDisplay::charge($state['restore_cost']),[$r['before'],$r['after']]));
+            }
+            if($r['action']==='Edit TLDs for sale'){
+                $change='Sales settings changed';$input=$r['input'];
+                $edited=$tldId?array_intersect_key((array)($input['rows']??[]),[$ending=>true]):(array)($input['rows']??[]);
+                foreach(array_slice($edited,0,5,true) as $name=>$row){
+                    $parts=[];
+                    foreach($row['new'] as $field=>$value){
+                        if(array_key_exists($field,$row['old']??[])&&$row['old'][$field]===$value){continue;}
+                        $parts[]=match($field){
+                            'choice'=>match($value){'sell'=>'Sell','skip'=>"Don't sell",default=>'Use default rule'},
+                            'longest'=>$value===null?'default term':'up to '.$value.' years',
+                            'transfer'=>'transfers '.($value===null?'follow default':($value?'on':'off')),
+                            default=>null};
                     }
+                    if(array_filter($parts)!==[]){$detail[]='.'. $name.': '.implode('; ',array_filter($parts));}
                 }
-                if($r['action']==='Edit restore cost'){
-                    $detail[]=implode(' → ',array_map(static fn($state)=>MoneyDisplay::charge($state['restore_cost']),[$r['before'],$r['after']]));
+                if($edited===[]&&(array)($input['changes']??[])===[]&&!self::unknownSalesScope($input)&&!($input['rule_changed']??false)){$change='No sales settings changed';}
+                if(($input['rule_changed']??false)&&isset($input['rule'])){$rule=$input['rule'];$detail[]='Default: '.($rule['mode']==='only'?"don't sell new TLDs":'sell new TLDs').'; '.($rule['max_cost']===null?'no cost limit':'cost limit USD '.$rule['max_cost']).'; up to '.$rule['years'].' years; transfers '.($rule['transfers']?'on':'off');}
+                if($detail===[]&&is_string($ending)&&array_key_exists($ending,(array)($input['changes']??[]))){$detail[]='.'. $ending.': '.($input['changes'][$ending]===null?'New sales stopped':'Sales terms updated');}
+                if(self::unknownSalesScope($input)&&$edited===[]&&(!is_string($ending)||!array_key_exists($ending,(array)($input['changes']??[])))){
+                    $counts=$input['counts']??[];$count=max((int)($counts['rows']??0),(int)($counts['added']??0)+(int)($counts['removed']??0),(int)($counts['cleared']??0));
+                    if($count>0){$change='Sales changed for '.$count.' TLDs';}
+                    $detail[]='For this account; affected TLDs were not recorded.';
                 }
-                if($r['action']==='Edit TLDs for sale'){
-                    $change='Sales settings changed';$input=$r['input'];
-                    $edited=$tldId?array_intersect_key((array)($input['rows']??[]),[$ending=>true]):(array)($input['rows']??[]);
-                    foreach(array_slice($edited,0,5,true) as $name=>$row){
-                        $parts=[];
-                        foreach($row['new'] as $field=>$value){
-                            if(array_key_exists($field,$row['old']??[])&&$row['old'][$field]===$value){continue;}
-                            $parts[]=match($field){
-                                'choice'=>match($value){'sell'=>'Sell','skip'=>"Don't sell",default=>'Use default rule'},
-                                'longest'=>$value===null?'default term':'up to '.$value.' years',
-                                'transfer'=>'transfers '.($value===null?'follow default':($value?'on':'off')),
-                                default=>null};
-                        }
-                        if(array_filter($parts)!==[]){$detail[]='.'. $name.': '.implode('; ',array_filter($parts));}
-                    }
-                    if($edited===[]&&(array)($input['changes']??[])===[]&&!self::unknownSalesScope($input)&&!($input['rule_changed']??false)){$change='No sales settings changed';}
-                    if(($input['rule_changed']??false)&&isset($input['rule'])){$rule=$input['rule'];$detail[]='Default: '.($rule['mode']==='only'?"don't sell new TLDs":'sell new TLDs').'; '.($rule['max_cost']===null?'no cost limit':'cost limit USD '.$rule['max_cost']).'; up to '.$rule['years'].' years; transfers '.($rule['transfers']?'on':'off');}
-                    if($detail===[]&&is_string($ending)&&array_key_exists($ending,(array)($input['changes']??[]))){$detail[]='.'. $ending.': '.($input['changes'][$ending]===null?'New sales stopped':'Sales terms updated');}
-                    if(self::unknownSalesScope($input)&&$edited===[]&&(!is_string($ending)||!array_key_exists($ending,(array)($input['changes']??[])))){
-                        $counts=$input['counts']??[];$count=max((int)($counts['rows']??0),(int)($counts['added']??0)+(int)($counts['removed']??0),(int)($counts['cleared']??0));
-                        if($count>0){$change='Sales changed for '.$count.' TLDs';}
-                        $detail[]='For this account; affected TLDs were not recorded.';
-                    }
-                }
-                $phase=(string)$r['phase'];
-                if(str_ends_with($phase,'_requested')){$change.=': started';}elseif(str_ends_with($phase,'_refused')){$change.=': refused';}elseif($phase==='publication_completed'){$change.=': publishing finished';}
-                try{$at=\Carbon\CarbonImmutable::parse((string)$r['at'])->utc()->toIso8601String();}catch(\Throwable){$at=(string)$r['at'];}
-                $reason=(string)($r['reason']??''); // Catalogue observation audits have no staff-entered reason.
-                return ['time'=>$at,'change'=>$change,'reason'=>implode('. ',[...$detail,...($reason===''?[]:[$reason])]),'by'=>$r['actor_id']===null?'System':($names[$r['actor_id']]??'Staff #'.$r['actor_id']),...(isset($r['tld'])?['tld'=>(string)$r['tld']]:[])];
-            },array_reverse(array_values($rows)));
-        }catch(\PDOException $e){throw $e;}catch(\Throwable){return null;}
+            }
+            $phase=(string)$r['phase'];
+            if(str_ends_with($phase,'_requested')){$change.=': started';}elseif(str_ends_with($phase,'_refused')){$change.=': refused';}elseif($phase==='publication_completed'){$change.=': publishing finished';}
+            $reason=(string)($r['reason']??''); // Catalogue observation audits have no staff-entered reason.
+            return ['time'=>$at($r),'change'=>$change,'reason'=>implode('. ',[...$detail,...($reason===''?[]:[$reason])]),'by'=>$by($r),...(isset($r['tld'])?['tld'=>(string)$r['tld']]:[])];
+        };
+        return array_map(static function($r)use($line,$by,$at){
+            try{if(!isset($r['unreadable'])){return $line($r);}}catch(\PDOException $e){throw $e;}catch(\Throwable $e){report($e);}
+            return ['time'=>$at($r),'change'=>HistoryWords::UNREADABLE,'reason'=>'','by'=>$by($r)];
+        },array_reverse(array_values($rows)));
     }
     /** Account history: settings and price changes, newest first. Back-to-back system runs of one kind read as one
      * row with a count, so they don't push staff changes off the first page. */
     public static function accountHistory(int $serverId): ?array
     {
-        $rows=self::history($serverId);if($rows===null){return null;}
-        usort($rows,static fn(array $a,array $b)=>self::historyTime($b['time'])<=>self::historyTime($a['time']));
-        return self::group($rows);
+        $rows=self::history($serverId);
+        return $rows===null?null:self::group($rows);
     }
-    /** Unparseable retained times sort after dated rows, with their details intact. */
-    private static function historyTime(string $time): int
-    { $at=trim($time)===''?false:strtotime($time);return $at===false?PHP_INT_MIN:$at; }
     /** Seconds between two rows of one system run. Runs further apart, such as daily ones, stay separate rows. */
     private const RUN_GAP=60;
     /** Rows newest first. A run of system rows of one kind, one per TLD, becomes one row naming the TLDs. */

@@ -46,11 +46,10 @@
 .domains .domains-dns-form > .domains-error { margin: 0 0 .875rem; }
 .domains .domains-dns-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .875rem 1rem; align-items: start; }
 .domains .domains-dns-grid > div { grid-column: span var(--w); }
-.domains .domains-dns-grid .domains-label { font-weight: 400; color: var(--e-muted); }
 .domains .domains-dns-form .domains-error { font-size: .8125rem; line-height: 1.1875rem; font-weight: 400; }
 .domains .domains-dns-name { min-height: 1.125rem; color: var(--e-fg); overflow-wrap: anywhere; } /* Its place is kept while empty, so the form does not jump. */
 .domains .domains-dns-grid:has(option[value=iodef]:checked) [data-caa-hint=issue], .domains .domains-dns-grid:not(:has(option[value=iodef]:checked)) [data-caa-hint=iodef] { display: none; }
-.domains .domains-dns-grid textarea { min-height: 2.625rem; resize: none; overflow-wrap: anywhere; }
+.domains .domains-dns-grid textarea { min-height: 2.5rem; line-height: 1.375rem; resize: none; overflow-wrap: anywhere; }
 .domains .domains-dns-form .domains-buttons { justify-content: flex-end; margin-top: 1.125rem; }
 .domains .domains-dns-delete { margin-inline-end: auto; }
 .domains .domains-dns-form .domains-dns-delete { color: var(--e-err); border-color: color-mix(in srgb, var(--e-err) 55%, transparent); }

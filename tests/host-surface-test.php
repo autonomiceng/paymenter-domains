@@ -66,7 +66,7 @@ $line = commerceAdd($cart, $offer['product'], $named('line'));
 same($found['terms'][1], TermChoice::cartTotal($line, $line->plan), 'cartTotal() is the price search showed');
 same(null, TermChoice::cartSaving($line, $plans), 'cartSaving() agrees with registrationSaving()');
 expect(TermChoice::years(5) !== '', 'years() words a term');
-expect(is_string(TermChoice::renewal($facts)), 'renewal() is the price beside a cheaper first year');
+expect(is_string(TermChoice::renewal($facts)), 'renewal() is the price beside a first year at another price');
 
 // NativePresenter: an owner's domains by service and by invoice.
 $ports = new OwnerPorts(static fn ($binding) => new Management($binding, static fn () => throw new LogicException('Presenting a domain never calls a registrar')));

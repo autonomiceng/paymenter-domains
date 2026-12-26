@@ -47,16 +47,16 @@ final class TermChoice
         return TermFacts::savingForTotals($totals);
     }
 
-    /** The saving's badge with no space around it, so a comma can follow: without the marks Livewire puts around a condition, trim() reaches it. */
-    public static function savingBadge(string $saving): HtmlString
+    /** The saving with no space around it, so a comma can follow: without the marks Livewire puts around a condition, trim() reaches it. */
+    public static function saving(string $saving, bool $first = false): HtmlString
     {
-        return new HtmlString(trim(preg_replace('/<!--.*?-->/s', '', view('domains::storefront.saving', ['saving' => $saving])->render())));
+        return new HtmlString(trim(preg_replace('/<!--.*?-->/s', '', view('domains::storefront.saving', ['saving' => $saving, 'first' => $first])->render())));
     }
 
-    /** The renewal price beside a registration, "$82.99 / year"; null unless TermFacts::higherRenewal() has one. */
+    /** The renewal price beside a registration, "$82.99 / year"; null unless TermFacts::changedRenewal() has one. */
     public static function renewal(?TermFacts $facts): ?string
     {
-        $cents = $facts?->higherRenewal();
+        $cents = $facts?->changedRenewal();
         return $cents === null ? null : MoneyDisplay::perYear(MoneyDisplay::charge($cents, $facts->currency));
     }
 
@@ -71,6 +71,10 @@ final class TermChoice
         return array_combine($facts->years(), array_map(static fn (int $years) => ['total' => MoneyDisplay::charge($facts->totals[$years], $facts->currency),
             'cents' => $facts->totals[$years], 'saving' => $facts->savingPercent($years), 'then' => $then], $facts->years()));
     }
+
+    /** A cart line's own total where it differs from the price list, in the shape of lines(). */
+    public static function paid(string $total, ?TermFacts $facts): array
+    { return ['total' => $total, 'cents' => null, 'saving' => null, 'then' => self::renewal($facts)]; }
 
     private static function cartCents(CartItem $item, Plan $plan): int
     {
