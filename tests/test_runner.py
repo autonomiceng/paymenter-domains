@@ -234,6 +234,19 @@ class RunnerTests(unittest.TestCase):
             with mock.patch.object(runner, 'ROOT', root), self.assertRaisesRegex(ValueError, 'JavaScript'):
                 runner.manifest()
 
+    def test_all_requires_a_green_database_run_before_the_offline_suites(self):
+        with mock.patch.dict(os.environ, {'PAYMENTER_TEST_APP': 'pristine'}), \
+             mock.patch.object(sys, 'argv', ['test.py', '--all', '--jobs', '1']), \
+             mock.patch.object(subprocess, 'call', side_effect=[77, 0]) as database, \
+             mock.patch.object(os, 'execv', side_effect=SystemExit) as offline:
+            self.assertEqual(runner.main(), 77)
+            offline.assert_not_called()
+            with self.assertRaises(SystemExit):
+                runner.main()
+            command = [sys.executable, runner.__file__, '--jobs', '1']
+            self.assertEqual(database.call_args.args[0], [*command, '--suite', 'mariadb'])
+            offline.assert_called_once_with(sys.executable, command)
+
     def test_default_boundary_keeps_every_registered_command_and_lint(self):
         suites = runner.manifest()
         with tempfile.TemporaryDirectory() as temp, \

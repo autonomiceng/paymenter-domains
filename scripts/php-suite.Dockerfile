@@ -21,9 +21,10 @@ FROM tools AS php-runtime
 RUN for attempt in 1 2 3; do \
         apt-get update --error-on=any && apt-get install -y --no-install-recommends \
             php8.4-cli php8.4-common php8.4-curl php8.4-sqlite3 php8.4-mbstring php8.4-intl \
-            php8.4-xml php8.4-zip php8.4-gd php8.4-bcmath && break; \
+            php8.4-xml php8.4-zip php8.4-gd php8.4-bcmath php8.4-mysql && break; \
         [ "$attempt" -lt 3 ] || exit 1; sleep 10; done && \
     php8.4 -n -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 4 ? 0 : 1);' && \
+    php8.4 -r 'exit(in_array("mysql", PDO::getAvailableDrivers(), true) ? 0 : 1);' && \
     php8.4 -n -d extension=curl -d extension=gd -r 'exit(extension_loaded("curl") && extension_loaded("gd") ? 0 : 1);' && \
     rm -rf /var/lib/apt/lists/*
 

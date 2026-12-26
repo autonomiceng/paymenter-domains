@@ -11,8 +11,8 @@ import tarfile
 import tempfile
 import urllib.request
 
+import mariadb_server
 import native
-
 import php_suite
 
 
@@ -101,6 +101,8 @@ if __name__ == '__main__':
             if args.download:
                 php_suite.build()
             print(f'PHP 8.4 suite image ready ({php_suite.image_id()}).')
+        if args.download and args.only is None:
+            subprocess.run(['docker', 'pull', mariadb_server.IMAGE], check=True)
         if args.download and args.only != 'image':
             paymenter()
             print(f'Paymenter {native.COMMIT} with locked vendor verified at {native.APP}.', flush=True)

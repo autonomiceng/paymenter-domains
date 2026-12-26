@@ -271,8 +271,8 @@ def shutdown(process, graceful, *, supervised):
 def execute(argv, *, cwd, env, timeout=60, graceful=0, processes=None, index=None, rss_path=None, supervised=False):
     if rss_path is not None:
         supervised = True
-        argv = [sys.executable, str(SUPERVISOR), '--grace-seconds', str(max(graceful, 1)), '--',
-                '/usr/bin/time', '-f', '%M', '-o', str(rss_path), '--', *argv]
+        argv = [sys.executable, str(SUPERVISOR), '--grace-seconds', str(max(graceful, 1)),
+                '--rss', str(rss_path), '--', *argv]
     with subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           start_new_session=True) as process:
         if processes is not None:
@@ -616,8 +616,9 @@ def main(*, launch=False):
         os.environ.setdefault('PAYMENTER_TEST_APP', str(ROOT/native.APP))
     timing_option = argparse.ArgumentParser(add_help=False)
     timing_option.add_argument('--timings-from', metavar='RECEIPT', help='Run previous failures first, then longer commands first, within each category.')
-    parser = argparse.ArgumentParser(description=__doc__, parents=[timing_option])
+    parser = argparse.ArgumentParser(description=__doc__, parents=[timing_option], allow_abbrev=False)
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--all', action='store_true', help='Run MariaDB and then all pinned PHP suites, with separate receipts.')
     selection.add_argument('--suite', choices=CATEGORIES, action='append')
     selection.add_argument('--only', nargs='+', action='extend', metavar='TEST_PATH',
                            help='Run only exact registered test paths; not a full boundary run.')
@@ -630,6 +631,15 @@ def main(*, launch=False):
     args = parser.parse_args()
     if args.lint_base is not None and args.suite != ['lint']:
         parser.error('--lint-base requires --suite lint alone.')
+    if args.all:
+        if not os.environ.get('PAYMENTER_TEST_APP'):
+            parser.error('All suites require Paymenter: '+php_suite.RELEASE_FIX+'.')
+        # The database harness owns Docker. Only the second run enters the delegated, offline PHP scope.
+        command = [sys.executable, __file__, *(arg for arg in sys.argv[1:] if arg != '--all')]
+        if code := subprocess.call([*command, '--suite', 'mariadb']):
+            return code
+        os.environ.pop('DOMAINS_MARIADB_READ_COMMITTED', None)
+        os.execv(sys.executable, command)
     os.umask(0o077)
     checkout = git_tree()
     selected = args.suite or []
@@ -681,11 +691,10 @@ def main(*, launch=False):
     output = setup_output()
     runtime = fixture = None
     workers = docker_daemon = None
+    resources = contextlib.ExitStack()
     try:
         previous = history(args.timings_from)
         Path(f'/proc/{os.getpid()}/task/{os.getpid()}/children').read_text()
-        if not Path('/usr/bin/time').is_file():
-            raise ValueError('GNU time (/usr/bin/time) is required for per-command peak RSS.')
         for name in selected:
             if name != 'lint' and not suites[name]:
                 if args.suite:
@@ -716,7 +725,7 @@ def main(*, launch=False):
         if binary:
             env.update(PAYMENTER_TEST_PHP=str(binary), PAYMENTER_TEST_CURL_EXTENSION=str(extension))
         if 'mariadb' in selected:
-            mariadb, docker_daemon = test_workers.mariadb_environment(os.environ)
+            mariadb, docker_daemon = test_workers.mariadb_environment(os.environ, resources)
             env.update(mariadb, DOMAINS_MARIADB_READ_COMMITTED=os.environ.get('DOMAINS_MARIADB_READ_COMMITTED','0'))
         if fixture:
             env.update(PAYMENTER_TEST_FIXTURE=str(fixture), PAYMENTER_TEST_NATIVE_EXTENSIONS=str(extension.parent),
@@ -762,6 +771,7 @@ def main(*, launch=False):
         setup_failure(output, error)
         raise
     finally:
+        resources.close()
         shutil.rmtree(output/'workers', ignore_errors=True)
         if fixture:
             shutil.rmtree(fixture, ignore_errors=True)

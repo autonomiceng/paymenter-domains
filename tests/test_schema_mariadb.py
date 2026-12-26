@@ -33,7 +33,8 @@ def php_environment(scratch, app, socket, database, password, prefix):
 def php_command(unshare, php, scratch, *fixture, vendor=''):
     writable = (scratch/'home', scratch/'tmp', *fixture)
     return [unshare, '--user', '--map-root-user', '--net', '--mount', sys.executable, '-I', '-B',
-        str(ROOT/'tests/Support/mariadb-client.py'), str(scratch/'client-root'), str(vendor), *map(str, writable), '--', str(php),
+        str(ROOT/'tests/Support/mariadb-client.py'), str(scratch/'client-root'), os.environ.get('DOMAINS_MARIADB_CLIENT_ROOT', ''),
+        str(vendor), *map(str, writable), '--', str(php),
         '-d', 'allow_url_fopen=0', '-d', 'zend.exception_ignore_args=1', '-d',
         'disable_functions=curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,stream_socket_server,socket_connect,socket_sendto,mail']
 

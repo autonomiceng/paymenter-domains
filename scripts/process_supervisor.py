@@ -4,6 +4,7 @@ import argparse
 import ctypes
 import os
 from pathlib import Path
+import resource
 import signal
 import subprocess
 import time
@@ -140,12 +141,15 @@ def supervise(command, grace_seconds, *, env=None, wall=None, preexec_fn=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--grace-seconds', type=float, default=0)
+    parser.add_argument('--rss', type=Path)
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
     if not command or args.grace_seconds < 0:
         parser.error('A command and nonnegative grace period are required.')
     code = supervise(command, args.grace_seconds)
+    if args.rss:
+        args.rss.write_text(str(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)+'\n')
     return code if code >= 0 else 128-code
 
 

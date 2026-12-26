@@ -11,6 +11,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import uuid
 import case_budget
 import confine
@@ -123,11 +124,18 @@ def docker_daemon(environ):
     return {'host': host, 'source': source, 'refused': None}
 
 
-def mariadb_environment(environ):
+def mariadb_environment(environ, resources):
     """The caller inputs a MariaDB command gets, with the admitted daemon as DOCKER_HOST, and that daemon's receipt row."""
     daemon = docker_daemon(environ)
     inputs = {name: environ[name] for name in MARIADB_INPUTS if name in environ}
-    return dict(inputs, **({'DOCKER_HOST': daemon['host']} if daemon['host'] else {})), daemon
+    if daemon['host']:
+        inputs['DOCKER_HOST'] = daemon['host']
+        if not inputs.get('CONVERSION_MARIADB_PHP'):
+            directory = resources.enter_context(tempfile.TemporaryDirectory(prefix='mariadb-client-'))
+            root, image = resources.enter_context(php_suite.image_root(Path(directory)))
+            inputs.update(CONVERSION_MARIADB_PHP=str(root/'usr/bin/php8.4'), DOMAINS_MARIADB_CLIENT_ROOT=str(root))
+            daemon['client_image'] = image
+    return inputs, daemon
 
 
 def runtime_hashes(root):
