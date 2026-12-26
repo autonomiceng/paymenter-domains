@@ -161,32 +161,6 @@ final class Capabilities
         $prices = OfferState::query('domains_prices')->where('server_id', $b->serverId)->where('tld', $name)->where('action', 'renew')->orderBy('id')->get();
         return $this->readTermReadiness($b, $t, $prices, CatalogueFreshness::current());
     }
-    /** The account overview previews at most ten endings. A missing row keeps that ending's own fallback. */
-    public function staffTermFacts(AccountBinding $b, array $names): array
-    {
-        if ($names === []) { return []; }
-        ($this->authorize)(new Query($b, $names, 'renew'), Context::Staff);
-        $tlds = Tld::where('server_id', $b->serverId)->whereIn('tld', $names)->get()->keyBy('tld');
-        $prices = OfferState::query('domains_prices')->where('server_id', $b->serverId)->whereIn('tld', $names)
-            ->where('action', 'renew')->orderBy('id')->get()->groupBy('tld');
-        $freshness = CatalogueFreshness::readable();
-        $out = [];
-        foreach ($names as $name) {
-            try {
-                $t = $tlds->get($name);
-                if (!$t) { continue; }
-                $this->identity($b, $name, $t);
-                $ready = TermSupport::annualBilling($name)
-                    ? $this->readTermReadiness($b, $t, $prices->get($name, []), $freshness ?? throw new \DomainException('Price freshness is unavailable.'))
-                    : ['renew' => []];
-                $out[$name] = ['ready' => $ready, 'facts' => $this->currentFacts($t)];
-            } catch (\Throwable) {
-                // One ending's unreadable evidence leaves its preview missing.
-            }
-        }
-        return $out;
-    }
-
     private function readTermReadiness(AccountBinding $b, Tld $t, iterable $prices, CatalogueFreshness $freshness): array
     {
         try { $f = OfferState::facts($t->catalogue_facts); } catch (\Throwable) { $f = null; }

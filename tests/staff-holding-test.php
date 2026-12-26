@@ -57,7 +57,7 @@ commerceReject(fn()=>$review->run($staff,$pending->domain_id,'resume',$ticket($p
 same(1,DB::table('domains_native_intents')->where('service_id',$pending->service_id)->count(),'Initial intent remains retained');
 // Converter-sealed current anchors support both directions.
 // Stop preserves already issued complimentary spend authority, as the modal states explicitly.
-[$unpaidComp,$compDomain,$compBinding]=$makeRenewal(placeholderComFixtureName('holding-issued-complimentary-placeholder.com'),paid:false);$cycles->retireUnpaid($unpaidComp->id);
+[$unpaidComp,$compDomain,$compBinding]=$makeRenewal(placeholderComFixtureName('holding-issued-complimentary-placeholder.com'),paid:false);MoneyFacts::retireUnpaid($unpaidComp, $clock);
 $send=$clock->instant;$clock->instant=$send->modify('-1 day'); // The last day staff can give one.
 $comp=$cycles->complimentary($compDomain->id,$staff,1,new Paymenter\Extensions\Servers\Domains\Data\Money('8.95','USD'),'reviewed_gift');$clock->instant=$send;
 $review->run($staff,$compDomain->id,'stop',$ticket($compDomain,'stop'),'Stop future cycles after issued gift');

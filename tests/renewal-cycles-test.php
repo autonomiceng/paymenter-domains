@@ -36,13 +36,13 @@ $cases['unpaid']=static function()use($fixed):void {extract($fixed);
     [$op, $d, $b, $invoice] = $makeRenewal(placeholderComFixtureName('renew-replacement-placeholder.com'), false);
     $clock->instant = new DateTimeImmutable('2027-09-27T12:00:00Z');
     DB::transaction(fn()=>$invoice->update(['status' => 'cancelled'])); commerceReject(fn () => $billing->invoice($d->id, $user));
-    $cycles->retireUnpaid($op->id); $retired = $op->fresh()->getRawOriginal(); $debt = $invoice->fresh()->getRawOriginal();
+    MoneyFacts::retireUnpaid($op, $clock); $retired = $op->fresh()->getRawOriginal(); $debt = $invoice->fresh()->getRawOriginal();
     $replacementInvoice = $billing->invoice($d->id, $user); $replacement = Operation::where('invoice_id', $replacementInvoice->id)->sole();
     same($op->operation_key.':replacement:1', $replacement->operation_key, 'Terminal unpaid debt receives distinct replacement key');
     same($replacementInvoice->id, $billing->invoice($d->id, $user)->id, 'Exactly one current debt');
     same($retired, $op->fresh()->getRawOriginal(), 'Original cycle evidence retained'); same($debt, $invoice->fresh()->getRawOriginal(), 'Original debt retained');
     \App\Helpers\ExtensionHelper::addPayment($replacementInvoice,null,$replacement->amount,'0.00');
-    commerceReject(fn () => $cycles->retireUnpaid($replacement->id));
+    commerceReject(fn () => MoneyFacts::retireUnpaid($replacement, $clock));
     $clock->instant = new DateTimeImmutable('2027-10-18T11:59:00Z');
     same('pending', $runRenewal($replacement, $b)->state, 'Replacement paid obligation executes once');
     // Expiry cleanup uses the staff proof, regardless of owner preference or billing switches.
@@ -302,7 +302,7 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
                 $before = $snapshot();
                 same($invoice->id, $withoutRoute->invoice($d->id, $user, 1)->id, 'Missing capability route keeps the existing invoice');
                 same($before, $snapshot(), 'Retained debt keeps its term, amount and dates');
-                $cycles->retireUnpaid($unpaid->id);
+                MoneyFacts::retireUnpaid($unpaid, $clock);
                 same([1], $withoutRoute->renewalChoices($d)['terms'], 'Missing capability route offers only annual owner renewal');
                 same([1], array_keys($cycles->complimentaryOptions($d->id, $staff)['terms']), 'Missing capability route offers only annual staff renewal');
                 $before = $snapshot();
@@ -310,7 +310,7 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
                 commerceReject(fn () => $cycles->complimentary($d->id, $staff, 3, new Money('24.00','USD'), 'staff_reviewed'));
                 same($before, $snapshot(), 'Refused longer terms leave authority and debt intact');
             } finally { $capabilitiesRoute->setValue(null, $routes); }
-        } else { $cycles->retireUnpaid($unpaid->id); }
+        } else { MoneyFacts::retireUnpaid($unpaid, $clock); }
         $clock->instant = $at('2027-10-17T11:59:00Z'); // The last day staff can give one.
         commerceReject(fn () => $cycles->complimentary($d->id, $user, $years, new Money('8.00','USD'), 'staff_reviewed'));
         $nativePrice = $d->service->fresh()->price; $nativeMode = $d->fresh()->price_mode;

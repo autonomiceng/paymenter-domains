@@ -8,7 +8,6 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environme
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, Profile as EnomProfile, TransferState};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment as WireEnvironment;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Profile as NameSiloProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
@@ -85,10 +84,6 @@ final readonly class Accounts
         $b = $this->binding;
         return $this->purchaseEnabled($feature) && ($b->environment !== Environment::Live || EnomLiveActivation::accepts($b, $feature));
     }
-
-    /** The Enom endpoint for an account, or the TEST endpoint before an account is chosen. */
-    public static function enomRoute(?AccountBinding $b): string
-    { return ($b?->environment === Environment::Live ? WireEnvironment::Live : WireEnvironment::Test)->origin(); }
 
     /** Whether renewal invoices go out by themselves for this account: Registrar requests are on and nothing holds them. */
     public static function billsRenewals(Account $account): bool

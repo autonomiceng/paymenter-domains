@@ -145,12 +145,6 @@ final readonly class RenewalCycles
         if ($invoice !== null) { InvoiceScope::cover($l, $invoice); }
         return $l['transactions']->contains(fn ($row) => (int) $row->invoice_id === $invoice && $row->status !== InvoiceTransactionStatus::Failed);
     }
-    public function retireUnpaid(int $id): Operation
-    {
-        OperationClaims::outside(); $seed = Operation::findOrFail($id)->domain()->firstOrFail();
-        return self::retirePicked($seed, static fn (Operation $op): bool => (int) $op->id === $id, 'Unpaid renewal cancelled', $this->clock)[0]
-            ?? throw new \DomainException('Unpaid terminal proof unavailable.');
-    }
     /** Retire the full eligible set; one open invoice defers it until the next decision.
      * @return list<Operation> */
     private static function retirePicked(Domain $seed, \Closure $pick, string $reason, Clock $clock): array

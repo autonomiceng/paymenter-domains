@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Operations\Work;
+namespace Paymenter\Extensions\Servers\Domains\Tests;
 
 use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Installation\Registry;
@@ -109,7 +109,7 @@ final class LifecycleProof
 
     /** Waiting for payment: a paid transfer still missing its code is not unpaid work and keeps the site from pausing. */
     public static function paymentWait(array $row): bool
-    { return $row['state'] === 'waiting' && $row['safe_code'] !== Operations::CODE_WAIT; }
+    { return $row['state'] === OperationEvent::Wait->target() && $row['safe_code'] !== Operations::CODE_WAIT; }
 
     public static function digest(array $state): string
     {

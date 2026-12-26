@@ -25,7 +25,7 @@ require dirname(__DIR__).'/Support/registration-fixture.php';
 $now = new DateTimeImmutable('now', new DateTimeZone('UTC')); $clock->instant = $now;
 $binding = $bindingFor(1); $rates = [];
 foreach ([['register', '6.00'], ['renew', '8.00'], ['transfer', '7.00']] as [$action, $cost]) {
-    $rates[] = new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CatalogueRate($action, 1, $cost, 'synthetic', $now, $now->modify('+1 day'));
+    $rates[] = [$action, 1, $cost];
 }
 fixtureObserveOfferEntry($fixturePorts,$fixtureClock,$binding,'com',$rates);
 activeCommerceFacts($now,$now->modify('+1 day'));

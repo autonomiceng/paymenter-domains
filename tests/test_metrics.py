@@ -58,6 +58,7 @@ def operation_write_refusals(root, frozen):
 WAIT_OWNER = 'Support/stored-waits.php'
 FROZEN_WAIT_SITES = {
     'Support/ConsumerFixtures.php': {'ledger read': 2},
+    'Support/LifecycleProof.php': {'ledger read': 1},
     'Support/acquisition-evidence-fixture.php': {'ledger read': 3, 'ledger write': 2},
     'Support/captured-charge-review.php': {'ledger read': 1, 'ledger write': 2},
     'Support/departure-render.php': {'seed': 1, 'unchecked run': 1},

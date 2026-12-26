@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
+namespace Paymenter\Extensions\Servers\Domains\Tests;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};

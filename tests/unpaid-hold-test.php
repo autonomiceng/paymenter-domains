@@ -17,7 +17,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{StaffSettingsReview, StaffSettingsWrites};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CatalogueRate, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\PendingOrder;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeServiceRefusal;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
@@ -149,7 +149,7 @@ same([$before,$sent,1],[$cash(),$mails(),$alerts($stale)],'An invoice already Pa
 $other=$tlds[1];$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$other->server_id)->sole());$kept=fixtureOfferFacts($binding);
 $net=Tld::create(tldColumns(['server_id'=>$other->server_id,'registrar_key'=>$other->registrar_key,'account_fingerprint'=>$other->account_fingerprint,'tld'=>'net','catalogue_intent'=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json(new \Paymenter\Extensions\Servers\Domains\Catalogue\Intent(sell:true,longest:1,transfers:true)),'enabled'=>true,'min_years'=>1,'max_years'=>1]));
 $accepted=fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$kept->endings+['net'=>['register'=>[1],'renew'=>[1],'transfer'=>[1],'registry'=>true,'renewal_safe'=>true]]);
-$rates=array_map(fn($a)=>new CatalogueRate($a,1,'6.00','synthetic',$clock->now(),$clock->now()->modify('+1 day')),['register','renew','transfer']);
+$rates=array_map(fn($a)=>[$a,1,'6.00'],['register','renew','transfer']);
 fixtureObserveOfferEntry($fixturePorts,$fixtureClock,$binding,'net',$rates);
 activeFixtureRepublish($fixturePorts,$fixtureClock,$net->id,$clock->now());
 // A newly added ending has no previous seller row: select it through the current writer.

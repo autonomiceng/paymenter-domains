@@ -97,7 +97,7 @@ foreach (['paid', 'cap-exact-unknown', 'cap-over'] as $cycle => $case) {
                 DB::transaction(static function () use ($d, $now, $bindings) { $alerts = []; return RenewalReminders::plan(HoldingLocks::take($d), ['before' => [3], 'after' => []], $now, $alerts, $bindings)['data']['invoice'] ?? null; })];
         }
         same([[null, 'pay', true], ['deadline', null, null]], $payable, 'The invoice is payable until NameSilo\'s last moment'); $clock->instant = $ordered;
-        $cycles->retireUnpaid($op->id);
+        MoneyFacts::retireUnpaid($op, $clock);
         $op = $cycles->complimentary($holding->id, $staff, 1, new Money($case === 'cap-over' ? '8.94' : '8.95', 'USD'), 'staff_reviewed');
         same(null, $op->invoice_id, 'Complimentary cycle creates no replacement debt');
     }

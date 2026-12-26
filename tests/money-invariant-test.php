@@ -47,7 +47,7 @@ foreach (['ordinary', 'late', 'closed'] as $mode) {
     $name = 'money-invariant-'.$mode.'-placeholder.com';
     if ($mode === 'ordinary') { $op = $new($name, false); $op->update(['state'=>'held', 'safe_code'=>'staff_review']); }
     else { [$op] = $makeRenewal($name, false); }
-    if ($mode === 'late') { $cycles->retireUnpaid($op->id); }
+    if ($mode === 'late') { MoneyFacts::retireUnpaid($op, $clock); }
     else { DB::table('invoices')->where('id', $op->invoice_id)->update(['status'=>'paid']); }
     $startingInvoices[$mode] = [nativeFixtureCheckpoint(), $op->id, $clock->instant, Carbon\Carbon::now()->toImmutable()];
 }
@@ -369,7 +369,7 @@ DB::transaction(static function() use ($probe): void {
 MoneyReceiptGateway::$disputes=[];
 // AE's invoice ledger can contain a captured receipt with no native posting, even after disabling the gateway.
 [$unpostedOp, , , $unpostedInvoice] = $makeRenewal('money-unposted-placeholder.com', false);
-$cycles->retireUnpaid($unpostedOp->id);
+MoneyFacts::retireUnpaid($unpostedOp, $clock);
 $discoveryGateway=$receiptGateway;$discoveryGateway->update(['enabled'=>false]);
 same(true,InvoiceMoney::project($unpostedInvoice)['settled'],'A readable empty ledger leaves unpaid closure settled');
 InvariantReceiptGateway::$ledger = [['invoice_id'=>(int)$unpostedInvoice->id,'user_id'=>(int)$unpostedInvoice->user_id,
@@ -395,7 +395,7 @@ InvariantReceiptGateway::$unreadable=false;
 // A closed-invoice gateway row can commit before the native receipt. Refuse the whole
 // payout until both identities are present; skipping it could conceal a return or loss.
 [$orphanOp, , , $orphanInvoice] = $makeRenewal('money-orphan-ledger-placeholder.com', false);
-$cycles->retireUnpaid($orphanOp->id);
+MoneyFacts::retireUnpaid($orphanOp, $clock);
 $orphanBefore = $balance(); $orphanSends = MoneyReceiptGateway::$sends;
 InvoiceTransaction::create(['invoice_id'=>$orphanInvoice->id, 'amount'=>'1.00', 'fee'=>'0.00', 'status'=>'succeeded',
     'gateway_id'=>$receiptGateway->id, 'transaction_id'=>'synthetic_known']);

@@ -73,12 +73,13 @@ function fixtureObserveOfferFacts(CallerPorts $ports,FakeClock $clock,$binding,a
         $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FactsObserved($binding,$name,$facts),$ports->readOffers($q,Context::Staff)[0]->revision);
     }
 }
+/** @param list<array{string,int,string}> $rates Action, years and annual cost. */
 function fixtureObserveOfferEntry(CallerPorts $ports,FakeClock $clock,\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $binding,string $tld,array $rates): void
 {
     $clock->instant=$clock->now()->modify('+1 second');$costs=[];
-    foreach($rates as $rate){
-        $costs[]=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost($rate->action,$rate->term,$rate->perYear!==null,$rate->perYear,
-            \Paymenter\Extensions\Servers\Domains\Data\CostUnit::Annual,$rate->source,$clock->now(),$clock->now()->modify('+1 day'));
+    foreach($rates as [$action,$term,$perYear]){
+        $costs[]=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost($action,$term,true,$perYear,
+            \Paymenter\Extensions\Servers\Domains\Data\CostUnit::Annual,'synthetic',$clock->now(),$clock->now()->modify('+1 day'));
     }
     $q=new Query($binding,[$tld],'register');
     $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding,$tld,$costs),$ports->readOffers($q,Context::Staff)[0]->revision);

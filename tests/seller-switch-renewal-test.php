@@ -22,7 +22,7 @@ foreach (['paid', 'cap-over', 'cap-exact'] as $case) {
     same($tlds[1]->server_id, SalesPolicy::where('tld', 'com')->sole()->server_id, 'Renewal is issued while another registrar sells');
     same($tlds[0]->server_id, $op->server_id, 'Renewal keeps original holder');
     if ($case !== 'paid') {
-        $cycles->retireUnpaid($op->id);
+        MoneyFacts::retireUnpaid($op, $clock);
         $send = $clock->instant; $clock->instant = $send->modify('-1 day'); // The last day staff can give one.
         $op = $cycles->complimentary($d->id, $staff, 1, new Money('8.00', 'USD'), 'staff_reviewed'); $clock->instant = $send;
         same(null, $op->invoice_id, 'Complimentary authority adds no invoice');

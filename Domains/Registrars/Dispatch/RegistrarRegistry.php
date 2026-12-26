@@ -114,21 +114,6 @@ final class RegistrarRegistry
 
     public function keys(): array { return array_keys($this->entries); }
 
-    /** Direct domain-reader factories must honor identity-only deployment composition too. */
-    public function requireDomainReads(string $key): void
-    { if ($this->entry($key)[4]) { throw new \DomainException('Domain reads require separate deployment composition.'); } }
-
-    /** A declared TEST reader composition, never a guess from the factory or a bound override. */
-    public function testReaderOrigin(AccountBinding $binding): ?string
-    {
-        if ($binding->environment !== Environment::Test || isset($this->boundReaders[$binding->fingerprint])
-            || ($this->entries[$binding->registrarKey][8] ?? null) !== Environment::Test) { return null; }
-        return match ($binding->registrarKey) {
-            'enom' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment::Test->origin(),
-            'namesilo' => \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Sandbox->origin(),
-        };
-    }
-
     public function credentialKeys(string $key): array { return $this->entry($key)[0]; }
 
     public function credentials(string $key, #[\SensitiveParameter] array $values): array

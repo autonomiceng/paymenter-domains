@@ -29,7 +29,7 @@ if(!$ports->registered($account)||!$ports->accepted($account)){$missing[]='Built
 try{$reader=$bindings->reader($server->id);}catch(\Throwable){$missing[]='Built-in Live enrollment must install its admitted holding reader';}
 expect($missing===[],implode('; ',$missing));
 same([], $GLOBALS['liveCalls'],'Composition and readiness are local');
-same(['register'=>false,'transfer'=>false],$ports->acquisitionGates($account),'Deployment flags alone cannot grant acquisition');
+same(['register'=>false,'transfer'=>false],$composition()['acquisition']->gates(),'Deployment flags alone cannot grant acquisition');
 expect(!$account->fresh()->processing_enabled,'Composition cannot enable processing');
 expect(!$reader instanceof \Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver,'Reader exposes no writer');
 $usage=fn()=>(new LiveReservations(new NameSiloLiveReservationPolicy))->usage($binding);
@@ -48,7 +48,7 @@ expect($ports->observationReader($binding)->bindsTo($binding),'Observation reade
 $turnOn();
 expect($engine->current($binding),'Synthetic receipt models local activation only');
 expect(Offers::salesFeature($binding,'register',false),'Live catalogue recognizes the accepted registration choice');
-same(['register'=>true,'transfer'=>true],$ports->acquisitionGates($account),'The current approval alone opens the installed acquisition gates');
+same(['register'=>true,'transfer'=>true],$composition()['acquisition']->gates(),'The current approval alone opens the installed acquisition gates');
 $cached=$composition();$features=(new \ReflectionProperty($cached['renewal'],'features'))->getValue($cached['renewal']);
 expect($features->renewal&&$features->management,'With the approval, renewals and changes reach the shared engines with nothing else saved');
 $deny=static function(callable $work):void {
@@ -71,7 +71,7 @@ DB::table('domains_accounts')->where('id',$account->id)->update(['processing_ena
 expect(is_array($credentialCheck(true)),'Current receipt and Orders On pass the final local credential guard');
 $receipt(false);
 expect(!Offers::salesFeature($binding,'register',false),'Withdrawing the approval closes catalogue sales');
-same(['register'=>false,'transfer'=>false],$ports->acquisitionGates($account),'An account without its approval has every acquisition gate closed');
+same(['register'=>false,'transfer'=>false],$composition()['acquisition']->gates(),'An account without its approval has every acquisition gate closed');
 $deny(fn()=>$credentialCheck(true));
 $receipt();
 // The same installed Live account can publish the complete price list without per-ending configuration.
@@ -240,7 +240,7 @@ $deny(fn()=>$authority->invoke($guarded['management'],$holding,$owner,'lock',$gu
 $receipt();DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
 $cached=$composition();$accepted=(new \ReflectionProperty($cached['renewal'],'accepted'))->getValue($cached['renewal']);$accepted->requireCurrent($binding);
 $server->settings()->where('key',LiveActivation::KEY)->delete();
-$deny(fn()=>$accepted->requireCurrent($binding));same(['register'=>false,'transfer'=>false],$ports->acquisitionGates($account),'Receipt withdrawal closes writes but preserves recovery composition');
+$deny(fn()=>$accepted->requireCurrent($binding));same(['register'=>false,'transfer'=>false],$composition()['acquisition']->gates(),'Receipt withdrawal closes writes but preserves recovery composition');
 same('123.45',$reader->balance($context())->evidence()->balance?->amount,'Receipt withdrawal retains admitted read-only recovery');
 $receipt();
 $listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);expect(!$ports->accepted($account),'An account off the site list closes automatic runtime');$deny(fn()=>$reader->balance($context()));
@@ -275,7 +275,7 @@ $deny(fn()=>$exchange('https://www.namesilo.com/apibatch','domainLock',['domain'
 $before=$usage();$GLOBALS['liveExpectedKey']='placeholder-rotated-key';$store(['api_key'=>'placeholder-rotated-key']);
 $deny(fn()=>$reader->balance($context()));$deny(fn()=>$accepted->requireCurrent($binding));$deny(fn()=>$factory($binding));
 expect($ports->accepted($account),'Newly authenticated revision can compose read-only recovery');
-same(['register'=>false,'transfer'=>false],$ports->acquisitionGates($account),'The approval names the old key, so a key saved around the key check reads off');
+same(['register'=>false,'transfer'=>false],$composition()['acquisition']->gates(),'The approval names the old key, so a key saved around the key check reads off');
 $fresh=$bindings->reader($server->id);$fresh->balance($context());
 same($before['used']+1,$usage()['used'],'Credential rotation preserves daily ledger lineage');
 // A lost read is counted and remains unresolved; no retry or write fallback is installed.

@@ -19,7 +19,7 @@ $unpublished=static function(Tld $prototype,string $name)use($clock):Tld {
     foreach(Price::where('server_id',$prototype->server_id)->where('tld',$prototype->tld)->get() as $price){$copy=$price->replicate();$copy->tld=$name;$copy->save();}
     $policy=SalesPolicy::where('tld',$prototype->tld)->sole()->replicate();$policy->tld=$name;
     $policy->server_id=$b->serverId;$policy->registrar_key=$b->registrarKey;$policy->account_fingerprint=$b->fingerprint;
-    SalesPolicy::withPolicyWrite(static fn()=>$policy->save());
+    $policy->saveQuietly();
     return $t;
 };
 $feed=new class implements PricedFeed {

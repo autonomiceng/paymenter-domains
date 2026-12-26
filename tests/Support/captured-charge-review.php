@@ -51,7 +51,7 @@ foreach ($chargeCases as $case => [$limit, $reason]) {
         app()->instance(AccountBindings::class, $bindings);
         config(['domains.enom_identity.environment' => null]);
         [$seed, $domain, $binding] = $makeRenewal(placeholderComFixtureName('captured-'.$case.'-placeholder.com'), false);
-        $cycles->retireUnpaid($seed->id);
+        MoneyFacts::retireUnpaid($seed, $clock);
         $clock->instant = new DateTimeImmutable('2027-09-27T12:00:00Z');
         $review($domain);
         $op = $cycles->complimentary($domain->id, $staff, 2, new Money($limit, 'USD'), 'staff_reviewed');
@@ -289,7 +289,7 @@ $cases['current-history'] = static function () use ($bindings, $clock, $makeRene
     $compose, $renewBindings, $renewalRuntime, $accept): void {
 // Accepted renewal history can prove a captured charge after a lost reply. Eligibility and approval accept it alike, with no other send.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);config(['domains.enom_identity.environment'=>null]);
-[$seed,$d,$b]=$makeRenewal(placeholderComFixtureName('captured-history-placeholder.com'),false);$cycles->retireUnpaid($seed->id);
+[$seed,$d,$b]=$makeRenewal(placeholderComFixtureName('captured-history-placeholder.com'),false);MoneyFacts::retireUnpaid($seed, $clock);
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$review($d);$op=$cycles->complimentary($d->id,$staff,2,new Money('20.00','USD'),'staff_reviewed');
 $state->years=2;$state->after='2029-10-18';$state->expiry='10/18/2027 5:00:00 AM';$state->charge='16.01';$state->fail=null;$clock->instant=new DateTimeImmutable('2027-10-18T11:59:00Z');Cache::flush();config(['domains.enom_identity.environment'=>'test']);
 [$engine,$writer,$completion]=$compose($b);$state->lost=true;same('uncertain',$engine->run($op->id,$writer)->state,'Lost two-year reply');$state->lost=false;$writes=$state->writes;
@@ -315,7 +315,7 @@ $cases['expired-history'] = static function () use ($bindings, $clock, $makeRene
     $compose, $renewBindings, $renewalRuntime, $accept): void {
 // History that stops covering the attempt cannot approve, even from an open dialog, and an audited read after that is used up as unavailable.
 $clockBefore=$clock->instant;app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);config(['domains.enom_identity.environment'=>null]);
-[$seed,$d,$b]=$makeRenewal(placeholderComFixtureName('captured-history-expired-placeholder.com'),false);$cycles->retireUnpaid($seed->id);
+[$seed,$d,$b]=$makeRenewal(placeholderComFixtureName('captured-history-expired-placeholder.com'),false);MoneyFacts::retireUnpaid($seed, $clock);
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$review($d);$op=$cycles->complimentary($d->id,$staff,2,new Money('20.00','USD'),'staff_reviewed');
 $state->years=2;$state->after='2029-10-18';$state->expiry='10/18/2027 5:00:00 AM';$state->charge='16.01';$state->fail=null;$clock->instant=new DateTimeImmutable('2027-10-18T11:59:00Z');Cache::flush();config(['domains.enom_identity.environment'=>'test']);
 [$engine,$writer,$completion]=$compose($b);$state->lost=true;same('uncertain',$engine->run($op->id,$writer)->state,'Lost two-year reply before history expires');$state->lost=false;$writes=$state->writes;$accept($b);
@@ -347,7 +347,7 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\Accoun
 config(['domains.enom_identity.environment'=>'test']);[$engine,$writer,$completion]=$compose($b);$state->years=2;$state->after='2029-10-18';$state->charge='16.00';same('pending',$engine->run($paid->id,$writer)->state,'Paid exact two-year send');$state->expiry='2029-10-18';
 $done=$completion->run($paid->id);same(['succeeded',2,'2029-10-18'],[$done->state,$state->lastWrite[1]['NumYears'],$d->fresh()->provider_expires_at->format('Y-m-d')],'Exact paid charge completes the real native invoice');same($paid->amount,$invoice->items()->sole()->price,'Original retail total stays frozen');
 // The ordinary exact-charge complimentary path remains independent of excess-charge approval.
-config(['domains.enom_identity.environment'=>null]);[$seed,$d,$b]=$makeRenewal(placeholderComFixtureName('captured-comp-control-placeholder.com'),false);$cycles->retireUnpaid($seed->id);$clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$review($d);
+config(['domains.enom_identity.environment'=>null]);[$seed,$d,$b]=$makeRenewal(placeholderComFixtureName('captured-comp-control-placeholder.com'),false);MoneyFacts::retireUnpaid($seed, $clock);$clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$review($d);
 $comp=$cycles->complimentary($d->id,$staff,2,new Money('16.00','USD'),'staff_reviewed');$clock->instant=new DateTimeImmutable('2027-10-18T11:59:00Z');config(['domains.enom_identity.environment'=>'test']);Cache::flush();
 config(['domains.enom_identity.environment'=>'test']);[$engine,$writer,$completion]=$compose($b);$state->years=2;$state->after='2029-10-18';$state->charge='16.00';same('pending',$engine->run($comp->id,$writer)->state,'Complimentary exact two-year send');$state->expiry='2029-10-18';
 same(['succeeded','2029-10-18','0.00'],[$completion->run($comp->id)->state,$d->fresh()->provider_expires_at->format('Y-m-d'),$comp->amount],'Exact complimentary charge completes without the approval action');

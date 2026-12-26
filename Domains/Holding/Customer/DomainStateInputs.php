@@ -137,9 +137,6 @@ final class DomainStateInputs
     /** A payment for this invoice is on its way, so there is nothing to pay again. */
     public function paymentProcessing(Invoice $invoice): bool
     { return self::processing($this->transactions,$invoice); }
-    /** When the payment on its way was made, null without one. */
-    public function paymentSubmitted(Invoice $invoice): ?\Carbon\CarbonInterface
-    { return $this->transactions->where('invoice_id',$invoice->id)->firstWhere('status',InvoiceTransactionStatus::Processing)?->created_at; }
     /** The same rule on rows the caller read or locked. */
     public static function processing(Collection $transactions, Invoice $invoice): bool
     { return $transactions->where('invoice_id',$invoice->id)->contains('status',InvoiceTransactionStatus::Processing); }

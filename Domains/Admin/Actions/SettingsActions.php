@@ -432,7 +432,7 @@ final class SettingsActions
                     self::syncPrices($server,(string)($data['review_key']??''));
                 }catch(\Throwable $error){
                     UnexpectedError::log($error,'price sync',$server);
-                    Notification::make()->danger()->title("Couldn't sync prices")->body(\Paymenter\Extensions\Servers\Domains\Jobs\SyncPrices::isQueueRefusal($error)?$error->getMessage():SettingsRefusals::refusal($error,'import',[],$server))->send();
+                    Notification::make()->danger()->title("Couldn't sync prices")->body(SettingsRefusals::refusal($error,'import',[],$server))->send();
                 }finally{$livewire->mountedActions=[];}
             });
     }

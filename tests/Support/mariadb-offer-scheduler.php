@@ -5,13 +5,11 @@ require_once __DIR__.'/OfferFixture.php';
 $deferDomainsBootstrap = true;
 require __DIR__.'/mariadb-bootstrap.php';
 require __DIR__.'/FakeRegistrar.php';
-use App\Models\{Role, Server, User};
+use App\Models\Server;
 use Illuminate\Support\Facades\{Artisan, DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{FactsObserved, OfferScheduler, PricedFeed, Projection, CatalogueActivation, Writer};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Jobs\SyncPrices;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
@@ -37,8 +35,6 @@ if ($phase === 'seed') {
     (new Installation)->install();
     $server = Server::create(['name'=>'Synthetic race', 'extension'=>'Domains', 'type'=>'server', 'enabled'=>true]);
     $b = $bindings->configure($server->id, 'enom', Environment::Test, ['token'=>'synthetic-account']);
-    $role = Role::create(['name'=>'Synthetic import staff','permissions'=>[Staff::VIEW,Staff::POLICY,'admin.domains.settings.import']]);
-    User::create(['first_name'=>'Synthetic','last_name'=>'Staff','email'=>'race-staff@example.test','password'=>'synthetic-password','role_id'=>$role->id]);
     (new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture)->batch($b);
     Schema::create('offer_fixture_reads', static function ($t): void { $t->id(); });
 } else { $b = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::sole()); }
@@ -75,10 +71,6 @@ elseif ($phase === 'first') { $scheduler->tick(1); }
 elseif ($phase === 'second') {
     $scheduler->sync($b); $out = $scheduler->tick(1);
     same('busy', $out[$b->serverId]['offer'], 'Independent connection cannot steal a live feed claim');
-    $staff = User::sole();
-    expect(Staff::allows($staff,'admin.domains.settings.import'),'Old queued job retains actual staff permission');
-    $old = new SyncPrices($staff->id,$b->serverId,$b->fingerprint); $old->catalogueGeneration = 0; $old->handle();
-    same("Couldn't sync prices",\App\Models\Notification::where('user_id',$staff->id)->latest('id')->value('title'),'Queued old job refuses inside the same installed race');
 } elseif ($phase === 'verify') {
     same(1,DB::table('offer_fixture_reads')->count(),'Two connections start only one physical synthetic feed');
     $q = DB::table('domains_accounts')->sole();

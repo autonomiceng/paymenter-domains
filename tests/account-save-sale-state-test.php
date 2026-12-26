@@ -84,7 +84,7 @@ $clone=static function(string $tld,bool $sold)use($com,$binding,$commands):void 
     foreach(Paymenter\Extensions\Servers\Domains\Models\Price::where('server_id',$binding->serverId)->where('tld','com')->get() as $cost){$copy=$cost->replicate();$copy->tld=$tld;$copy->save();}
     if(!$sold){return;}
     $policy=Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->sole()->replicate();$policy->tld=$tld;
-    Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::withPolicyWrite(static fn()=>$policy->save());
+    $policy->saveQuietly();
     $commands->publish($t->id);
 };
 for($i=0;$i<=Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork::BATCH;$i++){$clone('unsold'.chr(97+intdiv($i,26)).chr(97+$i%26),false);}

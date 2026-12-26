@@ -51,15 +51,15 @@ same(1, Domain::count(), 'Duplicates across action/account/owner create no row')
 try { Domain::create(array_replace($original->getAttributes(), ['id' => 90, 'service_id' => 90])); expect(false, 'Direct global duplicate escaped'); }
 catch (Illuminate\Database\QueryException $e) { expect(str_contains($e->getMessage(), 'reservation_name'), 'Global name unique arbitrates direct creation'); }
 $original->status = 'cancelled'; $original->save();
-try { DomainReservations::releaseTerminal('X.TEST.'); expect(false, 'Unproved cancelled reservation released'); }
+try { $make('X.TEST.'); expect(false, 'Unproved cancelled reservation released'); }
 catch (DomainException $e) { same('This domain already has an order.', $e->getMessage(), 'Specific duplicate refusal'); }
 $original->status = 'registration_rejected'; $original->save();
 $op = Operation::create(operationRow(['domain_id' => $original->id, 'service_id' => $original->service_id,
     'server_id' => 1, 'registrar_key' => 'enom', 'account_fingerprint' => $accounts[1]['account_fingerprint'],
     'authority_generation' => 1, 'operation_key' => 'terminal:register', 'action' => 'register', 'state' => 'rejected']));
-$reject(static fn () => DomainReservations::releaseTerminal('x.test')); // missing proof
+$reject(static fn () => $make('x.test')); // missing proof
 MoneyFacts::retain($op, MoneyFacts::credit(null, []));
-$reject(static fn () => DomainReservations::releaseTerminal('x.test'));
+$reject(static fn () => $make('x.test'));
 same('x.test', $original->fresh()->reservation_name, 'A credit marker cannot release the name');
 MoneyFacts::restore($op, null);
 $op->refresh();
@@ -73,13 +73,13 @@ foreach ([['state' => 'uncertain'], ['authority_generation' => 0], ['account_fin
     ['provider_order_id' => '123'], ['cost' => ['actual' => '12.34']], ['server_id' => 2], ['authority_generation' => 2]] as $changes) {
     $baseline = $op->getRawOriginal();
     Operation::withoutEvents(static fn () => $op->fill($changes)->save());
-    $reject(static fn () => DomainReservations::releaseTerminal('x.test'));
+    $reject(static fn () => $make('x.test'));
     DB::table('domains_operations')->where('id', $op->id)->update($baseline);
     $op->refresh();
 }
 foreach (['provider_expires_at' => '2027-10-18', 'provider_domain_id' => 'owned'] as $field => $value) {
     $original->$field = $value; $original->save();
-    $reject(static fn () => DomainReservations::releaseTerminal('x.test'));
+    $reject(static fn () => $make('x.test'));
     $original->$field = null; $original->save();
 }
 $reject(static fn () => $original->delete());
@@ -89,7 +89,7 @@ $original->refresh();
 $reject(static fn () => $original->update(['domain' => 'other-placeholder.com']));
 $original->refresh();
 // Paid registrations retain the name until committed account credit, even with unsent proof.
-$reject(static fn () => DomainReservations::releaseTerminal('x.test'));
+$reject(static fn () => $make('x.test'));
 same('reserved', Reads::reservationStatus('x.test', null), 'The cart shows a name whose payment has not gone back as taken');
 // No payment to return from here on: transfer-inputs-test checks the returned payment through the search and checkout.
 DB::table('domains_operations')->where('id', $op->id)->update(['funding_basis' => 'complimentary']); $op->refresh();
@@ -116,7 +116,7 @@ $proof->fill(['domain_id' => $replacement->id, 'service_id' => $replacement->ser
     'registrar_key' => 'namesilo', 'server_id' => 2, 'account_fingerprint' => $accounts[2]['account_fingerprint'],
     'operation_key' => 'provider:transfer', 'action' => 'transfer']);
 $proof->save();
-$reject(static fn () => DomainReservations::releaseTerminal('x.test'));
+$reject(static fn () => $make('x.test'));
 // All operations, including ancillary work, must be terminal and resolved.
 $third = $make(placeholderComFixtureName('history-placeholder.com')); $third->update(['status' => 'registration_rejected']);
 $initial = $op->replicate(); $initial->fill(['domain_id' => $third->id, 'service_id' => $third->service_id, 'operation_key' => 'history:initial']); $initial->save();
@@ -124,7 +124,7 @@ $record($initial);
 $extra = $initial->replicate(); $extra->fill(['operation_key' => 'history:other', 'action' => 'nameservers', 'state' => 'pending']); $extra->save();
 $reject(static fn () => $extra->delete());
 same(2, $third->operations()->count(), 'Ordinary deletion retains unresolved work');
-$reject(static fn () => DomainReservations::releaseTerminal('history-placeholder.com'));
+$reject(static fn () => $make('history-placeholder.com'));
 foreach (['id' => 999, 'domain_id' => 999, 'service_id' => 999, 'server_id' => 2, 'registrar_key' => 'namesilo',
     'account_fingerprint' => str_repeat('f', 64), 'authority_generation' => 2, 'action' => 'transfer'] as $field => $value) {
     $reject(static fn () => \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply($initial->fresh(), \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Note, [$field => $value])); $initial->refresh();
@@ -135,7 +135,7 @@ same(2, $third->operations()->count(), 'Primary key edit retains operation relat
 $cancelled = $make(placeholderComFixtureName('cancelled-placeholder.com')); $cancelled->update(['status' => 'cancelled']);
 $cancelOp = $op->replicate(); $cancelOp->fill(['domain_id' => $cancelled->id, 'service_id' => $cancelled->service_id, 'operation_key' => 'cancelled:initial']); $cancelOp->save();
 $record($cancelOp);
-DomainReservations::releaseTerminal('cancelled-placeholder.com');
+$make('cancelled-placeholder.com');
 same(null, $cancelled->fresh()->reservation_name, 'Proven unsent cancelled holding releases');
 echo "Reservations: shared names, global duplicates, safe terminal release and native rollback passed.\n";
 $nativeSuccessful = true;

@@ -110,14 +110,12 @@ $refused(fn()=>AcquisitionPort::registration($other,$bindings,$clock,$features,$
 $refused(fn()=>AcquisitionPort::transfer($other,$bindings,$clock,$features,$nsAccept,$nsTransfer,$precheck,$wrongProfiles),'Registration policy composition is unavailable.');
 $ports=installedRuntimePorts();$ports->register($binding->fingerprint,fn()=>$composition);app()->instance(RuntimePorts::class,$ports);
 expect($ports->accepted($account),'Checked factory is locally complete');
-same(['register'=>true,'transfer'=>true],$ports->acquisitionGates($account),'Separate action features visible');
+same(['register'=>true,'transfer'=>true],$composition['acquisition']->gates(),'Separate action features visible');
 $closed=installedRuntimePorts();$closed->register($binding->fingerprint,fn()=>$factory(new WriteFeatures(transfer:true)));
-same(['register'=>false,'transfer'=>true],$closed->acquisitionGates($account),'Registration can be off while transfer is on');
-$closedReverse=installedRuntimePorts();$closedReverse->register($binding->fingerprint,fn()=>$factory(new WriteFeatures(registration:true)));
-same(['register'=>true,'transfer'=>false],$closedReverse->acquisitionGates($account),'Transfer can be off while registration is on');
+same(['register'=>false,'transfer'=>true],$factory(new WriteFeatures(transfer:true))['acquisition']->gates(),'Registration can be off while transfer is on');
+same(['register'=>true,'transfer'=>false],$factory(new WriteFeatures(registration:true))['acquisition']->gates(),'Transfer can be off while registration is on');
 $wrong=installedRuntimePorts();$bad=$composition;$bad['acquisition']=$nsSelector;$wrong->register($binding->fingerprint,fn()=>$bad);
 expect(!$wrong->accepted($account),'Wrong acquisition binding is incomplete even with matching management');
-same(['register'=>null,'transfer'=>null],$wrong->acquisitionGates($account),'Wrong binding has no action readiness');
 $old=installedRuntimePorts();$legacy=$composition;$legacy['acquisition']=(new ReflectionProperty($registrationPort,'engine'))->getValue($registrationPort);
 $old->register($binding->fingerprint,fn()=>$legacy);expect(!$old->accepted($account),'Legacy single-engine acquisition is refused');
 Illuminate\Support\Facades\Auth::setUser(App\Models\User::where('email','fixture-enrollment@example.test')->sole());
