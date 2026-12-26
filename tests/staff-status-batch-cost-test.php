@@ -181,13 +181,26 @@ $cause('refused order','registration_rejected','register','rejected','refund_app
 $d=$cause('closed order with money','cancelled'); $request($d,'register','rejected','acquisition_cancelled_unpaid',['return_to'=>'late']);
 $request($queued=$domain('quiet','active'),'renew','queued',extra:['base_expires_at'=>$queued->provider_expires_at->format('Y-m-d')]);
 $quiet=[$queued,$domain('quiet','cancelled'),$domain('quiet','transfer_rejected','transfer','rejected'),$domain('quiet','registration_rejected','register','rejected','registration_provider_rejected')];
-$expected=[];
-foreach (Domain::orderBy('id')->get() as $d) {
-    if (DomainDecisions::act(DomainDecisions::status($d),StaffDomainSync::sync($d),DomainDecisions::account($d)===null,$d)) { $expected[]=$d->id; }
+// A replacement finishes the current cycle. The older hold must not put it back on the list.
+$quiet[]=$replaced=$domain('quiet','active');
+$cycle=['base_expires_at'=>$replaced->provider_expires_at->format('Y-m-d')];
+$request($replaced,'renew','held',extra:$cycle);
+$request($replaced,'renew','succeeded',extra:$cycle);
+// A later entry for an earlier expiry cannot hide a current hold.
+$held=$causes['renewal held'];
+$request($held,'renew','succeeded',extra:['base_expires_at'=>$held->provider_expires_at->subYear()->format('Y-m-d')]);
+$expected=$listed=[];
+$all=Domain::with('latestAcquisition')->orderBy('id')->get();
+$listInputs=StaffDomainInputs::for($all);
+foreach ($all as $d) {
+    $sync=StaffDomainSync::sync($d); $missing=DomainDecisions::account($d)===null;
+    if (DomainDecisions::act(DomainDecisions::status($d->fresh()),$sync,$missing,$d)) { $expected[$d->id]=$d->domain; }
+    if (DomainDecisions::act(DomainDecisions::status($d,$listInputs[$d->id]),$sync,$missing,$d)) { $listed[$d->id]=$d->domain; }
 }
-same([],array_keys(array_filter($causes,fn(Domain $d)=>!in_array($d->id,$expected,true))),'Fixture: every cause needs staff');
-same([],array_intersect($ids($quiet),$expected),'Fixture: a closed order without money needs no one');
-same($expected,DomainQueries::alerting(Domain::query())->orderBy('id')->pluck('id')->all(),'The count names the domains each one\'s own rule names');
+same([],array_keys(array_filter($causes,fn(Domain $d)=>!isset($expected[$d->id]))),'Fixture: every cause needs staff');
+same([],array_intersect($ids($quiet),array_keys($expected)),'Fixture: resolved requests need no one');
+same($expected,$listed,'The staff list names the same domains as individual reads');
+same($expected,DomainQueries::alerting(Domain::query())->orderBy('id')->pluck('domain','id')->all(),'The count names the same domains as individual reads');
 // Two hundred more healthy domains, each with replaced sync work of an earlier phase, get one more page of reads and none of their requests is loaded.
 $loaded=0; app('events')->listen('eloquent.retrieved: '.Operation::class,static function() use (&$loaded): void { $loaded++; });
 // Every opened saved read is counted: a model opens an encrypted field once, and again only once it holds another text.
