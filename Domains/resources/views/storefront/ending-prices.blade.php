@@ -7,6 +7,6 @@
             {{ $ending['price'] }}
         </span>
     @endforeach
-    @if ($priced->count() > 3)<span>and {{ $priced->count() - 3 }} more</span>@endif
+    @if ($priced->count() > 3)<a class="domains-a" href="{{ route('domains.domains.pricing') }}">and {{ $priced->count() - 3 }} more</a>@endif
 </p>
 @endif

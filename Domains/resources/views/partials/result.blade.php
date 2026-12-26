@@ -2,16 +2,25 @@
 @use('Paymenter\Extensions\Servers\Domains\Presentation\TermChoice')
 @if ($tile ?? false)
 @include('domains::storefront.result-tile')
+@elseif (($instead ?? false) && in_array($result['status'], ['taken', 'transferable', 'premium', 'held'], true))
+{{-- The typed ending isn't sold, which the page says once. Nobody asked for this name, so it only counts as not available. --}}
+<li class="domains-asked" data-domains-result data-domain="{{ $result['domain'] }}" data-state="taken" hidden></li>
+@elseif ($asked ?? false)
+{{-- The typed name can't be registered and another name has the card below, so its answer is one plain line. --}}
+<li class="domains-asked" data-domains-result data-domain="{{ $result['domain'] }}" data-state="{{ $result['status'] }}">
+    {{ $result['domain'] }}{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, \Paymenter\Extensions\Servers\Domains\Storefront\Storefront::tagged($result, $testEnvironment ?? false)) }}
+    {{ ['premium' => 'is a premium name we don’t sell.', 'held' => 'can’t be registered.'][$result['status']] ?? 'is already registered.' }}
+    @if (in_array($result['status'], ['taken', 'transferable'], true) && isset($result['transfer']))@include('domains::storefront.yours')@endif
+</li>
 @else
-{{-- The card a search answers with. `asked`: the typed name can't be registered and another name has the card, so it takes one small line. --}}
+{{-- The card a search answers with. `instead`: it holds a name we offer in place of the typed one. --}}
 @php
     $state = $result['status'];
     $registration = !($result['transferPage'] ?? false);
     $replace ??= null;
     $instead ??= false;
-    $asked ??= false;
     $current = $replace && $replace['name'] === $result['domain'];
-    $orderable = !$asked && in_array($state, ['available', 'transferable'], true);
+    $orderable = in_array($state, ['available', 'transferable'], true);
     $lines = match (true) {
         isset($result['paid']) => [$result['term'] => ['total' => $result['paid'], 'cents' => null, 'saving' => null, 'then' => TermChoice::renewal($result['facts'])]],
         $orderable && $state === 'available', $state === 'in_cart' && isset($result['facts']) => TermChoice::lines($result['facts']),
@@ -20,9 +29,10 @@
     };
     $formId = 'domains-order-'.$result['domain'];
     [$label, $tone] = match ($state) {
-        'available' => ['Available', 'ok'], 'transferable' => $registration ? ['Taken', 'off'] : ['Can transfer', 'ok'],
+        // A name we offer says it is free by its price and button. "Available" answers the name that was asked for.
+        'available' => [$instead ? '' : 'Available', 'ok'], 'transferable' => $registration ? ['Already registered', 'off'] : ['Can transfer', 'ok'],
         'transfer_quote' => ['By request', 'off'],
-        'taken' => ['Taken', 'off'], 'transfer_refused' => ['Can’t transfer', $result['refusalTone'] ?? 'off'],
+        'taken' => ['Already registered', 'off'], 'transfer_refused' => ['Can’t transfer', $result['refusalTone'] ?? 'off'],
         'transfer_wait' => ['Wait to transfer', $result['refusalTone'] ?? 'warn'], 'transfer_unconfirmed' => ['Couldn’t check', 'off'],
         'premium' => ['Premium name', 'off'], 'held' => ['Not available', 'off'],
         'busy' => [$registration ? 'Try again in a moment' : '', 'warn'],
@@ -32,7 +42,7 @@
     if (!$registration && in_array($state, ['error', 'transfer_unconfirmed'], true)) { $statusClass = 'domains-result-label'; }
     if ($state === 'idle') { $statusClass = 'domains-checking'; }
 @endphp
-<li class="domains-result {{ $asked ? 'is-asked' : '' }}" data-domains-result data-domain="{{ $result['domain'] }}" data-state="{{ $state }}" @if ($result['locked'] ?? false) data-locked @endif @if ($state === 'idle' && isset($result['term'])) data-term="{{ $result['term'] }}" @endif>
+<li class="domains-result" data-domains-result data-domain="{{ $result['domain'] }}" data-state="{{ $state }}" @if ($result['locked'] ?? false) data-locked @endif @if ($state === 'idle' && isset($result['term'])) data-term="{{ $result['term'] }}" @endif>
     <div class="domains-result__what">
         <div class="domains-result__name"><span>{{ $result['sld'] }}</span><wbr><span class="domains-tld">.{{ $result['tld'] }}</span>
             @if (\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::tagged($result, $testEnvironment ?? false))
@@ -44,7 +54,7 @@
             @endif
         </div>
         <div class="domains-result__status">@if ($label !== '')<span class="{{ $statusClass }}">{{ $label }}</span>@endif</div>
-        <p class="domains-result__note domains-small domains-muted">{{ $result['message'] ?? match (true) { $state === 'premium' => 'Not sold here', $state === 'busy' && !$registration => 'Couldn’t check whether this domain can be transferred. Try again shortly.', default => '' } }}@if ($result['register'] ?? false) <a class="domains-a" href="{{ route('domains.domains.search', ['name' => $result['domain']]) }}">Register this domain</a>@endif@if (($state === 'taken' && ($result['transferEnding'] ?? false)) || ($asked && $state === 'transferable')) Own it? <a class="domains-a" href="{{ route('domains.domains.transfer', ['name' => $result['sld'], 'tld' => $result['tld']]) }}">Transfer it here</a>@endif
+        <p class="domains-result__note domains-small domains-muted">{{ $result['message'] ?? match (true) { $state === 'premium' => 'Not sold here', $state === 'busy' && !$registration => 'Couldn’t check whether this domain can be transferred. Try again shortly.', default => '' } }}@if ($result['register'] ?? false) <a class="domains-a" href="{{ route('domains.domains.search', ['name' => $result['domain']]) }}">Register this domain</a>@endif@if ($state === 'taken' && isset($result['transfer'])) @include('domains::storefront.yours')@endif
 @if ($result['support'] ?? false)@php($support = \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl())@if ($support) <a class="domains-a" href="{{ $support }}">Contact support</a>@endif @endif</p>
     </div>
     <div class="domains-result__buy">
@@ -74,9 +84,9 @@
             @elseif ($state === 'in_account')
                 <a class="domains-a domains-a--alone domains-tap" href="{{ $result['url'] }}">Go to domain</a>
             @elseif ($state === 'in_cart' && !$current)
+                <a class="domains-btn domains-btn--primary" href="{{ route('cart') }}">Go to cart</a>
                 {{-- A host theme may offer what goes with the domain here, such as its hosting plans. --}}
                 @if (view()->exists('components.domain-in-cart'))<x-dynamic-component component="domain-in-cart" :domain="$result['domain']" />@endif
-                <a class="domains-a domains-a--alone domains-tap" href="{{ route('cart') }}">Go to cart</a>
             @elseif (in_array($state, ['error', 'busy', 'transfer_unconfirmed'], true))
                 <button type="button" class="domains-btn domains-btn--secondary" data-domains-retry aria-label="Retry {{ $result['domain'] }}">Retry</button>
             @endif

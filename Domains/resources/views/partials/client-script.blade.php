@@ -268,6 +268,17 @@
         });
         updateRenewal();
     });
+    // The button of an answered search is quiet. It is the main one again once the name differs from the one answered.
+    document.querySelectorAll('.domains-searchbar').forEach(bar => {
+        const button = bar.querySelector('[type="submit"].domains-btn--secondary'), name = bar.querySelector('input');
+        if (!button) return;
+        const update = () => {
+            const changed = name.value.trim() !== name.defaultValue.trim();
+            button.classList.toggle('domains-btn--primary', changed); button.classList.toggle('domains-btn--secondary', !changed);
+        };
+        name.addEventListener('input', update);
+        window.addEventListener('pageshow', update);
+    });
     document.querySelectorAll('[data-domains-results]').forEach(list => {
         const registration = list.dataset.registerResults !== undefined;
         const none = list.parentElement?.querySelector('[data-register-none]');
@@ -329,8 +340,9 @@
             if (tile && !['available', 'taken', 'in_cart'].includes(data.status)) { row.dataset.state = data.status; row.hidden = true; return; }
             const template = document.createElement('template'); template.innerHTML = data.html.trim();
             const next = template.content.firstElementChild;
+            if (registration && !tile && data.status === 'in_cart') list.querySelector('.domains-asked')?.remove(); // The offer was taken, so what it stood in for no longer matters.
             if (registration && !tile && data.status === 'in_cart') next.querySelector('.domains-result__name').replaceWith(row.querySelector('.domains-result__name'));
-            // The name offered for a taken one leaves the grid for the card, under the name that was typed.
+            // The name offered for a registered one leaves the grid for the card, under the line that answers the typed name.
             if (data.offer) { row.remove(); list.querySelector('[data-register-found]').append(next); } else row.replaceWith(next);
         };
         const tooMany = 'Too many searches. Wait a minute, then retry.';

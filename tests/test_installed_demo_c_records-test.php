@@ -210,13 +210,17 @@ $work->insert(['server_id'=>1,'account_fingerprint'=>$staffDomain->account_finge
 $management=['nameservers'=>['label'=>'Nameservers','current'=>$servers,'actions'=>[],'recordCheckHeld'=>true],
     'contacts'=>['label'=>'Contacts','actions'=>[]],'glue'=>['label'=>'Glue records','records'=>[],'actions'=>['glue_add'=>'/add'],'url'=>'/add']];
 $requested=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),'management'=>$management,'owner'=>['name'=>'Requested Owner','email'=>'requested@example.net']]);
-// A host's address, and the check time in its own entry: the one the page gives, or none. A time beside another host does not count. Staff read the instant, customers the day.
+// A host's own entry: its address, and the check time inside it, the one the page gives or none. Staff list each host as an
+// item; customers get the same list, or one span per host in the host list. Staff read the instant, customers the day.
 $checkHost=static function(string $html,string $reader,string $host,string $ip,?string $when)use($same):void{
     $dom=storefrontDom(str_replace('<wbr>','',$html));
-    $named='[contains(.,"'.$host.'")][contains(.,"'.$ip.'")]';
-    $entry=$dom->query('//*[@data-domains-key="glue"]//*[not(ancestor::dialog)]'.$named.'[not(.//*'.$named.')]');
-    $same(1,$entry->length,$reader.' address for '.$host);
-    $dates=array_map(static fn($at)=>strtotime($at->value),iterator_to_array($dom->query('.//time/@datetime',$entry->item(0))));
+    $glue='//*[@data-domains-key="glue"]//*[not(ancestor::dialog)]';
+    $entries=$dom->query($glue.'[@data-domains-list]/li'.($reader==='customer'?' | '.$glue.'[contains(concat(" ",normalize-space(@class)," ")," domains-ns-list ")]/span':''));
+    $words=static fn(DOMNode $entry):array=>preg_split('/\s+/',trim(implode(' ',array_map(static fn(DOMNode $t):string=>$t->nodeValue,iterator_to_array($dom->query('.//text()',$entry))))));
+    $own=array_values(array_filter(iterator_to_array($entries),static fn(DOMNode $entry):bool=>$words($entry)[0]===$host));
+    $same(1,count($own),$reader.' entry for '.$host);
+    $same($ip,$words($own[0])[1]??null,$reader.' address for '.$host);
+    $dates=array_map(static fn($at)=>strtotime($at->value),iterator_to_array($dom->query('.//time/@datetime',$own[0])));
     $same($when===null?[]:[$reader==='staff'?strtotime($when):strtotime(substr($when,0,10))],$dates,$reader.' confirmation for '.$host);
 };
 foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){

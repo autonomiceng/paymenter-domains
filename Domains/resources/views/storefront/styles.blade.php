@@ -9,8 +9,9 @@
 .domains:has(.domains-results:not([hidden]) [data-locked]) .domains-steps2 > :first-child { display: none; }
 
 /* The card a search answers with: the name and what is known about it, then its price and the one button. */
-.domains .domains-results { container: domains-result / inline-size; margin: 0; padding: 0; border: 1px solid var(--e-line); border-radius: .875rem; background: var(--e-panel); list-style: none; }
-.domains .domains-result { display: grid; grid-template-columns: minmax(0, 1fr) 18.875rem; align-items: center; gap: 1rem 2rem; padding: 1.5rem; }
+.domains .domains-results { container: domains-result / inline-size; margin: 0; padding: 0; list-style: none; }
+.domains .domains-result { display: grid; grid-template-columns: minmax(0, 1fr) 18.875rem; align-items: center; gap: 1rem 2rem; padding: 1.5rem;
+    border: 1px solid var(--e-line); border-radius: .875rem; background: var(--e-panel); }
 .domains .domains-result__name { font-size: clamp(1.375rem, 4.5cqi, 2.5rem); font-weight: 700; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .domains .domains-result:is([data-state="taken"], [data-state="premium"], [data-state="held"]) .domains-result__name { color: var(--e-muted); }
 .domains .domains-result__status:not(:empty) { margin-top: .5rem; }
@@ -22,15 +23,10 @@
 .domains .domains-result__action { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
 .domains .domains-result__action form { flex: 1 1 100%; margin: 0; }
 .domains .domains-result__action form .domains-btn { display: block; width: 100%; min-height: 3rem; overflow-wrap: anywhere; }
-/* The typed name that is taken stands small above the name offered for it. */
-.domains .domains-result.is-asked { display: flex; padding-block: 1.25rem 0; }
-.domains .domains-result.is-asked .domains-result__what { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
-.domains .domains-result.is-asked .domains-result__name { font-size: 1rem; font-weight: 400; letter-spacing: 0; }
-.domains .domains-result.is-asked :is(.domains-result__status, .domains-result__note) { margin: 0; }
-.domains .domains-result.is-asked + .domains-result { padding-top: .75rem; }
+/* The typed name's answer, when another name has the card: one line under the field. */
+.domains .domains-asked { margin-bottom: 1rem; }
 @container domains-result (width <= 44rem) {
-    .domains .domains-result:not(.is-asked) { grid-template-columns: minmax(0, 1fr); padding: 1.25rem; }
-    .domains .domains-result.is-asked { padding: 1rem 1.25rem 0; }
+    .domains .domains-result { grid-template-columns: minmax(0, 1fr); padding: 1.25rem; }
 }
 .domains .domains-saving--default { color: var(--e-ok); font-size: .875rem; font-weight: 600; white-space: nowrap; }
 

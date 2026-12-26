@@ -69,8 +69,9 @@ final class RecordFamilies
             $management['hosting']=['actions'=>['hosting'=>true]];
         }
         // Something the customer could normally change is closed for want of a confirmed read: a granted action was taken away above, or the DNS editor has no list to open (DomainSheet::opens).
-        // A registrar that doesn't keep these records closes them whatever was read.
+        // A registrar that doesn't keep these records closes them whatever was read, and a DS row nobody sees closes nothing.
         $blocked=collect($had)->contains(static fn(array $actions,string $key):bool=>$management[$key]['family']['state']!=='unsupported'
+            &&($key!=='ds'||DomainSheet::showsDs($management,$page->redemption))
             &&(array_diff_key($actions,$management[$key]['actions'])!==[]||$key==='dns'&&$actions!==[]&&!isset($management[$key]['records'])));
         return new OwnedDomain(...[...get_object_vars($page),'management'=>$management,'recordNotice'=>$facts['notice']&&$blocked?DomainPage::READ_BLOCKS:null]);
     }

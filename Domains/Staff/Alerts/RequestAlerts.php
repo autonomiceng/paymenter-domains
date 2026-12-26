@@ -20,8 +20,16 @@ final class RequestAlerts
     private const ROUTE='filament.admin.resources.registrar-requests.view';
     public static function changed(Operation $op): void
     {
+        self::fundsBell($op);
         if (self::paidOrder($op)) { self::order($op); }
         elseif ($op->wasChanged('state')) { self::notify($op); }
+    }
+    /** An order leaves the funds wait by its state or, while held, by its reason, however it was paid. The account's bell is read once none waits; a queued order is on its way to an answer. */
+    private static function fundsBell(Operation $op): void
+    {
+        try{
+            if(isset($op->policy['balance_retry'])&&$op->state!=='queued'&&!BalanceRetries::waiting((int)$op->server_id)){StaffAlert::clear(BalanceRetries::BELL,BalanceRetries::ACCOUNT_PAGE,['account'=>(int)$op->server_id]);}
+        }catch(\Throwable){Log::warning('Registrar funds notice could not be cleared.',['operation_id'=>$op->id]);}
     }
 
     /** A committed ledger readback can leave the operation state unchanged. */
@@ -55,8 +63,6 @@ final class RequestAlerts
         try{
             $id=(int)$op->id;
             if(($op->getPrevious()['state']??null)==='held'){StaffAlert::clear(self::WORDS['under_review'][0],self::ROUTE,['record'=>$id]);}
-            // An order leaves the funds wait by its state or, while held, by its reason. The account's funds bell is read once none waits; a queued order is on its way to an answer.
-            if(isset($op->policy['balance_retry'])&&$op->state!=='queued'&&!BalanceRetries::waiting((int)$op->server_id)){StaffAlert::clear(BalanceRetries::BELL,BalanceRetries::ACCOUNT_PAGE,['account'=>(int)$op->server_id]);}
             if(!$op->wasChanged('state')||$op->state!=='held'){return;}
             StaffAlert::afterCommit(static function()use($id):void{
                 $op=Operation::find($id);

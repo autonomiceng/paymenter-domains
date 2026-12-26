@@ -108,7 +108,7 @@ nativeFixtureCases([
         foreach([$user,$other]as$buyer){$cart=commerceCart($buyer);commerceAdd($cart,$product,$retry->domain->domain);commerceCheckout($buyer,$cart);
             same($counts,[Service::count(),Domain::count(),Operation::count(),App\Models\Invoice::count()],'Pending credit blocks same/foreign owner checkout without native writes');}
         same($retry->domain->domain,$retry->domain->fresh()->reservation_name,'Failed credit retains retry identity');
-        $clock->instant=$now->modify('+30 days'); refundTurn(); $returned=MoneyFacts::returnOf($retry->fresh()); expect($returned!==null,'Existing refund retry includes transfer'); refundTurn(); same($returned,MoneyFacts::returnOf($retry->fresh()),'Retry once');
+        $clock->instant=$now->modify('+30 days'); refundTurn(); $returned=MoneyFacts::returnOf($retry->fresh()); expect($returned!==null,'Existing refund retry includes transfer'); $settled=nativeFinancialSnapshot($retry); refundTurn(); same([$returned,$settled],[MoneyFacts::returnOf($retry->fresh()),nativeFinancialSnapshot($retry)],'Retry once');
         $clock->instant=$now;$cart=commerceCart($other);commerceAdd($cart,$product,$retry->domain->domain);commerceCheckout($other,$cart);
         same(null,$retry->domain->fresh()->reservation_name,'Completed credit allows replacement');same(2,Domain::where('domain',$retry->domain->domain)->count(),'New owner checkout succeeds after credit');
         expect(MoneyFacts::returnOf($retry->fresh())!==null,'Replacement retains original once-credit evidence');

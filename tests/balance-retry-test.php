@@ -251,6 +251,10 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 $state->query=OperationClaims::query($second,$second->domain);
                 foreach([0,900,1800,3600] as $wait){$advance($wait);Cache::flush();$worker->operation($second->id);$worker->operation($second->id);if($state->sends>$before+1){break;}}
                 same([$before+2,0],[$state->sends,$unread()],'The other order goes out too, and then the bell is read: '.$second->fresh()->state.' '.$second->fresh()->safe_code);
+                // The bell rings for a complimentary order too, so that order also clears it.
+                $free=$second->fresh();$free->funding_basis='complimentary';$alert->forceFill(['read_at'=>null])->save();
+                Paymenter\Extensions\Servers\Domains\Staff\Alerts\RequestAlerts::changed($free);
+                same(0,$unread(),'A complimentary order that no longer waits reads the bell');
             }
         }
     }catch(Throwable $e){$failures[]=$case.': '.$e->getMessage();}
