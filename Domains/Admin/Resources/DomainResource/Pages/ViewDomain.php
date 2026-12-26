@@ -437,7 +437,7 @@ class ViewDomain extends RecordDetailPage
             $scheduled===null=>Value::fact($fact::entered('Not scheduled'),'No automatic recheck scheduled.'),
             !$rechecked&&$tried!==null=>Value::state(State::Queued,Reader::Staff,'The latest read got no answer.')
                 ->detail(...[...$times,$fact::next((int)$scheduled,'Next automatic check')]),
-            !$rechecked=>Value::state(State::Queued,Reader::Staff,'Automatic recheck scheduled',at:$fact::date($scheduled,Reader::Staff)),
+            !$rechecked=>Value::state(State::Queued,Reader::Staff)->next($scheduled,'Next automatic check'),
             $found!==null&&$tried===null=>Value::fact($fact::entered($absent),'Last read',$fact::date($found,Reader::Staff)),
             default=>$times?$unclear->detail(...$times):$unclear};
         $statuses=array_values(array_unique(array_map(fn($status)=>match(strtolower(str_replace(' ','',$status))){'ok'=>'No registry restriction reported.','clienttransferprohibited','servertransferprohibited'=>'Transfers prohibited.','pendingtransfer'=>'Transfer pending.',default=>'Registry status is not recognized.'},$registry['status']??[])));
