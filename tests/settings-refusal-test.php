@@ -6,9 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 
 $cases = [
     'Live renewal deployment is unavailable.' => 'Live renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
-    'Live management deployment is unavailable.' => 'Live changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
     'TEST renewal deployment is unavailable.' => 'Test renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
-    'TEST management deployment is unavailable.' => 'Test changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
     'Live transfer deployment is unavailable.' => 'Live transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
     'TEST transfer deployment is unavailable.' => 'Test transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
 ];

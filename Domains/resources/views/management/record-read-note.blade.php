@@ -16,7 +16,7 @@
 <p class="domains-hint">Registrar read queued for @include('domains::partials.moment', ['at' => gmdate(DATE_ATOM, (int) $recordFamilies['next_read']), 'dateOnly' => true]).</p>
 {{-- Paused or not set up is the account's state, which staff check. Customers get the plain note, never a reason that may not be theirs. --}}
 @elseif (($recordFamilies['records_paused'] ?? false) && $staff)
-<p class="domains-hint">Record checks are paused or not set up for this registrar account.@if ($staff) Check the DNS, nameservers and contacts row on the registrar account page.@endif</p>
+<p class="domains-hint">Record checks are paused or not set up for this registrar account.@if ($staff) Check the registrar account page.@endif</p>
 @elseif (!$staff)
 <p class="domains-hint">{{ \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::NOT_READ_NOTE }}</p>
 @elseif (($recordFamilies['read_cause'] ?? null) && !($recordFamilies['read_code'] ?? null))

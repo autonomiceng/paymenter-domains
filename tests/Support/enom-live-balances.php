@@ -14,8 +14,8 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
     Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
     $bindings->setProcessing($server->id,false);Queue::fake();
     installedRenewalFacts($binding,$clock->now(),$clock->now()->modify('+30 days'));
-    // Other producers have their own schedules; with staff's DNS and contacts switch off this turn is only balance refreshes.
-    $server->settings()->where('key','domains_enom_live_management')->delete();
+    // Other producers have their own schedules; with no domain check due this turn is only balance refreshes.
+    DB::table('domains_observation_work')->where('server_id',$server->id)->update(['due_at'=>$clock->now()->getTimestamp()+86400]);
     DB::table('domains_accounts')->where(['server_id'=>$server->id])->update(['offer_feed_tried_at'=>$clock->now()->getTimestamp(),'offer_work'=>json_encode(['feed_due'=>$clock->now()->getTimestamp()+86400,'credential_revision'=>$bindings->offerCredentialRevision($binding),'catalogue_generation'=>\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation()])]);
     $balance=static fn()=>fixtureBalance((int) $server->id);
     $balances=app(RegistrarBalances::class);$worker=app(RuntimeWork::class);

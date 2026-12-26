@@ -45,8 +45,13 @@ config(['domains.namesilo_account.environment'=>null]);
 expect(!$ports->accepted($account->fresh()),'Deployment withdrawal closes existing TEST composition');
 $before=$GLOBALS['testRuntimeCalls'];$reader->balance($context());same($before,$GLOBALS['testRuntimeCalls'],'Existing readers cannot bypass withdrawal');
 config(['domains.namesilo_account.environment'=>'test']);
+// Changes have no switch of their own: their writer asks nothing beyond Registrar requests, and reads go on while it is off.
+$exchange=(new \ReflectionProperty(\Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::class,'exchange'))->getValue($ports->management($binding))->getValue();
+$guard=(new \ReflectionProperty(\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\AdmittedTransport::class,'credentials'))->getValue((new \ReflectionFunction($exchange))->getClosureThis())->getValue();
+expect(is_array($guard(true)),'With Registrar requests on the Test writer for changes asks nothing else');
 $writes->run($review('processing'),['enabled'=>false,'confirmed'=>true]);
 expect(!$account->fresh()->processing_enabled,'Reviewed Orders Off remains available');
+$refuses(fn()=>$guard(true),\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible::class);expect(is_array($guard(false)),'Registrar requests off refuses a Test change and keeps reads');
 config(['cache.default'=>'array']);
 $refuses(fn()=>$writes->run($review('processing'),['enabled'=>true,'confirmed'=>true]));
 expect(!$account->fresh()->processing_enabled,'Orders cannot bypass the shared-worker prerequisite');

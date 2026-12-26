@@ -127,8 +127,8 @@ the same supported management actions as TEST. No entry allows none. TEST opt-in
 
 Each live account requires a deployment entry keyed by its lowercase UID, the exact account
 fingerprint, a canonical HTTPS site equal to the running app URL and the retained account site.
-An identity retained as TEST cannot supply live authority. Staff live catalogue, transfer, renewal and
-management acceptance remain separate from TEST, including their route and account fingerprint.
+An identity retained as TEST cannot supply live authority. Staff live catalogue, transfer and renewal
+acceptance remain separate from TEST, including their route and account fingerprint.
 Credential verification and acceptance do not enable processing or renewal billing.
 Live transfer requires encrypted
 `domains_enom_live_transfer` acceptance for TP_CreateOrder, the live route and 25-second interval.

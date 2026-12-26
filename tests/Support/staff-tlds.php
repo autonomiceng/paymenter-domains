@@ -55,16 +55,16 @@ function tldRefusal(callable $call,string $message): void
 function staffSetupActions(): array
 {
     return ['configure','probe','import','processing','enroll_sandbox',
-        'test_renewal','test_transfer','test_management','live_renewal','live_management','live_transfer'];
+        'test_renewal','test_transfer','live_renewal','live_transfer'];
 }
 
 /** Where each settings action's button is for the Enom TEST fixture: the TLD page, the account page or an account price row.
- * Live and test renewal or DNS changes and NameSilo enrollment are off in its server config. Live
+ * Live and test renewals and NameSilo enrollment are off in its server config. Live
  * transfers need a Live account, and Sync prices has nothing to sync. tld_settings is a link to TLDs & pricing.
  */
 function staffActionPlaces(): array
 {
-    $hidden=['live_management','live_renewal','test_management','test_renewal','test_transfer','enroll_sandbox','live_transfer','import'];
+    $hidden=['live_renewal','test_renewal','test_transfer','enroll_sandbox','live_transfer','import'];
     return ['tld'=>['override','tld_settings','seller'],'account'=>array_values(array_diff(staffSetupActions(),$hidden)),'row'=>['restore_cost'],'site'=>array_keys(\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::CHOICES),'hidden'=>$hidden];
 }
 

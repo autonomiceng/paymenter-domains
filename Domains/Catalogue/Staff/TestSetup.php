@@ -88,7 +88,6 @@ final class TestSetup
         $this->readFacts(array_keys($endings));
         $settings = RegistrarRegistry::settings($this->binding);
         if (!$settings->purchaseAccepted('renewal')) { $this->write('test_renewal', ['accept' => true, 'verified' => true]); }
-        if (!$settings->managementAccepted()) { $this->write('test_management', ['accept' => true, 'verified' => true]); }
         self::siteRules($this->staff, keepSaved: true);
         if (!$this->account->fresh()->processing_enabled) { $this->write('processing', ['confirmed' => true, 'enabled' => true]); }
         $catalogue = self::catalogue();
@@ -310,7 +309,7 @@ final class TestSetup
     }
 
     /** Every review prepare may save. Checked before the feed and facts reads, so a missing right costs no TEST reads; each save rechecks under its lock. */
-    private const PREPARE_ACTIONS = ['import', 'test_renewal', 'test_management', 'processing', 'seller', 'acceptance'];
+    private const PREPARE_ACTIONS = ['import', 'test_renewal', 'processing', 'seller', 'acceptance'];
     /** The demo's rules for every registrar account, by the staff action that saves each one. */
     private const RULES = ['price_freshness' => ['hours' => 48], 'unpaid_hold' => ['minutes' => 60], 'renewal_billing' => ['issue_days' => 30, 'due_days' => 7],
         'early_renewal' => ['on' => true], 'late_renewal' => ['on' => false], 'reminders' => ['on' => true, 'before' => '60, 30, 7, 1', 'after' => '3']];

@@ -43,9 +43,8 @@ final class SettingsInventory
     public const HISTORY_TRANSFER = self::HISTORY.'_transfer';
     public const ENOM_TRANSFER = 'domains_enom_test_transfer';
     public const ENOM_RENEWAL = 'domains_enom_test_renewal';
-    public const ENOM_MANAGEMENT = 'domains_enom_test_management';
     private const NAMESILO = 'domains_namesilo_';
-    public const NAMESILO_FEATURES = ['renewal', 'management', 'transfer'];
+    public const NAMESILO_FEATURES = ['renewal', 'transfer'];
 
     public const CATALOGUE = 'domains_catalogue';
     public const TLD_ID = 'domains_tld_id';
@@ -117,9 +116,8 @@ final class SettingsInventory
         foreach (self::NAMESILO_FEATURES as $feature) {
             $keys[self::namesilo($feature)] = ['owner'=>'NameSiloFeatureSettings', 'type'=>'encrypted-json', 'default'=>null];
         }
-        foreach ([self::ENOM_TRANSFER=>'Accounts', self::ENOM_RENEWAL=>'Accounts',
-            self::ENOM_MANAGEMENT=>'EnomTestManagement'] as $key=>$owner) {
-            $keys[$key] = $keys[str_replace('_test_', '_live_', $key)] = ['owner'=>$owner, 'type'=>'encrypted-json', 'default'=>null];
+        foreach ([self::ENOM_TRANSFER, self::ENOM_RENEWAL] as $key) {
+            $keys[$key] = $keys[str_replace('_test_', '_live_', $key)] = ['owner'=>'Accounts', 'type'=>'encrypted-json', 'default'=>null];
         }
         return $keys;
     }

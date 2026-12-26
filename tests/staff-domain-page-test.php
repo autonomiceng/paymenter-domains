@@ -46,21 +46,13 @@ $sub=static fn(Domain $d,string $label)=>DomainDecisions::for($d->fresh())[$labe
 Illuminate\Support\Facades\Route::get('/admin/registrar-account/{account}',fn()=>'')->name('filament.admin.pages.registrar-account'); app('router')->getRoutes()->refreshNameLookups();
 $processing=Account::where('server_id',$active->server_id)->toBase()->value('processing_enabled'); Account::where('server_id',$active->server_id)->update(['processing_enabled'=>true]);
 $manager=[Staff::VIEW,'admin.domains.manage'];
-$testManagement=StaffSettingsReview::permission('test_management');
-$liveManagement=StaffSettingsReview::permission('live_management');
-foreach ([[],[$testManagement],[Staff::POLICY,$liveManagement]] as $extra) {
+// Changes the site's setup pauses have no switch to open: every editor is sent to the site admin, and no request is blamed.
+foreach ([[],[Staff::POLICY]] as $extra) {
     Auth::setUser(staffUser([...$manager,...$extra]));
-    $restricted=DomainEditActions::held($active,DomainManagement::SWITCH_OFF);
-    expect(is_string($restricted['note'])&&str_contains($restricted['held'],'Ask staff')&&$restricted['first']===null,
-        'An editor without this account’s settings rights is sent to other staff, not the switch');
+    $setup=DomainEditActions::held($active,DomainManagement::SWITCH_OFF);
+    expect(is_string($setup['note'])&&$setup['note']===$setup['held']&&$setup['request']===null&&$setup['first']===null,'A setup pause links no switch and blames no request');
 }
-Auth::setUser(staffUser([...$manager,Staff::POLICY,$testManagement]));
-$switch=DomainEditActions::held($active,DomainManagement::SWITCH_OFF);
 Auth::setUser($viewer);
-[$heldLine,$accountLink]=RegistrarRows::line($switch['note'],'held');
-same($switch['held'],$heldLine,'Separating the account link preserves the entire hold explanation');
-expect(str_contains($switch['held'],'DNS, nameservers and contacts')&&$switch['request']===null,'A switch blames no request');
-expect($accountLink!==null&&str_contains($accountLink->getUrl(),'switch=dns#switch-dns'),'Open account lands on the switch');
 same(['On hold until request #7 is checked.',7],[DomainEditActions::held($active,7)['held'],DomainEditActions::held($active,7)['request']],'Only the blocking request is named');
 same('Wait until request #7 is checked, then add them with Edit.',DomainDecisions::whileHeld(['Contacts'=>['value'=>null,'sub'=>DomainDecisions::ADD_CONTACTS]],DomainEditActions::held($active,7)['first'])['Contacts']['sub'],'Contacts names the request in the way');
 same(['This registrar doesn\'t support this change.',null],[DomainEditActions::held($active,'Management capability unsupported.')['held'],DomainEditActions::held($active,'Management capability unsupported.')['request']],'A known refusal keeps its words');
@@ -94,8 +86,8 @@ same([[],[],true],$changeRow(['pending'=>true,'slow'=>true,'text'=>'We could not
 expect(!isset(DomainDecisions::withProgress($rows,['contacts'=>['pending'=>false,'text'=>'Replaced by your latest choice.','replaced'=>true]])['Contacts']['progress']),'A replaced change says nothing to staff');
 // A Missing row never points at a blocked button: it says what comes first, and the blocked button keeps its real label.
 $noContacts=['Contacts'=>['value'=>null,'sub'=>DomainDecisions::ADD_CONTACTS]];
-same(null,DomainDecisions::whileHeld($noContacts,$switch['first'])['Contacts']['sub'],'Missing contacts do not repeat the account notice or suggest a disabled editor');
-same($rows,DomainDecisions::whileHeld($rows,$switch['first']),'Contacts on file keep their email');
+same(null,DomainDecisions::whileHeld($noContacts,$setup['first'])['Contacts']['sub'],'Missing contacts do not repeat the account notice or suggest a disabled editor');
+same($rows,DomainDecisions::whileHeld($rows,$setup['first']),'Contacts on file keep their email');
 same(['Change','Turn off','Turn on','Edit'],[ViewDomain::blockedLabel('Transfer lock',['value'=>null]),ViewDomain::blockedLabel('Transfer lock',['value'=>'On']),ViewDomain::blockedLabel('Transfer lock',['value'=>'Off']),ViewDomain::blockedLabel('Contacts',['value'=>null])],'A blocked button reads like the real one');
 // Registration and Billing: one value per row, Missing as null, rows that do not apply are absent.
 $f=DomainDecisions::for($active);

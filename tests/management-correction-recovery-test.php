@@ -15,11 +15,7 @@ $management=new DomainManagement($bindings,$clock,new WriteFeatures(management:t
 $state->renew=true;$original->update(['policy'=>[...$original->policy,'reconciliation'=>[...($original->policy['reconciliation']??[]),'observed_corrections'=>['auto_renew']]]]);
 $b=$driver->capabilities()->binding;
 $driver=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($b,$exchange,testManagement:true);
-$setting=$product->server->settings()->firstOrNew(['key'=>EnomTestManagement::KEY]);
-$consent=json_encode(['fingerprint'=>$b->fingerprint,'feature'=>'management','version'=>1]);
-$setting->encrypted=true;$setting->type='string';$setting->value=$consent;$setting->save();
-
-expect(EnomTestManagement::accepted($b),'Correction uses accepted deployment management policy');
+expect(EnomTestManagement::accepted($b),'A Test account on a Test site sends corrections with nothing saved for them');
 $before=$nativeMoney();
 commerceReject(fn()=>$management->request($user,$d->id,'auto_renew_off',[],hash('sha256','manual-before-correction'),$driver));
 commerceReject(fn()=>$management->request($user,$d->id,'auto_renew_off',[],hash('sha256','forged-before-correction'),$driver,correction:'missing-original'));
@@ -33,11 +29,10 @@ DB::table('domains_operations')->where('id',$original->id)->update(['authority_g
 $funding=MoneyFacts::stored($original);MoneyFacts::forge($original,'return-marker');
 commerceReject(fn()=>$management->request($user,$d->id,'auto_renew_off',[],hash('sha256','refunded-correction'),$driver,correction:$original->operation_key));
 MoneyFacts::restore($original,$funding);$original->refresh();
-// Revoked consent defers work.
-$setting->value='null';$setting->save();same(null,CorrectionWork::produce($d,$management,$driver),'Missing consent defers the correction');
+// A site that leaves Test mode still defers the correction.
+config(['domains.enom_identity.environment'=>null]);same(null,CorrectionWork::produce($d,$management,$driver),'A site outside Test mode defers the correction');
 same([],$state->calls,'Refused corrections make no provider calls');
-$setting->value=$consent;$setting->save();
-$receipt=$setting->getRawOriginal('value');
+enomTestSite();
 $acquisition=DB::table('domains_operations')->where('id',$original->id)->first();
 $correction=CorrectionWork::produce($d,$management,$driver);
 expect($correction!==null,'Accepted management creates the frozen automatic renewal correction');
@@ -56,5 +51,4 @@ same($before,$nativeMoney(),'Ancillary correction preserves native financial row
 same(json_encode($acquisition),json_encode(DB::table('domains_operations')->where('id',$original->id)->first()),'Ancillary correction preserves registration authority and evidence');
 commerceReject(fn()=>$management->request($user,$d->id,'auto_renew_off',[],hash('sha256','manual-auto-renew'),$driver));
 commerceReject(fn()=>$management->request($user,$d->id,'auto_renew_off',[],hash('sha256','forged-auto-renew'),$driver,correction:'missing-original'));
-same($receipt,$setting->fresh()->getRawOriginal('value'),'The worker leaves the saved consent untouched');
 $nativeSuccessful=true;echo "Automatic renewal correction producer and exact readback passed.\n";

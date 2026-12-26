@@ -788,9 +788,8 @@ final class RequestFacts
     {
         $again=ManagementEvidence::recoverable($op); $account=RequestReads::account($op)['account']; $lead=$again?'Nothing was sent':'Retries ended without sending the change';
         $delegateOrders=$account&&!$account->processing_enabled&&!$orders; $paused=$account?->processing_enabled?AccountChecklist::managementPause($account):null;
-        if ($paused==='off') { return ['title'=>$lead.'. This account has ‘'.\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::SWITCHES['dns'].'’ turned off.','tone'=>'warning','link'=>'registrars']; }
         $pause=match(true){$account===null=>['no registrar account matches','ask your site admin to check the account and domain'],
-            !$account->processing_enabled||$paused==='requests'=>['Orders are off',$delegateOrders?'ask domain staff to turn them on in Registrars':'turn them on in Registrars'],$paused!==null=>AccountChecklist::SITE_PAUSES[$paused],default=>null};
+            !$account->processing_enabled=>['Orders are off',$delegateOrders?'ask domain staff to turn them on in Registrars':'turn them on in Registrars'],$paused!==null=>AccountChecklist::SITE_PAUSES[$paused],default=>null};
         if (!$pause) { return $again?['tone'=>'info']:['title'=>$lead.', so '.($manage?'make':'ask domain staff to make').' it again on the domain page if needed.','tone'=>'warning','link'=>'domain']; }
         return ['title'=>$lead.' because '.$pause[0].', so '.$pause[1].($again?'.':' and '.($manage||$delegateOrders?'redo':'ask domain staff to redo').' the change on the domain page if needed.'),
             'tone'=>'warning','link'=>$account?'registrars':null];

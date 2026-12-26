@@ -54,13 +54,12 @@ $state->fault='GetDomainInfo';$management->run($op->id,$driver);$op->refresh();
 same('held',$op->state,'Failed preparation leaves a held request');
 same('management_unconfirmed',$op->safe_code,'The walk preparation failure');
 same(true,ManagementEvidence::idle($op),'No write grant means Not sent is true');
-// The change was never sent. When the site lets changes through and the account's DNS switch is off, the request names that switch and links to Registrars.
+// The change was never sent. Changes have no switch of their own: site setup is all that can still pause one, and the request sends staff to Registrars.
 $acting=Illuminate\Support\Facades\Auth::user();Illuminate\Support\Facades\Auth::login(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]));
-$said=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());$names=static fn(?array $notice)=>str_contains((string)($notice['title']??''),\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::SWITCHES['dns']);
-$site=['domains.enom_identity.environment'=>'test'];$was=array_map(static fn($value)=>null,$site);foreach($was as $key=>$none){$was[$key]=config($key);}
-DB::beginTransaction();App\Models\Server::findOrFail($d->server_id)->settings()->where('key',\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement::KEY)->delete();
-config(['domains.enom_identity.environment'=>null]);$bySite=$said();config($site);$bySwitch=$said();config($was);DB::rollBack();$acting===null?Illuminate\Support\Facades\Auth::logout():Illuminate\Support\Facades\Auth::login($acting);
-same(['warning','registrars',true,false],[$bySwitch['tone']??null,$bySwitch['link']??null,$names($bySwitch),$names($bySite)],'An unsent change names the switch only when that switch is what stopped it');
+$said=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());
+$mode=config('domains.enom_identity.environment');
+config(['domains.enom_identity.environment'=>null]);$bySite=$said();config(['domains.enom_identity.environment'=>'test']);$inMode=$said();config(['domains.enom_identity.environment'=>$mode]);$acting===null?Illuminate\Support\Facades\Auth::logout():Illuminate\Support\Facades\Auth::login($acting);
+same([['warning','registrars'],false],[[$bySite['tone']??null,$bySite['link']??null],($inMode['link']??null)==='registrars'],'An unsent change is paused by site setup alone: in Test mode nothing sends staff to the account');
 expect(ManagementProgress::for($d)['lock']['pending'],'Customer is promised an automatic retry');
 $before=count($state->calls);$clock->instant=$clock->now()->modify('+15 minutes');$state->fault='';
 (new RuntimeDispatch($clock))->enqueue($op->id);

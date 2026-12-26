@@ -12,31 +12,13 @@ app()->instance(Clock::class,$clock);
 [$d,$driver]=$holding(placeholderComFixtureName('management-test-policy-placeholder.com'));$b=$driver->capabilities()->binding;
 $driver=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($b,$exchange,testManagement:true);
 enomTestSite();config(['domains.enom_test_sends_per_day'=>1000]);
-$setting=$product->server->settings()->firstOrNew(['key'=>Policy::KEY]);$setting->encrypted=true;$setting->type='string';
-$consent=['fingerprint'=>$b->fingerprint,'feature'=>'management','version'=>1];
-$setting->value=json_encode($consent);$setting->save();expect(Policy::accepted($b),'Account-level management consent accepted');
-Policy::requireAction($b,'lock');Policy::requireAction($b,'contacts');Policy::requireAction($b,'auth_code_email');commerceReject(fn()=>Policy::requireAction($b,'auto_renew_off'));
-// Consent is independent of release command details, but remains encrypted and account-bound.
-Policy::requireAction($b,'auto_renew_off',true);commerceReject(fn()=>Policy::requireAction($b,'auto_renew_off'));
-foreach([['encrypted'=>false,'value'=>json_encode($consent)],
-    ['encrypted'=>true,'value'=>json_encode([...$consent,'version'=>2])],
-    ['encrypted'=>true,'value'=>json_encode([...$consent,'feature'=>'registration'])],
-    ['encrypted'=>true,'value'=>json_encode([...$consent,'fingerprint'=>str_repeat('0',64)])],
-    ['encrypted'=>true,'value'=>'null']] as $bad){
-    $setting->fill($bad)->save();expect(!Policy::accepted($b),'Malformed, foreign, unencrypted or revoked consent grants nothing');
-}
-$setting->fill(['encrypted'=>true,'value'=>json_encode($consent)])->save();
-$otherServer=new AccountBinding('enom',$b->serverId+1,Environment::Test,'account-enom');
-expect(!Policy::stored($otherServer),'Consent cannot move to another server');
-$live=new AccountBinding('enom',$b->serverId,Environment::Live,'account-enom');
-expect(!Policy::stored($live),'TEST consent cannot enable Live management');
-$liveSetting=$product->server->settings()->firstOrNew(['key'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::key($live,Policy::KEY)]);
-$liveSetting->encrypted=true;$liveSetting->type='string';
-$liveSetting->value=json_encode(['fingerprint'=>$live->fingerprint,'feature'=>'management','version'=>1]);$liveSetting->save();
-expect(Policy::stored($live)&&!Policy::accepted($live),'Live consent still requires deployment and activation');
+// Changes have nothing saved of their own. A Test account on a Test site sends them; read as Live, the same account needs its site entry and approval.
+expect(Policy::accepted($b),'A Test account on a Test site sends changes with nothing saved');Policy::requireAction($b,'lock');Policy::requireAction($b,'contacts');Policy::requireAction($b,'auth_code_email');commerceReject(fn()=>Policy::requireAction($b,'auto_renew_off'));
+Policy::requireAction($b,'auto_renew_off',true);
+expect(!Policy::accepted(new AccountBinding('enom',$b->serverId,Environment::Live,'account-enom')),'A Live reading of the account sends nothing without its site entry and approval');
 $engine=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true);
 foreach(['domains.enom_identity.environment'=>'live'] as $key=>$value){$old=config($key);config([$key=>$value]);commerceReject(fn()=>$engine->request($user,$d->id,'lock',['locked'=>false],hash('sha256',$key),$driver));config([$key=>$old]);}
-// Glue changes are allowed at Enom under the same consent.
+// Glue changes are allowed at Enom too.
 $op=$engine->request($user,$d->id,'glue_add',['host'=>'ns1.'.$d->domain,'ip'=>'8.8.8.8'],hash('sha256','glue'),$driver);
 same('succeeded',$engine->run($op->id,$driver)->state,'A glue record is added at Enom');
 Policy::requireAction($b,'glue_update');Policy::requireAction($b,'glue_delete');

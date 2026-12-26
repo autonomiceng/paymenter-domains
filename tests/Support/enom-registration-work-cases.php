@@ -8,7 +8,6 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Action, AttemptEvidence, Environment, Query, RequestOrigin, SendState,
 };
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord};
@@ -45,9 +44,10 @@ same(['Check','PE_GetProductPrice','GetBalance','Purchase'],$purchaseCommands,'T
 same($usedBeforePurchasePath+4,enomTestSendCount(),'Only preflight and Purchase reserve four call units before completion proof');
 $before=count($GLOBALS['enomWire']['forms']);$GLOBALS['testRegisteredName']=$op->domain->domain;
 fixtureScan('operation',(int)$server->id);
-Cache::flush();Queue::fake();app(RuntimeWork::class)->tick();
+// Changes follow Registrar requests, so a full turn also runs the domain's own check. This case is the order's dispatch.
+Cache::flush();Queue::fake();app(RuntimeWork::class)->tickOperations();
 Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$op->id);
-same($before,count($GLOBALS['enomWire']['forms']),'Scheduler queues captured-order reconciliation without making reads in the scheduler turn');
+same([],array_column(array_slice($GLOBALS['enomWire']['forms'],$before),'Command'),'Scheduler queues captured-order reconciliation without making reads in the scheduler turn');
 (new RuntimeWork($clock,new RuntimePorts))->operation($op->id);same('succeeded',$op->fresh()->state,'Restarted worker reconciles captured OrderID with history closed');
 same(8,count($GLOBALS['enomWire']['forms'])-$before,'Captured OrderID uses seven proof reads and one post-proof nameserver read: '.json_encode(array_column(array_slice($GLOBALS['enomWire']['forms'],$before),'Command')));$d=$op->domain->fresh();
 same('active',$d->status,'Ownership confirmed');same('10.00',$op->fresh()->cost['actual']['amount'],'Actual charge');expect(isset($d->renewal_policy['billing_anchor']),'Billing anchor established');same(null,$d->service->expires_at,'Native expiry stays null');
@@ -55,19 +55,10 @@ same(['ns1.provider.example','ns2.provider.example'],$d->observation['nameserver
 $before=count($GLOBALS['enomWire']['forms']);$worker->operation($op->id);same($before,count($GLOBALS['enomWire']['forms']),'Completed duplicate no calls');unset($GLOBALS['testRegisteredName']);
 same('registration_pending',$paused->domain->fresh()->status,'Processing-off paid TEST reservation remains registration pending');
 same('active',$op->domain->fresh()->status,'Captured-order registration completes to active before scheduler check');
-$usedBeforePoll=enomTestSendCount();
-$queuedBefore=DB::table('domains_observation_work')->where('server_id',$server->id)->get(['id','domain_id','tries'])->map(fn($r)=>(array)$r)->all();
-$before=count($GLOBALS['enomWire']['forms']);$observation=app(ObservationWork::class)->tick();
-same('read_deferred',$observation[$server->id]['holding']??null,'Opted-in TEST registration skips general domain observation');
-// Activation queues one first read of the new domain; the general tick adds none and runs none.
-$queued=DB::table('domains_observation_work')->where('server_id',$server->id)->get(['id','domain_id','tries'])->map(fn($r)=>(array)$r)->all();
-same($queuedBefore,$queued,'General observation creates no queued domain reads');
-same([[(int)$op->domain_id,0]],array_map(fn(array $r)=>[(int)$r['domain_id'],(int)$r['tries']],$queued),'Only the untried activation read of the new domain is queued');
-same($before,count($GLOBALS['enomWire']['forms']),'Observation tick sends no Enom reads');same($usedBeforePoll,enomTestSendCount(),'Observation tick reserves no Enom calls');
+// Changes follow Registrar requests, so the new domain's first check runs with the next turn; no rule defers it here.
 fixtureScan('operation',(int)$server->id);fixtureScan('domain',(int)$server->id,0);
-$usedBeforePoll=enomTestSendCount();$before=count($GLOBALS['enomWire']['forms']);Cache::flush();Queue::fake();app(RuntimeWork::class)->tick();
+Cache::flush();Queue::fake();app(RuntimeWork::class)->tick();
 Queue::assertNotPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$unpaidOp->id);
 same('rejected',$unpaidOp->fresh()->state,'Retired unpaid TEST operation remains terminal and is not requeued');
-same($before,count($GLOBALS['enomWire']['forms']),'Runtime tick sends no Enom reads');same($usedBeforePoll,enomTestSendCount(),'Runtime tick reserves no Enom calls');
 
 $nativeSuccessful=true;

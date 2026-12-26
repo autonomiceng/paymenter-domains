@@ -108,7 +108,7 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
                 }
                 if($this->departure){$this->departure=false;app(\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::class)->registry($d->fresh());}
                 if($result!=='read_deferred'){HoldingReadRetry::completedManually($d,$result,$claim,$credential);}
-                if ($result==='records_disabled') { $this->notice(ReadNotices::RECORDS_PAUSED,'Record checks are paused or not set up for this registrar account. Check the DNS, nameservers and contacts row on the registrar account page, then use '.$retryAction.'.'); return; }
+                if ($result==='records_disabled') { $this->notice(ReadNotices::RECORDS_PAUSED,'Record checks are paused or not set up for this registrar account. Check the registrar account page, then use '.$retryAction.'.'); return; }
                 $failed=ObservationRecords::held($d->refresh())||in_array($result,ReadFailure::CODES,true)||$result==='read_deferred';
                 $retry=HoldingReadRetry::status($d);
                 if($failed&&HoldingReadRetry::retryableHold($d)&&!$retry['read_stopped']&&$retry['next_read']!==null){

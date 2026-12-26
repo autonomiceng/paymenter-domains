@@ -72,8 +72,7 @@
  "Registrars/Accounts/EnomTestManagement.php": [
   "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\Accounts\\NameSiloFeatureSettings",
-  "Registrars\\Enom\\Accounts\\EnomLive",
-  "Registrars\\Enom\\Api\\ManagementCommand"
+  "Registrars\\Enom\\Accounts\\EnomLive"
  ],
  "Registrars/Accounts/HistoryAcceptances.php": [
   "Registrars\\Accounts\\EnomLiveActivation",

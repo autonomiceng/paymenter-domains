@@ -48,8 +48,4 @@ $open=$settingsPage()->mountAction($reminders)->assertActionMounted($reminders);
 session()->forget('filament.notifications');$open->callMountedAction();
 same([!$was,[]],[SiteRules::on('reminders'),session('filament.notifications',[])],'A dialog answered after the rule already stands there leaves it alone');
 $settingsPage()->callAction($reminders);same($was,SiteRules::on('reminders'),'The next dialog turns it back');
-$popups=(new ReflectionClassConstant(SettingsActions::class,'POPUPS'))->getValue();
-same(['DNS, nameservers and contacts','DNS, nameservers and contacts'],[$popups['test_management']??null,$popups['live_management']??null],'The DNS, nameservers and contacts switch asks first');
-$warning=(new ReflectionMethod(SettingsActions::class,'switchWarning'))->invoke(null,'test_management',$server);
-expect(str_contains($warning,'DNS records, nameservers'),'The DNS, nameservers and contacts question says what customers can change: '.$warning);
 $nativeSuccessful=true;echo "Staff switch confirm passed\n";

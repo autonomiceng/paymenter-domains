@@ -25,11 +25,9 @@ final readonly class Accounts
 {
     /** Every registrar this extension knows, by key, with the name pages show. */
     public const NAMES = ['enom' => EnomProfile::NAME, 'namesilo' => NameSiloProfile::NAME];
-    private const SWITCHES = ['renewal' => EnomTestRenewal::class, 'management' => EnomTestManagement::class, 'transfer' => EnomTestTransfer::class];
+    private const SWITCHES = ['renewal' => EnomTestRenewal::class, 'transfer' => EnomTestTransfer::class];
     /** A renewal switch that does not fit this account or site, by environment. */
     public const RENEWAL_UNAVAILABLE = ['Live' => 'Live renewal deployment is unavailable.', 'TEST' => 'TEST renewal deployment is unavailable.'];
-    /** The same for a management switch, raised by EnomTestManagement::review. */
-    public const MANAGEMENT_UNAVAILABLE = ['Live' => 'Live management deployment is unavailable.', 'TEST' => 'TEST management deployment is unavailable.'];
     /** The same for a transfer switch. */
     public const TRANSFER_UNAVAILABLE = ['Live' => 'Live transfer deployment is unavailable.', 'TEST' => 'TEST transfer deployment is unavailable.'];
 
@@ -135,7 +133,6 @@ final readonly class Accounts
     public function review(string $feature, StaffSettingsReview $review, array $data): void
     {
         if (!isset(self::SWITCHES[$feature])) { throw new \InvalidArgumentException('Unsupported feature review.'); }
-        if ($feature === 'management') { EnomTestManagement::review($review, $data, $this->binding); return; }
         if ($this->binding->registrarKey === 'namesilo') { NameSiloFeatureSettings::review($review, $data, $feature, $this->binding); return; }
         $review->local(function () use ($review, $data, $feature): void {
             $b = AccountBindings::binding(Account::where('server_id', $review->serverId)->sole());
@@ -174,8 +171,6 @@ final readonly class Accounts
 
     public function managementAccepted(): bool
     { return EnomTestManagement::accepted($this->binding); }
-    public function managementEnabled(): bool
-    { return EnomTestManagement::enabled($this->binding); }
 
     public function balanceReader(AccountBindings $bindings, ?Account $refresh = null): RegistrarDriver
     {

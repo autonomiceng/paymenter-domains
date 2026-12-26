@@ -114,7 +114,7 @@ class RegistrarAccount extends DetailPage
             ...($balance === null ? [] : [$balance]),
             Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick(AccountChecklist::TRANSFER_LABEL, 'TLDs for sale', 'TLD prices')), ...$this->rows($this->restoreCost($a)),
                 ...$this->rows($pick('WHOIS privacy'))], null, 'sales'),
-            Section::make('Renewals and changes', $this->rows($pick('Renewals', 'Late renewal', 'DNS, nameservers and contacts')), null, 'renewal'),
+            Section::make('Renewals and changes', $this->rows($pick('Renewals', 'Late renewal')), null, 'renewal'),
         ];
     }
     protected function rail(): array

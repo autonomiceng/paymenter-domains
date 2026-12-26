@@ -8,8 +8,8 @@ Source: Enom `444f31ce0bfd07216e5200544bffe863119d0e7d`, accepted fixes through
 `admin.domains.manage` staff. It freezes actor/reason/input/account/generation and an idempotency
 key in a separate operation. Unsupported/unknown capabilities refuse. Holder processing and
 native service/annual route/reservation/cancellation checks do not depend on today's seller.
-Management writes, DNS/SRV/DS included, require the independent
-`WriteFeatures.management` and account acceptance (both default false).
+Management writes, DNS/SRV/DS included, require `WriteFeatures.management` (default false) and
+Registrar requests on for the account. Nothing else is saved for them.
 The staff domain page edits nameservers, lock, contacts and DNS/SRV through `ManagementForms`, the
 owner forms' path, so staff hit the same checks and `authorized_by` credits them: History names
 them and the customer sees Staff.
@@ -228,9 +228,7 @@ original returned ID cannot continue. Known-ID recovery reads only; an unknown a
 also reconciles read-only. No contactUpdate or shared/default profile edit is permitted.
 The shared protocol prerequisite descriptor is optional; Enom still enters one operation.
 
-Enom's accepted deployment protocol now includes SynchAuthInfo. Existing saved management
-acceptance deliberately stops matching: review and save management acceptance for the expanded
-command set before enabling these controls on that deployment. Live activation gates remain.
+Enom's deployment protocol includes SynchAuthInfo. Live activation gates remain.
 Email goes to the domain owner's address at Enom, or NameSilo's administrative contact under its existing
 API contract. The ten-minute cooldown is our rule. Accepted means accepted for sending, never
 proof of delivery; no plaintext auth code is returned, displayed or logged.
