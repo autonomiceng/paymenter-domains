@@ -322,7 +322,16 @@ final readonly class OwnedDomains
             $supported=$caps!==null&&collect($wanted)->contains(fn($action)=>$caps->get(DomainManagement::capability($action))->support===Support::Supported);
             if ($busyLabel!==null && $supported) { $section['waiting']=true; } elseif ($own===null) { unset($management[$key]); }
         } unset($section);
-        foreach ($management as $key=>$section) { if (ManagementProgress::setting($key)===$busy && array_column($management,'waiting')) { $management[$key]['resumes']='Other changes can resume when the '.$busyLabel.($busy==='auth_code_email'?' request':' change').' finishes.';break; } }
+        if (array_column($management,'waiting')) {
+            foreach ($management as $key=>$section) {
+                if (ManagementProgress::setting($key)!==$busy) { continue; }
+                $management[$key]['resumes']=$busy!=='auth_code_email' ? 'Other changes can resume when the '.$busyLabel.' change finishes.'
+                    : (isset($management['privacy']['waiting'])
+                        ? 'You can change contacts, the transfer lock and WHOIS privacy when this request ends.'
+                        : 'You can change contacts and the transfer lock when this request ends.');
+                break;
+            }
+        }
         $unavailable=!array_filter($management,fn($section)=>$section['actions']) && !array_filter($progressBySetting,fn($row)=>$row['pending']);
         return ['management'=>$management,'unavailable'=>$unavailable,'refused'=>$refused];
     }

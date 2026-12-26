@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Alerts;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionPaymentReviews;
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationTerminalProof, SavedReconciliation};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationTerminalProof, RegistrarCheck, SavedReconciliation};
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -184,12 +184,12 @@ final class ObligationAlerts
     public static function sentTransferReview(Operation $op,Domain $d,int $now):bool
     { return self::sentTransfer($op)&&!self::waiting($op,$d,$now); }
     /** Whether a request needs a staff check: held or unconfirmed, a sent transfer whose reads ended, or a saved result that still needs a person, unless it is a wait the system clears by itself. */
-    public static function review(Operation $op,Collection $operations,Domain $d,int $now):string
+    public static function review(Operation $op,Collection $operations,Domain $d,int $now,?RenewalAttempt $renewal=null):string
     {
         try{
             // Read before flagged()'s conservative fallback so unknown evidence retains the original alert keys.
             $op->getAttribute('policy');
-            return self::sentTransferReview($op,$d,$now)||!self::waiting($op,$d,$now)&&(RequestStatus::needsStaff($op->state,$op->safe_code)||self::flagged($op,$operations,$d))?self::ACTIVE:self::CLEAR;
+            return self::sentTransferReview($op,$d,$now)||!self::waiting($op,$d,$now,$renewal)&&(RequestStatus::needsStaff($op->state,$op->safe_code)||self::flagged($op,$operations,$d))?self::ACTIVE:self::CLEAR;
         }
         catch(\Throwable){return self::UNKNOWN;}
     }
@@ -202,10 +202,10 @@ final class ObligationAlerts
     /** Waits the system clears by itself, so no one has a step to take yet. The request keeps every fact, and when the wait
      * runs out the next inspection raises the same alert. Anything unproven alerts: an uncertain transfer may not have been accepted.
      * A transfer wait is quiet only while its reads work and will continue: a failed read, a stale one or stopped checks alert.
-     * An unsent change the runtime tries again is quiet until its tries run out. */
-    private static function waiting(Operation $op,Domain $d,int $now):bool
+     * An unsent change the runtime tries again is quiet until its tries run out. RegistrarCheck::ahead times accepted orders from the send and changes by their planned reads. */
+    private static function waiting(Operation $op,Domain $d,int $now,?RenewalAttempt $renewal=null):bool
     {
-        if(ManagementEvidence::recoverable($op)){return true;}
+        if(ManagementEvidence::recoverable($op)||RegistrarCheck::ahead($op,$now,$renewal)){return true;}
         $window=self::WAIT_DAYS*86400;
         if($op->action==='renew'){
             return $op->state==='queued'&&in_array($op->safe_code,[RenewalCode::Rate->value,RenewalCode::Repeat->value,RenewalCode::Reads->value],true)

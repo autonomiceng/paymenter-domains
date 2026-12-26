@@ -62,8 +62,8 @@
 .domains .domains-rows { list-style: none; margin: 0; padding: 0; }
 .domains .domains-panel__b { padding: 1rem 1.25rem; }
 .domains .domains-rows > .domains-row { position: relative; display: grid; grid-template-columns: 9.75rem minmax(0, 1fr) auto; column-gap: 1rem; align-items: center; min-height: 2.75rem; padding: .5rem 1.5rem; border-top: 1px solid var(--e-line); }
-/* Waiting on the registrar: the faint info tint and edge staff see on the same row. The page reloads when it finishes. */
-.domains .domains-rows > .domains-row--pending { background: color-mix(in srgb, var(--e-prog) 5%, transparent); box-shadow: inset 2px 0 var(--e-prog); }
+/* The cyan edge marks a change waiting on the registrar. The page reloads when it finishes. */
+.domains .domains-rows > .domains-row--pending { box-shadow: inset 2px 0 var(--e-prog); }
 .domains .domains-row > form { display: contents; }
 .domains .domains-row > dialog, .domains .domains-row > form > dialog { grid-column: 1 / -1; }
 .domains .domains-row__l { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .375rem; font-size: .8125rem; font-weight: 500; color: var(--e-muted); overflow-wrap: normal; }

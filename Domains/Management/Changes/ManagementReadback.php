@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, ReadToken};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffOperationWrites};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 
@@ -61,6 +61,10 @@ trait ManagementReadback
         OperationClaims::outside(); $op = Operation::findOrFail($id); $seed = $op->domain()->firstOrFail();
         $read = $this->locked($seed, $id, $driver, function ($l, $op) use ($driver, $reviewed, $deadline): ?array {
             if (!self::canReconcile($op, $this->clock->now())) { return null; }
+            if (!$reviewed && ManagementEvidence::emailOver($op, $this->clock->now()) && StaffOperationWrites::failable($op)) {
+                StaffOperationWrites::markFailed($op, $l, $this->clock->now(), null);
+                return null;
+            }
             $b = AccountBindings::binding($l['account']);
             if (!$driver->bindsTo($b)) { throw new \DomainException('Read binding changed.'); }
             try { $this->bindings->requireReadableLocked($l['server'], $l['account']); }
@@ -85,8 +89,9 @@ trait ManagementReadback
         }
         catch (\Throwable $error) {
             FreshTransaction::run(function () use ($id, $token): void {
-                Operation::whereKey($id)->lockForUpdate()->firstOrFail();
+                $op = Operation::whereKey($id)->lockForUpdate()->firstOrFail();
                 $this->attempts->close($token);
+                RequestAlerts::readback($op);
             });
             if ($reviewed) { throw $error; }
             return Operation::findOrFail($id);

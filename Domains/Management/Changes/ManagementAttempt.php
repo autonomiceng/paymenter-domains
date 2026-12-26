@@ -75,6 +75,14 @@ final readonly class ManagementAttempt
         return is_string($at) ? new \DateTimeImmutable($at) : $this->sealedAt();
     }
 
+    /** When the next automatic read is due: 1 minute after the send, then waits that double from 5 minutes to 6 hours. Null before the first read. */
+    public function nextRead(): ?int
+    {
+        $n = $this->observations ?? 0; $exhausted = $this->readsExhausted();
+        if ($n < 1 && !$exhausted) { return null; }
+        return ($this->lastRead()?->getTimestamp() ?? 0) + ($exhausted ? 21600 : ($n === 1 ? 60 : min(21600, 300 * 2 ** min(7, $n - 2))));
+    }
+
     /** Ordinary readbacks, then the recovery readback. */
     public function allReads(): array
     { return [...$this->reads, ...($this->recoveryRead !== null ? [$this->recoveryRead] : [])]; }

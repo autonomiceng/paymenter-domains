@@ -94,6 +94,6 @@ final class DomainRows
         $value = Value::state($items[0][0], Reader::Staff, $said($items), $record);
         if ($stopped !== null) { $value = $value->note($stopped); }
         $next = $read === null ? null : $read['read_retry_at'] ?? ($read['read_queued'] ? null : $read['next_read']);
-        return Row::notice($key, $next === null ? $value : $value->when($next, 'Next check'), $action);
+        return Row::notice($key, $next === null ? $value : $value->next((int) $next, 'Next check'), $action);
     }
 }

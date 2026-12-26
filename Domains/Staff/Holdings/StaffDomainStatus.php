@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus, State};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
@@ -42,7 +42,7 @@ final class StaffDomainStatus
      * With no alert, an open renewal says what happens next on a domain that is otherwise Active.
      * @param array{key:string,label:string,tone:string,reason:?string} $shared
      * @param list<array{code:string,request:?int,failed?:bool,money?:bool}> $alerts
-     * @return array{key:string,label:string,tone:string,reason:?string,step:?string,request:?int,act:bool,alert:?string,next:?int} $request is set when the step names one, $act when staff have a job here, $alert when the step is that open alert, $next when an automatic registrar check owns the request */
+     * @return array{key:string,label:string,tone:string,reason:?string,step:?string,request:?int,act:bool,alert:?string,next:?int} $request is set when the step names one, $act when staff have a job here, $alert when the step is that open alert, $next when the waiting request has a check scheduled */
     public static function for(array $shared, string $state, Domain $d, ?Operation $op, array $alerts, ?Operation $renewal=null, ?Operation $waiting=null, bool $ordersOff=false, ?array $accounts=null, ?array $release=null): array
     {
         $departed = in_array($state, ['departed', 'departed_deleted'], true);
@@ -57,12 +57,14 @@ final class StaffDomainStatus
             if ($alerts) { $top = self::topAlert($alerts, $departed); [$step, $request] = self::alert($top, $d); $act = true; $named = $top['code']; }
             elseif ($renewal && in_array($state, ['active', 'expires_today', 'verify_email', 'suspended'], true)) { [$step, $request, $act] = self::renewal($renewal, $accounts, $release); }
         }
-        // An automatic registrar check owns the request: staff read what it waits for, and the list adds when it runs (DomainDecisions::note).
-        $next = $op && $request === (int) $op->id && in_array($d->status, Domain::PENDING, true) ? self::nextCheck($op) : null;
-        // The check owns only its own request review. Another open alert is still a staff job, and it leads.
-        $others = $next === null ? [] : array_values(array_filter($alerts, static fn (array $a) => !($a['code'] === 'operation_review' && ($a['request'] ?? null) === (int) $op->id)));
-        if ($others) { $top = self::topAlert($others, $departed); [$step, $request] = self::alert($top, $d); [$act, $named, $next] = [true, $top['code'], null]; }
-        elseif ($next !== null) { [$step, $act] = [PaidUncertainty::title($op), false]; }
+        // A paid order can wait without a scheduled read. Another open alert still leads.
+        $next = null;
+        if ($op && $request === (int) $op->id && in_array($d->status, Domain::PENDING, true)
+            && rescue(fn () => RegistrarCheck::ahead($op, app(Clock::class)->now()->getTimestamp()), false, false)) {
+            $others = array_filter($alerts, static fn (array $a) => !($a['code'] === 'operation_review' && ($a['request'] ?? null) === (int) $op->id));
+            if ($others) { $top = self::topAlert(array_values($others), $departed); [$step, $request] = self::alert($top, $d); $act = true; $named = $top['code']; }
+            else { [$step, $act, $named, $next] = [PaidUncertainty::title($op), false, null, rescue(fn () => RegistrarCheck::nextAt($op), null, false)]; }
+        }
         // A held or unconfirmed transfer, and a state this version doesn't know, only say a request is in the way.
         // Staff read the customer's head word, then that request in their step. Amber only when staff must act.
         $unknown = !isset(DomainStatus::STATES[$state]);
@@ -85,14 +87,6 @@ final class StaffDomainStatus
             $shared=[...$shared,'key'=>'on_hold','label'=>$label,'tone'=>$tone];
         }
         return [...$shared, 'step' => $step, 'request' => $request, 'act' => $act, 'alert' => $named, 'next' => $next];
-    }
-    /** When the request's scheduled registrar check runs, while it is inside its normal time (RequestFacts::checkState).
-     * A booked time already past means the check did not run, so staff keep their step. */
-    private static function nextCheck(Operation $op): ?int
-    {
-        try { $at = RegistrarCheck::scheduled($op) && RequestFacts::checkState($op) !== State::Delayed ? RegistrarCheck::nextAt($op) : null; }
-        catch (\Exception) { return null; }
-        return $at !== null && $at >= app(Clock::class)->now()->getTimestamp() ? $at : null;
     }
     /** Late money is checked first by the caller, so it takes the step. */
     public static function late(array $shared): array
@@ -156,6 +150,7 @@ final class StaffDomainStatus
     private static function renewal(Operation $op, ?array $accounts, ?array $release=null): array
     {
         return match (true) {
+            $op->state === 'uncertain' && RegistrarCheck::ahead($op, app(Clock::class)->now()->getTimestamp()) => [self::RENEWING, null, false],
             in_array($op->state, ['held', 'uncertain'], true) => [self::stopped($op, $accounts, $release), $op->id, true],
             // The alert count ($release) never shows these words and reads nothing per request, so it skips the paid invoice read.
             $op->state === 'waiting' => [($release === null ? RequestFacts::paidWaiting($op, $accounts) : null) ?? Labels::requestStatus($op)['reason'], null, false],

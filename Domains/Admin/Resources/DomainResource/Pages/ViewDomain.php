@@ -436,8 +436,8 @@ class ViewDomain extends RecordDetailPage
                 ->note('No automatic recheck is scheduled.'),
             $scheduled===null=>Value::fact($fact::entered('Not scheduled'),'No automatic recheck scheduled.'),
             !$rechecked&&$tried!==null=>Value::state(State::Queued,Reader::Staff,'The latest read got no answer.')
-                ->detail(...[...$times,$fact::date($scheduled,Reader::Staff,'Next automatic check')]),
-            !$rechecked=>Value::state(State::Queued,Reader::Staff,'Automatic recheck scheduled',at:$fact::date($scheduled,Reader::Staff)),
+                ->detail(...[...$times,$fact::next((int)$scheduled,'Next automatic check')]),
+            !$rechecked=>Value::state(State::Queued,Reader::Staff)->next($scheduled,'Next automatic check'),
             $found!==null&&$tried===null=>Value::fact($fact::entered($absent),'Last read',$fact::date($found,Reader::Staff)),
             default=>$times?$unclear->detail(...$times):$unclear};
         $statuses=array_values(array_unique(array_map(fn($status)=>match(strtolower(str_replace(' ','',$status))){'ok'=>'No registry restriction reported.','clienttransferprohibited','servertransferprohibited'=>'Transfers prohibited.','pendingtransfer'=>'Transfer pending.',default=>'Registry status is not recognized.'},$registry['status']??[])));
@@ -505,7 +505,7 @@ class ViewDomain extends RecordDetailPage
         else { $state=State::UnderReview; $line=$held.'request #'.$op->id.' is checked.'; }
         // The next check is a time, so it goes on the staff line under the reason, not in it.
         $value=Value::state($state,Reader::Staff,$line,'domain-'.$d->id.'-hold');
-        return Row::notice('request-hold',$next?$value->when((int)$next,'Next request check'):$value,$link);
+        return Row::notice('request-hold',$next?$value->next((int)$next,'Next request check'):$value,$link);
     }
     /** What the domain's state waits for: the notice's cause and links, else the hold, else the status step unless the line under the slots says it. A change the page stopped following says so here too.
      * $readNotice: the read notice's title is its own item, so DomainRows::notice puts a failed read's cause in its place alone. @return list<array{0:State,1:mixed,2:?Action}> */

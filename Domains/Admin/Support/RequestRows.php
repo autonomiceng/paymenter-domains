@@ -24,8 +24,9 @@ final class RequestRows
     public static function notice(string|Htmlable|null $line, ?array $due, ?Action $action): Row
     {
         [$label,$at]=$due??[null,null];
-        $when=$at===null?null:Fact::date($at,Reader::Staff,$line===null?$label:null);
-        $value=$line===null?Value::fact($when):Value::fact(Fact::entered(self::sentence($line)),$label,$when);
+        $when=$at===null?null:Fact::next($at,$label);
+        // A time stands beside its label; "due now" is part of the line.
+        $value=$line===null?Value::fact($when):Value::fact(Fact::entered(self::sentence($line)),$when?->instant?$label:$when?->text,$when?->instant?Fact::date($at,Reader::Staff):null);
         return Row::noticeText('request',$value,$action);
     }
     /** A text fact with its line, or the state its cause gives when it has no value. */

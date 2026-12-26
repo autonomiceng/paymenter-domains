@@ -6,7 +6,9 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Evidence,RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Disposition,Evidence,RequestContext};
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ChangeRequest;
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Operation, Presentation\Reader, Presentation\StaffTime};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, OperationWriter, PurchaseReadOutcome, ReadToken, Operations};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
@@ -17,6 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling, Tr
 /** One bounded read result, shared by background work, staff feedback and customer notices. */
 final class RegistrarCheck
 {
+    private const ORDER_WAIT_SECONDS = 2 * 3600;
     public const ADOPTION_REFUSED = 'attempt_adoption_refused';
 
     public ?RequestContext $context = null;
@@ -206,7 +209,7 @@ final class RegistrarCheck
             'deferred' => ($check['reason'] ?? null) === 'scheduled'
                 ? ['title' => $next ? 'Check scheduled' : 'Checks stopped', 'body' => self::checkedNext($check)]
                 : ['title' => 'Check delayed', 'body' => (($check['reason'] ?? null) === 'send_guard' ? 'Our sending settings paused this check.' : 'Our check limit was reached.')
-                .($next ? ' The next check is at '.$next.'.' : ' Contact support to restart checks.')],
+                .($next ? ' '.self::checkedNext($check) : ' Contact support to restart checks.')],
             'not_checked' => ['title'=>'Registrar check pending','body'=>$reader === Reader::Staff ? null : 'Use Check status to check the original attempt.'],
             'scheduled' => ['title' => 'Status checks restarted', 'body' => null],
             default => ['title' => 'Cannot check registrar', 'body' => $next ? self::checkedNext($check) : 'We could not get an answer from the registrar. Support can check the original order.'],
@@ -214,7 +217,10 @@ final class RegistrarCheck
     }
     private const STILL = 'The result is still unconfirmed.';
     private static function checkedNext(array $check): string
-    { return isset($check['next_at']) ? 'The next check is at '.self::at((int) $check['next_at']).'.' : 'Contact support to review the original order.'; }
+    {
+        if (!isset($check['next_at'])) { return 'Contact support to review the original order.'; }
+        return (int) $check['next_at'] <= app(Clock::class)->now()->getTimestamp() ? 'The next check is due now.' : 'The next check is at '.self::at((int) $check['next_at']).'.';
+    }
     private static function answerReady(array $check): bool
     { return (int)($check['answer_after']??0)<=app(Clock::class)->now()->getTimestamp(); }
     /** The registrar's reply to the original order was lost, so its result is unknown. The words never say the registrar was
@@ -317,6 +323,29 @@ final class RegistrarCheck
         // A deferral by our own limit or sending settings keeps its own cause on the page.
         $outcome=$check['outcome']??null;
         return (in_array($outcome,['checked','scheduled','unavailable'],true)||$outcome==='deferred'&&($check['reason']??null)==='scheduled') && isset($check['next_at']);
+    }
+    public static function unconfirmedPaidOrder(Operation $op): bool
+    { return $op->funding_basis === 'paid_invoice' && in_array($op->action, ['register', 'renew'], true) && in_array($op->state, OperationEvent::UNCONFIRMED, true); }
+    /** An accepted paid order waits two hours from the send, whatever later checks find. Only changes wait by their read schedule. */
+    public static function ahead(Operation $op, int $now, ?RenewalAttempt $renewal = null): bool
+    {
+        try {
+            if (self::unconfirmedPaidOrder($op)) {
+                if ($op->action === 'renew') {
+                    $renewal ??= RenewalAttempt::of($op);
+                    $reply = $renewal->replyOutcome(); $sent = $renewal->sentAt();
+                } else {
+                    $attempt = $op->acquisitionAttempt();
+                    $reply = $attempt?->reply()['outcome'] ?? null; $sent = $attempt?->sentAt();
+                }
+                return $sent && $sent->getTimestamp() > $now - self::ORDER_WAIT_SECONDS
+                    && in_array($reply, [Disposition::Accepted->value, Disposition::AcceptedWithDiscrepancy->value, Disposition::Pending->value], true);
+            }
+            if ($op->funding_basis !== 'non_billable_management' || !in_array($op->state, OperationEvent::UNCONFIRMED, true) || !ChangeRequest::is($op)) { return false; }
+            $attempt = $op->managementAttempt();
+            $next = $attempt && $attempt->observations < OperationReconciliation::POLL_LIMIT ? $attempt->nextRead() : null;
+            return $next !== null && $next > $now - RunOperation::LEASE_SECONDS;
+        } catch (DecryptException) { return false; }
     }
     /** Checks of this attempt have stopped: a read happened and none is scheduled. Staff now record the registrar's answer. */
     public static function stopped(Operation $op): bool

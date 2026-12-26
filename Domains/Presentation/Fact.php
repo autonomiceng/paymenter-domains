@@ -96,6 +96,12 @@ final class Fact
         $utc = new \DateTimeImmutable('@'.$at);
         return new self('date', StaffTime::at($at), $utc->format('Y-m-d\TH:i:s\Z'), StaffTime::utc($at), true, null, $label);
     }
+    /** When automatic work runs next, for staff. Once that time has passed the work is due, so a past time is never called the next one. */
+    public static function next(int $at, ?string $label = null): self
+    {
+        if ($at > app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp()) { return self::date($at, Reader::Staff, $label); }
+        return new self('text', $label === null ? 'Due now' : $label.' due now');
+    }
     /** A calendar date such as an expiry, the same for every reader, with no zone change. Null when it isn't a date. */
     public static function day(string|\DateTimeInterface|null $date): ?self
     {

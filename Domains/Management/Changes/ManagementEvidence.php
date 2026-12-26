@@ -10,8 +10,14 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 final class ManagementEvidence
 {
-    /** Staff marked an unconfirmed free change as failed. */
+    /** An unconfirmed free change closed as failed: by staff, or by itself for an auth code email (emailOver). */
     public const STAFF_FAILED='management_staff_failed';
+    /** An auth code email the registrar's own reply never confirmed. No later read can confirm it. */
+    public static function emailUnproven(Operation $op): bool
+    { return $op->action==='auth_code_email'&&$op->state==='uncertain'&&($m=$op->managementAttempt())?->sealed()&&($m->ack['email_accepted']??null)!==true; }
+    /** It closes as not confirmed once another email may be requested, so nothing else keeps waiting for it. */
+    public static function emailOver(Operation $op, \DateTimeImmutable $now): bool
+    { return self::emailUnproven($op)&&ManagementProgress::emailAgain($op)<=$now; }
     /** Unsent preparation tries before a held change is exhausted, resolved debt. */
     public const DEFERRAL_LIMIT=5;
     public static function staffFailed(Operation $op): bool
