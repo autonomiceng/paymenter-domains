@@ -42,7 +42,7 @@ translate:
 ## Tests
 
 - Read [testing](docs/testing.md) before you run, add or delete a test.
-- Before a commit, run `python3 scripts/affected.py --base origin/main` and pass the paths it prints to `scripts/test.py --only`;
+- Before a commit, run `python3 scripts/affected.py --files <changed paths>` and pass the paths it prints to `scripts/test.py --only`;
   `--suite` picks a category from `tests/suites.json` (native when left out).
 - Test behavior: data and who sees it, status, actions, links, money, refusal reasons, escaping, legal and consent words,
   accessible names. Do not pin other copy; words are reviewed, and a reword must not break a test.

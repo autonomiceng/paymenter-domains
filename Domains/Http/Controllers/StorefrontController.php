@@ -97,7 +97,7 @@ final class StorefrontController extends Controller
         }
         $transfer = $request->input('mode') === 'transfer';
         // A name asked a few minutes ago answers from there: no registrar request, so nothing to count.
-        $asked = array_map(static fn ($row) => $row['domain'] ?? null, $rows);
+        $asked = array_map(static fn ($row) => self::canonical($row['domain'] ?? null), $rows);
         $kept = $transfer ? null : $this->storefront->answers($asked);
         $sends = $transfer ? array_keys($rows) : $this->storefront->requests($asked, $kept, array_map(static fn ($row) => empty($row['tile']), $rows));
         if (!is_int($admitted = $this->limit($request, $sends, of: $transfer ? 'transfer' : 'search'))) { return $admitted; }
@@ -111,14 +111,12 @@ final class StorefrontController extends Controller
         foreach ($rows as $index => $row) {
             // Names past the search limit are refused in page order, each as a lone search would be.
             if ($index >= $admitted) { $answers[$index] = [['status' => 'error', 'message' => self::TOO_MANY], 429]; continue; }
-            $input = $row['domain'] ?? null;
-            try { $name = is_string($input) && strlen($input) <= 253 ? CanonicalName::normalize($input) : throw new \InvalidArgumentException; }
-            catch (\InvalidArgumentException) { $answers[$index] = [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; continue; }
+            if (($name = $asked[$index]) === null) { $answers[$index] = [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; continue; }
             // Only the owner gets the domain link. Other customers get the usual reserved-name answer.
             if (($own = $this->owned($request, $name)) !== null) { $answers[$index] = [$this->inAccount($name, $own, $transfer, $mode), 200]; continue; }
             // A name already in the cart needs no registrar read: it is the customer's own line.
             if (($line = $this->lines()->named($name)) !== null) { $answers[$index] = [$this->inCart($name, $line, $transfer, $replace, !empty($row['tile']), $mode), 200]; continue; }
-            $reads[$index] = [$input, !empty($row['tile'])];
+            $reads[$index] = [$name, !empty($row['tile'])];
         }
         // The order keys are issued together in this one request, so the session saves all of them.
         $results = $this->storefront->checkAll($reads, $transfer, $kept);
@@ -128,6 +126,13 @@ final class StorefrontController extends Controller
         }
         ksort($answers);
         return $list === null ? response()->json(...$answers[0]) : response()->json(['rows' => array_column($answers, 0)]);
+    }
+
+    /** A row's name as we keep it, or null when it can't be one. */
+    private static function canonical(mixed $input): ?string
+    {
+        try { return is_string($input) && strlen($input) <= 253 ? CanonicalName::normalize($input) : null; }
+        catch (\InvalidArgumentException) { return null; }
     }
 
     /** The row to offer in place of a typed name that can't be registered. A replaced line can take a transfer, which keeps its own card. */
