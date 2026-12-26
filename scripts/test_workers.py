@@ -271,7 +271,7 @@ def link_opcodes(shared: Path, directory: Path) -> Path:
 
 
 # Runner self-tests that run the real runner, which confines its own commands; every other command loses CAP_SETFCAP.
-NESTED = frozenset({'tests/test_lint.py', 'tests/test_runner.py', 'tests/test_runner_receipts.py', 'tests/test_runner_speed.py'})
+NESTED = frozenset({'tests/test_runner.py', 'tests/test_runner_receipts.py', 'tests/test_runner_speed.py'})
 
 
 def confined(argv: list[str], root: Path, *, nested: bool = False, hide_siblings: bool = False,

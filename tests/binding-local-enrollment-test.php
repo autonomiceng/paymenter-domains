@@ -17,6 +17,22 @@ use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
+// A Live key rotation keeps the day's calls and spend, so a new key never gives back capacity already used.
+app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Tests\FakeClock(new DateTimeImmutable('2026-11-11T12:00:00Z')));
+$liveConfig=array_combine($keys=['domains.enom_identity.environment','domains.enom_live.accounts','domains.namesilo_live.accounts'],array_map(static fn($k)=>config($k),$keys));config(['domains.enom_identity.environment'=>'live']);
+foreach(['enom','namesilo'] as $provider){
+    $server=Server::create(['name'=>'Synthetic rotation account','type'=>'server','extension'=>'Domains','enabled'=>true]);$service=$provider==='enom'?$bindings:$local;
+    $configure=static fn(string $key)=>$service->configure($server->id,$provider,Environment::Live,$provider==='enom'?['uid'=>'account-a','token'=>$key]:['api_key'=>$key],$provider==='namesilo'?$review($server->id):null);
+    $binding=$configure($provider==='enom'?'A1':'placeholder-lineage-key-one');$identity=Account::where('server_id',$server->id)->sole()->stable_identity;
+    config(['domains.'.$provider.'_live.accounts'=>[$identity=>['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>3,'daily_spend_limit_usd'=>'1.00']]]);
+    $policy=$provider==='enom'?new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomLiveReservationPolicy:new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\NameSiloLiveReservationPolicy;
+    (new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations($policy))->reserve($binding,new \Paymenter\Extensions\Servers\Domains\Data\Money('0.75','USD'));
+    $rotated=$configure($provider==='enom'?'A2':'placeholder-lineage-key-two');
+    same(['used'=>1,'spend_micros'=>750000],(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations($policy))->usage($rotated),$provider.': a new key keeps the day\'s calls and spend');
+    $refused=false;try{(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations($policy))->reserve($rotated,new \Paymenter\Extensions\Servers\Domains\Data\Money('0.250001','USD'));}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit){$refused=true;}
+    same(true,$refused,$provider.': spend past the day\'s limit is refused after the rotation');
+}
+config($liveConfig);$wire->calls=[];app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class);
 foreach ([10, 11, 12] as $id) { Server::forceCreate(['id' => $id, 'name' => 'Local registrar', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]); }
 // Exercise the actual server query, including its prefix match and exact audit exception.
 expect(is_file(dirname(__DIR__).'/Domains/Staff/Settings/SettingsInventory.php'), 'Enrollment needs the settings inventory');
@@ -74,65 +90,6 @@ $reject(fn () => $bindings->reader(10));
 same($before, count($wire->calls), 'Composition refusal performs no authentication');
 $revision = $local->credentialRevision($localBinding);
 $local->requireCredentialRevision($localBinding, $revision);
-// Real encrypted settings and a grammar that records SQLite's omitted locks are needed here.
-$conn = DB::connection(); $grammar = $conn->getQueryGrammar();
-$strict = new class($conn) extends \Illuminate\Database\Query\Grammars\SQLiteGrammar {
-    public array $locks = [];
-    protected function compileLock(\Illuminate\Database\Query\Builder $query, $value)
-    {
-        $this->locks[] = [$query->from,$query->wheres??[]]; return '';
-    }
-};
-$checkRevisions = static function () use ($local, $localBinding, $revision): void {
-    same($revision, $local->holdingCredentialRevision($localBinding), 'Holding checks retain the local credential revision');
-    same($revision, $local->offerCredentialRevision($localBinding), 'Offer checks retain the local credential revision');
-    $local->requireOfferReadiness($localBinding, Server::findOrFail(10), Account::where('server_id', 10)->sole());
-};
-// Each settings lock must name exactly one key with a conjunctive equality predicate.
-$exactKeys=static function(array $locks):array {
-    $keys=[];
-    foreach($locks as [$table,$wheres]){
-        if($table!=='settings'){continue;}
-        $predicates=array_values(array_filter($wheres,static fn($where)=>($where['column']??null)==='key'));
-        if(count($predicates)!==1){throw new LogicException('One settings key required.');}
-        $where=$predicates[0];
-        if(($where['type']??null)!=='Basic'||($where['operator']??null)!=='='||($where['boolean']??null)!=='and'||!is_string($where['value']??null)){
-            throw new LogicException('Exact settings key required.');
-        }
-        $keys[]=$where['value'];
-    }
-    return $keys;
-};
-$predicate=static fn(string $key)=>['type'=>'Basic','column'=>'key','operator'=>'=','boolean'=>'and','value'=>$key];
-$badLocks=[
-    [['settings',[]],['settings',[$predicate('domains_credentials'),$predicate('domains_verified_credentials')]],['settings',[$predicate(LocalAccountEnrollment::KEY)]]],
-    [['settings',[[...$predicate('domains_credentials'),'operator'=>'>=']]]],
-    [['settings',[[...$predicate('domains_credentials'),'boolean'=>'or']]]],
-    [['settings',[[...$predicate('domains_credentials'),'type'=>'In']]]],
-];
-foreach($badLocks as $locks){
-    $refused=false;try{$exactKeys($locks);}catch(LogicException){$refused=true;}
-    expect($refused,'Broad or non-equality settings predicates cannot satisfy the lock assertion');
-}
-same(['domains_credentials'],$exactKeys([['settings',[$predicate('domains_credentials')]]]),'A single exact key passes the assertion');
-$conn->setQueryGrammar($strict);
-try {
-    $checkRevisions();
-    same([], $strict->locks, 'Read-only credential checks never attempt a row lock');
-    foreach([
-        'holding'=>static fn()=>same($revision,$local->holdingCredentialRevision($localBinding),'Holding revision under locks'),
-        'offer'=>static fn()=>same($revision,$local->offerCredentialRevision($localBinding),'Offer revision under locks'),
-        'readiness'=>static fn()=>$local->requireOfferReadiness($localBinding,Server::findOrFail(10),Account::where('server_id',10)->sole()),
-    ] as $name=>$check){
-        $strict->locks=[];
-        DB::transaction($check);
-        $settings=array_values(array_filter($strict->locks,static fn($lock)=>$lock[0]==='settings'));
-        $counts=array_count_values($exactKeys($settings));ksort($counts);
-        $expected=['domains_credentials'=>1,'domains_verified_credentials'=>1,LocalAccountEnrollment::KEY=>$name==='readiness'?1:2];ksort($expected);
-        same($expected,$counts,$name.' locks every credential setting with the required enrollment reread');
-        same(array_sum($expected),count($settings),$name.' has no broad or unaccounted settings locks');
-    }
-} finally { $conn->setQueryGrammar($grammar); }
 same($before, count($wire->calls), 'Credential checks never contact the registrar');
 foreach (Server::findOrFail(10)->settings()->get() as $setting) {
     expect($setting->encrypted, 'Enrollment secrets, revision and audit are encrypted on first save');

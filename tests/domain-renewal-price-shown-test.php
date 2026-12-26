@@ -17,6 +17,8 @@ expect($renewNow!=='$10.99','Fixture: the current renewal price differs from the
 same($renewNow,$owners->present($d->fresh())->renewalPrice,'The domain page shows the Renew now price');
 same($renewNow,(new DomainSummaries)->one($user,(int)$d->id,$clock->now()->getTimestamp())->renewalPrice,'The domain summary shows the Renew now price');
 same($renewNow,(new DomainSummaries)->listed($user,$clock->now()->getTimestamp())['managed:'.$d->id]->renewalPrice,'The Domains list shows the Renew now price');
+storefrontViews();$listed=Illuminate\Http\Request::create('/domains');$listed->setUserResolver(fn()=>$user);$listed->setLaravelSession(app('request')->session());
+expect(str_contains(preg_replace('/\s+/',' ',strip_tags((new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->index($listed)->render())),$renewNow.' / year'),'See what each domain costs to renew.');
 staffPanel();Illuminate\Support\Facades\Auth::setUser($staff);
 $staffPrice=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh())['Renewal price'];
 same($renewNow.' / year',$staffPrice['value'],'Staff quote the same next renewal price as the customer');
@@ -57,6 +59,29 @@ same($few,$all,'Seven more endings add no reads to the list');
 DB::table('domains_tlds')->where('server_id',$d->server_id)->where('tld','net')->update(['account_fingerprint'=>str_repeat('0',64)]);
 same([...$expected,'managed:'.$more[0]=>'$10.99'],array_map(static fn($row)=>$row->renewalPrice,$reads([$d->id,...$more])[1]),'One changed ending loses only its own price');
 echo 'List queries for 2 and 9 endings: '.$few.', '.$all."\n";
+// In redemption the customer and staff pages quote the same restore fee, tax adds to it, and a complimentary domain has none.
+app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','auto-renew',...\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController::ACTIONS],str_repeat('a',64)));app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
+enomTestSite();fixtureRules($d->server_id,['early_renewal'=>true]);DB::table('domains_tlds')->where('tld','com')->update(['catalogue_retained_annual_retail'=>'20.00']);
+fixtureClearBusinessChoice(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRules::KEY);fixtureClearBusinessChoice(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CardFee::KEY);
+$clock->instant=new DateTimeImmutable('2027-11-25T12:00:00Z');DB::table('domains_prices')->update(['observed_at'=>'2027-11-25','fresh_until'=>$clock->instant->modify('+1 day')->format('Y-m-d H:i:s')]);
+// The domain moves between the registrars' accounts; each move records the redemption again for that holding.
+$hold=static function(string $registrar)use($d):void{
+    $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key',$registrar)->firstOrFail();fixtureRules($account->server_id,['early_renewal'=>true]);
+    DB::table('domains_domains')->where('id',$d->id)->update(['server_id'=>$account->server_id,'registrar_key'=>$registrar,'account_fingerprint'=>$account->account_fingerprint]);
+    $seen=$d->fresh()->observation??[];$seen['redemption']=['identity'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($d->fresh()),'expiry'=>$d->fresh()->provider_expires_at->format('Y-m-d'),'at'=>'2027-11-25'];
+    $d::withoutEvents(static fn()=>$d->fresh()->forceFill(['observation'=>$seen])->save());
+};
+$costs=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::COSTS,'admin.domains.manage','admin.domains.fund']);
+$fees=static function()use($d,$owners,$user,$clock,$costs):array{
+    $own=view('domains::show',['domain'=>$owners->present($d->fresh()),'summary'=>(new DomainSummaries)->one($user,(int)$d->id,$clock->now()->getTimestamp())])->render();
+    $all=Livewire\Livewire::actingAs($costs)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->assertSuccessful()->html();
+    return array_map(static fn(string $html)=>preg_match_all('/\$[\d,]+\.\d\d/',domainPage($html)['restore_fee']['text']??'',$found)?$found[0]:[],[$own,$all]);
+};
+foreach(['enom'=>'$299.99','namesilo'=>'$83.99'] as $registrar=>$fee){$hold($registrar);same([[$fee],[$fee]],$fees(),'Both pages quote the restore fee of the registrar that holds the domain: '.$registrar);}
+$hold('enom');$tax=App\Models\TaxRate::create(['name'=>'Synthetic tax','country'=>'all','rate'=>10]);config(['settings.tax_enabled'=>true,'settings.tax_type'=>'exclusive']);
+same([['$329.99'],['$329.99']],$fees(),'The restore fee on both pages includes tax');$tax->delete();config(['settings.tax_enabled'=>false]);
+DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>'complimentary']);same([[],[]],$fees(),'A complimentary domain has no restore fee');
+DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>'standard']);
 App\Models\Currency::create(['code'=>'EUR','name'=>'Euro','prefix'=>'€','suffix'=>'','format'=>'1,234.56']);
 DB::table('services')->where('id',$d->service_id)->update(['currency_code'=>'EUR']);
 same(null,$owners->present($d->fresh())->renewalPrice,'Non-USD page omits the renewal display');

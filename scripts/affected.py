@@ -6,7 +6,9 @@ mention (followed `depth` hops, from tests/affected.json), or is listed under `e
 tests run on top of the cap for any change but a docs-only one, `no_tests` files included. A core file, or a
 shared file that reaches more than a quarter of all tests within two hops, widens the slice: every test of
 the suite for a core file, every test within two hops for a shared one. Widened slices are capped, keeping
-the narrow slice first and then the nearest hops; the scheduled full run covers the rest.
+the narrow slice first and then the nearest hops; the scheduled full run covers the rest. `nightly` tests
+run in that full run (`--all`), and for a change only when that very test file changed or an `explicit`
+entry names it for a changed file.
 """
 # MIT, Copyright (c) 2026 Autonomic Engineering.
 import argparse
@@ -180,15 +182,24 @@ def interleave(lists, keep, out):
                 out[test] = None
 
 
+def reaches_tests(path, spec):
+    return not is_doc(path) and not any(fnmatch(path, g) for g in spec['no_tests'])
+
+
+def explicit(path, spec):
+    """The tests `explicit` names for this changed file."""
+    return sorted(t for glob, listed in spec['explicit'].items() if fnmatch(path, glob) for t in listed)
+
+
 def pick(files, spec, all_tests, suite_tests):
     """Return (ranked suite tests, how many of them are affected rather than widened, notes)."""
     index = Index(spec['scan'])
     depth = spec.get('depth', 3)
     direct, near, wide, notes = [], [], [], []
     for path in files:
-        if is_doc(path) or any(fnmatch(path, g) for g in spec['no_tests']):
+        if not reaches_tests(path, spec):
             continue
-        direct += sorted(t for glob, listed in spec['explicit'].items() if fnmatch(path, glob) for t in listed)
+        direct += explicit(path, spec)
         if path in all_tests:
             direct.append(path)
             continue
@@ -217,8 +228,22 @@ def capped(ranked, affected, cap):
                                   f'widened), nearest first; the scheduled full run covers the other {len(ranked)-cap}')
 
 
+def nightly(spec):
+    """Tests kept for the full run only. A listed path that is gone would hide a typo, so it stops the plan."""
+    listed = spec.get('nightly', [])
+    gone = [path for path in listed if not (ROOT/path).is_file()]
+    if gone:
+        raise SystemExit(f'tests/affected.json lists nightly tests that do not exist: {", ".join(gone)}. '
+                         'Remove them from "nightly" or restore the files.')
+    return set(listed)
+
+
 def select(files, spec, all_tests, suite_tests, cap):
-    """The capped affected plan plus `every_change` tests, which run for any change but a docs-only one."""
+    """The capped affected plan plus `every_change` tests, which run for any change but a docs-only one.
+    A `nightly` test is picked only when it changed itself or `explicit` names it for a changed file;
+    a reference, `core` or `every_change` never picks it."""
+    named = {t for path in files if reaches_tests(path, spec) for t in explicit(path, spec)}
+    suite_tests = suite_tests - (nightly(spec) - set(files) - named)
     ranked, affected, notes = pick(files, spec, all_tests, suite_tests)
     tests, note = capped(ranked, affected, cap)
     every = [] if all(is_doc(path) for path in files) else spec.get('every_change', [])
@@ -264,14 +289,15 @@ def main():
         parser.error(f'unknown suite {args.suite}')
     suite_tests = set(listed[args.suite])
     all_tests = {t for paths in listed.values() for t in paths}
+    spec = json.loads(MAP.read_text())
     if args.all:
+        nightly(spec)
         files, tests, notes = [], sorted(suite_tests), ['every test in the suite']
     else:
         if args.files is not None:
             files = sorted(set(args.files))
         else:
             files = push_changes(args.push) if args.push is not None else changed_files(args.base)
-        spec = json.loads(MAP.read_text())
         tests, notes = select(files, spec, all_tests, suite_tests, args.cap)
     plan = shards(tests, args.shard_size, args.max_shards, runner.test_scheduling.SLOW_NATIVE)
     summary = (f'{args.suite}: {len(files)} changed file(s) -> {len(tests)} test(s) in {len(plan)} shard(s)'

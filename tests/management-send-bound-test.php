@@ -7,9 +7,9 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 // A throwing second read consumes both wires, but never appends completed history.
-[$d, $driver, $op] = $uncertain('bound-throw');
+[$d, $working, $op] = $uncertain('bound-throw');
 $driver = new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management(
-    $driver->capabilities()->binding,
+    $working->capabilities()->binding,
     static function ($origin, $command, $parameters, $timeout) use ($exchange): string {
         $reply = $exchange($origin, $command, $parameters, $timeout);
         if ($command === 'GetRegLock') { throw new RuntimeException('Offline transport failure.'); }
@@ -26,6 +26,10 @@ $before = count($state->calls);
 for ($i = 0; $i < 2; $i++) { $management->reconcile($op->id, $driver); $management->run($op->id, $driver); }
 same($before, count($state->calls), 'Fast observation limit refuses repeated entries before I/O');
 same(42, $before, 'Unhindered case uses 1 prepare + 1 write + 20 pairs');
+// An outage that outlasts those reads still ends: six hours on, the registrar answers and shows the change, sent once.
+$clock->instant = $clock->now()->modify('+6 hours'); $state->locked = false; Cache::flush();
+same('succeeded', $management->reconcile($op->id, $working)->state, 'A change whose reply was lost in a long outage ends once the registrar answers');
+same(1, count(array_filter($state->calls, static fn ($call) => $call[0] === 'SetRegLock')), 'It was sent once');
 
 // Our own call limit and busy write slot use no try, so the change waits for as long as they last and then sends once.
 [$d, $driver] = $holding(placeholderComFixtureName('bound-defer-placeholder.com'));

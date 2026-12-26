@@ -66,6 +66,27 @@ class AffectedTests(unittest.TestCase):
         self.assertEqual(ranked[count:], ['tests/other-2-test.php'])
         self.assertIn('shared (4 of 9 tests within 2 hops); widened', notes[0])
 
+    def test_nightly_test_runs_when_it_changed_when_named_and_in_the_full_run(self):
+        spec = {**MAP, 'nightly': ['tests/billing-test.php', 'tests/other-0-test.php'], 'every_change': ['tests/other-0-test.php']}
+        select = lambda *files: affected.select(list(files), spec, self.tests, self.tests, 120)[0]
+        # billing-test names Billing.php and explicit names other-0-test for it: only the explicit entry picks a nightly test.
+        self.assertEqual(select('Domains/Support/Billing.php'), ['tests/other-0-test.php'])
+        self.assertFalse({'tests/billing-test.php', 'tests/other-0-test.php'} & set(select('scripts/test.py')))
+        self.assertEqual(select('tests/billing-test.php'), ['tests/billing-test.php'])
+        runner = mock.Mock(manifest=lambda: {'native': sorted(self.tests)}, test_scheduling=mock.Mock(SLOW_NATIVE=()))
+        with mock.patch.object(affected, 'load_runner', return_value=runner), \
+                mock.patch.object(affected, 'MAP', mock.Mock(read_text=lambda: json.dumps(spec))), \
+                mock.patch.object(sys, 'argv', ['affected.py', '--all']), mock.patch('builtins.print') as out:
+            affected.main()
+        self.assertIn('tests/billing-test.php', ' '.join(str(call.args[0]) for call in out.call_args_list))
+        with self.assertRaisesRegex(SystemExit, 'tests/gone-test.php'):
+            affected.select(['README.md'], {**spec, 'nightly': ['tests/gone-test.php']}, self.tests, self.tests, 120)
+        # The nightly run checks the list too, so a gone path cannot drop a test there unseen.
+        gone = mock.Mock(read_text=lambda: json.dumps({**spec, 'nightly': ['tests/gone-test.php']}))
+        with mock.patch.object(affected, 'load_runner', return_value=runner), mock.patch.object(affected, 'MAP', gone), \
+                mock.patch.object(sys, 'argv', ['affected.py', '--all']), self.assertRaisesRegex(SystemExit, 'tests/gone-test.php'):
+            affected.main()
+
     def test_cap_keeps_the_nearest_tests_and_says_what_it_left(self):
         self.assertEqual(affected.capped(['b', 'a'], 1, 5), (['a', 'b'], None))
         tests, note = affected.capped(['c', 'a', 'b', 'd'], 1, 2)
@@ -94,7 +115,8 @@ class InstalledSelection(unittest.TestCase):
 
     def test_class_references_never_takes_a_capped_plan_slot(self):
         (tests, notes), spec, all_tests, manifest = self.select('Domains/Operations/Work/RuntimeWork.php')
-        ranked, count, _ = affected.pick(['Domains/Operations/Work/RuntimeWork.php'], spec, all_tests, set(manifest['native']))
+        pool = set(manifest['native']) - set(spec['nightly'])
+        ranked, count, _ = affected.pick(['Domains/Operations/Work/RuntimeWork.php'], spec, all_tests, pool)
         self.assertGreater(len(ranked), 120)
         self.assertIn('capped at 120', notes[-1])
         self.assertEqual(len(tests), 121)
@@ -143,8 +165,7 @@ class InstalledSelection(unittest.TestCase):
                                  check=True, capture_output=True, text=True).stdout
         selected = {test for line in printed.splitlines() if line.startswith('shard ')
                     for test in line.split(': ', 1)[1].split()}
-        upgrade = {'tests/native-identity-inventory-test.php', 'tests/paymenter-upgrade-tripwire-test.php',
-                   'tests/test_installed_app_isolation.py'}
+        upgrade = {'tests/native-identity-inventory-test.php', 'tests/paymenter-upgrade-tripwire-test.php'}
         installed = {test for test in affected.load_runner().manifest()['native']
                      if test.startswith(('tests/test_installed_package', 'tests/test_installed_namesilo_enrollment'))}
         # Every change outside docs also runs the class reference check.

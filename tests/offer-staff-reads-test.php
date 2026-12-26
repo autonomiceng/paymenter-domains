@@ -110,6 +110,24 @@ expect($notices->contains(fn($n)=>$n['title']==="Couldn't save"&&str_contains($n
 expect(!$notices->contains(fn($n)=>$n['title']==='Saved'),'A partially failed batch cannot report unqualified success');
 expect($notices->contains(fn($n)=>$n['title']==='Partly saved'&&$n['body']==='.com is no longer for sale. Other TLDs were not saved. See the errors below.'),'A mixed batch identifies exactly the saved endings');
 same(false,\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($t->fresh()->catalogue_intent)['sell'],'Valid sibling remains saved when reporting missing row');
+// Staff stop two TLDs in one edit, then choose what the TLDs they did not set do.
+$scale=Tld::where('server_id',$binding->serverId)->where('tld','like','scale%')->where('id','!=',$last->id)->orderBy('tld')->limit(3)->get();
+$sold=static fn()=>$scale->map(static fn($tld)=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($tld->fresh()->catalogue_intent)['sell'])->all();$before=$sold();
+\Livewire\Livewire::actingAs($actor)->test(OfferStaffPage::class,['account'=>$binding->serverId])->filterTable('for_sale',false)
+    ->callTableBulkAction('edit',[$scale[0]->id,$scale[1]->id],['choice'=>'skip','longest'=>'keep','transfer'=>'keep'])->assertHasNoTableBulkActionErrors();
+same([[true,true,$before[2]],[false,false,$before[2]]],[$before,$sold()],'Set several TLDs to be sold or not at once.');
+\Livewire\Livewire::actingAs($actor)->test(OfferStaffPage::class,['account'=>$binding->serverId])->callAction('rule',['sell_new'=>'yes','max_cost'=>null,'years'=>2,'transfers'=>true])->assertHasNoActionErrors();
+$defaults=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode(DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('catalogue_defaults'));
+same([true,2,true],[$defaults['defaultSell'],$defaults['defaultLongest'],$defaults['defaultTransfers']],'Choose if TLDs that staff did not set are sold, for how many years and with transfers.');
+// Staff without Costs don't see the cost limit, so their save keeps it, and the command ignores one they send.
+$defaultsNow=static fn():array=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode(DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('catalogue_defaults'));
+$editor=staffUser(array_values(array_diff(array_keys(Staff::permissions()),[Staff::COSTS])));
+DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['catalogue_defaults'=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json([...$defaultsNow(),'maxAnnualCost'=>'25.0000'])]);
+\Livewire\Livewire::actingAs($editor)->test(OfferStaffPage::class,['account'=>$binding->serverId])->mountAction('rule')->assertSchemaComponentHidden('max_cost')
+    ->setActionData(['years'=>5])->callMountedAction()->assertHasNoActionErrors();
+same([5,'25.0000'],[$defaultsNow()['defaultLongest'],$defaultsNow()['maxAnnualCost']],'A save by staff without Costs keeps the cost limit');
+$commands->run(new Review($editor->id,$binding->serverId,null,'acceptance',Review::ticket($editor->id,$binding->serverId,null,'acceptance',StaffCommands::stamp($binding->serverId)),''),['sell'=>['rule'=>['mode'=>'except','max_cost'=>'1','years'=>2,'transfers'=>false]]]);
+same([2,'25.0000'],[$defaultsNow()['defaultLongest'],$defaultsNow()['maxAnnualCost']],'A cost limit sent by staff without Costs is ignored');
 $actor->role()->first()->update(['permissions'=>[Staff::VIEW]]);nextRequest();$redacted=$source->page(collect([$t->fresh()]));
 foreach($redacted[$t->id]['prices'] as $price){expect(!array_key_exists('cost',$price),'Revoked cost permission redacts snapshot');}
 $plain=new SellTable([$binding->serverId=>$binding],1,false,static fn()=>[],$source);

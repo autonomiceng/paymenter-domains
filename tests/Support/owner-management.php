@@ -26,7 +26,15 @@ same((int)$free,$dom->query('//li[@id="privacy"]')->length,'Only free privacy is
 same($forms->length,$dom->query('//form/input[@name="_token"]')->length,'Every form has native CSRF');
 same($forms->length,$dom->query('//form/input[@name="_request_key"]')->length,'Every form has single-use intent');
 same(0,$dom->query('//input[@type="checkbox"]')->length,'Owner management forms have no checkboxes');
-same(1,$dom->query('//li[@id="contacts"]/span[contains(@class,"domains-row__v")][contains(.,"'.$registrant['email_address'].'")]')->length,'Owner row shows the registrant email');
+same(1,$dom->query('//li[@id="contacts"]/span[contains(@class,"domains-row__v")][contains(.,"'.$registrant['email_address'].'")][contains(.,"'.$registrant['first_name'].'")]')->length,'See the owner\'s details.');
+$help=$dom->query('//*[@data-help]/button')->item(0);$explained=$help?$dom->query('//*[@id="'.$help->getAttribute('aria-controls').'"]')->item(0):null;
+expect($explained!==null&&!$explained->parentNode->hasAttribute('data-open')&&trim($explained->textContent)!=='','Open an explanation beside a setting.');
+// A theme that sells hosting gives the domain page its offer.
+is_dir($offer=storage_path('framework/testing/hosting-offer/components'))||mkdir($offer,0775,true);
+file_put_contents($offer.'/domain-actions.blade.php','@props(["domain"])<a href="/plans/{{ $domain }}">Plans</a>');
+$paths=app('view')->getFinder()->getPaths();app('view')->addLocation(dirname($offer));app('view')->getFinder()->flush();
+same(['/plans/'.$d->domain],domainPage((new OwnedDomainController($owners))->show($r,$d->id)->render())['hosting']['links']??[],'Add hosting to a domain.');
+app('view')->getFinder()->setPaths($paths);app('view')->getFinder()->flush();
 if(isset($dto->management['auth_code_email'])){$sends=(string)$dom->query('//li[@id="auth_code_email"]')->item(0)?->textContent;expect(str_contains($sends,$free?'NameSilo':'Enom')&&str_contains($sends,$registrant['email_address']),'Auth code row names who sends the code and who receives it');}
 same(0,$dom->query('//input[@name="confirmed"]')->length,'No form carries a ticked or hidden confirmation');
 foreach(['nameservers','lock','auth_code_email']as$risky){if(isset($dto->management[$risky])&&!($risky==='lock'&&($dto->management['lock']['state']??null)===false)){same(1,$dom->query('//li[@id="'.$risky.'"]//form[@data-confirm]//dialog[@data-confirm-dialog][not(@open)]//button[@name="confirmed"]')->length,'Risky action has a closed confirm dialog: '.$risky);}}
@@ -54,7 +62,7 @@ if($free){ // Stopped reads never restart by themselves, so an unknown row names
 if($free){expect(!str_contains($html,'privacy_purchase'),'Free privacy offers no paid action');commerceReject(fn()=>$driver->validate('nameservers',['use_default'=>true,'nameservers'=>[]],$d->domain));}
 else {
     commerceReject(fn()=>$driver->validate('nameservers',['nameservers'=>[]],$d->domain));
-    same(1,storefrontDom($html)->query('//dialog[@id="edit-nameservers"]//input[@name="set"][@value="site"]')->length,'Saved site nameservers are one choice');
+    same(1,storefrontDom($html)->query('//dialog[@id="edit-nameservers"]//input[@name="set"][@value="site"]')->length,'Choose our default nameservers without typing them.');
     // Only a domain whose DS records were read, and are none, goes to the registrar's own nameservers.
     $read=$d->fresh()->observation;$read['records']['families']['ds']=['state'=>'complete','records'=>[]];$d->fresh()->update(['observation'=>$read]);
     $reset=$management->request($user,$d->id,'nameservers',['nameservers'=>[],'use_default'=>true],hash('sha256','legacy-default-reset'),$driver);

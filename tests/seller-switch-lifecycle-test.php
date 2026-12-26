@@ -30,5 +30,9 @@ foreach ([0, 1] as $i) {
     same($money, scenarioMoney(), 'Post-admission refusal rolls back all finance');
     same($orders, Order::count(), 'No partial order'); same($services, Service::count(), 'No partial service');
 }
-echo "Seller switch inside native checkout rolls back for both registrars\n";
+// Each registrar's register and transfer schedules then run on the same fixture: stale carts, contention, unpaid
+// funding, reads, seals and unknown workers. Every name is its own, so earlier schedules leave nothing a later one reads.
+require __DIR__.'/Support/seller-switch-lifecycle.php';
+foreach ([0, 1] as $i) { foreach (['register', 'transfer'] as $action) { $sellerLifecycle($i, $action); } }
+echo "Seller switch inside native checkout rolls back, and every lifecycle schedule passed for both registrars\n";
 $nativeSuccessful = true;

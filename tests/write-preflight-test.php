@@ -72,6 +72,11 @@ $before = $state->calls;
 commerceReject(fn () => (new RegistrationPreflight($freshBindings, new WriteFeatures, $acceptance))->inspect($op, $op->domain, $ctx()));
 commerceReject(fn () => (new RegistrationPreflight($freshBindings, $features, new WriteAcceptance($enomBinding,catalogue: $GLOBALS['caps']??null)))->inspect($op, $op->domain, $ctx()));
 same($before, $state->calls, 'Default gates and missing USD/batch acceptance refuse before reads');
+// A return recorded during the reads stops the seal, so nothing is bought for an order whose money went back.
+$returned = $new(placeholderComFixtureName('preseal-refund-placeholder.com')); $build($enomBinding, $returned); $sent = $transport->calls;
+$preflight->during = static function ($claimed) { $current = $claimed->fresh(); $current->update(MoneyFacts::changes($current, 'return-marker')); };
+$result = $engine->execute($returned->id); $preflight->during = null;
+same(['held', false, $sent], [$result->state, $result->acquisitionAttempt()->sealed(), $transport->calls], 'A return recorded during the reads stops the purchase before it is sent');
 // Change the default seller after checkout: the original accepted holder still owns dispatch.
 activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true);
 same('6.00', $fresh->inspect($op, $op->domain, $ctx())->cost->amount, 'Frozen holder ignores current seller');

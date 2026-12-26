@@ -82,3 +82,15 @@ $key=StaffOperationReview::ticket($staff->id,$d->id,$op->id,'mark_failed',StaffO
 (new StaffOperations($clock))->run($staff,$d->id,$op->id,'mark_failed',$key,'Synthetic outcome');
 same([true,false],[ManagementProgress::for($d->fresh())['forwarding']['unknown'],ManagementProgress::for($d->fresh())['forwarding']['pending']],'The closed change blocks nothing');
 expect($paused&&$said()&&$said()!==$paused,'The row says something else once nothing is paused');
+// The owner changes the registrant, and the registrar's reply reads it back.
+Cache::flush();$changed=[...$registrant,'first_name'=>'Changed'];
+$controller->manage($post('contacts',['role'=>'all','contact'=>$changed]),$d->id,'contacts');
+$op=$d->operations()->where('action','contacts')->latest('id')->firstOrFail();
+same(['succeeded','Changed'],[$management->run($op->id,$driver)->state,Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::contacts($d->fresh())['registrant']['first_name']],'Change the owner\'s details.');
+// A change in progress: its owner polls it, another customer cannot, and the answer holds no request key or payload.
+$queued=$management->request($user,$d->id,'lock',['locked'=>!($owners->present($d->fresh())->management['lock']['state']??false)],hash('sha256','owner-progress'),$driver);
+$poll=static function(App\Models\User $who)use($owners,$d){$r=Illuminate\Http\Request::create('/domains/'.$d->id.'/management-status');$r->setUserResolver(fn()=>$who);return (new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->status($r,$d->id)->getContent();};
+$told=$poll($user);same([$queued->id,true],[json_decode($told,true)['lock']['id']??null,json_decode($told,true)['lock']['pending']??null],'The owner polls a change in progress');
+expect(!str_contains($told,$queued->operation_key)&&!str_contains($told,'payload'),'The progress answer holds no request key or payload');
+$seen=true;try{$poll(commerceUser());}catch(Illuminate\Database\Eloquent\ModelNotFoundException){$seen=false;}
+same(false,$seen,'Another customer cannot poll this domain\'s progress');

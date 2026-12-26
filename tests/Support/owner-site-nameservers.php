@@ -30,6 +30,8 @@ $confirm=storefrontDom($filled->getContent());
 $shown=$confirm->query('//textarea[@name="nameservers"]')->item(0)->textContent;
 same(implode("\n",$siteServers),$shown,'Confirmation retains the explicit nameservers filled without script');
 same($siteServers,array_map(fn($n)=>$n->textContent,iterator_to_array($confirm->query('//dialog[@id="confirm-nameservers"]//div[dt="New"]//span'))),'Confirmation names the exact replacement hosts');
+$now=array_map(fn($n)=>$n->textContent,iterator_to_array($confirm->query('//dialog[@id="confirm-nameservers"]//div[dt="Current"]//span')));
+expect($now!==[]&&$now!==$siteServers,'Compare the old and the new nameservers before the change is sent.');
 expect(!str_contains($confirm->query('//dialog[@id="confirm-nameservers"]')->item(0)->textContent,$registrar),'Confirmation names no registrar');
 $wireState=$free?$ms:$state;
 $nsSave=static function(array $hosts,array $extra=[])use($post,$controller,$d,$management,$driver,$free,$wireState):void {
