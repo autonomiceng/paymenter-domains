@@ -10,12 +10,15 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts
 ObservationSchema::install();
 [$d,$driver]=$holding(placeholderComFixtureName('dns-summary-placeholder.com'));
 storefrontViews();
-$dnsQueries=static function(int $count)use($d,$dnsOpen):int {
+ConsumerFixtures::enableDnsPage();
+$dnsQueries=static function(int $count)use($d,$user,$session):int {
+    $request=Illuminate\Http\Request::create('/domains/'.$d->id.'/dns','GET');
+    $request->setUserResolver(fn()=>$user);$request->setLaravelSession($session);
     $records=array_map(static fn($i)=>['name'=>'host'.$i,'type'=>'A','address'=>'192.0.2.'.$i,'mx_pref'=>10],range(1,$count));
     ConsumerFixtures::observeDns('holding:'.$d->id,$records);
     DB::flushQueryLog();DB::enableQueryLog();
     try {
-        $response=$dnsOpen();
+        $response=app(Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDnsController::class)->show($request,$d->id);
         same($count,count($response->getOriginalContent()->getData()['page']->list),'The DNS page shows every observed record');
         return count(DB::getQueryLog());
     } finally { DB::disableQueryLog(); }

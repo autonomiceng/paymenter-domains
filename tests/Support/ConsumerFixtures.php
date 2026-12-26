@@ -19,6 +19,10 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionRetirement, CheckoutEvidence, PayCheck, UnpaidAcquisitionProof,
 };
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDnsController;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
@@ -278,6 +282,19 @@ final class ConsumerFixtures
                 DB::table(EnomLiveCallSchema::TABLE)->insert($calls);
             }
         });
+    }
+
+    /** Give only the DNS page the registrar's capabilities, with no transport or send authority. */
+    public static function enableDnsPage(): void
+    {
+        self::requirePageTest();
+        $offline = static fn () => throw new \LogicException('No registrar calls in a page fixture.');
+        $ports = new OwnerPorts(static fn (AccountBinding $binding) => match ($binding->registrarKey) {
+            'enom' => new Enom\Management($binding, $offline),
+            'namesilo' => new NameSilo\Management($binding, $offline),
+        });
+        app()->when(OwnedDnsController::class)->needs(OwnedDomains::class)
+            ->give(static fn ($app) => $app->makeWith(OwnedDomains::class, ['ports' => $ports]));
     }
 
     /** A complete list of registrar DNS records on the registrar's own nameservers. */
