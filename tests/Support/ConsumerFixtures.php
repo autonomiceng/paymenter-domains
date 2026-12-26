@@ -33,6 +33,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
 require_once __DIR__.'/LifecycleProof.php';
@@ -234,10 +235,55 @@ final class ConsumerFixtures
         $domain->update(['observation' => ObservationProjection::recordNameservers($domain, $nameservers)]);
     }
 
+    /** Page tests also run on a disposable, socket-only MariaDB instance. */
+    private static function requirePageTest(): void
+    {
+        $db = DB::connection();
+        if ($db->getDriverName() === 'sqlite') {
+            self::requireSyntheticRun();
+            return;
+        }
+        if (!app()->runningInConsole() || !app()->environment('testing') || $db->getDriverName() !== 'mariadb'
+            || !$db->getConfig('unix_socket') || $db->getPdo()->query('SELECT DATABASE()')->fetchColumn() !== 'speed') {
+            throw new \DomainException('Page fixtures require a disposable console test database.');
+        }
+    }
+
+    /** Old, finished requests and daily provider totals for page query plans. No sends or active reservations. */
+    public static function seedPageHistory(string $holdingRef, int $rows): void
+    {
+        self::requirePageTest();
+        $domain = Domain::findOrFail(self::id($holdingRef, 'holding'));
+        if (!DemoData::is($domain)) { throw new \DomainException('History requires a demo holding.'); }
+        $template = (new Operation([
+            'domain_id' => $domain->id, 'service_id' => $domain->service_id, 'server_id' => $domain->server_id,
+            'registrar_key' => $domain->registrar_key, 'account_fingerprint' => $domain->account_fingerprint,
+            'authority_generation' => $domain->authority_generation, 'action' => 'lock', 'term' => 1,
+            'state' => 'succeeded', 'funding_basis' => 'offline_demo', 'payload' => [],
+            'policy' => ['offline_demo' => true, 'management' => ['input' => ['locked' => true]]],
+        ]))->getAttributes();
+        DB::transaction(static function () use ($template, $rows): void {
+            $batch = bin2hex(random_bytes(16));
+            $account = hash('sha256', $batch);
+            $at = app(Clock::class)->now();
+            for ($offset = 0; $offset < $rows; $offset += 200) {
+                $requests = $calls = [];
+                for ($i = $offset; $i < min($offset + 200, $rows); $i++) {
+                    $at = $at->modify('-1 day');
+                    $requests[] = $template + ['operation_key' => "history:$batch:$i",
+                        'completed_at' => $at, 'created_at' => $at, 'updated_at' => $at];
+                    $calls[] = ['account' => $account, 'day' => $at->format('Y-m-d'), 'used' => 1];
+                }
+                Operation::query()->insert($requests);
+                DB::table(EnomLiveCallSchema::TABLE)->insert($calls);
+            }
+        });
+    }
+
     /** A complete list of registrar DNS records on the registrar's own nameservers. */
     public static function observeDns(string $holdingRef, array $records): void
     {
-        self::requireSyntheticRun();
+        self::requirePageTest();
         $domain = Domain::findOrFail(self::id($holdingRef, 'holding'));
         $profile = Profiles::of($domain->registrar_key) ?? throw new \DomainException('Unknown fixture registrar.');
         $now = app(Clock::class)->now();

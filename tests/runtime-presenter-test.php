@@ -5,6 +5,7 @@ require_once __DIR__.'/Support/stored-waits.php';
 $pricingNoticeScopes=require __DIR__.'/Support/pricing-editor-notice-scopes.php';
 require __DIR__.'/Support/runtime-presenter-fixture.php';
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 same($pairs[0],$pairs[1],'Installed holding surfaces are identical');
 $batch=$presenter->services($user,Domain::pluck('service_id')->all());same(2,count($batch),'Bounded native service batch');
@@ -80,6 +81,24 @@ $observed=\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationP
 same(['ns1.example.com'],$observed?->toArray()['nameservers'],'Fixture records observed nameservers under holding identity');
 $request=Fixtures::seedRequest($holding['holding'],'held');
 same(['held','configuration_unavailable'],[$request['state'],$request['safe_code']],'Held demo request seeded');
+EnomLiveCallSchema::install();
+$historyQueries = static function (int $rows) use ($holding, $fixtureService): int {
+    DB::beginTransaction();
+    try {
+        $calls = DB::table(EnomLiveCallSchema::TABLE)->count();
+        DB::flushQueryLog(); DB::enableQueryLog();
+        Fixtures::seedPageHistory($holding['holding'], $rows);
+        $count = count(DB::getQueryLog());
+        DB::disableQueryLog();
+        $states = Domain::where('service_id', $fixtureService->id)->sole()->operations();
+        same([1, $rows, $rows], [(clone $states)->where('state', 'held')->count(),
+            $states->where('state', 'succeeded')->whereNotNull('completed_at')->count(),
+            DB::table(EnomLiveCallSchema::TABLE)->count() - $calls], 'Page history adds only finished requests and prior call totals');
+        return $count;
+    } finally { DB::disableQueryLog(); DB::rollBack(); }
+};
+same($historyQueries(3), $historyQueries(12), 'History inserts one batch per table');
+$historyQueries(2048);
 same(['request'=>$request['request'],'state'=>'succeeded'],Fixtures::complete($request['request'],'succeeded'),'Open demo request completes');
 $again=Fixtures::seedRequest($holding['holding'],'held');same([$request['request'],'succeeded'],[$again['request'],$again['state']],'A repeated seed returns the request as it is now');
 $seen=Fixtures::inspect(['users'=>[$user->id],'names'=>['consumer-placeholder.com'],'servers'=>[$demoServer->id,(int)$tlds[1]->server_id]]);
