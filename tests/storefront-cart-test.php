@@ -80,7 +80,7 @@ $cases['handoff'] = static function () use (&$registry, &$environment, &$credent
     resetWire(['reply' => $reply]); same('available', $store->check($name)['status'], 'First real parsed Check offers registration');
     resetWire(['timeout' => true]); [$response, $used] = $order($name);
     same(route('domains.domains.search', ['name' => $name]), $response->getTargetUrl(), 'Failed second Check returns to search');
-    same(0, $cart->items()->count(), 'No native cart item after failed fresh Check');
+    same(0, $cart->items()->count(), 'shop.changed-price: No native cart item after failed fresh Check');
     same(1, count($GLOBALS['enomWire']['forms']), 'Exactly one physical fresh Check, no automatic retry');
     $unconfirmed = 'We couldn’t confirm this name right now. Try again.';
     $generic = 'We couldn’t add that name to your cart. Check the latest results below and try again.';
@@ -304,7 +304,7 @@ $cases['replace'] = static function () use (&$clock, &$now, &$eligibility, &$bin
     $json = $request('/domains/order', $fields($refreshed)); $json->headers->set('Accept', 'application/json');
     same(['added' => true, 'to' => route('cart')], $controller->order($json)->getData(true), 'A refreshed 3-year line goes into the cart, and the search page hears so');
     $line = $cart->items()->sole();
-    same(['33.00'], json_decode($line->checkout_config[CartAdmission::PRICE], true), 'Admission records the server amount');
+    same(['33.00'], json_decode($line->checkout_config[CartAdmission::PRICE], true), 'shop.order: Admission records the server amount');
     expect(!array_key_exists(CartAdmission::QUOTED_TOTAL, $line->checkout_config), 'The submitted comparison is discarded');
 
     // A name already in the cart reads "In your cart" with a way there, and never asks the registrar.
@@ -384,7 +384,7 @@ $cases['replace'] = static function () use (&$clock, &$now, &$eligibility, &$bin
             return array_map(static fn ($line) => preg_match('/\$[\d.]+/', $line->textContent, $amount) ? $amount[0] : null, iterator_to_array($lines));
         }, [[], ['tile' => true], ['replace' => $replace]]);
     };
-    same([['$82.99'], ['$82.99'], ['$82.99']], $shownRenewals('82.99'), 'A higher renewal shows once in every search view');
+    same([['$82.99'], ['$82.99'], ['$82.99']], $shownRenewals('82.99'), 'shop.renewal-price: A higher renewal shows once in every search view');
     same([[], [], []], $shownRenewals('7.99'), 'A renewal at the first year price adds nothing');
     $sent = json_decode(json_encode($facts, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
     same(['USD', [1, 3]], [$sent['currency'], array_column($sent['terms'], 'years')], 'The projection exposes the currency and only the years on sale');
@@ -454,7 +454,7 @@ $cases['replace'] = static function () use (&$clock, &$now, &$eligibility, &$bin
     $dom = storefrontDom($check($second, ['replace' => (string) $line->id])->getData(true)['html']);
     same(1, $dom->query('//form//button[@aria-label="Replace '.$first.' with '.$second.'"]')->length, 'Replace mode offers to use the name instead of the line');
     same(1, $dom->query('//form//input[@type="hidden"][@name="replace"][@value="'.$line->id.'"]')->length, 'The form names the line');
-    same('3', $fields($dom)['term'], 'The line keeps its 3-year term');
+    same('3', $fields($dom)['term'], 'shop.replace-years: The line keeps its 3-year term');
     $nativePrice = $line->plan->prices()->where('currency_code', 'USD')->sole();
     try {
         DB::table('prices')->where('id', $nativePrice->id)->update(['price' => '0.01']);
@@ -536,7 +536,7 @@ $cases['replace'] = static function () use (&$clock, &$now, &$eligibility, &$bin
         $refreshed->evaluate('string(//*[@data-register-total])')], 'Refreshed Replace shows and submits the updated three-year quote');
     same(route('cart'), $controller->order($request('/domains/order', $fields($refreshed)))->getTargetUrl(), 'The refreshed replacement returns to the cart');
     $swapped = $line->fresh();
-    same([$line->id, $second, 3], [$swapped->id, $swapped->checkout_config['domain'], (int) $swapped->plan->billing_period], 'The line was replaced in place');
+    same([$line->id, $second, 3], [$swapped->id, $swapped->checkout_config['domain'], (int) $swapped->plan->billing_period], 'shop.replace: The line was replaced in place');
     same(['37.40'], json_decode($swapped->checkout_config[CartAdmission::PRICE], true), 'Replace records the current server amount');
     same($otherBefore, $other->fresh()->getRawOriginal(), 'The unrelated hosting line survives replacement unchanged');
     same(2, $cart->items()->count(), 'Replacement keeps the number of lines');

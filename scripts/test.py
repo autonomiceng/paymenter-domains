@@ -371,7 +371,7 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
         local_budget = bounded and env.get('DOMAINS_TEST_BUDGET') == str(ROOT/'scripts/case_budget.py')
         resource_receipt = output / f'{index:04d}.resources.json'
         # Browser cases include Chromium, Node and the PHP server.
-        test_limits = dict(wall_seconds=60 if Path(argv[-1]).name in {'native-paid-baseline-test.php', 'renewal-safety-test.php', 'staff-release-parity-test.php', 'staff-transfer-release-parity-test.php'} else 30 if kind in ('ui', 'native', 'runner') else 10,
+        test_limits = dict(wall_seconds=60 if Path(argv[-1]).name in {'native-paid-baseline-test.php', 'renewal-safety-test.php', 'staff-release-parity-test.php'} else 30 if kind in ('ui', 'native', 'runner') else 10,
                            memory_bytes=test_scheduling.memory_ceiling(kind, env or {}))
         if local_budget and env.get('DOMAINS_TEST_LIMITS') != 'wide':
             test_limits['wall_seconds'] = min(65, timeout)

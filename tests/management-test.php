@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 [$d,$driver,$original]=$holding(placeholderComFixtureName('manage-basic-placeholder.com'));
 $history=static fn(Paymenter\Extensions\Servers\Domains\Models\Domain $of,Reader $reader)=>DomainHistory::entries($of->fresh(),DomainStateInputs::one($of->fresh()),$reader);
 $registered=$history($d,Reader::Customer)[0];
-same(['register','done',$original->invoice_id],[$registered['kind'],$registered['outcome'],$registered['invoice']?->id],'See what happened to the domain, with its invoices.');
+same(['register','done',$original->invoice_id],[$registered['kind'],$registered['outcome'],$registered['invoice']?->id],'domain.history: See what happened to the domain, with its invoices.');
 commerceReject(fn()=>$management->request(commerceUser(),$d->id,'lock',['locked'=>false],$key(),$driver));
 commerceReject(fn()=>$submit($d,$driver,'auth_code_display'));same([],$state->calls,'Unsupported/stranger actions do no I/O');
 $nonce=$key();$op=$management->request($user,$d->id,'lock',['locked'=>false],$nonce,$driver);
@@ -29,7 +29,7 @@ commerceReject(fn()=>$driver->perform($r,$ctx,$management));same($before,count($
 Cache::flush();$ns=$submit($d,$driver,'nameservers',['nameservers'=>['NS3.Example.com.','ns4.example.com']]);same('succeeded',$management->run($ns->id,$driver)->state,'Canonical nameservers read back');
 Cache::flush();$state->fault='refused';$no=$submit($d,$driver,'nameservers',['nameservers'=>['ns7.example.net','ns8.example.net']]);same('rejected',$management->run($no->id,$driver)->state,'The registrar refuses a nameserver change');$state->fault='';
 $told=array_values(array_filter($history($d,Reader::Customer),static fn($e)=>$e['kind']==='nameservers'))[0];
-same(['refused',['ns7.example.net','ns8.example.net'],2],[$told['outcome'],$told['facts']['to'],count($told['lines'])],'Learn that the registrar refused a change, and what to do.');
+same(['refused',['ns7.example.net','ns8.example.net'],2],[$told['outcome'],$told['facts']['to'],count($told['lines'])],'domain.refused: Learn that the registrar refused a change, and what to do.');
 // A new-sales stop must leave the holder's renewal price and transfer-out tools usable.
 $stopped=Paymenter\Extensions\Servers\Domains\Models\Tld::where(['server_id'=>$d->server_id,'tld'=>$d->tld])->sole();
 $holderPrice=(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing())->renewal($d,'USD',$clock->now())->retail;
@@ -51,7 +51,7 @@ expect($ledger !== null && $ledger->readToken === null, 'Management keeps the or
 [$named]=$holding(placeholderComFixtureName('manage-staff-name-placeholder.com'));$role->update(['permissions'=>['admin.domains.manage']]);$staff->update(['first_name'=>'Alex','last_name'=>'Admin']);
 same('succeeded',$management->run($management->request($staff->fresh(),$named->id,'lock',['locked'=>false],$key(),$driver,'staff_correction')->id,$driver)->state,'A staff change completes');
 $told=static fn(Reader $reader)=>json_encode($history($named,$reader),JSON_THROW_ON_ERROR);
-expect(str_contains($told(Reader::Staff),'Alex Admin')&&!str_contains($told(Reader::Customer),'Alex')&&array_filter(array_column($history($named,Reader::Customer),'request'))===[],'A customer never sees a staff name.');
+expect(str_contains($told(Reader::Staff),'Alex Admin')&&!str_contains($told(Reader::Customer),'Alex')&&array_filter(array_column($history($named,Reader::Customer),'request'))===[],'domain.history-names: A customer never sees a staff name.');
 [$d,$driver]=$holding(placeholderComFixtureName('manage-race-placeholder.com'));$op=$submit($d,$driver,'lock',['locked'=>false]);$state->during=static fn()=> $d->service->update(['status'=>'suspended']);same('held',$management->run($op->id,$driver)->state,'Native drift during preflight refuses seal');same(['GetDomainInfo'],array_column($state->calls,0),'Changed authority no send');
 // A refused contact keeps the customer's details out of the error's trace, even where traces keep arguments.
 $ignore=ini_set('zend.exception_ignore_args','0');$sensitive=[...$original->payload['contacts']['registrant'],'email_address'=>'CONTACT-TRACE-SENTINEL'];

@@ -114,10 +114,10 @@ same('Example Technologies',CompanyLabels::company('Example Technologies (stagin
 same('Example App',CompanyLabels::company('  '),'Empty company uses the trimmed app name');
 // The owner searches the list; another customer neither lists nor opens this domain.
 $as=static function(App\Models\User $who,array $query=[])use($request):Request{$r=$request->duplicate($query);$r->setUserResolver(fn()=>$who);return $r;};
-same([1,0],[$controller->index($as($user,['q'=>$d->domain]))->getData()['domains']->total(),$controller->index($as($user,['q'=>'no-such-name']))->getData()['domains']->total()],'Search the domains in the account.');
+same([1,0],[$controller->index($as($user,['q'=>$d->domain]))->getData()['domains']->total(),$controller->index($as($user,['q'=>'no-such-name']))->getData()['domains']->total()],'list.search: Search the domains in the account.');
 $stranger=commerceUser();$opened=true;
 try{$controller->show($as($stranger),$d->id);}catch(Symfony\Component\HttpKernel\Exception\HttpException|Illuminate\Database\Eloquent\ModelNotFoundException){$opened=false;}
-same([true,0,false],[storefrontDom($controller->index($request)->render())->query('//tbody/tr')->length>0,storefrontDom($controller->index($as($stranger))->render())->query('//tbody/tr')->length,$opened],'Nobody sees a domain in another account.');
+same([true,0,false],[storefrontDom($controller->index($request)->render())->query('//tbody/tr')->length>0,storefrontDom($controller->index($as($stranger))->render())->query('//tbody/tr')->length,$opened],'list.private: Nobody sees a domain in another account.');
 // Another customer's holding, service or order never enters the owner's populated list or its counts; a wholly owned copy does.
 $listed=static function()use($controller,$as,$user):array{$data=$controller->index($as($user))->getData();return [$data['domains']->total(),$data['filterCounts']['']];};$before=$listed();
 $copy=static function(string $table,int $id,array $changes):int{$row=(array)DB::table($table)->where('id',$id)->first();unset($row['id']);return (int)DB::table($table)->insertGetId([...$row,...$changes]);};

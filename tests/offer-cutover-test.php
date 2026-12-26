@@ -96,6 +96,8 @@ $settingsPage->mountAction(siteAction('price_freshness'))->assertActionDataSet([
 $ports->apply(Edit::republish($binding,'com'),$revision());
 same(true,$ports->readOffers($q,Context::Public)[0]->available,'Saving 72 hours changes freshness of the same original observation');
 same(72,\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::current()->hours,'The site setting is saved');
+$reminders=\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::on('reminders');$settingsPage->mountAction(siteAction('reminders_switch'))->callMountedAction()->assertNotified();
+same(!$reminders,\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::on('reminders'),'setting.reminders-switch: Turn the reminders off and on.');
 $bulkClock->instant = $now;
 $ageHistory = StaffSettingsReview::historyRows(App\Models\Server::findOrFail($binding->serverId));
 expect(count(array_filter($ageHistory,fn($h)=>($h['action']??null)===StaffSettingsReview::ACTIONS['price_freshness']))===1,'Setting save records its audited action');
@@ -207,4 +209,11 @@ same(false,$ports->readOffers($orgQuery,Context::Public)[0]->available,'Missing 
 $org=Tld::where('server_id',$binding->serverId)->where('tld','org')->sole();
 same('unknown_price',$ports->readOffers($orgQuery,Context::Staff)[0]->reason,'Supported annual renewal without its cost stays a missing-price hold');
 same('Cost missing',StaffCatalogue::routed()->page(collect([$org]))[$org->id]['sales']['reason'],'Closed unknown renewal names the missing registrar cost');
+// A switch dialog does what it said when it opened: answered after someone else did the same, it writes nothing and says nothing.
+require_once __DIR__.'/Support/staff-panel.php';\Illuminate\Support\Facades\Auth::setUser($staff);
+$settingsPage=static fn()=>Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::class);
+$reminders=siteAction('reminders_switch');$was=\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::on('reminders');
+$open=$settingsPage()->mountAction($reminders)->assertActionMounted($reminders);$settingsPage()->callAction($reminders);
+session()->forget('filament.notifications');$open->callMountedAction();
+same([!$was,[]],[\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::on('reminders'),session('filament.notifications',[])],'A dialog answered after the rule already stands there leaves it alone');
 $nativeSuccessful=true;echo "Installed checked cutover caller matrix passed.\n";

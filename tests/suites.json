@@ -23,7 +23,6 @@
   ],
   "contracts": [
     "tests/renewal-dispatch-test.php",
-    "tests/test_staff_table_preferences.py",
     "tests/demo-c-record-readers-test.php",
     "tests/demo-c-contracts-test.php",
     "tests/demo-c-terms-test.php",

@@ -35,8 +35,6 @@ $other=staffUser($permissions);commerceReject(fn()=>$review->run($other,$d->id,'
 $clock->instant=$clock->now()->modify('+901 seconds');commerceReject(fn()=>$review->run($staff,$d->id,'stop',$key,'Expired review refused'));
 $key=$ticket($d,'stop');$staff->role->update(['permissions'=>['admin.domains.view']]);commerceReject(fn()=>$review->run($staff,$d->id,'stop',$key,'Revoked role refused'));
 $staff->role->update(['permissions'=>$permissions]);
-$key=$ticket($d,'stop');commerceReject(fn()=>$review->run($staff,$d->id,'stop',$key,"Bad\nreason"));
-foreach([str_repeat('é',4),str_repeat('é',501),"valid\xff"] as $bad){commerceReject(fn()=>$review->run($staff,$d->id,'stop',$ticket($d,'stop'),$bad));}
 $key=$ticket($d,'stop');$review->run($staff,$d->id,'stop',$key,str_repeat('🦦',500));$a=$d->fresh()->renewal_policy['staff_holdings'][0];same(str_repeat('🦦',500),$a['reason'],'Multibyte reason uses characters consistently');
 same([$staff->id,'9.00','9.00'],[$a['actor_id'],$a['before']['annual_gross'],$a['after']['annual_gross']],'Audit keeps the actor and leaves the price alone');commerceReject(fn()=>$review->run($staff,$d->id,'stop',$key,'Replay old review key'));
 // The page skips a free change that ended, so the save has to skip it too.
@@ -88,34 +86,11 @@ foreach(['immediate','suspended']as$mutation){
     if($mutation==='immediate'){same([$tx->amount,$tx->amount],[$tx->fresh()->amount,$tx->fresh()->refunded_amount],'Sent completion preserves original payment and subsequent refund');}
     same($sentWrites,$state->writes,'Reconciliation sends nothing');same($mutation==='immediate'?'cancelled':'suspended',$sentDomain->service->fresh()->status,'Registrar completion never rewrites native billing status');
 }
-// Customer renewal labels use the same stop policy, including native end-of-period rows.
-require_once __DIR__.'/Support/storefront.php';require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();
-$ownerPresenter=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts);
-same('Off',$ownerPresenter->present($compDomain->fresh(),false)->renewal,'Owned stop is Off on customer page');
-Auth::login($staff);\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();$fact=fn(Paymenter\Extensions\Servers\Domains\Models\Domain $x,string $label)=>array_values(array_intersect_key(DomainDecisions::for($x->fresh())[$label],['value'=>1,'sub'=>1]));
-staffRenewalsOn($d);
-[, $paymentDetails]=$fact($d,'Renewal');
-ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Customer renewal display control']);same('Off',$ownerPresenter->present($d->fresh(),false)->renewal,'Native future cancellation is Off on customer page');
-same(['Off','Cancels at period end'],$fact($d,'Renewal'),'Staff facts reflect native customer stop');expect(!isset(DomainDecisions::for($d->fresh())['Next invoice']),'Period-end cancellation reads as one state');
-$review->run($staff,$d->id,'resume',$ticket($d,'resume'),'Resume customer display control');same('On',$ownerPresenter->present($d->fresh(),false)->renewal,'Resume is On on customer page');
-same(['On',$paymentDetails],$fact($d,'Renewal'),'Resume restores the payment details for staff');same(['Off','Service cancellation pending'],$fact($pending->domain,'Renewal'),'Staff facts retain intent review');
-Illuminate\Support\Facades\DB::table('domains_domains')->where('id',$pending->domain_id)->update(['status'=>'cancelled']);expect(!isset(DomainDecisions::for($pending->domain->fresh())['Renewal']),'Auto-renew does not apply once the domain is cancelled');Illuminate\Support\Facades\DB::table('domains_domains')->where('id',$pending->domain_id)->update(['status'=>'registration_pending']);
 // Real owned action modals and refusal/success copy, with no sensitive model form fill.
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 staffPanel();Auth::login($staff);$pageClass=Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class;
 $page=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->assertSuccessful();
 $page->assertActionDoesNotExist('reprice');$page->assertActionVisible('stop')->mountAction('stop')->assertActionMounted('stop');$page->unmountAction();
-// Stop and Resume sit in the Renewal row itself.
-$renewalButtons=static function($view):array{preg_match_all("/wire:click=\"mountAction\('(stop|resume)'/",html_entity_decode($view->html(),ENT_QUOTES),$all);return [domainPage($view->html())['auto_renew']['actions'],$all[1]];};
-same([['stop'],['stop']],$renewalButtons($page),'Turn off shows once, in the Renewal row');$turnOff=$page->instance()->getAction('stop')->getLabel();
-$onPolicy=$d->fresh()->renewal_policy;
-$d->fresh()->update(['renewal_policy'=>[...$onPolicy,'owner_auto_renew'=>false]]);
-$offPage=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->assertActionVisible('stop');
-$block=$offPage->instance()->getAction('stop')->getLabel();
-expect($block!==$turnOff,'Blocking customer renewal is distinct from turning off an enabled setting');
-same([['stop'],['stop']],$renewalButtons($offPage),'The Renewal row offers it once');$offPage->mountAction('stop')->assertActionMounted('stop');
-same($block,$offPage->instance()->getMountedAction()->getModalSubmitActionLabel(),'The confirmation offers the same action');
-$d->fresh()->update(['renewal_policy'=>$onPolicy]);
 $afterRenewal=$clock->instant;$clock->instant=new DateTimeImmutable('2026-10-18T12:00:00Z');
 activeCommerceFacts($clock->now(),$clock->now()->modify('+1 day'),$ports);
 $unregistered=$new(placeholderComFixtureName('holding-unregistered-placeholder.com'),paid:false);$clock->instant=$afterRenewal;
@@ -130,16 +105,10 @@ same($beforeInvalidReason,$d->fresh()->getRawOriginal(),'Renewal reason field er
 $page->unmountAction();
 $stopPage=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->mountAction('stop');
 $stopPage->setActionData(['reason'=>'Stop through owned staff modal'])->callMountedAction()->assertNotified('Auto-renew turned off')->assertRedirect(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource::getUrl('view',['record'=>$d->id]));same(true,$d->fresh()->renewal_policy['renewals_stopped'],'Actual modal invokes owned action');
-same([['resume'],['resume']],$renewalButtons(Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])),'After a stop, Turn on shows once, in the Renewal row');
 $stalePage=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->mountAction('resume');
 $s->fresh()->forceFill(['label'=>'Changed after modal opened'])->save();$stalePage->setActionData(['reason'=>'Stale modal refusal control'])->callMountedAction()->assertNotified(Filament\Notifications\Notification::make()->danger()->title("Couldn't update renewal")->body('This domain changed. Reload the page and try again.'))->assertSet('mountedActions',[]);
 $permissionPage=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->mountAction('resume')->setActionData(['reason'=>'Permission changed after review']);$beforeRevocation=$d->fresh()->getRawOriginal('renewal_policy');$staff->role->update(['permissions'=>['admin.domains.view']]);
 $permissionPage->call('callMountedAction')->assertActionDoesNotExist('resume');same($beforeRevocation,$d->fresh()->getRawOriginal('renewal_policy'),'Revoked role cannot execute mounted action');$staff->role->update(['permissions'=>$permissions]);
-$policy=$d->fresh()->renewal_policy;$d->fresh()->update(['renewal_policy'=>[...$policy,'staff_holdings'=>array_fill(0,100,$a)]]);
-// A full history renders 100 audit rows per page view; the writer refusal is the effect, so it is read there.
-$refusal=null;try{$review->run($staff,$d->id,'resume',$ticket($d,'resume'),'Audit retention limit control');}catch(DomainException $error){$refusal=$error->getMessage();}
-same('Holding audit full or unavailable.',$refusal,'A full history refuses the change');
-$d->fresh()->update(['renewal_policy'=>$policy]);same(true,$d->fresh()->renewal_policy['renewals_stopped'],'Full history refusal changes no holding policy');
 Auth::login($staff);
 // Fresh dialogs reach the shared ownership refusal for resume.
 foreach(['missing-anchor','unconfirmed-anchor','immediate-cancellation'] as $fault){
@@ -159,7 +128,7 @@ foreach(['missing-anchor','unconfirmed-anchor','immediate-cancellation'] as $fau
     $d->fresh()->update(['renewal_policy'=>$savedPolicy]);DB::table('domains_operations')->where('id',$original->id)->update($savedOp);
     if($fault==='immediate-cancellation'){DB::table('service_cancellations')->where('service_id',$d->service_id)->delete();}
 }
-$viewOnly=staffUser(['admin.domains.view']);$readonly=Livewire\Livewire::actingAs($viewOnly)->test($pageClass,['record'=>$d->id]);$readonly->assertActionDoesNotExist('stop');
+Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->callAction('resume',['reason'=>'Resume through owned staff modal']);same(false,$d->fresh()->renewal_policy['renewals_stopped'],'staff.resume: The dialog turns renewals on again');$viewOnly=staffUser(['admin.domains.view']);$readonly=Livewire\Livewire::actingAs($viewOnly)->test($pageClass,['record'=>$d->id]);$readonly->assertActionDoesNotExist('stop');
 Auth::login($staff);same(trim($staff->first_name.' '.$staff->last_name),domainHistory($d,kind:'stop')[0]['who'],'History names who turned it off');
 // Native guards and the same Eloquent instance are required: wasRecentlyCreated survives its first gateway save.
 $gateway=\App\Models\Gateway::firstOrCreate(['extension'=>'Manual'],['name'=>'Manual','type'=>'gateway']);

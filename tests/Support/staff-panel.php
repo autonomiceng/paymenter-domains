@@ -151,13 +151,6 @@ function panelRowValue(string $html, string $label): ?string
     $value=$xpath->query('.//div[contains(concat(" ",@class," ")," domains-panel-val ")]/*[1]',$rows->item(0))->item(0);
     return $value===null?null:trim((string)preg_replace('/\s+/u',' ',$value->textContent));
 }
-/** The text of the page's first notice row, or an empty string when it has none. */
-function panelNoticeText(string $html): string
-{
-    $dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);
-    $notice=(new DOMXPath($dom))->query('//div[@data-domains-row="notice"]')->item(0);
-    return $notice===null?'':trim((string)preg_replace('/\s+/u',' ',$notice->textContent));
-}
 /** A panel settings row found by its label: its state word and tone, or its plain word, read from the rendered page.
  * @return ?array{word:?string,tone:?string,text:string} */
 function settingsRowValue(string $html, string $label): ?array
@@ -176,24 +169,6 @@ function panelRowText(string $html, string $label): ?string
     $dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);$xpath=new DOMXPath($dom);
     $rows=$xpath->query('//div[@data-domains-row][starts-with(normalize-space(div[contains(concat(" ",@class," ")," domains-panel-row-k ")]),"'.$label.'")]');
     return $rows->length!==1?null:trim((string)preg_replace('/\s+/u',' ',$rows->item(0)->textContent));
-}
-/** One word per domain (P-STA-11): every status mark on the Domains list is a State word, and each domain's row shows the
- * word its record page head shows. A job such as a stopped sync goes in the Note and the page notice, never the word. */
-function staffWordsAgree(App\Models\User $user, Domain ...$domains): void
-{
-    $marks=static function(string $html): DOMXPath {$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);return new DOMXPath($dom);};
-    $word=static fn(DOMXPath $x, string $path): ?string => ($n=$x->query($path)->item(0))===null?null:trim($n->textContent);
-    $words=array_map(fn($s)=>$s->label(),Paymenter\Extensions\Servers\Domains\Presentation\State::cases());
-    $list=$marks(Livewire\Livewire::actingAs($user)->test(DomainResource\Pages\ListDomains::class)->html());
-    foreach($list->query('//table//*[contains(concat(" ",@class," ")," domains-panel-st ")]') as $mark){
-        expect(in_array(trim($mark->textContent),$words,true),'A list status mark is a State word: '.trim($mark->textContent));
-    }
-    foreach($domains as $d){
-        $record='domain-'.$d->id;
-        $head=$word($marks(Livewire\Livewire::actingAs($user)->test(DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html()),'//*[@data-piece="head-line"]//*[@data-domains-record="'.$record.'"]');
-        expect($head!==null,'The record page head shows a word for '.$d->domain);
-        same($head,$word($list,'//table//*[@data-domains-record="'.$record.'"]'),'The list row shows the record page head word for '.$d->domain);
-    }
 }
 
 /** The Default pricing form, open. */

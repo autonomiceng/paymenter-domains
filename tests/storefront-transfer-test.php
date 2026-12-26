@@ -62,7 +62,7 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
     same('transfer_refused', $store->transferForRegistered('transfer-placeholder.com')['status'], 'A hosting choice does not bypass the transfer lock');
     $taken=$check(false); same('taken', $taken['status'], 'Registration search keeps its Taken result');
     // Someone who owns the name gets a way forward from Register: the transfer search for that name.
-    expect(str_contains($taken['html'],'href="'.e(route('domains.domains.transfer',['name'=>'transfer-placeholder','tld'=>'com'])).'"'),'A taken name on Register links to the transfer search');
+    expect(str_contains($taken['html'],'href="'.e(route('domains.domains.transfer',['name'=>'transfer-placeholder','tld'=>'com'])).'"'),'transfer.from-taken: A taken name on Register links to the transfer search');
     $public->states = ['active']; $public->created = $now->modify('-30 days')->format(DATE_ATOM);
     $assertRefusal($recent = $check(), 'registered less than 60 days ago');
     expect(!str_contains($recent['html'], 'data-locked'), 'A domain without a registrar lock keeps the unlock step');
@@ -71,7 +71,7 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
     $public->transferred = null; $public->status = 404;
     $flags=$store->check('transfer-placeholder.com',true);same([true,false],[$flags['register'],$flags['support']],'Only an unregistered refusal offers registration');
     $unregistered=$check();$assertRefusal($unregistered, 'isn’t registered.');
-    expect(str_contains($unregistered['html'],'href="'.e(route('domains.domains.search',['name'=>'transfer-placeholder.com'])).'"')&&str_contains($unregistered['html'],'Register this domain'),'Unregistered transfer offers the real safe registration search link');
+    expect(str_contains($unregistered['html'],'href="'.e(route('domains.domains.search',['name'=>'transfer-placeholder.com'])).'"')&&str_contains($unregistered['html'],'Register this domain'),'transfer.unregistered: Unregistered transfer offers the real safe registration search link');
     $public->status = 200; config(['domains.enom_identity.environment'=>null]); // The site leaves Test mode: its Test account takes no transfers.
     config(['settings.tickets_disabled'=>true,'domains.support_url'=>'https://support.example.test/domains']);
     $flags=$store->check('transfer-placeholder.com',true);same([false,true],[$flags['register'],$flags['support']],'Unsupported ending offers support, never registration');
@@ -95,7 +95,7 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
     same('transferable', $result['status'], 'Eligible name offers a transfer');
     $tile = storefrontDom($result['html']);
     same([1, '1'], [preg_match('/^\$\d+\.\d{2}$/', trim($tile->evaluate('string(//*[@data-register-total])'))), $tile->evaluate('string(//*[@data-term-line][not(@hidden)]/@data-term-line)')],
-        'Check a domain registered elsewhere and see what its transfer costs and adds.');
+        'transfer.check: Check a domain registered elsewhere and see what its transfer costs and adds.');
     $reads = $state->calls;
     same('taken', $store->check('transfer-placeholder.com',false,true)['status'], 'Hosting can use the name before the transfer check');
     same($reads + 1, $state->calls, 'The hosting lookup only reads registration');
@@ -133,7 +133,7 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
     $assertRefusal($check(), 'already in progress');
     $page = (new OwnedTransferController($store))->show($req(['name' => 'transfer-placeholder.com'], 'GET'))->render();
     expect(str_contains($page, 'data-mode="transfer"'), 'Transfer page requests transfer results');
-    expect(storefrontDom($page)->query('//*[@id="domains-before"]//li')->length > 0, 'Read what to do at the current registrar before the transfer.');
+    expect(storefrontDom($page)->query('//*[@id="domains-before"]//li')->length > 0, 'transfer.steps: Read what to do at the current registrar before the transfer.');
     // Transfer-only sales must not depend on a one-year registration check. The real Enom
     // adapter rejects that query when the synthetic registry requires at least two years.
     $public->states = ['active'];
@@ -244,7 +244,7 @@ $cases['date'] = static function () use (&$session, &$state, &$transferBindings,
     $public->created=$now->modify('-30 minutes')->format(DATE_ATOM);
     $recent=$check();$dom=storefrontDom($recent['html']);
     same('transfer_wait',$recent['status'],'A known registry lock is waiting, not an uncertain check');
-    expect(str_contains($recent['html'],StaffTime::day(StaffTime::local($now->modify('-30 minutes')->modify('+60 days')->getTimestamp()))),'The customer sees the exact public lock end');
+    expect(str_contains($recent['html'],StaffTime::day(StaffTime::local($now->modify('-30 minutes')->modify('+60 days')->getTimestamp()))),'transfer.refused: The customer sees the exact public lock end');
     same('Wait to transfer',trim($dom->query('//*[contains(@class,"domains-result__status")]')->item(0)->textContent),'The rendered status describes a dated wait');
     $failures=[];if(!str_contains($recent['html'],'Unlock this domain at your current registrar')){$failures[]='Dated wait must retain independent registrar unlock instruction';}
     fixtureRules($server, ['creation_lock_days'=>60]);

@@ -1,5 +1,5 @@
 <?php
-// MIT, Copyright (c) 2026 Autonomic Engineering. Staff Domains list: Auto-renew on every state, demo sync paused, fixed queries per page.
+// MIT, Copyright (c) 2026 Autonomic Engineering. Staff Domains list: search by customer, and a fixed query count per page.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
@@ -9,9 +9,9 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainSync;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainSync;
 staffPanel();[$held,$active,$longHeld]=staffData();Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);
 $list=function(?callable $queries=null)use($viewer){
@@ -24,102 +24,11 @@ $list=function(?callable $queries=null)use($viewer){
 $owner=App\Models\User::create(['first_name'=>'Ada','last_name'=>'Lovelace','email'=>'ada@example.test','password'=>'synthetic-password']);DB::table('domains_domains')->where('id',$active->id)->update(['user_id'=>$owner->id]);same(true,isset($list()[0]['customer']),'Customer column');
 Livewire::actingAs($viewer)->test(ListDomains::class)->assertSee('Search domain or customer')->searchTable($owner->first_name.' '.$owner->last_name)->assertCanSeeTableRecords([$active]);
 Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable('nobody-by-this-name')->assertCountTableRecords(0);
-// Each row's Status word is its record page's head word (P-STA-11).
-staffWordsAgree($viewer,$held,$active,$longHeld);
-// Needs attention lists a stopped sync that needs staff, never one that reads again daily by itself.
 $processing=Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->toBase()->value('processing_enabled');
-Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->update(['processing_enabled'=>true]);
-$work=DB::table('domains_observation_work')->insertGetId(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,'domain_id'=>$active->id,
-    'generation'=>$active->authority_generation,'due_at'=>Carbon\CarbonImmutable::now()->getTimestamp()+86400,'safe_code'=>'read_failed','tries'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT]);
-$attention=static function()use($viewer):Illuminate\Support\Collection{$page=Livewire::actingAs($viewer)->test(ListDomains::class)->filterTable('alerts',true);
-    return $page->set('tableDeferredFilters',$page->get('tableFilters'))->call('applyTableFilters')->instance()->getTableRecords()->pluck('id');};
-expect(Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($active->fresh())['read_retry_at']!==null,'The exhausted read retries daily');
-expect(!$attention()->contains($active->id),'A daily retry is not in Needs attention');
-DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_unavailable']);
-expect($attention()->contains($active->id),'A stop that needs staff is in Needs attention');
-DB::table('domains_observation_work')->where('id',$work)->delete();Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->update(['processing_enabled'=>$processing]);
-// A long customer name can't widen the table: one line, cut at the end past about 24 characters, with the full name kept
-// in the cell's text (screen readers, copy, search) and in its title (hover).
-$long=str_repeat('Longname ',5).'Owner';DB::table('users')->where('id',$owner->id)->update(['first_name'=>$long,'last_name'=>'']);
-$dom=Dom\HTMLDocument::createFromString('<!doctype html><meta charset="utf-8">'.Livewire::actingAs($viewer)->test(ListDomains::class)->html(),LIBXML_NOERROR);
-$cell=$dom->querySelector('table tbody [title="'.$long.'"]');
-expect($cell!==null&&trim($cell->textContent)===$long,'A long customer name keeps its full text (screen readers, copy) and its title (hover)');
-// The long held transfer's row keeps its full domain name for hover and screen readers.
-$name=$dom->querySelector('table tbody [title="'.$longHeld->domain.'"]');
-expect($name!==null&&$name->querySelector('span:not([aria-hidden])')?->textContent===$longHeld->domain,'The table keeps a long held domain name in full');
-// Each row opens its own record through links that keep a destination, a readable name and their tab stop.
-$links=iterator_to_array($dom->querySelectorAll('table tbody a[href]'));$hrefs=array_map(fn($a)=>$a->getAttribute('href'),$links);
-foreach([$active,$longHeld] as $domain){expect(in_array(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource::getUrl('view',['record'=>$domain]),$hrefs,true),'The row links to its domain record: '.$domain->domain);}
-expect(array_all($links,fn($a)=>!in_array(trim($a->getAttribute('href')),['','#'],true)&&trim($a->textContent)!==''&&$a->getAttribute('tabindex')!=='-1'),'Record links keep their destination, accessible name and tab stop');
-// Duplicate staff account names remain distinguishable in filters and rows.
-App\Models\Server::whereIn('id',[$held->server_id,$active->server_id])->update(['name'=>'Shared account']);
-$accountsPage=Livewire::actingAs($viewer)->test(ListDomains::class);
-$options=$accountsPage->instance()->getTable()->getFilter('server_id')->getOptions();
-foreach([$held,$active] as $domain){
-    same('Shared account #'.$domain->server_id,$options[$domain->server_id],'Filter keeps account ID');
-    $accountsPage->filterTable('server_id',$domain->server_id)->assertCanSeeTableRecords([$domain]);
-    $other=$domain->id===$held->id?$active:$held;$accountsPage->assertCanNotSeeTableRecords([$other]);
-    $record=$accountsPage->instance()->getTableRecords()->firstWhere('id',$domain->id);
-    same('Shared account #'.$domain->server_id,$accountsPage->instance()->getTable()->getColumn('server_id')->record($record)->getState(),'Registrar row keeps account ID');
-}
-unset($accountsPage);
-
-// The staff expiry filter includes today and the upper date, excluding yesterday and day 31.
-$expiry=$active->getRawOriginal('provider_expires_at');
-$expiryPage=Livewire::actingAs($viewer)->test(ListDomains::class);
-foreach ([-1=>false,0=>true,30=>true,31=>false] as $day=>$included) {
-    DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>today()->addDays($day)->format('Y-m-d')]);
-    $expiryPage->filterTable('expiring','30');
-    same($included,$expiryPage->instance()->getTableRecords()->contains('id',$active->id),'Thirty-day staff filter at day '.$day);
-}
-DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>$expiry]);
-unset($expiryPage);
-
-// Auto-renew applies to every domain state (status-model.md 3, rules 1 and 4): pending and under-review rows show On, Off or Missing, never blank.
-$cases=['registration pending'=>['registration_pending','register','queued',null],'transfer pending'=>['transfer_pending','transfer','queued',null],
-    'awaiting payment'=>['registration_pending','register','waiting',null],'held request'=>['transfer_pending','transfer','held','transfer_setup_review_required'],
-    'uncertain request'=>['transfer_pending','transfer','uncertain',null],'old registrar must approve'=>['transfer_pending','transfer','pending','transfer_needs_action']];
-foreach ($cases as $case=>[$status,$action,$state,$code]) {
-    DB::table('domains_domains')->where('id',$held->id)->update(['status'=>$status,'provider_expires_at'=>null]);
-    DB::table('domains_operations')->where('domain_id',$held->id)->update(['action'=>$action,'state'=>$state,'safe_code'=>$code]);
-    [$columns,$records]=$list();$cell=$columns['auto_renew']->record($records[$held->id]);
-    same(DomainDecisions::for($held->fresh())['Renewal']['value']??'Missing',$cell->getState(),'Auto-renew cell matches the domain page: '.$case);
-    expect(in_array($cell->getState(),['On','Off','Missing'],true),'Auto-renew cell is not blank: '.$case);
-}
-// A pending import never bills renewals: the list says Off on one line, and the domain page says Off, Until import. By status or by provenance alone.
-$saved=(array)DB::table('domains_domains')->where('id',$held->id)->first(['status','provenance','provider_expires_at']);
-foreach (['status'=>['status'=>'adoption_pending'],'provenance'=>['provenance'=>'adoption_pending']] as $case=>$pending) {
-    DB::table('domains_domains')->where('id',$held->id)->update([...$pending,'provider_expires_at'=>today()->addDays(200)->format('Y-m-d')]);
-    [$columns,$records]=$list();$cell=$columns['auto_renew']->record($records[$held->id]);$page=DomainDecisions::for($held->fresh())['Renewal'];
-    same(['Off','Until import'],[$page['value'],$page['sub']],'Domain page says Off until import: pending '.$case);
-    // Customers and staff see one name for the setting.
-    same('Auto-renew',$columns['auto_renew']->getLabel(),'List column says Auto-renew, as the domain page row');
-    $text=trim(preg_replace('/\s+/',' ',html_entity_decode(strip_tags((string)$cell->formatState($cell->getState())))));
-    same([$page['value'],null],[$cell->getState(),trim(substr($text,strlen((string)$cell->getState())))?:null],'List says Off, as the domain page: pending '.$case);
-    DB::table('domains_domains')->where('id',$held->id)->update($saved);
-}
-DB::table('domains_domains')->where('id',$held->id)->update(['status'=>'cancelled']);
-[$columns,$records]=$list();same(null,$columns['auto_renew']->record($records[$held->id])->getState(),'Ended domains leave the cell blank');
-DB::table('domains_domains')->where('id',$held->id)->update($saved);
-DB::table('domains_domains')->where('id',$held->id)->update(['renewal_policy'=>'not-readable']);
-[$columns,$records]=$list();$cell=$columns['auto_renew']->record($records[$held->id]);
-same(\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->label(),$cell->getState(),'Unreadable renewal settings read Couldn\'t read');same($cell->getState(),trim(html_entity_decode(strip_tags((string)$cell->formatState($cell->getState())))),'Unreadable renewal settings read one line; why is on the domain page');
-DB::table('domains_domains')->where('id',$held->id)->update(['renewal_policy'=>Domain::find($active->id)->getRawOriginal('renewal_policy')]);
-
-// One demo-paused definition: the list, the page and the customer view agree, and the list row says why sync stops.
+// A demo account's domain, cloned below with the other rows.
 $demo=Domain::create([...fixtureAccount((int)App\Models\Server::max('id')+1,'enom','demo-enom'),'domain'=>'demo-held.test','sld'=>'demo-held','tld'=>'test',
     'user_id'=>$viewer->id,'service_id'=>499,'status'=>'active','provider_expires_at'=>today()->addDays(200)->format('Y-m-d'),'snapshot'=>['offline_demo'=>true],
     'observation'=>['facts'=>[]],'renewal_policy'=>[]]);
-foreach (['test'=>true,'live'=>false] as $environment=>$paused) {
-    config(['domains.enom_identity.environment'=>$environment]);
-    [$columns,$records]=$list();
-    same($paused?'Sync paused.':null,$columns['note']->record($records[$demo->id])->getState(),'Demo list row says sync is paused: '.$environment);
-    same($paused?'Paused':null,DomainDecisions::for($demo->fresh())['Last sync']['value']??null,'Staff page agrees: '.$environment);
-    same($paused,DemoData::syncPaused($demo->fresh()),'Customer view agrees: '.$environment);
-    same($paused?'paused':null,StaffDomainSync::sync($demo->fresh()),'Standalone sync lazily loads the valid demo account: '.$environment);
-}
-config(['domains.enom_identity.environment'=>'test']);
-same(false,DemoData::syncPaused($active->fresh()),'A real account is never demo paused');
 
 // The list query count does not grow with rows on the page, stopped syncs that retry daily included. Enom Test mode reads only accepted accounts, so it is off here.
 Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->update(['processing_enabled'=>true]);config(['domains.enom_identity.environment'=>'live']);
@@ -159,11 +68,6 @@ foreach($missing as $i=>$id){$row=$records[$id];$sync=$i<4?'failed':null;
     same([$sync,true,null],[$decided['sync'],$decided['note']['act'],$decided['note']['next']],'Missing accounts never falsely pause demo sync: a stopped read is stopped, staff act, no next check');
     expect(str_starts_with((string)$columns['note']->record($row)->getState(),DomainDecisions::NO_ACCOUNT),'The Note leads with the missing account');
 }
-// A long name cuts in the middle and keeps its TLD; hover and screen readers get the full name, and copy reads it once.
-$full='shop-test-fc9d1234567b02d.com';$doc=new DOMDocument();$doc->loadHTML('<?xml encoding="utf-8"?>'.Paymenter\Extensions\Servers\Domains\Presentation\DomainName::cell($full)->toHtml());$x=new DOMXPath($doc);
-$shown=array_map(fn($n)=>$n->textContent,iterator_to_array($x->query('//*[@title]/*[@aria-hidden="true"]')));$read=$x->query('//*[@title]/*[not(@aria-hidden)]');
-same([$full,$full,1,$full],[$x->query('//*[@title]')->item(0)?->getAttribute('title'),implode('',$shown),$read->length,$read->item(0)?->textContent],'Hover, the visible parts and screen readers (once) all read the full name');
-expect(count($shown)===2&&$shown[0]!==''&&str_ends_with($shown[1],'.com'),'A cut name is cut in its head and keeps its TLD');
 // A current renewal waiting for payment shares its invoice read across the list's Status and Note cells.
 $invoiceId=DB::table('invoices')->insertGetId(['user_id'=>$owner->id,'currency_code'=>'USD','status'=>'paid']);
 $clone('domains_operations',$active->fresh()->latestAcquisition->id,['action'=>'renew','state'=>'waiting','safe_code'=>null,

@@ -70,6 +70,12 @@ class AffectedTests(unittest.TestCase):
                 mock.patch.object(sys, 'argv', ['affected.py', '--all']), self.assertRaisesRegex(SystemExit, 'tests/gone-test.php'):
             affected.main()
 
+    def test_a_map_key_named_twice_is_refused_by_name(self):
+        path = self.root/'map.json'
+        path.write_text('{"explicit": {"Domains/Support/Clock.php": ["tests/clock-test.php"], "Domains/Support/Clock.php": ["tests/other-0-test.php"]}}')
+        with self.assertRaisesRegex(SystemExit, '"Domains/Support/Clock.php" is named twice'):
+            affected.read_map(path)
+
     def test_shards_hold_each_test_once_and_spread_slow_tests(self):
         tests = [f'tests/t{n}-test.php' for n in range(10)] + ['tests/test_installed_a.py', 'tests/slow-test.php']
         plan = affected.shards(tests, 4, 3, {'slow-test.php'})

@@ -9,10 +9,12 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts};
 
-$reset=nativeFixtureCheckpoint();$seeds=[];
-$kind = STAFF_RELEASE_KIND;
 // Every registrar read and send this fixture can reach: commerce and reconciliation readers, the renewal wire and writer, and the order sender.
 $registrarIo=static fn():array=>['reads'=>$reads->calls,'reconciliation'=>count($observation->calls),'renewal_reads'=>count($state->calls),'renewal_writes'=>$state->writes,'sends'=>$writer->calls];
+// Each kind is its own case: rows, cache, container, ports and config return to the prepared fixture before the next kind.
+$fixture=get_defined_vars();$cases=[];
+foreach(STAFF_RELEASE_KINDS as $kind){$cases[$kind]=static function()use($fixture,$kind):void{extract($fixture);
+$reset=nativeFixtureCheckpoint();$seeds=[];$mismatches=[];
 foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice','retained-cap-enabled','retained-cap-disabled','contact-recovery','contact-peer','contact-owner','contact-limit','contact-authority','contact-cutoff','permission','complimentary','complimentary-permission','missing-code','invalid-code','missing-paid-at','invalid-paid-at','expired-deadline'] as $fault){
     config($deployment);
     if(str_starts_with($fault,'retained-cap')&&$kind==='renew'){continue;}
@@ -76,8 +78,9 @@ foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice
     Auth::setUser($staff);enomTestSite();
     if($fault==='retained-cap-disabled'){config(['domains.enom_identity.environment'=>null]);}
     if(in_array($fault,['permission','complimentary-permission'],true)){$staff->role->update(['permissions'=>array_values(array_diff($all,[$fault==='permission'?'admin.domains.manage':'admin.domains.fund']))]);}
-    $row=$row->fresh();$before=$row->getRawOriginal();$io=$registrarIo();$reading=true;
-    $visible=RequestOffers::relevant('release',$row);$notice=RequestFacts::notice($row);$reading=false;
+    $row=$row->fresh();$before=$row->getRawOriginal();$io=$registrarIo();$reading->on=true;
+    $visible=RequestOffers::relevant('release',$row);$notice=RequestFacts::notice($row);$reading->on=false;
+    same([],$reading->writes,'Offer loads read-only facts without locks: '.$kind.':'.$fault);
     $guidance($row,$notice,$visible);
     $facts=RequestFacts::for($row);expect(!($facts['unreadable']??false),'Held request remains readable: '.$kind.':'.$fault);
     same($financialFacts,array_intersect_key($facts,$financialKeys),'Held request preserves financial facts: '.$kind.':'.$fault);
@@ -99,6 +102,8 @@ foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice
     $staff->role->update(['permissions'=>$all]);$user->properties()->where('key','phone')->update(['value'=>'+1.2025550100']);
 }
 expect($mismatches===[],'Actual state offer/writer mismatch: '.implode(', ',$mismatches));
-
 same(0,$state->writes,'Local recovery never sends');
+};}
+require_once __DIR__.'/fixture-cases.php';
+nativeFixtureCases($cases,array_intersect_key($fixture,array_flip(['clock','staff','user','state','reads','observation','writer','cycles'])));
 $nativeSuccessful=true;

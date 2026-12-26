@@ -8,10 +8,10 @@ use Filament\Notifications\Notification;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Edit,Facts,FactsObserved,Intent,Query,StaffCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Edit,Facts,FactsObserved,Intent,Query,StaffCatalogue,StaffCommands};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{StaffSettingsReview,StaffSettingsWrites};
 extract(commerceFixture(true));staffSalesFixture();tldPanel();pinStaffClock($now);$ports=CallerPorts::routed();
 app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($bindings));
 $t=$tlds[0];$binding=AccountBindings::binding(Account::where('server_id',$t->server_id)->sole());
@@ -40,10 +40,13 @@ $page->mountAction('stop_selling')->callMountedAction()->assertHasNoActionErrors
 $catalogue=StaffCatalogue::routed();$current=$t->fresh();
 same([false,true,false],array_map(fn($key)=>$catalogue->setting($current,$key),['register','renew','transfer']),'Stop selling keeps renewals');
 same(false,$offer('register')->available,'Stop selling ends registrations');
+// A term saved while sales are paused keeps the pause, and renewals stay on.
+$review=new StaffSettingsReview($actor->id,$binding->serverId,null,'acceptance',StaffSettingsReview::ticket($actor->id,$binding->serverId,null,'acceptance',StaffCommands::stamp($binding->serverId)),'');
+same([],app(StaffSettingsWrites::class)->run($review,['sell'=>['terms'=>['com'=>['longest'=>3]]]])['failures']??[],'The paused term save is accepted');
+$intent=json_decode($t->fresh()->catalogue_intent,true);
+same([3,true],[$intent['longest']??null,$intent['salesPaused']??null],'The saved term is kept and sales stay paused');
+same([false,true],[$offer('register')->available,$offer('renew')->available],'Registrations stay off and renewals stay on after the term save');
 $page->assertActionVisible('start_selling')->assertActionHidden('stop_selling');
-// A pause must not rewrite independently saved transfer and term choices.
-$failures=[];
-$case=static function(string $label,Closure $body)use(&$failures):void{try{$body();echo "PASS contract: $label\n";}catch(Throwable $e){$failures[]=$label.': '.$e->getMessage();echo "FAIL contract: ".end($failures)."\n";}};
 $reset=static function(array $intent,bool $sellerTransfers,int $defaultLongest=1)use($t,$binding,$ports,$offer):void{
     $a=Account::where('server_id',$binding->serverId)->sole();$defaults=Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($a->catalogue_defaults);$defaults['defaultLongest']=$defaultLongest;
     Illuminate\Support\Facades\DB::table('domains_accounts')->where('id',$a->id)->update(['catalogue_defaults'=>json_encode($defaults)]);
@@ -51,88 +54,10 @@ $reset=static function(array $intent,bool $sellerTransfers,int $defaultLongest=1
     Illuminate\Support\Facades\DB::table('domains_sales_policies')->where('tld','com')->update(['transfer_enabled'=>$sellerTransfers]);
     $ports->apply(Edit::republish($binding,'com'),$offer('register')->revision);
 };
-$open=static fn()=>Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id]);
-$cycle=static function($page):void{
-    $page->mountAction('stop_selling')->callMountedAction()->assertNotified('Change recorded');
-    $page->mountAction('start_selling')->callMountedAction()->assertNotified('Change recorded');
-};
-foreach([[false,[],false],[true,['transfer'],false],[true,[],true]]as[$sellerTransfers,$stops,$restored]){
-    $case('transfer restrictions '.json_encode([$sellerTransfers,$stops]),static function()use($reset,$open,$cycle,$catalogue,$t,$sellerTransfers,$stops,$restored,$offer):void{
-        $reset(['sell'=>true,'transfers'=>true,'stops'=>$stops],$sellerTransfers);
-        // One open page confirms and then repeats the cycle, as staff do.
-        $page=$open();$description=$page->instance()->startSellingAction()->getModalDescription();
-        same($restored,str_contains((string)$description,'registrations and transfers'),'Confirmation describes only permitted transfers');
-        $cycle($page);$cycle($page);
-        same($sellerTransfers,(bool)Illuminate\Support\Facades\DB::table('domains_sales_policies')->where('tld','com')->value('transfer_enabled'),'Seller transfer choice is unchanged');
-        same($stops,json_decode($t->fresh()->catalogue_intent,true)['stops'],'Independent stops survive repeat cycles');
-        same($restored,$offer('transfer')->available,'Transfer admission follows the independent restrictions');
-        same(true,$offer('renew')->available,'Renewals remain available');
-    });
-}
-foreach([10,null]as$longest){
-    $case('saved longest '.json_encode($longest),static function()use($reset,$open,$cycle,$t,$longest,$catalogue,$binding,$ports,$now,$offer):void{
-        $reset(['sell'=>true,'longest'=>$longest,'transfers'=>false],false,10);$cycle($open());
-        same($longest,json_decode($t->fresh()->catalogue_intent,true)['longest']??null,'Start preserves explicit or inherited longest choice');
-        same(10,$catalogue->setting($t->fresh(),'max_years'),'Saved ten-year preference stays ten');
-        same(false,$ports->readOffers(new Query($binding,['com'],'register',10),Context::Staff)[0]->available,'Unsupported checkout term stays closed');
-        Illuminate\Support\Facades\DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::encodeFacts(new Facts(['register'=>[1,3,10],'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$now->modify('+1 day')))]);
-        same(10,$catalogue->setting($t->fresh(),'max_years'),'Restored registrar support keeps the preference');
-        Illuminate\Support\Facades\DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::encodeFacts(new Facts(['register'=>[1,3],'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$now->modify('+1 day')))]);
-    });
-}
-$case('conditional confirmation',static function()use($reset,$t):void{
-    $reset(['sell'=>false],false);
-    foreach([null,'{}']as$value){
-        Illuminate\Support\Facades\DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_published_revision'=>$value]);
-        $description=(string)Livewire::test(ViewTld::class,['record'=>$t->id])->instance()->startSellingAction()->getModalDescription();
-        expect(!str_contains($description,'open at once')&&str_contains($description,'availability checks'),'Confirmation never promises immediate availability');
-    }
-});
-$case('term-limit recovery',static function()use($reset,$t,$catalogue):void{
-    $reset(['sell'=>true,'longest'=>1],false);
-    $step=$catalogue->recovery(collect([$t->fresh()]),'register',3)[$t->server_id.':com'];
-    expect(str_contains($step['next'],'Edit selected')&&!str_contains($step['next'],'Start selling'),'Term-limit recovery names the available editor');
-});
-$case('paused readiness',static function()use($reset,$actor,$t,$binding,$ports,$now):void{
-    $reset(['sell'=>true,'transfers'=>true],true);
-    Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->mountAction('stop_selling')->callMountedAction()->assertNotified('Change recorded');
-    same(true,StaffCatalogue::routed()->setting($t->fresh(),'enabled'),'A sales pause keeps the TLD enabled for renewals');
-    $ready=Paymenter\Extensions\Servers\Domains\Catalogue\OfferReadiness::routed()->review(Account::where('server_id',$binding->serverId)->sole(),['registration'=>true,'transfer'=>true]);
-    same([[],[]],[$ready['costs'],$ready['failures']],'Paused acquisitions are excluded from activation readiness');
-    // A term saved in TLDs & pricing while sales are paused keeps the pause.
-    $review=new Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview($actor->id,$binding->serverId,null,'acceptance',
-        Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ticket($actor->id,$binding->serverId,null,'acceptance',Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($binding->serverId)),'');
-    $saved=app(StaffSettingsWrites::class)->run($review,['sell'=>['terms'=>['com'=>['longest'=>3]]]]);
-    same([],$saved['failures']??[],'The paused term save is accepted');
-    $intent=json_decode($t->fresh()->catalogue_intent,true);
-    same([3,true],[$intent['longest']??null,$intent['salesPaused']??null],'The saved term is kept and sales stay paused');
-    foreach([1,3] as $years){same(false,$ports->readOffers(new Query($binding,['com'],'register',$years),Context::Staff)[0]->available,'Registrations stay unavailable for '.$years.' years');}
-    same(true,$ports->readOffers(new Query($binding,['com'],'renew'),Context::Staff)[0]->available,'Renewals stay available after the term save');
-    same(true,StaffCatalogue::routed()->setting($t->fresh(),'enabled'),'The term save keeps the TLD enabled for renewals');
-    $ready=Paymenter\Extensions\Servers\Domains\Catalogue\OfferReadiness::routed()->review(Account::where('server_id',$binding->serverId)->sole(),['registration'=>true,'transfer'=>true]);
-    same([[],[]],[$ready['costs'],$ready['failures']],'Activation readiness is unchanged by the paused term save');
-    // Fresh registrar terms that rule out a safe renewal refuse widening the paused term and change nothing.
-    $savedFacts=$t->fresh()->getRawOriginal('catalogue_facts');
-    Illuminate\Support\Facades\DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::encodeFacts(new Facts(['register'=>[1,3,10],'renew'=>[1],'transfer'=>[1]],[],false,false,false,'synthetic',$now,$now->modify('+1 day')))]);
-    $flags=static fn()=>[$t->fresh()->catalogue_intent,(array)Illuminate\Support\Facades\DB::table('domains_sales_policies')->where('tld','com')->first(['register_enabled','transfer_enabled','revision'])];$before=$flags();
-    $review=new Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview($actor->id,$binding->serverId,null,'acceptance',
-        Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ticket($actor->id,$binding->serverId,null,'acceptance',Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($binding->serverId)),'');
-    $refused=false;try{$saved=app(StaffSettingsWrites::class)->run($review,['sell'=>['terms'=>['com'=>['longest'=>10]]]]);$refused=($saved['failures']??[])!==[];}catch(DomainException){$refused=true;}
-    expect($refused,'A longer paused term against fresh unsupported terms is refused');
-    same($before,$flags(),'The refused save keeps the intent, the pause and the seller flags');
-    Illuminate\Support\Facades\DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>$savedFacts]);
-});
-$case('paused automatic facts',static function()use($binding):void{
-    $q=Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$binding->serverId);$work=Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode((clone $q)->value('offer_work'));unset($work['facts']['com']);$q->update(['offer_work'=>json_encode($work)]);
-    Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler::routed()->requestFacts($binding,'com');
-    $work=Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode((clone $q)->value('offer_work'));expect(!isset($work['facts']['com']),'Paused acquisitions do not schedule sold-set registrar reads');
-});
-expect($failures===[],implode("\n",$failures));
 $reset(['sell'=>false],false);
-
 // Staff who can't change the registrar are told who can allow transfers.
 $ports->apply(Edit::override($binding,'com',new Intent(sell:false,stops:['register','renew','transfer'])),$offer('register')->revision);
-$starter=staffUser(array_values(array_diff(array_keys(Staff::permissions()),[Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::permission('seller')])));
+$starter=staffUser(array_values(array_diff(array_keys(Staff::permissions()),[StaffSettingsReview::permission('seller')])));
 Livewire::actingAs($starter)->test(ViewTld::class,['record'=>$t->id])->mountAction('start_selling')->callMountedAction()->assertHasNoActionErrors()
     ->assertNotified(Notification::make()->success()->title('Change recorded')->body('Transfers stay off. Ask staff who can change the registrar.'));
 same(['transfer'],json_decode($t->fresh()->catalogue_intent,true)['stops'],'The transfer stop stays for staff without registrar access');

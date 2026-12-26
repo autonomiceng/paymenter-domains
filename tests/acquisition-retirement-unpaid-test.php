@@ -161,7 +161,7 @@ $cases['staff'] = static function () use (&$background, &$new, &$key, &$ticket, 
     $key=$ticket($staffOp);$other=staffUser($permissions);commerceReject(fn()=>$retirement->retire($staffOp->domain_id,$other,$key,'Wrong actor refuses'));
     $prior=$staffOp->fresh();StoredWait::unpaid($prior,'pending')->check('Refused retirements leave the unpaid order waiting');same('pending',App\Models\Invoice::find($staffOp->invoice_id)->status,'Refused retirements leave the unpaid order waiting');
     $retirement->retire($staffOp->domain_id,$staff,$ticket($staffOp),str_repeat('🦦',500));
-    same(null,$staffOp->domain->fresh()->reservation_name,'Staff action releases unpaid name');same('cancelled',App\Models\Invoice::find($staffOp->invoice_id)->status,'Staff action closes sole pending debt');
+    same(null,$staffOp->domain->fresh()->reservation_name,'Staff action releases unpaid name');same('cancelled',App\Models\Invoice::find($staffOp->invoice_id)->status,'request.cancel-unpaid: Staff action closes sole pending debt');
     $audit=$staffOp->fresh()->policy['unpaid_retirement'];same($staff->id,$audit['actor_id'],'Staff audit actor');same(str_repeat('🦦',500),$audit['reason'],'Staff audit reason');same($prior->state,$audit['before']['operation'],'Staff audit prior state');
     commerceReject(fn()=>$retirement->retire($staffOp->domain_id,$staff,$key,'Replay cannot retire again'));
     commerceReject(fn()=>operationWrite($staffOp->fresh(),['policy'=>array_diff_key($staffOp->fresh()->policy,['unpaid_retirement'=>true])]));

@@ -37,9 +37,6 @@ function tldColumns(array $values,?\Paymenter\Extensions\Servers\Domains\Models\
     if(isset($values['max_years'])){$intent['longest']=(int)$values['max_years'];}
     return [...array_diff_key($values,array_flip($keys)),'catalogue_intent'=>$values['catalogue_intent']??json_encode($intent,JSON_THROW_ON_ERROR)];
 }
-/** Copy an offer's native registration and transfer products, plans and prices, the one store of their retail, to a
- * cloned offer row. $to carries the clone's id, server_id, registrar_key and tld. */
-function copyNativeOffer(object $from,object $to): void { copyNativeOffers($from,[$to]); }
 /** The same copy for many clones: each template row is read once and the copies are inserted in batches. */
 function copyNativeOffers(object $from,array $clones): void
 {
