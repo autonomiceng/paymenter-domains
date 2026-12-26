@@ -7,6 +7,3 @@ function enomTestSite(): void
 {
     config(['domains.enom_identity.environment' => 'test']);
 }
-
-/** Renewals follow Registrar requests, so nothing is saved for them. The callers go with the next commit. */
-function registrarFeaturesOn(int|App\Models\Server $server, string ...$features): void {}

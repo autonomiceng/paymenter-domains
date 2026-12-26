@@ -27,7 +27,7 @@ foreach ([false, true] as $auto) {
     [$original, $binding] = $prepare($auto?'funded-auto-placeholder.com':'funded-manual-placeholder.com');
     same('succeeded', $reconcile->run($original->id)->state, 'Real holding anchor');
     $d = $original->domain()->firstOrFail(); $d->service->update(['billing_agreement_id'=>$a->id]);
-    fixtureRules($product->server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
+    fixtureRules($product->server, ['early_renewal'=>true]);
     $clock->instant = new DateTimeImmutable('2027-09-27T12:00:00Z');
     activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);$observeRenewalCost($binding);
     $invoice = $billing->invoice($d->id, $auto ? null : $user); $op = Operation::where('invoice_id',$invoice->id)->sole();

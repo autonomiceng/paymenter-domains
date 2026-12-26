@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers
 extract(commerceFixture(true, ending: 'net', registrars: ['enom']));
 $b = AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
 enomTestSite();
-registrarFeaturesOn($b->serverId, 'renewal');
 $offers = CallerRouting::resolve(AcquisitionOffers::class);
 $command = new Paymenter\Extensions\Servers\Domains\Console\PriceMatch;
 $console = new Symfony\Component\Console\Application; $console->add($command); $command->setLaravel(app());

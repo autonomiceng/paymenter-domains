@@ -43,7 +43,6 @@ foreach([['deleteDay',''],['deleteDay','0'],['deleteDay','unknown'],['reactivate
     same(1,Operation::where('domain_id',$d->id)->where('action','renew')->count(),'Missing or conflicting fresh lifecycle creates no invoice');
 }
 // A refused scheduled quote retries after fifteen minutes; explicit owner requests remain available.
-fixtureRules($server, ['scheduled_invoices'=>true]);
 Cache::flush();$state->expired='RGP';$state->calls=[];
 commerceReject(fn()=>$lateBilling->invoice($d->id));$readCount=count($state->calls);expect($readCount>0,'First scheduled late quote reads the registrar');
 Cache::forget('domains-write-slot:'.$b->fingerprint); // Simulate expiry of the independent short account slot.

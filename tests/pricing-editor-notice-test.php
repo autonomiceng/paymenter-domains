@@ -21,7 +21,6 @@ app()->instance(Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCat
 // and the reviewed renewal and transfer protocols, then rebuild that composition with this fixture's account bindings.
 enomTestSite();
 $enom=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
-registrarFeaturesOn($enom->serverId,'renewal');
 Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();
 app('view')->addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 same(null,PricingEditorNotice::missing(),'Pinned pricing notice hooks are available');

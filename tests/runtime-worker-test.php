@@ -122,7 +122,6 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     fixtureReminders(changes: ['enabled'=>true]);
     fixtureRules($a->server_id, ['early_renewal'=>true]);$clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');
     activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$offerPorts);
-    fixtureRules($d->service->product->server, ['scheduled_invoices'=>true]);
     $invoice=app(DomainBilling::class)->invoice($d->id,$i===0?$user:null);$expiryDebts[]=[$d,$invoice];$renew=Operation::where('invoice_id',$invoice->id)->sole();
     $dto=$presenter->service($user,$d->service_id);same('2027-10-11',$dto->renewalDue,'Renewal payment date separate from expiry');same('2027-10-18',$dto->expiry,'Confirmed expiry unchanged');expect(isset($presenter->invoice($user,$invoice->id)[$renew->invoice_item_id]),'Retained renewal line uses invoice binding');
     $invoiceLine=static fn($debt,$itemId)=>$presenter->invoice($user,$debt->id)[$itemId]??throw new RuntimeException('Expected bound invoice line');

@@ -68,7 +68,6 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         // retained plans; sale admission remains independently closed until acceptance returns.
         $deployment = config('domains');
         config(['domains.enom_identity.environment' => null]);
-        registrarFeaturesOn($binding->serverId, 'renewal');
         (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
         // Check before synthetic fixture ports or a later edit can repair the installed publication.
         Illuminate\Support\Once::flush();

@@ -31,7 +31,7 @@ extract($fixture=adoptionCommitFixture());
 $cases['consequences']=static function()use($fixture):void {extract($fixture);
 require dirname(__DIR__).'/Domains/routes/owned.php'; app('router')->getRoutes()->refreshNameLookups();
 $server = $product->server;
-fixtureRules($server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
+fixtureRules($server, ['early_renewal'=>true]);
 $invoices = [];
 foreach (['paid', 'cancelled', 'pending'] as $status) {
     $invoice = Invoice::create(['user_id' => $owner->id, 'currency_code' => 'USD', 'status' => $status]);

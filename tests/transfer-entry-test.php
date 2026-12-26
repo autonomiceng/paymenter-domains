@@ -10,7 +10,6 @@ use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 // Exercise the installed customer adapter with independent local TEST deployment and transfer review premises.
 enomTestSite();
 $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
-registrarFeaturesOn($binding->serverId,'renewal');
 $store=new Storefront($native,$bindings,activeFixtureEligibility($bindings,$clock, $offers),$clock);
 app()->instance(Storefront::class,$store);
 $controller=new OwnedDomainController($owners);$search=new StorefrontController($store);

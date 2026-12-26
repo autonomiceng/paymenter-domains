@@ -16,7 +16,7 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $renewalGroup='replacement';
 $renewalCases=['replacement'];
 require __DIR__.'/enom-renewal-holders.php';
-fixtureRules($server, ['early_renewal'=>true, 'scheduled_invoices'=>true]);
+fixtureRules($server, ['early_renewal'=>true]);
 require __DIR__.'/enom-renewal-execution-fixture.php';
 require __DIR__.'/enom-renewal-replacement.php';
 

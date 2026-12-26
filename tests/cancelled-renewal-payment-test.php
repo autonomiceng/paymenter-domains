@@ -118,7 +118,6 @@ class ClearanceReceiptGateway extends MoneyReceiptGateway {
 }
 class_alias(ClearanceReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic receipt ledger','type'=>'gateway','enabled'=>true]);
-fixtureRules($product->server, ['scheduled_invoices'=>true]);
 require_once dirname(__DIR__).'/Domains/routes/owned.php';
 require_once dirname(__DIR__).'/Domains/routes/web.php';
 app('router')->getRoutes()->refreshNameLookups();

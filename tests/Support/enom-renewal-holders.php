@@ -28,7 +28,6 @@ if(is_file($receipt.'.renewal-holders')){
 }else{
 // Independent current annual evidence replaces the preceding transfer fixture's support.
 Auth::setUser($staff);enomTestSite();
-registrarFeaturesOn($server,'renewal');
 $tld=installedOfferEvidence($binding,$clock);
 $write('acceptance',['sell'=>['terms'=>['com'=>['longest'=>1,'transfer'=>false]]]]);
 $write('probe');$write('publish',[],$tld->id);

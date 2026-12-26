@@ -16,7 +16,6 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$cl
 $deployment=[];foreach(['domains.enom_identity.environment','domains.enom_test_sends_per_day','domains.enom_test_sends_per_minute'] as $key){$deployment[$key]=config($key);}
 config(['domains.enom_identity.environment'=>'test','domains.enom_test_sends_per_day'=>10000,'domains.enom_test_sends_per_minute'=>10000]);
 $server=$product->server;
-registrarFeaturesOn($server,'renewal');
 fixtureRules($server, ['late_renewal'=>true]);
 Cache::flush();$invoice=(new DomainBilling($renewBindings,$guard,$clock,catalogue: $GLOBALS['caps']??null))->invoice($d->id,$user,1);
 $op=Paymenter\Extensions\Servers\Domains\Models\Operation::where('invoice_id',$invoice->id)->sole();

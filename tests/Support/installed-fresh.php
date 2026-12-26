@@ -46,7 +46,6 @@ function installedFreshCommerceFixture(): array
     $bindings->setProcessing($server->id,true,static fn()=>null);
     // Synthetic TEST deployment and protocol acceptance; the installed routing/feature guards stay real.
     enomTestSite();
-    registrarFeaturesOn($server,'renewal');
     $ports=CallerPorts::routed();expect($ports instanceof CallerPorts,'Fresh checkout uses installed active ports');
     $costs=[];
     foreach([['register','6.0000'],['renew','8.0000']]as[$action,$amount]){$costs[]=new Cost($action,1,true,$amount,Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$now,$now->modify('+1 day'));}

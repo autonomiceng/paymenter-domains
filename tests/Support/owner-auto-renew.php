@@ -24,7 +24,7 @@ $preference=new OwnerAutoRenew($clock);$controller=new OwnerAutoRenewController(
 $session=app('request')->session();$other=commerceUser();
 $holder=static function(string $name)use($prepare,$reconcile){[$op,$binding]=$prepare($name);same('succeeded',$reconcile->run($op->id)->state,'Confirmed registration');return [$op->domain()->firstOrFail(),$binding];};
 $server=$product->server;
-fixtureRules($server, ['early_renewal'=>true, 'scheduled_invoices'=>true]);
+fixtureRules($server, ['early_renewal'=>true]);
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');
 $req=static function($domain,array $data,$actor=null,string $intent='auto-renew')use($session,$user):Request {
     $r=Request::create('/domains/'.$domain->id.'/auto-renew','POST',$data);$r->setUserResolver(fn()=>$actor??$user);$r->setLaravelSession($session);

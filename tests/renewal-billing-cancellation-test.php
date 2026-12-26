@@ -18,7 +18,7 @@ $billing = new DomainBilling($bindings, $guard, $clock,catalogue: $GLOBALS['caps
 same('succeeded',$reconcile->run($original->id)->state,'Real completed cancellation anchor');
 $d=$original->domain()->firstOrFail();$s=$d->service;
 $server = $product->server; $setting = static fn ($key, $value) => fixtureRules($server, [$key => $value]);
-$setting('scheduled_invoices',true);$setting('early_renewal',false);
+$setting('early_renewal',false);
 require __DIR__.'/Support/cancelled-billing.php';
 // A cancelled renewal invoice reads cancelled only while the renewal is proven unpaid and unsent. Otherwise it stays under review with its registrar check.
 require __DIR__.'/Support/owner-pages.php';

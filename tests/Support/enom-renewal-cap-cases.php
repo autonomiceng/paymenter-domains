@@ -16,7 +16,7 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $renewalGroup='cap';
 $renewalCases=['cap'];
 require __DIR__.'/enom-renewal-holders.php';
-fixtureRules($server, ['early_renewal'=>true, 'scheduled_invoices'=>true]);
+fixtureRules($server, ['early_renewal'=>true]);
 require __DIR__.'/enom-renewal-execution-fixture.php';
 $start('cap');$op=$ops['cap'];config(['domains.enom_test_sends_per_day'=>$recentSends()+11]);
 (new RuntimeWork($clock,new RuntimePorts))->operation($op->id);same(['held','enom_test_renewal_call_cap'],[$op->fresh()->state,$op->fresh()->safe_code],'Cap before write is held safely');same([],array_values(array_filter($GLOBALS['enomWire']['forms'],fn($p)=>$p['Command']==='Extend')),'Cap sends no write');same(false,\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op->fresh())->sealed(),'Cap precedes seal');same(11,count($GLOBALS['enomWire']['forms']),'The refused twelfth read is not sent');

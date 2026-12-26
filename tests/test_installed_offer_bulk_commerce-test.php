@@ -33,7 +33,6 @@ same(['$7.80', '$10.40'], [$annualPublic['price'], $annualPublic['renew']], 'Ann
 $public = $annualPublic;
 // Fixture writes above are synthetic; customer checkout uses the actual installed permission callback.
 enomTestSite();
-registrarFeaturesOn($binding->serverId, 'renewal');
 \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();
 $offers = new AcquisitionOffers(\Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts::routed(), $bindings, $native);
 $admission->fixtureOffers = $eligibility->fixtureOffers = $offers;

@@ -48,7 +48,7 @@ $restore = changeAcquisitionEvidence($completed, 'admission', static function (a
 try {
     Cache::flush(); same(RenewalCode::Cost,$admit->check($request)->code,'No ordinary proof means Cost, never inferred from Active');
 } finally { $restore(); }
-fixtureRules($completed->server_id, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
+fixtureRules($completed->server_id, ['early_renewal'=>true]);
 $billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null); $invoice=$billing->invoice($completed->domain_id,$user);
 $renew=Paymenter\Extensions\Servers\Domains\Models\Operation::where('invoice_id',$invoice->id)->sole();
 same('2028-01-01',$renew->base_expires_at->format('Y-m-d'),'Renewal bills from NameSilo transfer anchor'); same('2029-01-01',$renew->expected_expires_at->format('Y-m-d'),'Fixed full renewal term');

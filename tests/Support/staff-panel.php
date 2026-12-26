@@ -88,7 +88,7 @@ function staffRowsStandard(mixed $page, array $hidden=[], array $money=[]): void
 function staffRenewalsOn(\Paymenter\Extensions\Servers\Domains\Models\Domain ...$domains): void
 {
     foreach (array_unique(array_map(fn($d) => (int) $d->server_id, $domains)) as $server) {
-        fixtureRules($server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
+        fixtureRules($server, ['early_renewal'=>true]);
     }
 }
 function staffData(bool $ordinaryCompleted = false): array

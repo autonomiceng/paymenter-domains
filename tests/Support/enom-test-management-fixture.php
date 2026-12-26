@@ -9,7 +9,6 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-registration-fixture.php';
 require_once __DIR__.'/synthetic-invoice-attachment.php';
 require_once __DIR__.'/installed-offer-evidence.php';
-registrarFeaturesOn($server,'renewal');
 saveDefaultRule(['mode'=>'markup_percent','markup'=>'30.00','round_up'=>'none']);
 installedOfferEvidence($binding,$clock);
 $tld=Tld::where('server_id',$server->id)->sole();

@@ -16,7 +16,6 @@ expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where(
 same(false,$reminders->remind($d->id),'Paid queued renewal needs no reminder');
 [$d]=$make(placeholderComFixtureName('planned-invoice-placeholder.com'),false);$clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');
 \Paymenter\Extensions\Servers\Domains\Models\Price::where('action','renew')->update(['observed_at'=>$clock->now()->format('Y-m-d H:i:s')]);
-fixtureRules($d->service->product->server, ['scheduled_invoices'=>true]);
 expect($reminders->remind($d->id),'Source month-out scheduled invoice reminder');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day('2027-09-27'),Mail::queued(DomainNotice::class)->last()->data['invoice_on'],'Known saved issue date');
 // An early renewal closed with its payment returned is replaced on the usual day, so the notice names that day and staff get no alert.

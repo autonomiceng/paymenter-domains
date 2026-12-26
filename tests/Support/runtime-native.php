@@ -24,7 +24,6 @@ $prices=new PriceCatalogue();$native=new NativeCatalogue();
 foreach([PriceCatalogue::class=>$prices,NativeCatalogue::class=>$native] as $type=>$value){app()->instance($type,$value);}
 enomTestSite();
 $enom=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
-registrarFeaturesOn($enom->serverId,'renewal');
 require_once __DIR__.'/installed-module-routing.php';installedFixtureRenewalReviews();
 app()->offsetUnset(RuntimePorts::class);\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();
 // FreshInstallation inspects these adapters before the module fixture replaces its bindings.

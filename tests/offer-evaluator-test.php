@@ -105,6 +105,12 @@ foreach (['enom', 'namesilo'] as $registrar) {
     $tq = new Query($binding, ['com'], 'transfer', expected: ['com' => $revision]);
     same(true, $evaluator->evaluate($transfer, $tq, Context::Public, $now)->available, $registrar.': explicit transfer override');
     $unavailable(new Snapshot($transferFeed, $transferFacts, new Intent(defaultTransfers: true, transfers: false), $revision, $revision, $transfer->retail, $binding, accountReady: true), 'staff_term_stopped', $tq);
+    // A transfer above the cost limit stops transfers, not the registrations beside it.
+    $both = $make(['feed' => new FeedObserved($binding, 'com', [$cost('register', 1, '10.0000'), $cost('renew', 1, '11.0000'), $cost('transfer', 1, '25.0000')]),
+        'facts' => new Facts(['register' => [1], 'renew' => [1], 'transfer' => [1]], [], true, false, false, 'both_facts', $seen, $until),
+        'retail' => ['register:1' => '13.00', 'renew:1' => '14.30', 'transfer:1' => '28.00'], 'intent' => new Intent(transfers: true, maxAnnualCost: '20.00')]);
+    same(true, $evaluator->evaluate($both, $query, Context::Public, $now)->available, $registrar.': a dear transfer leaves registrations on sale');
+    $unavailable($both, 'cost_limit', $tq);
     // Existing holders retain annual retail even on a deselected/stopped account with expired facts and no cost.
     $holderQuery = new Query($binding, ['com'], 'renew');
     $holder = $make(['feed' => new FeedObserved($binding, 'com', []), 'retail' => [], 'facts' => null,

@@ -85,7 +85,6 @@ $registry->register('namesilo',['api_key'],new AccountVerifier,static fn()=>thro
 // Normal active routing for the admitted read handle; pricing evidence is a separate module fixture.
 app()->instance(AccountBindings::class,$bindings);syntheticApproval($account);
 // Renewal invoices need the site's renewal switch and this account's saved choice, as on a real Live site.
-registrarFeaturesOn($server,'renewal');
 \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class);\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
 $baseNative=new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue();
 $offerPorts=new \Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($baseNative),$clock,$bindings,static fn()=>null,static fn()=>true);
@@ -124,7 +123,7 @@ same(['used'=>2,'spend_micros'=>0],(new LiveReservations(new NameSiloLiveReserva
 same($a->evidence['settings'],$d->snapshot['holding']['settings'],'Commit retains observed flags/NS evidence');
 same($d->id,$commit->confirm($a->ticket(), $staff)->id,'Replay returns same adopted holding');same(2,$GLOBALS['importCalls'],'Confirm reads again; replay is local');
 // Even an enabled annual catalogue price is insufficient non-premium/domain renewal evidence.
-fixtureRules($server, ['early_renewal'=>true, 'scheduled_invoices'=>true]);
+fixtureRules($server, ['early_renewal'=>true]);
 $billing=new DomainBilling($bindings,new NativeDomainGuard(new HolderPricing(),$clock),$clock,catalogue:$offerCaps);
 foreach([$owner,null] as $actor){
     $clock->time=new \DateTimeImmutable('2027-10-15T12:00:00Z');

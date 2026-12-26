@@ -36,7 +36,6 @@ $review=static fn(string $action,?int $id=null)=>new Review($staff->id,$server->
 $write=static fn(string $action,array $data=[],?int $id=null)=>$settings->run($review($action,$id),$data);
 $write('configure',['registrar'=>'enom','environment'=>'test','uid'=>'catalogue-uid','token'=>'catalogue-token']);
 $write('probe');$binding=AccountBindings::binding(Account::where('server_id',$server->id)->sole());
-registrarFeaturesOn($server,'renewal');
 $GLOBALS['catalogueBulk']=static fn(int $years)=>['com'=>['10.0000','10.0000',null],'net'=>['11.0000','0.0000',null]];
 $before=count($GLOBALS['catalogueCalls']);$scheduler=OfferScheduler::routed();$scheduler->sync($binding);
 same($before,count($GLOBALS['catalogueCalls']),'Requesting account sync only queues local work');
