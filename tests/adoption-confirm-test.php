@@ -240,7 +240,7 @@ $hostingProduct = $product->replicate(); $hostingProduct->slug = 'synthetic-host
 $hosting = Service::withoutEvents(static function()use($owner,$order,$hostingProduct,$plan):Service {
     $row = Service::create(['user_id'=>$owner->id,'order_id'=>$order->id,'product_id'=>$hostingProduct->id,
         'plan_id'=>$plan->id,'quantity'=>1,'price'=>'5.00','currency_code'=>'USD','status'=>'active']);
-    $row->properties()->create(['key'=>'domain','value'=>'example.com']); return $row;
+    $row->properties()->create(['key'=>'domain','value'=>'Example.com.']); return $row;
 });
 $r = $reader->preview($target, $context); same('ready', $r->code, 'Hosting on a server does not block the import');
 $d = $commit->confirm($r->ticket(), $staff);
