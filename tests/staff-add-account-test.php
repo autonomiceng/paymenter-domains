@@ -29,7 +29,7 @@ $notices=static function():array {
 $page=Livewire::actingAs($creator)->test(RegistrarSetup::class)->callAction('add_account',['name'=>'  Enom live account '])->assertHasNoActionErrors();
 same(['success'],$notices(),'The new account is confirmed');
 $new=App\Models\Server::where('name','Enom live account')->sole();
-same(['Domains','server',true],[$new->extension,$new->type,(bool)$new->enabled],'The new account is a Domains server');
+same(['Domains','server',true],[$new->extension,$new->type,(bool)$new->enabled],'registrar.add: The new account is a Domains server');
 $page->assertRedirect(RegistrarAccount::getUrl(['account'=>$new->id]));
 // Re-check permission when a dialog mounted with permission is submitted after revocation.
 $mounted=Livewire::actingAs($creator)->test(RegistrarSetup::class)->mountAction('add_account');

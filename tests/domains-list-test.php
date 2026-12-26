@@ -87,7 +87,7 @@ foreach ($rows as $i=>[$summary,$invoice,$tag]) {
     if (!$invoice) expect(str_contains($norm($dom->query('td[@data-label="Auto-renew"]',$row)->item(0)),MoneyDisplay::perYear($summary->renewalPrice)),'Annual price: '.$name);
     if ($summary->daysLeft===1) expect((bool)preg_match('/\b1\b/',$dom->evaluate('string(td[@data-label="Expires"]//*[@data-piece="sub"])',$row)),'One day left');
 }
-same(['Transfer on hold'],array_map($norm,iterator_to_array($dom->query('//tbody//td[@data-label="Status"]//*[contains(@class,"domains-panel-sub")]'))),'Reason lines sit under their states');
+same(['Transfer on hold'],array_map($norm,iterator_to_array($dom->query('//tbody//td[@data-label="Status"]//*[contains(@class,"domains-panel-sub")]'))),'list.rows: Reason lines sit under their states');
 same(0,$dom->query('//tbody//*[contains(@class,"domains-badge") and contains(normalize-space(),"navailable")]')->length,'No unavailable pills');
 expect(!str_contains($norm($dom->query('//div[@class="domains"]')->item(0)),"\u{2014}"),'No em dashes in the list');
 expect(!str_contains($html,'Related services') && !str_contains($html,'View domain details'),'Old hosting card copy removed');

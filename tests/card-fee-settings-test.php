@@ -30,7 +30,7 @@ $snapshot=$prices->current($t->server_id,$t->account_fingerprint,'com','register
 same('6.99',$snapshot->retail,'Fee mode publishes');
 $before=$rows();
 same(['published'=>1,'failed'=>[],'skipped'=>[]],$writer->run(pricingReview($u->id),$fee('10','1'),$now),'Fee change republishes fee modes only');
-same('8.99',$prices->current($t->server_id,$t->account_fingerprint,'com','register',1,'USD',$now)->retail,'New fee used in published price');
+same('8.99',$prices->current($t->server_id,$t->account_fingerprint,'com','register',1,'USD',$now)->retail,'setting.card-fee: New fee used in published price');
 same('6.99',$snapshot->retail,'Earlier snapshot stays unchanged');
 same(['percent'=>'10.00','fixed'=>'1.00'],Pricing::rule($t->fresh())['card_fee'],'Fee mode uses account setting');
 $writer->run($review('override',$t->id),['mode'=>'markup_percent','markup'=>'30','round_up'=>'none'],$now);

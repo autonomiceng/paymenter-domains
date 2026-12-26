@@ -127,7 +127,7 @@ $account = Account::where('server_id', $result->server_id)->sole();
 $observe = fixtureCandidates('refund')[$account->server_id] ?? [];
 expect(in_array($result->id, $observe, true), 'Observation selection includes a proven refusal with no staff step');
 refundTurn();
-same(PricingRule::minor($result->amount), MoneyFacts::returnOf($result->fresh())['minor'] ?? null, 'The refund retry returns the paid line');
+same(PricingRule::minor($result->amount), MoneyFacts::returnOf($result->fresh())['minor'] ?? null, 'order.money-back: The refund retry returns the paid line');
 same(false, RefundCandidates::waitsForStaff($result->fresh()), 'A proven refusal never waits for Staff Credit');
 same($creditBefore+\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($result->amount),
     \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)App\Models\Credit::sum('amount')),'One exact native account credit');

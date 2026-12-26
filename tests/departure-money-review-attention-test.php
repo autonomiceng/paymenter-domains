@@ -26,7 +26,7 @@ $authorized=(string)($acquisition->acquisitionAttempt()?->authorizedCost()['amou
 $charged(number_format((float)$authorized+21,2,'.',''));
 ObligationAlerts::record($d->fresh(),'operation_review',$clock->now()->getTimestamp(),(int)$acquisition->id);
 Cache::flush();
-expect(in_array((int)$d->id,$ids(),true),'An unreviewed charge on a departed domain stays in Needs attention');
+expect(in_array((int)$d->id,$ids(),true),'staff.attention: An unreviewed charge on a departed domain stays in Needs attention');
 Cache::flush();
 expect(DomainQueries::openAlertCount(Domain::whereKey($d->id))===1,'An unreviewed charge on a departed domain stays in the staff count');
 // Money still moving on the departed domain names the step; the retained charge review keeps it in Needs attention.

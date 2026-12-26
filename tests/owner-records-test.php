@@ -141,7 +141,7 @@ $passes($move('other.example')['nameservers'],'A day later the switch passes');
 $ticket=$owners->present($d->fresh());expect(($ticket->management['glue']['actions']??[])!==[],'The domain has changes to offer until then');
 $inRedemption($d);$d=$d->fresh();$clock->instant=$d->provider_expires_at->addDays(38)->toDateTimeImmutable();$dom=storefrontDom($page());
 same([],array_map(static fn($n)=>trim($n->textContent),iterator_to_array($dom->query('//form[contains(@action,"/domains/")]|//a[@data-dialog-open]|//dialog'))),'Redemption offers no change');
-same([\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()],array_map(static fn($n)=>$n->getAttribute('href'),iterator_to_array($dom->query('//*[@data-piece="notice"]//a'))),'Its one step is the ticket');
+same([\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()],array_map(static fn($n)=>$n->getAttribute('href'),iterator_to_array($dom->query('//*[@data-piece="notice"]//a'))),'domain.restore: Its one step is the ticket');
 foreach(['nameservers'=>['nameservers'=>"ns1.customer.example\nns2.customer.example"],'lock'=>['locked'=>'0'],'glue_add'=>$cases['glue_add'],'ds_add'=>$cases['ds_add']]as$action=>$payload){
     Cache::flush();$before=Operation::count();
     expect(str_contains($controller->manage($post($action,$payload),$d->id,$action)->getTargetUrl(),'/domains/'.$d->id),'An old '.$action.' form returns to the page');same($before,Operation::count(),'Redemption accepts no '.$action);

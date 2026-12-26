@@ -13,7 +13,7 @@ foreach (['privacy_disable'=>false,'privacy_enable'=>true] as $action=>$enabled)
     $op=$submit($d,$driver,$action);
     same('succeeded',$management->run($op->id,$driver)->state,'Existing protection changes at the registrar');
     same($enabled,$d->fresh()->renewal_policy['privacy'],'Confirmed choice survives a later save');
-    same([$enabled,null,$before],[$state->enabled,$op->invoice_id,Invoice::count()],'No separate privacy charge');
+    same([$enabled,null,$before],[$state->enabled,$op->invoice_id,Invoice::count()],'domain.privacy: No separate privacy charge');
 }
 Cache::flush();$state->fault='refused';
 $op=$management->run($submit($d,$driver,'privacy_disable')->id,$driver);

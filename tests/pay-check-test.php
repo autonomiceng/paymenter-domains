@@ -148,7 +148,7 @@ $cases['orders-off']=static function()use($fixed):void {extract($fixed);
     same(PricingRule::minor($op->amount),$before-PricingRule::minor($cash()),'Native payment collects the original invoice amount');
     same($op->amount,RetailLine::decimal($invoice->fresh()->transactions()->sole()->amount),'The retained payment uses the issued amount');
     $assertNoSend($op);
-    same([0,['held','processing'],null],[$writer->calls,[$op->fresh()->state,$op->fresh()->safe_code],$op->fresh()->acquisitionAttempt()],'registrar.orders-off: Turn Orders off, and nothing is sent meanwhile');
+    same([0,['held','processing'],null],[$writer->calls,[$op->fresh()->state,$op->fresh()->safe_code],$op->fresh()->acquisitionAttempt()],'registrar.requests-off: Turn Registrar requests off, and nothing is sent meanwhile');
     commerceReject(fn()=>$offers->offer('com','register',1));
 };
 nativeFixtureCases($cases,compact('clock','live','registry','payCheck','offers','ports','writer','preflight','engine','claims','admission','invoiceBinding','retirement','user','product'));

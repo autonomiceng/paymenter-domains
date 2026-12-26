@@ -129,7 +129,7 @@ foreach(['missing-anchor','unconfirmed-anchor','immediate-cancellation'] as $fau
     if($fault==='immediate-cancellation'){DB::table('service_cancellations')->where('service_id',$d->service_id)->delete();}
 }
 Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->callAction('resume',['reason'=>'Resume through owned staff modal']);same(false,$d->fresh()->renewal_policy['renewals_stopped'],'staff.resume: The dialog turns renewals on again');$viewOnly=staffUser(['admin.domains.view']);$readonly=Livewire\Livewire::actingAs($viewOnly)->test($pageClass,['record'=>$d->id]);$readonly->assertActionDoesNotExist('stop');
-Auth::login($staff);same(trim($staff->first_name.' '.$staff->last_name),domainHistory($d,kind:'stop')[0]['who'],'History names who turned it off');
+Auth::login($staff);same(trim($staff->first_name.' '.$staff->last_name),domainHistory($d,kind:'stop')[0]['who'],'staff.history: History names who turned it off');
 // Native guards and the same Eloquent instance are required: wasRecentlyCreated survives its first gateway save.
 $gateway=\App\Models\Gateway::firstOrCreate(['extension'=>'Manual'],['name'=>'Manual','type'=>'gateway']);
 $payment=\App\Models\InvoiceTransaction::create(['invoice_id'=>$original->invoice_id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded']);

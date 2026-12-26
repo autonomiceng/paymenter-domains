@@ -32,6 +32,6 @@ ObligationAlerts::record($checked->fresh(),'template_failed',$timestamp);
 $uncertain=DB::transaction(fn()=>Audit::append($checked->id,'notice_open',['template'=>'domains_transfer_code_paid','claimed_at'=>$timestamp],hash('sha256','one-click'),'domain',(int)$checked->user_id));
 Livewire::actingAs(staffUser([Staff::VIEW,...$rights]))->test(ViewDomain::class,['record'=>$checked->id])->assertActionHidden('notice_review');
 $page=Livewire::actingAs($review)->test(ViewDomain::class,['record'=>$checked->id])->assertActionVisible('notice_review');$page->callAction(\Filament\Actions\Testing\TestAction::make('notice_review')->arguments($page->instance()->getAction('notice_review',false)->getArguments()));
-same(['notice_reviewed',0],[DB::table(Audit::TABLE)->find($uncertain)->kind,DB::table('domains_obligation_alerts')->where('domain_id',$checked->id)->where('code','template_failed')->whereNull('resolved_at')->count()],'One click closes both');
+same(['notice_reviewed',0],[DB::table(Audit::TABLE)->find($uncertain)->kind,DB::table('domains_obligation_alerts')->where('domain_id',$checked->id)->where('code','template_failed')->whereNull('resolved_at')->count()],'staff.reminder-checked: One click closes both');
 Livewire::actingAs($review)->test(ViewDomain::class,['record'=>$checked->id])->assertActionHidden('notice_review');
 echo "Staff domain reminder review passed.\n";$nativeSuccessful=true;

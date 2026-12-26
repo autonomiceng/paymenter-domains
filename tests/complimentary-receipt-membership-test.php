@@ -16,7 +16,7 @@ $staff=commerceUser();$role=Role::create(['name'=>'Complimentary funding','permi
 $enable=fn()=>ComplimentaryAccounts::set($user->id,$staff,true,'Staff account gift',$clock);
 $disable=fn()=>ComplimentaryAccounts::set($user->id,$staff,false,'Gift ended',$clock);
 [$op,$d,$b,$invoice]=$makeRenewal(placeholderComFixtureName('account-renew-placeholder.com'),false,1,false,$enable);
-same(['complimentary','queued','0.00','paid',0.0,0],[$op->funding_basis,$op->state,$op->amount,$invoice->status,(float)$invoice->total,$invoice->transactions()->count()],'Renewal is complimentary with a paid zero receipt');
+same(['complimentary','queued','0.00','paid',0.0,0],[$op->funding_basis,$op->state,$op->amount,$invoice->status,(float)$invoice->total,$invoice->transactions()->count()],'setting.free-renewals: Renewal is complimentary with a paid zero receipt');
 $revenue=fn()=>(new class extends App\Admin\Widgets\Revenue {public function chart():array{return $this->getData();}})->chart()['datasets'];$reported=$revenue();
 $runRenewal($op,$b);[$engine,$writer,$completion]=$compose($b);$state->expiry='2028-10-18';$state->after='2028-10-18';$state->charge='8.00';
 same('succeeded',$completion->run($op->id)->state,'Real provider proof completes the zero receipt');

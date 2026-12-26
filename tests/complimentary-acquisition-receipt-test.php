@@ -214,5 +214,5 @@ foreach (['release', 'funds deadline', 'price'] as $case) {
         $retryFailures[$case] = $e->getMessage();
     }
 }
-same([], $retryFailures, 'Complimentary retry authority: '.json_encode($retryFailures));
+same([], $retryFailures, 'staff.free-cost-registration: Complimentary retry authority: '.json_encode($retryFailures));
 echo "Complimentary acquisition receipts return once as credit.\n"; $nativeSuccessful = true;

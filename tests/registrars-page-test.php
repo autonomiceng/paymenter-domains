@@ -19,7 +19,7 @@ $note=static function()use($staff,$server):string {
     return (string)$page->instance()->getTable()->getColumn('note')->record($server)->getState();
 };
 $shown=$note();
-expect($cause!==null&&str_contains($shown,$cause),'Failed balance check names its recovery step');
+expect($cause!==null&&str_contains($shown,$cause),'registrar.balance: Failed balance check names its recovery step');
 // The account page has the button in the row, so the step isn't said twice there.
 $onPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful()->assertActionVisible('checkBalance');
 expect(!str_contains(html_entity_decode($onPage->html()),$cause),'The Balance row with the button leaves the step out');

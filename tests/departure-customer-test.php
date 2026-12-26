@@ -24,7 +24,7 @@ $refunded=array_values(array_filter($data['domain']->history,static fn($e)=>$e['
 same([['refund',route('invoices.show',App\Models\Invoice::findOrFail($saved['invoices'][0]['invoice_id']))]],array_map(static fn($e)=>[$e['kind'],$e['invoice'][1]],$refunded),'The refund names the cancelled invoice');
 expect($dom->querySelector('#history a[href="'.$refunded[0]['invoice'][1].'"]')!==null,'The page links it');
 // Nothing on the page changes the departed domain: no forms, no buttons, no renewal or settings controls.
-same(0,$dom->querySelectorAll('form')->length,'The departed page has no forms');
+same(0,$dom->querySelectorAll('form')->length,'domain.left: The departed page has no forms');
 same(0,$dom->querySelectorAll('.domains button, button[data-dialog-open], [data-dialog-open]')->length,'The departed page has no buttons or dialogs');
 foreach($dom->querySelectorAll('a[href]') as $a){
     $href=(string)$a->getAttribute('href');

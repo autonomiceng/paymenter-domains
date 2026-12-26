@@ -185,7 +185,7 @@ foreach(['accepted','not_processed','expired_read','inherited_read','late_observ
             $wireState->fault=$fault;$r=$reconcile->run($op->id);expect(in_array($r->state,['pending','uncertain'],true),'A support answer never overrides mismatching readback: '.$fault);
             $p=$r->policy;$p['reconciliation']['polls']=0;$r->update(['policy'=>$p]);
         }
-        $wireState->fault='';$r=$reconcile->run($op->id);same('succeeded',$r->state,'Exact supported order and owned full term resolve absent history');
+        $wireState->fault='';$r=$reconcile->run($op->id);same('succeeded',$r->state,'request.answer: Exact supported order and owned full term resolve absent history');
         same(['9001','staff_answer','99.00'],[$r->provider_order_id,$r->acquisitionAttempt()?->reconciliation()['source'],$r->cost['actual']['amount']],'Read charge and supported order retained');
         expect(RenewalAuthority::completed($r,$r->domain,$binding),'Completion independently reconstructs exact support time and order');
         expect(!in_array('listOrders',$wireState->calls,true),'No unsupported historical search');

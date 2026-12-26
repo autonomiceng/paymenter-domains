@@ -191,7 +191,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 same($reads+($wait>=14400?3:1),$readCount(),'Persistent shortfalls reprice only once backoff reaches the cap');same($before,$state->sends,'Backoff cannot send');
             }
             $advance(21600);$state->funds='100.00';$worker->operation($op->id);$worker->operation($op->id);
-            same($before+1,$state->sends,'Funds after extended backoff still send exactly once');
+            same($before+1,$state->sends,'request.funds: Funds after extended backoff still send exactly once');
             same($claim,($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Extended backoff retains original claim');
         }else{
             $advance(900);$state->funds='100.00';

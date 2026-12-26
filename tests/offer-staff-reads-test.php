@@ -22,7 +22,7 @@ $commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn(
 $t=Tld::find($tlds[0]->id);$r=new Review($actor->id,$binding->serverId,$t->id,'override',Review::ticket($actor->id,$binding->serverId,$t->id,'override',StaffCommands::stamp($binding->serverId,$t->id)),'Synthetic read review');
 $commands->run($r,['mode'=>'fixed','fixed_register'=>'12.00','fixed_renew'=>'14.00','fixed_transfer'=>'13.00']);
 $matrix=$list->read();same('12.00',$matrix['rows'][0]['prices']['register']['price'],'CSV matrix reads the reviewed Staff snapshot');
-expect(str_contains($list->csv(),'12.00'),'CSV exports reviewed price');
+expect(str_contains($list->csv(),'12.00'),'sale.csv: CSV exports reviewed price');
 $account=\App\Models\Server::findOrFail($binding->serverId);$name=$account->name;$account->update(['name'=>'= <Bad & account>']);
 expect(str_contains($list->csv(),"'= <Bad & account>"),'A staff-editable account name never becomes a spreadsheet formula');$account->update(['name'=>$name]);
 $facts=$source->page(collect([$t->fresh()]));same('For sale',$facts[$t->id]['sales']['label'],'TLD label uses shared evaluator');

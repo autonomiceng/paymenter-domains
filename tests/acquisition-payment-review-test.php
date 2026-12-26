@@ -61,7 +61,7 @@ $cases[$action]=static function()use($fixture,$action):void{extract($fixture);
     same(0,$audit()->count(), 'Alert failure rolls back audit');
     $clock->instant=$clock->now()->modify('+10 seconds');$retirement->inspect($op->domain_id);
     $reviews->review($reviewer,$op->domain_id,$key,'Reconciled invoice payments and account credit',true);
-    same(0,$pending($op),'Acknowledgement clears every reviewed activity');
+    same(0,$pending($op),'request.payment-review: Acknowledgement clears every reviewed activity');
     same($money,$nativeMoney(),'Acknowledgement changes no native money or jobs');same($before,$op->fresh()->getRawOriginal(),'No registrar operation change');
     same(null,$op->domain->fresh()->reservation_name,'Acknowledgement cannot reclaim released name');
     $events=$audit();same(2,$events->count(),'One audit per exact reviewed alert');

@@ -34,7 +34,7 @@ $case('explicit replacement',static function()use($render,$controller,$request,$
     $post->request->set('_request_key',Paymenter\Extensions\Servers\Domains\Http\FormKeys::issue($post,'cart_edit:'.$item->id));$controller->update($post,$item->id);
     same($before,[$item->fresh()->plan_id,$item->fresh()->config_options,App\Models\Order::count(),App\Models\Invoice::count(),$GLOBALS['state']->calls],'Name-only submission cannot change a term, order or provider state');
     $post->request->set('term','1');$post->request->set('_request_key',Paymenter\Extensions\Servers\Domains\Http\FormKeys::issue($post,'cart_edit:'.$item->id));$controller->update($post,$item->id);
-    same(1,(int)$item->fresh()->plan->billing_period,'Explicit healthy replacement succeeds');
+    same(1,(int)$item->fresh()->plan->billing_period,'cart.years: Explicit healthy replacement succeeds');
     same(array_slice($before,2),[App\Models\Order::count(),App\Models\Invoice::count(),$GLOBALS['state']->calls],'Cart edit never orders, invoices or sends');
 });
 $eligibility=activeFixtureEligibility($bindings,$clock, $offers);

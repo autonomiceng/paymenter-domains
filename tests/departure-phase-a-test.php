@@ -51,7 +51,7 @@ Illuminate\Support\Facades\Schema::create('cache_locks',function($t){$t->string(
 Illuminate\Support\Facades\Queue::fake();config(['queue.default'=>'database','queue.connections.database.driver'=>'database','queue.connections.database.retry_after'=>900,'cache.default'=>'database']);
 $page->callAction('check_departure');
 Illuminate\Support\Facades\Queue::assertPushed(\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::class,function($job)use($observer){expect($job->departure,'Check again requests RDAP too');$job->handle($observer);return true;});
-same(false,HoldingReadRetry::absent($d->fresh()),'Staff Check again runs the registrar read');same(2,$wire,'Check again also refreshes RDAP');
+same(false,HoldingReadRetry::absent($d->fresh()),'staff.left-check: Staff Check again runs the registrar read');same(2,$wire,'Check again also refreshes RDAP');
 $clock->instant=$clock->now()->modify('+61 seconds');$observation->fault='absent';$observer->run($d->id,readRecords:true);
 foreach(['lock'=>['locked'=>false],'auth_code_email'=>[],'contacts'=>[],'ds_add'=>[],'ds_delete'=>[],'nameservers'=>['nameservers'=>['ns1.example.com','ns2.example.com']],'glue_add'=>['host'=>'ns1.'.$d->domain,'ip'=>'8.8.8.8']] as $action=>$input){
     $count=\Paymenter\Extensions\Servers\Domains\Models\Operation::count();$refused=false;
