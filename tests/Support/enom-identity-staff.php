@@ -67,8 +67,6 @@ same($calls,count($GLOBALS['identityCalls']),'Daily balance stays off wire even 
 // Keep unrelated public data updating socket-free while exercising the actual scheduler turn.
 app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class)->tick();
 same(['PE_GetRetailPricing'],array_column(array_slice($GLOBALS['identityCalls'],$calls),'Command'),'The worker turn reads prices for a connected Test account and nothing else');$calls=count($GLOBALS['identityCalls']);
-// The deployed Enom account offers Import domain through its own import reader; building it sends nothing.
-expect(array_key_exists($binding->serverId,Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\AdoptDomain::accountOptions()),'Import domain lists the deployed Enom account');
 expect(app(AccountBindings::class)->adoptionReader($binding,app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)) instanceof Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomAdoptionReader,'Deployed Enom builds its import reader');
 same($calls,count($GLOBALS['identityCalls']),'Building the import reader sends nothing');
 // Retained live account plus TEST deployment must refuse staff reads before transport construction.

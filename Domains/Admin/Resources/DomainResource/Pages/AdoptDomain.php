@@ -2,67 +2,143 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages;
-use App\Models\{Server, Service, User};
+
+use App\Models\User;
 use Filament\Actions\Action;
-use Filament\Forms\Components\{Checkbox, Select, TextInput, Toggle};
+use Filament\Forms\Components\{Checkbox, Select, TextInput};
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\Page;
-use Filament\Schemas\{Schema, Components\Section, Components\Actions};
+use Filament\Schemas\{Schema, Components\Actions, Components\Group};
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\HtmlString;
+use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row, Value};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{RefusalCode, Review, StaffContext, Target};
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
-use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, StaffTime, State};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, State};
+use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
-use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionReader, AdoptionRefused, AdoptionRenewalEligibility};
-/** Native staff wizard. Private review facts stay in an encrypted ticket. */
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionReader, AdoptionRefused, AdoptionRenewalEligibility, ImportInventory};
+
 class AdoptDomain extends Page
 {
     protected static string $resource = DomainResource::class;
     protected \Filament\Support\Enums\Width|string|null $maxContentWidth = Sheet::WIDTH;
-    #[\Livewire\Attributes\Locked] public array $target = [];
-    #[\Livewire\Attributes\Locked] public array $review = [];
-    #[\Livewire\Attributes\Locked] public string $reason = '';
-    #[\Livewire\Attributes\Locked] public ?string $ticket = null;
-    #[\Livewire\Attributes\Locked] public ?int $adoptedId = null;
-    #[\Livewire\Attributes\Locked] public ?string $refusal = null;
-    public function mount(): void { self::permission(); }
-    private static function permission(): void { abort_unless(Staff::can(Staff::ADOPT_PREVIEW), 403); }
-    // One name from the Domains list button to the crumb and the title.
-    public function getTitle(): string { return 'Import domain'; }
+    #[Locked] public array $accounts = [];
+    #[Locked] public array $rows = [];
+    #[Locked] public array $target = [];
+    #[Locked] public array $review = [];
+    #[Locked] public ?string $ticket = null;
+    #[Locked] public ?int $adoptedId = null;
+    #[Locked] public ?string $refusal = null;
+    #[Locked] public ?int $direct = null;
+    public ?string $customer = null;
+    public string $reason = '';
+    public bool $stop = false;
+    public bool $standard = false;
+
+    public function getTitle(): string { return 'Import domains'; }
     public function getBreadcrumb(): string { return $this->getTitle(); }
-    protected function getHeaderActions(): array { return []; }
-    public function chooseAction(): Action
+    public static function enabled(): bool
+    { return config('domains.adoption.enabled', false) === true && collect(AdoptionCommit::PERMISSIONS)->every(fn ($p) => Staff::can($p)); }
+
+    public function mount(?int $service = null): void
     {
-        return Action::make('choose')->label($this->target ? 'Change selection' : 'Choose customer and service')
-            ->modalHeading('1. Choose the domain service')->modalSubmitActionLabel('Use selection')->schema([
-                Select::make('customer')->label('Customer')->required()->searchable()->live()
-                    ->getSearchResultsUsing(fn (string $search) => self::customerOptions($search))
-                    ->getOptionLabelUsing(fn ($value) => self::customerOptions((string) $value)[$value] ?? null),
-                Select::make('service')->label('Domain service')->required()->searchable()
-                    ->rule(fn ($get) => function (string $attribute, mixed $value, \Closure $fail) use ($get): void {
-                        $s = Service::whereKey($value)->where('user_id', $get('customer'))->first(); $a = Account::where('server_id', $get('account'))->first();
-                        if ($s && $a && is_string($why = self::targetFor($s, $a))) { $fail($why); }
-                    })
-                    ->options(fn ($get) => Service::where('user_id', $get('customer'))->whereHas('product.server', fn ($q) => $q->where('extension', 'Domains'))
-                        ->orderBy('id')->limit(100)->get()->mapWithKeys(fn ($s) => [$s->id => 'Service #'.$s->id.' ('.($s->properties()->where('key', 'domain')->value('value') ?? 'No domain field').')'])->all()),
-                Select::make('account')->label('Registrar account')->required()->options(fn () => self::accountOptions()),
-            ])->action(function (array $data): void {
-                self::permission(); $this->review = []; $this->ticket = null; $this->reason = ''; $this->adoptedId = null; $this->refusal = null;
-                $s = Service::whereKey($data['service'])->where('user_id', $data['customer'])->firstOrFail();
-                $a = Account::where('server_id', $data['account'])->firstOrFail();
-                $target = self::targetFor($s, $a); abort_unless(is_array($target), 422); // The form rule explains this first.
-                $this->target = $target;
-                unset($this->cachedSchemas['content']);
-            });
+        $this->direct = $service ?? (request()->integer('service') ?: null);
+        $this->hydrate();
+        if (!$this->direct) { $this->scan(); return; }
+        $inventory = app(ImportInventory::class);
+        $this->accounts = $inventory->accounts();
+        $this->rows = $inventory->unmatched($this->accounts, $this->direct);
+        $this->accounts = array_intersect_key($this->accounts, $this->rows);
+        abort_unless(count($this->rows) === 1, 404);
+    }
+    public function hydrate(): void
+    { abort_unless($this->direct ? Staff::can(Staff::ADOPT_PREVIEW) : self::enabled(), 403); }
+
+    protected function getHeaderActions(): array
+    {
+        return [Sheet::button(Action::make('refreshList')->label('Refresh')->visible(fn () => !$this->target && self::enabled())
+            ->action(fn () => $this->scan()))];
+    }
+
+    public function scan(?int $retry = null): void
+    {
+        abort_unless(self::enabled() && !$this->target, 403);
+        $this->reset('adoptedId', 'direct', 'refusal');
+        $inventory = app(ImportInventory::class);
+        if ($retry === null) { $this->accounts = $inventory->accounts(); }
+        foreach ($this->accounts as $id => $group) {
+            if ($retry !== null && $retry !== $id) { continue; }
+            unset($group['names'], $group['error']);
+            try { $group['names'] = $inventory->scan($id); }
+            catch (\BadMethodCallException) { $group['error'] = 'Not supported by this registrar.'; }
+            catch (\Throwable $e) { $this->diagnostic($e, 'inventory'); $group['error'] = 'The registrar didn’t answer.'; }
+            $this->accounts[$id] = $group;
+        }
+        $this->rows = $inventory->unmatched($this->accounts);
+        foreach ($this->accounts as $id => $group) {
+            $this->accounts[$id]['names'] = array_intersect_key($group['names'] ?? [], $this->rows[$id] ?? []);
+        }
+        unset($this->cachedSchemas['content']);
+    }
+
+    public function choose(int $account, string $name): void
+    {
+        $row = $this->rows[$account][$name] ?? null;
+        abort_unless($row && !$row['problem'] && !$this->target, 422);
+        $this->reset('adoptedId', 'refusal', 'review');
+        $this->target = compact('account', 'name') + $row;
+        unset($this->cachedSchemas['content']);
+    }
+
+    public function cancel(): void
+    {
+        if (!$this->ticket) { $this->reset('target', 'reason', 'customer', 'stop'); }
+        $this->reset('review', 'ticket', 'standard', 'refusal');
+        $this->resetValidation();
+        unset($this->cachedSchemas['content']);
+    }
+
+    public function check(): void
+    {
+        $t = $this->target;
+        abort_unless($t && !$this->ticket, 422);
+        $this->validate(['reason' => ['required', 'max:500', 'regex:'.StaffReason::SINGLE_LINE]]
+            + ($t['service'] ? [] : ['customer' => ['required', 'integer', 'min:1', 'exists:users,id']]),
+            ['reason.required' => 'Enter how you verified ownership.', 'customer.required' => 'Choose a customer.']);
+        $this->reset('refusal', 'standard');
+        try {
+            $target = new Target($t['name'], $t['service'], $t['customer'] ?? (int) $this->customer, $t['account'],
+                Environment::from($this->accounts[$t['account']]['environment']));
+            $context = new StaffContext((int) Auth::id(), trim($this->reason), $this->stop);
+            $result = app(AdoptionReader::class)->preview($target, $context);
+            if ($result->code === Review::READY) {
+                $this->review = $result->jsonSerialize(); $this->ticket = $result->ticket();
+                $this->js('window.scrollTo(0,0)');
+            } else { $this->refusal = $result->jsonSerialize()['message']; }
+        } catch (\Throwable $e) { $this->diagnostic($e, 'preview'); $this->refusal = Review::LABELS[Review::PREVIEW_FAILED]; }
+        unset($this->cachedSchemas['content']);
+    }
+
+    public function confirm(): void
+    {
+        abort_unless($this->ticket && self::enabled() && !$this->review['details']['test_only'], 403);
+        try {
+            $d = app(AdoptionCommit::class)->confirm($this->ticket, Auth::user(),
+                $this->standard && Review::renewalCase($this->review['details']) === 'unproven');
+        } catch (\Throwable $e) {
+            $this->diagnostic($e, 'confirmation'); $this->cancel(); $this->refusal = self::refused($e); return;
+        }
+        $this->adoptedId = (int) $d->id;
+        unset($this->accounts[$d->server_id]['names'][$d->domain], $this->rows[$d->server_id][$d->domain]);
+        $this->reset('target', 'reason', 'customer', 'stop', 'standard', 'ticket');
+        $this->js('window.scrollTo(0,0)');
+        unset($this->cachedSchemas['content']);
     }
     /** Customers for the search box: an id always; name or email only for roles that may read user details. */
     public static function customerOptions(string $search): array
@@ -70,71 +146,15 @@ class AdoptDomain extends Page
         $search = trim($search); $details = Staff::can('admin.users.view'); $id = ctype_digit($search) ? (int) $search : null;
         if ($id === null && !$details) { return []; }
         $like = '%'.addcslashes($search, '%_\\').'%';
-        return User::where(fn ($q) => $id !== null ? $q->whereKey($id) : $q->where('first_name', 'like', $like)->orWhere('last_name', 'like', $like)->orWhere('email', 'like', $like))
+        $parts = explode(' ', $like, 2);
+        return User::where(function ($q) use ($id, $like, $parts) {
+            if ($id !== null) { return $q->whereKey($id); }
+            $q->where('first_name', 'like', $like)->orWhere('last_name', 'like', $like)->orWhere('email', 'like', $like);
+            if (isset($parts[1])) {
+                $q->orWhere(fn ($q) => $q->where('first_name', 'like', $parts[0].'%')->where('last_name', 'like', '%'.trim($parts[1])));
+            }
+        })
             ->orderBy('id')->limit(25)->get()->mapWithKeys(fn ($u) => [$u->id => $details ? $u->name.', '.$u->email : 'Customer #'.$u->id])->all();
-    }
-    /** Accounts whose registrar can read a domain for import, by name, with their mode. */
-    public static function accountOptions(): array
-    {
-        $bindings = app(AccountBindings::class);
-        $accounts = Account::orderBy('server_id')->get()->filter(function (Account $a) use ($bindings): bool {
-            try { $bindings->requireAdoptionSource($a->registrar_key); return true; } catch (\Exception) { return false; }
-        }); $names = Server::whereIn('id', $accounts->pluck('server_id'))->pluck('name', 'id');
-        return $accounts->mapWithKeys(fn ($a) => [$a->server_id => ($names[$a->server_id] ?? 'Account #'.$a->server_id).', '.($a->environment === 'test' ? 'Test' : 'Live')])->all();
-    }
-    /** The import target for this service and account, or the sentence that says why it can't be one. */
-    private static function targetFor(Service $s, Account $a): array|string
-    {
-        if ((int) $s->product?->server_id !== (int) $a->server_id) { return 'This service is on another registrar account. Pick that account.'; }
-        $names = $s->properties()->where('key', 'domain')->pluck('value');
-        try { if ($names->count() !== 1) { throw new \DomainException; } $name = CanonicalName::normalize($names->sole()); }
-        catch (\Throwable) { return 'This service has no domain field. Pick another service.'; }
-        return ['name' => $name, 'customer' => (int) $s->user_id, 'service' => (int) $s->id, 'account' => (int) $a->server_id, 'environment' => $a->environment];
-    }
-    public function readbackAction(): Action
-    {
-        return Action::make('readback')->label('Check domain')->visible(fn () => $this->target !== [] && $this->adoptedId === null)
-            ->modalHeading('2. Check the domain at the registrar')->modalSubmitActionLabel('Check domain')
-            ->schema([TextInput::make('reason')->label('Reason')->required()->maxLength(500)->rules(['regex:'.StaffReason::SINGLE_LINE])
-                ->helperText('Say how you confirmed this customer and service. Leave out contacts and credentials.'),
-                Toggle::make('do_not_renew')->label('Do not renew')->helperText('The domain ends at its expiry date. No renewal invoice, reminder or request goes out.')])
-            ->action(function (array $data): void {
-                self::permission(); $this->review = []; $this->ticket = null; $this->refusal = null;
-                try {
-                    $t = $this->target; $context = new StaffContext((int) Auth::id(), trim($data['reason']), (bool) ($data['do_not_renew'] ?? false));
-                    $this->reason = $context->reason;
-                    $result = app(AdoptionReader::class)->preview(new Target($t['name'], $t['service'], $t['customer'], $t['account'], Environment::from($t['environment'])), $context);
-                    $this->review = $result->jsonSerialize(); $this->ticket = $result->ticket();
-                } catch (\Throwable $e) { $this->diagnostic($e, 'preview'); $this->review = (new Review('preview_failed'))->jsonSerialize(); }
-                unset($this->cachedSchemas['content']);
-            });
-    }
-    private function admission(): ?RefusalCode
-    { return AdoptionCommit::admission(User::find(Auth::id()), $this->review['code'] ?? null, $this->review['details']['environment'] ?? null,
-        $this->review['observed_at'] ?? null, app(Clock::class)->now()->getTimestamp()); }
-    private function confirmable(): bool { return $this->ticket !== null && $this->adoptedId === null && $this->admission() === null; }
-    public function confirmAction(): Action
-    {
-        return Action::make('confirm')->label('Confirm import')->visible(fn () => $this->ticket !== null && $this->adoptedId === null)
-            ->disabled(fn () => !$this->confirmable())->modalHeading(fn () => 'Import '.($this->target['name'] ?? 'domain').' for '.$this->customerLabel())->modalSubmitActionLabel('Confirm import')
-            ->modalDescription(function (): string {
-                $facts = $this->review['details'] ?? [];
-                return 'Service #'.$this->target['service'].', Account #'.$this->target['account']
-                    .'. Expiry: '.self::when($facts['expiry'] ?? null, text: true).'. Annual charge: '.(($charge = Fact::money($facts['annual_charge'] ?? null)?->text) === null ? 'Unconfirmed' : $charge.' including tax').'. '
-                    .Review::renewalNotice($facts).' '
-                    .'Nothing is charged now. Reason: '.$this->reason;
-            })
-            ->schema([Toggle::make('verified')->label('I checked the details above.')->required()->accepted(),
-                Checkbox::make('standard_price')->label(fn () => AdoptionRenewalEligibility::priceLabel($this->target['name']))
-                    ->visible(fn () => Review::renewalCase($this->review['details'] ?? []) === 'unproven')])
-            ->action(function (array $data): void {
-                self::permission(); abort_unless($this->confirmable(), 403);
-                try {
-                    $d = app(AdoptionCommit::class)->confirm($this->ticket, Auth::user(), $data['standard_price'] ?? false);
-                    $this->adoptedId = (int) $d->id; $this->refusal = null;
-                } catch (\Throwable $e) { $this->diagnostic($e, 'confirmation'); $this->refusal = self::refused($e); $this->ticket = null; $this->review = []; }
-                unset($this->cachedSchemas['content']);
-            });
     }
     private function diagnostic(\Throwable $error, string $phase): void
     {
@@ -143,16 +163,6 @@ class AdoptDomain extends Page
             'phase' => $phase, 'exception_class' => $error::class, 'actor_id' => (int) Auth::id(),
             'service_id' => $this->target['service'] ?? null, 'server_id' => $this->target['account'] ?? null]); }
         catch (\Throwable) { /* Diagnostics must preserve fixed browser text. */ }
-    }
-    /** One plain sentence for a disabled confirm action, in the order staff can act on it. */
-    private function unavailable(): ?string
-    {
-        if ($this->ticket === null || $this->confirmable()) { return null; }
-        if ($this->admission() === RefusalCode::Disabled) { return "You can't confirm: import is off on this site. You can check domains, but nothing is imported."; }
-        if (($this->review['code'] ?? null) !== 'ready') { return "You can't confirm: this check found a problem. Fix the issue in Result, then check again."; }
-        if (($this->review['details']['environment'] ?? null) !== 'live') { return "You can't confirm: this is a test account. Pick a live account and check again."; }
-        if ($this->admission() === RefusalCode::VerificationChanged) { return RefusalCode::VerificationChanged->message(); }
-        return "You can't confirm: your role can check domains but not import them. Ask the site administrator.";
     }
     /** Fixed refusal sentences; exception text never reaches the browser. Mapped refusals are thrown before the attempt commits; anything else may follow a commit, so its outcome is reported as uncertain. */
     private static function refused(\Throwable $e): string
@@ -165,53 +175,142 @@ class AdoptDomain extends Page
             default => "We can't tell if the import finished. See if this name now shows as imported before you check it again.",
         };
     }
-    /** Registrar expiry and calendar dates for staff: date-only stays a date. An instant shows on the page in the viewer's
-     * zone, or with $text in the site's staff zone, named. */
-    public static function when(?string $value, bool $text = false): string|HtmlString
-    {
-        if ($value === null || $value === '') { return 'Unconfirmed'; }
-        try {
-            if (preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $value)) {
-                return StaffTime::day(StaffTime::calendarDay($value, new \DateTimeZone('UTC'))) ?? 'Unconfirmed';
-            }
-            $at = (new \DateTimeImmutable($value))->getTimestamp();
-            return $text ? StaffTime::at($at) : Sheet::moment($at);
-        } catch (\Throwable) { return 'Unconfirmed'; }
-    }
-    private function customerLabel(): string
-    { $id = $this->target['customer'] ?? null; return (Staff::can('admin.users.view') ? User::find($id)?->email : null) ?? 'Customer #'.($id ?? ''); }
+
+    private static function customerLabel(int $id): string
+    { return self::customerOptions((string) $id)[$id] ?? 'Customer #'.$id; }
+
+    private static function line(string $key, string $text, ?Action $action = null): Row
+    { return Row::noticeText($key, Value::fact(Fact::words($text)), $action); }
+
     public function content(Schema $schema): Schema
     {
-        self::permission(); $sections = []; $enabled = config('domains.adoption.enabled', false) === true;
-        if ($enabled) {
-            $sections[] = Section::make('Before you import')->description('Import charges nothing and does not renew the domain.')->schema([]);
+        if ($this->ticket) { return $schema->components([Sheet::single($this->summary())]); }
+        $sections = [];
+        $owners = collect($this->rows)->flatMap(fn ($group) => array_column($group, 'customer'))->filter()->unique();
+        $labels = Staff::can('admin.users.view') ? User::whereKey($owners->all())->get()->keyBy('id') : [];
+        if ($this->adoptedId) { $sections[] = $this->completed(Domain::findOrFail($this->adoptedId)); }
+        if (!$this->accounts) { $sections[] = self::line('accounts', 'Connect a registrar account under Registrars.'); }
+        elseif (!$this->direct && !array_filter($this->rows) && !array_column($this->accounts, 'error')) {
+            $sections[] = self::line('empty', 'No domains to import.');
+        } else {
+            foreach ($this->accounts as $id => $group) {
+                $rows = [];
+                if ($error = $group['error'] ?? null) {
+                    $rows[] = self::line('failed-'.$id, $error, $this->target ? null : Sheet::button(Action::make('retry'.$id)->label('Try again')->action(fn () => $this->scan($id))));
+                }
+                foreach ($this->rows[$id] ?? [] as $name => $row) {
+                    $open = ($this->target['account'] ?? null) === $id && $this->target['name'] === $name;
+                    $label = $row['service'] ? 'Check domain' : 'Choose customer';
+                    $key = 'choose'.$id.'_'.count($rows);
+                    $button = $this->target || $row['problem'] ? null : Sheet::button(Action::make($key)->label($label)
+                        ->extraAttributes(['aria-label' => $label.' for '.$name])->action(fn () => $this->choose($id, $name)));
+                    $expiry = $row['day'] ? 'Expires '.Fact::day($row['day'])->text : null;
+                    $rows[] = Row::noticeText($key, Value::fact(Fact::host($name) ?? Fact::entered($name), $expiry), $button)->named('inventory');
+                    if ($row['problem']) { $rows[] = self::line($key.'-problem', $row['problem']); }
+                    elseif ($row['service']) {
+                        $owner = $labels[$row['customer']] ?? null;
+                        $label = $owner ? $owner->name.', '.$owner->email : 'Customer #'.$row['customer'];
+                        $rows[] = self::line($key.'-owner', $label.' · Service #'.$row['service']);
+                    }
+                    if ($open) { array_push($rows, ...$this->fields()); }
+                }
+                if ($rows || !$this->direct) { $sections[] = Sheet::section($group['label'], $rows ?: [self::line('empty'.$id, 'No domains to import.')], key: 'account'.$id); }
+            }
         }
-        $sections[] = Section::make('1. Customer, service and account')->schema([
-            ...(!$enabled ? [Row::notice('import-off', Value::state(State::Paused, Reader::Staff, 'Importing is off. Your server administrator can turn it on.'), Sheet::link('import_docs', 'How to turn it on', 'https://github.com/autonomiceng/paymenter-domains/blob/main/docs/adoption.md#turn-on-imports', true))] : []),
-            Row::make('Selected domain', Value::fact(Fact::entered($this->target ? $this->target['name'].', '.$this->customerLabel().', Service #'.$this->target['service'] : 'Choose a domain service.'))),
-            Row::make('Registrar account', Value::fact(Fact::entered($this->target ? (Server::find($this->target['account'])?->name ?? 'Account #'.$this->target['account']).', '.($this->target['environment'] === 'test' ? 'Test account. It cannot confirm a live domain.' : 'Live') : 'Not selected'))),
-            Actions::make([$this->chooseAction()])->columnSpanFull()]);
-        if ($this->target && $this->adoptedId === null) { $sections[] = Section::make('2. Check at the registrar')->description('The result lasts 2 minutes.')->schema([Actions::make([$this->readbackAction()])]); }
-        if ($this->refusal) { $sections[] = Section::make('Import not finished')->description($this->refusal)->schema([]); }
-        if ($this->review && $this->adoptedId === null) {
-            $details = $this->review['details'] ?? [];
-            $facts = ['Result' => ($this->review['code'] ?? '') === 'ready' ? (($details['test_only'] ?? false) ? 'Test only. No real domain is imported.' : 'Checks passed') : $this->review['message'],
-                'Expiry' => self::when($details['expiry'] ?? null), 'Renewal due' => ($details['do_not_renew'] ?? false) ? 'No renewal' : self::when($details['renewal_due'] ?? null),
-                'Annual charge' => ($charge = Fact::money($details['annual_charge'] ?? null)?->text) === null ? 'Unconfirmed' : $charge.' (including tax)',
-                'Price review' => Review::priceNotice($details['price_notice'] ?? null),
-                'Past invoices' => array_map(fn ($i) => 'Invoice #'.$i['invoice_id'].' ('.ucfirst($i['status']).')', $details['history'] ?? []) ?: ['No verified past invoices.'],
-                'Renewal' => Review::renewalNotice($details),
-                'Reason' => $this->reason, 'Valid until' => isset($this->review['observed_at']) ? Sheet::moment($this->review['observed_at'] + 120) : 'Expired. Check again.'];
-            $entries = []; foreach ($facts as $label => $value) { $entries[] = TextEntry::make('review_'.count($entries))->label($label)->state($value)->listWithLineBreaks(); }
-            if ($why = $this->unavailable()) { $entries[] = TextEntry::make('unavailable')->label("Why you can't confirm")->hiddenLabel()->state($why)->columnSpanFull(); }
-            $sections[] = Section::make('3. Review the details')->columns(2)->schema([...$entries, Actions::make([$this->confirmAction()])->columnSpanFull()]);
+        return $schema->components([Sheet::single($sections)]);
+    }
+
+    private function fields(): array
+    {
+        $fields = [];
+        if (!$this->target['service']) {
+            $fields[] = match (true) {
+                !Staff::can('admin.users.view') => TextInput::make('customer')->label('Customer ID')->required()->inputMode('numeric'),
+                filled($this->customer) => TextEntry::make('owner')->label('Customer')->state(self::customerLabel((int) $this->customer))
+                    ->hintAction(Action::make('changeCustomer')->label('Change')->action(fn () => $this->clearCustomer())),
+                default => Select::make('customer')->label('Customer')->searchable()->required()->live()->placeholder('Search by name or email')
+                    ->getSearchResultsUsing(fn (string $search) => self::customerOptions($search))
+                    ->getOptionLabelUsing(fn ($value) => self::customerLabel((int) $value)),
+            };
         }
-        if ($this->adoptedId !== null) {
-            $d = Domain::findOrFail($this->adoptedId);
-            $sections[] = Section::make('Imported')->description(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::adopted(['domain' => $d]) ? 'Renewal off. No renewal invoices or reminders are scheduled.' : (AdoptionRenewalEligibility::unproven($d) ? AdoptionRenewalEligibility::STAFF : 'Domain imported. Renewals follow the normal rules.'))
-                ->schema([TextEntry::make('adopted')->label('Domain')->state($d->domain.', Service #'.$d->service_id.', Expires '.StaffTime::day($d->provider_expires_at)),
-                    Actions::make([Action::make('holding')->label('View imported domain')->url(DomainResource::getUrl('view', ['record' => $d->id]))])]);
+        $fields[] = TextInput::make('reason')->label('How did you verify ownership?')->required()->maxLength(500)
+            ->helperText('Omit contact details and passwords.');
+        $fields[] = Checkbox::make('stop')->extraInputAttributes(['checked' => $this->stop])->label('Do not renew')->helperText('No renewal invoice, reminder or request will go out.')->columnSpanFull();
+        $rows = [Group::make($fields)->columns($this->target['service'] ? 1 : 2)->extraAttributes(['class' => 'domains-import-fields'])];
+        if ($this->refusal) { $rows[] = self::line('failed', $this->refusal); }
+        $rows[] = $this->footer(Action::make('check')->label('Check domain')->action(fn () => $this->check()));
+        return $rows;
+    }
+
+    private function footer(?Action $submit): Actions
+    {
+        $cancel = Sheet::button(Action::make('cancel')->label('Cancel')->action(fn () => $this->cancel()));
+        return Actions::make(array_filter([$cancel, $submit]))->key('importActions')->alignEnd()->extraAttributes(['class' => 'domains-import-actions']);
+    }
+
+    public function clearCustomer(): void
+    {
+        $this->reset('customer');
+        $this->updatedCustomer();
+    }
+
+    public function updatedCustomer(): void { unset($this->cachedSchemas['content']); }
+
+    public function updatedStandard(): void { unset($this->cachedSchemas['content']); }
+
+    private function summary(): array
+    {
+        $r = $this->review['details']; $calendar = $r['calendar'];
+        $identity = [
+            Row::make('Domain', Value::fact(Fact::host($r['name']))),
+            Row::make('Registrar account', Value::fact(Fact::entered($this->accounts[$this->target['account']]['label']))),
+            Row::make('Customer', Value::fact(Fact::entered(self::customerLabel($r['customer_id'])))),
+            Row::make('Service', Value::fact(Fact::words($r['service_id'] ? '#'.$r['service_id'] : 'New annual domain service'))),
+        ];
+        if ($r['test_only']) { $identity[] = self::line('test', $this->review['message']); }
+        if ($r['history']) { $identity[] = Row::make('Past invoices', Value::fact(Fact::lines(array_map(fn ($i) => 'Invoice #'.$i['invoice_id'].' ('.ucfirst($i['status']).')', $r['history'])))); }
+        $expiry = strlen($r['expiry']) === 10 ? Fact::day($r['expiry']) : Fact::date(strtotime($r['expiry']), Reader::Staff);
+        $terms = [Row::make('Expires', Value::fact($expiry))];
+        $manual = Review::renewalCase($r) === 'unproven';
+        if ($manual) {
+            $terms[] = Group::make([Checkbox::make('standard')->live()->extraInputAttributes(['checked' => $this->standard])->label(AdoptionRenewalEligibility::priceLabel($r['name']))])
+                ->extraAttributes(['class' => 'domains-import-fields']);
         }
-        return $schema->components($sections);
+        $window = false;
+        if ($r['do_not_renew']) {
+            $terms[] = Row::make('Renewal', Value::fact(Fact::words('Do not renew'), 'No invoice, reminder or renewal request.'));
+        } elseif (!$r['renewal_eligibility']['eligible'] && !($manual && $this->standard)) {
+            $terms[] = Row::make('Annual charge', Value::fact(Fact::words('Unconfirmed'), AdoptionRenewalEligibility::STAFF));
+        } elseif ($r['complimentary']) {
+            $terms[] = Row::make('Annual charge', Value::fact(Fact::words('Complimentary ($0.00)')));
+        } else {
+            $terms[] = Row::make('Annual charge', Value::fact(Fact::moneyText(Fact::money($r['gross'])->text.' including tax')));
+            $terms[] = Row::make('Renewal invoice', Value::fact(Fact::day($calendar['issue'])));
+            $terms[] = Row::make('Payment due', Value::fact(Fact::day($calendar['due'])));
+            $window = BillingCalendar::reached($calendar['issue'], app(Clock::class)->now());
+        }
+        if ($r['price_notice']) { $terms[] = self::line('price', Review::priceNotice($r['price_notice'])); }
+        $submit = $note = null;
+        if (!$r['test_only'] && self::enabled()) {
+            $note = $window ? 'Import charges nothing. The renewal invoice may go out immediately.' : 'No charge or renewal now.';
+            $submit = Action::make('confirm')->label('Confirm import')->action(fn () => $this->confirm());
+        } elseif (!$r['test_only']) { $terms[] = self::line('preview', 'Preview only. Ask your site admin to enable imports and check your permissions.'); }
+        $terms[] = $note ? Group::make([self::line('consequence', $note), $this->footer($submit)])
+            ->extraAttributes(['class' => 'domains-import-footer']) : $this->footer($submit);
+        return [Sheet::section('Review import', $identity), Sheet::section('Renewal', $terms)];
+    }
+
+    private function completed(Domain $d): Row
+    {
+        $r = $this->review['details'];
+        $outcome = match (true) {
+            $r['do_not_renew'] => 'Renewal off.',
+            AdoptionRenewalEligibility::unproven($d) => 'Confirm the price on the domain page to enable renewal.',
+            $r['complimentary'] => 'Complimentary renewal.',
+            BillingCalendar::reached($r['calendar']['issue'], app(Clock::class)->now()) => 'The renewal invoice may go out immediately.',
+            default => 'Next renewal invoice on '.Fact::day($r['calendar']['issue'])->text.'.',
+        };
+        return Row::notice('done', Value::state(State::Completed, Reader::Staff, $d->domain.' · '.self::customerLabel($d->user_id).' · Service #'.$d->service_id)->note($outcome),
+            Sheet::go('holding', 'View domain', DomainResource::getUrl('view', ['record' => $d->id])));
     }
 }

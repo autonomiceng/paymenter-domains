@@ -7,6 +7,7 @@ namespace Paymenter\Extensions\Servers\Domains\Data\Adoption;
 final readonly class Review implements \JsonSerializable
 {
     public const READY = 'ready';
+    public const CREATE_DENIED = 'create_denied';
     public const PERMISSION_DENIED = 'permission_denied';
     public const MAPPING_UNCONFIRMED = 'mapping_unconfirmed';
     public const NATIVE_EXPIRY_PRESENT = 'native_expiry_present';
@@ -25,7 +26,8 @@ final readonly class Review implements \JsonSerializable
     public const CHANGED = 'changed';
     public const PRICE_UNCONFIRMED = 'price_unconfirmed';
     public const LABELS = [
-        self::READY => 'Checks passed. Import is off on this site.',
+        self::READY => '',
+        self::CREATE_DENIED => 'Ask a staff member who can create orders and services to import this domain.',
         self::PERMISSION_DENIED => "You don't have permission to preview imports.",
         self::MAPPING_UNCONFIRMED => "Couldn't confirm the customer, order or annual domain service.",
         self::NATIVE_EXPIRY_PRESENT => 'The service still has an expiry date. Ask the site administrator to set it up for Domains billing first.',
@@ -44,9 +46,8 @@ final readonly class Review implements \JsonSerializable
         self::CHANGED => 'The service, permissions, account or price changed during the check. Check again.',
         self::PRICE_UNCONFIRMED => "Couldn't confirm the annual price, charge, tax or invoice timing.",
     ];
-    public static function priceNotice(?string $code): string
+    public static function priceNotice(string $code): string
     { return match ($code) {
-        null => 'Current published price.',
         'below_cost' => 'Annual price is below registrar cost. Check the margin. No price floor is applied.',
         'unknown_price', 'unknown_margin' => 'Registrar cost missing. Check the published annual price.',
         default => "Saved annual price needs a check. Couldn't confirm the current cost.",
@@ -60,16 +61,6 @@ final readonly class Review implements \JsonSerializable
             ($details['renewal_eligibility']['reason'] ?? null) === 'imported_renewal_unproven' => 'unproven',
             ($details['renewal_eligibility']['eligible'] ?? false) !== true => 'unconfirmed',
             default => 'on',
-        };
-    }
-    public static function renewalNotice(array $details): string
-    {
-        return match (self::renewalCase($details)) {
-            'test' => 'Test only. No invoice or charge is created.',
-            'off' => 'Do not renew. The domain ends at its expiry date.',
-            'unproven' => \Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility::STAFF,
-            'unconfirmed' => 'Renewal not confirmed yet. Run Check to see if this domain can renew here.',
-            default => 'Renewal stays on. Normal invoices apply. If the domain is already due, an invoice may go out right away.',
         };
     }
     public function __construct(public string $code, public array $details = [], public array $evidence = [])

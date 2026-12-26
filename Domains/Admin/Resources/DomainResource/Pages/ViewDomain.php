@@ -196,7 +196,6 @@ class ViewDomain extends RecordDetailPage
     protected function actions(): array
     {
         $d=$this->getRecord(); $this->cacheHoldingActions();
-        // Import domain for a pending import sits in the page notice.
         return [...array_filter([($this->cachedActions['restored']??null)?->extraAttributes(['data-domains-key'=>'restored'])]),\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::action($d),$this->approveComplimentaryCost($d),ComplimentaryRenewal::complimentaryRenewal($d),...(($this->notice()['sync']??false)?[]:[$this->sync_nowAction()]),...AcquisitionActions::make($d),...AcquisitionPaymentReview::actions($d),$this->customerView($d)];
     }
     /** A held order's Release hold and Cancel and refund, the same actions as its request page. They act on that request,
@@ -517,6 +516,9 @@ class ViewDomain extends RecordDetailPage
         if ($notice!==null) {
             $request=DomainNotices::headRequest($d,$status,$held,$notice);
             if (($notice['resume']??false)&&$request&&!$held&&!$requestLinked) { $notice['action']=['label'=>'Check request #'.$request,'url'=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request'=>$request])]; }
+            if ($d->adoptionPending() && Staff::can(Staff::ADOPT_PREVIEW)) {
+                $notice['action'] ??= ['label'=>'Check domain','url'=>DomainResource::getUrl('adopt',['service'=>$d->service_id])];
+            }
             $links=array_values(array_filter([$notice['action']??null,$notice['link']??null],fn(?array $l)=>$l!==null&&($l['url']??null)!==null));
             if (($next=DomainDecisions::nextStep($notice['title']??null))!==null) { $notice['title']=$next; }
             $state=match($notice['tone']??null){'danger'=>$next!==null?State::CouldntRead:State::Failed,'warning'=>$word->tone(Reader::Staff)===\Paymenter\Extensions\Servers\Domains\Presentation\Tone::Attention?$word:State::NeedsReview,default=>$word};

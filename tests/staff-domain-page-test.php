@@ -59,7 +59,7 @@ config(['domains.adoption.enabled'=>false]);
 Livewire::actingAs($importer)->test(ListDomains::class)->assertActionHidden('adopt');
 config(['domains.adoption.enabled'=>true]);
 foreach(array_slice($full,1) as $missing){Livewire::actingAs(staffUser(array_values(array_diff($full,[$missing]))))->test(ListDomains::class)->assertActionHidden('adopt');}
-Livewire::actingAs($importer)->test(ListDomains::class)->assertActionVisible('adopt')->assertActionHasLabel('adopt','Import domain');
+Livewire::actingAs($importer)->test(ListDomains::class)->assertActionVisible('adopt');
 config(['domains.adoption.enabled'=>false]);
 
 // Real database dispatch/reservation is needed: Bus::fake cannot prove unique-lock admission for two staff.

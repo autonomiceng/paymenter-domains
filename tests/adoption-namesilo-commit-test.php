@@ -197,10 +197,9 @@ $second=Service::withoutEvents(function()use($service){
     $copy=$service->replicate();$copy->status='pending';$copy->save();
     $copy->properties()->create(['key'=>'domain','value'=>$GLOBALS['importName']]);return $copy;
 });
-$page=Livewire::actingAs($staff)->test(AdoptDomain::class)
-    ->callAction('choose',data:['customer'=>$owner->id,'service'=>$second->id,'account'=>$server->id])
-    ->callAction('readback',data:['reason'=>'Verified service ownership'])
-    ->callAction('confirm',data:['verified'=>true,'standard_price'=>true])->assertHasNoActionErrors();
+$page=Livewire::actingAs($staff)->test(AdoptDomain::class, ['service'=>$second->id])
+    ->call('choose',$server->id,$GLOBALS['importName'])->set('reason','Verified service ownership')->call('check')
+    ->assertSet('standard',false)->set('standard',true)->call('confirm')->assertHasNoErrors();
 $import=Domain::findOrFail($page->get('adoptedId'));
 expect(!Eligibility::unproven($import),'Staff can confirm during import');
 same($staff->id,$import->renewal_policy['standard_price']['actor_id'],'Import records the actor');

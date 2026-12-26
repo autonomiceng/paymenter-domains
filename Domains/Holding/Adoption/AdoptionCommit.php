@@ -44,17 +44,30 @@ final class AdoptionCommit
         $n = $e['native_identity']; $digest = AdoptionReader::digest($e);
         $target = new Target($e['canonical_name'], $n['service_id'], $n['user_id'], $n['server_id'], Environment::from($e['environment']));
         $context = new StaffContext((int) $actor->id, $e['reason'], $e['requested_do_not_renew']);
-        $seed = Domain::where('service_id', $target->serviceId)->where('provenance', 'adopted')->first();
+        $draft = $target->serviceId === null;
+        $seed = Domain::where('provenance', 'adopted')->where($draft ? ['reservation_name' => $target->name] : ['service_id' => $target->serviceId])->first();
+        if ($draft && $seed && ($seed->snapshot['holding']['draft_digest'] ?? null) !== $digest) { throw new AdoptionRefused(RefusalCode::ResultReview); }
         $observed = strtotime($e['read_started_at']); $code = $e['refusal'] ?? 'ready';
         if ($why = self::admission(User::find($actor->id), $code, $e['environment'], $observed, $this->clock->now()->getTimestamp(), $seed !== null)) { throw new AdoptionRefused($why); }
         $fresh = $seed ? null : (new AdoptionReader($this->bindings, $this->mapping, $this->clock))->preview($target, $context);
         $name = CanonicalName::parse($target->name, Tld::where('server_id', $target->serverId)->pluck('tld')->all());
-        $result = DB::transaction(function () use ($e, $digest, $fresh, $target, $context, $name, $observed, $code, $actor, $standardPrice): Domain {
-            $lock = HoldingIdentityLock::lockForAdoption($e['native_identity']['order_id'], $target->serviceId, (int) $actor->id);
+        $result = DB::transaction(function () use ($e, $digest, $fresh, $target, $context, $name, $observed, $code, $actor, $standardPrice, $draft, $seed): Domain {
+            $verified = $fresh?->code === 'ready' && hash_equals($digest, AdoptionReader::digest($fresh->evidence));
+            if ($draft && !$seed && !$verified) { throw new AdoptionRefused(RefusalCode::VerificationChanged); }
+            $identity = $seed && $draft ? $seed->snapshot['holding']['native_identity'] : $e['native_identity'];
+            $insert = $draft && !$seed ? new AdoptionDraft($identity, $e['retail']['annual_gross']) : null;
+            $lock = HoldingIdentityLock::lockForAdoption($identity['order_id'], $identity['service_id'], (int) $actor->id, $insert);
             $rows = $lock->nativeRows($target->customerId);
             if ($why = self::admission($rows['staff'], $code, $e['environment'], $observed, $this->clock->now()->getTimestamp(), true)) { throw new AdoptionRefused($why); }
+            if ($draft) {
+                $service = $rows['service'];
+                $target = new Target($target->name, $service->id, $target->customerId, $target->serverId, $target->environment);
+                $e['draft_digest'] = $digest;
+                $e['native_identity'] = array_replace($e['native_identity'], ['service_id' => $service->id, 'order_id' => $service->order_id,
+                    'domain_property_id' => $rows['properties']->where('key', 'domain')->sole()->id]);
+                $digest = AdoptionReader::digest($e);
+            }
             // Native cancellation creation precedes extension and holding ledger locks.
-            $verified = $fresh?->code === 'ready' && hash_equals($digest, AdoptionReader::digest($fresh->evidence));
             $cancellation = $verified ? NativeCancellation::forAdoption($lock, $e) : null;
             $identitySeed = new Domain(['user_id' => $target->customerId, 'service_id' => $target->serviceId,
                 'server_id' => $target->serverId, 'domain' => $target->name, 'tld' => $name['tld'],
@@ -75,7 +88,7 @@ final class AdoptionCommit
             if ($e['provider_domain_id'] !== null && Domain::where('server_id', $target->serverId)->where('provider_domain_id', $e['provider_domain_id'])
                 ->where('domain', '!=', $target->name)->lockForUpdate()->exists()) { throw new AdoptionRefused(RefusalCode::IdentityReview); }
             $capture = $this->mapping->capture($target, $context, $lock);
-            $now = $this->clock->now(); $comparable = $capture; unset($comparable['binding']);
+            $now = $this->clock->now(); $comparable = $draft ? AdoptionDraft::comparable($capture) : $capture; unset($comparable['binding']);
             if ($why = self::admission($rows['staff'], $code, $e['environment'], $observed, $now->getTimestamp())) { throw new AdoptionRefused($why); }
             if (!$verified || !hash_equals($e['capture_digest'], AdoptionMapping::stamp($comparable))
                 || new \DateTimeImmutable($e['read_ended_at']) > $now || new \DateTimeImmutable($e['expiry']['value']) <= $now) { throw new AdoptionRefused(RefusalCode::VerificationChanged); }
@@ -84,7 +97,7 @@ final class AdoptionCommit
                 // Sole reviewed reservation acquisition for an existing pending holding.
                 Domain::whereKey($d->id)->update(['reservation_name' => $target->name]); $d->refresh();
             }
-            if ($d->reservation_name !== $target->name || !($d->price_mode==='standard'||($d->price_mode==='complimentary'&&ComplimentaryAccounts::authorization($target->customerId,true)))) { throw new AdoptionRefused(RefusalCode::HoldingReview); }
+            if ($d->reservation_name !== $target->name || $d->price_mode !== ($capture['complimentary'] ? 'complimentary' : 'standard')) { throw new AdoptionRefused(RefusalCode::HoldingReview); }
             $d->attachAdoption($lock, $e, $digest, $cancellation);
             NativeDomainGuard::adopt($lock, $d, $e);
             if ($standardPrice) { self::recordPrice($d, $rows['staff'], $now->getTimestamp()); }
@@ -123,7 +136,6 @@ final class AdoptionCommit
     private function reserve(HoldingIdentityLock $lock, array $capture, Target $target, array $name): Domain
     {
         $lock->owners($target->customerId);
-        // A narrowly scoped insert of our own pending table row. No native order/service/invoice is created.
         $row = new Domain([...$name, 'reservation_name' => $target->name, 'service_id' => $target->serviceId,
             'user_id' => $target->customerId, 'server_id' => $target->serverId, 'registrar_key' => $capture['binding']->registrarKey,
             'account_fingerprint' => $capture['binding']->fingerprint, 'status' => 'adoption_pending', 'provenance' => 'adoption_pending',

@@ -17,7 +17,6 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage, Section};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Reader, State};
-use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionCommit;
 /** Domains > Domains, a List page: every domain with its status, next step, customer, expiry, renewal and registrar. */
 class ListDomains extends RecordListPage
 {
@@ -34,8 +33,8 @@ class ListDomains extends RecordListPage
     protected function head(): Head { return Head::make('Domains', Reader::Staff); }
     protected function actions(): array
     {
-        return [Action::make('adopt')->label('Import domain')->url(DomainResource::getUrl('adopt'))
-            ->visible(fn (): bool => config('domains.adoption.enabled', false) === true && collect(AdoptionCommit::PERMISSIONS)->every(fn ($permission) => Staff::can($permission)))];
+        return [Action::make('adopt')->label('Import domains')->url(DomainResource::getUrl('adopt'))
+            ->visible(fn (): bool => AdoptDomain::enabled())];
     }
     /** Each held registrar account says what its paid orders wait for, with its request. A section starts with its one
      * notice, so each account gets its own section. */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Adoption;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use App\Models\{Invoice, Order, Service, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
@@ -25,10 +26,12 @@ final class AdoptionMapping
     public function __construct(private readonly NativeCatalogue $native, private readonly AccountBindings $bindings) {}
     public function capture(Target $target, StaffContext $staff, ?HoldingIdentityLock $lock = null): array
     {
-        $service = $lock ? $lock->nativeRows($target->customerId)['service'] : Service::find($target->serviceId);
+        $service = $lock ? $lock->nativeRows($target->customerId)['service'] : ($target->serviceId ? Service::find($target->serviceId) : null);
         $extension = $lock?->extensionRows();
         ['domain' => $domain, 'departedServices' => $departedServices, 'departureStamps' => $departureStamps] = self::holdingMatches($target, $lock);
-        ['rows' => $l, 'service' => $service, 'order' => $order] = self::nativeOrder($service, $target, $staff, $lock, $domain);
+        ['rows' => $l, 'service' => $service, 'order' => $order] = $target->serviceId === null
+            ? AdoptionDraft::preview($target, $staff, $this->native)
+            : self::nativeOrder($service, $target, $staff, $lock, $domain);
         ['mapping' => $mapping, 'annual' => $annual, 'tld' => $tld, 'properties' => $properties] = $this->productRoute($lock, $l, $extension, $service, $target);
         ['account' => $account, 'binding' => $binding] = $this->registrarAccount($extension, $target, $tld);
         $sourceExpiry = self::holdingExpiry($domain, $target, $binding, $service);
@@ -42,6 +45,9 @@ final class AdoptionMapping
             'domain_property_id' => $properties->first()->id, 'domain_property' => $target->name];
         // Raw model attributes are hashed locally; encrypted setting values and native PII never enter evidence.
         $stamps = self::identityStamps($l, $order, $service);
+        $funding = ComplimentaryAccounts::current($target->customerId, $lock !== null);
+        if ($funding['enabled'] ?? false) { ComplimentaryAccounts::require($funding, $target->customerId); }
+        $stamps['funding'] = self::stamp($funding);
         $stamps['role'] = self::stamp($l['staff']?->role?->getRawOriginal());
         $stamps['owner_properties'] = self::stamp($l['user']->properties->map(fn ($p) => $p->getRawOriginal())->all());
         $stamps['account'] = self::stamp($account->authorityStampAttributes());
@@ -53,7 +59,7 @@ final class AdoptionMapping
         $stamps['peer_sources'] = self::stamp($peerStamps);
         $stamps['departed_history'] = self::stamp($departureStamps);
         $stamps['site'] = self::stamp(config('app.url'));
-        return ['binding' => $binding, 'domain_id' => $domain?->id, 'native_identity' => $native, 'suffix' => $tld->tld,
+        return ['binding' => $binding, 'complimentary' => $funding['enabled'] ?? false, 'quantity' => 1, 'domain_id' => $domain?->id, 'native_identity' => $native, 'suffix' => $tld->tld,
             'existing_do_not_renew' => $l['cancel']->contains('service_id', $service->id) || (bool) ($domain?->renewal_policy['renewals_stopped'] ?? false), 'expected_provider_id' => $domain?->provider_domain_id,
             'expected_expiry' => $sourceExpiry, 'stamps' => $stamps,
             'prior_generation' => $domain?->authority_generation ?? 0, 'prior_revision' => $domain?->confirmed_revision ?? 0,
@@ -128,14 +134,14 @@ final class AdoptionMapping
             catch (\Throwable) { throw new \DomainException(Review::EXPIRY_UNCONFIRMED); }
             if ($domain->provider_expires_at !== null && $sourceExpiry !== $domain->provider_expires_at->format('Y-m-d')) { throw new \DomainException(Review::EXPIRY_DISAGREES); }
         }
-        if (Domain::where('service_id', $service->id)->when($domain, fn ($q) => $q->whereKeyNot($domain->id))->exists()) { throw new \DomainException(Review::COMPETING_HOLDING); }
+        if ($service->exists && Domain::where('service_id', $service->id)->when($domain, fn ($q) => $q->whereKeyNot($domain->id))->exists()) { throw new \DomainException(Review::COMPETING_HOLDING); }
         return $sourceExpiry;
     }
     /** Stamps of the other services with this name. Refuses one Domains sells or a holding names, unless it is the departed holding's. */
     private static function peerStamps(Service $service, Target $target, array $departedServices): array
     {
         // Canonical syntax permits surrounding ASCII spaces and one trailing dot; include both candidate spellings.
-        $peers = Service::whereKeyNot($service->id)
+        $peers = Service::when($service->exists, fn ($q) => $q->whereKeyNot($service->id))
             ->whereHas('properties', fn ($q) => $q->where('key', 'domain')->whereRaw('lower(trim(value)) in (?, ?)', [$target->name, $target->name.'.']))->orderBy('id')->limit(101)->get();
         if ($peers->count() > 100) { throw new \DomainException(Review::COMPETING_HOLDING); }
         $peerStamps = [];
@@ -159,6 +165,7 @@ final class AdoptionMapping
     /** The service's operations, invoice items and invoices, all settled. Refuses unresolved debt. */
     private static function settledHistory(Service $service, ?Domain $domain, ?HoldingIdentityLock $lock, array $l, Target $target): array
     {
+        if (!$service->exists) { return ['ops' => collect(), 'items' => collect(), 'invoices' => collect()]; }
         $ops = Operation::where(fn ($q) => $q->where('service_id', $service->id)->when($domain, fn ($q) => $q->orWhere('domain_id', $domain->id)))->orderBy('id')->limit(101)->when($lock, fn ($q) => $q->lockForUpdate())->get();
         $items = $lock ? $l['items']->where('reference_type', $service->getMorphClass())->where('reference_id', $service->id)->values() : $service->invoiceItems()->orderBy('id')->limit(101)->get();
         $invoices = $lock ? $l['invoices']->whereIn('id', $items->pluck('invoice_id'))->values() : Invoice::whereIn('id', $items->pluck('invoice_id'))->orderBy('id')->get();

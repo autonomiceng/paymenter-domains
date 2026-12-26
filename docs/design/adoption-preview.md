@@ -18,7 +18,24 @@ not collide with other null references; present references still enforce identit
 Mapping and confirmation retain the chosen registrar and the native lock order,
 replay checks and a second unlocked read before local commit. See [NameSilo import](namesilo-import.md) for the NameSilo adapter and its renewal restriction.
 
-Enom adoption v1 reads only GetDomainInfo, GetDomainExp, GetRenew and GetExtendInfo.
+## Account discovery
+
+The list and its refresh require enabled imports and all five [import permissions](../adoption.md).
+`Contracts/InventorySource` adds page reads to an account-bound import reader. Enom reads
+[GetDomains](https://api.enom.com/docs/get-domains) with Tab=IOwn, Display=100 and Start=1.
+Start, end and the next position must agree with DomainCount. [NameSilo](namesilo-import.md)
+uses its batch route. Each account gets a 90-second background context, with the shared
+48-of-60 read limit and daily headroom for checkout. Pages run sequentially without retries.
+
+`ImportInventory` rejects the whole account on a missing page, bad date, repeated name or
+inconsistent count. A failed account keeps its local services available for exact checks.
+Canonical claims are compared within each environment. Existing holdings hide matching names
+except pending imports. Verified departures release their old service. No inventory is saved.
+Inventory provides no ownership, renewal or billing evidence.
+
+## Exact reads
+
+Enom exact verification reads only GetDomainInfo, GetDomainExp, GetRenew and GetExtendInfo.
 A narrow enum and a transport check enforce that list independently of the general
 read vocabulary. One named reader owns a six-request/90-second context, with at
 most 25 seconds per exchange and the remaining deadline. It never retries or calls
@@ -48,7 +65,19 @@ Current published renewal retail is grossed through the same native helper; reta
 without a price floor. Billing and preview share the validated issue/due calendar (21/7 defaults). A native
 end-of-period cancellation forces effective DNR; the preview never creates or deletes one.
 
-The import page reads only on explicit submission with a reason. On Confirm, a second unlocked read must match the reviewed digest. The writer locks native and extension rows, recaptures local facts and rechecks admission before attachment.
+Check domain requires an ownership reason. Without a service, `AdoptionDraft` uses unsaved
+native models with null IDs. The same checks bind the owner, product, annual plan, quantity,
+USD price, tax, current funding, role, calendar and revisions. Both native create grants are
+required at preview and under lock.
+
+On confirmation the second unlocked exact read must match the review except for read times.
+After locking the users and invoice history, the writer inserts any new order, pending
+service and domain property directly, avoiding provisioning and mail. It rechecks the real
+native rows, cancellations, account, holding and locked local facts before activation.
+The new service has no billing agreement or native expiry. Reuse leaves any saved payment
+method and existing stop intact. The reservation, attachment
+and activation share the transaction. A failure rolls all inserts back. New services keep
+both the draft digest and the final digest with assigned IDs for local replay.
 
 Pending imports compare fresh expiry against encrypted `source_expiry`, falling back to a retained
 provider date. Missing/invalid pending source dates require separate qualification; the preview never substitutes a

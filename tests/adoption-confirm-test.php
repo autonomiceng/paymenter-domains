@@ -247,5 +247,42 @@ $d = $commit->confirm($r->ticket(), $staff);
 same(['adopted', 'active', 'active'], [$d->fresh()->provenance, $service->fresh()->status, $hosting->fresh()->status], 'Confirm imports the domain and leaves the hosting as it was');
 expect(NameHosting::active($owner->id, 'example.com'), 'The imported domain finds that hosting as its own');
 };
+$cases['draft']=static function()use($fixture):void {extract($fixture);
+    DB::table('properties')->where('id', $property->id)->update(['value'=>'another.example']);
+    $draft = new \Paymenter\Extensions\Servers\Domains\Data\Adoption\Target('example.com', null, $owner->id, $binding->serverId, $binding->environment);
+    $context = new StaffContext($staff->id, 'Matched the original order.', true);
+    $preview = fn () => $reader->preview($draft, $context);
+    $role = fn (array $grants) => DB::table('roles')->where('id',$staff->role_id)->update(['permissions'=>json_encode([...$permissions,...$grants])]);
+    foreach (['admin.orders.create','admin.services.create'] as $grant) {
+        $role([$grant]); same('create_denied', $preview()->code, 'Both create permissions required');
+    }
+    same([], $wire->calls, 'No check without permission');
+    $role(['admin.orders.create','admin.services.create']);
+    $counts = fn () => [App\Models\Order::count(), Service::count(), App\Models\Property::count(), Domain::count(), ServiceCancellation::count()];
+    $before = $counts(); $money = scenarioMoney();
+    $review = $preview(); same('ready', $review->code, 'New service review');
+    same(null, $review->evidence['native_identity']['service_id'], 'No invented service');
+    same($before, $counts(), 'Review inserts nothing');
+    $confirm = fn () => $commit->confirm($review->ticket(), $staff);
+    $wire->payloads['GetRenew'] = '<auto-renew>true</auto-renew>';
+    try { $confirm(); throw new RuntimeException('Changed registrar facts accepted'); } catch (DomainException) {}
+    same($before, $counts(), 'Fresh check refused');
+    $wire->payloads['GetRenew'] = '<auto-renew>false</auto-renew>';
+    $fail = true;
+    ServiceCancellation::created(static function () use (&$fail): void { if ($fail) { $fail = false; throw new DomainException('Injected failure'); } });
+    try { $confirm(); throw new RuntimeException('Cancellation failure accepted'); } catch (DomainException) {}
+    expect(!$fail, 'Reached cancellation after native creation');
+    same($before, $counts(), 'Failure rolls back every new native row');
+    $domain = $confirm(); $created = $domain->service;
+    same(array_map(fn ($n) => $n + 1, $before), $counts(), 'import.create: One order, service, property, domain and stop');
+    same([$owner->id,$product->id,$plan->id,'USD',1,null,null,'active','example.com'], [$created->user_id,$created->product_id,$created->plan_id,$created->currency_code,$created->quantity,$created->billing_agreement_id,$created->expires_at,$created->status,$created->properties()->sole()->value], 'Customer gets annual active domain');
+    same($review->evidence['retail']['annual_gross'], number_format((float)$created->price,2,'.',''), 'Tax applied once');
+    same(ServiceCancellation::sole()->id, $domain->snapshot['holding']['cancellation_id'], 'New service keeps renewal stop');
+    $calls = count($wire->calls); $clock->time = $clock->now()->modify('+1 day');
+    same($domain->id, $confirm()->id, 'Draft replay returns the original holding');
+    same($calls, count($wire->calls), 'Replay makes no request');
+    same([], array_diff(array_column($wire->calls,0), ['GetDomainInfo','GetRenew','GetDomainExp','GetExtendInfo']), 'Only exact-name reads');
+    same($money, scenarioMoney(), 'No invoice, credit or charge'); same(0, Operation::count(), 'No request queued');
+};
 nativeFixtureCases($cases,$fixture);
 $nativeSuccessful=true;
