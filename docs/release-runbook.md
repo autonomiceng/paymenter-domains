@@ -14,7 +14,7 @@ Keep credentials, contact data, transfer codes and raw provider replies out of t
 
    ```sh
    python3 scripts/build.py --output-dir /fresh/output
-   python3 scripts/build.py --verify /fresh/output/paymenter-domains-<version>.zip
+   python3 scripts/build.py --verify /fresh/output/paymenter-domains-*.zip
    ```
 
    Verification checks the embedded manifest and payload. Obtain the archive from a

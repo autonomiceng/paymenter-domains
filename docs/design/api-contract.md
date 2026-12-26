@@ -263,7 +263,8 @@ other countries, prefixes, whitespace, missing values and changed digits get no 
 All other identity fields stay exact strings, including empty optional company/address2.
 
 OTE's targeted contactList returns a singleton object; the inventory returns a list. Readback turns only that
-object into one row (`ObservationReader`), keeping every field. `nickname` and `fax` are ignored for registration
+object into one row (`RegistrationProfiles::requireReadback`), keeping every field. `nickname` and `fax` are ignored for registration
 identity. The contact ID must still correlate to this worker's fresh contactAdd acknowledgement, the profile
-must be non-default, and original claim/binding authority is rechecked. Reading the contact inventory never adopts
-a profile or proves its creation.
+must be non-default, and original claim/binding authority is rechecked. Only after a lost contactAdd reply does the
+worker read the inventory to find that contact (`ProfileContactOperations::created`): every field must match and the
+contact must be this owner's to use.
