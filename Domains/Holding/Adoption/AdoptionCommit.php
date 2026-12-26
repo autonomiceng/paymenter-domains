@@ -104,8 +104,11 @@ final class AdoptionCommit
             if ($standardPrice) { self::recordPrice($d, $rows['staff'], $now->getTimestamp()); }
             $near = BillingCalendar::reached($e['calendar']['due'], $now);
             $insideIssueWindow = !$near && BillingCalendar::reached($e['calendar']['issue'], $now);
-            if ($near || $insideIssueWindow || $e['retail']['staff_alert'] !== null) {
-                $d->update(['observation' => [...($d->observation ?? []), 'adoption_review' => ['inside_issue_window' => $insideIssueWindow, 'near_due' => $near, 'price' => $e['retail']['staff_alert']]]]);
+            $price = $e['retail']['staff_alert'] === 'below_cost' ? 'below_cost' : null;
+            if ($near || $insideIssueWindow || $price !== null) {
+                $d->update(['observation' => [...($d->observation ?? []), 'adoption_review' => [
+                    'inside_issue_window' => $insideIssueWindow, 'near_due' => $near, 'price' => $price,
+                ]]]);
             }
             return $d->fresh();
         }); // Every duplicate/deadlock/timeout aborts the complete transaction; never catch and continue.

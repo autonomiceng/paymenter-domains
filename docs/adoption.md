@@ -56,5 +56,5 @@ Staff with `admin.users.view` can search by name or email. Other staff enter a c
    If you lose the reply, look up the name in Domains before trying again.
 
 Renewals use the price in effect when the invoice is made. From the payment due date
-onward, no scheduled renewal invoice goes out for this cycle. Check with the customer
-about renewal before the domain expires.
+onward, no renewal invoice goes out before expiry. Check with the customer about renewal.
+If Late renewal is enabled, an eligible domain can still be billed after expiry.

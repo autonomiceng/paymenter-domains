@@ -82,16 +82,20 @@ final readonly class ImportInventory
             if (DepartureProof::verified($domain)) { $ended[$domain->service_id] = true; continue; }
             $held[$domain->domain][] = [$domain->server_id, $domain->service_id, $domain->adoptionPending()];
         }
-        $local = Service::select(['id', 'product_id', 'user_id'])->whereHas('product.settings', fn ($q) => $q->whereIn('key', SettingsInventory::MARKERS))
+        $local = Service::select(['id', 'product_id', 'user_id', 'status'])->whereHas('product.settings', fn ($q) => $q->whereIn('key', SettingsInventory::MARKERS))
             ->whereHas('properties', fn ($q) => $q->where('key', 'domain'))
             ->with(['product:id,server_id', 'properties' => fn ($q) => $q->where('key', 'domain')]);
         foreach ($local->lazyById() as $service) {
             if (isset($ended[$service->id])) { continue; }
             $server = $service->product->server_id;
+            $eligible = in_array($service->status, AdoptionMapping::SERVICE_STATUSES, true);
             foreach ($service->properties as $property) {
                 try { $name = CanonicalName::normalize($property->value); } catch (\InvalidArgumentException) { continue; }
-                $services[$name][] = [$server, $service->id, $service->user_id];
-                if (isset($accounts[$server])) { $accounts[$server]['names'][$name] ??= null; }
+                $services[$name][] = [$server, $service->id, $service->user_id, $eligible];
+                // All services compete, but only an unlisted name needs a local row.
+                if ($eligible && isset($accounts[$server]) && !isset($claims[$accounts[$server]['environment']][$name])) {
+                    $accounts[$server]['names'][$name] = null;
+                }
             }
         }
         $rows = [];
@@ -99,13 +103,13 @@ final readonly class ImportInventory
             foreach ($group['names'] ?? [] as $name => $day) {
                 $holdings = $held[$name] ?? []; $matches = $services[$name] ?? [];
                 [$heldAt, $heldService, $pending] = $holdings[0] ?? [null, null, false];
-                [$localServer, $service, $customer] = $matches[0] ?? [null, null, null];
+                [$localServer, $service, $customer, $eligible] = $matches[0] ?? [null, null, null, false];
                 if ($heldAt === $server && !$pending) { continue; }
                 $suffix = explode('.', $name, 2)[1];
                 $problem = match (true) {
                     count($claims[$group['environment']][$name] ?? []) > 1 => 'Two registrar accounts list this domain. Check which account holds it.',
                     count($matches) > 1, count($holdings) > 1, $heldAt && ($heldAt !== $server || $heldService !== $service),
-                    $service && $localServer !== $server => 'Check the existing domain and service before importing this name.',
+                    $service && (!$eligible || $localServer !== $server) => 'Check the existing domain and service before importing this name.',
                     !isset($prices[$server][$suffix]) => 'Add the TLD under TLDs & pricing.',
                     !$prices[$server][$suffix] => 'Save an annual renewal price under TLDs & pricing.',
                     default => null,

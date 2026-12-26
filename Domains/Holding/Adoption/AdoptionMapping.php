@@ -23,6 +23,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerm
 /** Same capture for preview and confirmation; locked confirmation retains the A0 prefix. */
 final class AdoptionMapping
 {
+    public const SERVICE_STATUSES = ['pending', 'active'];
+
     public function __construct(private readonly NativeCatalogue $native, private readonly AccountBindings $bindings) {}
     public function capture(Target $target, StaffContext $staff, ?HoldingIdentityLock $lock = null): array
     {
@@ -92,7 +94,7 @@ final class AdoptionMapping
         $service = $l['service']; $order = $l['orders']->firstWhere('id', $service->order_id);
         if (!$order || (int) $order->user_id !== $target->customerId || (int) $service->user_id !== $target->customerId
             || $service->quantity !== 1 || $service->currency_code !== 'USD' || $order->currency_code !== 'USD'
-            || !in_array($service->status, ['pending', 'active'], true) || $l['configs']->isNotEmpty()
+            || !in_array($service->status, self::SERVICE_STATUSES, true) || $l['configs']->isNotEmpty()
             || $l['cancel']->where('service_id', $service->id)->contains(fn ($c) => $c->type !== 'end_of_period') || $service->upgrade()->exists()) {
             throw new \DomainException(Review::MAPPING_UNCONFIRMED);
         }

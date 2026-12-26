@@ -21,7 +21,8 @@ replay checks and a second unlocked read before local commit. See [NameSilo impo
 ## Account discovery
 
 The list, refresh and exact checks require the [view and preview permissions](../adoption.md).
-The list includes local services awaiting import even when the account omits a name.
+Pending and active local services get a fallback row only if no account in the same
+environment lists the name. Other services still count when checking for conflicts.
 Only confirmation requires enabled imports and all five permissions.
 `Contracts/InventorySource` adds page reads to an account-bound import reader. Enom reads
 [GetDomains](https://api.enom.com/docs/get-domains) with Tab=IOwn, Display=100 and Start=1.
@@ -30,7 +31,7 @@ uses its batch route. Each account gets a 90-second background context, with the
 48-of-60 read limit and daily headroom for checkout. Pages run sequentially without retries.
 
 `ImportInventory` rejects the whole account on a missing page, bad date, repeated name or
-inconsistent count. A failed account keeps its local services available for exact checks.
+inconsistent count. A failed account keeps eligible local services available for exact checks.
 Canonical claims are compared within each environment. Existing holdings hide matching names
 except pending imports. Verified departures release their old service. No inventory is saved.
 Inventory provides no ownership, renewal or billing evidence.
@@ -63,9 +64,11 @@ Pending IDs/dates must agree; competing registrar services, unresolved debt or o
 definitely-unsent proof refuse. Another service with the name competes only when Domains sells it or a holding names
 it; hosting coexists, with or without a server, and so does another registrar's extension, which staff end first
 ([imports](../adoption.md)). Retained cancelled peers still require explicit qualification.
-Current published renewal retail is grossed through the same native helper; unknown-cost and below-cost alerts are shown
-without a price floor. Billing and preview share the validated issue/due calendar (21/7 defaults). A native
-end-of-period cancellation forces effective DNR; the preview never creates or deletes one.
+Current published renewal retail is grossed through the same native helper. Review warns when cost is unknown
+or the renewal price is below cost. Only a below-cost warning stays on the domain. Neither sets a price floor.
+Billing and preview share the validated issue/due calendar (21/7 defaults). The cutoff notice applies only to
+the original unexpired term. A native end-of-period cancellation forces effective DNR. The preview never
+creates or deletes one.
 
 Check domain requires an ownership reason. Without a service, `AdoptionDraft` uses unsaved
 native models with null IDs. The same checks bind the owner, product, annual plan, quantity,

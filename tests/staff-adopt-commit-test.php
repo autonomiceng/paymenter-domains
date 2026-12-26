@@ -62,7 +62,10 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     panelTheme(getenv('PAYMENTER_TEST_FIXTURE'));
     config(['domains.time_zone'=>'America/Los_Angeles']);
     DB::table('users')->where('id',$owner->id)->update(['first_name'=>'Mira','last_name'=>'Chen','email'=>'mira@example.com']);
-    $capture = fn ($name, $page) => writePanelPage($argv[1].'/'.$name.'.html', $page);
+    $states = getenv('DOMAINS_IMPORT_STATES');
+    $capture = static function ($name, $page) use ($argv, $states): void {
+        if (!$states || in_array($name, explode(',', $states), true)) { writePanelPage($argv[1].'/'.$name.'.html', $page); }
+    };
     config(['domains.adoption.enabled'=>false]);
     $preview = $open(staffUser([Staff::VIEW,Staff::ADOPT_PREVIEW,'admin.users.view']));
     $capture('preview',$preview->call('choose',$enom,'example.com')->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready'));
@@ -87,6 +90,8 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     foreach ($wire->payloads as $key => $body) { $wire->payloads[$key] = str_replace('11/01/2026','10/25/2026',$body); }
     $late=$show(); $capture('cutoff',$late);
     $capture('result',$late->call('confirm')->assertSet('ticket',null));
+    $capture('notice',Livewire::actingAs($full)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,
+        ['record'=>$late->get('adoptedId')])->assertSuccessful());
     $list([]); $otherWire->names = [];
     $capture('empty',$open($full));
     $nativeSuccessful=true; return;
@@ -113,6 +118,17 @@ $otherWire->names = ['garden.com','STUDIO.com.'];
 $page->call('scan',$ns);
 foreach ([$ns,$enom] as $id) { expect($page->get('rows')[$id]['studio.com']['problem'] !== null, 'Competing account claims blocked'); }
 $otherWire->names = ['garden.com'];
+$inventory = app(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\ImportInventory::class);
+$accounts = $inventory->accounts();
+$accounts[$ns]['names'] = ['example.com'=>'2027-10-20'];
+$moved = $inventory->unmatched($accounts);
+DB::table('services')->where('id',$service->id)->update(['status'=>'cancelled']);
+$cancelled = $inventory->unmatched($inventory->accounts());
+$conflict = $inventory->unmatched($accounts);
+DB::table('services')->where('id',$service->id)->update(['status'=>$service->status]);
+same([false,false,true,true], [isset($moved[$enom]['example.com']),isset($cancelled[$enom]['example.com']),
+    isset($moved[$ns]['example.com']['problem']),isset($conflict[$ns]['example.com']['problem'])],
+    'Moved and cancelled services still block conflicts without offering local checks');
 $usage = DB::table('domains_read_budgets')->where('server_id',$enom);
 $usage->update(['used'=>AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT]);
 $page->call('scan',$enom);

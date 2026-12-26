@@ -249,11 +249,13 @@ expect(NameHosting::active($owner->id, 'example.com'), 'The imported domain find
 };
 $cases['cutoff']=static function()use($fixture):void {extract($fixture);
     foreach ($wire->payloads as $key=>$body) { $wire->payloads[$key]=str_replace('10/19/2027','10/25/2026',$body); }
+    DB::table('domains_prices')->where('action','renew')->update(['cost_enabled'=>null]);
     $review=$reader->preview($target,$context);
     same('2026-10-19',$review->evidence['calendar']['due'],'Review occurs on the cutoff');
     $d=$commit->confirm($review->ticket(),$staff);
     $result=$d->observation['adoption_review'];
-    same([null,false,true],[$review->details['renewal_due'],$result['inside_issue_window'],$result['near_due']],'No invoice scheduled from the due day onward');
+    same([null,false,true],[$review->details['renewal_due'],$result['inside_issue_window'],$result['near_due']],'No ordinary invoice scheduled from the due day onward');
+    same(['unknown_margin',null],[$review->details['price_notice'],$result['price']??null],'Missing cost warns at review without labelling the domain');
 };
 $cases['draft']=static function()use($fixture):void {extract($fixture);
     DB::table('properties')->where('id', $property->id)->update(['value'=>'another.example']);
