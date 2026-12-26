@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionPaymentReview;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts, StatusMark};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts, TransferChecks};
@@ -124,9 +125,13 @@ final class DomainNotices
         if ($payment!==null) { return $payment; }
         if ($d->provenance==='adopted'&&($d->observation['adoption_review']['near_due']??false)===true
             &&$d->provider_expires_at&&$d->provider_expires_at->format('Y-m-d')===($d->snapshot['holding']['expiry']??null)
-            &&!DomainBilling::expired($d,app(Clock::class)->now())&&!RenewalStop::stopped(RenewalStop::read($d))) {
-            return ['title'=>self::NEAR_DUE,'tone'=>'warning',
-                'action'=>['label'=>'Open service','url'=>Facts::url(fn()=>\App\Admin\Resources\ServiceResource::getUrl('edit',['record'=>$d->service_id]))]];
+            &&!DomainBilling::expired($d,$now=app(Clock::class)->now())) {
+            $in=DomainStateInputs::one($d);
+            $invoice=DomainStates::renewalInvoice($d,$in,$now);
+            if (!RenewalStop::stopped($in->stops($d))&&!($invoice['open']??false)&&!($invoice['paid']??false)) {
+                return ['title'=>self::NEAR_DUE,'tone'=>'warning',
+                    'action'=>['label'=>'Open service','url'=>Facts::url(fn()=>\App\Admin\Resources\ServiceResource::getUrl('edit',['record'=>$d->service_id]))]];
+            }
         }
         if (!DomainDecisions::account($d)) { return ['title'=>DomainDecisions::NO_ACCOUNT,'tone'=>'warning']; }
         $op=$d->latestAcquisition;
