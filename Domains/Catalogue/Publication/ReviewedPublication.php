@@ -113,8 +113,9 @@ final class ReviewedPublication
         foreach ($entries as $i => [$command, $expected]) {
             $t = Tld::where('server_id', $command->binding()->serverId)->where('tld', $command->tld())->sole();
             $d = $this->defaults($command, $t);
-            OfferState::revision($t, $d, DB::table('domains_sales_policies')->where('tld', $t->tld)->first())->requireMatch($expected);
-            $reason = OfferTerms::intentRefusal($command, $t, $d, $this->clock->now());
+            $policy = DB::table('domains_sales_policies')->where('tld', $t->tld)->first();
+            OfferState::revision($t, $d, $policy)->requireMatch($expected);
+            $reason = OfferTerms::intentRefusal($command, $t, $policy, $d, $this->clock->now());
             if ($command->kind === 'override' && in_array('renew', $command->intent->stops, true)
                 && Domain::where('server_id', $t->server_id)->where('tld', $t->tld)
                     ->where('account_fingerprint', $t->account_fingerprint)->whereNotNull('reservation_name')->lockForUpdate()->exists()) {
@@ -195,9 +196,7 @@ final class ReviewedPublication
         if ($this->current) { ($this->current)(); } else { CatalogueActivation::active(CatalogueActivation::generation()); }
         $names = Tld::where('server_id', $review->serverId)->when($review->tldId !== null, fn ($q) => $q->whereKey($review->tldId))->pluck('tld')->all();
         $names = array_values(array_unique([...$names, ...$endings])); sort($names, SORT_STRING);
-        DB::table('domains_sales_policies')->whereIn('tld', $names)->orderBy('tld')->lockForUpdate()->get();
-        Tld::whereIn('tld', $names)->orderBy('id')->lockForUpdate()->get();
-        DB::table('domains_prices')->whereIn('tld', $names)->orderBy('id')->lockForUpdate()->get();
+        $this->publication->lock($names);
         DB::table('settings')->where('settingable_type', (new Server)->getMorphClass())
             ->whereIn('settingable_id', Server::where('extension', 'Domains')->pluck('id'))->orderBy('id')->lockForUpdate()->get();
         return $native;

@@ -69,6 +69,14 @@ final class HoldingNativeLocks
         return compact('user', 'staff', 'credit', 'invoices', 'items', 'orders', 'services', 'products', 'plans', 'service', 'product', 'plan', 'cancel', 'configs', 'properties', 'markers', 'upgrades', 'links', 'tax', 'opIds', 'relatedProperties');
     }
 
+    /** Who looks at a page, read as take() reads its advisory staff: the user and their role. */
+    public static function viewer(?int $id): ?User
+    {
+        $staff = $id === null ? null : User::find($id);
+        $staff?->setRelation('role', $staff->role()->first());
+        return $staff;
+    }
+
     /** A receipt starts at the invoice and never adds an owner lock behind it. */
     public static function receipt(int $invoiceId): ReceiptLocks
     {

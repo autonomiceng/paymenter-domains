@@ -103,8 +103,13 @@ class NativeCatalogue
 
     /** Batch only the selected public catalogue, including collisions by slug OR marker. Null isolates a corrupt ending. */
     public function displayBatch(array $tlds): array
+    { return $this->claimedBatch($tlds)[0]; }
+
+    /** displayBatch, and how many products claim each ending by slug or marker, counted from the same read.
+     * @return array{0:array<int,?array>,1:array<int,int>} */
+    public function claimedBatch(array $tlds): array
     {
-        if (!$tlds) { return []; }
+        if (!$tlds) { return [[], []]; }
         $tlds = collect($tlds)->keyBy('id'); $slugs = [];
         foreach ($tlds as $tld) {
             foreach (['register', 'transfer'] as $action) { $slugs[self::slug($tld, $action)] = $tld->id; }
@@ -149,7 +154,7 @@ class NativeCatalogue
                 $rows[$tld->id] = $read;
             } catch (\Throwable) { $rows[$tld->id] = null; }
         }
-        return $rows;
+        return [$rows, array_map(count(...), $groups)];
     }
 
     /** What a batch of mappings is checked against: endings, their servers and accounts, and products with unsafe links. */

@@ -14,6 +14,9 @@ use Carbon\CarbonImmutable;
 /** Keep ordinary history cold before discarding payloads; preserve opaque replay identities. */
 final class EventRetention
 {
+    /** The kinds ordinaryAt() can prove ordinary, by subject. History of any other kind is kept as it is, so the pass never reads it. */
+    private const ORDINARY=['server'=>['catalogue_sync','staff_settings'],'domain'=>['notice_accepted','notice_suppressed','notice_reviewed','owner_auto_renew'],
+        'dns_profile'=>['dns_profile_saved','dns_profile_deleted','deployment_dns_default'],'site_dns'=>['site_dns_default_changed']];
     public static function cutoff(int $now,int $months): int
     {return CarbonImmutable::createFromTimestampUTC($now)->subMonthsNoOverflow($months)->getTimestamp();}
     public static function tick(int $now,int $limit=100): void
@@ -21,9 +24,12 @@ final class EventRetention
         OperationClaims::outside();
         if($now<0||$limit<1||$limit>100){throw new \InvalidArgumentException('Invalid retention sweep.');}
         $table=DB::table(Audit::TABLE);
-        // Only rows a step below can move: 13 months for the cold mark, three years for a cold row's payload.
+        // Only rows a step below can move: 13 months for the cold mark, three years for a cold row's payload. Kinds that never
+        // move would otherwise come round again every pass, each locking its owner or account.
         $before=static fn(int $months)=>gmdate('Y-m-d H:i:s',self::cutoff($now,$months));
-        $due=(clone $table)->where('occurred_at','<',$before(13))->where(static fn($q)=>$q->where('kind','not like','cold:%')->orWhere('occurred_at','<',$before(36)));
+        $kinds=array_merge(...array_values(self::ORDINARY));
+        $due=(clone $table)->where('occurred_at','<',$before(13))->whereIn('kind',[...$kinds,...array_map(static fn($k)=>'cold:'.$k,$kinds)])
+            ->where(static fn($q)=>$q->where('kind','not like','cold:%')->orWhere('occurred_at','<',$before(36)));
         foreach(FairDueScan::rows('event_retention',0,$due,$limit) as $hint){
             DB::transaction(static function()use($table,$hint,$now):void {
                 if($hint->owner_id!==null&&!User::whereKey($hint->owner_id)->lockForUpdate()->exists()){return;}
@@ -62,8 +68,7 @@ final class EventRetention
             if(!$r->owner_id||(int)$r->actor_id!==(int)$r->owner_id||!is_bool($enabled)
                 ||($entry['before_revision']??null)!==($enabled?'off':'on')||($entry['after_revision']??null)!==($enabled?'on':'off')){return null;}
         }else{
-            $known=['dns_profile'=>['dns_profile_saved','dns_profile_deleted','deployment_dns_default'],'site_dns'=>['site_dns_default_changed']];
-            if(!in_array($kind,$known[$r->subject_type]??[],true)||!is_array($entry['data']??null)||!is_string($entry['after_revision']??null)){return null;}
+            if(!in_array($kind,self::ORDINARY[$r->subject_type]??[],true)||!is_array($entry['data']??null)||!is_string($entry['after_revision']??null)){return null;}
         }
         try{
             $at=\DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$r->occurred_at,new \DateTimeZone('UTC'));

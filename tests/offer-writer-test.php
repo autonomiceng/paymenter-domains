@@ -168,6 +168,10 @@ $unchanged = $state();
 $offsetTime = $clock->time->setTimezone(new DateTimeZone('America/Los_Angeles'));
 expect($stable->matches($writer->apply(new FeedObserved($b, 'com', [$cost('register', 3, '20.0001', $offsetTime)]), $stable)), 'An equal cost at the same instant is a no-op across timezone offsets');
 same($unchanged, $state(), 'An equivalent observation preserves prices, publication and audit rows');
+// A later read of the same facts saves only their age, as repeated prices do.
+$writer->apply(new FactsObserved($b, 'com', $facts($clock->time)), $stable);
+same([$clock->time->format(DATE_ATOM), true, array_slice($unchanged, 1)], [OfferState::facts(DB::table('domains_tlds')->where('id', $enom->id)->value('catalogue_facts'))->observedAt->format(DATE_ATOM),
+    $stable->matches($revision($b)), array_slice($state(), 1)], 'Repeated facts save their age and write no revision, price, publication or history');
 commerceReject(static fn () => $writer->apply(new FeedObserved($b, 'com', [new Cost('register', 3, true, '20.0001', CostUnit::TermTotal,
     'synthetic_feed', $offsetTime, $offsetTime->modify('+2 days'))]), $stable));
 commerceReject(static fn () => $writer->apply(new FeedObserved($b, 'com', [$cost('register', 3, '1.0000', $clock->time)]), $stable));

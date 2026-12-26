@@ -205,12 +205,12 @@ final class AccountBindings
     }
 
     /** Capture at work admission and recheck immediately before a credential-bound save/send. */
-    public function credentialRevision(AccountBinding $expected): string
+    public function credentialRevision(AccountBinding $expected, bool $fresh = false): string
     {
         try {
             $account = Account::where('server_id', $expected->serverId)->sole(Account::AUTHORITY_COLUMNS);
             $expected->requireMatch($this->binding($account));
-            $credentials = $this->configuration($account, true);
+            $credentials = $this->configuration($account, true, fresh: $fresh);
             return $this->localEnrollmentRevision($account, $credentials);
         } catch (\PDOException $error) { throw $error; } catch (\Throwable) { throw new \DomainException('Registrar credential revision unavailable.'); }
     }
@@ -397,7 +397,7 @@ final class AccountBindings
     public function offerCredentialRevision(AccountBinding $expected): string
     { return $this->boundCredentialRevision($expected); }
 
-    private function boundCredentialRevision(AccountBinding $expected, bool $holding = false): string
+    private function boundCredentialRevision(AccountBinding $expected, bool $holding = false, bool $fresh = false): string
     {
         $locked = DB::transactionLevel() > 0;
         $server = $this->server($expected->serverId, $locked);
@@ -407,15 +407,15 @@ final class AccountBindings
         $localRevision = $expected->registrarKey === 'namesilo' && (!$holding || LocalAccountEnrollment::enrolled($account)
             || $server->settings()->where('key', LocalAccountEnrollment::KEY)->exists());
         // Outside a transaction, the server and account can change after the enrollment check.
-        if ($localRevision && $holding && !$locked) { return $this->offerCredentialRevision($expected); }
-        $credentials = $this->configuration($account, true, $server);
+        if ($localRevision && $holding && !$locked) { return $this->boundCredentialRevision($expected, fresh: $fresh); }
+        $credentials = $this->configuration($account, true, $server, fresh: $fresh);
         if ($localRevision) {
             if (!$this->registry->localEnrollment($expected->registrarKey) && !LocalAccountEnrollment::enrolled($account)) {
                 throw new ReadDeferred('Local offer enrollment unavailable.');
             }
             // #387 owns local enrollment and its opaque, persisted revision. No inferred fallback.
             if (!method_exists($this, 'credentialRevision')) { throw new \DomainException('Offer credential revision dependency unavailable.'); }
-            $revision = $this->credentialRevision($expected);
+            $revision = $this->credentialRevision($expected, $fresh);
             // #387's public read may use an existing InnoDB snapshot. Under writer locks also
             // compare the current encrypted enrollment row, never the earlier snapshot alone.
             if (!hash_equals($revision, $this->localEnrollmentRevision($account, $credentials, $server))) {
@@ -429,12 +429,12 @@ final class AccountBindings
     /** Only the private offer transport receives plaintext, freshly checked before each physical read. */
     public function offerCredentials(AccountBinding $expected, #[\SensitiveParameter] string $revision): array
     {
-        if (!hash_equals($revision, $this->offerCredentialRevision($expected))) { throw new \DomainException('Offer credentials changed.'); }
+        if (!hash_equals($revision, $this->boundCredentialRevision($expected, fresh: true))) { throw new \DomainException('Offer credentials changed.'); }
         $account = Account::where('server_id', $expected->serverId)->sole(Account::AUTHORITY_COLUMNS);
         $expected->requireMatch($this->binding($account));
-        $credentials = $this->configuration($account, true);
+        $credentials = $this->configuration($account, true, fresh: true);
         // A rotation between the two local reads must not bind new credentials to an old feed.
-        if (!hash_equals($revision, $this->offerCredentialRevision($expected))) { throw new \DomainException('Offer credentials changed.'); }
+        if (!hash_equals($revision, $this->boundCredentialRevision($expected, fresh: true))) { throw new \DomainException('Offer credentials changed.'); }
         return $credentials;
     }
 
@@ -565,7 +565,18 @@ final class AccountBindings
         return $binding;
     }
 
-    private function configuration(Account $account, bool $requireSite = false, ?Server $lockedServer = null, bool $advisory = false, bool $sandboxUpgrade = false): array
+    /** The saved login of an account, checked against its verified digest and enrollment. A page checks each account
+     * once (AccountPageReads), so a transaction, a sandbox upgrade and the offer transport ($fresh) read it current. */
+    private function configuration(Account $account, bool $requireSite = false, ?Server $lockedServer = null, bool $advisory = false, bool $sandboxUpgrade = false, bool $fresh = false): array
+    {
+        $read = fn (): array => $this->readConfiguration($account, $requireSite, $lockedServer, $advisory, $sandboxUpgrade);
+        if ($fresh || $sandboxUpgrade) { return $read(); }
+        $key = hash('sha256', json_encode([$account->server_id, $account->registrar_key, $account->environment, $account->stable_identity,
+            $account->account_fingerprint, $account->live_site, $requireSite], JSON_THROW_ON_ERROR));
+        return AccountPageReads::get(__METHOD__, $key, $read);
+    }
+
+    private function readConfiguration(Account $account, bool $requireSite, ?Server $lockedServer, bool $advisory, bool $sandboxUpgrade): array
     {
         try {
             $binding = $this->binding($account);

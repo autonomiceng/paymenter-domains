@@ -13,6 +13,9 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
  * wait there, whatever the cause. The dialog and the write make the same plan. */
 final readonly class SalesMove
 {
+    /** TLDs one draft plans. Each draft reads every account once and holds its rows until it is done: staff review 25, a move takes more. */
+    public const DRAFT = 100;
+
     public function __construct(public int $from, public ?int $to, private Clock $clock, private AccountBindings $bindings, private \Closure $feature) {}
 
     /** @return array<string,list<string>> the TLDs whose new orders this account takes, each with what it sells of it */
@@ -35,7 +38,7 @@ final readonly class SalesMove
         $entries = $groups = []; $repriced = $paused = 0;
         foreach ($this->to === null ? [] : $selling as $name => $actions) { $groups[implode(' ', $actions)][] = $name; }
         foreach ($groups as $actions => $names) {
-            foreach (array_chunk($names, 25) as $chunk) {
+            foreach (array_chunk($names, self::DRAFT) as $chunk) {
                 $draft = (new SalesSetupDraft($this->to, $chunk, ['register' => str_contains($actions, 'register'),
                     'transfer' => str_contains($actions, 'transfer'), 'pricing' => 'keep'], $this->clock, $this->bindings, $this->feature, move: true))->plan();
                 foreach ($draft['entries'] as $name => $entry) {

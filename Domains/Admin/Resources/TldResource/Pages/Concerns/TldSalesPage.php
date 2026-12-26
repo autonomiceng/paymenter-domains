@@ -73,7 +73,7 @@ trait TldSalesPage
         return $this->sales;
     }
     private ?array $sales=null;private ?array $snap=null;
-    private function snap(): array {return $this->snap??=TldFacts::snapshot($this->getRecord(),Staff::requireView());}
+    private function snap(): array {return $this->snap??=TldFacts::pageSnapshot($this->getRecord(),Staff::requireView());}
     /** The fix that holds the primary spot: none while Start selling lifts a staff stop. */
     private function headFix(): ?string
     {
@@ -272,9 +272,10 @@ trait TldSalesPage
     private function account(): ?string
     {
         if($this->accountRead){return $this->accountName;}
-        $t=$this->getRecord();$this->accountRead=true;
-        $shared=TldFacts::bound(\Paymenter\Extensions\Servers\Domains\Models\Tld::query())->where('tld',$t->tld)->where('server_id','!=',$t->server_id)->exists();
-        return $this->accountName=$shared?((string)(\App\Models\Server::whereKey($t->server_id)->value('name')?:'') ?: null):null;
+        $t=$this->getRecord();$this->accountRead=true;$rows=TldFacts::accountRows($t);
+        if(!$rows->contains(static fn($r)=>(int)$r->server_id!==(int)$t->server_id)){return $this->accountName=null;}
+        $name=$rows->firstWhere('server_id',$t->server_id)?->server?->name??\App\Models\Server::whereKey($t->server_id)->value('name');
+        return $this->accountName=(string)($name?:'')?:null;
     }
     /** @return list<NavigationItem> */
     public function getSubNavigation(): array

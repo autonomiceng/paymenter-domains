@@ -4,9 +4,11 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 
 use App\Models\Server;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{
-    CatalogueFreshness, Command, Edit, FeedObserved, Intent, OfferState, Pricing, Projection, Revision,
+    CatalogueFreshness, Command, Edit, FactsObserved, FeedObserved, Intent, OfferState, Pricing, Projection, Revision,
     StaffCommands,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -26,6 +28,8 @@ final class OfferPublication
     private readonly PriceWriter $prices;
     /** What the batch's own locks and settings keep the same for every TLD it writes. One publication serves one transaction. */
     private array $once = [];
+    /** Each TLD's policy, offer rows and cost rows, as the batch locked them, for that TLD's first write only. */
+    private array $locked = [];
 
     public function __construct(private readonly Projection $projection, private readonly Clock $clock,
         private readonly \Closure $authorize, private readonly \Closure $ready, private readonly ?int $actorId, private readonly ?\Closure $current)
@@ -34,16 +38,33 @@ final class OfferPublication
     private function once(string $key, \Closure $read): mixed
     { return array_key_exists($key, $this->once) ? $this->once[$key] : $this->once[$key] = $read(); }
 
+    /** Lock the policy, offer rows and cost rows of every TLD a batch may write, in that order. Nothing writes them before each
+     * TLD's first write, so that write starts from these rows. A second write of a TLD, or one that creates its offer, reads its own. */
+    public function lock(array $names): void
+    {
+        $policies = DB::table('domains_sales_policies')->whereIn('tld', $names)->orderBy('tld')->lockForUpdate()->get()->keyBy('tld');
+        $offers = self::offers()->whereIn('tld', $names)->orderBy('id')->lockForUpdate()->get()->groupBy('tld');
+        $prices = OfferState::query('domains_prices')->whereIn('tld', $names)->orderBy('id')->lockForUpdate()->get()->groupBy('tld');
+        foreach ($names as $name) { $this->locked[$name] = [$policies[$name] ?? null, $offers[$name] ?? collect(), $prices[$name] ?? collect()]; }
+    }
+
+    private static function offers(): Builder
+    { return Tld::select('*')->selectRaw('CAST(catalogue_retained_annual_retail AS CHAR) AS catalogue_retained_annual_retail'); }
+
     public function write(Command $command, Revision $expectedRevision, array $seeds, ?array $native, bool $reviewed = false): Revision
     {
         $binding = $command->binding(); $name = $command->tld();
         $seller = $command instanceof Edit && $command->publishesSeller();
-        [$servers, $accounts] = $this->lockAccounts($command, $seeds, $seller, $reviewed);
+        $locked = $this->locked[$name] ?? null; unset($this->locked[$name]);
+        [$servers, $accounts] = $this->lockAccounts($command, $seeds, $seller, $reviewed, $locked[1] ?? null);
         $ids = array_keys($servers);
-        $policy = DB::table('domains_sales_policies')->where('tld', $name)->lockForUpdate()->first();
+        $policy = $locked ? $locked[0] : DB::table('domains_sales_policies')->where('tld', $name)->lockForUpdate()->first();
         $created = $this->create($seeds, $binding, $name);
-        $offers = Tld::where('tld', $name)->whereIn('server_id', $ids)->select('*')->selectRaw('CAST(catalogue_retained_annual_retail AS CHAR) AS catalogue_retained_annual_retail')->orderBy('id')->lockForUpdate()->get();
-        $rows = OfferState::query('domains_prices')->whereIn('server_id', $ids)->where('tld', $name)->orderBy('id')->lockForUpdate()->get();
+        if ($created) { $locked = null; }
+        $offers = $locked ? $locked[1]->whereIn('server_id', $ids)->values()
+            : self::offers()->where('tld', $name)->whereIn('server_id', $ids)->orderBy('id')->lockForUpdate()->get();
+        $rows = $locked ? $locked[2]->whereIn('server_id', $ids)->values()
+            : OfferState::query('domains_prices')->whereIn('server_id', $ids)->where('tld', $name)->orderBy('id')->lockForUpdate()->get();
         $target = $offers->firstWhere('server_id', $binding->serverId) ?? throw new \DomainException(self::OFFER_GONE);
         $account = $accounts[$binding->serverId];
         $defaultsEdit = $command instanceof Edit && $command->kind === 'defaults';
@@ -65,12 +86,12 @@ final class OfferPublication
         }
         $preserveRetained = $command instanceof Edit && ($command->kind === 'seller' || $command->kind === 'override'
             && ($command->rule === (OfferState::decode($target->catalogue_intent)['pricing_rule'] ?? null)));
-        $basis = $command instanceof FeedObserved ? self::basis($target, $offerPrices) : null;
+        $basis = $command instanceof FeedObserved || $command instanceof FactsObserved ? self::basis($target, $offerPrices) : null;
         $changed = (new OfferMutation($this->prices))->apply($command, $target, $targetPrices, $now) || $created;
         if (!$changed) { return $revision; }
         $policy = $this->select($command, $target, $policy, $revision, $now, $seller);
         foreach ($seller ? $offers : [$target] as $offer) {
-            if (!$this->publish($command, $offer, $servers, $accounts, $policy, $native, $preserveRetained, $now, $basis)) { return $revision; }
+            if (!$this->publish($command, $offer, $servers, $accounts, $policy, $native, $preserveRetained, $now, $basis, $rows)) { return $revision; }
         }
         $result = OfferState::revision($target, $defaults, $policy);
         if (!$reviewed) { $this->audit($servers[$binding->serverId], $command, $revision, $result, $now, $targetPrices); }
@@ -79,11 +100,12 @@ final class OfferPublication
     }
 
     /** Lock every server and account in the group, in id order, and recheck the command's binding. A reviewed batch checked the active catalogue under its own locks.
+     * @param ?Collection<int,Tld> $group Every offer row of the TLD, as the batch locked them.
      * @return array{0:array<int,Server>,1:array<int,Account>} */
-    private function lockAccounts(Command $command, array $seeds, bool $seller, bool $reviewed): array
+    private function lockAccounts(Command $command, array $seeds, bool $seller, bool $reviewed, ?Collection $group): array
     {
         $binding = $command->binding();
-        if ($seller && Tld::where('tld', $command->tld())->orderBy('id')->pluck('id')->all() !== array_map(static fn ($s) => $s->id, $seeds)) {
+        if ($seller && ($group?->pluck('id') ?? Tld::where('tld', $command->tld())->orderBy('id')->pluck('id'))->all() !== array_map(static fn ($s) => $s->id, $seeds)) {
             throw new \DomainException(self::GROUP_CHANGED);
         }
         $ids = array_values(array_unique(array_map(static fn ($s) => (int) $s->server_id, $seeds))); sort($ids, SORT_NUMERIC);
@@ -157,13 +179,15 @@ final class OfferPublication
     }
 
     /** Publish one offer's prices and native projection, then persist its checked revisions. Returns false for a published
-     * offer whose price read ($basis is what it held before) moved only ages: those are saved and nothing else is written. */
-    private function publish(Command $command, Tld $offer, array $servers, array $accounts, ?object $policy, ?array $native, bool $preserveRetained, \DateTimeImmutable $now, ?array $basis): bool
+     * offer whose price or facts read ($basis is what it held before) moved only ages: those are saved and nothing else is written.
+     * $locked holds the group's cost rows as the write locked them. Only a feed observation has saved costs since. */
+    private function publish(Command $command, Tld $offer, array $servers, array $accounts, ?object $policy, ?array $native, bool $preserveRetained, \DateTimeImmutable $now, ?array $basis, Collection $locked): bool
     {
         $id = (int) $offer->server_id; $account = $accounts[$id]; $b = AccountBindings::binding($account);
         $defaults = OfferState::decode($account->catalogue_defaults); $freshness = $this->once('freshness', static fn () => CatalogueFreshness::current());
         // A damaged saved cost stays out of the quotes and the snapshot, so only its own offer stays closed until a price sync replaces it.
-        $prices = OfferState::prices()->where('server_id', $id)->where('tld', $command->tld())->orderBy('id')->get()
+        $prices = ($command instanceof FeedObserved ? OfferState::prices()->where('server_id', $id)->where('tld', $command->tld())->orderBy('id')->get()
+            : $locked->where('server_id', $id)->whereIn('action', Tld::ACTIONS)->values())
             ->filter(static fn ($p) => OfferState::savedCost($p) !== null);
         $repeats = $basis !== null && OfferState::isPublished($offer, $defaults, $policy) && OfferState::equivalent($basis, self::basis($offer, $prices));
         $offer->catalogue_revision = (int) $offer->catalogue_revision + 1;

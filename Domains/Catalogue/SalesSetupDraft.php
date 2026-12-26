@@ -37,7 +37,7 @@ final readonly class SalesSetupDraft
     public function __construct(public int $serverId, array $suffixes, array $options, private Clock $clock,
         private AccountBindings $bindings, private \Closure $feature, private bool $move = false)
     {
-        if (!array_is_list($suffixes) || !$suffixes || count($suffixes) > 25) {
+        if (!array_is_list($suffixes) || !$suffixes || count($suffixes) > ($move ? SalesMove::DRAFT : 25)) {
             throw new \InvalidArgumentException('Review 1 to 25 distinct TLDs.');
         }
         foreach ($suffixes as $name) {
@@ -89,7 +89,7 @@ final readonly class SalesSetupDraft
         $rule = $this->pricing === 'custom' ? StaffCommands::rule($this->ruleFields,
             ($this->ruleFields['mode'] ?? null) === 'markup_fee_percent' ? $fee : CardFee::NONE) : null;
         $groups = Tld::whereIn('tld', $this->suffixes)->orderBy('id')->get();
-        $native = app(NativeCatalogue::class)->displayBatch($groups->all());
+        [$native, $claimed] = app(NativeCatalogue::class)->claimedBatch($groups->all());
         $retail = NativeCatalogue::retail($groups);
         $prices = OfferState::prices()->whereIn('tld', $this->suffixes)->orderBy('id')->get();
         $policies = DB::table('domains_sales_policies')->whereIn('tld', $this->suffixes)->orderBy('tld')->get()->keyBy('tld');
@@ -157,11 +157,11 @@ final readonly class SalesSetupDraft
                 if (isset($accountErrors[$this->serverId])) {
                     throw new \DomainException($accountErrors[$this->serverId]);
                 }
-                $availability = SellerAvailability::state($account, $t);
+                $source = $prices[$this->serverId.':'.$name] ?? collect();
+                $availability = SellerAvailability::state($account, $t, $source);
                 if ($availability !== SellerAvailability::READY) {
                     throw new \DomainException($availability === SellerAvailability::UNREADABLE ? StaffCommands::PRICE_UNREADABLE : StaffCommands::PRICE_MISSING);
                 }
-                $source = $prices[$this->serverId.':'.$name] ?? collect();
                 $before = $this->snapshot($binding, $t, $account, $policy, $source, $retail[$t->id], $freshness);
                 $evidence[] = [$name, $before->facts?->fresh($now), array_map(static fn ($c) => $c->fresh($now), $before->costs)];
                 $intent = $before->intent->forSeller($this->actions, get_object_vars($before->intent));
@@ -174,7 +174,7 @@ final readonly class SalesSetupDraft
                     'unsupported_facts' => OfferTerms::unsupportedCause($facts, $binding->registrarKey, $name),
                     default => self::TERMS_UNSUPPORTED,
                 };
-                [$row, $command] = $this->propose($row, $t, $before, $intent, $block, $rule, $defaultRule, $fee, $showCosts,
+                [$row, $command] = $this->propose($row, $t, $policy, $before, $intent, $block, $rule, $defaultRule, $fee, $showCosts,
                     $readiness[$this->serverId], $now, $native[$t->id] ?? []);
                 if ($command || $row['status'] === 'unchanged' && $this->pricing !== 'keep') {
                     // Seller changes also republish this suffix's other accounts. Price-only edits touch the target.
@@ -192,7 +192,7 @@ final readonly class SalesSetupDraft
                             $publishes = $this->outgoingPrices($offer, $accounts[$id], $source, $policy,
                                 $freshness, $defaultRule, $fee, $now);
                         }
-                        $evidence[] = Projection::publicationEvidence($offer, $native[$offer->id] ?? null, $publishes);
+                        $evidence[] = Projection::publicationEvidence($offer, $native[$offer->id] ?? null, $claimed[$offer->id] ?? 0, $publishes);
                         unset($row['problem_account']);
                     }
                 }
@@ -257,7 +257,7 @@ final readonly class SalesSetupDraft
         return $terms;
     }
 
-    private function propose(array $row, Tld $t, Snapshot $before, Intent $intent, ?string $block, ?array $rule, array $defaultRule, array $fee,
+    private function propose(array $row, Tld $t, ?object $policy, Snapshot $before, Intent $intent, ?string $block, ?array $rule, array $defaultRule, array $fee,
         bool $showCosts, array $ready, \DateTimeImmutable $now, array $native): array
     {
         $binding = $before->feed->binding();
@@ -315,7 +315,7 @@ final readonly class SalesSetupDraft
         if ($block !== null) { return [$row, null]; }
         $row['status'] = $needsWrite ? 'ready' : 'unchanged';
         $command = $needsWrite ? Edit::setup($binding, $t->tld, $intent, $this->actions, $this->pricing, $rule, $changedSeller, $changedRule, $this->move) : null;
-        if ($command && ($reason = OfferTerms::intentRefusal($command, $t, get_object_vars($oldIntent), $now)) !== null) {
+        if ($command && ($reason = OfferTerms::intentRefusal($command, $t, $policy, get_object_vars($oldIntent), $now)) !== null) {
             throw new \DomainException($reason);
         }
         return [$row, $command];

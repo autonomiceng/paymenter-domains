@@ -39,10 +39,11 @@ final class Projection
         });
     }
 
-    /** displayBatch omits invalid or duplicate identities from its sellable plans. A write cannot replace them. */
-    public static function publicationEvidence(Tld $tld, ?array $actions, array $prices): array
+    /** displayBatch omits invalid or duplicate identities from its sellable plans. A write cannot replace them.
+     * $claimed counts the products that claim this offer, from the same read (NativeCatalogue::claimedBatch). */
+    public static function publicationEvidence(Tld $tld, ?array $actions, int $claimed, array $prices): array
     {
-        if ($actions === null || count($actions) !== self::productsFor([$tld])->count()) {
+        if ($actions === null || count($actions) !== $claimed) {
             throw new \DomainException(NativeCatalogue::PRODUCT_MAPPING_INVALID);
         }
         $evidence = [];

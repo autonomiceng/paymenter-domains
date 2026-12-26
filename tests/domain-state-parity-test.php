@@ -8,7 +8,8 @@ require __DIR__.'/Support/reminders.php';
 require __DIR__.'/Support/owner-pages.php';
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, Reader, StatusPill};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, DomainStatus, Reader, StatusPill};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffDomainInputs, StaffDomainStatus};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainSummaries, NativePresenter};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 
@@ -121,6 +122,9 @@ foreach ([null=>['action_required','warn'],'email'=>['suspended','err'],'contact
     $page=$owners->present($domain->fresh());$row=(new DomainSummaries)->one($user,(int)$d->id,$clock->now()->getTimestamp());
     $card=$presenter->listed($user)[$d->id]['status'];
     same([$key,$key,$tone,$v['email'],$v['due']],[StatusPill::key($row->statusState),$card['key'],$card['tone'],$page->verification['email']??null,DomainPage::slots($page,$row,null)['verify_by']['date']??null],'Same current contact check for each reader');
+    // The saved cause reaches the reason on both lists. The staff Note says it only with nothing of its own: this domain's unpaid renewal comes first.
+    $reason=$cause?DomainStatus::SUSPENDED[$cause]:DomainStatus::STATES['verify_email'][1];$withRenewal=DomainDecisions::status($contactFresh=$domain->fresh());$alone=DomainDecisions::status($contactFresh,['renewal'=>null]+StaffDomainInputs::for([$contactFresh])[$contactFresh->id]);
+    same([$reason,$reason,StaffDomainStatus::sentence((string)$withRenewal['step'])],[StatusPill::summary($row)['reason'],DomainDecisions::note($alone,null)['text'],DomainDecisions::note($withRenewal,null)['text']],'The contact reason on both lists, never over a staff step: '.$cause);
     // The requirement and the address are separate facts: an unread address never hides the step, and is never guessed.
     foreach ([$page->verification,['email'=>null]+$page->verification] as $check) {
         foreach ([Reader::Customer,Reader::Staff] as $reader) {

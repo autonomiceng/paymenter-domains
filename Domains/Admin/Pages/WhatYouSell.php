@@ -96,7 +96,7 @@ class WhatYouSell extends Page implements HasTable
 
     public function mount(bool $allTlds=false): void
     {
-        Staff::requireView();
+        AccountPageReads::begin();Staff::requireView();
         if ($allTlds) {
             if ($this->account===null&&!request()->query->has('account')) {$this->account=self::ALL;}
             $this->tableFilters['for_sale']??=['isActive'=>false];
@@ -111,8 +111,9 @@ class WhatYouSell extends Page implements HasTable
         }
     }
     public function hydrate(): void {Staff::requireView();}
-    /** Account and staff checks are read once while the page is drawn, as on the pages of RendersType. */
-    public function rendering(): void {AccountPageReads::begin();}
+    /** Account and staff checks are read once while the page is drawn, as on the pages of RendersType: the first load
+     * goes on with the reads its mount began, and a later request reads for its drawing afresh, after its action. */
+    public function rendering(): void {AccountPageReads::open();}
     public function rendered(): void {AccountPageReads::end();}
     public function exception(): void {AccountPageReads::end();}
     /** This page reads its rows before Filament applies a filter change, so the change starts a fresh list. Otherwise the

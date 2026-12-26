@@ -61,8 +61,8 @@ final class CatalogueActivation
         $s = self::executable(self::pageState(static fn (): array => self::state()));
         if ($s['generation'] !== $generation) { throw new \DomainException('Catalogue active generation changed.'); }
     }
-    public static function generation(): int { return self::state()['generation']; }
-    /** The same read outside a transaction, so a page's checks share the one that selected its routing. Inside one, every check reads fresh. */
+    public static function generation(): int { return self::pageState(static fn (): array => self::state())['generation']; }
+    /** The same read outside a transaction, so a page's checks and stamps share the one that selected its routing. Inside one, every check reads fresh. */
     private static function pageState(\Closure $read): array { return AccountPageReads::get(self::class, self::KEY, $read); }
 
     private static function outside(): void

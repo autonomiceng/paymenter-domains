@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalRepeatWait, RenewalRetries};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, NoInvoice, RenewalAutoPay, RenewalCycles, RenewalRedemption, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
-use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
@@ -49,7 +49,7 @@ final class DomainStates
         return match (true) {
             $daysLeft === null => ['active_no_expiry', null],
             $daysLeft < 0 => [RenewalRedemption::current($d) ? 'redemption' : 'expired', null],
-            isset($check['suspension']) => ['suspended', null],
+            isset($check['suspension']) => ['suspended', DomainStatus::SUSPENDED[$check['suspension']] ?? null],
             $check['required'] ?? false => ['verify_email', null],
             $daysLeft === 0 => ['expires_today', null],
             default => ['active', null],

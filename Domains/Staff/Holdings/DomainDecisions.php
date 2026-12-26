@@ -304,7 +304,8 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
         }
         return $f;
     }
-    /** The customer's status words and the staff next step (StaffDomainStatus). $inputs (StaffDomainInputs) are passed by the list and the filter, which batch them. */
+    /** The customer's status words and the staff next step (StaffDomainStatus). $inputs (StaffDomainInputs) are passed by the list and the filter, which batch them.
+     * owner: the owner's contact step (DomainStatus::CONTACT), kept out of the status line because it is no staff step. */
     public static function status(Domain $d, ?array $inputs=null): array
     {
         $inputs??=self::inputs($d); $op=$d->latestAcquisition;
@@ -316,6 +317,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
         unset($order['unpaid']);
         [$state,$reason]=PendingOrder::orderStatus(DomainStates::managed($d,$op,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now())),$d,$order);
         $shared=['key'=>DomainStatus::key($state),...DomainStatus::for($state,$reason)];
+        if (in_array($state,DomainStatus::CONTACT,true)) { $shared=[...$shared,'owner'=>$shared['reason'],'reason'=>null]; }
         if ($inputs['late']) { return StaffDomainStatus::late($shared); }
         return StaffDomainStatus::for($shared,$state,$d,$op,$inputs['alerts'],$inputs['renewal'],$inputs['waiting'],$inputs['orders_off']??false,$inputs['accounts']??null,$inputs['release']??null);
     }
@@ -338,7 +340,8 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
         $text=match(true) { $line!==null=>$sync==='failed'&&!str_contains($line,'Sync ')&&$retry===null?'Sync stopped. '.$line:$line,
             $retry!==null=>$retry->reason,$sync==='failed'=>'Sync stopped. '.StaffDomainSync::stoppedStep($d,' on the domain'),
             $sync==='paused'=>'Sync paused.',default=>null };
-        return ['text'=>$noAccount?trim(self::NO_ACCOUNT.' '.$text):$text,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:$status['next']??null];
+        // The owner's contact step fills only a Note with nothing of its own, so it never takes a staff item's place, link or next check.
+        return ['text'=>$noAccount?trim(self::NO_ACCOUNT.' '.$text):$text??$status['owner']??null,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:$status['next']??null];
     }
     /** Whether the Note asks staff to act (note()'s act), without its words: the Needs attention filter and count read only this. */
     public static function act(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadState $read=null): bool
