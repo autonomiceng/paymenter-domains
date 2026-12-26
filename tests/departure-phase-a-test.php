@@ -36,11 +36,11 @@ same($first+86400,(int)$work()->due_at,'Registrar recheck is due in 24 hours');
 same('idle',$worker->turn($queue,$guard),'No registrar repeat before 24 hours');same(1,$wire,'No duplicate RDAP read');
 app()->instance(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::class,$owners);
 $actor=staffUser([Staff::VIEW,'admin.domains.manage']);Auth::setUser($actor);
-$recheckTime=gmdate(DATE_ATOM,$first+86400);
-$details=static fn()=>Livewire\Livewire::actingAs($actor)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()->html();
-expect(str_contains($details(),$recheckTime),'The staff page gives the time of the future recheck');
+// The moments the staff page shows, however they are written.
+$moments=static function()use($actor,$d):array{preg_match_all('/datetime="([^"]+)"/',Livewire\Livewire::actingAs($actor)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()->html(),$found);return array_map('strtotime',$found[1]);};
+expect(in_array($first+86400,$moments(),true),'The staff page gives the time of the future recheck');
 $observation->fault='';$clock->instant=$clock->now()->modify('+24 hours 1 minute');
-expect(!str_contains($details(),$recheckTime),'An overdue departure recheck no longer has a future appointment');
+expect(!in_array($first+86400,$moments(),true),'An overdue departure recheck no longer has a future appointment');
 same('refreshed',$worker->turn($queue,$guard),'Automatic recheck heals a false absence');
 same(false,HoldingReadRetry::absent($d->fresh()),'Ownership clears absence without a person');
 same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','departure_review')->whereNull('resolved_at')->count(),'Ownership clears the single alert');
