@@ -193,7 +193,7 @@ $form['phone']='+1.2065550100';$form['address1']='42 Order Only Street';
 $page->call('checkout',['contact'=>$form,'save_account'=>false])->assertHasNoErrors();
 $submitted=Domain::where('domain',reservedFixtureName('contact-before-payment.test'))->sole()->operations()->sole();
 same('42 Order Only Street',$submitted->payload['contacts']['admin']['address1'],'Submitted whole contact frozen for every role');
-same(0,$incomplete->properties()->count(),'Order-only details do not edit the account');
+same(0,$incomplete->properties()->count(),'cart.contact-saved: Order-only details do not edit the account');
 // A direct caller/stale page still goes through the synchronous binding hook before commit.
 $cart=commerceCart($user);commerceAdd($cart,$product,reservedFixtureName('contact-stale-bind.test'));
 $beforeCounts=[App\Models\Order::count(),Invoice::count(),App\Models\Service::count(),Domain::count()];
