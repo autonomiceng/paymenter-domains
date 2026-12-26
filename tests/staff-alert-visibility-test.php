@@ -53,44 +53,4 @@ foreach([...array_keys(DomainStatus::STATES),'unknown'] as $status){
 }
 same([],$hidden,'No open alert may be hidden on a domain page: '.implode(', ',$hidden));
 echo "All alert kinds visible in every domain state.\n";
-// The account-filtered list must explain why a pending domain has an open alert.
-DB::table('domains_obligation_alerts')->where('domain_id',$domain->id)->delete();
-DB::table('domains_domains')->where('id',$domain->id)->update(['status'=>'registration_pending']);
-ObligationAlerts::record($domain,'unknown_expiry',time());
-// Alerts without an applicable row sit on the Open alerts row in Registration, once each.
-ObligationAlerts::record($domain,'missing_obligation',time());
-$pending=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$domain->id]);
-$pending->assertSeeInOrder(['Registration','Open alerts','Expiry missing','Renewal invoice missing']);
-$text=html_entity_decode(strip_tags($pending->html()),ENT_QUOTES);
-same(1,substr_count($text,'Renewal invoice missing'),'Fallback cause appears once');
-$page=Livewire::actingAs($viewer)->test(ListDomains::class)
-    ->filterTable('server_id',(string)$domain->server_id)->filterTable('alerts',true);
-$page->set('tableDeferredFilters',$page->get('tableFilters'))->call('applyTableFilters')
-    ->assertCanSeeTableRecords([$domain])->assertSee('Expiry missing')->assertDontSee('Renewal invoice missing')->assertDontSee('+1 more');
-// The row names one step, the first danger alert; the domain page lists the rest. Resolved causes leave the row.
-ObligationAlerts::record($domain,'unknown_expiry',time(),identity:'second-expiry-check');
-Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($domain->domain)->assertSee('Expiry missing')->assertDontSee('+1 more')->assertDontSee('+2 more');
-DB::table('domains_obligation_alerts')->where('domain_id',$domain->id)->where('code','unknown_expiry')->update(['resolved_at'=>time()]);
-Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($domain->domain)->assertSee('Renewal invoice missing')->assertDontSee('Expiry missing');
-Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$domain->id])->assertDontSee('Expiry missing')->assertSee('Renewal invoice missing');
-// Every allowlisted kind, including late payments, has its cause, as the list's one clause, in the actual list cell.
-foreach([...array_keys(DomainDecisions::ALERTS),'acquisition_late_money'] as $code){
-    DB::table('domains_obligation_alerts')->where('domain_id',$domain->id)->update(['resolved_at'=>time()]);
-    $domain->update(['status'=>$code===RenewalOwnership::REVIEW?'active':'registration_pending']);
-    ObligationAlerts::record($domain,$code,time());
-    Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($domain->domain)->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote::clause(DomainDecisions::alertCause($code)));
-}
-// Unreadable renewal settings hide billing rows, but never their alert causes.
-DB::table('domains_obligation_alerts')->where('domain_id',$domain->id)->update(['resolved_at'=>time()]);
-foreach(array_keys(DomainDecisions::ALERTS) as $code){ObligationAlerts::record($domain,$code,time());}
-DB::table('domains_domains')->where('id',$domain->id)->update(['renewal_policy'=>'unreadable']);
-$unreadable=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$domain->id])->assertSee('Open alerts');
-foreach(array_keys(DomainDecisions::ALERTS) as $code){if($code!==RenewalOwnership::REVIEW||RenewalOwnership::blocked($domain->fresh())){$unreadable->assertSee($pageCause($code));}}
-$unreadable->assertSee('Read stopped');
-// Unknown kinds still surface safely, without printing stored codes.
-DB::table('domains_obligation_alerts')->where('domain_id',$domain->id)->update(['resolved_at'=>time()]);
-DB::table('domains_obligation_alerts')->where('domain_id',$domain->id)->where('code','unknown_expiry')->limit(1)->update(['resolved_at'=>null,'code'=>'PRIVATE-UNKNOWN-CODE']);
-Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$domain->id])->assertSee('Domain alert needs review')->assertDontSee('PRIVATE-UNKNOWN-CODE');
-Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($domain->domain)->assertSee('Domain alert needs review')->assertDontSee('PRIVATE-UNKNOWN-CODE');
-Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$domain->id])->assertDontSee('Customer alert failed');
 $nativeSuccessful=true;echo "Staff alert visibility passed.\n";

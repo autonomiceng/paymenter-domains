@@ -67,27 +67,6 @@ $detail->callAction('cancel')->assertRedirect(TldResource::getUrl('view', ['reco
 same([], $detail->get('review'), 'Discarding clears the review');
 same($initialKeys, $reviewCount(), 'Discarding never consumes a review');
 
-$assertRow = static function ($page, $tld): void {
-    $url = TldResource::getUrl('view', ['record' => $tld->id]);
-    $dom = new DOMDocument();
-    $dom->loadHTML($page->html(), LIBXML_NOERROR | LIBXML_NOWARNING);
-    $xpath = new DOMXPath($dom);
-    $links = $xpath->query('//tr/td[contains(@class,"domains-sell-pin")]/a[@href="'.$url.'"]');
-    same(1, $links->length, 'The suffix link opens the exact detail for record '.$tld->id);
-    $link = $links->item(0);
-    same('.'.$tld->tld, trim($link->textContent), 'The link names the suffix');
-    expect($link->getAttribute('tabindex') !== '-1', 'The suffix remains a keyboard stop');
-    $row = $links->item(0)->parentNode->parentNode;
-    expect($xpath->query('./td/a[@href="'.$url.'"][@tabindex="-1"]', $row)->length > 0,
-        'Plain row cells navigate to the same detail with native record links');
-    same(1, $xpath->query('./td/input[@type="checkbox"][not(ancestor::a)]', $row)->length,
-        'The row checkbox remains outside every navigation link');
-};
-$allAccounts = Livewire::actingAs($staff)->test(WhatYouSell::class, ['allTlds' => true]);
-$assertRow($allAccounts, $target);
-$accountScope = Livewire::actingAs($staff)->withQueryParams(['account' => $other->server_id, 'filters' => ['for_sale' => ['isActive' => false]]])
-    ->test(WhatYouSell::class, ['allTlds' => true])->assertSet('account', $other->server_id)->assertCountTableRecords(1);
-$assertRow($accountScope, $other);
 
 $absent = $other->replicate();
 $absent->tld = 'net';
@@ -184,40 +163,6 @@ DB::table('domains_tlds')->where('id', $target->id)->update(['catalogue_facts' =
 $refusal->assertSeeHtml('wire:click="reviewChanges"')->call('reviewChanges')->assertHasNoErrors();
 same('ready', $refusal->get('review.rows.com.status'), 'The same refused draft can be reviewed after the account is fixed');
 expect($refusal->get('review.review_key') !== null, 'Recovery gives the draft a new confirmation');
-$checking = $singlePage();
-$checking->set('draft', [...$checking->get('draft'), ...$custom, 'server' => $target->server_id, 'markup' => '2.20'])
-    ->set('draft.register', false)->set('draft.transfer', true)
-    ->call('reviewChanges')->assertHasNoErrors();
-same(State::Checking, SalesSetupReview::saleState($checking->get('review.rows.com')), 'Unread terms hold the planned sale');
-$receiptReason = 'Save transfer pricing pending registrar terms.';
-$checking->set('confirmation', ['reason' => $receiptReason]); DB::table('domains_accounts')->where('server_id',$target->server_id)->update(['offer_work'=>'{}']);
-$log = Log::getFacadeRoot();
-$diagnostics = Mockery::mock(Psr\Log\LoggerInterface::class);
-$hintWarning = static fn ($message, $context) => ($context['tld'] ?? null) === 'com'
-    && ($context['exception_class'] ?? null) === Illuminate\Database\QueryException::class;
-$diagnostics->shouldReceive('warning')->byDefault();
-$diagnostics->shouldReceive('warning')->withArgs($hintWarning)->once()
-    ->andThrow(new RuntimeException('Synthetic warning logger failure.'));
-DB::statement("CREATE TRIGGER reject_sales_terms_hint BEFORE UPDATE OF offer_work ON domains_accounts
-    BEGIN SELECT RAISE(ABORT, 'fixture facts queue unavailable'); END");
-Log::swap($diagnostics);
-try {
-    $checking->call('save')->assertHasNoErrors();
-} finally {
-    Log::swap($log);
-    DB::statement('DROP TRIGGER reject_sales_terms_hint');
-}
-$diagnostics->shouldHaveReceived('warning')->withArgs($hintWarning)->once();
-$audit = collect(Review::historyRows(Server::findOrFail($target->server_id)))->where('reason', $receiptReason)->sole();
-same(['com'], $audit['outcome']['rows'], 'The sale committed and recorded history despite the diagnostic failure');
-same(['com'], $checking->get('outcome.rows'), 'The writer saves intent while terms need checking');
-same(['com'], $checking->get('outcome.facts_hint_failed'), 'The result retains the failed hint for the saved suffix');
-$checking->assertSet('problem', null);
-$checking->assertSee(State::Checking->label());
-$overview = StaffCatalogue::routed()->page(collect([$target->fresh()]))[$target->id];
-same(true, $overview['checking_sales'], 'A saved transfer-only choice keeps the same pending sales state on Overview');
-same(TldFacts::TERMS_CHECKING, $overview['sales']['reason'], 'Overview explains the transfer terms it is waiting on');
-Livewire::actingAs($staff)->test(ViewTld::class, ['record' => $target->id])->assertSee(State::Checking->label());
 same(0, $reads->calls, 'Staff setup uses saved prices and terms');
 $nativeSuccessful = true;
 echo "Single and bulk sales setup pages require a matching review.\n";

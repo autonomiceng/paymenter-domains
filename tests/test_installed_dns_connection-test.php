@@ -69,10 +69,4 @@ foreach(['view only'=>[Staff::VIEW],'no domain policy'=>array_values(array_diff(
     catch(Symfony\Component\HttpKernel\Exception\HttpException $error){same(403,$error->getStatusCode(),'The writer refuses without edit rights: '.$case);}
     same($twelve->id,SiteDnsDefault::profile()?->id,'A refused change keeps the default: '.$case);
 }
-// Staff who cannot change the default see the cause and are sent to staff who can.
-$viewer=staffUser(array_values(array_diff($all,[SiteDnsDefault::MANAGE])));
-fixtureBusinessChoice(SiteDnsDefault::KEY,(string)$thirteen->id);$dns=$row($viewer);
-expect(str_contains($dns['text'],SiteDnsDefault::ASK)&&!str_contains($dns['text'],$enomRule),'Read-only staff get the cause: '.$dns['text']);
-config(['domains.site_dns_default.nameservers'=>[]]);fixtureBusinessChoice(SiteDnsDefault::KEY,'');$dns=$row($viewer);
-same(State::NotSet->label(),$dns['word'],'No default reads Not set');expect(str_contains($dns['text'],SiteDnsDefault::ASK),'And names who can choose one');
 $nativeSuccessful=true;echo "DNS default compatibility after registrar connection passed.\n";

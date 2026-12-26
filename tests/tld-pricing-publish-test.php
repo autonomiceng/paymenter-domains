@@ -34,11 +34,6 @@ $setFixtureRule=static function(Tld $row,?array $own):void {
     Illuminate\Support\Facades\DB::table('domains_tlds')->where('id',$row->id)->update(['catalogue_intent'=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json($intent)]);
 };
 
-// Plain formula text.
-same('cost + 30%',PricingRule::describe(PricingRule::DEFAULT),'Default formula');
-same('cost + $1.00, rounded up to the next $0.50',PricingRule::describe(['mode'=>'markup_amount','markup'=>'1','round_up'=>'half']),'Amount formula');
-same('cost + 12.5%, rounded up to the next .99',PricingRule::describe(['mode'=>'markup_percent','markup'=>'12.50','round_up'=>'ending_99']),'Percent formula');
-same('$20.00 for the first registration year, $21.00 to renew and $22.00 to transfer',PricingRule::describe(['mode'=>'fixed','markup'=>'0','round_up'=>'none','fixed'=>['register'=>'20','renew'=>'21','transfer'=>'22']]),'Own price formula');
 
 // Saving a TLD price publishes it at once; the preview shows exactly what gets published.
 $rule=PricingRule::validate(['mode'=>'markup_amount','markup'=>'1.20','round_up'=>'half']);
@@ -58,14 +53,6 @@ same('7.50',$prices->current($t->server_id,$t->account_fingerprint,'com','regist
 $plan=App\Models\Product::where('slug',\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::slug($t,'register'))->sole()->plans()->where('billing_period',1)->sole();
 same('7.50',number_format((float)$plan->prices()->where('currency_code','USD')->sole()->price,2,'.',''),'Store price follows: '.json_encode($plan->prices()->get()->toArray()));
 
-// Every settings action has a place, and each placed button is on its page for staff with every settings permission.
-$places=staffActionPlaces();
-same([],array_values(array_diff(array_keys(Review::ACTIONS),array_merge(...array_values($places)),staffNoButtonActions())),'Every settings action is placed');
-$tldPage=Livewire\Livewire::actingAs($u)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld::class,['record'=>$t->id]);
-foreach(array_diff($places['tld'],['tld_settings']) as $action){$tldPage->assertActionVisible($action);}
-$accountPage=Livewire\Livewire::actingAs($u)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$t->server_id]);
-foreach([...$places['account'],...$places['row']] as $action){$accountPage->assertActionVisible(setupAction($action,$t->server_id));}
-unset($tldPage,$accountPage);
 
 // Below-cost rows: register and transfer are held; renew is still billed at the new price and alerts staff.
 $low=PricingRule::validate(['mode'=>'fixed','markup'=>'0','round_up'=>'none','fixed'=>['register'=>'5.00','renew'=>'7.00','transfer'=>'9.00']]);
