@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, Quer
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{IdentityRefused, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\IdentityRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestRegistration, EnomTestTransfer, EnomTestWriteReservation};
 /** Account-bound registrar composition; local enrollment authenticates a key without claiming provider identity.
@@ -93,7 +93,7 @@ final class RegistrarFactories
         $registry->register('enom', RegistrarRegistry::CREDENTIAL_KEYS['enom'], new Enom\AccountVerifier($environment),
             static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\CataloguePreview {
                 if ($binding->environment !== $environment) { throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED); }
-                if (!TestCatalogue::enabled($binding)) { throw new \DomainException(self::TEST_CATALOGUE_OFF); }
+                if (!Enom\Catalogue::readable($binding)) { throw new \DomainException(self::TEST_CATALOGUE_OFF); }
                 $endings = self::endings($binding);
                 $driver=new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), $endings);
                 return new Enom\CataloguePreview($driver, EnomTestRegistration::runtimeEnabled($binding));

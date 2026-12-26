@@ -11,9 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Contracts\ReadLimiter, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Data\{Disposition,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 final readonly class RegistrarBalances
 {
     public function __construct(private AccountBindings $bindings,private Clock $clock,private ReadLimiter $limiter) {}
@@ -34,7 +33,8 @@ final readonly class RegistrarBalances
         if($down!==null&&$now-$down['since']>=3600){self::unanswered((int)$account->server_id,$down['since']);}
         if($down!==null&&!$test){return;}
         // TEST remains manual-only, except after a refused login: once a day until a read passes. Live reads need the reviewed account/site deployment, not a write opt-in.
-        if(TestCatalogue::testDeployment($binding)&&!AccountReadBudget::balanceUnseen($account)&&!$test||($account->registrar_key==='enom'&&$account->environment==='live'&&!EnomLive::enabled($binding,'catalogue'))){return;}
+        if (Offers::enomTestDeployment($binding) && !AccountReadBudget::balanceUnseen($account) && !$test) { return; }
+        if ($account->registrar_key === 'enom' && $account->environment === 'live' && !Offers::catalogueReadable($binding)) { return; }
         if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(25)){return;}
         if($test){$this->read($account,'daily',RequestOrigin::Background,true);return;}
         $claimedUntil=AccountReadBudget::claimBalance($account,'daily_due_at',$this->clock,86400);
@@ -101,7 +101,7 @@ final readonly class RegistrarBalances
     /** The verified read, not a later delivery retry, owns the episode boundary. Called with the account locked. */
     public static function observe(Account $a,string $amount,\DateTimeImmutable $at): void
     {
-        if(TestCatalogue::testDeployment(AccountBindings::binding($a))
+        if(Offers::enomTestDeployment(AccountBindings::binding($a))
             ||!app(AccountBindings::class)->configurationAvailable((int)$a->server_id)){return;}
         $forecast=BalanceForecast::for($a,$at);
         $episode=Audit::rows('account',$a->id,null,1,true)->first();
@@ -118,7 +118,7 @@ final readonly class RegistrarBalances
             DB::transaction(static function()use($account,$at):void {
                 $a=Account::whereKey($account->id)->lockForUpdate()->sole();
                 AccountBindings::binding($account)->requireMatch(AccountBindings::binding($a));
-                if(TestCatalogue::testDeployment(AccountBindings::binding($a))||!app(AccountBindings::class)->configurationAvailable((int)$a->server_id)){return;}
+                if(Offers::enomTestDeployment(AccountBindings::binding($a))||!app(AccountBindings::class)->configurationAvailable((int)$a->server_id)){return;}
                 $row=Audit::rows('account',$a->id,'notice_open',1,true)->first();$now=$at->getTimestamp();
                 if(!$row||($now<(Audit::details($row)['retry_at']??0))){return;}
                 Audit::deferNotice($row,$now);

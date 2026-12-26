@@ -22,7 +22,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegis
  * Callers keep the credential revision fence and their own refusal handling. */
 final class Offers
 {
-    public static function enomCatalogueReadable(AccountBinding $binding): bool { return Enom\Catalogue::readable($binding); }
     public static function enomTestDeployment(AccountBinding $binding): bool { return Enom\Catalogue::testDeployment($binding); }
 
     /** The provider feed bound to one credential revision. `$current` rejects a rotation before each read. */

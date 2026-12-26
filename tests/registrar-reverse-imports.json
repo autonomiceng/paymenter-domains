@@ -80,7 +80,6 @@
   "Registrars\\Enom\\Accounts\\EnomTestCalls"
  ],
  "Registrars/Accounts/RegistrarBalances.php": [
-  "Registrars\\Enom\\Accounts\\EnomLive",
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
   "Registrars\\NameSilo\\Api\\Environment"
  ],

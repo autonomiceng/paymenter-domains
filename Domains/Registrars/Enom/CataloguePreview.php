@@ -8,7 +8,6 @@ use Paymenter\Extensions\Servers\Domains\Data\{
     RequestContext, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\DispatchSeal;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\TestCatalogue;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
@@ -51,7 +50,7 @@ final readonly class CataloguePreview implements \Paymenter\Extensions\Servers\D
         if (!$this->allowsReconciliation) { throw new \DomainException('Reconciliation reads require separate deployment composition.'); }
         // A sealed attempt that may have been sent can read its domain facts. Reads never settle the charge or result.
         $observation=$attempt->seal===DispatchSeal::Sealed&&$attempt->sendState!==SendState::DefinitelyUnsent;
-        $renewal=$attempt->query->action===Action::Renew&&TestCatalogue::enabled($this->binding());
+        $renewal=$attempt->query->action===Action::Renew&&Catalogue::readable($this->binding());
         $transfer=$attempt->query->action===Action::Transfer&&(EnomTestTransfer::enabled($this->binding())||EnomLive::enabled($this->binding(),'catalogue'))&&(ReadCommand::validOrderId($attempt->transferReference)||$observation&&$attempt->transferNumberLost());
         $captured = ReadCommand::validOrderId($attempt->providerReference) && $attempt->executionFacts;
         $history=($attempt->query->action===Action::Register||$renewal)&&$attempt->historyAcceptance?->covers($attempt,$context->now());

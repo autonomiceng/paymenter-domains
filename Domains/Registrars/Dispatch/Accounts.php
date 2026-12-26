@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Api\ReadCommand as Eno
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Profile as NameSiloProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, EnomLiveActivation, LocalAccountEnrollment, TestCatalogue,
+    AccountBindings, EnomLiveActivation, LocalAccountEnrollment,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomLive, EnomTestRegistration, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
@@ -75,7 +75,7 @@ final readonly class Accounts
     public function featureEnabled(string $feature): bool
     {
         $b = $this->binding;
-        return EnomLiveActivation::featureEnabled($b, $feature) || TestCatalogue::testDeployment($b);
+        return EnomLiveActivation::featureEnabled($b, $feature) || Offers::enomTestDeployment($b);
     }
 
     /** Whether the account may use this feature: the site composes it and, on Live, its approval stands. A Live transfer also needs its dated answer. */
@@ -100,7 +100,7 @@ final readonly class Accounts
     /** Built-in Enom discovery needs management acceptance. Other runtimes supply their own reader. */
     public function recordDiscoveryAccepted(): bool
     {
-        return (!TestCatalogue::testDeployment($this->binding) && !EnomLive::deployment($this->binding))
+        return (!Offers::enomTestDeployment($this->binding) && !EnomLive::deployment($this->binding))
             || $this->featureAccepted('management');
     }
 

@@ -11,14 +11,15 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, EnomLiveActivation, TestCatalogue, WriteAcceptance, WriteFeatures,
+    AccountBindings, EnomLiveActivation, WriteAcceptance, WriteFeatures,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Catalogue;
 /** Built-in deployment policy. Staff owns catalogue acceptance and processing. */
 final class EnomTestRegistration
 {
     public static function enabled(AccountBinding $binding): bool
-    { return EnomLive::enabled($binding,'registration') || TestCatalogue::testDeployment($binding); }
+    { return EnomLive::enabled($binding,'registration') || Catalogue::testDeployment($binding); }
     public static function runtimeEnabled(AccountBinding $binding): bool
     {
         return $binding->registrarKey === 'enom' && (self::enabled($binding) || EnomTestRenewal::enabled($binding)
@@ -30,7 +31,7 @@ final class EnomTestRegistration
     /** Catalogue authority can observe a retained sealed attempt after every write opt-in is removed. */
     public static function recoveryEnabled(AccountBinding $binding): bool
     {
-        if(!TestCatalogue::enabled($binding)){return false;}
+        if(!Catalogue::readable($binding)){return false;}
         $open=Operation::where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)->whereIn('state',OperationEvent::UNCONFIRMED);
         // Renewals and purchases read seals from the ledger.
         if(OperationAttempts::sealedMany((clone $open)->where('action','renew')->pluck('id')->all(),StepKey::renew())!==[]){return true;}
