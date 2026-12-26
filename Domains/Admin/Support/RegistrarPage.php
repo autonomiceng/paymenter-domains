@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use App\Models\Server;
 use Filament\Actions\Action;
 use Filament\Navigation\NavigationItem;
@@ -10,6 +9,7 @@ use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount, RegistrarHistory, RegistrarSetup};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus, Reader, State};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation;
@@ -51,8 +51,9 @@ trait RegistrarPage
     protected function head(): Head
     {
         $a = $this->record();
-        return Head::make((string) $this->server()->name, Reader::Staff)->tag($a !== null && DemoData::is($a), $a !== null && RegistrarFacts::mode($a) === 'Test')
-            ->state(self::headState($this->status()['label']), 'registrar-'.$this->account);
+        $head = Head::make((string) $this->server()->name, Reader::Staff)->tag($a !== null && DemoData::is($a), false)->state(self::headState($this->status()['label']), 'registrar-'.$this->account);
+        // The registrar and the mode in one badge, always: an account's name may say neither.
+        return $a === null ? $head : $head->badge(TldFacts::registrar($a->registrar_key).', '.RegistrarFacts::mode($a), RegistrarFacts::MODE_HELP);
     }
     private static function headState(string $label): State
     {
@@ -72,21 +73,20 @@ trait RegistrarPage
         };
         if ($state !== null && $status['reason'] !== null) { $sections[] = Section::make('Account', [Row::notice('registrar-status', Value::state($state, Reader::Staff, $status['reason']))], null, 'account'); }
         $holds = array_map(fn (array $h): Row => Row::notice('paid-'.$h['server_id'], Value::state($h['state'], Reader::Staff, PaidUncertainty::line($h)),
-            $h['url'] ? Sheet::link('paid_request_'.$h['server_id'], $h['label'], $h['url']) : null), PaidUncertainty::holds($this->account));
+            $h['url'] ? Sheet::go('paid_request_'.$h['server_id'], $h['label'], $h['url']) : null), PaidUncertainty::holds($this->account));
         return $holds === [] ? $sections : [...$sections, Section::make('Paid orders', $holds, null, 'paid-orders')];
     }
     protected function actions(): array
     {
         $id = $this->account;$a = $this->record();$setup = fn (string $name) => SettingsActions::setup($id, $this->reviewStamp, $name);
-        if (!$a) { return [$setup('configure'), $setup('enroll_sandbox')]; }
-        // The API user row has its own Edit. The status is asked while the page is drawn, when its reads are shared.
-        return [...(Accounts::usesApiUser($a->registrar_key) ? [] : [Sheet::more([$setup('configure')->hidden(fn () => !$this->editsLogin())])])];
+        // A connected account's API credentials row has its own Edit.
+        return $a ? [] : [$setup('configure'), $setup('enroll_sandbox')];
     }
-    /** The connection notice has Edit API credentials when that is the fix, and a site that is off or a copy of another allows no edit. Otherwise the page keeps its own. */
+    /** A site that is off or a copy of another allows no edit of the API credentials. */
     protected function editsLogin(): bool
     {
         $status = $this->status();$a = $this->record();
-        return ($a === null || LiveActivation::copyOf($a) === null) && (!($status['paused'] ?? false) || $status['act'] && $status['step'] !== null);
+        return ($a === null || LiveActivation::copyOf($a) === null) && (!($status['paused'] ?? false) || $status['act']);
     }
     protected function afterActionCalled(Action $action): void
     {

@@ -96,7 +96,6 @@ $corrupt=clone $a;$corrupt->stable_identity='changed-identity';expect(!$ports->r
 $deny=static function(callable $work):void {try{$work();throw new LogicException('Expected refusal');}catch(DomainException) {}};
 foreach([null,'live'] as $environment){config(['domains.enom_identity.environment'=>$environment]);expect(!$ports->accepted($a),'Live/unset refuses composition');$deny(fn()=>EnomTestRegistration::factory($binding));}
 config(['domains.enom_identity.environment'=>'test']);
-same('Not sent: Orders off for this account',\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('processing'),'Processing-off hold directs staff recovery');
 same('Not sent: registrar account not set up',\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('enom_test_setup_required'),'Setup hold directs staff to actionable checks');
 expect(!EnomTestRegistration::enabled(new AccountBinding('enom',999,Environment::Live,'test-uid')),'LIVE fingerprint refuses');
 expect(!EnomTestRegistration::enabled(new AccountBinding('namesilo',999,Environment::Test,'test-uid')),'Other registrar refuses');

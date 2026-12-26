@@ -54,8 +54,9 @@ foreach ([(int)$held->user_id=>'customer',(int)$viewer->id=>'staff'] as $actor=>
     same('Cancelled by '.$who,Labels::requestStatus($shown)['reason'],'Request history names the retirement actor');
     $dropRows($retired);
 }
-same(['Put on hold by staff','Not sent: Orders off for this account','Not sent: low registrar balance','Old registrar needs approval','Missing. Check the request history.'],
-    [Labels::reason('staff_review_required'),Labels::reason('processing'),Labels::reason('balance'),Labels::reason('transfer_needs_action'),Labels::reason(null)],'Reason lines');
+same(['Put on hold by staff','Not sent: low registrar balance','Old registrar needs approval','Missing. Check the request history.'],
+    [Labels::reason('staff_review_required'),Labels::reason('balance'),Labels::reason('transfer_needs_action'),Labels::reason(null)],'Reason lines');
+expect(!in_array(Labels::reason('processing'),[null,Labels::reason(null)],true),'Held while requests are off has its own reason line');
 same('Not sent: stopped by our test send check',Labels::reason('enom_test_call_cap'),'Enom test limit is one short line');
 same(null,Labels::reason('refreshed'),'Internal codes have no reason line');
 same(['Transfer lock','Auth code','DNS records','Other'],[Labels::action('lock'),Labels::action('auth_code_email'),Labels::action('dns'),Labels::action('future')],'Type names');
@@ -126,7 +127,7 @@ foreach(['configuration_unavailable','processing','balance','usd_balance_require
     $n=RequestFacts::notice($heldOp->fresh()); $links[$code]=[$n['link']??null,$n['link_label']??null,$n['action']??null];
 }
 // domains-fixes-r2-fix-r1 restores queue-only release while Orders is off; staff holds no longer direct release to the Orders switch.
-same(['configuration_unavailable'=>['registrars',RegistrarFacts::OPEN,null],'processing'=>['registrars','Go to Orders switch',null],
+same(['configuration_unavailable'=>['registrars',RegistrarFacts::OPEN,null],'processing'=>['registrars','Registrar requests',null],
     'balance'=>['registrars','Go to balance',null],'usd_balance_required'=>[null,null,null],
     'write_disabled'=>['registrars','Go to System checks',null],'staff_review_required'=>[null,null,null]],$links,'Notice link per cause');
 // Repair links depend on retained safe codes even if display copy changes.
@@ -134,7 +135,7 @@ $accountCodes=[
     'authority'=>RegistrarFacts::OPEN,'renewal_authority_invalid'=>RegistrarFacts::OPEN,'renewal_binding_changed'=>RegistrarFacts::OPEN,
     'claim_authority_invalid'=>RegistrarFacts::OPEN,'seal_authority_invalid'=>RegistrarFacts::OPEN,'registration_authority_changed'=>RegistrarFacts::OPEN,
     'configuration_unavailable'=>RegistrarFacts::OPEN,'transfer_setup_review_required'=>RegistrarFacts::OPEN,'enom_test_transfer_setup_required'=>RegistrarFacts::OPEN,'enom_test_setup_required'=>RegistrarFacts::OPEN,
-    'processing'=>'Go to Orders switch','balance'=>'Go to balance','funding'=>'Go to balance',
+    'processing'=>'Registrar requests','balance'=>'Go to balance','funding'=>'Go to balance',
     'registrar_balance_insufficient_or_unknown'=>'Go to balance','registrar_balance_insufficient'=>'Go to balance',
     'usd_balance_required'=>null,'enom_test_transfer_usd_balance_required'=>null,
     'awaiting_acceptance'=>'Go to System checks','write_disabled'=>'Go to System checks','write_acceptance_required'=>'Go to System checks','renewal_acceptance_required'=>'Go to System checks','grace_capability_unaccepted'=>'Go to System checks'];
@@ -309,7 +310,7 @@ foreach(['register','transfer','renew','nameservers','contacts','lock','privacy_
     if(($word=RequestFacts::status($op)['label'])!==($kind==='register'?'Under review':$domainWord('held'))){$words[]="$kind queued, Orders off: request \"$word\", domain \"{$domainWord('held')}\"";}
 }
 same([],$words,'A request reads the same word as its domain for the same state, for every kind');
-same(['Under review','warning','Not sent. Orders are off for this account.'],array_values(RequestFacts::status($queued)),'Queued with Orders off reads Under review, amber, with the hold');
+same(['Under review','warning',RequestFacts::NOT_SENT],array_values(RequestFacts::status($queued)),'Queued with Orders off reads Under review, amber, with the hold');
 same('In progress',RequestFacts::status($queued,false)['label'],'A list that knows Orders are on skips the check');
 // The Status filter reads the same map: a queued request on an account with Orders off is in Under review, not In progress.
 DB::table('domains_operations')->where('id',$queued->id)->update(['state'=>'queued','safe_code'=>null]);
@@ -347,7 +348,7 @@ foreach (['on_hold'=>'Under review','in_progress'=>'Checking'] as $key=>$word) {
             if ($record->id===$queued->id) {
                 $seen[$enabled?'on':'off'][]=$key;
                 // The note reads the same switches as the word: Orders off at the start, so the row says so.
-                if (str_contains((string)$note->record($record)->getState(),'Orders are off for this account.')!==($key==='on_hold')) { $parity[]="$key, Orders turned ".($enabled?'on':'off').': the note reads "'.$note->record($record)->getState().'"'; }
+                if (str_contains((string)$note->record($record)->getState(),RequestFacts::ORDERS_OFF)!==($key==='on_hold')) { $parity[]="$key, Orders turned ".($enabled?'on':'off').': the note reads "'.$note->record($record)->getState().'"'; }
             }
             if (($shown=$column->record($record)->getState())!==$word) { $parity[]="$key, Orders turned ".($enabled?'on':'off').": request #{$record->id} reads $shown"; }
         }

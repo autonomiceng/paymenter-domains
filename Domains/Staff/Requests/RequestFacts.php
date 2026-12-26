@@ -38,16 +38,17 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 final class RequestFacts
 {
     private const RETRY='The unsent request is waiting for a retry.';
-    private const ORDERS_OFF='Orders are off for this account.';
+    public const ORDERS_OFF='Registrar requests are off.';
+    public const NOT_SENT='Not sent. '.self::ORDERS_OFF;
     public const CHECK_FAILED='Couldn’t check whether the hold can be released. Try again later.';
     private static function orders(bool $allowed): string
-    { return $allowed?'Turn Orders back on for this registrar account.':'Ask staff who manage this registrar account to turn Orders back on.'; }
+    { return $allowed?'Turn Registrar requests back on.':'Ask staff who manage this registrar account to turn Registrar requests back on.'; }
     /** Staff words for a credit record that cannot be read or is still blocked; customers see ReceiptReturns::REVIEW. */
     private const CREDIT_CHECK=['Refund needs review','Check the invoice payment and the customer\'s account credit. Do not return it again.'];
     /** The step after a queued request's reason while Orders are off. A reason that already says so needs only the step. */
     public static function ordersStep(string $reason): string
-    { return str_contains($reason,self::ORDERS_OFF)?' Turn them on in Registrars.':' Turn Orders on in Registrars.'; }
-    private const ORDERS_SWITCH='Go to Orders switch';
+    { return str_contains($reason,self::ORDERS_OFF)?' Turn them on in Registrars.':' Turn Registrar requests on in Registrars.'; }
+    private const ORDERS_SWITCH='Registrar requests';
     /** Link words that promise a switch, and the switch they land on (RegistrarFacts::SWITCHES). */
     public const SWITCH_LINKS=[self::ORDERS_SWITCH=>'orders'];
     /** Only these requests cost anything at the registrar. */
@@ -372,7 +373,7 @@ final class RequestFacts
     /** Lists and history preload invoices once; detail callers may read their single invoice directly. */
     private static function invoiceStatus(Operation $op): ?string
     { return $op->relationLoaded('invoice')?$op->invoice?->status:\App\Models\Invoice::whereKey($op->invoice_id)->value('status'); }
-    private const PAID_PAUSED='Paid. Not sent. '.self::ORDERS_OFF;
+    public const PAID_PAUSED='Paid. '.self::NOT_SENT;
     public const PAID_QUEUED='Paid and queued.';
     /** Payment alone does not imply a worker has claimed or sent the request. */
     private const PAID_MOVING=['queued'=>self::PAID_QUEUED,'sending'=>'Paid. Sending now.',
@@ -398,7 +399,7 @@ final class RequestFacts
         $read=fn():?Account=>$release!==null&&array_key_exists($key=OperationQueries::accountKey($op->server_id,$op->registrar_key,$op->account_fingerprint),$release['accounts'])
             ?$release['accounts'][$key]:RequestReads::account($op)['account'];
         if (ManagementEvidence::recoverable($op)) {
-            return match(true){($found=$read())===null=>'Not sent. No matching registrar account.',!self::ordersOn($op,$found,$accounts)=>'Not sent. '.self::ORDERS_OFF,default=>self::RETRY};
+            return match(true){($found=$read())===null=>'Not sent. No matching registrar account.',!self::ordersOn($op,$found,$accounts)=>self::NOT_SENT,default=>self::RETRY};
         }
         // Nothing reached the registrar at the contact step: while Orders are off that is the only wait, whatever cause was saved.
         if ($op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true)&&($held=$read())!==null) {
@@ -413,12 +414,12 @@ final class RequestFacts
                     return null;
                 }
             }
-            if (ContactStepRetries::waitsForOrders($op,$on)) { return 'Not sent. '.self::ORDERS_OFF; }
+            if (ContactStepRetries::waitsForOrders($op,$on)) { return self::NOT_SENT; }
             if ($on&&$op->safe_code==='processing'&&ContactStepRetries::candidate($op)) { return self::RETRY; }
         }
         if ($balancePending ?? BalanceRetries::pending($op)) {
             $reason=$balancePending === null ? AcquisitionRetryProof::balanceAdmissionReason($op) : $balanceReason;
-            if(self::heldByOrders($reason,$op,$read(),$accounts)){return 'Not sent. '.self::ORDERS_OFF;}
+            if(self::heldByOrders($reason,$op,$read(),$accounts)){return self::NOT_SENT;}
             if($reason){return rtrim(Labels::reason($reason,$op->funding_basis==='complimentary'),'.').'.';}
             if(BalanceRetries::acceptanceHold($op)){return Labels::ACCEPTANCE_RECHECK.'.';}
             if($op->safe_code==='registrar_balance_insufficient'){return BalanceRetries::MESSAGE;}
@@ -431,7 +432,7 @@ final class RequestFacts
         $account=$read();$on=self::ordersOn($op,$account,$accounts);
         if ($account && !$on && $op->safe_code === 'processing'
             && AcquisitionResult::window($op) !== null && AcquisitionRetryProof::ordersOffHold($op)) {
-            return 'Not sent. '.self::ORDERS_OFF;
+            return self::NOT_SENT;
         }
         // Orders off held this and they are on now, so that is no longer the reason.
         $ordersBack=$op->state==='held'&&$op->safe_code==='processing'&&$on;
@@ -439,7 +440,7 @@ final class RequestFacts
         if (!$account || $owes!==null) { return $ordersBack?($owes==='payment'?'Not sent. Customer has not paid the invoice.':'Not sent. Customer has not added the auth code.'):null; }
         if ($ordersBack && AcquisitionRetryProof::ordersOffReturns($op)) { return self::RETRY; }
         // Orders off stops all queued work (RuntimeWork), for any request and whether or not it could send once they are on.
-        $stopped=$op->state==='queued'&&!$on?'Not sent. '.self::ORDERS_OFF:($ordersBack?'Not sent. This hold can’t be released. Cancel and refund it.':null);
+        $stopped=$op->state==='queued'&&!$on?self::NOT_SENT:($ordersBack?'Not sent. This hold can’t be released. Cancel and refund it.':null);
         if(ManagementEvidence::retryable($op)){return $stopped??self::RETRY;}
         if ($release!==null) { return $stopped; }
         $review=clone $op;
@@ -644,8 +645,8 @@ final class RequestFacts
                 :(self::readLine($op)??ListNote::clause(Labels::reason($op->safe_code))).'.']; }
             // A release check that failed is the whole answer: there is nothing in the order to review.
             if (in_array($failed=substr((string)$reason,strlen('Not sent. ')),[DomainDecisions::UNREADABLE,self::CHECK_FAILED],true)) { return $notice+['title'=>$failed]; }
-            if ($reason===self::RETRY && $op->safe_code==='processing') { return $notice+['title'=>'Orders are back on for this account.',
-                'fallback'=>'Orders are back on, so ask domain staff to release the hold.']; }
+            if ($reason===self::RETRY && $op->safe_code==='processing') { return $notice+['title'=>'Registrar requests are back on.',
+                'fallback'=>'Registrar requests are back on, so ask domain staff to release the hold.']; }
             return $notice+RequestHoldReasons::notice($recovery,$reason,!($facts['release']??false)&&$recovery['blocked']===null);
         }
         return null;
@@ -789,7 +790,7 @@ final class RequestFacts
         $again=ManagementEvidence::recoverable($op); $account=RequestReads::account($op)['account']; $lead=$again?'Nothing was sent':'Retries ended without sending the change';
         $delegateOrders=$account&&!$account->processing_enabled&&!$orders; $paused=$account?->processing_enabled?AccountChecklist::managementPause($account):null;
         $pause=match(true){$account===null=>['no registrar account matches','ask your site admin to check the account and domain'],
-            !$account->processing_enabled=>['Orders are off',$delegateOrders?'ask domain staff to turn them on in Registrars':'turn them on in Registrars'],$paused!==null=>AccountChecklist::SITE_PAUSES[$paused],default=>null};
+            !$account->processing_enabled=>['Registrar requests are off',$delegateOrders?'ask domain staff to turn them on in Registrars':'turn them on in Registrars'],$paused!==null=>AccountChecklist::SITE_PAUSES[$paused],default=>null};
         if (!$pause) { return $again?['tone'=>'info']:['title'=>$lead.', so '.($manage?'make':'ask domain staff to make').' it again on the domain page if needed.','tone'=>'warning','link'=>'domain']; }
         return ['title'=>$lead.' because '.$pause[0].', so '.$pause[1].($again?'.':' and '.($manage||$delegateOrders?'redo':'ask domain staff to redo').' the change on the domain page if needed.'),
             'tone'=>'warning','link'=>$account?'registrars':null];

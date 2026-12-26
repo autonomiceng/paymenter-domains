@@ -11,7 +11,7 @@
 .domains-mono,.domains-wrap,.domains-panel-head-title,.domains-row .fi-in-entry-content-col{overflow-wrap:anywhere}
 /* The invoice keeps its due date beside it; on a phone what follows the head's link has its own line. */
 .domains-panel-head-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 12px}@media(max-width:639px){.domains-panel-head-group:has(.domains-panel-link)~.domains-panel-head-group{display:flex;flex-basis:100%}}
-.domains-panel-head-group:has([data-domains-phone]),[data-domains-wide]+[data-domains-phone]{display:none}@media(max-width:639px){.domains-panel-head-group:has([data-domains-phone]){display:inline-flex}[data-domains-wide]{display:none}[data-domains-wide]+[data-domains-phone]{display:inline}}
+.domains-panel-head-group:has([data-domains-phone]),[data-domains-wide]+[data-domains-phone]{display:none}@media(max-width:639px){.domains-panel-head-group:has([data-domains-phone]){display:inline-flex}.domains-panel-head-group:has(.fi-btn[data-domains-phone]){margin-top:8px}[data-domains-wide]{display:none}[data-domains-wide]+[data-domains-phone]{display:inline}}
 /* Named domain facts sit above their values, with the instruction on its own line. */
 @media(min-width:640px){.domains-panel-page-head>div:has(.domains-panel-strip){flex:1;min-width:0}}
 .fi-header-subheading:has(>.domains-panel-strip){max-width:none}
@@ -191,6 +191,9 @@ td.domains-history-detail{min-width:20rem}
 @media (pointer:coarse), (max-width:39.99rem){
     :where(.domains-panel-row-a a.fi-ac-link-action){min-width:44px;min-height:44px}
 }
+/* One action on a phone sits beside the label and the value, centred on the row. Real specificity, so a skin can't put it back beside the value alone. */
+@media(max-width:39.99rem){.domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns)):has(>.domains-panel-row-a:not(:empty))>.domains-panel-row-k{grid-column:1}
+.domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns))>.domains-panel-row-a:not(:empty){grid-area:1/2/span 2;align-self:center}}
 /* Two actions on a phone: their own line under the value, from the left. Real specificity, so a skin's end alignment can't put them back beside the value. */
 @media(max-width:39.99rem){.domains-panel-row[data-domains-actions]>.domains-panel-row-a,.domains-panel-row[data-domains-actions]>.domains-panel-row-a .fi-ac{grid-column:1/-1;justify-content:flex-start}}
 :where(.domains-panel-nw){white-space:nowrap}:where(.domains-panel-nw .domains-help){display:inline-flex;vertical-align:middle}
@@ -204,12 +207,13 @@ td.domains-history-detail{min-width:20rem}
 .domains-page-notice:has(.domains-panel-st[data-domains-tone=warn]){--domains-edge:var(--panel-warn,var(--warning-500))}
 .domains-page-notice:has(.domains-panel-st[data-domains-tone=err]){--domains-edge:var(--panel-err,var(--danger-500))}
 .domains-page-notice .domains-panel-row[data-domains-row=notice]{border:0}
-/* Below 640px a notice's action goes under its sentence, from where the sentence starts, at full touch size.
+/* Below 640px a notice's action goes under its sentence at full touch size: from where the sentence starts in the page's own notice, in the rows' action column inside a sheet.
    Real specificity, so a skin's two-column row can't keep it beside the sentence. */
 @media(max-width:39.99rem){.domains-panel-row[data-domains-row=notice]{grid-template-columns:minmax(0,1fr);row-gap:10px}
 .domains-panel-row[data-domains-row=notice]>.domains-panel-row-a,.domains-panel-row[data-domains-row=notice]>.domains-panel-row-a .fi-ac{grid-column:1/-1;justify-content:flex-start;justify-self:start}
 .domains-panel-row[data-domains-row=notice]>.domains-panel-row-a .fi-ac>*{display:inline-flex;align-items:center;min-height:44px}
-:where(.domains-panel-row[data-domains-row=notice]:has(.domains-panel-st)>.domains-panel-row-a){padding-inline-start:21px}}
+:where(.domains-panel-row[data-domains-row=notice]:has(.domains-panel-st)>.domains-panel-row-a){padding-inline-start:21px}
+.domains-sheet .domains-panel-row[data-domains-row=notice]>.domains-panel-row-a{justify-self:end}}
 /* The way to turn imports on stands beside "Paused", with the sentence under both. */
 @media(min-width:40rem){.domains-panel-row[data-domains-row=notice][id$=notice-import-off]{grid-template-columns:max-content minmax(0,1fr)}
 [id$=notice-import-off]>.domains-panel-row-v,[id$=notice-import-off] .domains-panel-val{display:contents}[id$=notice-import-off] .domains-panel-sub{grid-area:2/1/auto/-1}

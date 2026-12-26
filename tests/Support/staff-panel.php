@@ -123,8 +123,8 @@ function staffData(bool $ordinaryCompleted = false): array
 /** A registrar account setup action: header actions by name, the rest inside the account's sections. */
 function setupAction(string $action,int $server): string|\Filament\Actions\Testing\TestAction
 {
-    // A connected Enom account edits its credentials on its API user row. Every other account does it from the page head.
-    $head=$action==='enroll_sandbox'||$action==='configure'&&\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->value('registrar_key')!=='enom';
+    // A connected account edits its credentials on its API credentials row. A server without one connects from the page head.
+    $head=$action==='enroll_sandbox'||$action==='configure'&&!\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->exists();
     return $head?$action.'_'.$server
         :\Filament\Actions\Testing\TestAction::make($action.'_'.$server)->schemaComponent('sheet','content');
 }
@@ -132,6 +132,14 @@ function setupAction(string $action,int $server): string|\Filament\Actions\Testi
 /** A form, switch or button on Domains > Settings. */
 function siteAction(string $action): \Filament\Actions\Testing\TestAction
 { return \Filament\Actions\Testing\TestAction::make($action)->schemaComponent('sheet','content'); }
+
+/** Every switch a panel page draws, by its accessible name: whether it is on. Layout and row order don't matter. @return array<string,bool> */
+function panelSwitches(string $html): array
+{
+    $dom=new DOMDocument();@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$html);$on=[];
+    foreach((new DOMXPath($dom))->query('//*[@role="switch"]') as $switch){$on[$switch->getAttribute('aria-label')]=$switch->getAttribute('aria-checked')==='true';}
+    return $on;
+}
 
 /** The word or fact a panel row shows after its label (a state word, a plain word or a fact), without the line under it.
  * Null when the page has no such row. */

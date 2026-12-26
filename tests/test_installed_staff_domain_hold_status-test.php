@@ -38,8 +38,8 @@ foreach([false,true] as $ordersOn){
     if($ordersOn){
         $check(str_contains($head,'Pending transfer')&&str_contains($head,'Transfer in progress.'),'Running orders leave the domain transfer in progress');
     }else{
-        $check(str_contains($head,'Pending transfer')&&str_contains($head,'Orders are off for this account.'),'Paused orders are the current header cause: '.$head);
-        // slop-sweep: after "Orders are off for this account." the step says only "Turn them on in Registrars."
+        $check(str_contains($head,'Pending transfer')&&str_contains($head,\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::ORDERS_OFF),'Paused orders are the current header cause: '.$head);
+        // slop-sweep: after "Registrar requests are off." the step says only "Turn them on in Registrars."
         $check(str_contains($head,'Turn them on in Registrars')&&!str_contains($head,'Check request #'),'Paused header names one next step: '.$head);
     }
     // Demo #71 was held again after its release; the header must show that newer action too.

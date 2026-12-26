@@ -25,8 +25,6 @@ final class TldFacts
     public static function setupStep(int $server): string { return self::SETUP.(\App\Models\Server::whereKey($server)->value('name')??'Registrar account #'.$server).'.'; }
     /** Why a TLD isn't for sale when its account can't take new orders. */
     public const CHECK_ACCOUNT='Check registrar account';
-    /** Registrations here need annual renewals on the same account, and its Renewals switch is off. */
-    public const RENEWALS_OFF='Renewals are off for this account';
     /** Why a TLD is not for sale when no term has current prices. */
     public const NEEDS_SYNC='Registrar cost missing';
     public static function bound($query)
@@ -178,7 +176,7 @@ final class TldFacts
     }
 
     /** The one fix for each reason a TLD with a saved price is not for sale. */
-    public const FIXES=['Cost out of date'=>'See the next refresh on this TLD.','Cost missing'=>'The registrar price feed must supply the exact cost.','Prices not published'=>'Open Edit prices and save.','Below cost'=>'Raise the price in Edit prices.','Price missing'=>'Open Edit prices and save.','Prices need checking'=>'Check the registrar account and the last refresh failure.',self::RENEWALS_OFF=>'Turn on Renewals on the registrar account page.',self::NO_SELLER=>'Open the TLD and use Choose registrar.'];
+    public const FIXES=['Cost out of date'=>'See the next refresh on this TLD.','Cost missing'=>'The registrar price feed must supply the exact cost.','Prices not published'=>'Open Edit prices and save.','Below cost'=>'Raise the price in Edit prices.','Price missing'=>'Open Edit prices and save.','Prices need checking'=>'Check the registrar account and the last refresh failure.',self::NO_SELLER=>'Open the TLD and use Choose registrar.'];
     public const ASK_SELLER='Ask staff who can change the registrar.';
     /** What a registrar asks that checkout can't meet, after "this registrar". OfferTerms::unsupportedCause picks one. */
     public const UNSUPPORTED=["needs registry details checkout doesn't collect",'renews only automatically',

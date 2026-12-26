@@ -37,7 +37,7 @@ Livewire::actingAs($releaseStaff)->test(ViewOperation::class,['record'=>$release
     ->callAction('release')->assertHasNoActionErrors()->assertNotified('Hold released');
 same('queued',$releaseOps[0]->fresh()->state,'The real Release queues the request while Orders is off');
 same($before,$nativeMoney(),'Paused release preserves money');
-$reason='Not sent. Orders are off for this account.';$released=$releaseOps[0];
+$reason=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::NOT_SENT;$released=$releaseOps[0];
 foreach ($releaseOps as $i=>$request) {
     $html=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$request->domain_id])->assertSuccessful()->html();
     $rail=storefrontDom($html)->query('//*[@data-piece="trace"]/li');

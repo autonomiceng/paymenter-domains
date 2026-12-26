@@ -120,7 +120,7 @@ trait TldSalesPage
     }
     /** The account page, when the reason it isn't for sale is fixed there. The head links it once: no sentence under Sales and no second link on the account's own section. */
     protected function accountFix(): ?string
-    { $s=$this->sales();return $s['label']!=='For sale'&&!$this->staffStop()&&in_array($s['reason'],[TldFacts::CHECK_ACCOUNT,TldFacts::RENEWALS_OFF],true)?RegistrarFacts::accountUrl((int)$this->getRecord()->server_id):null; }
+    { $s=$this->sales();return $s['label']!=='For sale'&&!$this->staffStop()&&$s['reason']===TldFacts::CHECK_ACCOUNT?RegistrarFacts::accountUrl((int)$this->getRecord()->server_id):null; }
     private function saleState(): State
     {
         $sales = $this->sales();

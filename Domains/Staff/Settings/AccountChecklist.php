@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{NativeServerGuard
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation, LiveActivation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Price};
-use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Missing,Reader,StaffTime};
+use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Missing,StaffTime,State};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
@@ -46,17 +46,27 @@ final class AccountChecklist
     public static function setup(Account $a,array $status,?StaffCatalogue $offers=null, ?\Closure $sales=null): array
     {
         $check='Tests the saved login with the registrar.';
-        // One connection problem stops every request. The page's notice says it once, so no row repeats it.
+        // One connection problem stops every request. The page's notice says it once, so no row repeats it. With requests off nothing tests the login, so the row says when it last worked.
         $paused=$status['paused']??false;
-        $connection=$paused?[...self::row('API connection','Last worked '.StaffTime::at($at=RegistrarFacts::lastWorked($a)),null,null,$status['act']?'probe':null,$check),'fact'=>Fact::date($at,Reader::Staff,'Last worked')]:match($status['label']){AccountStatus::SET['connection_failed'][0]=>self::row('API connection','Connection failed','danger',$status['reason'],'probe',$check),
-            AccountStatus::SET['not_connected'][0]=>self::row('API connection','Not connected','gray',$status['reason'],'configure',$check),
+        $connection=$paused||$status['label']===AccountStatus::SET['orders_paused'][0]?self::row('API connection','Last worked',null,Sheet::moment(RegistrarFacts::lastWorked($a)),$status['act']??true?'probe':null,$check):match($status['label']){AccountStatus::SET['connection_failed'][0]=>[...self::row('API connection','Connection failed','danger',$status['reason'],'probe',$check),'buttons'=>self::reconnect($a,$status)],
+            // The head says Not connected. The row says why, with the one way out. With no login saved the credentials row asks for one.
+            AccountStatus::SET['not_connected'][0]=>[...self::row('API connection',$status['reason']??State::NotReadYet->label(),'gray',null,null,$check),'buttons'=>self::reconnect($a,$status)],
             default=>self::row('API connection','OK','success',null,'probe',$check)};
         try { $binding=AccountBindings::binding($a); } catch (\Throwable) { $binding=null; }
-        $tlds=self::tlds($a,$binding,$offers,$sales,$paused);
-        $rows=[$connection,$tlds,self::prices($a,$binding),self::orders($a,$paused)];
+        $tlds=self::tlds($a,$binding,$offers,$sales,in_array($status['label'],[AccountStatus::SET['connection_failed'][0],AccountStatus::SET['not_connected'][0]],true));
+        $rows=[$connection,$tlds,self::prices($a,$binding,$tlds['choosing']),self::orders($a,$paused)];
         if($binding!==null&&($late=self::lateRenewal($a,$binding))!==null){$rows[]=$late;}
         if($binding!==null&&$a->environment==='live'&&!self::transfersAnswered($binding)){$rows[]=self::answer($a,'Transfers');}
         return $rows;
+    }
+    /** The way out for an account that isn't connected: the server's own settings when it is off there, the Site setup check when that is what fails. @return list<Action> */
+    private static function reconnect(Account $a,array $status): array
+    {
+        if($status['reason']===AccountStatus::STATES['server_disabled'][1]){
+            try{$url=\App\Admin\Resources\ServerResource::getUrl('edit',['record'=>$a->server_id]);}catch(\Throwable){$url=null;}
+            return [Sheet::go('server_settings','Open settings',$url)];
+        }
+        return $status['label']===AccountStatus::SET['connection_failed'][0]&&self::runtime($a)['value']===null?[Sheet::go('review_site_setup','Review site setup','#content.system_checks')]:[];
     }
     /** The registrar's reply the site admin still owes this account, named by the row's label. It stops its own feature only, so it is a System check and the switch stays available. */
     private static function answer(Account $a,string $label): array
@@ -94,15 +104,16 @@ final class AccountChecklist
         try{return RegistrarRegistry::settings(AccountBindings::binding($a))->managementAccepted()?null:'setup';}catch(\Throwable){return 'unread';}
     }
     /** A pause only the site admin can lift, as [cause, fix] for a sentence that says why nothing was sent. */
-    public const SITE_PAUSES=['setup'=>['changes are paused by site or account setup','ask your site admin to check setup'],'unread'=>['management readiness could not be read','ask your site admin to check setup']];
+    public const SITE_PAUSES=['setup'=>['changes are paused by site or account setup','ask your admin to review System checks'],'unread'=>['management readiness could not be read','ask your admin to review System checks']];
     /** One switch stops or starts every registrar request on this account, and on a Live account turning it on is the approval.
-     * Off names what blocks it, or what Off means. On has no next step, so it skips the setup checks, which can build the order runtime. */
+     * Off names what blocks it, or what Off means. On says when a refused login pauses it. It has no next step, so it skips the setup checks, which can build the order runtime. */
     private static function orders(Account $a,bool $paused): array
     {
         $on=(bool)$a->processing_enabled;
-        return self::paused($a,self::row(self::REQUESTS,$on?'On':'Off',$on?'success':null,$on||$paused?null:self::blocked($a)??'Sales pause. Unsent orders, renewals and changes wait.','processing','Covers registrations, transfers, renewals and changes to DNS, nameservers and contacts. Balance and price checks continue when requests are off.'));
+        return self::paused($a,self::row(self::REQUESTS,$on?'On':'Off',$on?'success':null,$on?($paused?'Paused automatically':null):($paused?null:self::blocked($a)??'Sales pause. Unsent orders, renewals and changes wait.'),'processing',self::REQUESTS_HELP));
     }
     public const REQUESTS='Registrar requests';
+    public const REQUESTS_HELP='Covers registrations, transfers, renewals and changes to DNS, nameservers and contacts. Balance and price checks continue when requests are off.';
     /** The turn-on dialog: what stops a Live account, or its money line, then what returns to the queue when something waits.
      * A TEST account spends nothing, so with nothing waiting its dialog has no body. */
     public static function turnOn(Account $a): ?string
@@ -122,10 +133,10 @@ final class AccountChecklist
             if(($copy=LiveActivation::copyStops($a))!==null){return $copy;}
             if(self::unlisted($a)){return LiveActivation::UNLISTED;}
             if($a->environment==='live'){return EnomLiveActivation::problems($a,EnomLiveActivation::features(AccountBindings::binding($a)))[0]??null;}
-            return app(AccountBindings::class)->configurationAvailable((int)$a->server_id)?StaffSettingsWrites::processingBlocker($a):LiveActivation::loginRefused($a->registrar_key);
-        }catch(\PDOException $error){throw $error;}catch(\Exception){return LiveActivation::loginRefused($a->registrar_key);}
+            return match(app(AccountBindings::class)->configurationStatus((int)$a->server_id)){'matched'=>StaffSettingsWrites::processingBlocker($a),'credentials_missing'=>LiveActivation::LOGIN_MISSING,default=>LiveActivation::LOGIN_REFUSED};
+        }catch(\PDOException $error){throw $error;}catch(\Exception){return LiveActivation::LOGIN_REFUSED;}
     }
-    /** An Off feature needs attention when this account already manages domains. The row keeps its one line;
+    /** Registrar requests Off needs attention when this account already manages domains. The row keeps its one line;
      * pausedChecks() lists the domains in System checks. No settings change here. */
     private static function paused(Account $a,array $row): array
     {
@@ -134,18 +145,15 @@ final class AccountChecklist
         if($count>0){$row['paused']=['count'=>$count,'domain'=>$count===1?(int)$domains->value('id'):null,'server'=>(int)$a->server_id];}
         return $row;
     }
-    /** One System checks row for managed domains that wait on Off switches, linked to the domain or the account's list.
-     * Every switch counts the same managed domains. @return list<array> */
+    /** One System checks row for managed domains that wait while Registrar requests are off, linked to the domain or the account's list. @return list<array> */
     public static function pausedChecks(array $rows): array
     {
         $paused=array_values(array_filter($rows,fn(array $row)=>isset($row['paused'])));
         if(!$paused){return [];}
         ['count'=>$count,'domain'=>$domain,'server'=>$server]=$paused[0]['paused'];
-        // Switch names are plural (Orders, Renewals).
-        $labels=array_column($paused,'label');$last=array_pop($labels);$off=($labels?implode(', ',$labels).' and ':'').$last.' are off.';
         try{$url=$domain!==null?DomainResource::getUrl('view',['record'=>$domain]):DomainResource::getUrl('index',['filters'=>['server_id'=>['value'=>(string)$server]]]);}catch(\Throwable){$url=null;}
-        return [[...self::row('Managed domains waiting',(string)$count,'warning',$off,null,'Managed domains on this account that wait until these switches are on.'),
-            'buttons'=>[Action::make('paused_domains')->label($domain!==null?'Open domain':'View domains')->link()->size('sm')->url($url)->visible($url!==null)]]];
+        return [[...self::row('Managed domains waiting',(string)$count,'warning',null,null,'Turn on Registrar requests.'),
+            'buttons'=>[Sheet::go('paused_domains',$domain!==null?'Open domain':'View domains',$url)]]];
     }
     private static function tlds(Account $a,?object $binding,?StaffCatalogue $offers,?\Closure $sales,bool $connectionPaused): array
     {
@@ -168,7 +176,7 @@ final class AccountChecklist
         try { $url=match(true){!$choose=>WhatYouSell::salesUrl(['account'=>$a->server_id]),SetUpSales::canAccess()=>TldResource::getUrl('index',['account'=>$a->server_id]),default=>null}; } catch (\Throwable) { $url=null; }
         $cause=match(true){$failed!==null=>$failed,$paused=>number_format(count($chosen)).' selected',(bool)$endings=>null,default=>$url===null?'Choose the TLDs you sell.':null};
         return [...self::row('TLDs for sale',$endings?number_format(count($endings)):($paused?'None':null),null,$cause),
-            'selected'=>(bool)$chosen,'buttons'=>[Sheet::link('what_you_sell_'.$a->server_id,$choose?'Choose':'Change',$url)]];
+            'selected'=>(bool)$chosen,'choosing'=>$choose,'buttons'=>[Sheet::go('what_you_sell_'.$a->server_id,$choose?'Choose':'Change',$url)]];
     }
     /** The TLDs people know first, then a count. The full list is in TLDs & pricing. */
     private static function sample(array $endings): string
@@ -177,35 +185,37 @@ final class AccountChecklist
         $shown=implode(', ',array_map(fn($e)=>'.'.$e,array_slice($first,0,3)));
         return count($first)>3?$shown.' and '.(count($first)-3).' more':$shown;
     }
-    private static function prices(Account $a,?object $binding): array
+    /** $choosing: the row above has Choose, which opens the same list as this row's View. */
+    private static function prices(Account $a,?object $binding,bool $choosing): array
     {
         if($binding===null){return [...self::row('TLD prices',null,null,'Restore the API connection first.',null,self::PRICES),'buttons'=>[]];}
+        $buttons=self::priceButtons($a,$choosing);
         if ($offers=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed()) {
             $status=$offers->progress((int)$a->server_id);
             if(!empty($status['tlds'])){
                 // Only these TLDs failed, and their next try is due by itself. A cause shows when staff must act on it.
                 return [...self::row('TLD prices','Sync failed','danger','Couldn’t save prices for '.self::sample($status['tlds']).'. We’ll try again automatically.'
-                    .(TldFacts::syncStep($status['failure'])===null?'':' '.TldFacts::syncCause($status['failure']).'.').' Last attempt '.StaffTime::at((int)$status['failed_at']).'.',null,self::PRICES),'buttons'=>self::priceButtons($a)];
+                    .(TldFacts::syncStep($status['failure'])===null?'':' '.TldFacts::syncCause($status['failure']).'.').' Last attempt '.StaffTime::at((int)$status['failed_at']).'.',null,self::PRICES),'buttons'=>$buttons];
             }
-            if(!empty($status['failure'])){return [...self::row('TLD prices','Sync failed','danger',TldFacts::syncCause($status['failure']).(isset($status['failed_at'])?', '.StaffTime::at((int)$status['failed_at']):'').'. Fix this cause first. Sync prices is an optional retry.',null,self::PRICES),'buttons'=>self::priceButtons($a)];}
+            if(!empty($status['failure'])){return [...self::row('TLD prices','Sync failed','danger',TldFacts::syncCause($status['failure']).(isset($status['failed_at'])?', '.StaffTime::at((int)$status['failed_at']):'').'. Fix this cause first. Sync prices is an optional retry.',null,self::PRICES),'buttons'=>$buttons];}
             $updated=isset($status['succeeded_at']);
             // The read is done; the worker saves its prices over several turns.
-            if($updated&&!empty($status['remaining'])){return [...self::row('TLD prices','Running',null,'Saving the latest prices.',null,self::PRICES),'buttons'=>self::priceButtons($a)];}
+            if($updated&&!empty($status['remaining'])){return [...self::row('TLD prices','Running',null,'Saving the latest prices.',null,self::PRICES),'buttons'=>$buttons];}
             $word=match($status['state']) {
                 'ready'=>$updated?self::priceAge((int)$status['succeeded_at']):'Not read yet',
                 'idle'=>'Not read yet',
                 default=>ucfirst($status['state']),
             };
-            return [...self::row('TLD prices',$word,null,$updated?Sheet::moment((int)$status['succeeded_at'],'Updated'):'Not updated yet.',null,self::PRICES),'buttons'=>self::priceButtons($a)];
+            return [...self::row('TLD prices',$word,null,$updated?Sheet::moment((int)$status['succeeded_at'],'Updated'):null,null,self::PRICES),'buttons'=>$buttons];
         }
         $failure=TldFacts::syncFailure((int)$a->server_id);
         if ($failure!==null) {
             $at=$failure['at']===null?'':', '.$failure['at'];
             $row=self::row('TLD prices','Sync failed','danger',$failure['cause'].$at.'. Fix this cause first. Sync prices is an optional retry.',null,self::PRICES);
-            return [...$row,'buttons'=>self::priceButtons($a)];
+            return [...$row,'buttons'=>$buttons];
         }
         $synced=RegistrarFacts::lastSync((int)$a->server_id);
-        return [...self::row('TLD prices',$synced?self::priceAge($synced):null,null,$synced?Sheet::moment($synced,'Updated'):'No price refresh has finished yet. Check Site setup and the background worker. Sync prices is an optional retry.',null,self::PRICES),'buttons'=>self::priceButtons($a)];
+        return [...self::row('TLD prices',$synced?self::priceAge($synced):null,null,$synced?Sheet::moment($synced,'Updated'):'No price refresh has finished yet. Check Site setup and the background worker. Sync prices is an optional retry.',null,self::PRICES),'buttons'=>$buttons];
     }
     private static function priceAge(int $updatedAt): string
     {
@@ -214,11 +224,12 @@ final class AccountChecklist
         return $freshness===null ? 'Couldn’t read the maximum price age' : ($age<$freshness->maxAge()?'Ready':'Out of date');
     }
     /** Sync covers every TLD of the account at once. Staff who can't sync can still open the TLD list. */
-    private static function priceButtons(Account $a): array
+    /** Sync for staff who may sync a connected account. Otherwise View opens the prices, unless Choose already opens that list. */
+    private static function priceButtons(Account $a,bool $choosing): array
     {
         try { $url=TldResource::getUrl('index'); } catch (\Throwable) { $url=null; }
-        $sync=Sheet::button(SettingsActions::syncAll((int)$a->server_id));
-        return [$sync,Action::make('open_tlds_'.$a->server_id)->label('Open TLDs')->link()->size('sm')->url($url)->visible(fn()=>$url!==null&&!$sync->isVisible())];
+        $sync=Sheet::button(SettingsActions::syncAll((int)$a->server_id)->label('Sync')->extraAttributes(['aria-label'=>'Sync prices'],merge:true));
+        return [$sync,Sheet::go('open_tlds_'.$a->server_id,'View',$url)->extraAttributes(['aria-label'=>'View TLD prices'],merge:true)->visible(fn()=>$url!==null&&!$choosing&&!$sync->isVisible())];
     }
     /** Selected TLDs whose registrar terms we haven't read, so they sell one year at a time. Null when every one is read: a healthy account says nothing. */
     public static function terms(Account $a): ?array
@@ -226,7 +237,7 @@ final class AccountChecklist
         $count=count(TldTerms::summary((int)$a->server_id)['attention']);
         if($count===0){return null;}
         try{$url=TldResource::getUrl('index',['filters'=>['server_id'=>['value'=>(string)$a->server_id],'needs_attention'=>['isActive'=>true]]]);}catch(\Throwable){$url=null;}
-        return [...self::row('TLD terms',$count.' '.($count===1?'TLD':'TLDs').' affected','warning','Only one-year registrations are available.'),'buttons'=>[Sheet::link('selected_terms','View TLDs',$url)]];
+        return [...self::row('TLD terms',$count.' '.($count===1?'TLD':'TLDs').' affected','warning','Only one-year registrations are available.'),'buttons'=>[Sheet::go('selected_terms','View TLDs',$url)]];
     }
     /** Failing checks first. @return array{failing:list<array>,passing:list<array>} */
     public static function system(): array
@@ -284,14 +295,14 @@ final class AccountChecklist
         if ($count===0) { return self::row('Domain alerts','OK','success',null,null,$help); }
         try { $url=DomainResource::getUrl('index',['filters'=>['server_id'=>['value'=>(string)$a->server_id],'alerts'=>['isActive'=>true]]]); } catch (\Throwable) { $url=null; }
         return [...self::row('Domain alerts',(string)$count,'warning',null,null,$help),
-            'buttons'=>[Action::make('domain_alerts')->label('View domains')->link()->size('sm')->url($url)->visible($url!==null)]];
+            'buttons'=>[Sheet::go('domain_alerts','View domains',$url)]];
     }
-    /** The System checks row for an account with Orders on that sells no TLD: the cause and fix, and a link to TLDs & pricing. */
+    /** The System checks row for an account with Registrar requests on that sells no TLD: the cause and fix, and a link to TLDs & pricing. */
     public static function notSelling(Account $a,string $reason): array
     {
         try { $url=WhatYouSell::salesUrl(['account'=>$a->server_id]); } catch (\Throwable) { $url=null; }
-        return [...self::row('Sales',AccountStatus::SET['not_selling'][0],'warning',$reason,null,'Whether customers can buy any TLD from this account while Orders is on.'),
-            'buttons'=>[Action::make('not_selling_'.$a->server_id)->label('Open TLDs & pricing')->link()->size('sm')->url($url)->visible($url!==null)]];
+        return [...self::row('Sales',AccountStatus::SET['not_selling'][0],'warning',$reason,null,'Whether customers can buy any TLD from this account while Registrar requests are on.'),
+            'buttons'=>[Sheet::go('not_selling_'.$a->server_id,'Open TLDs & pricing',$url)]];
     }
     private static function worker(): array
     {

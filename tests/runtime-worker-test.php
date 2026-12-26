@@ -72,14 +72,14 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
         $priorUser=Illuminate\Support\Facades\Auth::user();Illuminate\Support\Facades\Auth::setUser($staff);
         $ordersStep=static fn()=>array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($a->fresh(),['label'=>'Active','reason'=>null]),null,'label')['Registrar requests']['cause'];
         $ordersToast=static fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException('Runtime acceptance and shared workers are required.'),'processing',[],(int)$a->server_id);
-        foreach([[['cache.default'=>'array'],'Use a shared cache (database, Redis or Memcached), then try Orders again.'],
-            [['cache.limiter'=>'array'],'Use a shared cache (database, Redis or Memcached), then try Orders again.'],
-            [['session.driver'=>'array'],'Use shared sessions (database, Redis or Memcached), then try Orders again.'],
+        foreach([[['cache.default'=>'array'],'Use a shared cache (database, Redis or Memcached), then try again.'],
+            [['cache.limiter'=>'array'],'Use a shared cache (database, Redis or Memcached), then try again.'],
+            [['session.driver'=>'array'],'Use shared sessions (database, Redis or Memcached), then try again.'],
             [['queue.default'=>'sync'],'Use a background queue (database or Redis), then start the queue worker.'],
             [['queue.connections.database.retry_after'=>899],'Set the queue retry time to at least 900 seconds, then restart the queue worker.']] as [$unsupported,$words]){
             config($unsupported);same([$words,$words],[$ordersStep(),$ordersToast()],'Orders names its own setup step: '.$words);config(['cache.default'=>'database','cache.limiter'=>'domains-test','session.driver'=>'database','queue.default'=>'database','queue.connections.database.retry_after'=>900]);
         }
-        same(['Sales pause. Unsent orders, renewals and changes wait.','Orders setup changed. Reopen Orders and try again.'],[$ordersStep(),$ordersToast()],'A ready account says so, and a refusal after setup changed asks to reopen Orders');
+        same(['Sales pause. Unsent orders, renewals and changes wait.','Setup changed. Reload the page and try again.'],[$ordersStep(),$ordersToast()],'A ready account says so, and a refusal after setup changed asks to reopen Orders');
         // A runtime that can't be built has its own words. Orders On has no next step, so it builds the runtime once fewer.
         $built=0;$broken=new RuntimePorts;$broken->register($b->fingerprint,static function()use(&$built){$built++;throw new RuntimeException('Synthetic broken composition');});
         app()->instance(RuntimePorts::class,$broken);$runtimeWords='The order runtime is not ready for this account. See Site setup in System checks.';

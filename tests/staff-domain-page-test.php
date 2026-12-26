@@ -513,7 +513,7 @@ expect(str_contains($cell('auto_renew'),State::CouldntRead->label()),'Its Auto-r
 DB::table('domains_domains')->where('id',$active->id)->update(['observation'=>$kept]);
 
 // The Registrar row leaves out only what the head says about orders.
-foreach([['Not sent: orders paused for this domain',true],['Turn Orders on to send it',false]] as [$said,$kept]){
+foreach([['Not sent: orders paused for this domain',true],['Turn Registrar requests on in Registrars.',false]] as [$said,$kept]){
     same($kept,str_contains(DomainDecisions::besideHead(['Registrar'=>['sub'=>'Enom, Test, '.DomainDecisions::ORDERS_OFF]],$said)['Registrar']['sub'],DomainDecisions::ORDERS_OFF),'Registrar row beside: '.$said);
 }
 

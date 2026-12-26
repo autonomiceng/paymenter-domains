@@ -217,15 +217,15 @@ same([true,false],array_map(fn(string $name)=>DomainDecisions::status($cases[$na
 same(false,DomainDecisions::status($codeSaved->fresh())['act'],'A paid transfer with its code saved needs no staff action');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$codeSaved->id])->assertSee('Transfer in progress.')->assertDontSee('Request status unclear.');
 Account::where('server_id',$seed->server_id)->update(['processing_enabled'=>false]);
-same([true,'Not sent. Orders are off for this account. Turn them on in Registrars.'],[DomainDecisions::status($codeSaved->fresh())['act'],DomainDecisions::status($codeSaved->fresh())['step']],'A code saved before pickup still respects Orders off');
+same([true,RequestFacts::NOT_SENT.RequestFacts::ordersStep(RequestFacts::NOT_SENT)],[DomainDecisions::status($codeSaved->fresh())['act'],DomainDecisions::status($codeSaved->fresh())['step']],'A code saved before pickup still respects Orders off');
 Account::where('server_id',$seed->server_id)->update(['processing_enabled'=>true]);
 same(false,isset(DomainDecisions::for($cases['past expiry'][0]->fresh())['Next invoice']),'An expired domain has no next invoice to chase');
 // A paid renewal stays unsent while Orders are off, so staff must read that, not in progress.
 $d=$row('active',null,null,null,730); $paid=Invoice::withoutEvents(fn()=>Invoice::create(['user_id'=>$d->user_id,'currency_code'=>'USD','status'=>'paid','due_at'=>now()]));
 $stopped=$request($d,'renew','queued',[...$sent($d),'invoice_id'=>$paid->id]); $members['active'][]=$d->id;
 Account::where('server_id',$stopped->server_id)->update(['processing_enabled'=>false]);
-same('Not sent. Orders are off for this account. Turn them on in Registrars.',DomainDecisions::status($d->fresh())['step'],'Queued renewal says Orders are off on the domain: '.DomainDecisions::status($d->fresh())['step']);
-same('Not sent. Orders are off for this account.',RequestFacts::reason($stopped->fresh()),'Queued renewal says Orders are off on the request');
+same(RequestFacts::NOT_SENT.RequestFacts::ordersStep(RequestFacts::NOT_SENT),DomainDecisions::status($d->fresh())['step'],'Queued renewal says Orders are off on the domain: '.DomainDecisions::status($d->fresh())['step']);
+same(RequestFacts::NOT_SENT,RequestFacts::reason($stopped->fresh()),'Queued renewal says Orders are off on the request');
 Account::where('server_id',$stopped->server_id)->update(['processing_enabled'=>true]);
 // An inspection closes only what is proven cleared, and the alert never flips while a fix moves along.
 $apart=static fn(Domain $d)=>DB::table('domains_domains')->where('id',$d->id)->update(['domain'=>'w2-inspect-'.$d->id.'.example.com']);
@@ -386,7 +386,7 @@ foreach (['on_hold'=>'Under review','pending_registration'=>'Pending registratio
                 $seen[$enabled?'on':'off'][]=$key;
                 // The step reads the same switches as the word: On hold names the Orders switch, a moving registration does not.
                 $step=(string)$note->record($record)->getState();
-                if ((str_contains($step,'Orders are off for this account.')&&str_contains($step,'Turn them on in Registrars.'))!==($key==='on_hold')) { $parity[]="$key, Orders turned ".($enabled?'on':'off').": the step reads \"$step\""; }
+                if ((str_contains($step,RequestFacts::ORDERS_OFF.RequestFacts::ordersStep(RequestFacts::ORDERS_OFF)))!==($key==='on_hold')) { $parity[]="$key, Orders turned ".($enabled?'on':'off').": the step reads \"$step\""; }
             }
             // On hold is drawn as Under review, from the closed word list.
             if (($shown=$column->record($record)->getState())!==($key==='on_hold'?State::UnderReview->label():$label)) { $parity[]="$key, Orders turned ".($enabled?'on':'off').": {$record->domain} reads $shown"; }

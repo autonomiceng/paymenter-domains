@@ -24,6 +24,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** Facts shared by the Registrars list and the registrar account page. Values are null when Missing; 'cause' says why. */
 final class RegistrarFacts
 {
+    /** Our own count of today's calls, or the limit it runs against, can't be read. */
+    public const CALLS_UNREAD='Count or limit unavailable';
     public const MODE_HELP='Test and Live have separate logins, domains and balances. To go live, connect a Live account.';
     /** Rows a link can land on: each switch's anchor name and row on the account page. */
     public const SWITCHES=['orders'=>AccountChecklist::REQUESTS];
@@ -102,7 +104,7 @@ final class RegistrarFacts
      * Only TLDs whose new orders go to this account can sell, so only those are read, and the first one for sale ends the read.
      * The most common reason names the cause; its fix is the one the TLD page gives. */
     /** No TLD is selected for this account. The TLDs for sale row asks staff to choose, so the account pages add no notice. */
-    public const NOTHING_SELECTED='No TLDs are for sale. Choose the TLDs you sell, or turn Orders off.';
+    public const NOTHING_SELECTED='No TLDs are for sale. Choose the TLDs you sell, or turn Registrar requests off.';
     public static function notSelling(Account $account, ?\Closure $sales = null): ?string
     {
         $selling=false;$reasons=[];
@@ -227,7 +229,7 @@ final class RegistrarFacts
     {
         if ($account->registrar_key === 'namesilo') {
             $counts = self::nameSiloCalls($account);
-            if ($counts === null) { return ['value'=>null, 'tone'=>null, 'state'=>null, 'sub'=>"Couldn't read our call count or limit.", 'help'=>null]; }
+            if ($counts === null) { return ['value'=>self::CALLS_UNREAD, 'tone'=>null, 'state'=>null, 'sub'=>null, 'help'=>null]; }
             $off = !is_int($counts['limit']) || $counts['limit'] < 1;
             if ($off) { return ['value'=>null, 'tone'=>'danger', 'state'=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Failed, 'sub'=>self::LIMIT_UNSET, 'help'=>null]; }
             $full = $counts['used'] >= $counts['limit'];
@@ -240,7 +242,7 @@ final class RegistrarFacts
                 $binding=AccountBindings::binding($account);
                 $u=EnomLive::deployment($binding)?\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits::usage($binding):null;
             } catch (\Throwable) { $u=null; }
-            if ($u===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>"Couldn't read our call count or limit. Check the API credentials and Live account setup.",'help'=>null]; }
+            if ($u===null) { return ['value'=>self::CALLS_UNREAD,'tone'=>null,'state'=>null,'sub'=>'Check the API credentials and Live account setup.','help'=>null]; }
             $full=$u['used']>=$u['limit'];$off=$u['limit']===0;
             return ['value'=>$off?null:number_format($u['used']).' of '.number_format($u['limit']),'tone'=>$off?'danger':null,'state'=>match(true){$off=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Failed,$full=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused,default=>null},'sub'=>$off?self::LIMIT_UNSET:($full?'Limit reached. ':'').'Resets at midnight UTC','help'=>'Failed and unsent calls count.'];
         }

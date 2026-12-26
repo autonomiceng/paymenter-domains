@@ -13,7 +13,7 @@ final class Verification
 {
     public const KEY = SettingsInventory::SCHEMA_VERIFIED;
     public const PAUSED = 'Ordering is paused for maintenance. Please try again in a few minutes.';
-    public const PAUSED_STAFF = 'Orders are paused because a Domains database step is not recorded. Upload the Domains package again to finish the upgrade; if that refuses, restore the backup taken before it.';
+    public const PAUSED_STAFF = 'Registrar requests are paused because a Domains database step is not recorded. Upload the Domains package again to finish the upgrade; if that refuses, restore the backup taken before it.';
 
     /** Package identity and physical shape from the last check against the current definitions. */
     private static ?array $checked = null;

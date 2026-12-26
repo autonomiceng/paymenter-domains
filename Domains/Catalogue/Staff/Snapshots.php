@@ -117,7 +117,7 @@ final class Snapshots
         $sold=StaffCatalogue::storefront($all);
         if($chosen!==null&&!in_array(true,$sold,true)){
             $renewal=$all['renew:1']??null;$chosen=null;
-            $reason=($renewal?->decision->reason??'account_unavailable')==='account_unavailable'?'renewals_off':$renewal->decision->reason;
+            $reason=$renewal?->decision->reason??'account_unavailable';
         }
         try{$facts=OfferState::facts($t->catalogue_facts);}catch(\Throwable){$facts=null;}
         // One state for the TLD list and its page: a stop that Start selling can't lift names the terms block, and
@@ -134,7 +134,7 @@ final class Snapshots
     private static function label(Tld $t,?string $reason,bool $stopped,?Facts $facts,bool $selected,Collection $sellers,bool $unreadable,
         array $prices,?object $queue,?object $policy,array &$accountNames): array
     {
-        $label=match($reason){'staff_stopped','staff_term_stopped','renewal_stopped'=>'Stopped by staff','not_sold_by_default'=>'Not sold by default','seller_changed'=>TldFacts::NO_SELLER,'publication_pending'=>'Prices not published','renewals_off'=>TldFacts::RENEWALS_OFF,'stale_price'=>'Cost out of date','below_cost'=>'Below cost','unknown_price'=>'Cost missing','unknown_facts','stale_facts'=>TldFacts::TERMS_CHECKING,'unsupported_facts'=>TldFacts::unmet(OfferTerms::unsupportedCause($facts,(string)$t->registrar_key,(string)$t->tld),!$stopped),'unsupported_term','provider_disabled'=>'Not offered by this registrar','unpublished_price'=>'Price missing','account_unavailable'=>TldFacts::CHECK_ACCOUNT,'cost_limit'=>'Over the cost limit',default=>'Check TLD settings'};
+        $label=match($reason){'staff_stopped','staff_term_stopped','renewal_stopped'=>'Stopped by staff','not_sold_by_default'=>'Not sold by default','seller_changed'=>TldFacts::NO_SELLER,'publication_pending'=>'Prices not published','stale_price'=>'Cost out of date','below_cost'=>'Below cost','unknown_price'=>'Cost missing','unknown_facts','stale_facts'=>TldFacts::TERMS_CHECKING,'unsupported_facts'=>TldFacts::unmet(OfferTerms::unsupportedCause($facts,(string)$t->registrar_key,(string)$t->tld),!$stopped),'unsupported_term','provider_disabled'=>'Not offered by this registrar','unpublished_price'=>'Price missing','account_unavailable'=>TldFacts::CHECK_ACCOUNT,'cost_limit'=>'Over the cost limit',default=>'Check TLD settings'};
         if(!$selected&&!isset($sellers[$t->tld])){$label=TldFacts::NO_SELLER;}
         // Another account takes this TLD's new orders: name it, so each account's page for one TLD tells the same story.
         $other=!$unreadable&&isset($sellers[$t->tld])&&(int)$sellers[$t->tld]!==(int)$t->server_id?(int)$sellers[$t->tld]:null;

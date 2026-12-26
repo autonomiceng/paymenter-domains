@@ -30,10 +30,7 @@ expect(!TransferPolicy::enabled(new \Paymenter\Extensions\Servers\Domains\Data\A
 
 $runtimeFactory=EnomTestRegistration::factory($binding);DB::enableQueryLog();DB::flushQueryLog();$composed=$runtimeFactory();same([],DB::getQueryLog(),'Returned transfer runtime factory remains pure');DB::disableQueryLog();same(['register'=>true,'transfer'=>true],$composed['acquisition']->gates(),'A Test site composes both purchases');
 $setupForms=$GLOBALS['enomWire']['forms'];$accountHtml=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])->assertDontSee('TEST-SECRET-TOKEN')->html();
-// Read the rows as data, not page order: the switch sits beside its word, wherever the layout draws it.
-$accountDom=new DOMDocument();@$accountDom->loadHTML('<?xml encoding="utf-8" ?>'.$accountHtml);$accountX=new DOMXPath($accountDom);
-$salesRow=static fn(string $key):?DOMElement=>$accountX->query('//*[@data-piece][@id="domains-panel-content-sheet-sales-row-'.$key.'"]')->item(0);
-same([null,0],[$salesRow('transfers-experimental'),$accountX->query('//*[starts-with(@id,"domains-panel-content-sheet-renewal-row-")]')->length],'Staff Sales has no Transfers switch, and Renewals has none either');same($setupForms,$GLOBALS['enomWire']['forms'],'Staff account page zero provider calls');app('request')->setLaravelSession($session);
+same(['Registrar requests'],array_keys(panelSwitches($accountHtml)),'Registrar requests is the account page\'s one switch');same($setupForms,$GLOBALS['enomWire']['forms'],'Staff account page zero provider calls');app('request')->setLaravelSession($session);
 expect(TransferPolicy::accepted($binding),'On a Test site, requests on are all a transfer needs');
 $write('publish',[],$tld->id);$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class)->product($tld,'transfer');expect($transferProduct!==null,'Current active transfer publication follows real account review');
 }else{$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class)->product($tld,'transfer');}

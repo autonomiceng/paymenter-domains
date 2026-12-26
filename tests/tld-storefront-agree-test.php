@@ -28,15 +28,14 @@ same('For sale', $start['staff']['sales']['label'], 'Start: staff see .com for s
 same([(int) $com->id], $start['filter'], 'Start: the For sale filter keeps .com');
 expect(in_array('register:1', $start['store'], true), 'Start: the storefront offers .com');
 
-// The account sends registrations but its Renewals are off, as on the demo NameSilo account.
+// The account sends registrations but no renewals, as the site's setup can leave it.
 $noRenewals = new CallerPorts(new Projection($native), $clock, $bindings, offerCommerceAuthorize(),
     static fn ($b, ?string $action): bool => $action !== 'renew');
 $off = $read($noRenewals);
 same([], $off['store'], 'Renewals off: the storefront does not offer .com');
-same(['Not for sale', 'Renewals are off for this account'], [$off['staff']['sales']['label'], $off['staff']['sales']['reason']],
+same(['Not for sale', 'Check registrar account'], [$off['staff']['sales']['label'], $off['staff']['sales']['reason']],
     'Renewals off: staff see Not for sale and why, as the storefront does');
 same(['register' => false, 'transfer' => false], $off['staff']['acquisition'], 'Renewals off: the account counts no sales for .com');
 same([], $off['filter'], 'Renewals off: the For sale filter leaves .com out');
-same('Turn on Renewals on the registrar account page.', TldFacts::fixText('Renewals are off for this account'), 'Renewals off: the TLD list says what to do');
 
 $nativeSuccessful = true;

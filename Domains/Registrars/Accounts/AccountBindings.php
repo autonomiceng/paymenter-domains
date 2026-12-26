@@ -438,8 +438,12 @@ final class AccountBindings
             $this->configuration($account, true);
             return 'matched';
         } catch (\PDOException $e) { throw $e; } // A database error is not a configuration answer.
-        catch (\Throwable) { return 'configuration_unavailable'; }
+        catch (\Throwable) { return isset($binding) && !$this->credentialsSaved($serverId) ? 'credentials_missing' : 'configuration_unavailable'; } // An identity that can't be read comes before a missing login.
     }
+
+    /** Whether staff saved a login for this server, working or not. */
+    public function credentialsSaved(int $serverId): bool
+    { return AccountPageReads::get(__METHOD__, $serverId, fn () => Server::findOrFail($serverId)->settings()->where('key', self::CREDENTIALS)->exists()); }
 
     /** Local import capability; safe during locked admission and independent of credentials/I/O. */
     public function requireAdoptionSource(string $registrar): void

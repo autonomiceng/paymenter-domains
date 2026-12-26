@@ -24,7 +24,7 @@ ObligationAlerts::record($ready->domain,'operation_review',time(),(int)$ready->i
 $domain=$ready->domain()->with('latestAcquisition')->sole();
 $full=DomainDecisions::status($domain,StaffDomainInputs::for([$domain])[$domain->id]);
 $count=DomainDecisions::status($domain,StaffDomainInputs::for([$domain],null,true)[$domain->id]);
-expect(str_starts_with((string)$full['step'],'Ready to send. Orders are off for this account.'),'The list step uses the passing release check: '.$full['step']);
+expect(str_contains((string)$full['step'],\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::ORDERS_OFF)&&!str_contains((string)$full['step'],\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::NOT_SENT),'The list step uses the passing release check: '.$full['step']);
 expect($count['step']!==$full['step'],'Without the release check only the wording changes: '.$count['step']);
 same([true,$ready->id],[$count['act'],$count['request']],'The count still sees a job for staff on the same request');
 same([$full['act'],$full['request']],[$count['act'],$count['request']],'Skipping the release check never changes whether staff must act');

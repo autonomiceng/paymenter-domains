@@ -15,6 +15,8 @@ final class Head
     private bool $demo = false;
     private bool $test = false;
     private bool|string $store = false;
+    /** @var ?array{0:string,1:string} */
+    private ?array $badge = null;
     private ?State $state = null;
     private ?string $record = null;
     private ?string $help = null;
@@ -29,12 +31,14 @@ final class Head
     public function domain(): self { $this->domain = true; return $this; }
     /** Demo for seeded records, Test for a registrar test-mode record; $store is the store's Test mode (DemoData::tag). */
     public function tag(bool $demo, bool $test, bool|string $store = false): self { $this->demo = $demo; $this->test = $test; $this->store = $store; return $this; }
+    /** What kind of record this is, in the tag's look after the title ("NameSilo, Test"), with a line of help on hover and for screen readers. */
+    public function badge(string $words, string $help): self { $this->badge = [$words, $help]; return $this; }
     /** The record's own state. $record names the record, so a skin sweeps the mark only when this record's state changes. $help: what the state's word means, behind a "?". */
     public function state(State $state, string $record, ?string $help = null): self { $this->state = $state; $this->record = $record; $this->help = $help; return $this; }
     /** A fact or a setting's word on the line, after its short label: "Expires Mar 4, 2027". $beside keeps it with the item before it. */
     public function fact(string $label, Fact|Plain $fact, bool $beside = false): self
     { $item = ['label' => $label, 'fact' => $fact]; if ($beside && $this->items) { $this->items[array_key_last($this->items)][] = $item; } else { $this->items[] = [$item]; } return $this; }
-    /** A link on the line, such as the registrar account. $phone: only on a phone, where what it opens sits far down the page. $title: its slot's name, when it is one. */
+    /** A link on the line, such as the registrar account. $phone: only on a phone, where what it opens sits far down the page; there it is a button. $title: its slot's name, when it is one. */
     public function link(string $label, string $url, bool $phone = false, ?string $title = null): self { $this->items[] = [['label' => $label, 'url' => $url, 'phone' => $phone, 'title' => $title]]; return $this; }
     /** Names the last fact or link as the customer page does (DomainSheet::SLOTS), with its state and its calendar date. */
     public function named(string $key, ?string $state = null, ?string $date = null): self
@@ -56,7 +60,7 @@ final class Head
         return $this;
     }
     public function heading(): Htmlable
-    { return new HtmlString(view('domains::components.panel.head-title', ['title' => $this->title, 'domain' => $this->domain, 'demo' => $this->demo, 'test' => $this->test, 'store' => $this->store])->render()); }
+    { return new HtmlString(view('domains::components.panel.head-title', ['title' => $this->title, 'domain' => $this->domain, 'demo' => $this->demo, 'test' => $this->test, 'store' => $this->store, 'badge' => $this->badge])->render()); }
     /** Null when there is nothing to say under the title. */
     public function line(): ?Htmlable
     {

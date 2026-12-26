@@ -104,7 +104,7 @@
                     @if ($blocked)
                         {{ SalesSetupReview::blocked($row['reason'], $names[$row['problem_account'] ?? $server] ?? 'the registrar account') }}
                     @elseif ($row['orders_paused'])
-                        Orders are off on {{ $account }}.
+                        Registrar requests are off for {{ $account }}.
                     @endif
                     @if ($row['orders_paused'] || in_array($row['reason'], [StaffCommands::PRICE_MISSING, StaffCommands::PRICE_UNREADABLE, OfferPublication::ACCOUNT_OFF], true))
                         {{ $accountLink }}

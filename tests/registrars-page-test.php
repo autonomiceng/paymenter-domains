@@ -34,12 +34,34 @@ $matched=RegistrarFacts::balance($enom);
 same(null,$matched['value'],'The previous balance stays hidden after a failed check');
 $detail=Livewire::actingAs($staff)->withQueryParams(['review'=>'balance'])->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful();
 $detail->assertSeeHtml('id="balance"')->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarRows::sentence(StaffTime::at($attempt)))->assertActionVisible('checkBalance');
+// What each state changes in the switch and login rows. A saved login never reads as missing.
+$html=static fn()=>Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful()->html();
+$rows=static fn(string $html)=>array_map(static fn(string $row)=>panelRowText($html,$row),['switch'=>'Registrar requests','login'=>'API credentials','connection'=>'API connection']);
+$ok=\Paymenter\Extensions\Servers\Domains\Presentation\State::Ok->label();$unset=\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label();$requests=(bool)$enom->fresh()->processing_enabled;
+$switch=static fn(bool $on)=>\Illuminate\Support\Facades\DB::table('domains_accounts')->where('id',$enom->id)->update(['processing_enabled'=>$on]);
+$mode=config('domains.enom_identity.environment');config(['domains.enom_identity.environment'=>'test']);
+$switch(true);$on=$html();$healthy=$rows($on);
+same($ok,panelRowValue($on,'API connection'),'A working login is OK');
+config(['domains.enom_identity.environment'=>'live']);$other=$html();config(['domains.enom_identity.environment'=>'test']);
+expect(!in_array(panelRowValue($other,'API credentials'),[null,'',$unset],true)&&$rows($other)['login']!==$healthy['login'],'A saved login whose user is unknown says so and never reads as missing');
+$budget=['server_id'=>(int)$server->id,'account_fingerprint'=>$enom->fresh()->account_fingerprint];
+\Illuminate\Support\Facades\DB::table('domains_read_budgets')->updateOrInsert($budget,['window_at'=>0,'leases'=>'[]','login_refused'=>\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused::KEY]);
+$refused=$html();\Illuminate\Support\Facades\DB::table('domains_read_budgets')->where($budget)->update(['login_refused'=>null]);
+expect(panelRowValue($refused,'Registrar requests')===panelRowValue($on,'Registrar requests')&&strlen($rows($refused)['switch'])>strlen($healthy['switch']),'A refused login adds its pause to the switch row, which keeps the saved On');
+$switch(false);$off=$html();$switch($requests);config(['domains.enom_identity.environment'=>$mode]);
+expect(panelRowValue($off,'API connection')!==$ok&&str_contains((string)$rows($off)['connection'],StaffTime::at(RegistrarFacts::lastWorked($enom->fresh()))),'With requests off the connection row gives the last time it worked, not a current OK');
 // When the saved settings themselves cannot load, the balance cause already explains that failure.
-$server->settings()->where('key','domains_credentials')->delete();
-expect(!$bindings->configurationAvailable((int)$server->id),'Missing saved credentials make the configuration unavailable');
+$login=$server->settings()->where('key','domains_credentials')->sole();$login->value='not a saved login';$login->save();
+expect(!$bindings->configurationAvailable((int)$server->id),'Unreadable saved credentials make the configuration unavailable');
 $cause=RegistrarFacts::balance($enom)['cause'];$shown=$note();
 expect($matched['cause']!==$cause,'A saved failure and a current settings problem have different recovery steps');
 expect($cause!==null&&str_contains($shown,$cause),'A balance configuration failure keeps its recovery step without repeating the status reason');
+// With no login saved the credentials row alone asks for one. What waits for it was not read, and nothing on the page failed.
+$login->delete();$waiting=\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet->label();
+$page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful()->assertActionHidden('checkBalance');$bare=$page->html();
+same('Not connected',RegistrarFacts::status($server->fresh(),$enom->fresh())['label'],'An account with no saved login is not connected');
+same([\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label(),$waiting,$waiting],array_map(fn(string $row)=>panelRowValue($bare,$row),['API credentials','API connection','Available']),'Only the credentials row asks for something');
+expect(!str_contains(panelRowText($bare,'API connection'),'Test')&&!in_array('Site setup',array_column($page->instance()->checks()['failing'],'label'),true),'Nothing that waits for the login can be pressed or reads as failed');
 // The Note column shows only while some account has a note, and stays in the Columns menu's saved choices.
 $column=static function()use($staff):array {
     $page=Livewire::actingAs($staff)->test(RegistrarSetup::class)->assertSuccessful()->instance();

@@ -67,6 +67,7 @@ foreach ([
     'not_configured'=>$pill('Not connected','gray'),
     'server_disabled'=>$pill('Not connected','gray','Off in Paymenter'),
     'server_unavailable'=>$pill('Connection failed','danger','Registrar account not found'),
+    'credentials_missing'=>$pill('Not connected','gray'),
     'site_invalid'=>$pill('Connection failed','danger','Site address must use HTTPS'),
     'site_mismatch'=>$pill('Connection failed','danger','Site address changed'),
     'configuration_unavailable'=>$pill('Connection failed','danger','Could not load account settings'),

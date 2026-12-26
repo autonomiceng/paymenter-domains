@@ -123,7 +123,7 @@ final class SettingsActions
         }
         $note = match ($state) {
             State::ForSale => self::sellerPriceOnSave($row['prices']),
-            default => $row['orders_paused'] ? 'Sales stay off while Orders are off on this account.'
+            default => $row['orders_paused'] ? 'Sales stay off while Registrar requests are off for this account.'
                 : 'Check the registrar account and its prices before selling.',
         };
         return Value::state($state, Reader::Staff, $note.$carts);
@@ -144,7 +144,7 @@ final class SettingsActions
             'tld_settings'=>'More years or turning sales back on must match this account’s setup. Renewals stay on while customers own this TLD.',
             'seller'=>'Renewals stay with the registrar that holds the domain. If this one can’t sell, no other takes over. On some test accounts, this TLD’s cart items from the old registrar are removed.',
             'configure'=>'Credentials are saved encrypted. The registrar and Test or Live mode stay fixed. You can rotate the key on this account.',
-            'probe'=>'For NameSilo, a successful balance read confirms the key works. It does not confirm who owns the account. Orders and sales stay unchanged.',
+            'probe'=>'For NameSilo, a successful balance read confirms the key works. It does not confirm who owns the account. Registrar requests and sales stay unchanged.',
             default=>null,
         };
     }
@@ -359,7 +359,7 @@ final class SettingsActions
                         $summary=app(StaffSettingsWrites::class)->run($r,$data);$account=Account::where('server_id',$server)->first();
                         Notification::make()->status(($summary['audit_failed']??false)||($summary['failed']??[])!==[]||($summary['pending']??false)?'warning':'success')->title(self::savedTitle($name,$summary,$account,$setup))
                             ->body(match($name){'default_pricing'=>self::published($summary),
-                                'enroll_sandbox'=>'NameSilo accepted the key. Orders are off and no TLDs are chosen yet.',
+                                'enroll_sandbox'=>'NameSilo accepted the key. Registrar requests are off and no TLDs are chosen.',
                                 'call_limits'=>'Further calls wait while usage is at or above a limit.',default=>null})->send();
                         if($name==='processing'){$livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$server]));}
                     }catch(\Throwable $error){
@@ -627,7 +627,7 @@ final class SettingsActions
         if($name==='acceptance'&&$error->getMessage()===Audit::TOO_LARGE){return 'That is too many changes for one save. Save fewer at a time. Nothing was saved.';}
         if($error instanceof EnomTestCallLimit&&(Account::where('server_id',$server)->value('environment')??($data['environment']??null))==='live'){return 'We stopped this before it reached Enom. Earlier reads may have been sent. Check API calls on the account page.';}
         return $error instanceof EnomTestCallLimit?self::testRefusal($error,$name,$server,$data)
-                :match($error->getMessage()){\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE=>\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::STAFF,PricingRule::TOO_LARGE=>'This makes a price too large to save. Lower the markup or the card fee. Nothing was changed.',StaffSettingsWrites::PROCESSING_UNCHANGED=>'Orders are already set that way. Nothing changed.',
+                :match($error->getMessage()){\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE=>\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::STAFF,PricingRule::TOO_LARGE=>'This makes a price too large to save. Lower the markup or the card fee. Nothing was changed.',StaffSettingsWrites::PROCESSING_UNCHANGED=>'Registrar requests are already set that way.',
                 AccountBindings::KEY_ELSEWHERE,AccountBindings::KEY_UNANSWERED,LiveActivation::LIMITS,LiveActivation::UNLISTED=>$error->getMessage(),
                 CardFee::INVALID=>'Enter a card fee from 0% to 99.99% and a fixed amount from $0 to $100,000, with up to two decimal places. Nothing was changed.',
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::NO_SELLER=>'No registrar takes its new orders yet, so Sell would do nothing. Use Start selling on its TLD page to choose one. Nothing was saved.',
@@ -635,7 +635,7 @@ final class SettingsActions
                 // The TLDs for sale list has already refreshed itself.
                 Review::CHANGED=>match($name){'enroll_sandbox'=>'This expired, or someone else changed this account. '.self::NO_KEY_CHECK.' Try again.','acceptance'=>'Review the refreshed list and try again.',default=>($name==='probe'?'':'Nothing was saved. ').'Reload the page and try again.'},
                 Review::STAFF_REQUIRED=>$name==='enroll_sandbox'?'Your permissions changed. '.self::NO_KEY_CHECK:'Your permissions changed. Nothing was saved.',
-                StaffSettingsWrites::WORKERS_REQUIRED=>($account=Account::where('server_id',$server)->first())?StaffSettingsWrites::processingBlocker($account)??'Orders setup changed. Reopen Orders and try again.':'This registrar account was removed. Choose another registrar.',
+                StaffSettingsWrites::WORKERS_REQUIRED=>($account=Account::where('server_id',$server)->first())?StaffSettingsWrites::processingBlocker($account)??'Setup changed. Reload the page and try again.':'This registrar account was removed. Choose another registrar.',
                 RegistrarFactories::TEST_CATALOGUE_OFF=>'Sync prices is off for this account on this site. '.self::NOT_SENT,
                 CatalogueImportFailure::MESSAGE=>'Sync did not finish. Check saved prices and what is for sale. Some registrar reads may have been sent. Check TLDs & pricing, then try again.'
                     .($error instanceof \Paymenter\Extensions\Servers\Domains\Catalogue\Staff\CatalogueImportFailure?' '.TldFacts::syncCause($error->failureCode).'.':''),
