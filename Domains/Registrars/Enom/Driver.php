@@ -292,7 +292,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
     {
         $this->binding()->requireMatch($context->binding); $this->binding()->requireMatch($attempt->binding);
         $id = $attempt->providerReference;
-        if (!is_string($id) || !preg_match('/^[1-9][0-9]{0,19}$/D', $id)) { return $this->neutral(new ProtocolResult('unknown', 'order_unconfirmed')); }
+        if (!ReadCommand::validOrderId($id)) { return $this->neutral(new ProtocolResult('unknown', 'order_unconfirmed')); }
         $order = $this->read(ReadCommand::Order, ['OrderID' => $id], $context);
         $candidate = OrderCharge::read($attempt, $execution, $order);
         if (!$candidate) { return $this->neutral(new ProtocolResult('unknown', 'order_unconfirmed')); }
@@ -305,7 +305,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
     }
     private function transferStatus(AttemptEvidence $attempt,RequestContext $context): TransferStatus
     {
-        if($attempt->query->action===Action::Transfer && TransferState::validReference($attempt->transferReference)){
+        if($attempt->query->action===Action::Transfer && ReadCommand::validOrderId($attempt->transferReference)){
             $status = TransferState::read($attempt,$this->read(ReadCommand::Transfer,['TransferOrderID'=>$attempt->transferReference],$context));
             $context->sawTransfer($status, $attempt->transferReference);
             return $status;

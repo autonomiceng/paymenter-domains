@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{RegistrationCommand, ResponseParser};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, RegistrationCommand, ResponseParser};
 final class Transfer extends TransferProtocol
 {
     public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange)
@@ -35,7 +35,7 @@ final class Transfer extends TransferProtocol
         // Enom documents TP_CreateOrder with the ID under <transferorder>; a top-level ID is accepted only if it agrees.
         $nested = $reply->value('transferorder.transferorderid'); $top = $reply->value('transferorderid');
         $id = $nested !== null && $top !== null && $nested !== $top ? null : ($nested ?? $top);
-        if ($reply->status !== 'success' || !is_string($id) || !preg_match('/^[1-9][0-9]{0,19}$/D', $id)) {
+        if ($reply->status !== 'success' || !ReadCommand::validOrderId($id)) {
             return DriverResult::refused($op->binding, Registration::refusal($reply));
         }
         // TransferOrderID is not a billing OrderID. Charge discovery uses its own accepted history contract.

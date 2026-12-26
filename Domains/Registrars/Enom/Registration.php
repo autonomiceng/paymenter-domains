@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{RefusalKind, RegistrarReply};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefusals;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, RegistrationCommand, ResponseParser};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand, RegistrationCommand, ResponseParser};
 final class Registration extends RegistrationProtocol
 {
     /** The most hosts Enom takes for a domain. */
@@ -57,7 +57,7 @@ final class Registration extends RegistrationProtocol
             });
         if (!$purchase->succeeded()) { return RegistrationRefusals::result($op, self::refusal($purchase, $diagnostic), $diagnostic); }
         $reference = $purchase->value('orderid');
-        $reference = is_string($reference) && preg_match('/^[1-9][0-9]{0,19}$/D', $reference) ? $reference : null;
+        $reference = ReadCommand::validOrderId($reference) ? $reference : null;
         $expiry = Expiry::read($purchase, $expiryIssue); $status = $purchase->value('orderstatus');
         $facts = new RegistrationEvidence($op->query, $reference, $expiry, null, [], expiryIssue: $expiryIssue);
         if ($purchase->code === '1300' || (is_string($status) && in_array(strtolower($status), ['pending', 'processing', 'queued'], true))) {
