@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Transfer\Execution;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAuthority, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch;
 
@@ -78,7 +78,7 @@ final class TransferFollowup
         if ($domain->adoptionPending() || !isset($admission['cost'])
             || ($admission['name'] ?? null) !== $domain->domain || ($admission['years'] ?? null) !== $op->term
             || ($admission['cost'] ?? null) !== $attempt->authorizedCost()
-            || $attempt->digest() !== OperationClaims::digest($op, $domain)
+            || $attempt->digest() !== AcquisitionAuthority::digest($op, $domain)
             || $attempt->sealFunding() !== $funding) {
             throw new \DomainException('Original transfer claim changed.');
         }

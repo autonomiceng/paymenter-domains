@@ -29,7 +29,6 @@ final readonly class AcquisitionAuthority
     public const FUNDS_RETIRED_FOR_CREDIT = 'retired_for_credit';
 
     public function __construct(private AccountBindings $bindings, private Clock $clock, private ?Capabilities $offers = null) {}
-    public function requireProcessing(AccountBinding $binding): void { $this->bindings->requireProcessing($binding); }
 
     public function requireProcessingLocked(Server $server, Account $account): void
     { $this->bindings->requireProcessingLocked($server, $account); }
