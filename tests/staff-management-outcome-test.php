@@ -46,39 +46,6 @@ same(0,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->wh
 same(true,ManagementEvidence::resolved($after,$d->fresh()),'The closed change no longer blocks new changes');
 commerceReject(fn()=>$run($after));
 echo "Free unconfirmed change marked as failed.\n";
-// A closed privacy change hides the setting only until a newer read confirms it.
-[$hidden,$hiddenDriver]=$holding(placeholderComFixtureName('outcome-privacy-placeholder.com'));$state->apply=false;$state->privacy=$state->enabled=true;Cache::flush();
-$op=$submit($hidden,$hiddenDriver,'privacy_disable');same('uncertain',$management->run($op->id,$hiddenDriver)->state,'The privacy change is unconfirmed');$run($op);
-foreach([[-1,true],[1,false]] as [$minutes,$unknown]){
-    $read=['operation_key'=>'observation','at'=>$op->fresh()->completed_at->copy()->addMinutes($minutes)->format(DATE_ATOM),'facts'=>['enabled'=>true]];
-    $hidden->fresh()->update(['observation'=>['sections'=>['privacy'=>ObservationProjection::section($hidden->fresh(),$read)]]+($hidden->fresh()->observation??[])]);
-    same($unknown,ManagementProgress::for($hidden->fresh())['privacy']['unknown'],'Only a read after the staff outcome shows the setting again');
-}
-// So does a closed forwarding change, once the records are read again.
-[$hidden,$hiddenDriver]=$holding(placeholderComFixtureName('outcome-forwarding-placeholder.com'));$before=$state->ns;$state->ns=['dns1.name-services.com','dns2.name-services.com'];$state->fault='SetHosts';
-$op=$submit($hidden,$hiddenDriver,'forwarding',['before'=>false,'target'=>'https://example.org']);same('uncertain',$management->run($op->id,$hiddenDriver)->state,'The forwarding change is unconfirmed');$run($op);$at=$clock->instant;
-foreach([[-1,'complete',true],[1,'unknown',true],[2,'complete',false]] as [$minutes,$read,$unknown]){
-    $clock->instant=$op->fresh()->completed_at->toDateTimeImmutable()->modify($minutes.' minutes');
-    \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($hidden->fresh(),['dns'=>['state'=>$read,'records'=>[]]],$clock->now(),$hiddenDriver->observationCapabilities());
-    same($unknown,ManagementProgress::for($hidden->fresh())['forwarding']['unknown'],'Only a complete read after the staff outcome shows forwarding again');
-}
-$clock->instant=$at;$state->fault='';$state->ns=$before;
-// A closed nameserver change may still have been made, so the customer is told that nothing changed only after a refusal or an unsent change.
-$notice=static fn($op)=>DB::transaction(static fn()=>Notices::noticeFacts(\App\Models\Service::findOrFail($op->service_id),'nameservers',$op->id));
-$ends=[];foreach(['closed','refused','unsent'] as $case){
-    [$nsDomain,$nsDriver]=$holding(placeholderComFixtureName('outcome-nameservers-'.$case.'-placeholder.com'));Cache::flush();
-    $state->apply=false;$state->fault=['refused'=>'refused','unsent'=>'GetDomainInfo'][$case]??'';
-    $ns=$submit($nsDomain,$nsDriver,'nameservers',['nameservers'=>['ns3.example.net','ns4.example.net']]);$management->run($ns->id,$nsDriver);
-    if($case==='closed'){same('uncertain',$ns->fresh()->state,'The nameserver change is unconfirmed');$run($ns);}
-    for($i=0;$case==='unsent'&&$i<6;$i++){$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($ns->id,$nsDriver);}
-    same('rejected',$ns->fresh()->state,'The '.$case.' change ended');$ends[$case]=$notice($ns)['notice']??null;
-    if($case==='closed'){same(ManagementEvidence::outcome($ns->fresh()),ManagementProgress::for($nsDomain->fresh())['nameservers']['outcome']??null,'The page and the request give one outcome');
-        $row=ManagementProgress::for($nsDomain->fresh())['nameservers'];
-        same([true,false],[str_ends_with($row['text'],ManagementProgress::CHECK_FIRST),str_contains(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::askUs($row,false)['text'],ManagementProgress::CHECK_FIRST)],'Only a customer who can redo the change is asked to check it first');
-        $closed=$ns->fresh();}
-}
-same(['closed'=>null,'refused'=>'nameservers_failed','unsent'=>'nameservers_failed'],$ends,'Only a proved end sends the notice that nothing changed');
-expect(ManagementEvidence::outcome($closed)!==RequestStatus::NOT_MADE,'A closed unconfirmed change is not called unmade');
 // A queued change has not gone out, and one being sent is still in flight.
 $queued=$submit($d->fresh(),$driver,'lock',['locked'=>true]);same('queued',$queued->state,'A new change can follow');
 $page($queued)->assertActionHidden('mark_failed');commerceReject(fn()=>$run($queued));

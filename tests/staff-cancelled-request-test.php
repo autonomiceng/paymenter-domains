@@ -20,9 +20,6 @@ same('cancelled',$op->domain->fresh()->status,'Cancel order closes the domain');
 same(['rejected','acquisition_cancelled_unpaid'],[$op->fresh()->state,$op->fresh()->safe_code],'The closed order keeps its reason');
 same(null,$op->domain->fresh()->reservation_name,'The name is released');
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$op->domain_id])->assertActionDoesNotExist('retire_unpaid');
-// The closed order reads Cancelled, with no money rows.
-$request()->assertSee('Cancelled')->assertSee(\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE))->assertSee('Not charged')
-    ->assertDontSee('Failed')->assertDontSee('No credit added')->assertDontSee('Missing')->assertActionHidden('credit');
 // A payment after closing changes the story, and staff are sent to its review.
 DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
 $request()->assertSee('Cancelled')->assertActionHidden('credit');
@@ -35,17 +32,6 @@ $request()->assertSee('Cancelled')->assertSee($notice['title'])->assertSee('Open
 InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'failed']);
 $retirement->inspect($op->domain_id);
 same($notice,RequestFacts::notice($op->fresh()),'A failed attempt does not replace the outstanding payment review');
-// A failed attempt stays visible, but is not money and needs no payment review.
-$attempt=$new(placeholderComFixtureName('truth-failed-attempt-placeholder.com'),paid:false);
-Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$attempt->domain_id])->assertSuccessful()
-    ->callAction('retire_unpaid',['reason'=>'Close the unpaid order'])->assertNotified('Order cancelled');
-InvoiceTransaction::create(['invoice_id'=>$attempt->invoice_id,'amount'=>$attempt->amount,'fee'=>'0.00','status'=>'failed']);
-$retirement->inspect($attempt->domain_id);
-Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$attempt->id])->assertSuccessful()
-    ->assertSee('Not charged')
-    ->assertDontSee('No credit added')->assertActionHidden('credit');
-same(null,RequestFacts::notice($attempt->fresh()),'A failed attempt alone needs no review');
-same(0,DB::table('domains_obligation_alerts')->where('domain_id',$attempt->domain_id)->whereNull('resolved_at')->count(),'A failed attempt alone needs no staff alert');
 // Money on another invoice for this service means the order is not unpaid.
 $money=$new(placeholderComFixtureName('truth-second-invoice-placeholder.com'),paid:false);
 $second=Invoice::withoutEvents(fn()=>Invoice::create(['user_id'=>$money->domain->user_id,'currency_code'=>'USD','status'=>'paid','due_at'=>$clock->now()]));

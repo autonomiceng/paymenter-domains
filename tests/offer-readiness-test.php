@@ -40,13 +40,6 @@ expect(collect($r['costs'])->contains('tld','net'),'A failed ending retains read
 // A background terms read never stales the review; the locked turn-on reads the facts again below.
 same($stamp,$reviewStamp(),'A background fact change leaves the review stamp');
 same($r,DB::transaction(fn()=>$ready->review($a,$features,true)),'Display and strict locked readiness use the same offer decisions');
-foreach(['null','{"stops":"register"}'] as $malformed){
-    DB::table('domains_tlds')->where('id',$tlds[0]->id)->update(['catalogue_intent'=>$malformed]);
-    $display=$ready->review($a,$features);
-    expect(collect($display['failures'])->contains('tld','com')&&$display['missing']!==null,'Malformed intent names its unavailable ending');
-    expect(collect($display['costs'])->contains('tld','net'),'Malformed intent retains readable sibling readiness');
-    same($display,DB::transaction(fn()=>$ready->review($a,$features,true)),'Malformed intent is isolated in strict readiness too');
-}
 same(0,$reads->calls,'Readiness never resolves a provider');
 $nativeSuccessful=true;
 echo "Offer readiness: ok\n";

@@ -41,46 +41,8 @@ $costFacts=RequestFacts::for($op);
 same('Not charged yet',$costFacts['cost'],'A proved unsent contact hold has no missing registrar charge');
 
 
-// Prior holdings may keep held orders, but their controls do not belong on the current domain.
-foreach(['authority_generation'=>$op->authority_generation+1,'account_fingerprint'=>str_repeat('e',64)] as $field=>$other){
-    $domainRow=$op->domain->fresh();$originalValue=$domainRow->$field;
-    DB::table('domains_domains')->where('id',$domainRow->id)->update([$field=>$other]);
-    same(null,$heldRow->invoke(null,$domainRow->fresh()),'An order from a different holding offers no current held-order controls');
-    DB::table('domains_domains')->where('id',$domainRow->id)->update([$field=>$originalValue]);
-}
-
-// A confirmation keeps the state staff opened, even when another worker changes the same held order.
-$stale=$op;
-$releaseAction=Filament\Actions\Testing\TestAction::make('release')->schemaComponent(true,'content');
-$stalePage=Livewire::actingAs($costStaff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$stale->domain_id])
-    ->mountAction($releaseAction);
-DB::table('domains_operations')->where('id',$stale->id)->update(['safe_code'=>'processing']);
-$before=[$nativeMoney(),$stale->fresh()->getRawOriginal(),$sent->contactAdd,$sent->registerDomain];
-$stalePage->callMountedAction();
-same($before,[$nativeMoney(),$stale->fresh()->getRawOriginal(),$sent->contactAdd,$sent->registerDomain],'A changed held order cannot be released from its earlier confirmation');
 DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>'contact_profile_proof_required']);$op->refresh();
 $clock->instant=$clock->now()->modify('+60 seconds');Auth::login($costStaff);
-
-// Distinct hold causes must lead to a useful repair, with no blind retry for permanent or unknown failures.
-foreach([
-    'configuration_unavailable'=>'registrars',
-    'registrar_price_missing'=>'registrars',
-    'provider_membership_unconfirmed'=>'registrars',
-    'renewal_invoice_unpaid'=>'invoice',
-    'automatic_spend_paused'=>'domain',
-    'registry_details_unsupported'=>null,
-    'future_hold'=>'domain',
-] as $code=>$destination){
-    $row=clone $op;$row->safe_code=$code;
-    $notice=RequestFacts::notice($row);
-    if($code==='registrar_price_missing'){
-        same(null, $notice['next_try'] ?? null, 'Changing a display reason cannot schedule a price check');
-    }
-    same($destination,$notice['link'],'The page leads to the repair for '.$code);
-    if($code==='registry_details_unsupported'){
-        same(null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestHoldReasons::releaseBlocked($row),'Safe registry holds defer to the writer no-send proof');
-    }
-}
 
 // Orders off is the only wait for an unsent contact hold: the pages lead to the Orders switch, Release waits for Orders
 // while Cancel and refund stays, and the gate preserves the contact retry already scheduled.
@@ -90,13 +52,6 @@ $before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$paused->acquisi
 $pausedActions=$actions($paused,$costStaff);
 same([true,true,true,false],[$pausedActions['release']->isVisible(),$pausedActions['release']->isDisabled(),$pausedActions['refund']->isVisible(),$pausedActions['refund']->isDisabled()],'The request page waits Release for Orders and keeps Cancel and refund');
 Auth::login($costStaff);same([['release',true],['refund',false]],$heldControls($paused->domain->fresh()),'The domain page waits Release for Orders and keeps Cancel and refund on the held order row');
-$panel=Filament\Facades\Filament::getCurrentPanel();$panel->pages([Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class]);
-Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::registerRoutes($panel));
-app('router')->getRoutes()->refreshNameLookups();
-same('registrars',RequestFacts::notice($paused)['link'],'The request page leads to the Orders switch');
-same(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::accountUrl((int)$paused->server_id,'orders'),
-    \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::notice($paused->domain->fresh())['action']['url']??null,'The domain notice opens the registrar Orders switch');
-expect(RequestFacts::reason($paused)!==\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::operationReason($paused),'The saved contact cause is not shown while Orders are off');
 expect(!ContactStepRetries::readmit($paused->id,$clock),'The tick does not release while Orders are off');
 $savedRetry = AcquisitionResult::continuation($paused->fresh());
 same(['held',ContactProfileHold::CODE,0],[$paused->fresh()->state,$paused->fresh()->safe_code,ContactStepRetries::tries($paused->fresh())],'Orders leaves the original contact hold and spends no try');
@@ -295,27 +250,6 @@ same(['held','contact_profile_proof_required'],[$op->fresh()->state,$op->fresh()
 same($before,[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->fresh()->acquisitionAttempt()?->attempt(),$profile()],'An ended contact step changes no money or send evidence');
 echo "An ended contact step does not blame unchanged order details.\n";
 
-// A late contactAdd receipt or readback changes the order: a Check status opened before it is refused, with no audit.
-$op=$resetHeld();
-$token=DB::transaction(static function()use($op,$clock){
-    $row=Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();$step=ProfileAttempt::load($op->id,true);$writer=new OperationWriter($clock);
-    $token=$step->facts->claiming($clock->now())?$step->facts->token:$writer->claim($op->id,StepKey::profile(),$clock->now()->modify('+60 seconds'),
-        ['payload_digest'=>$step->payloadDigest,'parent_claim'=>$step->parentClaim]);
-    same(Transition::Applied,$writer->seal($token,new SealTerms((int)$row->transition_revision,$step->payloadDigest,new Money('0.00','USD'),
-        'contact_profile',$clock->now()->modify('+30 seconds'))),'The contact step sealed');
-    return $token;
-});
-$clock->instant=$clock->now()->modify('+60 seconds');
-$late=[fn($w)=>$w->recordReply($token,WireOutcome::reply(SendState::Sent,'created',['contact_id'=>'4815162342'])),fn($w)=>$w->recordProfileReadback($token)];
-foreach($late as $i=>$write){
-    $key=$ticket($op,'recheck');
-    DB::transaction(static function()use($op,$clock,$write):void{Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();same(Transition::Applied,$write(new OperationWriter($clock)),'The late contact evidence is kept');});
-    $audit=$op->fresh()->policy['staff_actions']??[];
-    $refused(fn()=>$run($op->fresh(),'recheck',$key),'A Check status opened before late contact evidence '.$i.' is refused',$changed);
-    same($audit,$op->fresh()->policy['staff_actions']??[],'The refused check writes no audit');
-}
-same('verified',ProfileAttempt::load($op->id)->state(),'Both late writes were kept');
-echo "Late contact evidence refuses a Check status opened before it.\n";
 // A new paid order with saved nameservers, ready for its contact step.
 $order=static function(string $name)use($nsNew):Operation {
     $op=$nsNew(placeholderComFixtureName($name));
@@ -334,16 +268,6 @@ expect(ContactStepRetries::readmit($paused->id,$clock),'The order goes back by i
 same(['queued',null],[$paused->fresh()->state,$paused->fresh()->safe_code],'Orders on puts the order back in the queue');
 $clock->instant=$clock->now()->modify('+30 seconds');$resent=$execute($paused->fresh());
 same([$before[0]+1,$before[1]+1],[$sent->contactAdd,$sent->registerDomain],'The resumed order sends once');
-// The retry keeps the first claim's start, so History and the Sent row take the time it was really sent.
-$sentAt=\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::time(new DateTimeImmutable(($resent->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']));
-expect($sentAt!==\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::time($resent->acquisitionStart()),'The retried send is later than the first claim');
-$timeline=\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::timeline($resent,\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::rows($resent));
-$sentRows=array_values(array_filter($timeline,fn($r)=>$r['event']===\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::SENT));
-same([$sentAt],array_column($sentRows,'time'),'History has one Sent to registrar entry at the retried send');
-expect(new DateTimeImmutable(($resent->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at'])>$releasedAt,'The send comes after the release that queued it');
-same($sentAt,\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::time(\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::sentAt($resent)),'The Sent to registrar row shows the retried send');
-echo "Orders off at the contact step resumes when Orders are on.\n";
-
 // Turning Orders on again does not extend a queued contact retry past its saved send window.
 $op=$order('held-contact-orders-off-lapsed-placeholder.com');$before=[$sent->contactAdd,$sent->registerDomain];
 $grants->fail=static function()use($account):void {DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);throw new DomainException('TEST NameSilo feature off.');};

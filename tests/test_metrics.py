@@ -169,7 +169,6 @@ FROZEN_WAIT_SITES = {
     'staff-domain-status-test.php': {'input write': 1, 'wait literal': 16},
     'staff-domain-unreadable-test.php': {'ledger read': 1, 'ledger write': 1},
     'staff-domains-list-test.php': {'wait literal': 2},
-    'staff-domains-test.php': {'wait literal': 1},
     'staff-hold-unpaid-test.php': {
         'unchecked addPayment': 2, 'unchecked paymentAccepted': 2, 'unchecked submitCode': 1,
     },
@@ -180,7 +179,6 @@ FROZEN_WAIT_SITES = {
         'ledger read': 5, 'ledger write': 4, 'unchecked addPayment': 1, 'unchecked invoice': 4, 'unchecked run': 10,
     },
     'staff-price-cost-alert-test.php': {'seed': 1},
-    'staff-registration-pending-test.php': {'ledger read': 1},
     'staff-renewal-release-test.php': {'ledger read': 4, 'ledger write': 1},
     'staff-request-page-test.php': {'wait literal': 3},
     'terminal-proof-test.php': {'ledger read': 1},
@@ -217,7 +215,6 @@ ORDINARY_WAITING = {
     'Support/demo-console.php': (1, 'the TEST purchase outcome for every unfinished registration without a staff stop'),
     'observation-test.php': (2, 'unsent orders waiting as observation inputs'),
     'staff-domain-page-test.php': (5, 'the row progress flag'),
-    'staff-domains-test.php': (1, 'a SellRule row decision word'),
     'tld-pricing-publish-test.php': (1, 'the pricing dialog list of accounts still to publish'),
 }
 WAIT_FIX = ('prove the action with checkedWait or refusedWait, or check the wait with a StoredWait checkpoint '

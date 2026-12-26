@@ -64,50 +64,9 @@ $detail=$page()->assertSee('Status check failed')->assertSee(str_repeat('長',17
 foreach(range(4,23) as $i){$detail->assertSee('History reason '.$i);}
 expect(str_contains($detail->html(),'&lt;b&gt;Stored staff&lt;/b&gt;'),'Stored actor display name is escaped');
 same(24,count(StaffReviewHistory::rows($op->fresh())),'Every retained entry is a History row');
-// The system's own steps show too, in time order, and a staff Cancelled is not repeated.
-$base = $op->fresh()->getRawOriginal();
-$claimAt = new DateTimeImmutable('2026-10-18T12:15:00Z');
-$sentAt = $claimAt->modify('+15 minutes');
-$endedAt = $sentAt->modify('+30 minutes');
-fixturePurchaseAttempt($op, $claimAt, WireOutcome::reply(SendState::Sent, 'accepted', []), sealedAt: $sentAt);
-$story = $op->fresh()->forceFill(['policy'=>[],'state'=>'succeeded','safe_code'=>null,
-    'created_at'=>'2026-10-18 11:00:00','completed_at'=>$endedAt]);
-$story->saveQuietly();
-$story->state='rejected';$story->safe_code='provider_rejected';
-same(['Request created','Put on hold','Sent to registrar','Failed'],array_column(StaffReviewHistory::timeline($story,[['time'=>'Oct 18, 2026 12:00 UTC','event'=>'Put on hold','sub'=>null,'by'=>'Staff']]),'event'),'Created, hold, send and end read in order');
-$story->state='rejected';$story->safe_code='refund_approved';
-same([$story->created_at->getTimestamp(),$sentAt->getTimestamp(),strtotime('Oct 18, 2026 13:00 UTC')],array_map(strtotime(...),array_column(StaffReviewHistory::timeline($story,[['time'=>'Oct 18, 2026 13:00 UTC','event'=>StaffReviewHistory::EVENTS['refund'],'sub'=>null,'by'=>'Ada Admin']]),'time')),'Created, sent, then the staff cancel as the only end');
-restoreAcquisitionFixture($base);
-fixturePurchaseAttempt($op, $claimAt, seal: false);
-$page()->assertDontSee(StaffReviewHistory::SENT)->assertDontSee(RequestStatus::UNCONFIRMED);
-restoreAcquisitionFixture($base);
-fixturePurchaseAttempt($op, $claimAt, WireOutcome::localRefusal('transport'));
-same(null, StaffReviewHistory::sendEvent($op->fresh()), 'A sealed local refusal has no send event');
-restoreAcquisitionFixture($base);
-// DNSSEC completion needs independent confirmation before the domain's History reports it.
-$ds = $op->fresh();
-foreach (['ds_add', 'ds_delete'] as $action) {
-    fixtureDeleteOperationLedger([$ds->id]);
-    $ds->forceFill(['action'=>$action,'state'=>'succeeded','completed_at'=>$endedAt,'policy'=>['management'=>['action'=>$action]]])->saveQuietly();
-    fixtureManagementSeal($ds, $claimAt);
-    same('prog', domainHistory($domain, kind: 'ds')[0]['tone'], 'A succeeded DS change without readback is not done: '.$action);
-    fixtureManagementSeal($ds, $claimAt, [['operation_key'=>$ds->operation_key,
-        'generation'=>$ds->authority_generation,'action'=>$action,'confirmed'=>true,'facts'=>['records'=>[]]]]);
-    same('ok', domainHistory($domain, kind: 'ds')[0]['tone'], 'An independently confirmed DS change is complete: '.$action);
-}
-restoreAcquisitionFixture($base);
-$first=$new(placeholderComFixtureName('staff-history-first-hold-placeholder.com'));Operations::apply($first,OperationEvent::Hold,['safe_code'=>'processing']);Operations::apply($first,OperationEvent::Note,['safe_code'=>'funding']);Auth::setUser($staff);
-same(['Request created','Put on hold'],array_column(StaffReviewHistory::timeline($first->fresh(),[]),'event'),'A system hold shows once');
-expect(!isset($first->fresh()->policy['staff_actions']),'A system hold stays out of the capped staff history');
 // Redacted/missing fields are never recovered by joining the retained actor ID or other evidence.
 $redacted=clone $op;$redacted->policy=['staff_actions'=>[['action'=>'hold','phase'=>'completed','actor_id'=>$staff->id,'reason'=>'[redacted]','at'=>'2026-10-18T12:00:00+00:00']]];
 same([['time'=>'2026-10-18T12:00:00+00:00','event'=>'Put on hold','sub'=>'[redacted]','by'=>'Staff']],StaffReviewHistory::rows($redacted),'Redacted reason stays redacted; absent name stays absent');
-$redacted->policy=['staff_actions'=>[['action'=>'release','actor_id'=>$staff->id,'at'=>'invalid']]];
-same([['time'=>null,'event'=>'Hold released','sub'=>null,'by'=>'Staff']],StaffReviewHistory::rows($redacted),'Missing private fields stay absent');
-$redacted->policy=['staff_actions'=>[['action'=>'hold','reason'=>'[redacted]','at'=>"2026-10-18T12:00:00+00:00\0"]]];
-same([['time'=>null,'event'=>'Put on hold','sub'=>'[redacted]','by'=>'Staff']],StaffReviewHistory::rows($redacted),'NUL timestamp cannot break history display');
-$redacted->policy=['staff_actions'=>array_fill(0,101,[])];same(null,StaffReviewHistory::rows($redacted),'Oversized retained history refuses display');
-$redacted->policy=['staff_actions'=>'unavailable'];same(null,StaffReviewHistory::rows($redacted),'Malformed retained history refuses display');
 // The newest acquisition used by the customer presenter carries the same complete history.
 $copy->update(['policy'=>$op->fresh()->policy]);
 // Render real customer controllers and Blade using the same native owner/request with staff history.

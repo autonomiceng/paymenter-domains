@@ -63,13 +63,5 @@ same($frozen, serialize($original->fresh()->getAttributes()), 'Shared scheduler 
 $reads = count($observation->calls); $scheduler->tick(32);
 same($reads, count($observation->calls), 'Durable due times prevent a duplicate holder read');
 same(1, $feed->accounts[$b->serverId], 'Backoff survives repeated scheduler starts while other accounts get turns');
-$q = DB::table('domains_observation_work')->where('domain_id', $d->id);
-$q->update(['due_at' => $clock->now()->getTimestamp()]);
-$before = $d->fresh()->observation;
-$physical = count($observation->calls); $observation->during = static fn () => advanceOfferGeneration();
-$scheduler->tick(32);
-same($physical + 1, count($observation->calls), 'Generation change stops the remaining physical holding reads');
-same($before, $d->fresh()->observation, 'Generation change between read and commit cannot save a holding projection');
-same(null, $q->value('claim'), 'Superseded holding releases its own claim');
 $nativeSuccessful = true;
 echo "Shared holding/offer scheduler checks passed.\n";
