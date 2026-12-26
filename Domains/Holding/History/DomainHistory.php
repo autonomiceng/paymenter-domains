@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, ManagementEvidence, ManagementProgress, ManagementSequence};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, ManagementProgress, ManagementSequence};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome;
@@ -84,6 +84,9 @@ final class DomainHistory
     {
         if (ManagementEvidence::emailUnproven($op)) { return 'unconfirmed'; }
         $left = StaffReviewHistory::leftAt($op, $this->renewals[$op->id] ?? null) !== null;
+        if ($left && (RegistrarCheck::unconfirmedPaidOrder($op) || $op->state === 'uncertain' && $op->funding_basis === 'non_billable_management')) {
+            return RegistrarCheck::ahead($op, $this->now->getTimestamp(), $this->renewals[$op->id] ?? null) ? 'sent' : 'review';
+        }
         if ($op->state === 'rejected' && ($key !== 'under_review' || !$left)) {
             $final = in_array($op->safe_code, WriteHeld::FINAL_REFUSALS, true);
             return match (true) {
@@ -94,7 +97,7 @@ final class DomainHistory
         return match ($key) {
             'completed' => 'done', 'in_progress' => $left ? 'sent' : 'queued',
             // The page's own notice asks the customer to act at the old registrar, so support isn't checking it.
-            'under_review' => !$left ? 'held' : ($op->safe_code === RequestStatus::NEEDS_ACTION || $op->state === 'uncertain' && rescue(fn () => ChangeRequest::is($op) ? RegistrarCheck::ahead($op, $this->now->getTimestamp()) : $this->in->scheduled($op, $this->renewals[$op->id] ?? null), false, false) ? 'sent' : 'review'), default => null,
+            'under_review' => !$left ? 'held' : ($op->safe_code === RequestStatus::NEEDS_ACTION || $op->state === 'uncertain' && rescue(fn () => $this->in->scheduled($op, $this->renewals[$op->id] ?? null), false, false) ? 'sent' : 'review'), default => null,
         };
     }
     /** A registration, transfer or renewal. */

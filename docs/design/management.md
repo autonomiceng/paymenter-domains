@@ -109,9 +109,9 @@ actor ownership.
 A staff disposition of sealed-uncertain management may release domain/renewal peer blocking, but must never imply definitely-unsent proof, a refund, resend or
 financial settlement; paid financial uncertainty remains separate.
 
-Staff alerts, the bell and History share one rule for a normal wait (`RegistrarCheck::ahead`): an accepted order
-or a sent change waits quietly for its next planned check. A lost order reply, a failed order check, a charge difference, a check that did
-not run and one past the read limit (five reads) alert at once.
+Staff alerts and History give accepted paid registrations and renewals two hours from the send, even if a check
+finds a charge difference. After that the usual review rules apply, as they do from the start for a lost reply.
+A sent settings change waits for up to five planned reads (`RegistrarCheck::ahead`).
 
 ## NameSilo management
 

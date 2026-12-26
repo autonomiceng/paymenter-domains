@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -19,6 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling, Tr
 /** One bounded read result, shared by background work, staff feedback and customer notices. */
 final class RegistrarCheck
 {
+    private const ORDER_WAIT_SECONDS = 2 * 3600;
     public const ADOPTION_REFUSED = 'attempt_adoption_refused';
 
     public ?RequestContext $context = null;
@@ -323,45 +324,28 @@ final class RegistrarCheck
         $outcome=$check['outcome']??null;
         return (in_array($outcome,['checked','scheduled','unavailable'],true)||$outcome==='deferred'&&($check['reason']??null)==='scheduled') && isset($check['next_at']);
     }
-    /** The registrar's answer is still due from a planned check inside its normal time, so nobody has a step yet. Staff alerts and both
-     * Histories read this one rule. A planned order check proves neither acceptance nor a matching charge. */
-    public static function ahead(Operation $op, int $now): bool
+    public static function unconfirmedPaidOrder(Operation $op): bool
+    { return $op->funding_basis === 'paid_invoice' && in_array($op->action, ['register', 'renew'], true) && in_array($op->state, OperationEvent::UNCONFIRMED, true); }
+    /** An accepted paid order waits two hours from the send, whatever later checks find. Only changes wait by their read schedule. */
+    public static function ahead(Operation $op, int $now, ?RenewalAttempt $renewal = null): bool
     {
-        if (!in_array($op->state, OperationEvent::UNCONFIRMED, true)) { return false; }
         try {
-            if (ChangeRequest::is($op)) {
-                $attempt = $op->managementAttempt();
-                $next = $op->funding_basis === 'non_billable_management' && ($attempt?->observations ?? 0) < OperationReconciliation::POLL_LIMIT ? $attempt?->nextRead() : null;
-            } elseif ($op->state === 'pending' && match ($op->action) {
-                'renew' => in_array($op->safe_code, [null, 'renewal_confirmation_required'], true),
-                'register' => in_array($op->safe_code, ['registration_evidence_required', 'reconciliation_required'], true),
-                default => false,
-            }) {
-                $sent = self::acceptedAt($op);
-                if ($sent === null) { return false; }
-                $next = SavedCheck::exists($op) ? SavedCheck::plannedAt($op) : $sent->getTimestamp();
-            } else { return false; }
+            if (self::unconfirmedPaidOrder($op)) {
+                if ($op->action === 'renew') {
+                    $renewal ??= RenewalAttempt::of($op);
+                    $reply = $renewal->replyOutcome(); $sent = $renewal->sentAt();
+                } else {
+                    $attempt = $op->acquisitionAttempt();
+                    $reply = $attempt?->reply()['outcome'] ?? null; $sent = $attempt?->sentAt();
+                }
+                return $sent && $sent->getTimestamp() > $now - self::ORDER_WAIT_SECONDS
+                    && in_array($reply, [Disposition::Accepted->value, Disposition::AcceptedWithDiscrepancy->value, Disposition::Pending->value], true);
+            }
+            if ($op->funding_basis !== 'non_billable_management' || !in_array($op->state, OperationEvent::UNCONFIRMED, true) || !ChangeRequest::is($op)) { return false; }
+            $attempt = $op->managementAttempt();
+            $next = $attempt && $attempt->observations < OperationReconciliation::POLL_LIMIT ? $attempt->nextRead() : null;
+            return $next !== null && $next > $now - RunOperation::LEASE_SECONDS;
         } catch (DecryptException) { return false; }
-        return $next !== null && $next > $now - RunOperation::LEASE_SECONDS;
-    }
-    /** The send time of an accepted order with no known charge difference. */
-    private static function acceptedAt(Operation $op): ?\DateTimeImmutable
-    {
-        $renewal = $op->action === 'renew' ? RenewalAttempt::of($op) : null;
-        $registration = $renewal ? null : $op->acquisitionAttempt();
-        $reply = $registration?->reply();
-        $outcome = $renewal ? $renewal->replyOutcome() : $reply['outcome'] ?? null;
-        if (!in_array($outcome, [Disposition::Accepted->value, Disposition::Pending->value], true)) { return null; }
-        if ($renewal) { return $renewal->sentAt(); }
-        $facts = $op->acquisitionAttemptFacts();
-        $read = $facts?->purchaseEvidence;
-        $charge = $reply['evidence']['charge'] ?? null;
-        $cost = $registration->authorizedCost();
-        if (!$read || $read->conflict || !$cost || $cost['currency'] !== 'USD' || ($charge && $charge['currency'] !== 'USD')) { return null; }
-        foreach ([$charge['amount'] ?? null, $read->order['charged_usd'] ?? null] as $amount) {
-            if ($amount !== null && WriteMoney::compare($amount, $cost['amount']) !== 0) { return null; }
-        }
-        return $facts->sealedAt;
     }
     /** Checks of this attempt have stopped: a read happened and none is scheduled. Staff now record the registrar's answer. */
     public static function stopped(Operation $op): bool

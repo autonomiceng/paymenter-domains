@@ -202,7 +202,7 @@ final class ObligationAlerts
     /** Waits the system clears by itself, so no one has a step to take yet. The request keeps every fact, and when the wait
      * runs out the next inspection raises the same alert. Anything unproven alerts: an uncertain transfer may not have been accepted.
      * A transfer wait is quiet only while its reads work and will continue: a failed read, a stale one or stopped checks alert.
-     * An unsent change the runtime tries again is quiet until its tries run out. A sent request is quiet while its planned check is ahead. */
+     * An unsent change the runtime tries again is quiet until its tries run out. RegistrarCheck::ahead times accepted orders from the send and changes by their planned reads. */
     private static function waiting(Operation $op,Domain $d,int $now):bool
     {
         if(ManagementEvidence::recoverable($op)||RegistrarCheck::ahead($op,$now)){return true;}

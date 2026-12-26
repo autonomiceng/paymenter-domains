@@ -85,7 +85,6 @@ $paid();$clock->instant=$today;
 $refusal=json_encode(['request'=>['operation'=>'renewDomain'],'reply'=>['code'=>300,'detail'=>'synthetic','domain'=>$holding->domain,'order_amount'=>'75.00']]);
 $over=$engine->run($late->id,$writer);
 same(['pending','actual_charge_changed',false],[$over->state,$over->safe_code,LateRenewal::accepted($binding)],'A changed reply amount stops new late orders while proof is pending');
-same(ObligationAlerts::ACTIVE,ObligationAlerts::review($over,$holding->operations()->get(),$holding->fresh(),$clock->now()->getTimestamp()),'A different charge alerts staff immediately');
 foreach([$reply($blocked,['order_amount'=>'9.25']),str_replace('"code":210','"code":300,"code":210',$reply($blocked)),$reply($blocked.' ')] as $refusal){
     $paid();$count=$writes;$unknown=$engine->run($late->id,$writer);$engine->run($late->id,$writer);
     same(['uncertain','grace',1],[$unknown->state,renewalAttempt($unknown)?->mode(),$writes-$count],'Other replies leave one uncertain sealed send');

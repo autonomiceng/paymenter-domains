@@ -9,7 +9,6 @@ require __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/staff-alerts.php';
 use App\Models\Notification as NativeNotification;
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
@@ -37,13 +36,9 @@ same([],$notices($blind,'Registrar request needs a check',$op),'Staff who cannot
 $later('+2 hours');
 same('uncertain',$management->reconcile($op->id,$driver)->state,'Fixture: a later read still cannot confirm it');
 same(1,count($notices($viewer,'Registrar request needs a check',$op)),'A later read of the same request does not notify again');
-// An accepted registration waiting for order proof stays quiet. One whose reply was lost needs staff at once.
-[$taken]=$prepare(placeholderComFixtureName('request-alert-taken-placeholder.com'),'accepted',
-    NameserverEvidence::observed(['ns1.example.com','ns2.example.com'],'enom_getdns',$clock->now()));
-$observation->fault='history-zero';
-$reconcile->run($taken->id);
+// A planned read cannot make up for a lost registration reply.
 [$lost]=$prepare(placeholderComFixtureName('request-alert-lost-placeholder.com'),'null');
 same(ObligationAlerts::ACTIVE,$alert($lost),'A lost reply needs staff at once');
 RegistrarCheck::resumed($lost,$clock->now()->getTimestamp());
-same([ObligationAlerts::CLEAR,ObligationAlerts::ACTIVE],[$alert($taken),$alert($lost)],'A planned read quiets only the accepted registration');
+same(ObligationAlerts::ACTIVE,$alert($lost),'Staff still have a step with a check planned');
 $nativeSuccessful=true;echo "Staff request alert passed.\n";

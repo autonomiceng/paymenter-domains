@@ -76,9 +76,7 @@ final readonly class RenewalCompletion
         if (!$financialRead && !$covered && !$autoRenewUnconfirmed && !$autoRenewConfirmed && !$ran) { return Operation::findOrFail($id); }
         return $this->decide($seed, function (MoneyLockContext $locks) use ($id, $stamp, $proof, $matchedCharge, $attempt, $covered, $autoRenewUnconfirmed, $autoRenewConfirmed,$financialRead,$check,$scan,$ran,$saved) {
             $op = $locks->operation($id); $d = $locks->domain(); $l = $locks->facts();
-            // A change saved while this check read the registrar makes its answer unusable. The read runs again soon instead of a doubled wait later.
-            if ($l['stamp'] !== $stamp) { $check->continued = true; return $op; }
-            if (!$op || !self::eligible($op,$this->clock) || ($proof && $proof['provider_domain_id'] !== $d->provider_domain_id)) { return $op; }
+            if (!$op || !self::eligible($op,$this->clock) || $l['stamp'] !== $stamp || ($proof && $proof['provider_domain_id'] !== $d->provider_domain_id)) { return $op; }
             try { $this->bindings->requireReadableLocked($l['server'], $l['account']); RenewalFunding::requireCurrent($op, $l, true); }
             catch (\PDOException|RenewalBusy $e) { throw $e; } catch (\Throwable) { return $op; }
             if($financialRead){CapturedChargeReview::retain($op,$financialRead,$proof,$this->clock);return $op;}
@@ -90,8 +88,9 @@ final readonly class RenewalCompletion
             if (!$proof) {
                 $policy['renewal_execution']['reason'] = $autoRenewUnconfirmed ? 'provider_auto_renew_unconfirmed'
                     : ($policy['renewal_polls'] >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved');
-                $changed = $op->safe_code === 'actual_charge_changed' || $matchedCharge && $attempt->expectedCharge
-                    && WriteMoney::compare($matchedCharge->amount, $attempt->expectedCharge->amount) !== 0;
+                $changed = isset($policy['renewal']['late']) && Profiles::of($op->registrar_key)?->pauseLateOnDifference
+                    && ($op->safe_code === 'actual_charge_changed' || $matchedCharge && $attempt->expectedCharge
+                        && WriteMoney::compare($matchedCharge->amount, $attempt->expectedCharge->amount) !== 0);
                 $code = $autoRenewUnconfirmed ? 'provider_auto_renew_unconfirmed'
                     : ($autoRenewConfirmed && $op->safe_code === 'provider_auto_renew_unconfirmed' ? null : $op->safe_code);
                 Operations::apply($op, OperationEvent::Note, ['safe_code' => $changed ? 'actual_charge_changed' : $code, 'policy' => $policy]); return $op;

@@ -209,7 +209,7 @@ final class RenewalExecution
             $worker = Operations::worker($op)?->token->attemptId === $token->attemptId;
             $transition = RenewalDecision::reply($worker, $op->state, $op->safe_code, $result?->sendState, $result?->disposition,
                 $context->deadline > $this->clock->now(), $result?->refusedHold());
-            if ($facts?->amount
+            if (isset($op->policy['renewal']['late']) && $facts?->amount
                 && WriteMoney::compare($facts->amount->amount, $descriptor->authorizedCost->amount) !== 0) {
                 $transition['safe_code'] = 'actual_charge_changed';
             }
