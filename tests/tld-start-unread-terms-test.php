@@ -50,7 +50,7 @@ $sales=TldFacts::snapshot($t->fresh())['sales'];same('warning',$sales['tone'],'T
 // Change registrar names that requirement on this account's choice, and a refused save says it instead of asking for a retry.
 $choice=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldRegistrar::choices($t->id)[$t->server_id];
 same([true,true],[$choice['disabled'],filled($choice['reason'])],'The registrar choice has a reason and is not offered');
-expect(str_starts_with(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException('Explicit verified widening required.'),'seller',['seller'=>$t->server_id],$t->server_id,$t->id),$choice['reason']),'The refused registrar change gives the choice\'s reason');
+expect(str_starts_with(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals::refusal(new DomainException('Explicit verified widening required.'),'seller',['seller'=>$t->server_id],$t->server_id,$t->id),$choice['reason']),'The refused registrar change gives the choice\'s reason');
 // Stopped by staff with the same terms: Start selling can't lift the block, and the words drop "Set to sell".
 $ports->apply(Edit::override($binding,'com',new Intent(sell:true,stops:['register','transfer'])),$offer('register')->revision);
 $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionHidden('start_selling')->assertActionHidden('stop_selling');

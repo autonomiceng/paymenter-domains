@@ -87,8 +87,8 @@ $newKey=static function(string $key)use($repair,$server,$review):string {
 $old=$bindings->credentialRevision($binding);
 $GLOBALS['liveFail']=true;same([AccountBindings::KEY_UNANSWERED,$old],[$newKey('placeholder-repaired-key'),$bindings->credentialRevision($binding)],'No answer saves nothing');unset($GLOBALS['liveFail']);
 $GLOBALS['liveRefused']=200;same([AccountBindings::KEY_ELSEWHERE,$old],[$newKey('placeholder-repaired-key'),$bindings->credentialRevision($binding)],'A key for another account is refused and the old key stays');$GLOBALS['liveRefused']=null;
-foreach([AccountBindings::KEY_ELSEWHERE,AccountBindings::KEY_UNANSWERED] as $said){same($said,\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new \DomainException($said),'configure'),'Staff read the key refusal as it is written');}
-$title=static fn(string $said)=>\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refused(new \DomainException($said),'configure',[],0,null)->getTitle();
+foreach([AccountBindings::KEY_ELSEWHERE,AccountBindings::KEY_UNANSWERED] as $said){same($said,\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals::refusal(new \DomainException($said),'configure'),'Staff read the key refusal as it is written');}
+$title=static fn(string $said)=>\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals::refused(new \DomainException($said),'configure',[],0,null)->getTitle();
 same([true,true],[$title(AccountBindings::KEY_ELSEWHERE)===$title(AccountBindings::KEY_UNANSWERED),$title(AccountBindings::KEY_UNANSWERED)!==$title('Another refusal.')],'A refused key has one title of its own');
 same(['getDomainInfo','getDomainInfo'],$GLOBALS['liveCalls'],'Each check is one read');
 // With nothing held yet the key is saved unread, and the approval keeps naming the old key.

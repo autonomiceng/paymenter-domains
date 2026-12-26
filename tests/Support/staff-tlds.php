@@ -7,7 +7,7 @@ use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Route;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,RegistrarSetup,WhatYouSell};
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts,StaffSettingsWrites};
 
@@ -16,9 +16,9 @@ function checkConnectionRefusal($staff, int $server, string $registrar, ?string 
     $page=Livewire\Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server])
         ->mountAction(setupAction('probe',$server))->setActionData(['reason'=>'Check the connection'])->callMountedAction();
     $error=$refusal===null?new DomainException(StaffSettingsWrites::NOT_VERIFIED):new LoginRefused;
-    $notice=SettingsActions::refused($error,'probe',[],$server,null);
+    $notice=SettingsRefusals::refused($error,'probe',[],$server,null);
     $page->assertNotified($notice);
-    $failed=SettingsActions::refused(new DomainException(StaffSettingsWrites::CHECKS_OFF),'probe',[],$server,null);
+    $failed=SettingsRefusals::refused(new DomainException(StaffSettingsWrites::CHECKS_OFF),'probe',[],$server,null);
     same($refusal!==null,$notice->getTitle()===$failed->getTitle(),'An unanswered balance check is distinct from a refused login');
     $body=$notice->getBody();
     expect(str_contains($body,$registrar),'The notice names the registrar');

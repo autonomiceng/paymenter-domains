@@ -62,7 +62,7 @@ foreach($stalePrices as &$price){$price['synced']=false;}unset($price);
 $staleHtml=view('domains::admin.term-prices',['prices'=>$stalePrices])->render();
 $r10Check(str_contains($staleHtml,'Customer total $')&&str_contains($staleHtml,'Registrar cost $'),'Outdated terms retain saved customer and registrar totals');
 $r10Check(str_contains($staleHtml,'Out of date'),'Outdated registrar cost is labeled');
-$gift=new ReflectionMethod(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,'complimentaryRenewal');
+$gift=new ReflectionMethod(Paymenter\Extensions\Servers\Domains\Admin\Actions\ComplimentaryRenewal::class,'complimentaryRenewal');
 $gift=$gift->invoke(null,new Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'closed']));
 same('Confirm complimentary renewal',$gift->getModalSubmitActionLabel(),'Complimentary confirmation matches the mock');
 expect(!$gift->isVisible(),'An ineligible holding has no empty complimentary action');
@@ -72,7 +72,7 @@ commerceCheckout($buyer,$cart)->assertHasNoErrors();
 $service=App\Models\Service::where('user_id',$buyer->id)->sole();
 DB::table('services')->where('id',$service->id)->update(['price'=>'10.99']);$service->refresh();Auth::setUser($actor);
 $holding=new Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'closed','domain'=>'example.com','service_id'=>$service->id]);
-$gift=(new ReflectionMethod(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,'complimentaryRenewal'))->invoke(null,$holding);
+$gift=(new ReflectionMethod(Paymenter\Extensions\Servers\Domains\Admin\Actions\ComplimentaryRenewal::class,'complimentaryRenewal'))->invoke(null,$holding);
 $schema=$gift->getSchema(\Filament\Schemas\Schema::make($page)->statePath('data'))->getComponents(withHidden:true);$text=(string)$schema[array_key_last($schema)]->getContent();
 $r10Check(str_contains(storefrontDom($text)->query('//div[dt="Next annual renewal"]/dd')->item(0)?->textContent??'','$10.99 / year'),'Complimentary dialog retains the domain annual price when customer-request eligibility is closed');
 // Confirmed annual-only terms and missing facts are different states.

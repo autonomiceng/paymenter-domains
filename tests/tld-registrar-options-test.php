@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -93,12 +94,12 @@ $r=new $reviewClass($actor->id,$enom->server_id,$enom->id,'seller',$reviewClass:
 try{$commands->run($r,['seller'=>$silo->server_id,'register'=>true,'transfer'=>true]);expect(false,'Missing offer selection must refuse');}
 catch(DomainException $error){
     same('Seller offer missing.',$error->getMessage(),'The writer refuses a forged seller with no offer');
-    expect(!str_contains(SettingsActions::refusal($error,'seller',['seller'=>$silo->server_id],$enom->server_id,$enom->id),'could not be saved'),'The refusal names its cause, not the general step');
+    expect(!str_contains(SettingsRefusals::refusal($error,'seller',['seller'=>$silo->server_id],$enom->server_id,$enom->id),'could not be saved'),'The refusal names its cause, not the general step');
 }
 // An unrecognized registrar refusal on a TLD that still exists gives the safe next step, never its private text.
 foreach([new DomainException('Unrecognized private seller detail'),new RuntimeException('Unrecognized private seller detail')] as $error){
     foreach([$silo->server_id,$enom->server_id,0] as $seller){
-        $text=\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal($error,'seller',['seller'=>$seller],$enom->server_id,$enom->id);
+        $text=\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals::refusal($error,'seller',['seller'=>$seller],$enom->server_id,$enom->id);
         same('The registrar change could not be saved. Reopen Change registrar and try again.',$text,'Unknown seller refusal on an existing TLD: '.get_class($error).' '.$seller);
         expect(!str_contains($text,'private'),'Unknown seller refusal hides its private text');
     }

@@ -339,7 +339,7 @@ $excluded=[
     'DnsFacts.php'=>['unconfirmed'], // How a save ended, worded by the DNS form.
     'RegistrarCheck.php'=>['scheduled'], // Booked status check reason, worded by RegistrarCheck::words.
     'SellRule.php'=>['limit','sell','skipped','waiting'], // Row decisions, shown by TLDs for sale.
-    'EnomTestCalls.php'=>['send_check'],'EnomTestCallLimit.php'=>['send_check'], // Refusal reasons, shown by SettingsActions::testRefusal.
+    'EnomTestCalls.php'=>['send_check'],'EnomTestCallLimit.php'=>['send_check'], // Refusal reasons, shown by SettingsRefusals::testRefusal.
 ];
 // Screens, labels and state names in these folders. This check has never covered them.
 $ownWords=['AccountChecklist.php','DnsAnswer.php','DomainStatus.php','Labels.php','Missing.php','NextSteps.php','OfferTerms.php','OperationEvent.php','OwnerHelp.php',

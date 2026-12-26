@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\{Auth,DB,Log};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, IdentityRefused, RegistrarBalances};
@@ -165,7 +166,7 @@ $preflightPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['accoun
     ->callMountedAction()->assertHasNoActionErrors()->assertSet('mountedActions',[]);
 $sent=fixtureNotifications();$notice=$sent?end($sent):null;
 same("Couldn't confirm the connection",$notice['title']??null,'Preflight outcome title');expect(str_contains($notice['body']??'','We can’t tell if a key check was sent'),'Preflight fallback does not claim a request was sent');
-same(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::GENERIC_OUTCOME_UNKNOWN,$notice['body']??null,'Preflight failure gives the generic uncertainty refusal');
+same(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals::GENERIC_OUTCOME_UNKNOWN,$notice['body']??null,'Preflight failure gives the generic uncertainty refusal');
 same($n,$GLOBALS['enrollmentCalls'],'Preflight failure sends no OTE request');same(0,Account::where('server_id',$preflight->id)->count(),'Preflight failure saves no enrollment');unset($preflightPage);gc_collect_cycles();app()->instance(StaffSettingsWrites::class,$writes);
 $usedReviewServer=$fresh();$usedTicket=Review::ticket($staff->id,$usedReviewServer->id,null,'enroll_sandbox',Review::stamp($usedReviewServer->id,null));
 (new Review($staff->id,$usedReviewServer->id,null,'enroll_sandbox',$usedTicket,'Consume review for recovery copy'))->local(fn()=>null);
@@ -175,7 +176,7 @@ $n=$GLOBALS['enrollmentCalls'];$usedReviewPage=Livewire::actingAs($staff)->test(
 $sent=fixtureNotifications();$notice=$sent?end($sent):null;
 same("Couldn't save",$notice['title']??null,'Used review refusal title');expect(str_contains($notice['body']??'','An earlier try may still be running, and this page can’t show that. Wait for it to finish.'),'Used review copy delays a second request');
 same($n,$GLOBALS['enrollmentCalls'],'Used review sends no additional OTE request');same(0,Account::where('server_id',$usedReviewServer->id)->count(),'Used review creates no binding');unset($usedReviewPage);gc_collect_cycles();
-$unknownBody=\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::SAVED_OUTCOME_UNKNOWN;
+$unknownBody=\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals::SAVED_OUTCOME_UNKNOWN;
 $n=$GLOBALS['enrollmentCalls'];$uncertainPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$uncertain->id])->mountAction($action('enroll_sandbox',$uncertain))
     ->setActionData([...$input,'api_key'=>'uncertain-save-key','reason'=>'Exercise uncertain save copy'])
     ->callMountedAction()->assertHasNoActionErrors()->assertSet('mountedActions',[]);
@@ -227,7 +228,7 @@ $retained=$fresh();foreach(['domains_domains','domains_tlds','domains_prices','d
 $retained=$fresh();$retained->settings()->create(['key'=>'domains_catalogue_acceptance','value'=>'retained acceptance','encrypted'=>true,'type'=>'string']);
 $n=$GLOBALS['enrollmentCalls'];$error=$refuse(fn()=>$attempt([],$retained),'Retained acceptance');same($n,$GLOBALS['enrollmentCalls'],'Retained acceptance sends nothing');
 same('This registrar account already has saved settings, records or domains. Use a new registrar account. No key check was sent and nothing was saved.',
-    SettingsActions::refusal($error,'enroll_sandbox',[],$retained->id),'Staff learn a new registrar account is needed');
+    SettingsRefusals::refusal($error,'enroll_sandbox',[],$retained->id),'Staff learn a new registrar account is needed');
 $s=$enrolledServer;$GLOBALS['enrollmentMode']='ok';
 // Model and service guards independently refuse rotation, relabeling, synthetic rebinding and promotion.
 $n=$GLOBALS['enrollmentCalls'];$before=$a->fresh()->getRawOriginal();

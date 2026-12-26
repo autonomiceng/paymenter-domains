@@ -14,6 +14,7 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\{Admin\Resources\TldResource, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Partial};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage, Section};
@@ -381,7 +382,7 @@ class SetUpSales extends RecordDetailPage
             if (!$confirming && $message === self::SETUP_UNAVAILABLE) {
                 return 'Sales setup is unavailable. Check System checks before trying again.';
             }
-            return SettingsActions::refusal($error, 'set_up_sales', server: $server);
+            return SettingsRefusals::refusal($error, 'set_up_sales', server: $server);
         }
         Log::warning('Domains sales setup page failed.', ['server_id' => $server, 'exception_class' => $error::class]);
         return $confirming

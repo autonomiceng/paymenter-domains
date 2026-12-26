@@ -7,7 +7,7 @@ require_once __DIR__.'/Support/accounts.php';
 use App\Models\Server;
 use Illuminate\Support\Facades\{DB,Event,RateLimiter};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\ProviderSendGuard as SendGuard;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -41,7 +41,7 @@ expect(str_contains(Limit::facts($uid),'5 of 5'),'Facts show the window count');
 // The existing native fixture covers saved bindings and shared counters; a unit test cannot.
 fixtureAccount(1,'enom',$uid);
 foreach([0=>$uid,1=>'other-uid'] as $server=>$submittedUid){
-    $notice=SettingsActions::refusal(new EnomTestCallLimit,'configure',['uid'=>$submittedUid],$server);
+    $notice=SettingsRefusals::refusal(new EnomTestCallLimit,'configure',['uid'=>$submittedUid],$server);
     expect(str_contains($notice,'5 of 5')&&str_contains($notice,'2 of 3')&&str_contains($notice,'Limit reached'),
         'Connect refusal uses submitted login usage for a new account and the saved login for an existing account');
 }

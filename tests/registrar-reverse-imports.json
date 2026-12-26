@@ -3,9 +3,11 @@
   "Registrars\\Enom\\Accounts\\EnomTestRegistration"
  ],
  "Admin/Actions/SettingsActions.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
-  "Registrars\\Enom\\Accounts\\EnomTestSendLimit",
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
+ ],
+ "Admin/Actions/SettingsRefusals.php": [
+  "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
+  "Registrars\\Enom\\Accounts\\EnomTestSendLimit"
  ],
  "Catalogue/StaffCommands.php": [
   "Registrars\\Enom\\Accounts\\ApiCallLimits"
