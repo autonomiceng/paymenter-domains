@@ -10,7 +10,8 @@ final readonly class RegistrarProfile
 {
     public const COMMON_DS = ['algorithm'=>[3,5,7,8,10,12,13,14], 'digest_type'=>[1,2]];
 
-    /** @param array<string,int> $contactLimits
+    /** @param array<string,string> $credentialLabels Staff label for each API credential field.
+     * @param array<string,int> $contactLimits
      * @param array{algorithm:list<int>,digest_type:list<int>} $dsTypes
      * @param list<string> $basicFamilies Record families returned without extended reads.
      * @param ?int $renewalRepeatHours Hours a finished renewal blocks the next one of the same domain.
@@ -27,7 +28,7 @@ final readonly class RegistrarProfile
      * @param ?array $testRenewalHistory Order history values staff may accept from a held TEST renewal. Synthetic, never measured, so never Live.
      */
     public function __construct(
-        public string $name, public string $dnsName, public string $registryName, public string $authCodeTo,
+        public string $name, public string $dnsName, public string $registryName, public string $authCodeTo, public array $credentialLabels,
         public array $contactLimits, public bool $stateRequired, public array $stateCodeCountries, public array $localPhoneCountries,
         public int $maxNameservers, public array $nameservers, public ?string $dnsSuffix,
         public bool $implicitNameservers, public bool $resetToDefault, public bool $transferCustomNameservers,
@@ -38,6 +39,7 @@ final readonly class RegistrarProfile
         public bool $pauseLateOnDifference, public bool $staffReturnAtCutoff, public ?int $renewalRepeatHours, public bool $settlesWithAutoRenewOff,
         public bool $transferNumber, public bool $replyNamesOrder, public bool $rejectedTransferFee, public OrderHistory $history, public array $usFields, public bool $describesRegistryFields, public bool $profileFirst, public bool $reservesSends, public bool $pricesImports, public bool $testTransfersWaitForFunds,
         public array $basicFamilies, public bool $glueByHost, public bool $ipv4GlueOnly, public ?string $lateWarning = null, public ?array $defaultRecord=null, public ?array $testRenewalHistory = null,
+        public ?string $probeWarning = null, public ?string $connectionWarning = null,
     ) {}
 
     /** Null endings and day defer to the registrar's fresh per-TLD lifecycle and exact expiry instant. */
