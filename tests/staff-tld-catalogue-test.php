@@ -46,12 +46,12 @@ $index=TldResource::getUrl('index');
 $all=$get($index,$actor);
 same(200,$all->getStatusCode(),'Canonical catalogue renders, got HTTP '.$all->getStatusCode().' '.parse_url((string)$all->headers->get('Location'),PHP_URL_PATH));
 same(403,$get($index,$ungranted)->getStatusCode(),'Catalogue requires Domains View');
-// A table scoped to one account prices from that account: an unpriced three-year term does not borrow the sibling's cost.
+// Each registrar's line prices from its own account: an unpriced three-year term does not borrow the sibling's cost.
 $scope=['account'=>$namesilo->server_id,'tld'=>'com','years'=>3,'search'=>'com','filters'=>['for_sale'=>['isActive'=>0],'registrar_key'=>['value'=>'namesilo']]];
-$scopedPrice=Livewire::actingAs($actor)->withQueryParams($scope)->test(WhatYouSell::class,['allTlds'=>true])->assertCountTableRecords(1)->instance()->savedPrices()['rows'][0];
-same((int)$namesilo->id,$scopedPrice['id'],'Scoped prices use the chosen account record');
-same(null,$scopedPrice['prices']['register']['cost'],'An unpriced three-year term does not borrow the Enom cost');
-$noCosts=Livewire::actingAs($viewer)->test(WhatYouSell::class,['allTlds'=>true])
+$scoped=Livewire::actingAs($actor)->withQueryParams($scope)->test(WhatYouSell::class)->assertCountTableRecords(1)->instance();
+$scopedCosts=$scoped->getTable()->getColumn('register_cost')->record($scoped->getTableRecords()->first())->getState();
+same([true,false],array_map(static fn($cost)=>str_contains((string)$cost,'$'),$scopedCosts),'An unpriced three-year term does not borrow the Enom cost');
+$noCosts=Livewire::actingAs($viewer)->test(WhatYouSell::class)
     ->assertTableColumnHidden('register_cost')->assertTableColumnHidden('register_profit')->assertTableColumnVisible('renewal')
     ->assertActionHidden('csv');
 $noCosts->call('downloadCsv')->assertForbidden();

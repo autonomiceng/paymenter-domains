@@ -612,7 +612,7 @@ final class SettingsActions
             $name==='probe'=>'Test connection',$name==='default_pricing'=>'Save and publish',default=>'Save'};
     }
     /** "1 to 3 years" for a run of terms, "1 or 3 years" otherwise. */
-    private static function years(array $terms): string
+    public static function years(array $terms): string
     {
         sort($terms);$last=end($terms);
         $list=$last-$terms[0]===count($terms)-1&&count($terms)>2?$terms[0].' to '.$last:(count($terms)===1?(string)$last:implode(', ',array_slice($terms,0,-1)).' or '.$last);

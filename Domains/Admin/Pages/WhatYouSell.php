@@ -18,9 +18,9 @@ use Illuminate\Support\HtmlString;
 use Livewire\Attributes\{Locked,Url};
 use Paymenter\Extensions\Servers\Domains\{Admin\Resources\TldResource, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{
-    CatalogueSalesNotice, HelpHint, Sheet, StaffTabs, StatusMark, TableColumns,
+    CatalogueSalesNotice, HelpHint, LineColumn, Sheet, StatusMark, TableColumns,
 };
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\{SellHere,SettingsActions};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{PriceList, SellTable, TldFacts, TldTerms};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -31,13 +31,13 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader,State};
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,OfferRow};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,OfferRow,Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Offers};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
-/** Both catalogue views use the same account price table and saved settings. */
+/** One row per TLD, with a line for each registrar account that lists it. */
 class WhatYouSell extends Page implements HasTable
 {
     use InteractsWithTable {
@@ -56,19 +56,6 @@ class WhatYouSell extends Page implements HasTable
     protected static ?string $title='TLDs & pricing';
     protected static bool $isDiscovered = false; // Registered at the TLD resource index.
     protected string $view='domains::admin.what-you-sell';
-    protected static ?\Filament\Pages\Enums\SubNavigationPosition $subNavigationPosition=\Filament\Pages\Enums\SubNavigationPosition::Top;
-    public function getSubNavigation(): array
-    {
-        $filters=$this->tableFilters??[];
-        unset($filters['for_sale']);
-        return StaffTabs::tldCatalogue($this->switchedOn('for_sale')?'For sale':'All TLDs',array_filter([
-            'account'=>$this->account,'tld'=>$this->tld,'years'=>$this->years()===1?null:$this->years(),
-            'search'=>$this->getTableSearch()!==''||$this->tld!==null?$this->getTableSearch():null,
-            'filters'=>$filters?:null,'sort'=>$this->tableSort,
-        ],static fn($value)=>$value!==null));
-    }
-    public function getTitle(): string {return ($this->switchedOn('for_sale')?'For sale':'All TLDs').' - TLDs & pricing';}
-    public function getHeading(): string {return 'TLDs & pricing';}
     #[Url] public ?int $account=null;
     #[Url] public ?string $tld=null;
     #[Url] public int $years=1;
@@ -77,14 +64,16 @@ class WhatYouSell extends Page implements HasTable
     #[Url(as:'filters')] public ?array $tableFilters=null;
     public string $newEnding='';
     #[Locked] public string $reviewStamp='';
+    /** The open Sell here dialog: each price choice with its amounts and review. */
+    #[Locked] public array $move=[];
     /** One request only, so a long list stays out of the page state. */
     private ?SellTable $reads=null;
     /** True only while warningQuery() builds its query. */
     private bool $warningCandidates=false;
     private ?array $accountNames=null;
+    private ?array $allBindings=null;
     private array $rights=[];
     public static function canAccess(): bool {return Staff::can();}
-    public static function getNavigationLabel(): string {return 'For sale';}
     public static function salesUrl(array $parameters = []): string
     {
         if (blank($parameters['tld'] ?? null)) {
@@ -94,13 +83,10 @@ class WhatYouSell extends Page implements HasTable
         return TldResource::getUrl('index', $parameters);
     }
 
-    public function mount(bool $allTlds=false): void
+    public function mount(): void
     {
         AccountPageReads::begin();Staff::requireView();
-        if ($allTlds) {
-            if ($this->account===null&&!request()->query->has('account')) {$this->account=self::ALL;}
-            $this->tableFilters['for_sale']??=['isActive'=>false];
-        }
+        if ($this->account===null&&!request()->query->has('account')) {$this->account=self::ALL;}
         $this->tableSearch=is_scalar($this->tableSearch)?(string)$this->tableSearch:'';
         if ($this->tableSearch===''&&!request()->query->has('search')) {$this->tableSearch=$this->tld??'';}
         $this->keepChoices();
@@ -155,11 +141,13 @@ class WhatYouSell extends Page implements HasTable
     {
         try{return AccountBindings::binding(Account::pageOrFail($server));}catch(\Exception){return null;}
     }
-    /** @return array<int,AccountBinding> the accounts this view reads */
+    /** @return array<int,AccountBinding> every account that can have a line in a row */
+    private function allBindings(): array
+    { return $this->allBindings??=collect(array_keys($this->accounts()))->mapWithKeys(fn(int $id)=>[$id=>$this->bindingOf($id)])->filter()->all(); }
+    /** @return array<int,AccountBinding> the accounts whose TLDs this view lists */
     private function bindings(): array
     {
-        $servers=$this->account===self::ALL?array_keys($this->accounts()):array_filter([$this->account]);
-        return collect($servers)->mapWithKeys(fn(int $id)=>[$id=>$this->bindingOf($id)])->filter()->all();
+        return $this->account===self::ALL?$this->allBindings():array_filter([(int)$this->account=>$this->binding()]);
     }
     /** Years are a cost view: staff without costs stay on the page they had. */
     public function years(): int {return $this->canSeeCosts()?$this->years:1;}
@@ -185,7 +173,7 @@ class WhatYouSell extends Page implements HasTable
         return $this->reads??=new SellTable(
             $this->bindings(),$this->years(),$this->canSeeCosts(),fn()=>$this->getTableRecords()->items(),
             $this->catalogue(),fn()=>$this->warningQuery(),
-            queueRecovery:$this->account!==self::ALL&&$this->switchedOn('for_sale'),
+            queueRecovery:$this->account!==self::ALL&&$this->switchedOn('for_sale'),accounts:$this->allBindings(),
         );
     }
     public function getFilteredTableQuery(): ?Builder
@@ -202,7 +190,7 @@ class WhatYouSell extends Page implements HasTable
     }
     private function reload(): void
     {
-        $this->reads=$this->reasons=null;
+        $this->reads=$this->feeds=$this->fields=$this->allBindings=null;
         // All accounts only reads: its table shows the same rows without saving them.
         $this->reviewStamp=$this->account?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($this->account):'';
         $this->flushCachedTableRecords();
@@ -363,7 +351,7 @@ class WhatYouSell extends Page implements HasTable
                     ->description(new HtmlString(e($cause).(!isset($progress['succeeded_at'])?'No prices have been read yet.':Sheet::moment((int)$progress['succeeded_at'],'Prices updated')->toHtml().'.')
                         .(isset($progress['due_at'])?' '.Sheet::moment((int)$progress['due_at'],'Next update')->toHtml().'.':'')))
                     ->footer($all&&!$readerFailed?$button('Show this account',TldResource::getUrl('index',$scope)):null);
-            }elseif(!$readerFailed&&isset($this->table)&&($feed=$this->reasons()['feeds'][$server]??null)){
+            }elseif(!$readerFailed&&isset($this->table)&&($feed=$this->feeds()[$server]??null)){
                 $components[]=Html::make(StatusMark::line($feed['tone'],$name.' prices: '.State::from($feed['state'])->label(),'sell-feed-'.$server,$feed['next']));
             }
         }
@@ -407,20 +395,15 @@ class WhatYouSell extends Page implements HasTable
         if(!$this->otherNarrowing()){
             return $this->switchedOn('for_sale')&&$this->reads()->rows(null)->exists()?'No TLDs are for sale.':'No prices yet.';
         }
-        if($this->forSaleHides()){return self::NOT_FOR_SALE;}
         $only=$this->show()!==null&&!$this->hasTableSearch()&&!$this->otherFilters();
         return $only&&$this->reads()->leftOutExplains($this->show())?self::LEFT_OUT:'No TLDs match.';
     }
     private const LEFT_OUT='No prices to show. Some TLDs are left out.';
-    private const NOT_FOR_SALE='No TLDs for sale match.';
-    /** For sale alone hides what the search finds, so turning it off, with the search kept, shows those TLDs. */
-    private function forSaleHides(): bool
-    {return $this->switchedOn('for_sale')&&$this->show()===null&&$this->getTableRecords()->isEmpty()&&$this->warningQuery()->exists();}
     private function focused(): bool {return $this->tld!==null&&$this->getTableSearch()===$this->tld;}
     private function switchedOn(string $filter): bool {return (bool)($this->getTableFilterState($filter)['isActive']??false);}
     private function otherFilters(): bool
     {
-        return $this->switchedOn('country')||$this->switchedOn('no_cost')||$this->switchedOn('needs_attention')
+        return $this->switchedOn('country')||filled($this->getTableFilterState('cheaper')['value']??null)||$this->switchedOn('no_cost')||$this->switchedOn('needs_attention')
             ||filled($this->getTableFilterState('server_id')['value']??null)||filled($this->getTableFilterState('registrar_key')['value']??null);
     }
     private function otherNarrowing(): bool {return $this->hasTableSearch()||$this->show()!==null||$this->otherFilters();}
@@ -435,61 +418,101 @@ class WhatYouSell extends Page implements HasTable
             $shared=SellTable::sharedCause($repairable);
             return ($restore!==''?$restore.' ':'').($shared===null?($restore!==''?"For the other TLDs, clear filters, then open each one and use Edit prices.":"Their pricing can't be read. Clear filters, then open each one and use Edit prices."):$shared);
         }
-        if($this->emptyHeading()===self::NOT_FOR_SALE){return 'Matching TLDs are not for sale. Turn off For sale to see them.';}
         if($this->otherNarrowing()){return null;}
         if($this->emptyHeading()==='No TLDs are for sale.'){return 'Clear filters to see every TLD.';}
         return $this->readerNeedsAttention()?'No prices have been read from this account.':'Prices appear after the first update.';
     }
-    private ?array $reasons=null;
-    /** Show each step once per row, preferring Status, then visible prices, then costs. A wait on the price feed shows once per account, and an account that can't be read has the warning above the list. */
-    private function reasons(): array
+    private ?array $fields=null;
+    private ?array $feeds=null;
+    /** @return list<string> the main line's shown price and cost cells, as action:field */
+    private function moneyFields(): array
     {
-        if($this->reasons!==null){return $this->reasons;}
-        $unique=$feeds=[];$visible=$this->getTable()->getVisibleColumns();
+        if($this->fields!==null){return $this->fields;}
+        $shown=$this->getTable()->getVisibleColumns();$this->fields=[];
+        foreach(array_keys(SellTable::SALES) as $action){foreach(['price','cost'] as $field){if(isset($shown[$action.'_'.$field])){$this->fields[]=$action.':'.$field;}}}
+        return $this->fields;
+    }
+    /** A wait on the price feed shows once per account above the list. @return array<int,array> */
+    private function feeds(): array
+    {
+        if($this->feeds!==null){return $this->feeds;}
+        $this->feeds=[];
         foreach($this->getTableRecords()->items() as $row){
-            $seen=[];$cells=isset($visible['status'])?['status'=>$this->reads()->status($row)]:[];
-            foreach(['price','cost'] as $field){
-                foreach(array_keys(PriceList::ACTIONS) as $action){
-                    $column=$action.'_'.$field;
-                    if(isset($visible[$column])){$cells[$column]=$this->reads()->cell($row,$action,$field);}
-                }
-            }
-            foreach($cells as $column=>$cell){
-                if(empty($cell['next'])||!empty($cell['sellerChoice'])||!empty($cell['accountFailure'])||!empty($cell['setup'])){continue;}
-                if(!empty($cell['feedWait'])){$feeds[$row->server_id]??=$cell;continue;}
-                if(isset($seen[(string)$cell['next']])){continue;}
-                $seen[(string)$cell['next']]=true;
-                $unique[SellTable::key($row)][$column]=$cell['next'];
-            }
+            if(($main=$this->reads()->main($row))===null||isset($this->feeds[$main->server_id])){continue;}
+            $cells=[$this->reads()->status($row,$this->moneyFields())['step'],...array_map(fn(string $field)=>$this->reads()->cell($row,...explode(':',$field)),$this->moneyFields())];
+            $wait=collect($cells)->first(static fn(array $cell)=>!empty($cell['feedWait'])&&empty($cell['sellerChoice'])&&empty($cell['accountFailure'])&&empty($cell['setup']));
+            if($wait!==null){$this->feeds[(int)$main->server_id]=$wait+['tone'=>'gray'];}
         }
-        return $this->reasons=compact('unique','feeds');
+        return $this->feeds;
     }
     /** A search or filter is why rows are gone, so the way back is to clear it, not to read prices again. */
     private function narrowed(): bool {return $this->otherNarrowing()||$this->switchedOn('for_sale');}
-    /** Cost, Price and Profit for one sale. Renew and Transfer start off so the page stays one screen wide. */
+    /** A column whose cells show one line per registrar account. */
+    private function lines(string $name,string $label,\Closure $line): LineColumn
+    {
+        return LineColumn::make($name)->label($label)->marked(fn(OfferRow $record)=>$this->reads()->forSaleAt($record))
+            ->state(fn(OfferRow $record)=>array_map(fn(Tld $tld)=>$line($record,$tld),$this->reads()->lines($record)));
+    }
+    private static function amount(array $cell): string|HtmlString|null
+    {
+        if($cell['text']===null||$cell['tone']===null&&$cell['hint']===null){return $cell['text'];}
+        $hint=$cell['hint']===null?'':' x-tooltip="{content:'.e(\Illuminate\Support\Js::from($cell['hint'])).',theme:$store.theme}"';
+        return new HtmlString('<span class="domains-amount-'.e($cell['tone']??'plain').'"'.$hint.'>'.e($cell['text']).'</span>');
+    }
+    /** Price, Cost and Profit for one sale. A registrar that can't do it says so in the middle one. */
     private function moneyGroup(string $action): ColumnGroup
     {
-        $cell=fn(OfferRow $record,string $field)=>$this->reads()->cell($record,$action,$field);
-        $column=fn(string $field,string|\Closure $label)=>TextColumn::make($action.'_'.$field)->label($label)->alignEnd()->extraHeaderAttributes(['class'=>'domains-sell-'.$action])->extraCellAttributes(['class'=>'domains-sell-'.$action])->visible(fn()=>$this->canSeeCosts())->toggleable(isToggledHiddenByDefault:$action!=='register')
-            ->description(fn(OfferRow $record)=>$this->reasons()['unique'][SellTable::key($record)][$action.'_'.$field]??null)
-            ->url(fn(OfferRow $record)=>match($cell($record,$field)['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$this->reads()->tldId($record)]),'account'=>RegistrarAccount::getUrl(['account'=>$record->server_id]),default=>null})
-            ->state(fn(OfferRow $record)=>$cell($record,$field)['text'])->color(fn(OfferRow $record)=>$cell($record,$field)['tone'])->tooltip(fn(OfferRow $record)=>$cell($record,$field)['hint'])
-            ->badge(fn(OfferRow $record)=>$cell($record,$field)['mark'])->extraAttributes(function(OfferRow $record)use($cell,$field,$action){
-                $value=$cell($record,$field);
-                return $value['mark']?StatusMark::attributes($value['tone'],'sell-'.SellTable::key($record).'-'.$action.'-'.$field):[];
-            });
-        return ColumnGroup::make(PriceList::ACTIONS[$action],[
-            $column('cost',$action==='register'?fn()=>$this->years().'-year cost':'Cost')->sortable(fn()=>$action==='register'&&$this->years()===1),
-            $column('price','Price')->headerTooltip('The saved customer price for the selected term. It can differ from the current rule.'),
-            $column('profit','Profit')->headerTooltip('Estimated profit is the saved price minus registrar cost and the card fee. The fixed fee applies once per payment.'),
-        ])->alignCenter();
+        $column=fn(LineColumn $column)=>$column->alignEnd()->extraHeaderAttributes(['class'=>'domains-sell-'.$action])->extraCellAttributes(['class'=>'domains-sell-'.$action.' domains-sell-'.str($column->getName())->after('_')])
+            ->visible(fn()=>$this->canSeeCosts())->toggleable();
+        $amount=function(string $field)use($action):\Closure {
+            return function(OfferRow $record,Tld $line)use($action,$field){
+                if($this->reads()->offersNothing($line)){return null;}
+                $shown=array_values(array_filter(['price','cost','profit'],fn(string $name)=>isset($this->getTable()->getVisibleColumns()[$action.'_'.$name])));
+                if(($limit=$this->reads()->limit($line,$action))!==null){return $field===$shown[intdiv(count($shown),2)]?new HtmlString('<span class="domains-amount-limit">'.e($limit).'</span>'):null;}
+                // The price stands with the registrar that sells the TLD, or would.
+                if($field==='price'){return $this->reads()->main($record)?->is($line)?self::amount($this->reads()->cell($record,$action,'price')):null;}
+                $amount=self::amount($this->reads()->amount($record,$line,$action,$field));
+                // An old cost says so where its profit would stand.
+                return $field===end($shown)&&($why=$this->reads()->oldCost($record,$line,$action))!==null?HelpHint::beside((string)$amount,$why):$amount;
+            };
+        };
+        return ColumnGroup::make(SellTable::SALES[$action],[
+            $column($this->lines($action.'_price','Price',$amount('price')))->headerTooltip($action==='register'?'What customers pay for the chosen years. It can differ from the current pricing rule until prices are published.':null),
+            $column($this->lines($action.'_cost','Cost',$amount('cost')))->sortable(condition:fn()=>$action==='register'&&$this->years()===1,query:fn(Builder $query,string $direction)=>$query->orderBy('register_cost',$direction)),
+            $column($this->lines($action.'_profit','Profit',$amount('profit')))->headerTooltip($action==='register'?'Price minus the registrar’s cost and the card fee. Green is the highest of the registrars, red is a loss.':null),
+        ])->extraHeaderAttributes(['class'=>'domains-sell-'.$action]);
     }
+    /** One registrar's place in the Status column: the TLD's sale state, or the mark that moves its new orders there. */
+    private function statusLine(OfferRow $record,Tld $line): HtmlString
+    {
+        $state=$this->reads()->main($record)?->is($line)?$this->reads()->status($record,$this->moneyFields()):$this->reads()->other($line);
+        if($state===null){return $this->sellMark($line);}
+        $badge=$this->badges[$state['tone'].':'.$state['label']]??=view('filament::components.badge',['color'=>$state['tone'],'size'=>'sm','slot'=>new HtmlString(e($state['label']))])->render();
+        $url=match($state['step']['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$line->id]),'account'=>RegistrarAccount::getUrl(['account'=>$line->server_id]),default=>null};
+        if($url!==null){$badge='<a href="'.e($url).'">'.$badge.'</a>';}
+        $html='<span class="domains-sell-state" '.(new \Illuminate\View\ComponentAttributeBag(StatusMark::attributes($state['tone'],'sell-'.SellTable::key($line))))->toHtml().'>'.$badge.'</span>';
+        return ($state['why']??null)===null?new HtmlString($html):HelpHint::beside($html,$state['why'],'Why .'.$line->tld.' is '.lcfirst($state['label']));
+    }
+    private ?bool $maySell=null;
+    /** Each status is drawn once a page. @var array<string,string> */
+    private array $badges=[];
+    /** An empty mark where the seller has a filled one. Staff who can't move orders see it without its button. */
+    private function sellMark(Tld $line): HtmlString
+    {
+        $mark='<svg viewBox="0 0 16 18" aria-hidden="true"><path d="M8 1 15 5v8l-7 4-7-4V5z"/></svg>';
+        if(!($this->maySell??=SellHere::allowed())){return new HtmlString('<span class="domains-sell-mark">'.$mark.'<span class="domains-sr">Not the registrar for new orders</span></span>');}
+        return new HtmlString('<button type="button" class="domains-sell-mark" aria-label="Sell .'.e($line->tld).' at '.e($this->reads()->name($line)).'" wire:click="mountAction(\'sellHere\','
+            .e(\Illuminate\Support\Js::from(['tld'=>$line->tld,'server'=>(int)$line->server_id])).')">'.$mark.'<span>Sell here</span></button>');
+    }
+    public function sellHereAction(): Action {return SellHere::action();}
+    /** Another registrar sells a TLD now, so its row reads afresh. */
+    public function movedOrders(): void {$this->move=[];$this->reload();}
     /** Bulk edit's fields. With one TLD they say what that TLD has now, since this is also how a single row is edited. */
     private function editFields(OfferRow|null $one): array
     {
         $rule=$one===null?null:$this->reads()->rule((int)$one->server_id);$longest=($one?->longest?:null)??$rule['years']??null;$transfer=$one?->transfer??$rule['transfers']??null;
         // A saved null term reads back as 0: no own term, so the default applies.
-        $tld=$one===null?null:\Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$one->server_id)->where('tld',$one->tld)->first();
+        $tld=$one===null?null:Tld::where('server_id',$one->server_id)->where('tld',$one->tld)->first();
         if($tld!==null){
             try{$transfer=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::savedTransfers($tld,$rule);}
             catch(\JsonException|\TypeError){$transfer=null;} // Leave unreadable intent unchanged; the save still refuses it.
@@ -552,16 +575,15 @@ class WhatYouSell extends Page implements HasTable
             ->defaultSort('tld')->paginated([25,50,100])->defaultPaginationPageOption(25)->searchPlaceholder('Search TLDs')
             ->emptyStateHeading(fn()=>$this->emptyHeading())
             ->emptyStateDescription(fn()=>$this->emptyDescription())
-            ->emptyStateActions([Action::make('show_not_for_sale')->label('Turn off For sale')->color('gray')
-                ->visible(fn()=>$this->emptyHeading()===self::NOT_FOR_SALE)->action(fn()=>$this->removeTableFilter('for_sale')),
-                Action::make('clear')->label(fn()=>$this->show()!==null||$this->otherFilters()||$this->switchedOn('for_sale')?'Clear filters':'Clear search')->color('gray')
+            ->emptyStateActions([Action::make('clear')->label(fn()=>$this->show()!==null||$this->otherFilters()||$this->switchedOn('for_sale')?'Clear filters':'Clear search')->color('gray')
                 ->visible(fn()=>$this->narrowed()&&!$this->focused())->action(function():void {$this->removeTableFilters();$this->resetTableSearch();})])
             // The heading and its next step read as one line, so the empty state's Clear filters is the one clear button.
             ->filtersRemoveAllAction(fn(Action $action)=>$action->hidden(fn()=>$this->getTableRecords()->isEmpty()))
+            ->columnManagerColumns(2)->columnManagerWidth(\Filament\Support\Enums\Width::Small)
             // Merged, so the panel skin's table class stays and this head matches every other table.
             ->extraAttributes(['class'=>'domains-sell-table'],merge:true)
             ->filters([
-                Filter::make('for_sale')->label('For sale')->default(fn()=>$this->tld===null)->query(fn($query)=>$this->reads()->forSale($query)),
+                Filter::make('for_sale')->label('For sale')->query(fn($query)=>$this->reads()->forSale($query)),
                 Filter::make('country')->label('Country TLDs')->query(fn($query)=>$query->where(fn($q)=>$q->where('tld','like','__')->orWhere('tld','like','%.__'))),
                 Filter::make('no_cost')->label('No cost yet')->query(fn($query)=>$query->whereNull('register_cost')),
                 SelectFilter::make('registrar_key')->label('Registrar')->options(Accounts::NAMES),
@@ -570,6 +592,8 @@ class WhatYouSell extends Page implements HasTable
                     $account=filter_var($this->getTableFilterState('server_id')['value']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])?:$this->account;
                     return $query->whereIn('id',TldTerms::summary($account?:null)['attention']);
                 }),
+                SelectFilter::make('cheaper')->label('Cheaper elsewhere')->visible($costs)->options(['any'=>'Any',...SellTable::SALES])
+                    ->query(fn($query,array $data)=>blank($data['value']??null)?$query:$this->reads()->cheaperElsewhere($query,(string)$data['value'])),
                 SelectFilter::make('show')->label('Show')->placeholder(PriceList::FILTERS['all'])->visible($costs)->options(array_diff_key(PriceList::FILTERS,['all'=>true]))
                     ->indicateUsing(fn(array $state)=>($value=self::showFilter($state['value']??null))===null?null:PriceList::FILTERS[$value])
                     ->query(fn($query,array $data)=>($value=self::showFilter($data['value']??null))===null?$query:$this->reads()->only($query,$value,$this->warningCandidates)),
@@ -578,19 +602,18 @@ class WhatYouSell extends Page implements HasTable
                 TableColumns::identity(TextColumn::make('tld')->label('TLD')->extraCellAttributes(['class'=>'domains-sell-pin'])->extraHeaderAttributes(['class'=>'domains-sell-pin'])->fontFamily('mono')->sortable()->formatStateUsing(fn(string $state)=>'.'.$state)
                     ->url(fn(OfferRow $record) => $this->detailUrl($record)),fn(OfferRow $record) => $this->detailUrl($record))
                     ->searchable(query:fn($query,string $search)=>$query->where('tld','like','%'.strtolower(ltrim(trim($search),'.')).'%')),
-                TextColumn::make('status')->label('Status')->extraHeaderAttributes(['class'=>'domains-sell-status'])->extraCellAttributes(['class'=>'domains-sell-status'])->badge()->state(fn(OfferRow $record)=>$this->reads()->status($record)['label'])
-                    ->color(fn(OfferRow $record)=>$this->reads()->status($record)['tone'])->extraAttributes(fn(OfferRow $record)=>StatusMark::attributes($this->reads()->status($record)['tone'],'sell-'.$record->server_id.'-'.$record->tld))
-                    // Recovery is visible for every tone, including staff who cannot edit.
-                    ->description(fn(OfferRow $record)=>$this->reasons()['unique'][SellTable::key($record)]['status']??null)
-                    ->url(fn(OfferRow $record)=>match($this->reads()->status($record)['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$this->reads()->tldId($record)]),'account'=>RegistrarAccount::getUrl(['account'=>$record->server_id]),default=>null}),
-                ...array_map(fn(string $action)=>$this->moneyGroup($action),array_keys(PriceList::ACTIONS)),
+                $this->lines('registrar','Registrar',fn(OfferRow $record,Tld $line)=>$this->reads()->name($line))->toggleable(),
+                $this->lines('status','Status',fn(OfferRow $record,Tld $line)=>$this->statusLine($record,$line))->disabledClick()->toggleable(),
+                ...array_map(fn(string $action)=>$this->moneyGroup($action),array_keys(SellTable::SALES)),
                 TextColumn::make('renewal')->label('Renewal price')->visible(fn()=>!$this->canSeeCosts())->alignEnd()
                     ->state(fn(OfferRow $record)=>$this->reads()->renewal($record)),
-                TextColumn::make('account_name')->label('Registrar account')->state(fn(OfferRow $record)=>$this->accounts()[(int)$record->server_id]??null)
-                    ->suffix(fn(OfferRow $record)=>DemoData::label($this->reads()->isDemo($record),$this->reads()->isTest($record),inline:true)),
-                TextColumn::make('holders')->label('Domains')->alignEnd()->state(fn(OfferRow $record)=>Fact::count($this->reads()->holders($record))->text),
-                TextColumn::make('terms')->label('Terms')->toggleable(isToggledHiddenByDefault:true)->state(fn(OfferRow $record)=>$this->reads()->terms($record)),
-                TextColumn::make('pricing')->label('Pricing')->visible($costs)->toggleable(isToggledHiddenByDefault:true)->state(fn(OfferRow $record)=>$this->reads()->pricing($record)),
+                $this->lines('account_name','Registrar account',fn(OfferRow $record,Tld $line)=>new HtmlString(e($this->accounts()[(int)$line->server_id]??'').DemoData::label($this->reads()->isDemo($line),$this->reads()->isTest($line),inline:true)))->extraCellAttributes(['class'=>'domains-sell-more'])->toggleable(isToggledHiddenByDefault:true),
+                $this->lines('holders','Domains',fn(OfferRow $record,Tld $line)=>Fact::count($this->reads()->holders($line))->text)->alignEnd()->extraCellAttributes(['class'=>'domains-sell-more'])->toggleable(isToggledHiddenByDefault:true),
+                $this->lines('terms','Terms',fn(OfferRow $record,Tld $line)=>$this->reads()->terms($line))->extraCellAttributes(['class'=>'domains-sell-more'])->toggleable(isToggledHiddenByDefault:true),
+                LineColumn::make('pricing')->label('Pricing')->visible($costs)->extraCellAttributes(['class'=>'domains-sell-more'])->toggleable(isToggledHiddenByDefault:true)->state(fn(OfferRow $record)=>[$this->reads()->pricing($record)]),
+                $this->lines('three_years','3-year cost',fn(OfferRow $record,Tld $line)=>$this->reads()->threeYears($line))->alignEnd()->visible($costs)->extraCellAttributes(['class'=>'domains-sell-more'])->toggleable(isToggledHiddenByDefault:true),
+                $this->lines('restore_cost','Restore cost',fn(OfferRow $record,Tld $line)=>$this->reads()->restoreCost($line))->alignEnd()->visible($costs)->extraCellAttributes(['class'=>'domains-sell-more'])->toggleable(isToggledHiddenByDefault:true),
+                $this->lines('privacy','WHOIS privacy',fn(OfferRow $record,Tld $line)=>$this->reads()->privacy($line))->extraCellAttributes(['class'=>'domains-sell-more'])->toggleable(isToggledHiddenByDefault:true),
             ])
             ->currentSelectionLivewireProperty('selectedTableRecords')
             ->toolbarActions([

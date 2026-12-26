@@ -278,6 +278,7 @@
     "Domains/Registrars/Dispatch/RegistrarFactories.php": ["tests/enom-multiyear-native-test.php"],
     "Domains/Catalogue/Staff/Snapshots.php": ["tests/staff-tld-catalogue-test.php", "tests/staff-tld-page-test.php", "tests/staff-multi-year-cost-test.php"],
     "Domains/Admin/Support/StaffTabs.php": ["tests/staff-operations-test.php"],
+    "Domains/resources/views/admin/sell-here.blade.php": ["tests/staff-sales-setup-action-test.php"],
     "Domains/Transfer/Input/TransferPreflight.php": ["tests/owner-actions-test.php"],
     "Domains/Transfer/Input/TransferPrecheck.php": ["tests/owner-actions-test.php"],
     "Domains/Money/Complimentary/ComplimentaryCosts.php": ["tests/complimentary-approval-view-test.php"],

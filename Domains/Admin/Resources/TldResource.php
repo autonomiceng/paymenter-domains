@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\{SetUpSales,ViewTld};
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
+use Paymenter\Extensions\Servers\Domains\Models\Tld;
 class TldResource extends Resource
 {
     protected static ?string $model=Tld::class;
@@ -34,21 +34,11 @@ class TldResource extends Resource
     public static function canGloballySearch(): bool {return false;}
     public static function getEloquentQuery(): Builder
     {Staff::requireView();return TldFacts::bound(parent::getEloquentQuery())->with('server:id,name');}
-    /** Accounts whose last price sync failed, with the stored cause in words. */
-    public static function syncFailures(): array
-    {
-        $out=[];
-        foreach(Account::query()->whereIn('server_id',\App\Models\Server::where('extension','Domains')->where('type','server')->select('id'))->orderBy('server_id')->get() as $a){
-            if($failure=TldFacts::syncFailure((int)$a->server_id)){$out[]=['account'=>(string)\App\Models\Server::whereKey($a->server_id)->value('name').' (account '.$a->server_id.')',...$failure];}
-        }
-        return $out;
-    }
     public static function getPages(): array
     {
         return [
             'index'=>new PageRegistration(WhatYouSell::class,fn(Panel $panel)=>Route::get('/',WhatYouSell::class)
-                ->middleware(WhatYouSell::getRouteMiddleware($panel))->withoutMiddleware(WhatYouSell::getWithoutRouteMiddleware($panel))
-                ->defaults('allTlds',true)),
+                ->middleware(WhatYouSell::getRouteMiddleware($panel))->withoutMiddleware(WhatYouSell::getWithoutRouteMiddleware($panel))),
             'sales-setup'=>SetUpSales::route('/set-up-sales'),
             'view'=>ViewTld::route('/{record}'),
             'history'=>TldResource\Pages\TldHistory::route('/{record}/history'),

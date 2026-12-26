@@ -39,7 +39,7 @@ foreach(array_chunk($batch,100) as $chunk){DB::table('domains_tlds')->insert($ch
 $page=[];$table=new SellTable([$binding->serverId=>$binding],1,true,static function()use(&$page){return $page;},$source);
 DB::enableQueryLog();DB::flushQueryLog();
 $pager=$table->rows(null)->orderBy('tld')->paginate(25);$page=$pager->items();
-foreach($page as $row){$table->status($row);$table->terms($row);$table->cell($row,'register','price');}
+foreach($page as $row){$table->status($row);$table->terms($table->lines($row)[0]);$table->cell($row,'register','price');}
 $count=count(DB::getQueryLog());DB::disableQueryLog();
 same(599,$pager->total(),'Converted identities paginate without shadow sales rows');expect($count<100,'Bounded 25-row Staff page, got '.$count.' queries');
 // Render the real Filament table against the converted query, including search, filters and paging.
@@ -52,7 +52,7 @@ public function binding():?\Paymenter\Extensions\Servers\Domains\Data\AccountBin
 // Off-page warnings are counted without loading their prices.
 $last=Tld::where('server_id',$binding->serverId)->where('tld','like','scale%')->orderByDesc('tld')->firstOrFail();
 DB::table('domains_tlds')->where('id',$last->id)->update(['catalogue_intent'=>'{"sell":']);
-$component=\Livewire\Livewire::actingAs($actor)->test(OfferStaffPage::class)->filterTable('for_sale',false)->assertSee('12.00');
+$component=\Livewire\Livewire::actingAs($actor)->withQueryParams(['account'=>$binding->serverId])->test(OfferStaffPage::class)->assertSee('12.00');
 same(599,$component->instance()->getTableRecords()->total(),'Real rendered table preserves paginator');
 $component->set('tableRecordsPerPage',25);same(25,count($component->instance()->getTableRecords()->items()),'Fixture: the page draws 25 TLDs');
 $component->assertSee('Prices left out for .')->assertSee('It is on another page of this list.');

@@ -141,7 +141,7 @@ expect(str_contains($to['reason'], '.com') && !str_contains($to['reason'], '.org
 expect(TldFacts::history($here, (int) $org->id)[0]['change'] === $from['change'], 'The TLD that stopped has the change in its own History');
 // The count of what stopped opens the account's own list, where those TLDs are and say why.
 same(2, substr_count($page()->html(), 'href="'.e(TldResource::getUrl('index', ['account' => $here])).'"'), 'The count and its button open the same list');
-Livewire::actingAs($staff)->withQueryParams(['account' => $here])->test(WhatYouSell::class, ['allTlds' => true])->assertSee('.org')->assertSee('.info');
+Livewire::actingAs($staff)->withQueryParams(['account' => $here])->test(WhatYouSell::class)->assertSee('.org')->assertSee('.info');
 // While requests are off nothing sells here, so with nowhere to move there is nothing to ask either.
 DB::table('domains_accounts')->where('server_id', $here)->update(['sales_enabled' => true, 'processing_enabled' => false]);
 DB::table('domains_accounts')->where('server_id', $there)->update(['sales_enabled' => false]);
