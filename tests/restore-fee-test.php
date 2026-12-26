@@ -137,5 +137,5 @@ $limiter = staffUser([Staff::VIEW, Staff::POLICY, Review::permission('call_limit
 Livewire::actingAs($limiter)->test(RegistrarAccount::class, ['account' => $first])->assertSuccessful()
     ->mountAction(Filament\Actions\Testing\TestAction::make('call_limits_'.$first)->schemaComponent(true, 'content'))
     ->setActionData(['day' => '2000', 'minute' => '61', 'reason' => 'Adjust synthetic call limits'])->callMountedAction()->assertHasNoActionErrors();
-same(['day' => 2000, 'minute' => 61], Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit::limits((string) Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $first)->sole()->stable_identity), 'Set how many calls we make to a registrar in a minute and a day.');
+same(['day' => 2000, 'minute' => 61], Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit::limits((string) Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $first)->sole()->stable_identity), 'registrar.call-limit: Set how many calls we make to a registrar in a minute and a day.');
 $nativeSuccessful = true; echo "Restore fees follow the registrar's price, the account's cost and Default pricing.\n";

@@ -55,7 +55,7 @@ $cases['recovery'] = static function () use (&$registration, &$makeEngine, &$bin
     $registration->mode = 'clean'; $registration->calls = []; $registration->purchases = []; $makeEngine($binding, $exchange);
     $op = $new('three-year-short-readback.example.com', term: 3); $money = $nativeMoney();
     $result = $runRegistration($op);
-    same([3], array_column($registration->purchases, 'NumYears'), 'M8 exactly one Purchase requests the paid three-year term');
+    same([3], array_column($registration->purchases, 'NumYears'), 'order.once: M8 exactly one Purchase requests the paid three-year term');
     same(['pending', 'registration_evidence_required', '2027-10-18'],
         [$result->state, $result->safe_code, ($result->acquisitionAttempt()?->attempt() ?? [])['registration']['response_expiry']], 'M8 short Purchase remains financially unresolved');
     $observation->name = $op->domain->domain; $observation->years = 3; $observation->expiryYears = 1; $observation->reference = '1234';

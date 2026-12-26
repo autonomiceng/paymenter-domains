@@ -22,7 +22,7 @@ DB::table('domains_obligation_alerts')->insert(['alert_key'=>DisputeRecoveries::
     'operation_id'=>$op->id,'first_seen'=>$committed->getTimestamp(),'last_seen'=>$committed->getTimestamp(),'resolved_at'=>$committed->getTimestamp()]);
 $delivery=static fn()=>DB::table(\Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->where('notice_key',hash('sha256',$domain->id.':recovery:'.$dispute));
 same(true,$reminders->remind((int)$domain->id),'The reminder check delivers the credit notice');
-same('notice_accepted',$delivery()->sole()->kind,'The credit notice has a recorded delivery');
+same('notice_accepted',$delivery()->sole()->kind,'email.dispute: The credit notice has a recorded delivery');
 $reminders->remind((int)$domain->id);
 same(1,$delivery()->count(),'Repeated reminder checks do not duplicate the credit notice');
 $nativeSuccessful=true;

@@ -70,6 +70,19 @@ def verdict(plan, count, tests):
     return tests == 'success', f'{count} native test(s): {tests}'
 
 
+def read_map(path=None):
+    """The test map. A key named twice is refused: JSON keeps only its last copy, so the first one's tests would drop out."""
+    path = path or MAP
+    def once(pairs):
+        seen = set()
+        for key, _ in pairs:
+            if key in seen:
+                raise SystemExit(f'{path.name}: "{key}" is named twice in one section; list all its tests under one key')
+            seen.add(key)
+        return dict(pairs)
+    return json.loads(path.read_text(), object_pairs_hook=once)
+
+
 def load_runner():
     """scripts/test.py owns the suite lists and the slow test names."""
     spec = importlib.util.spec_from_file_location('domains_test_runner', ROOT/'scripts/test.py')
@@ -289,7 +302,7 @@ def main():
         parser.error(f'unknown suite {args.suite}')
     suite_tests = set(listed[args.suite])
     all_tests = {t for paths in listed.values() for t in paths}
-    spec = json.loads(MAP.read_text())
+    spec = read_map()
     if args.all:
         nightly(spec)
         files, tests, notes = [], sorted(suite_tests), ['every test in the suite']

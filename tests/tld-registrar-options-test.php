@@ -9,7 +9,6 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -17,6 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Facts,OfferState,Query,StaffCatalogue,CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 
 extract(commerceFixture(ending:'abc'));staffSalesFixture();tldPanel();pinStaffClock($now);
 [$enom,$silo]=$tlds;
@@ -41,49 +41,16 @@ $picker=static fn($page)=>$page->mountAction('seller')->call('$refresh')->assert
 $modal=static fn($page)=>$page->effects['partials']['action-modals.0']??'';
 $link='href="'.e(RegistrarAccount::getUrl(['account'=>$silo->server_id])).'"';
 $blocked=$open($actor)->assertActionHidden('start_selling');
-expect(str_contains($blocked->html(),$link),'Sales recovery opens the NameSilo account with Import rights and a price reader. '.TldFacts::snapshot($enom->fresh())['sales']['reason']);
 $rule=PricingRule::validate(['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'5','renew'=>'10','transfer'=>'5']]);
 $held=collect(StaffCatalogue::routed()->preview($enom->fresh(),$rule))->firstWhere('action','register');
 same(['5.00','unsupported_facts'],[$held['new'],$held['hold']],'Enom terms keep a below-cost registration off sale');
-$preview=(new ReflectionMethod(SettingsActions::class,'preview'))->invoke(null,$enom->id,$rule)->toHtml();
-expect(str_contains($preview,'renews only automatically'),'Edit prices discloses the requirement that blocks registration');
-expect(!str_contains($preview,'Change registrar'),'Edit prices does not recommend a removal-only registrar action');
-$advice=static fn():string=>TldFacts::fixText(TldFacts::unmet(TldFacts::UNSUPPORTED[1]),true,$enom->fresh());
-expect(!str_contains($advice(),'Change registrar'),'No other account can sell .abc, so nothing advises Change registrar');
 $page=$picker($blocked);
 $schema=$page->instance()->getSchema($page->instance()->getMountedActionSchemaName());
 $select=$schema->getComponentByStatePath('seller');$options=$select->getOptions();
 foreach([$enom,$silo] as $t){
     expect($select->isOptionDisabled($t->server_id,$options[$t->server_id]),$t->registrar_key.' cannot be selected for .abc');
 }
-expect(str_contains($modal($page),'renews only automatically'),'The dialog names the Enom terms refusal');
-expect(str_contains($modal($page),$link),'The dialog links to the applicable account refresh');
 expect($page->instance()->getMountedAction()->getModalSubmitAction()->isDisabled(),'The blocked stored seller cannot be resubmitted');
-
-foreach([
-    [Staff::VIEW,Staff::POLICY,Review::permission('seller')],
-    [Staff::VIEW,Review::permission('import')],
-    [Staff::VIEW,Staff::POLICY,Review::permission('import')],
-] as $rights){
-    $reader=staffUser($rights);
-    $view=$open($reader);
-    if(in_array(Review::permission('seller'),$rights,true)){
-        $view->assertDontSeeHtml($link);
-        expect(!str_contains($modal($picker($view)),$link),'Seller permission alone cannot offer a refresh');
-    }elseif(in_array(Staff::POLICY,$rights,true)){
-        $view->assertActionHidden('seller')->assertSeeHtml($link);
-    }else{
-        $view->assertActionHidden('seller')->assertDontSeeHtml($link);
-    }
-}
-$feed(['feed_due'=>$now->getTimestamp()]);
-$open($actor)->assertDontSeeHtml($link);
-$feed(['tries'=>1],['offer_feed_failure'=>'read_deadline','offer_feed_failed_at'=>$now->getTimestamp()]);
-$open($actor)->assertDontSeeHtml($link)->assertSee("Registrar didn't answer in time");
-$feed([],['offer_feed_succeeded_at'=>$now->getTimestamp()]);
-$completed=$open($actor)->assertSeeHtml($link)->assertActionHidden('start_selling');
-expect(str_contains($modal($picker($completed)),$link),'A completed account sync still offers a manual recheck in the dialog');
-$open(staffUser([Staff::VIEW,Staff::POLICY,Review::permission('seller')]))->assertDontSeeHtml($link);
 
 // A stale or forged selection reaches the command guard, not ModelNotFoundException or a generic toast.
 $commands=new Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands(

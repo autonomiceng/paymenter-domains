@@ -112,8 +112,6 @@ $d=OfferState::decode(Account::where('server_id',$binding->serverId)->sole()->ca
 $entries=[];foreach([Tld::find($id),$org] as $t){$entries[]=[\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::override($binding,$t->tld,new \Paymenter\Extensions\Servers\Domains\Catalogue\Intent(sell:false)),OfferState::revision($t,$d,DB::table('domains_sales_policies')->where('tld',$t->tld)->first())];}
 DB::table('domains_tlds')->where('id',$org->id)->increment('catalogue_revision');$r=$review('acceptance');$before=StaffCommands::stamp($binding->serverId);$audits=count(Review::historyRows(Server::find($binding->serverId)));
 commerceReject(fn()=>$writer->reviewed($r,$entries,static fn()=>StaffCommands::stamp($binding->serverId)));same($before,StaffCommands::stamp($binding->serverId),'Second stale expected revision refuses before either batch write');same($audits,count(Review::historyRows(Server::find($binding->serverId))),'Stale batch has no audit');
-// A non-catalogue setting can compose a trusted current-mode guard without being forced through legacy().
-$r=new Review($actor->id,Review::ALL_ACCOUNTS,null,'unpaid_hold',Review::ticket($actor->id,Review::ALL_ACCOUNTS,null,'unpaid_hold',Review::ruleStamp('unpaid_hold')),'Synthetic non-catalogue review',static function(){same(1,DB::transactionLevel(),'Non-catalogue guard under review locks');});
-$writes->run($r,['minutes'=>90],$now);same(90,\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting::minutes(),'Normal settings retain reviewed flow');
+// A review opened before a newer catalogue generation publishes nothing.
 $staleReview=$review('publish',$id);advanceOfferGeneration();$before=StaffCommands::stamp($binding->serverId);commerceReject(fn()=>$commands->run($staleReview,[]));same($before,StaffCommands::stamp($binding->serverId),'Superseded reviewed publication writes nothing');
 $nativeSuccessful=true;echo "Offer staff reverse policy: ok\n";

@@ -52,14 +52,6 @@ function fixtureManagementSeal(Operation $op, DateTimeImmutable $at, array $read
     $op->reloadManagementAttempt();
 }
 
-/** Fixture-only removal of the step, attempt and evidence rows of $ids, so the operations themselves can be removed. */
-function fixtureDeleteOperationLedger(array $ids): void
-{
-    $steps = DB::table(OperationSchema::STEPS)->whereIn('operation_id', $ids)->pluck('id');
-    DB::table(OperationSchema::EVIDENCE)->whereIn('operation_id', $ids)->delete();
-    DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id', $steps)->delete();
-    DB::table(OperationSchema::STEPS)->whereIn('id', $steps)->delete();
-}
 
 /** Fixture-only adjustment of saved, encrypted registrar evidence. */
 function fixtureManagementReadback(Operation $op, array $entry): void

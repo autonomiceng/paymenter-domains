@@ -1,22 +1,39 @@
 <?php
-// MIT, Copyright (c) 2026 Autonomic Engineering. Native staff domain page and action boundaries.
+// Staff edits on the domain page, one reset case each: refusals, then contact and setting edits.
+// Record edits and replays keep their own files: a form's after-response start outlives the case reset.
+// MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/staff-domain-edits.php';
-use Filament\Actions\Testing\TestAction;
-use Illuminate\Support\Facades\{Auth,DB};
+require_once __DIR__.'/Support/fixture-cases.php';
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+// Each case starts from the same prepared fixture; rows, config, clock, container and fakes are restored after it.
+$fixture=get_defined_vars();
+$cases=[];
+$cases['refusals']=static function()use($fixture):void{extract($fixture);
 expect(isset(domainPage($view()->html())['auth_code_email']),'The page has the auth code row');
+// Same refusals as the owner, and the page says what to do.
+$viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);same([],DomainEditActions::for($d->fresh())['rows'],'View-only staff get no edits');Auth::setUser($actor);
+$processing=static fn(bool $on)=>DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['processing_enabled'=>$on]);$processing(false);
+$off=DomainEditActions::for($d->fresh());same([],$off['rows'],'Processing off hides edits, as it does for the owner');expect(str_contains((string)$off['held'],rtrim(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::ORDERS_OFF,'.')),'Processing off says what to do');
+same(null,$off['request'],'An active domain has no held request');
+same(null,$off['note'],'Orders off disables edit controls without inventing a current hold');
+// Email auth code names where the code goes, and is blocked with the reason while changes are on hold.
+$blockedRow=$view();$row=domainPage($blockedRow->html())['auth_code_email'];
+expect($row['blocked']&&$row['opens']===null&&str_contains($row['text'],OwnedDomains::authCodeRoute(OwnedDomains::authCodeRecipient($d)))&&str_contains($blockedRow->html(),e($off['held'])),'The blocked row names the way and the reason');
+$processing(true);
+same(['auth_code_email',false],[($row=domainPage($view()->html())['auth_code_email'])['opens'],$row['blocked']],'The live row offers its action');
+$d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'automatic_spend_paused'=>true]]);
+expect(str_contains((string)DomainEditActions::for($d->fresh())['held'],'orders are paused'),'Paused orders say what to do');
+echo "Staff domain edit permissions and holds passed.\n";$nativeSuccessful=true;
+};
+$cases['edits']=static function()use($fixture):void{extract($fixture);
 require __DIR__.'/Support/staff-site-nameservers.php';
 // Nameservers: the owner's validation and messages, then one credited request.
 $before=Operation::count();$edit('Nameservers','nameservers',['nameservers'=>'ns1.example.com.'])->assertNotified("Couldn't save this change");
@@ -53,6 +70,10 @@ DB::table('domains_operations')->where('id',$renewal->id)->delete();
 $lock = $open('Transfer lock','lock')->assertMountedActionModalSee(ManagementForms::lockRisk($d->domain));
 submitStaffAction($lock, ['locked'=>'0'])->assertNotified(ManagementForms::REQUESTED);
 $op=$last('lock');same(false,$op->payload['locked'],'Staff lock change reaches the request');$finish($op);
+// WHOIS privacy the customer bought and last read on: staff turn it off with the customer's own change.
+$state->privacy=$state->enabled=true;$d->update(['observation'=>[...$d->observation,'sections'=>[...$d->observation['sections']??[],'privacy'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection::section($d,['operation_key'=>'bought-privacy','at'=>$clock->now()->format(DATE_ATOM),'facts'=>['exists'=>true,'enabled'=>true]])]]]);
+$edit('WHOIS privacy','privacy_disable')->assertNotified(ManagementForms::REQUESTED);$finish($last('privacy_disable'));
+same(false,$state->enabled,"Turn a customer's WHOIS privacy on and off.");
 
 // Contacts: one contact for every role, with the owner's warning and messages.
 $contacts=$open('Contacts','contacts')->assertMountedActionModalSee(ManagementForms::CONTACTS_RISK);
@@ -74,32 +95,6 @@ $before=Operation::count();$contactReplay->callMountedAction()->assertNotified(M
 same($before,Operation::count(),'A finished contact save stays idempotent after saved contacts change');
 $staleContacts->callMountedAction();same($before,Operation::count(),'An old contact modal cannot queue the former owner email');
 $staleContacts->assertNotified(Filament\Notifications\Notification::make()->danger()->title("Couldn't save this change")->body('This changed after you opened it. Reload the page and try again.'));
-
-// A competing save after the modal's first check is compared again under the domain lock.
-foreach (['queued','completed'] as $race) {
-    $modal=$open('Contacts','contacts');
-    $current=$owners->present($d->fresh())->management['contacts']['saved'];
-    $first=null;$before=null;$armed=true;
-    $firstInput=['role'=>'all','contact'=>[...$current,'first_name'=>'Concurrent '.$race]];
-    $racePorts=new OwnerPorts(function($binding)use(&$armed,&$first,&$before,$firstInput,$race,$management,$actor,$d,$driver,$finish){
-        if($armed){
-            $armed=false;
-            $first=$management->request($actor,$d->id,'contacts',$firstInput,hash('sha256','staff-first-'.$race),$driver);
-            if($race==='completed'){$finish($first);}
-            $first=$first->fresh();$before=[$d->operations()->count(),$first->state,$first->payload,$first->policy];
-        }
-        return $driver;
-    });
-    app()->instance(ManagementForms::class,new ManagementForms($management,$racePorts));
-    try {
-        submitStaffAction($modal, [...$current,'city'=>'Stale City']);
-        expect($first!==null,'The concurrent staff save runs after the modal check');
-        same($race==='queued'?'queued':'succeeded',$first->fresh()->state,'The first staff save reaches '.$race);
-        same($before,[$d->operations()->count(),$first->fresh()->state,$first->fresh()->payload,$first->fresh()->policy],'The locked staff comparison preserves the '.$race.' first save');
-        $modal->assertNotified(Filament\Notifications\Notification::make()->danger()->title("Couldn't save this change")->body('This changed after you opened it. Reload the page and try again.'));
-    } finally {app()->forgetInstance(ManagementForms::class);}
-    if($race==='queued'){$finish($first);}
-}
 
 // ICANN's transfer policy: a payment dispute, or a failed read of disputes, never withholds the unlock or the auth code.
 require_once __DIR__.'/Support/money-receipt.php';
@@ -126,3 +121,6 @@ foreach(['lock'=>['locked'=>false],'auth_code_email'=>[]] as $action=>$payload){
 }
 
 echo "Staff nameserver, lock and contact edits passed.\n";$nativeSuccessful=true;
+};
+nativeFixtureCases($cases,array_intersect_key($fixture,array_flip(['clock','staff','user'])));
+$nativeSuccessful=true;

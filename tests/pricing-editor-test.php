@@ -119,7 +119,7 @@ $cases['preview'] = static function () use (&$now, &$rows, &$tlds, &$long, &$row
         ->mountAction('override')->setActionData($data)->call('$refresh');
     $modal=$page->effects['partials']['action-modals.0']??'';foreach($expected as $amount){expect(str_contains($modal,'$'.$amount),'Edit prices previews $'.$amount);}
     $page->setActionData([...$data,'reason'=>'Publish reviewed prices'])->callMountedAction()->assertHasNoActionErrors()->assertNotified('Prices published');
-    same($expected[0],$prices->current($tlds[0]->server_id,$tlds[0]->account_fingerprint,'com','register',1,'USD',$now)->retail,'Saving from the dialog publishes the previewed price');
+    same($expected[0],$prices->current($tlds[0]->server_id,$tlds[0]->account_fingerprint,'com','register',1,'USD',$now)->retail,'sale.setup: Saving from the dialog publishes the previewed price');
     echo "Native multi-year retail preview agrees with publication.\n";
 };
 $cases['rules'] = static function () use (&$a, &$b, &$ending, &$override, &$other, &$rules, &$server, &$custom, &$intent, &$default, &$snapshot, &$fresh): void {
@@ -135,7 +135,7 @@ $cases['rules'] = static function () use (&$a, &$b, &$ending, &$override, &$othe
     saveDefaultRule([...PricingRule::DEFAULT, 'markup' => '50']);
     same('50.00', $rules->rule(Tld::where('server_id', 1)->where('tld', 'com')->firstOrFail())['markup'], 'Followers read the business rule');
     same('50.00', $rules->rule($other)['markup'], 'Every account shares the rule');
-    same('2.00', $rules->rule($override)['markup'], 'Per-TLD override unaffected');
+    same('2.00', $rules->rule($override)['markup'], 'sale.pricing: Per-TLD override unaffected');
     // Read snapshots are supplied by a list, never retained as authority by the rule service.
     DB::beginTransaction();
     try {

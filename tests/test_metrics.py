@@ -69,7 +69,7 @@ FROZEN_WAIT_SITES = {
     'Support/hook-attribution.php': {'unchecked operation': 4},
     'Support/installed-fresh.php': {'ledger read': 1},
     'Support/late-contact-matrix.php': {'input write': 11},
-    'Support/management-attempts.php': {'ledger read': 2, 'ledger write': 3},
+    'Support/management-attempts.php': {'ledger read': 1},
     'Support/mariadb-operation-schema.php': {'ledger read': 5, 'ledger write': 2},
     'Support/mariadb-receipt-lock-order.php': {'ledger read': 1, 'wait literal': 1},
     'Support/mariadb-schema.php': {'ledger write': 3, 'wait literal': 1},
@@ -165,22 +165,13 @@ FROZEN_WAIT_SITES = {
     },
     'runtime-worker-test.php': {'unchecked invoice': 3, 'unchecked operation': 3, 'unchecked run': 3},
     'schema-test.php': {'ledger read': 2, 'ledger write': 3},
-    'staff-domain-record-edits-test.php': {'ledger write': 1},
-    'staff-domain-status-test.php': {'input write': 1, 'wait literal': 16},
-    'staff-domain-unreadable-test.php': {'ledger read': 1, 'ledger write': 1},
-    'staff-domains-list-test.php': {'wait literal': 2},
-    'staff-hold-unpaid-test.php': {
-        'unchecked addPayment': 2, 'unchecked paymentAccepted': 2, 'unchecked submitCode': 1,
-    },
-    'staff-navigation-badges-test.php': {'seed': 1},
-    'staff-open-renewal-invoice-test.php': {'seed': 1},
+    'staff-domain-status-test.php': {'wait literal': 2},
+    'staff-domains-list-test.php': {'wait literal': 1},
     'staff-operation-lease-test.php': {'ledger read': 1, 'ledger write': 1},
     'staff-operation-reads-test.php': {
         'ledger read': 5, 'ledger write': 4, 'unchecked addPayment': 1, 'unchecked invoice': 4, 'unchecked run': 10,
     },
-    'staff-price-cost-alert-test.php': {'seed': 1},
     'staff-renewal-release-test.php': {'ledger read': 4, 'ledger write': 1},
-    'staff-request-page-test.php': {'wait literal': 3},
     'terminal-proof-test.php': {'ledger read': 1},
     'test_installed_comp_account_recovery-test.php': {
         'unchecked commerceCheckout': 1, 'unchecked paymentAccepted': 1, 'unchecked run': 2,
@@ -214,7 +205,6 @@ FROZEN_WAIT_CHECKPOINTS = {
 ORDINARY_WAITING = {
     'Support/demo-console.php': (1, 'the TEST purchase outcome for every unfinished registration without a staff stop'),
     'observation-test.php': (2, 'unsent orders waiting as observation inputs'),
-    'staff-domain-page-test.php': (5, 'the row progress flag'),
     'tld-pricing-publish-test.php': (1, 'the pricing dialog list of accounts still to publish'),
 }
 WAIT_FIX = ('prove the action with checkedWait or refusedWait, or check the wait with a StoredWait checkpoint '

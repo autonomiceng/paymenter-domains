@@ -215,5 +215,21 @@ $cases['lost-other-owner']=static function()use($lost,$holding,$management,&$bin
     same('rejected',$management->reconcile($step->id,$driver)->state,"Another owner's contact is never adopted");
     same(null,$step->fresh()->profile_fingerprint,'It stays theirs');
 };
+// A suspended domain still takes the contact correction that lifts the suspension, and no other write.
+$cases['suspended']=static function()use($prepared,$submit,$management,$ms,$writes):void {
+    [$d,$driver,$original]=[$prepared[0]->fresh(),$prepared[1],$prepared[2]->fresh()];
+    $ms->info=['status'=>'Suspended (default contact values)'];
+    $projection=$d->observation;
+    $projection['facts']['verification']=['required'=>true,'email'=>'old@example.com','suspension'=>'contacts'];
+    $d->update(['observation'=>$projection]);
+    $op=$submit($d,$driver,'contacts',['role'=>'all','contact'=>$original->payload['contacts']['registrant']]);
+    same('queued',$management->run($op->id,$driver)->state,'A suspension still permits contact creation');
+    Cache::flush();
+    same('succeeded',$management->run($op->id,$driver)->state,'Suspended owner can replace the contact');
+    same(['required'=>null,'suspension'=>'contacts'],$d->fresh()->observation['facts']['verification'],'The old address expires before the suspension');
+    Cache::flush();
+    $lock=$submit($d,$driver,'lock',['locked'=>false]);$management->run($lock->id,$driver);
+    same(['contactAdd','contactDomainAssociate'],array_column($writes(),0),'No unrelated write is admitted while suspended');
+};
 nativeFixtureCases($cases,compact('clock','ms','observe','state','rdap','management','user','engine','claims'));
 $nativeSuccessful=true; echo "NameSilo management baseline passed\n";

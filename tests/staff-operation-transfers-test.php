@@ -10,29 +10,18 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperations,StaffOperationWrites};
-// A ready NameSilo transfer needs its own setup checks, without an Enom-only refusal.
+// With Orders off, a paid transfer that is claimed waits instead of being sent.
 Illuminate\Support\Facades\Auth::setUser($staff);
 $ready=$newTransfer(placeholderComFixtureName('staff-ready-namesilo-placeholder.com'),1);
 Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$ready->server_id)->update(['processing_enabled'=>false]);
 (new \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims($bindings,$clock))->claim((int)$ready->id);
 $ready=$ready->fresh();same('processing',$ready->safe_code,'Orders off holds the paid saved-code transfer');
-$message=(string)RequestFacts::readyMessage($ready);expect(str_contains($message,RequestFacts::ORDERS_OFF)&&!str_contains($message,RequestFacts::NOT_SENT),'Ready NameSilo transfer names only the Orders switch');
-$payload=$ready->getRawOriginal('payload');
-\Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$ready->id)->update(['payload'=>'unreadable']);
-\Illuminate\Support\Facades\Auth::setUser($staff);
-$notice=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::notice($ready->domain->fresh());
-expect(str_contains($notice['title'],'not sent'),'Unreadable ready payload falls back to the held domain notice');
-same('Check request #'.$ready->id,$notice['action']['label'],'Unreadable ready payload retains the request recovery link');
-\Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$ready->id)->update(['payload'=>$payload]);
-
 Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$ready->server_id)->update(['processing_enabled'=>true]);
 $op=$newTransfer(placeholderComFixtureName('staff-saved-transfer-placeholder.com'));$op->update(['state'=>'held','safe_code'=>'staff_review_required']);
-// Obvious state/action refusals do not load a holding snapshot. The locked writer still refuses them.
+// A request that is not held, or not an order, is never offered release, and the locked writer refuses it.
 foreach([['queued','register'],['rejected','transfer'],['succeeded','renew'],['held','contacts']] as [$savedState,$savedAction]){
     $candidate=$op->fresh();$candidate->state=$savedState;$candidate->action=$savedAction;
-    Illuminate\Support\Facades\DB::enableQueryLog();Illuminate\Support\Facades\DB::flushQueryLog();
-    $allowed=HeldRelease::offered($candidate,$clock->now());$reads=Illuminate\Support\Facades\DB::getQueryLog();Illuminate\Support\Facades\DB::disableQueryLog();
-    same(false,$allowed,'Non-held or unsupported request cannot be released');same([],$reads,'State/action prefilter avoids holding-fact reads');
+    same(false,HeldRelease::offered($candidate,$clock->now()),'Non-held or unsupported request cannot be released');
     commerceReject(fn()=>HeldRelease::require($candidate,[],$clock->now()));
 }
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('release')->assertNotified('Hold released');
@@ -51,5 +40,18 @@ foreach(['transfer_not_registered','staff_review_required']as$reason){
     foreach(['release','refund','credit','disposition']as$action){commerceReject(fn()=>$run($row,$action));}
     same($before,[$row->fresh()->state,$row->fresh()->acquisitionAttempt()?->attempt(),MoneyFacts::evidence($row->fresh()),$row->domain->fresh()->reservation_name],'404 without fresh proof and never-paid holds retained');
 }
+// A paid transfer held before its owner saves the code is not offered release, and the writer refuses it.
+$row=$newTransfer(placeholderComFixtureName('staff-transfer-missing-code-placeholder.com'),0,true,false);Illuminate\Support\Facades\Auth::setUser($staff); // Checkout signs the customer in.
+$run($row,'hold');$row=$row->fresh();
+$before=$row->getRawOriginal();commerceReject(fn()=>$run($row,'release'));
+same($before,$row->fresh()->getRawOriginal(),'Release without the code leaves the request intact');
+same(false,HeldRelease::offered($row,$clock->now()),'Release needs the saved code');
+// The owner can fill the gap once: the hold stays until staff release it, and the saved code is frozen.
+$save=static function(string $value)use($inputs,$user,$row):void{$r=Illuminate\Http\Request::create('/internal-transfer-input','POST',['transfer_code'=>$value]);$r->setUserResolver(fn()=>$user);$inputs->submitCode($r,$row->id);};
+$save('LateCode');
+same(['held','LateCode'],[$row->fresh()->state,$row->fresh()->payload['epp']],'The hold stays until staff release it');
+same(true,HeldRelease::offered($row->fresh(),$clock->now()),'Release comes back once the code is saved');
+try{$save('OtherCode');expect(false,'A saved code stays frozen under a staff hold');}catch(DomainException){}
+same('LateCode',$row->fresh()->payload['epp'],'The held code is unchanged');
 same([], $state->calls,'Staff never sends transfer or registrar refund');same(0,$state->reads,'Pages and local actions never read registrar');
 echo "Native saved-code, cutoff, missing fresh404 and never-paid refusals passed.\n";$nativeSuccessful=true;

@@ -51,27 +51,6 @@ function tldRefusal(callable $call,string $message): void
     catch(DomainException $e){same($message,$e->getMessage(),'Exact settings refusal');}
 }
 
-/** Account actions shared by write assertions and rendered fixtures. */
-function staffSetupActions(): array
-{
-    return ['configure','probe','import','processing','sales','enroll_sandbox'];
-}
-
-/** Where each settings action's button is for the Enom TEST fixture: the TLD page, the account page or an account price row.
- * NameSilo enrollment is off in its server config. Sync prices has nothing to sync. tld_settings is a link to TLDs & pricing.
- */
-function staffActionPlaces(): array
-{
-    $hidden=['enroll_sandbox','import'];
-    return ['tld'=>['override','tld_settings','seller'],'account'=>array_values(array_diff(staffSetupActions(),$hidden)),'row'=>['restore_cost'],'site'=>array_keys(\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::CHOICES),'hidden'=>$hidden];
-}
-
-/** No TLD/settings button: request answers belong to requests; price publication/defaults are choices in Edit prices; Default pricing and Order review live on Domains > Settings. */
-function staffNoButtonActions(): array
-{
-    return ['sales_setup','call_limits','activate','enom_answer','publish','remove_override','acceptance','history','delivery_review','alert_review','default_pricing','default_rule','card_fee','new_account_limits'];
-}
-
 /** The Default pricing dialog sends rule and fee together; a test names only what it changes. */
 function pricingForm(array $form=[],?array $fee=null): array
 {

@@ -86,7 +86,7 @@ expect($paused&&$said()&&$said()!==$paused,'The row says something else once not
 Cache::flush();$changed=[...$registrant,'first_name'=>'Changed'];
 $controller->manage($post('contacts',['role'=>'all','contact'=>$changed]),$d->id,'contacts');
 $op=$d->operations()->where('action','contacts')->latest('id')->firstOrFail();
-same(['succeeded','Changed'],[$management->run($op->id,$driver)->state,Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::contacts($d->fresh())['registrant']['first_name']],'Change the owner\'s details.');
+same(['succeeded','Changed'],[$management->run($op->id,$driver)->state,Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::contacts($d->fresh())['registrant']['first_name']],'domain.contacts-change: Change the owner\'s details.');
 // A change in progress: its owner polls it, another customer cannot, and the answer holds no request key or payload.
 $queued=$management->request($user,$d->id,'lock',['locked'=>!($owners->present($d->fresh())->management['lock']['state']??false)],hash('sha256','owner-progress'),$driver);
 $poll=static function(App\Models\User $who)use($owners,$d){$r=Illuminate\Http\Request::create('/domains/'.$d->id.'/management-status');$r->setUserResolver(fn()=>$who);return (new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->status($r,$d->id)->getContent();};

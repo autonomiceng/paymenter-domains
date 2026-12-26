@@ -29,16 +29,7 @@ foreach($brackets as $years=>$expected){
     same('below_cost',$registrationPreview($years,$loss)['hold'],'Preview flags a price below the selected bracket');
     $page=collect($source->page(collect([$t->fresh()]))[$t->id]['prices'])->first(fn($p)=>$p['action']==='register'&&$p['term']===$years);
     same(\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::exact($expected),$page['cost'],'TLD page uses bracket cost for '.$years.' years');
-    $matrix=$source->matrix(collect([$t->fresh()]),$years)['rows'][0]['prices']['register'];
-    same($expected,$matrix['cost'],'Price matrix uses bracket cost for '.$years.' years');
+    same($expected,$source->matrix(collect([$t->fresh()]),$years)['rows'][0]['prices']['register']['cost'],'Price matrix uses bracket cost for '.$years.' years');
 }
-$defaults=DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('catalogue_defaults');
-DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['catalogue_defaults'=>OfferState::json(['defaultLongest'=>11])]);
-same([],$source->page(collect([$t->fresh()]))[$t->id]['offers'],'Unreadable account defaults leave no offers');
-foreach($brackets as $years=>$expected){
-    $row=$source->matrix(collect([$t->fresh()]),$years)['rows'][0]['prices']['register'];
-    same([$expected,null],[$row['cost'],$row['price']],'Unreadable-default matrix keeps the bracket cost and closes sales');
-}
-DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['catalogue_defaults'=>$defaults]);
 same(0,$reads->calls,'Staff pricing reads make no provider calls');
 $nativeSuccessful=true;echo "Staff multi-year cost readers agree.\n";

@@ -276,7 +276,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         assert.deepEqual(await money(price), ['$14.00', '$23.97', '82%']);
         submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
         await replaceNet.click();
-        assert.deepEqual(await fields(submitted), ['example.net', '3', '2397'], 'The new registration uses the displayed quote');
+        assert.deepEqual(await fields(submitted), ['example.net', '3', '2397'], 'shop.replace-other-years: The new registration uses the displayed quote');
         assert.equal(new URLSearchParams((await submitted).postData()).get('replace'), '41', 'Replacement retains its cart line');
         submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
         await replaceOrg.click();
