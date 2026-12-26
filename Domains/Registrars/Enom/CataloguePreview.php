@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{
     RequestContext, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\DispatchSeal;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{EnomTestManagement, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\TestCatalogue;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
@@ -32,7 +33,7 @@ final readonly class CataloguePreview implements \Paymenter\Extensions\Servers\D
     public function acquisitionQuote(Query $query, RequestContext $context): DriverResult { return $this->driver->acquisitionQuote($query, $context); }
     public function readDomain(string $name, RequestContext $context): DriverResult
     {
-        if ($this->renewalReads() || ($this->allowsReconciliation && EnomTestManagement::accepted($this->binding()))) {
+        if ($this->renewalReads() || ($this->allowsReconciliation && (new Accounts($this->binding()))->featureAccepted('management'))) {
             return $this->driver->readDomain($name, $context);
         }
         throw new \DomainException('Domain reads require separate deployment composition.');

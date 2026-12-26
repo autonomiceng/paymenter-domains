@@ -94,14 +94,14 @@ final class AccountChecklist
             return self::row('Late renewal','Paused',null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('actual_charge_changed'));
         }
         if(RegistrarRegistry::settings($binding)->lateRenewalAvailable()){return null;}
-        return RegistrarRegistry::settings($binding)->purchaseAccepted('renewal')?self::answer($a,'Late renewal'):self::row('Late renewal','Paused',null,self::REQUESTS_FIRST);
+        return RegistrarRegistry::settings($binding)->featureAccepted('renewal')?self::answer($a,'Late renewal'):self::row('Late renewal','Paused',null,self::REQUESTS_FIRST);
     }
     private const REQUESTS_FIRST='Turn Registrar requests on first.';
     /** Why DNS, nameservers and contacts changes are paused on an account that sends: 'setup' (site or account setup).
      * Null when changes are sent; a failed read ('unread') never is. */
     public static function managementPause(Account $a): ?string
     {
-        try{return RegistrarRegistry::settings(AccountBindings::binding($a))->managementAccepted()?null:'setup';}catch(\Throwable){return 'unread';}
+        try{return RegistrarRegistry::settings(AccountBindings::binding($a))->featureAccepted('management')?null:'setup';}catch(\Throwable){return 'unread';}
     }
     /** A pause only the site admin can lift, as [cause, fix] for a sentence that says why nothing was sent. */
     public const SITE_PAUSES=['setup'=>['changes are paused by site or account setup','ask your admin to review System checks'],'unread'=>['management readiness could not be read','ask your admin to review System checks']];

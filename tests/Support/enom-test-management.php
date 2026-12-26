@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement as Policy;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, TestReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
@@ -23,9 +23,9 @@ config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_min
 $recentSends=static fn():int=>TestReservationPolicy::usage('test-uid')['day'];
 // Changes have no switch of their own. With Registrar requests off the owner is offered none and a request is refused.
 $write('processing',['enabled'=>false,'confirmed'=>true]);$offPorts=new RuntimePorts;$offEngine=$offPorts->managementEngine($binding);$offDriver=$offPorts->management($binding);Auth::setUser($user);same([],app(OwnedDomains::class)->present($d)->management,'Registrar requests off offers no owner management');try{$offEngine->request($user,$d->id,'lock',['locked'=>false],hash('sha256','off'),$offDriver);throw new LogicException('Registrar requests off must refuse owner requests');}catch(DomainException){}$write('processing',['enabled'=>true,'confirmed'=>true]);
-foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$env]);expect(!Policy::enabled($binding),'TEST management refuses live/unset identity');}
+foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$env]);expect(!(new Accounts($binding))->featureEnabled('management'),'TEST management refuses live/unset identity');}
 config(['domains.enom_identity.environment'=>'test']);
-expect(Policy::accepted($binding),'On a Test site a Test account sends changes with nothing saved for them');
+expect((new Accounts($binding))->featureAccepted('management'),'On a Test site a Test account sends changes with nothing saved for them');
 $ports=new RuntimePorts;expect($ports->recordDiscoveryAccepted($a),'Automatic inventory asks nothing beyond the composed runtime');$engine=$ports->managementEngine($binding);$driver=$ports->management($binding);
 $s=(object)['ns'=>['ns1.example.com','ns2.example.com'],'locked'=>true,'dns'=>[],'fault'=>'','owner'=>'test-uid','id'=>'456'];require __DIR__.'/enom-management-wire.php';
 $reset=static function()use($clock,$server,$manageReply):void {Cache::flush();DB::table('domains_read_budgets')->where('server_id',$server->id)->delete();resetWire(['reply'=>$manageReply]);};

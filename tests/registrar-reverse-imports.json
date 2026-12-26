@@ -22,22 +22,13 @@
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
  ],
  "Holding/Observation/HoldingObservationWork.php": [
-  "Registrars\\Accounts\\EnomTestManagement",
-  "Registrars\\Enom\\Accounts\\EnomLive",
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
+  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
  ],
  "Installation/Registry.php": [
   "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
  ],
  "Installation/Runtime/Runtime.php": [
   "Registrars\\Enom\\Accounts\\EnomTestRegistration"
- ],
- "Installation/Runtime/RuntimePorts.php": [
-  "Registrars\\Accounts\\EnomTestManagement",
-  "Registrars\\Enom\\Accounts\\EnomLive"
  ],
  "Models/Account.php": [
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
@@ -68,11 +59,6 @@
   "Registrars\\Enom\\Accounts\\EnomLive",
   "Registrars\\Enom\\ActivationEvidence",
   "Registrars\\NameSilo\\ActivationEvidence"
- ],
- "Registrars/Accounts/EnomTestManagement.php": [
-  "Registrars\\Accounts\\EnomLiveActivation",
-  "Registrars\\Accounts\\NameSiloFeatureSettings",
-  "Registrars\\Enom\\Accounts\\EnomLive"
  ],
  "Registrars/Accounts/HistoryAcceptances.php": [
   "Registrars\\Accounts\\EnomLiveActivation",
