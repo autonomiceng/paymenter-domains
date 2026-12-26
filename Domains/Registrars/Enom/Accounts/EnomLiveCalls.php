@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomLiveReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveReservations};
@@ -21,11 +22,11 @@ final class EnomLiveCalls
         try{return $reserve();}catch(\PDOException $error){throw $error;}
         catch(LiveReservationLimit $limit){EnomTestCalls::refuse($limit->dailyCap===null?'send_check':'over_limit');}catch(\Throwable){EnomTestCalls::refuse();}
     }
-    public static function read(string $uid): string
+    public static function read(string $uid, ReadCommand $command): string
     {
         $uid=strtolower($uid);
-        // A login the site's list doesn't name keeps the identity-only read: staff connect it first, then the site admin lists it.
-        if(!array_key_exists($uid,(array)config('domains.enom_live.accounts',[]))){return '';}
+        // A login the site's list doesn't name keeps only the balance read that checks its key: staff connect it first, then the site admin lists it.
+        if(!array_key_exists($uid,(array)config('domains.enom_live.accounts',[]))){return $command===ReadCommand::Balance?'':EnomTestCalls::refuse();}
         // A listed login is held to its entry: through its account, or by itself before an account holds it.
         $holder=Account::where('identity_fingerprint',Account::identity('enom','live',$uid))->first();
         return self::refusing(static fn():string=>$holder!==null?self::reservations()->reserve(AccountBindings::binding($holder))
