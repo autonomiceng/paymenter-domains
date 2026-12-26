@@ -52,16 +52,18 @@ final class CatalogueActivation
 
     /** Advisory mode selection never takes the gate ahead of a caller's native/account prefix. One page reads it once. */
     public static function routeState(): array
-    { return self::executable(AccountPageReads::get(__METHOD__, self::KEY, static fn (): array => self::state(self::query()->get()))); }
+    { return self::executable(self::pageState(static fn (): array => self::state(self::query()->get()))); }
     /** Caller already owns its complete native/server/account prefix. */
     public static function currentRouteState(): array
     { if (DB::transactionLevel() === 0) { throw new \LogicException('Current routing requires the owned prefix.'); } return self::executable(self::state()); }
     public static function active(int $generation): void
     {
-        $s = self::executable(self::state());
+        $s = self::executable(self::pageState(static fn (): array => self::state()));
         if ($s['generation'] !== $generation) { throw new \DomainException('Catalogue active generation changed.'); }
     }
     public static function generation(): int { return self::state()['generation']; }
+    /** The same read outside a transaction, so a page's checks share the one that selected its routing. Inside one, every check reads fresh. */
+    private static function pageState(\Closure $read): array { return AccountPageReads::get(self::class, self::KEY, $read); }
 
     private static function outside(): void
     { if (DB::transactionLevel() !== 0) { throw new \LogicException('Catalogue activation checks must run outside locks.'); } }

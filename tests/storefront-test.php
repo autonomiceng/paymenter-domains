@@ -279,6 +279,7 @@ $before = $reads->calls;
 $limited = $controller->check($req(['domain' => 'example.com', '_request_key' => $key], ip: '192.0.2.99'));
 same(429, $limited->getStatusCode(), 'Per-IP rate limit'); expect($limited->headers->has('Retry-After'), 'Retry-After supplied');
 same($before, $reads->calls, 'Rate-limited requests make zero reads');
+same(200, $controller->check($req(['domain' => 'example.com', 'mode' => 'transfer', '_request_key' => $key], ip: '192.0.2.99'))->getStatusCode(), 'A full search quota leaves the transfer check');
 $userKey = 'domains.search.user:'.$user->id;
 RateLimiter::clear($userKey);
 RateLimiter::increment($userKey, 60, 59);

@@ -4,8 +4,9 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
-use App\Models\{Category, Plan, Price, Product};
+use App\Models\{Category, Plan, Price, Product, Setting};
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
@@ -16,12 +17,18 @@ final class Projection
     public const PLAN_INVALID='Invalid or duplicate domain plan.';
     public const DUPLICATE_PRICE='Duplicate domain price.';
     public const PRICE_INVALID='Invalid checkout price.';
-    /** Exact price objects a publication is saving; NativeDomainGuard refuses every other catalogue price write. */
+    /** Exact prices and new products' markers a publication is saving; the native guards check every other write of them. */
     private static ?\WeakMap $writes = null;
     public function __construct(private readonly NativeCatalogue $native) {}
 
-    public static function publishing(Price $price): bool
-    { return self::$writes !== null && isset(self::$writes[$price]); }
+    public static function publishing(Price|Setting $row): bool
+    { return self::$writes !== null && isset(self::$writes[$row]); }
+
+    private static function save(Price|Setting $row): void
+    {
+        self::$writes ??= new \WeakMap; self::$writes[$row] = true;
+        try { $row->save(); } finally { unset(self::$writes[$row]); }
+    }
 
     private static function productsFor(array $seeds): Builder
     {
@@ -78,12 +85,47 @@ final class Projection
         $products = Product::whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
         $plans = Plan::where('priceable_type', (new Product)->getMorphClass())->whereIn('priceable_id', $ids)->orderBy('id')->lockForUpdate()->get();
         \App\Models\Price::whereIn('plan_id', $plans->modelKeys())->orderBy('id')->lockForUpdate()->get();
-        return [$category, $products];
+        return [$category, $products, new \ArrayObject(['seeds' => $seeds])];
     }
 
     /** The registration and transfer prices this offer currently sells at: its native plan prices. */
     public function published(Tld $tld): array
     { return NativeCatalogue::retail([$tld])[$tld->id]; }
+
+    /** The offer's products by action, and the plans and USD prices they hold. The batch reads them once, under all its locks, for the
+     * first write of each offer. A second write, or a batch with a product that can't be mapped, reads the offer's own.
+     * @return array{0:array<string,Product>,1:Collection,2:Collection} */
+    private function own(Tld $tld, Collection $products, \ArrayObject $batch): array
+    {
+        $seeds = $batch['seeds']; $batch['seeds'] = [];
+        if (count($seeds) > 1) {
+            try { foreach ($this->read($seeds, $products) as $id => $own) { $batch[$id] = $own; } }
+            catch (\DomainException) { /* Each offer's own read refuses the one that is wrong. */ }
+        }
+        $own = $batch[$tld->id] ?? $this->read([$tld], $products)[$tld->id];
+        unset($batch[$tld->id]);
+        return $own;
+    }
+
+    /** Publish only identities claimed by each offer's slug or marker. */
+    private function read(array $offers, Collection $products): array
+    {
+        $ids = self::productsFor($offers)->pluck('id')->all(); $claimed = $products->only($ids);
+        if (count($claimed) !== count($ids)) { throw new \DomainException('Domain product group changed; retry.'); }
+        $own = array_fill_keys(array_column($offers, 'id'), []);
+        foreach ($this->native->mappings($claimed) as $id => $map) {
+            if ($map === null) { throw new \DomainException(NativeCatalogue::SLUG_COLLISION); }
+            if (!isset($own[$map['tld']->id])) { throw new \DomainException(NativeCatalogue::IDENTITY_CHANGED); }
+            if (isset($own[$map['tld']->id][$map['action']])) { throw new \DomainException(NativeCatalogue::DUPLICATE_PRODUCT); }
+            $own[$map['tld']->id][$map['action']] = $products[$id];
+        }
+        $plans = Plan::where('priceable_type', (new Product)->getMorphClass())->whereIn('priceable_id', $ids)->get();
+        $priced = Price::select('*')->selectRaw('CAST(price AS CHAR) AS price, CAST(setup_fee AS CHAR) AS setup_fee')
+            ->whereIn('plan_id', $plans->modelKeys())->where('currency_code', 'USD')->get()->groupBy('plan_id');
+        $plans = $plans->toBase()->groupBy('priceable_id');
+        return array_map(static fn (array $byAction): array => [$byAction,
+            collect($byAction)->flatMap(static fn (Product $p) => $plans[$p->id] ?? [])->values(), $priced], $own);
+    }
 
     /** Native plan prices are the one store of registration and transfer retail. The selected seller's offer, and
      * any offer that already has products, keeps a priced plan for every published term, sold or not: readiness
@@ -91,21 +133,8 @@ final class Projection
      * sale; admission still uses the normal evaluator. Returns whether a product, plan or price needed a write. */
     public function write(Tld $tld, Snapshot $snapshot, array $locked): bool
     {
-        [$category, $products] = $locked; $byAction = []; $wrote = false;
-        // The batch locks all suffixes together. Publish only identities claimed by this offer's slug or marker.
-        $ids = self::productsFor([$tld])->pluck('id')->all(); $own = $products->only($ids);
-        if (count($own) !== count($ids)) { throw new \DomainException('Domain product group changed; retry.'); }
-        $maps = $this->native->mappings($own);
-        foreach ($own as $product) {
-            $map = $maps[$product->id] ?? throw new \DomainException(NativeCatalogue::SLUG_COLLISION);
-            if ($map['tld']->id !== $tld->id) { throw new \DomainException(NativeCatalogue::IDENTITY_CHANGED); }
-            if (isset($byAction[$map['action']])) { throw new \DomainException(NativeCatalogue::DUPLICATE_PRODUCT); }
-            $byAction[$map['action']] = $product;
-        }
-        // The products were mapped above and stay locked, so their plans and prices are read once.
-        $plans = Plan::where('priceable_type', (new Product)->getMorphClass())->whereIn('priceable_id', $ids)->get();
-        $priced = Price::select('*')->selectRaw('CAST(price AS CHAR) AS price, CAST(setup_fee AS CHAR) AS setup_fee')
-            ->whereIn('plan_id', $plans->modelKeys())->where('currency_code', 'USD')->get()->groupBy('plan_id');
+        [$category, $products, $batch] = $locked; $wrote = false;
+        [$byAction, $plans, $priced] = $this->own($tld, $products, $batch);
         foreach (['register', 'transfer'] as $action) {
             $published = [];
             foreach (TermSupport::publicYears($action) as $term) {
@@ -121,19 +150,18 @@ final class Projection
                 $products->put($product->id, $product);
                 foreach ([SettingsInventory::CATALOGUE => '1', SettingsInventory::TLD_ID => (string) $tld->id,
                     SettingsInventory::ACTION => $action, SettingsInventory::REGISTRAR => $tld->registrar_key] as $key => $value) {
-                    $product->settings()->create(['key' => $key, 'value' => $value, 'type' => 'string', 'encrypted' => false]);
+                    self::save($product->settings()->make(['key' => $key, 'value' => $value, 'type' => 'string', 'encrypted' => false]));
                 }
-                $this->native->mapping($product);
             }
             $saved = $plans->where('priceable_id', $product->id);
             foreach (array_unique([1, ...array_keys($published), ...$saved->pluck('billing_period')->all()]) as $term) {
                 $matches = $saved->where('billing_period', $term);
                 if ($matches->count() > 1) { throw new \DomainException('Duplicate domain plan.'); }
                 $plan = $matches->first(); $retained = $plan !== null; $wrote = $wrote || !$retained;
-                $plan ??= $product->plans()->create(['name' => $term.' '.($term === 1 ? 'year' : 'years'),
-                    'type' => 'recurring', 'billing_period' => $term, 'billing_unit' => 'year']);
-                $this->native->requirePlan($product, $plan, $action);
                 $retail = $published[$term] ?? null;
+                $plan ??= $product->plans()->create(['name' => $term.' '.($term === 1 ? 'year' : 'years'),
+                    'type' => 'recurring', 'billing_period' => $term, 'billing_unit' => 'year', ...($retail === null ? [] : ['sort' => $term])]);
+                $this->native->requirePlan($product, $plan, $action);
                 if ($retail === null) {
                     // A priced term that publishes no price, such as one the registrar stopped offering, keeps its plan unpriced.
                     if ($retained && isset($snapshot->costs[$action.':'.$term])) { $wrote = $plan->prices()->where('currency_code', 'USD')->delete() > 0 || $wrote; }
@@ -146,9 +174,7 @@ final class Projection
                 $price = $rows->first() ?? $plan->prices()->make(['currency_code' => 'USD']);
                 // Native decimal casts may have different scale. Compare exact cents before assigning.
                 if (self::priceDiffers($price, $retail)) {
-                    $wrote = true; self::$writes ??= new \WeakMap; self::$writes[$price] = true;
-                    try { $price->fill(['price' => $retail, 'setup_fee' => '0.00'])->save(); }
-                    finally { unset(self::$writes[$price]); }
+                    $wrote = true; self::save($price->fill(['price' => $retail, 'setup_fee' => '0.00']));
                 }
             }
             $product->stock = null;

@@ -43,8 +43,7 @@ final class HoldingLocks
         $server = Server::whereKey($seed->server_id)->when(!$advisory,fn($q)=>$q->lockForUpdate())->firstOrFail();
         $account = Account::where('server_id', $seed->server_id)->when(!$advisory,fn($q)=>$q->lockForUpdate())->firstOrFail();
         $routed = $advisory ? Capabilities::routed() : \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::afterPrefix(Capabilities::class);
-        $catalogue ??= $routed;
-        if ($routed) { \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::current(\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation()); }
+        $catalogue ??= $routed; // Its holding read below checks the catalogue generation again.
         $settings = $server->settings()->when($advisory,fn($q)=>$q->whereIn('key',[SettingsInventory::CREDENTIALS,SettingsInventory::VERIFIED_CREDENTIALS]))->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
         $tld = Tld::where(['server_id' => $seed->server_id, 'tld' => $seed->tld])->when(!$advisory,fn($q)=>$q->lockForUpdate())->firstOrFail();
         $prices = Price::where(['server_id' => $seed->server_id, 'tld' => $seed->tld, 'action' => 'renew'])->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();

@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 class Operation extends Model
 {
-    use HasAccountBinding, HasManagementAttempt;
+    use HasAccountBinding, HasManagementAttempt, DecodesStoredValuesOnce;
 
     /** Transaction-local capability evidence; never an attribute, relationship or persisted authority. */
     public ?Tld $catalogueTld = null;

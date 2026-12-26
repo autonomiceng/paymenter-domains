@@ -34,7 +34,7 @@ final class StaffCatalogue
     public function progress(int $server): array
     {
         Staff::requireView();
-        return $this->work?->status(AccountBindings::binding(Account::where('server_id',$server)->sole()))??['state'=>'idle'];
+        return $this->work?->status(AccountBindings::binding(Account::pageOrFail($server)))??['state'=>'idle'];
     }
     /** Staff-only recovery hints. Scoped sales views may also enqueue on the retained worker.
      * @param ?array $once account and settings reads (binding, readable, queue status and sync, pricing defaults) shared by
@@ -140,7 +140,7 @@ final class StaffCatalogue
     public function setting(Tld $t,string $key): bool|int
     {
         Staff::requireView();
-        try{$raw=OfferState::decode($t->catalogue_intent);$d=OfferState::decode(Account::where('server_id',$t->server_id)->sole()->catalogue_defaults);}
+        try{$raw=OfferState::decode($t->catalogue_intent);$d=OfferState::decode(Account::pageOrFail((int)$t->server_id)->catalogue_defaults);}
         catch(\Throwable){return in_array($key,['min_years','max_years'],true)?1:false;}
         return match($key){'min_years'=>1,'max_years'=>(int)($raw['longest']??$d['defaultLongest']??1),
             'enabled'=>($raw['sell']??$d['defaultSell']??true)&&($raw['stops']??[])!==['register','renew','transfer'],

@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Storefront;
 use Paymenter\Extensions\Servers\Domains\{Contracts\AvailabilityList, Contracts\Clock, Contracts\RegistrarDriver, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Query, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Presentation\{StaffTime, TermFacts, TransferWay};
-use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, CurlGroup, Dispatch\CallConsumer};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, CurlGroup, Dispatch\CallConsumer, Dispatch\RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, SalesPolicy, Tld};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\{TransferPrecheck, TransferRestriction};
@@ -221,6 +221,14 @@ class Storefront
         }
         $results = array_map(static fn ($result) => $result instanceof \Closure ? $result() : $result, $results);
         return array_replace(array_fill_keys(array_keys($names), null), $results);
+    }
+
+    /** The registrar request each name's search goes out in, in the same order: the names an account reads in one list share one. */
+    public function requests(array $names): array
+    {
+        $endings = array_map(static fn ($name) => is_string($name) ? strtolower(substr((string) strstr(substr($name, 0, 253), '.'), 1)) : '', $names);
+        $lists = SalesPolicy::whereIn('tld', $endings)->whereIn('server_id', Account::whereIn('registrar_key', RegistrarRegistry::LISTS)->select('server_id'))->pluck('server_id', 'tld');
+        return array_map(static fn ($ending, $index) => isset($lists[$ending]) ? 'list '.$lists[$ending] : 'name '.$index, $endings, array_keys($names));
     }
 
     /** Follow a taken result with the independent transfer precheck, without repeating the registration lookup. */

@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 /** Read-only staff projection over offers. No catalogue row is stored in this model. */
 final class OfferRow extends Model
 {
+    use DecodesStoredValuesOnce;
     public $timestamps=false;
     protected $table='domains_offer_rows';
     protected $guarded=[];

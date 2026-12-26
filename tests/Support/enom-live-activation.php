@@ -6,7 +6,8 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Data\Action;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{EnomLiveActivation, EnomTestManagement, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, EnomLiveActivation, EnomTestManagement, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal,EnomTestTransfer};
@@ -93,7 +94,9 @@ DB::table('domains_accounts')->where('server_id',$server->id)->update(['stable_i
 $refused('A stopped worker');
 \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>$clock->now()->getTimestamp()]);
 $refused('A dialog opened before the last change',static fn()=>$settings->run($stale,$on));
+AccountReadBudget::saveLoginRefused($binding,LoginRefused::KEY);
 $write('processing',$on);expect($sends()&&EnomTestRenewal::accepted($binding)&&EnomTestManagement::accepted($binding),'Off and on again keeps the other switches');
+same(null,AccountReadBudget::loginRefused((int)$server->id),'The balance read that passed while turning on ends the pause of a refused login, so reads go on');
 // Turning requests on invalidated the old publication.
 $write('publish',[],$tld->id);
 same(['GetBalance'],array_values(array_unique(array_column(array_slice($GLOBALS['enomWire']['forms'],$beforeWire),'Command'))),'The page, refusals and turn-ons read the balance and send nothing else');

@@ -379,10 +379,12 @@
             failed.hidden = true;
             check(unchecked());
         });
+        // The cart changed since this page was drawn, so Back starts it over, with every button free again.
+        const backReloads = () => addEventListener('pageshow', () => location.reload());
         // Add to cart keeps the search open: the same form goes to the same address, then the name's row is read again and
         // says it is in the cart. A refusal opens the page that explains it; without an answer the page starts over.
         const leave = to => {
-            addEventListener('pageshow', () => location.reload()); // Back starts over too, with every button free again.
+            backReloads();
             if (to) location.assign(to); else location.reload();
             return new Promise(() => {}); // The page is going, so no other add starts.
         };
@@ -406,7 +408,7 @@
         let adding = Promise.resolve();
         if (registration) {
             list.addEventListener('submit', event => {
-                if (list.dataset.replace || event.target.elements.namedItem('action')?.value !== 'register') return;
+                if (list.dataset.replace || event.target.elements.namedItem('action')?.value !== 'register') return backReloads();
                 event.preventDefault();
                 const form = event.target, button = form.querySelector('[type="submit"]');
                 if (button.ariaDisabled) return;

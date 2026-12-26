@@ -42,8 +42,13 @@ $dnsExchange=static function($origin,$cmd,$p,$timeout)use($wire,$managementExcha
 };
 $a=['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10,'record_id'=>'original','ttl'=>300];
 $caa=['name'=>'@','type'=>'CAA','address'=>'1:issue:ca.example.com','mx_pref'=>10,'record_id'=>'opaque','ttl'=>600];
-$setup=static function($label,array $rows)use($holding,&$binding,$wire,$dnsExchange){[$d]=$holding($label);$wire->records=$rows;$wire->writes=[];$wire->fault='';return [$d,new Management($binding,$dnsExchange)];};
-[$d,$driver]=$setup('dns-durable',[$a,$caa]);$want=array_replace($a,['address'=>'192.0.2.2']);$add=['name'=>'verify','type'=>'TXT','address'=>'  "synthetic"  ','mx_pref'=>10,'ttl'=>7207];
+// Every scenario starts from one completed holding, restored with both fake registrars instead of bought again.
+$firstHolding=null;
+$setup=static function(array $rows)use($holding,&$binding,$wire,$dnsExchange,$clock,$ms,&$firstHolding){
+    if($firstHolding===null){[$d]=$holding('dns-durable');$firstHolding=[nativeRegistrarCheckpoint($clock,$wire,$ms),$d];}else{($firstHolding[0])();}
+    $wire->records=$rows;$wire->writes=[];$wire->fault='';return [$firstHolding[1]->fresh(),new Management($binding,$dnsExchange)];
+};
+[$d,$driver]=$setup([$a,$caa]);$want=array_replace($a,['address'=>'192.0.2.2']);$add=['name'=>'verify','type'=>'TXT','address'=>'  "synthetic"  ','mx_pref'=>10,'ttl'=>7207];
 // The ownership read returns in 200 ms. The same save must wait for the inventory slot.
 require __DIR__.'/Support/checkout-refresh-time.php';
 $pace = new SystemClock(static fn () => $GLOBALS['checkout_fake_tick']);
@@ -68,15 +73,15 @@ same(['dnsUpdateRecord','dnsAddRecord'],$wire->writes,'Exactly one provider muta
 expect(in_array($caa,$wire->records,true),'Unsupported CAA row and TTL remain unchanged');same(3,count($wire->records),'Only one requested TXT is added');
 $made=array_values(array_filter($wire->records,fn($r)=>$r['type']==='TXT'))[0];same([$add['address'],7207],[$made['address'],$made['ttl']],'TXT bytes and explicit TTL survive');
 $management->run($op->id,$driver);same(2,count($wire->writes),'No completed DNS replay');
-foreach(['missing','partial'] as $fault){[$d,$driver]=$setup('inventory-'.$fault,[$a]);$wire->fault=$fault;try{$submit($d,$driver,'dns',['records'=>[]]);throw new LogicException('Incomplete preimage accepted');}catch(DomainException){}same([],$wire->writes,'Incomplete inventory creates no writer');same(0,$d->operations()->where('action','dns')->count(),'Incomplete preimage leaves no partial sequence');}
-foreach(['duplicate','wrongID'] as $fault){[$d,$driver]=$setup('dns-'.$fault,[]);$op=$submit($d,$driver,'dns',['records'=>[$add]]);$wire->fault=$fault;same('uncertain',$management->run($op->id,$driver)->state,'Ambiguous or mismatched receipt cannot complete');$wire->fault='';$ms->route='apibatch';$management->reconcile($op->id,$driver);same('uncertain',$op->fresh()->state,'Readback cannot silently replace the original receipt or choose duplicate IDs');same(['dnsAddRecord'],$wire->writes,'Unknown add never repeats');expect(str_contains(ManagementProgress::for($d)['dns']['text'],'Contact support'),'Unknown DNS gives the shared support next step');}
-[$d,$driver]=$setup('final-delete',[$a]);$op=$submit($d,$driver,'dns',['records'=>[]]);$wire->fault='lost';same('uncertain',$management->run($op->id,$driver)->state,'Lost deletion stays unknown');$ms->route='apibatch';$wire->fault='missing';same('uncertain',$management->reconcile($op->id,$driver)->state,'Missing inventory cannot prove empty');$wire->fault='';same('succeeded',$management->reconcile($op->id,$driver)->state,'Explicit empty inventory proves final deletion');same(['dnsDeleteRecord'],$wire->writes,'Final delete is never replayed');
+foreach(['missing','partial'] as $fault){[$d,$driver]=$setup([$a]);$wire->fault=$fault;try{$submit($d,$driver,'dns',['records'=>[]]);throw new LogicException('Incomplete preimage accepted');}catch(DomainException){}same([],$wire->writes,'Incomplete inventory creates no writer');same(0,$d->operations()->where('action','dns')->count(),'Incomplete preimage leaves no partial sequence');}
+foreach(['duplicate','wrongID'] as $fault){[$d,$driver]=$setup([]);$op=$submit($d,$driver,'dns',['records'=>[$add]]);$wire->fault=$fault;same('uncertain',$management->run($op->id,$driver)->state,'Ambiguous or mismatched receipt cannot complete');$wire->fault='';$ms->route='apibatch';$management->reconcile($op->id,$driver);same('uncertain',$op->fresh()->state,'Readback cannot silently replace the original receipt or choose duplicate IDs');same(['dnsAddRecord'],$wire->writes,'Unknown add never repeats');expect(str_contains(ManagementProgress::for($d)['dns']['text'],'Contact support'),'Unknown DNS gives the shared support next step');}
+[$d,$driver]=$setup([$a]);$op=$submit($d,$driver,'dns',['records'=>[]]);$wire->fault='lost';same('uncertain',$management->run($op->id,$driver)->state,'Lost deletion stays unknown');$ms->route='apibatch';$wire->fault='missing';same('uncertain',$management->reconcile($op->id,$driver)->state,'Missing inventory cannot prove empty');$wire->fault='';same('succeeded',$management->reconcile($op->id,$driver)->state,'Explicit empty inventory proves final deletion');same(['dnsDeleteRecord'],$wire->writes,'Final delete is never replayed');
 // A changed type sends the new record first, so a refusal leaves the site on its old one.
-[$d,$driver]=$setup('dns-type-refused',[$a]);$op=$submit($d,$driver,'dns',['records'=>[['name'=>'@','type'=>'AAAA','address'=>'2001:db8::1','mx_pref'=>10,'ttl'=>300]]]);
+[$d,$driver]=$setup([$a]);$op=$submit($d,$driver,'dns',['records'=>[['name'=>'@','type'=>'AAAA','address'=>'2001:db8::1','mx_pref'=>10,'ttl'=>300]]]);
 $wire->fault='refused';for($run=0;$run<2;$run++){Cache::flush();$management->run($op->id,$driver);}
 same([$a],$wire->records,'The old A record still answers after the new record is refused');same(['dnsAddRecord'],$wire->writes,'Nothing is deleted');
 // SRV through the engine, as recorded at the TEST registrar: added at priority 30, changed to 40, then deleted as the last record.
-[$d,$driver]=$setup('dns-srv',[]);$service=['name'=>'_sip._tcp.office','type'=>'SRV','ttl'=>3600,'priority'=>30,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.'];
+[$d,$driver]=$setup([]);$service=['name'=>'_sip._tcp.office','type'=>'SRV','ttl'=>3600,'priority'=>30,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.'];
 $op=$submit($d,$driver,'dns',['records'=>[$service]]);same('succeeded',$management->run($op->id,$driver)->state,'The first record, an SRV, is added and read back');
 same(['5:5060:sip.example.com',30],[$wire->records[0]['address'],$wire->records[0]['mx_pref']],'The registrar holds the asked priority');
 $row=Dns::inventory($dnsExchange('https://ote.namesilo.com/api','dnsListRecords',['domain'=>$d->domain],1000),$d->domain)['records'][0];same([30,5,5060],[$row['priority'],$row['weight'],$row['port']],'The read returns the same fields');
@@ -100,7 +105,7 @@ $refusal=static function()use(&$binding,$dnsExchange,$wire):Management {
 };
 foreach (['first','partial'] as $scenario) {
     $partial = $scenario !== 'first';
-    [$d,$driver]=$setup('unsent-'.$scenario,[$a]);$wire->next=0;
+    [$d,$driver]=$setup([$a]);$wire->next=0;
     $driver=$refusal();$op=$submit($d,$driver,'dns',['records'=>[$want,$add]]);$ms->route='apibatch';
     if($partial){$management->run($op->id,$driver,RequestOrigin::Background);Cache::flush();}
     $wire->fault='prewire';$management->run($op->id,$driver,RequestOrigin::Background);
@@ -119,7 +124,7 @@ foreach (['first','partial'] as $scenario) {
     $before=$wire->writes;$management->run($op->id,$driver);$management->run($stuck->id,$driver);same($before,$wire->writes,'Retired descriptors have no grant');
 }
 // An identical save without record IDs keeps every row earlier adds confirmed, across repeated replacements, and sends only the unsent adds.
-[$d,$driver]=$setup('unsent-identical',[$a]);$wire->next=0;
+[$d,$driver]=$setup([$a]);$wire->next=0;
 $intent=['records'=>[$a,$add,array_replace($add,['name'=>'second','ttl'=>7208]),array_replace($add,['name'=>'third','ttl'=>7209])]];
 $op=$submit($d,$refusal(),'dns',$intent);
 foreach([['second','third'],['third']] as $round=>$left){
@@ -135,7 +140,7 @@ same('succeeded',$management->run($op->id,$driver)->state,'The last add complete
 same(['dnsAddRecord','dnsAddRecord','dnsAddRecord'],$wire->writes,'No confirmed row is ever deleted and added again');
 same(['made1','made2','made3'],array_values(array_column(array_filter($wire->records,fn($r)=>$r['type']==='TXT'),'record_id')),'Each requested row exists once');
 // An earlier confirmed add survives more than five identical replacements that made no progress.
-[$d,$driver]=$setup('unsent-repeated',[$a]);$wire->next=0;
+[$d,$driver]=$setup([$a]);$wire->next=0;
 $intent=['records'=>[$a,$add,array_replace($add,['name'=>'second','ttl'=>7208])]];
 $op=$submit($d,$refusal(),'dns',$intent);$driver=$refusal();$ms->route='apibatch';$management->run($op->id,$driver,RequestOrigin::Background);Cache::flush();
 for($round=1;$round<=7;$round++){
@@ -146,7 +151,7 @@ for($round=1;$round<=7;$round++){
 }
 $ms->route='api';same('succeeded',$management->run($op->id,new Management($binding,$dnsExchange))->state,'The last add completes the repeatedly replaced request');
 same(['dnsAddRecord','dnsAddRecord'],$wire->writes,'The first confirmed row is never deleted and added again');
-[$d,$driver]=$setup('unsent-preparation',[$a]);$op=$submit($d,$driver,'dns',['records'=>[$want]]);$wire->records[0]['ttl']=301;
+[$d,$driver]=$setup([$a]);$op=$submit($d,$driver,'dns',['records'=>[$want]]);$wire->records[0]['ttl']=301;
 $management->run($op->id,$driver);same('held',$op->fresh()->state,'Changed provider preimage refuses before send');
 commerceReject(fn()=>$submit($d,$driver,'dns',['records'=>[$want]]));same('held',$op->fresh()->state,'A fresh save waits while the unsent one is retried');
 $management->retire($user,$op->id);$fresh=$submit($d,$driver,'dns',['records'=>[$want]]);
@@ -159,7 +164,7 @@ foreach(['dnsListRecords'=>'catalogue','dnsAddRecord'=>'management','dnsUpdateRe
 }
 require __DIR__.'/Support/namesilo-write-wire.php';
 \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::install();
-[$d]=$setup('dns-physical',[$a,$caa]);$wire->next=0;
+[$d]=$setup([$a,$caa]);$wire->next=0;
 $transport=\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\nsWriteTransport($binding,$clock);
 $driver=new Management($binding,$transport->exchange());$driver->useReservation($transport->reservation);
 $GLOBALS['nsReply']=static fn($cmd,$p)=>$dnsExchange('https://www.namesilo.com/'.$ms->route,$cmd,$p,25000);
@@ -176,7 +181,7 @@ $physical=$GLOBALS['nsPhysical'];$management->run($op->id,$driver,RequestOrigin:
 
 // A DNS save starts after the response with a real send reservation, even when DS discovery failed.
 $existing = array_replace($add, ['name'=>'_domainconnect','address'=>'existing','record_id'=>'old']);
-[$d] = $setup('dns-after-response', [$existing]);
+[$d] = $setup([$existing]);
 $ms->ns = ['ns1.dnsowl.com','ns2.dnsowl.com','ns3.dnsowl.com'];
 $driver = new Management($binding, $transport->exchange());
 $driver->useReservation($transport->reservation);

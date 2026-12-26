@@ -190,7 +190,7 @@ same([],array_intersect($ids($quiet),$expected),'Fixture: a closed order without
 same($expected,DomainQueries::alerting(Domain::query())->orderBy('id')->pluck('id')->all(),'The count names the domains each one\'s own rule names');
 // Two hundred more healthy domains, each with replaced sync work of an earlier phase, get one more page of reads and none of their requests is loaded.
 $loaded=0; app('events')->listen('eloquent.retrieved: '.Operation::class,static function() use (&$loaded): void { $loaded++; });
-// Every opened saved read is counted: the field is encrypted, so each use of it opens and decodes the whole text again.
+// Every opened saved read is counted: a model opens an encrypted field once, and again only once it holds another text.
 $opened=new class(app('encrypter')->getKey(),config('app.cipher')) extends Illuminate\Encryption\Encrypter {
     public int $times=0;
     public function decrypt($payload,$unserialize=true) { $this->times++; return parent::decrypt($payload,$unserialize); }
@@ -204,5 +204,13 @@ same([$before[1],$before[2]],[$after[1],$after[2]],'Healthy domains load no requ
 expect($after[0]-$before[0]<=3,'Healthy domains add one page of reads: '.json_encode([$before,$after]));
 same(200,$after[3]-$before[3],'The count opens each healthy domain\'s saved read once: '.json_encode([$before,$after]));
 echo 'Alert count queries, alerts and loaded requests: '.json_encode([$before,$after])."\n";
+// However often a page reads a saved field, it is opened once; a changed or refreshed field reads its new text.
+$saved=static fn(string $probe)=>DB::table('domains_domains')->where('id',$queued->id)->update(['observation'=>Domain::currentEncrypter()->encrypt(json_encode(['probe'=>$probe]),false)]);
+$saved('first'); $read=Domain::findOrFail($queued->id); $opened->times=0;
+same(['first','first','first'],[$read->observation['probe'],$read->observation['probe'],$read->observation['probe']],'A saved field reads the same each time');
+same(1,$opened->times,'A model opens a saved field once however often it is read');
+$read->observation=['probe'=>'changed']; same('changed',$read->observation['probe'],'A changed field reads its new value');
+$saved('elsewhere'); same('elsewhere',$read->refresh()->observation['probe'],'A refreshed field reads what another writer saved');
+same(3,$opened->times,'Each new text is opened once');
 echo "Staff status batch: a fixed query count per 200 domains, the same words as each domain's own read.\n";
 $nativeSuccessful=true;

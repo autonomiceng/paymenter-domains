@@ -11,6 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 /** Registration nameservers edited through revision-checked staff actions. */
 final class DnsTemplate extends Model
 {
+    use DecodesStoredValuesOnce;
+
     protected $table = 'domains_dns_templates';
     protected $attributes = ['revision' => 1, 'enabled' => false];
     protected $guarded = [];

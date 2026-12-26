@@ -396,7 +396,7 @@ final class SettingsActions
     public static function syncAll(int $server,bool $named=false,?string $tld=null): Action
     {
         return Action::make('sync_prices_'.$server)->label(fn()=>$named?(\App\Models\Server::find($server)?->name ?? 'Server #'.$server):'Sync prices')->color('gray')
-            ->visible(fn()=>self::canSee(Staff::POLICY)&&self::canSee(Review::permission('import'))&&self::syncOffered(Account::where('server_id',$server)->first()))
+            ->visible(fn()=>self::canSee(Staff::POLICY)&&self::canSee(Review::permission('import'))&&self::syncOffered(Account::page($server)))
             ->requiresConfirmation()->modalHeading($tld===null?'Sync prices':'Sync prices for every TLD on this account?')
             ->modalDescription(fn()=>$tld===null?self::description('import'):'Gets current costs from the registrar for every TLD this account sells, not only .'.$tld.'. It runs in the background.')
             ->modalSubmitActionLabel('Sync prices')
@@ -549,7 +549,7 @@ final class SettingsActions
     }
     /** Whether the switch's dialog turns it off. Requests whose saved On would send again by itself count as on, so staff can turn that off for good. */
     private static function switchOn(int $server,string $name): bool
-    { return ($a=Account::where('server_id',$server)->first())!==null&&($name==='sales'?$a->sales_enabled:Accounts::stands($a)); }
+    { return ($a=Account::page($server))!==null&&($name==='sales'?$a->sales_enabled:Accounts::stands($a)); }
     /** One way for every on/off dialog. It says what it will do when it opens, and that direction is taken then, with the
      * ticket: never worked out at submit. $on: whether the dialog turns the switch off. */
     public static function direction(\Closure $on): Hidden

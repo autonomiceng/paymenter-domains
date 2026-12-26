@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentityLock;
 
 class Domain extends Model
 {
-    use HasAccountBinding;
+    use HasAccountBinding, DecodesStoredValuesOnce;
 
     /** Registered and kept here. Expired and redemption are read from the expiry date and the registrar's reply, never saved as a status. */
     public const REGISTERED = ['active'];

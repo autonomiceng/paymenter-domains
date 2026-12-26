@@ -11,6 +11,9 @@ use Paymenter\Extensions\Servers\Domains\Models\Tld;
 /** Registrar cost observations and the retail quoted from them, inside the offer writer's locks. */
 final class PriceWriter
 {
+    /** The site's rule and card fee, read once for the writes of one transaction. */
+    private ?array $shared = null;
+
     /** Save newer costs from a feed; an equal observation must match the saved one exactly. */
     public function observe(FeedObserved $command, Tld $target, $prices, \DateTimeImmutable $now): bool
     {
@@ -47,8 +50,8 @@ final class PriceWriter
     /** Shared settings fail the account. Only an unreadable TLD override is isolated. */
     public function rule(Tld $tld): ?array
     {
-        $fee = CardFee::read();
-        $default = (new PricingRules)->defaultRule(false, $fee);
+        if ($this->shared === null) { $fee = CardFee::read(); $this->shared = [(new PricingRules)->defaultRule(false, $fee), $fee]; }
+        [$default, $fee] = $this->shared;
         return Pricing::publicationRule($tld, $default, $fee);
     }
 

@@ -25,11 +25,15 @@ TEST_SETTINGS = ['DOMAINS_TEST_JOBS', 'DOMAINS_TEST_FIXTURE_COSTS', *TEST_OPTION
 # Runner controls and test settings that reach commands; other DOMAINS_TEST_ values stay with the caller.
 RUNNER_ENV = ['DOMAINS_TEST_CGROUP', 'DOMAINS_TEST_BUDGET', 'DOMAINS_TEST_LIMITS', *TEST_SETTINGS]
 # Caller inputs the runner reads itself, and the names it sets for its own commands, which a nested run inherits.
-RUNNER_INPUTS = {'PAYMENTER_TEST_APP', 'DOMAINS_TEST_AE', 'DOMAINS_HOSTED_RUNC', 'DOMAINS_TEST_OVERLAY'}
+RUNNER_INPUTS = {'PAYMENTER_TEST_APP', 'DOMAINS_TEST_AE', 'DOMAINS_HOSTED_RUNC', 'DOMAINS_TEST_OVERLAY',
+                 'DOMAINS_TEST_VENDOR_OPCODES', 'DOMAINS_TEST_VENDOR_DIGESTS'}
 # Databases the runner prepares once, each by the script that exports it. Later scripts start from earlier databases.
 SNAPSHOTS = {'tests/native-database.php': ['PAYMENTER_TEST'], 'tests/commerce-database.php': ['PAYMENTER_TEST_COMMERCE'],
              'tests/Support/export-catalogue.php': ['PAYMENTER_TEST_CATALOGUE'],
              'tests/Support/export-funded-registration.php': ['PAYMENTER_TEST_OPERATION', 'PAYMENTER_TEST_FUNDED']}
+# A run of named tests prepares them too once it names this many native files. Preparing costs about 2 s once, and each
+# file that restores a database instead of migrating and installing saves about 0.4 s. Fewer files install their own.
+SNAPSHOT_FILES = 6
 RUNNER_OUTPUTS = {'DOMAINS_TEST_RECEIPTS', 'DOMAINS_TEST_OPCODES', *('PAYMENTER_TEST_'+name for name in (
     'PHP CURL_EXTENSION FIXTURE NATIVE_EXTENSIONS').split()),
     *(name+suffix for names in SNAPSHOTS.values() for name in names for suffix in ('_DATABASE', '_DATABASE_SHA256'))}
@@ -203,14 +207,17 @@ def verify(workers, runtime_snapshot):
 
 
 def pristine_fixture_check(env, original):
+    """The final check of the fixture against its state now. With ORIGINAL, the admitted dependency snapshot, the
+    runner verifies that dependency in the same final guard, walking its whole vendor tree. A fixture whose vendor is
+    that shared tree then reuses the walk while the tree's watch saw no change, instead of walking it again."""
     fixture = Path(env['PAYMENTER_TEST_FIXTURE'])
     vendor = fixture/'vendor'
     vendor_hashes = None if original is None else {name: digest for name, digest in original.items()
                                                   if name.startswith('vendor/')}
     snapshot = prepared_hashes(fixture, vendor_hashes)
-    return partial(native.verify, fixture, fixture_snapshot=snapshot,
-                   shared_vendor=vendor.resolve(strict=True) if vendor.is_symlink() else None,
-                   force_vendor=True)
+    shared = vendor.resolve(strict=True) if vendor.is_symlink() else None
+    return partial(native.verify, fixture, fixture_snapshot=snapshot, shared_vendor=shared,
+                   force_vendor=shared is None or original is None)
 
 
 def case_environment(env: dict[str, str], root: Path, *, keep: frozenset[str] = frozenset()) -> dict[str, str]:
@@ -296,17 +303,27 @@ def delegated_subtree(env: dict[str, str], phased: bool):
         subtree.rmdir()
 
 
-def prepare(env, output, root, script, writable, settings, options=()):
-    """Run a preparation SCRIPT as commands run, where it can also write WRITABLE. Returns what it generated in its
-    app: compiled views and package manifests."""
+def prepare(env, output, root, script, writable, settings, options=(), *, adopt=True):
+    """Run a preparation SCRIPT as commands run, where it can also write WRITABLE. With ADOPT, what it generated in its
+    app, compiled views and package manifests, becomes part of the fixture."""
     writable.mkdir(exist_ok=True)
     with command_environment(env, output/'cases') as (case, child):
         subprocess.run(confined([str(root/'scripts/php-test'), *options, script], case, hide_siblings=True,
                                 app=env['PAYMENTER_TEST_FIXTURE'], writable=[writable]),
                        cwd=root, env=dict(child, **settings), check=True, timeout=60)
-        for area in ('bootstrap/cache', 'storage/framework/views'):
+        for area in ('bootstrap/cache', 'storage/framework/views') if adopt else ():
             if (generated := case/confine.APP_CHANGES/area).is_dir():
                 shutil.copytree(generated, Path(env['PAYMENTER_TEST_FIXTURE'])/area, dirs_exist_ok=True)
+
+
+def prepare_fixture(source, fixture, output, *, shared, reuse):
+    """native.prepare, admitting the vendor tree from DOMAINS_TEST_VENDOR_DIGESTS, the digests the host kept from earlier
+    runs (see php_suite.kept_vendor), when REUSE: only a run of named tests, never a complete one. Leaves what it
+    admitted in OUTPUT for the host to keep."""
+    if kept := os.environ.get('DOMAINS_TEST_VENDOR_DIGESTS'):
+        with native.keep_admission(Path(source)/'vendor', kept, output/php_suite.VENDOR_DIGESTS, reuse=reuse):
+            return native.prepare(source, fixture, share_vendor=shared)
+    return native.prepare(source, fixture, share_vendor=shared)
 
 
 def prepare_databases(env, output, root):
@@ -319,13 +336,48 @@ def prepare_databases(env, output, root):
             env.update({name+'_DATABASE': str(path), name+'_DATABASE_SHA256': hashlib.sha256(path.read_bytes()).hexdigest()})
 
 
-def prepare_opcodes(env, output, root):
-    """Compile the PHP and Blade sources native tests load once, at the paths every command sees."""
+def prepare_opcodes(env, output, root, *, whole):
+    """Compile once the PHP and Blade sources native tests load, at the paths every command sees. A WHOLE run compiles
+    everything from its own tree: a kept build is found by the dependency's path and pins, not its bytes, and a complete
+    run is signing evidence. A run of named tests takes the Paymenter dependency's opcodes from
+    DOMAINS_TEST_VENDOR_OPCODES, kept between runs (see php_suite.kept_vendor) and compiled into it only when it has
+    none yet, and leaves the rest for each command to compile."""
     opcodes = output/'opcodes'
-    # Write every file straight to the cache, however new it is and however many there are.
-    prepare(env, output, root, 'tests/Support/prepare-opcodes.php', opcodes, {'DOMAINS_TEST_OPCODES': str(opcodes)},
-            ['-d', 'opcache.file_cache_only=1', '-d', 'opcache.file_update_protection=0'])
-    env['DOMAINS_TEST_OPCODES'] = str(opcodes)
+    vendor = Path(env['PAYMENTER_TEST_FIXTURE'])/'vendor'
+    # Opcodes name their source's path, so only a fixture reading the shared vendor tree can use kept ones.
+    if shared := not whole and bool(kept := os.environ.get('DOMAINS_TEST_VENDOR_OPCODES')) and vendor.is_symlink():
+        vendor = vendor.resolve(strict=True)
+        build = vendor_opcodes(env, output, root, Path(kept), vendor)
+        link = opcodes/build.name/vendor.relative_to('/')
+        link.parent.mkdir(parents=True)
+        link.symlink_to(build, target_is_directory=True)
+    if whole:
+        compile_opcodes(env, output, root, opcodes, '')
+    if shared or whole:
+        env['DOMAINS_TEST_OPCODES'] = str(opcodes)
+
+
+def vendor_opcodes(env, output, root, kept, vendor):
+    """KEPT's opcode build directory, holding the opcodes of the VENDOR tree; compiled first when KEPT has no BUILT
+    mark, which only a finished build writes."""
+    if not (kept/php_suite.VENDOR_BUILT).is_file():
+        compiled = kept/'compiled'
+        compile_opcodes(env, output, root, compiled, 'vendor')
+        build, = compiled.iterdir()
+        # Keep only the vendor tree; what booting compiled elsewhere lives at this run's own paths.
+        (build/vendor.relative_to('/')).rename(kept/build.name)
+        shutil.rmtree(compiled)
+        (kept/php_suite.VENDOR_BUILT).touch()
+    build, = (path for path in kept.iterdir() if path.is_dir())
+    return build
+
+
+def compile_opcodes(env, output, root, directory, part):
+    # Write every file straight to the cache, however new it is and however many there are. A run that builds the
+    # vendor part keeps none of its app's files, so its tests start from the fixture a run reusing that part sees.
+    prepare(env, output, root, 'tests/Support/prepare-opcodes.php', directory,
+            {'DOMAINS_TEST_OPCODES': str(directory), 'DOMAINS_TEST_OPCODES_PART': part},
+            ['-d', 'opcache.file_cache_only=1', '-d', 'opcache.file_update_protection=0'], adopt=part != 'vendor')
 
 
 def installed_phases(path):

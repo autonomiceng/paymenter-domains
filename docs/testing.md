@@ -641,9 +641,13 @@ and is never MariaDB evidence. The runner admits one daemon before it seals any 
 environment: `DOCKER_HOST`, else the endpoint of the caller's current Docker context. It must
 be an existing local `unix://` socket; every MariaDB command gets it as `DOCKER_HOST`, no other
 Docker setting reaches them, and the receipt records it as `docker_daemon`. No daemon to admit
-is a skip, never a default socket. Each harness owns one `dom-schema-` container labelled with its private
-owner, with no network, published ports or persistent volumes, and stops it after success or
-failure. `tests/test_schema_mariadb_guards.py` checks the harness refusals without Docker.
+is a skip, never a default socket. The runner starts one `dom-schema-` container for the run, labelled with its private
+owner, with no network, published ports or persistent volumes, and stops it after success or failure; a harness
+run directly starts its own. The files run on it one after another, and each creates and drops its own databases.
+After each file the runner compares the server's databases, users and connections with those it had before the file,
+fails a file that left any of them, naming what it left, and starts a fresh server for the next file. A server that
+fails then ends the run, and the file's row keeps its own result with the error; a container Docker does not remove fails the run.
+`tests/test_schema_mariadb_guards.py` checks the harness refusals and that check without Docker.
 
 Lock order, as native checkout (Cart locks the customer before inserting its invoice):
 every Domains writer locks the customer, then invoices, then what hangs off them, and reads
@@ -690,7 +694,8 @@ memory fails at setup. CPU-based defaults shrink to fit. `--jobs 1` keeps serial
 Each command starts with a fresh view of the shared app and its own temporary directory. An overlay keeps what it changes
 in its case root, which is removed with it; every command sees the app at the same path. Each worker owns its PHP runtime.
 Source and the shared app are checked before commands start and after the run. A full run compiles PHP and Blade sources once
-and commands read those opcodes; runs with `--only` compile their own.
+from its own tree and commands read those opcodes; runs with `--only` read the Paymenter dependency's opcodes kept from
+earlier named runs and compile the rest themselves.
 Console output prints each command's block as it completes; receipts keep scheduled
 plan order and indexed output files.
 Receipts add `jobs` and command `seconds` for concurrency and timing.

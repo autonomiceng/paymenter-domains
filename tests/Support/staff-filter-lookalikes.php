@@ -55,16 +55,28 @@ function staffFilterLookalikes(Domain $seed, bool $expiry = false, array $real =
     return $rows;
 }
 
-/** Exercise Filament's deferred Apply action and exact membership in the same fixture population. */
-function staffAssertLookalikeFilter($viewer, string $page, string $filter, mixed $value, array $rows, string $kind, array $keys): void
+/**
+ * One staff list, opened and searched once, that shows every lookalike row. Each check fills the deferred filter form,
+ * presses Apply and compares exact membership in the same fixture population. A list value selects several, any other one.
+ */
+function staffLookalikeList($viewer, string $page, array $rows, string $kind): Closure
 {
-    $yes = $no = [];
-    foreach ($rows as $key => $pair) {
-        if (in_array($key, $keys, true)) { $yes[] = $pair[$kind]; } else { $no[] = $pair[$kind]; }
-    }
-    $component = Livewire::actingAs($viewer)->test($page)->searchTable('filter-')->filterTable($filter, $value);
-    $component->set('tableDeferredFilters', $component->get('tableFilters'))->call('applyTableFilters')
-        ->assertCanSeeTableRecords($yes)->assertCanNotSeeTableRecords($no)->assertCountTableRecords(count($yes));
+    $component = Livewire::actingAs($viewer)->test($page)->searchTable('filter-')
+        ->assertCanSeeTableRecords(array_column($rows, $kind))->assertCountTableRecords(count($rows));
+    $empty = $component->get('tableDeferredFilters');
+    return static function (array $filters, array $keys) use ($component, $empty, $rows, $kind): void {
+        $form = $empty;
+        foreach ($filters as $name => $value) {
+            expect(array_key_exists($name, $form), 'The list has the filter '.$name);
+            $form[$name] = is_array($value) ? ['values' => $value] : ['value' => $value];
+        }
+        $yes = $no = [];
+        foreach ($rows as $key => $pair) {
+            if (in_array($key, $keys, true)) { $yes[] = $pair[$kind]; } else { $no[] = $pair[$kind]; }
+        }
+        $component->set('tableDeferredFilters', $form)->call('applyTableFilters')
+            ->assertCanSeeTableRecords($yes)->assertCanNotSeeTableRecords($no)->assertCountTableRecords(count($yes));
+    };
 }
 
 /** $real: the real orders' rows by lookalike key (staff-filter-lookalikes-test.php); every other row is stored. */
@@ -75,9 +87,8 @@ function staffDomainFilterLookalikes($viewer, Domain $seed, array $real): void
     DB::beginTransaction();
     try {
         $rows = staffFilterLookalikes($seed, true, $real);
-        Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable('filter-')
-            ->assertCanSeeTableRecords(array_column($rows, 'domain'))->assertCountTableRecords(count($rows));
-        staffAssertLookalikeFilter($viewer, ListDomains::class, 'expiring', '30', $rows, 'domain', ['today', 'window_end']);
+        $filter = staffLookalikeList($viewer, ListDomains::class, $rows, 'domain');
+        $filter(['expiring' => '30'], ['today', 'window_end']);
         $ids = static fn (Builder $q): array => $q->whereIn('id', array_map(fn ($r) => $r['domain']->id, $rows))->orderBy('id')->pluck('id')->all();
         $keys = static fn (array $names): array => collect($names)->map(fn ($k) => $rows[$k]['domain']->id)->sort()->values()->all();
         // The Status filter selects exactly the rows whose page status is in that group. A real order keeps its own holding and
@@ -96,7 +107,7 @@ function staffDomainFilterLookalikes($viewer, Domain $seed, array $real): void
                 same($keys($members), $ids(DomainQueries::status(Domain::query(), [$group])), 'Status filter matches page status: '.($status ?: 'real orders').' as '.$group);
             }
             $group = array_key_first(array_filter($expected, fn ($m) => in_array($sample[0], $m, true)));
-            staffAssertLookalikeFilter($viewer, ListDomains::class, 'status', [$group], $rows, 'domain', $expected[$group]);
+            $filter(['status' => [$group]], $expected[$group]);
         }
     } finally {
         DB::rollBack(); Carbon::setTestNow($mutableNow); CarbonImmutable::setTestNow($immutableNow);
@@ -109,8 +120,7 @@ function staffOperationFilterLookalikes($viewer, Domain $seed, array $real): voi
     DB::beginTransaction();
     try {
         $rows = staffFilterLookalikes($seed, false, $real);
-        Livewire::actingAs($viewer)->test(ListOperations::class)->searchTable('filter-')
-            ->assertCanSeeTableRecords(array_column($rows, 'operation'))->assertCountTableRecords(count($rows));
+        $filter = staffLookalikeList($viewer, ListOperations::class, $rows, 'operation');
         // Orders are off on every account here, so the paid order no worker picked up reads Under review, in the word and in the
         // filter; the sealed transfer, the transfer the registrar took as pending and the accepted registration read In progress.
         $failed = ['provider_rejected', 'timeout', 'registration_rejected', 'renewal_rejected', 'complimentary_timeout', 'contacts_rejected', 'reasonless', 'credited_timeout'];
@@ -124,14 +134,11 @@ function staffOperationFilterLookalikes($viewer, Domain $seed, array $real): voi
             [['cancelled'], []],
             [['under_review', 'completed'], ['held', 'uncertain', 'queued', 'succeeded']],
         ] as [$value, $keys]) {
-            staffAssertLookalikeFilter($viewer, ListOperations::class, 'status', $value, $rows, 'operation', $keys);
+            $filter(['status' => $value], $keys);
         }
-        staffAssertLookalikeFilter($viewer, ListOperations::class, 'action', ['register'], $rows, 'operation', ['pending', 'contact_hold', 'registration_rejected', 'reasonless']);
+        $filter(['action' => ['register']], ['pending', 'contact_hold', 'registration_rejected', 'reasonless']);
         // Failed transfers: Status Failed with Type Transfer.
-        $yes = array_map(fn ($key) => $rows[$key]['operation'], ['provider_rejected', 'timeout', 'complimentary_timeout', 'credited_timeout']);
-        $component = Livewire::actingAs($viewer)->test(ListOperations::class)->searchTable('filter-')->filterTable('status', ['failed'])->filterTable('action', ['transfer']);
-        $component->set('tableDeferredFilters', $component->get('tableFilters'))->call('applyTableFilters')
-            ->assertCanSeeTableRecords($yes)->assertCountTableRecords(count($yes));
+        $filter(['status' => ['failed'], 'action' => ['transfer']], ['provider_rejected', 'timeout', 'complimentary_timeout', 'credited_timeout']);
     } finally { DB::rollBack(); }
     echo "Operation lookalike filters: request statuses, type, failed transfers and multi-status selection passed.\n";
 }

@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 
 class Account extends Model
 {
-    use InvalidatesStorefront;
+    use InvalidatesStorefront, DecodesStoredValuesOnce;
 
     private static int $bindingWriteDepth = 0;
 

@@ -273,7 +273,7 @@ def main():
             files = push_changes(args.push) if args.push is not None else changed_files(args.base)
         spec = json.loads(MAP.read_text())
         tests, notes = select(files, spec, all_tests, suite_tests, args.cap)
-    plan = shards(tests, args.shard_size, args.max_shards, runner.SLOW_NATIVE)
+    plan = shards(tests, args.shard_size, args.max_shards, runner.test_scheduling.SLOW_NATIVE)
     summary = (f'{args.suite}: {len(files)} changed file(s) -> {len(tests)} test(s) in {len(plan)} shard(s)'
                + ''.join(f'\n- {note}' for note in notes))
     print(summary)

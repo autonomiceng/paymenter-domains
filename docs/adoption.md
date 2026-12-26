@@ -31,3 +31,5 @@ on in the site configuration.
 
 Staff can check a domain while importing is off. To import, they preview the result and
 confirm it. Confirm reads the registrar again and refuses if the reviewed facts changed.
+Hosting with the same name stays with the domain, and Import can't tell another registrar's
+extension from hosting, so end that extension's service for the name before you import it.

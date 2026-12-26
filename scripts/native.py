@@ -1,6 +1,7 @@
 """Verify a pinned read-only Paymenter dependency, then copy a disposable native fixture."""
 # Adapted from Enom tests/paymenter-test-app.php and tests/enom-native-app.php; MIT.
 # Copyright (c) 2026 Autonomic Engineering.
+from contextlib import contextmanager
 import hashlib
 import io
 import importlib.util
@@ -59,7 +60,11 @@ def hashes(root):
     return {name: result[name] for name in sorted(result, key=lambda name: name.split('/'))}
 
 
-# Admission lives only in this runner process, never in a caller-supplied disk cache.
+# A complete run, whose receipt signs a release, admits every vendor file by its bytes in this
+# runner process. A run of named tests may also start from the digests the host kept from an
+# earlier run (keep_admission), never from a caller's: a file's kept digest is reused only while
+# its full identity, device, inode, mode, size, mtime and ctime, is unchanged. Every write sets
+# ctime, which no unprivileged process can set back, so a reused digest still names those bytes.
 # Full inventory walks still reject links/additions/removals. Size and mtime detect writes,
 # inode/device replacement. The digest cache key also keeps ctime, so a same-size write that
 # restores mtime is hashed again. The in-flight check leaves ctime out: a chmod, chown or link
@@ -122,6 +127,21 @@ def _vendor_inventory(root):
     # Publish only after a complete successful inventory; no partial admission is trusted.
     _VENDOR_ADMISSIONS[str(root)] = admitted
     return result
+
+
+@contextmanager
+def keep_admission(root, kept, pending, *, reuse):
+    """Within it, with REUSE, admit ROOT starting from the digests kept at KEPT. After it, write to PENDING what this
+    process admitted, when that differs from KEPT, for the host to keep."""
+    try:
+        previous = {name: (tuple(entry[:6]), entry[6]) for name, entry in json.loads(Path(kept).read_text()).items()}
+    except (OSError, ValueError, TypeError, IndexError, AttributeError):
+        previous = {}
+    if reuse:
+        _VENDOR_ADMISSIONS.setdefault(str(root), previous)
+    yield
+    if (admitted := _VENDOR_ADMISSIONS.get(str(root))) is not None and admitted != previous:
+        Path(pending).write_text(json.dumps({name: [*key, digest] for name, (key, digest) in admitted.items()}))
 
 
 _FIXTURE_INDEXES = {}
@@ -264,8 +284,8 @@ def prepare(source, destination, *, share_vendor=False):
     (destination / ".domains-fixture.json").write_text(
         json.dumps({"commit": COMMIT, "composer_lock_sha256": LOCK_SHA256})
     )
-    if verify(source)[1] != before:
-        raise RuntimeError('Dependency changed while copying the fixture.')
+    # The copy writes the verified archive bytes. Every caller verifies the source against BEFORE again after its
+    # run, which also catches a change made while copying, so a second full verification here only repeats that.
     return before
 
 

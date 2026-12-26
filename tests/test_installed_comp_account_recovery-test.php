@@ -146,7 +146,8 @@ $check('complimentary price hold release only retries until its cost is approved
         $op->update(['policy'=>[...$op->policy,'staff_actions'=>[['action'=>'release','phase'=>'completed','actor_id'=>$staff->id,'approved_cost'=>'8.01','reason'=>'Approved exact registrar quote','at'=>$clock->now()->format(DATE_ATOM)]]]]);
         $op=$op->fresh();
         expect(EnomTestRegistration::releaseSends($op,$account)&&!\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts::awaitingApproval($op),'The approval covers the held cost and release still sends');
-        same('Send to Enom now?',$release($op),'With approval release asks before it sends');
+        $action=collect(OperationActions::make($op,'price-check-stamp'))->first(fn($a)=>$a->getName()==='release');
+        same(OperationActions::releaseConfirmation($op,$account,'test purchase',false),[(string)$action->getModalHeading(),(string)$action->getModalSubmitActionLabel(),(string)$action->getModalDescription()],'With approval release asks before it sends the test purchase');
         $op->update(['state'=>'rejected','safe_code'=>'staff_review_required']);
     }finally{$clock->instant=$prior;}
 });

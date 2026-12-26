@@ -1,6 +1,8 @@
 @use('Paymenter\Extensions\Servers\Domains\Storefront\Storefront')
 @php
     $replace ??= null;
+    // The cart's Replace link opens on the name it replaces, which the heading says. A search for that name shows its card.
+    $own = $replace && ($linked ?? false) && $results && $results[0]['domain'] === $replace['name'];
     $nameValue = (!$error && !$notice ? ($query ?? $sld) : null) ?? (string) old('domain', $name);
     $hasSteps = view()->exists('components.steps');
     $listed = auth()->check() && \Paymenter\Extensions\Servers\Domains\Http\DomainList::reachable() && \Illuminate\Support\Facades\Route::has('domains.domains.index');
@@ -47,7 +49,7 @@
             <x-domains::customer.notice tone="warn">{{ $notice }}</x-domains::customer.notice>
         @endif
 
-        @if ($replace && count($results) === 1 && $results[0]['domain'] === $replace['name'])
+        @if ($own && count($results) === 1)
             <p class="domains-lede">Search for a different name.</p>
         @elseif ($results)
             <section aria-labelledby="domains-results-heading">
@@ -56,14 +58,12 @@
                 <div tabindex="-1" autofocus aria-labelledby="domains-results-heading" data-register-results
                     data-support-url="{{ \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl() }}" data-domains-results="{{ route('domains.domains.check') }}"
                     data-request-key="{{ $checkKey }}" @if ($replace) data-replace="{{ $replace['id'] }}" @endif @if ($notice) data-instead="1" @endif>
-                    @php([$typed, $others] = [$results[0]['domain'] === ($replace['name'] ?? null) ? null : $results[0], array_slice($results, 1)])
-                    @php($others = array_filter($others, fn ($result) => $result['domain'] !== ($replace['name'] ?? null)))
-                    @if ($typed)
-                        <ul class="domains-results" data-register-found>@include('domains::partials.result', ['result' => $typed])</ul>
+                    @if (!$own)
+                        <ul class="domains-results" data-register-found>@include('domains::partials.result', ['result' => $results[0]])</ul>
                     @endif
-                    @if ($others)
+                    @if (count($results) > 1)
                         <ul class="domains-register-tiles" aria-label="Other TLDs">
-                            @foreach ($others as $result)
+                            @foreach (array_slice($results, 1) as $result)
                                 @include('domains::partials.result', ['tile' => true])
                             @endforeach
                         </ul>

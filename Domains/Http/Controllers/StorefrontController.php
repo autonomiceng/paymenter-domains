@@ -71,7 +71,7 @@ final class StorefrontController extends Controller
         $query = $sld === null ? $raw : ($preferred === $first ? $sld : $sld.'.'.$preferred);
         return view('domains::search', ['endings' => $endings, 'transfersOffered' => $transfersOffered, 'name' => $raw, 'query' => $query, 'preferred' => $preferred,
             'sld' => $sld, 'error' => $error, 'notice' => $notice, 'results' => $results,
-            'replace' => $replace, 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testMode(), 'checkKey' => FormKeys::issue($request, 'search')]);
+            'replace' => $replace, 'linked' => $chosen !== '', 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testMode(), 'checkKey' => FormKeys::issue($request, 'search')]);
     }
 
     public function searchAlias(Request $request)
@@ -95,8 +95,9 @@ final class StorefrontController extends Controller
         if (!is_array($rows) || !array_is_list($rows) || !$rows || count($rows) > SuggestedEndings::MOST || array_filter($rows, 'is_array') !== $rows) {
             return response()->json(['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422);
         }
-        if (!is_int($admitted = $this->limit($request, count($rows)))) { return $admitted; }
         $transfer = $request->input('mode') === 'transfer';
+        $sends = $transfer ? array_keys($rows) : $this->storefront->requests(array_map(static fn ($row) => $row['domain'] ?? null, $rows));
+        if (!is_int($admitted = $this->limit($request, $sends, of: $transfer ? 'transfer' : 'search'))) { return $admitted; }
         $replace = $this->replacement($request->input('replace'));
         // A replace page whose line left the cart (removed in another tab) stays in replace mode: order() refuses it
         // with a notice instead of quietly adding a second name.
@@ -261,18 +262,25 @@ final class StorefrontController extends Controller
     }
 
     private const TOO_MANY = 'Too many searches. Wait a minute, then retry.';
-    /** Count names in page order. Leave room for the native cart's ten adds even after a full minute of searches. */
-    private function limit(Request $request, int $names = 1, bool $order = false): int|\Illuminate\Http\JsonResponse
+    /**
+     * How many names fit, in page order. $sends has the registrar request each goes out in, and each request counts once;
+     * transfer checks count apart. Leave room for the native cart's ten adds even after a full minute of searches.
+     */
+    private function limit(Request $request, array $sends = [0], bool $order = false, string $of = 'search'): int|\Illuminate\Http\JsonResponse
     {
         $user = $request->user();
-        $key = $user ? 'domains.search.user:'.$user->id : 'domains.search.ip:'.hash('sha256', (string) $request->ip());
+        $key = 'domains.'.$of.($user ? '.user:'.$user->id : '.ip:'.hash('sha256', (string) $request->ip()));
         $max = ($user ? 60 : 48) + ($order ? 10 : 0);
-        $admitted = min($names, $max - RateLimiter::attempts($key));
-        if ($admitted <= 0) {
+        $left = $max - RateLimiter::attempts($key); $counted = []; $admitted = 0;
+        foreach ($sends as $send) {
+            if (!isset($counted[$send]) && count($counted) >= $left) { break; }
+            $counted[$send] = true; $admitted++;
+        }
+        if ($admitted === 0) {
             return response()->json(['status' => 'error', 'message' => self::TOO_MANY], 429)
                 ->header('Retry-After', (string) RateLimiter::availableIn($key));
         }
-        RateLimiter::increment($key, 60, $admitted);
+        RateLimiter::increment($key, 60, count($counted));
         return $admitted;
     }
     /** The TLD a search starts on: .com when it is on sale, otherwise the first A to Z. */

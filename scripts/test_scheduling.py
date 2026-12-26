@@ -5,6 +5,15 @@ import contextlib
 from pathlib import Path
 
 LOCAL_BUDGET = Path(__file__).resolve().parent/'case_budget.py'
+# About 85 s alone; parallel load pushed it past the 120 s native limit.
+SLOW_NATIVE = {'native-paid-baseline-test.php', 'transfer-completion-test.php'}
+
+
+def timeout(kind, test):
+    """The wall limit in seconds of a command no case budget bounds."""
+    slow = Path(test).name.startswith('test_installed_') or Path(test).name in SLOW_NATIVE
+    return (3000 if kind == 'mariadb' else 300 if kind == 'native' and slow
+            else 120 if kind == 'native' else 180 if kind == 'ui' else 60)
 
 
 def installed(kind, argv):

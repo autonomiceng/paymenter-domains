@@ -24,16 +24,21 @@ final class OfferPublication
     public const GROUP_CHANGED='Seller offer group changed; retry.';
     public const OFFER_GONE='Offer disappeared.';
     private readonly PriceWriter $prices;
+    /** What the batch's own locks and settings keep the same for every TLD it writes. One publication serves one transaction. */
+    private array $once = [];
 
     public function __construct(private readonly Projection $projection, private readonly Clock $clock,
         private readonly \Closure $authorize, private readonly \Closure $ready, private readonly ?int $actorId, private readonly ?\Closure $current)
     { $this->prices = new PriceWriter; }
 
+    private function once(string $key, \Closure $read): mixed
+    { return array_key_exists($key, $this->once) ? $this->once[$key] : $this->once[$key] = $read(); }
+
     public function write(Command $command, Revision $expectedRevision, array $seeds, ?array $native, bool $reviewed = false): Revision
     {
         $binding = $command->binding(); $name = $command->tld();
         $seller = $command instanceof Edit && $command->publishesSeller();
-        [$servers, $accounts] = $this->lockAccounts($command, $seeds, $seller);
+        [$servers, $accounts] = $this->lockAccounts($command, $seeds, $seller, $reviewed);
         $ids = array_keys($servers);
         $policy = DB::table('domains_sales_policies')->where('tld', $name)->lockForUpdate()->first();
         $created = $this->create($seeds, $binding, $name);
@@ -47,7 +52,7 @@ final class OfferPublication
         OfferTerms::validateGroup($offers, $rows, $servers, $accounts);
         // Reauthorize after taking mutexes, before any command mutation.
         ($this->authorize)($command, null); $now = $this->clock->now();
-        if ($this->current) { ($this->current)(); }
+        if ($this->current && !$reviewed) { ($this->current)(); }
         if ($defaultsEdit) { return $this->saveDefaults($command, $servers[$binding->serverId], $account, $revision, $now, $reviewed); }
         if ($command instanceof Edit && $command->kind === 'sync') { return $revision; }
         $targetPrices = $rows->where('server_id', $binding->serverId); $offerPrices = $targetPrices->whereIn('action', Tld::ACTIONS);
@@ -73,9 +78,9 @@ final class OfferPublication
         return $result;
     }
 
-    /** Lock every server and account in the group, in id order, and recheck the command's binding.
+    /** Lock every server and account in the group, in id order, and recheck the command's binding. A reviewed batch checked the active catalogue under its own locks.
      * @return array{0:array<int,Server>,1:array<int,Account>} */
-    private function lockAccounts(Command $command, array $seeds, bool $seller): array
+    private function lockAccounts(Command $command, array $seeds, bool $seller, bool $reviewed): array
     {
         $binding = $command->binding();
         if ($seller && Tld::where('tld', $command->tld())->orderBy('id')->pluck('id')->all() !== array_map(static fn ($s) => $s->id, $seeds)) {
@@ -83,14 +88,14 @@ final class OfferPublication
         }
         $ids = array_values(array_unique(array_map(static fn ($s) => (int) $s->server_id, $seeds))); sort($ids, SORT_NUMERIC);
         $servers = $accounts = [];
-        foreach ($ids as $id) { $servers[$id] = Server::whereKey($id)->lockForUpdate()->firstOrFail(); }
-        foreach ($ids as $id) { $accounts[$id] = Account::where('server_id', $id)->lockForUpdate()->sole(Account::AUTHORITY_COLUMNS); }
+        foreach ($ids as $id) { $servers[$id] = $this->once('server:'.$id, static fn () => Server::whereKey($id)->lockForUpdate()->firstOrFail()); }
+        foreach ($ids as $id) { $accounts[$id] = $this->once('account:'.$id, static fn () => Account::where('server_id', $id)->lockForUpdate()->sole(Account::AUTHORITY_COLUMNS)); }
         if (!isset($accounts[$binding->serverId])) { throw new \DomainException(StaffCommands::OFFER_MISSING); }
         if ($seller && $command->actions !== [] && !$servers[$binding->serverId]->enabled) {
             throw new \DomainException(self::ACCOUNT_OFF);
         }
         $binding->requireMatch(AccountBindings::binding($accounts[$binding->serverId]));
-        if ($this->current) { ($this->current)(); }
+        if ($this->current && !$reviewed) { ($this->current)(); }
         return [$servers, $accounts];
     }
 
@@ -109,6 +114,7 @@ final class OfferPublication
     {
         $defaults = OfferState::nextDefaults($command->intent, $account->catalogue_defaults, $revision->defaults);
         DB::table('domains_accounts')->where('server_id', $command->binding()->serverId)->update(['catalogue_defaults' => OfferState::json($defaults)]);
+        $this->once = [];
         $next = new Revision($revision->offer, $revision->defaults + 1, $revision->selection);
         if (!$reviewed) { $this->audit($server, $command, $revision, $next, $now); }
         // Every offer republishes under the new defaults. Until then each one sells only what both the old and
@@ -155,7 +161,7 @@ final class OfferPublication
     private function publish(Command $command, Tld $offer, array $servers, array $accounts, ?object $policy, ?array $native, bool $preserveRetained, \DateTimeImmutable $now, ?array $basis): bool
     {
         $id = (int) $offer->server_id; $account = $accounts[$id]; $b = AccountBindings::binding($account);
-        $defaults = OfferState::decode($account->catalogue_defaults); $freshness = CatalogueFreshness::current();
+        $defaults = OfferState::decode($account->catalogue_defaults); $freshness = $this->once('freshness', static fn () => CatalogueFreshness::current());
         // A damaged saved cost stays out of the quotes and the snapshot, so only its own offer stays closed until a price sync replaces it.
         $prices = OfferState::prices()->where('server_id', $id)->where('tld', $command->tld())->orderBy('id')->get()
             ->filter(static fn ($p) => OfferState::savedCost($p) !== null);
@@ -171,7 +177,7 @@ final class OfferPublication
         if ($preserveRetained || $command instanceof Edit && $command->kind === 'sales_setup'
             && ($id !== $command->binding()->serverId || !$command->ruleChanged)) { $offer->catalogue_retained_annual_retail = $annual; }
         $snapshot = OfferState::snapshot($b, $offer, $defaults, $policy, $prices,
-            $quoted ?? $this->projection->published($offer), $servers[$id]->enabled && ($this->ready)($b, $servers[$id], $account), $published, $freshness);
+            $quoted ?? $this->projection->published($offer), $servers[$id]->enabled && $this->once('ready:'.$id, fn () => ($this->ready)($b, $servers[$id], $account)), $published, $freshness);
         $wrote = $this->projection->write($offer, $snapshot, $native);
         if ($repeats && !$wrote && OfferState::money($annual, 2) === OfferState::money($offer->catalogue_retained_annual_retail, 2)) {
             if ($offer->isDirty('catalogue_facts')) { DB::table('domains_tlds')->where('id', $offer->id)->update(['catalogue_facts' => $offer->catalogue_facts]); }
@@ -204,6 +210,6 @@ final class OfferPublication
     private function afterCommit(): void
     {
         // Carts keep their lines: checkout re-prices them and drops only a sale staff stopped (CartAdmission::refresh).
-        StorefrontCatalogueCache::invalidateAfterCommit();
+        $this->once('storefront', StorefrontCatalogueCache::invalidateAfterCommit(...));
     }
 }

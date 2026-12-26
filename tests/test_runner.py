@@ -687,7 +687,7 @@ class RunnerTests(unittest.TestCase):
         cases += [([path], ['native'], jobs == 1, jobs) for path in b2_checks for jobs in (1, 2)]
         cases += [([path, 'tests/native-fixture-test.php'], ['native'], True, 1) for path in b2_checks]
         cases += [(['tests/offer-commerce-test.php', 'tests/test_runner.py'], ['native', 'runner'], False, 1),
-                  (['tests/checkout-refresh-test.php'], ['native'], False, 2)]
+                  (['tests/checkout-refresh-test.php'], ['native'], False, 2), (b2_checks, ['native'], True, 1)]
         # The receipt tests own the Git checks. These cases vary selection and fixture setup.
         for requested, selected, shared, jobs in cases:
             with self.subTest(requested=requested), tempfile.TemporaryDirectory() as temp, \
@@ -701,7 +701,11 @@ class RunnerTests(unittest.TestCase):
                  mock.patch.object(runner, 'prepare', return_value=(Path(temp)/'runtime', Path(temp)/'runtime/php', Path(temp)/'runtime/curl.so')) as php_prepare, \
                  mock.patch.object(runner, 'run', return_value=0) as run, contextlib.redirect_stdout(io.StringIO()):
                 (Path(temp)/'runtime').mkdir()
+                runner.test_workers.prepare_databases.reset_mock()
                 self.assertEqual(runner.main(), 0)
+                # Many named native files share prepared databases; a few install their own.
+                self.assertEqual(runner.test_workers.prepare_databases.call_count,
+                                 int(len(set(requested) & set(suites['native'])) >= runner.test_workers.SNAPSHOT_FILES))
                 expected = [(kind, path) for kind, paths in suites.items() for path in paths if path in requested]
                 expected.sort(key=lambda item: (runner.ORDER.index(item[0]), not (item[0]=='native' and Path(item[1]).name.startswith(('test_installed_package','test_installed_namesilo_enrollment')))))
                 self.assertEqual([(kind, argv[-1]) for kind, argv in run.call_args.args[0]], expected)

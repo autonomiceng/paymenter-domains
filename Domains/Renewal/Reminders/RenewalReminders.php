@@ -91,19 +91,20 @@ final class RenewalReminders
             catch(\Throwable){$alert('reminder_failed');return null;}
             if(BillingCalendar::reached($next->dates[$complimentary?'due':'issue'],$utc)){if(!$retired){$alert($unproven?'imported_renewal_unproven':($complimentary?'missing_execution':'missing_obligation'));}return null;}}
         if($unproven&&$complimentary){return null;}
-        if(($offset=self::offset($schedule,$days))===null){return null;}
+        $offset=self::offset($schedule,$days);
         $data=['complimentary'=>$complimentary&&$renewOn,'can_turn_on'=>RenewalStop::offReason($l)==='owner'&&OwnerAutoRenew::available($l)];
         if($op){
             try{$bindings->requireProcessingLocked($l['server'],$l['account']);
                 if(RenewalStop::blocksRenewal($l)||($d->renewal_policy['automatic_spend_paused']??false)){throw new \DomainException('Renewal paused.');}
                 RenewalFunding::requireAuthority($op,$l);
-            }catch(\Throwable){$alert('held_obligation',(int)$op->id);return null;}
+            }catch(\Throwable){if($offset!==null){$alert('held_obligation',(int)$op->id);}return null;}
+            // A wrong invoice keeps its alert on every day, not only on the days a notice is due.
             try{[$invoice]=RefundPayment::requireLine($op,$l);}catch(\Throwable){$alert('invalid_invoice',(int)$op->id);return null;}
             if($ops->count()!==1||$op->state!=='waiting'||$invoice->status!=='pending'||!$invoice->due_at){$alert('invalid_invoice',(int)$op->id);return null;}
             // Nothing asks for a payment the invoice page refuses now, or one already on its way. The notices ICANN requires still go out.
-            if(DomainStates::renewalHold($op,$d,$now)!==null||DomainStateInputs::processing($l['transactions'],$invoice)){return null;}
+            if($offset===null||DomainStates::renewalHold($op,$d,$now)!==null||DomainStateInputs::processing($l['transactions'],$invoice)){return null;}
             $data=[...$data,'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice($op->amount),
-                'due'=>StaffTime::day($invoice->due_at),'overdue'=>BillingCalendar::passed($invoice->due_at->format('Y-m-d'),$utc),'invoice_url'=>route('invoices.show',$invoice)];
+                'due'=>StaffTime::day($invoice->due_at),'overdue'=>StaffTime::pastDue($invoice->due_at,$now),'invoice_url'=>route('invoices.show',$invoice)];
         }elseif($renewOn&&!$complimentary){
             if($offset!==30){return null;}
             // Without an invoice to promise, the plain notice goes out. Staff get the alert once its issue day is here.
@@ -111,7 +112,7 @@ final class RenewalReminders
             elseif($next->none!==null){return null;}
             else{$data['invoice_on']=StaffTime::day($next->dates['issue']);}
         }
-        if($complimentary&&$renewOn&&$offset!==30){return null;}
+        if($offset===null||($complimentary&&$renewOn&&$offset!==30)){return null;}
         return self::notice($d,$offset,$days,$data);
     }
 }

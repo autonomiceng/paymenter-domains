@@ -15,7 +15,7 @@ class Tld extends Model
     public const MODES = ['fixed', 'markup_amount', 'markup_percent', 'markup_fee_percent'];
     public const ACTIONS = ['register', 'renew', 'transfer'];
 
-    use HasAccountBinding;
+    use HasAccountBinding, DecodesStoredValuesOnce;
 
     protected $table = 'domains_tlds';
     protected $guarded = [];

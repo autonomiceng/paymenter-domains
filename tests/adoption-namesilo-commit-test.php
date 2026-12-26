@@ -39,7 +39,7 @@ function curl_exec($h): bool {
         $reply=match($command){
             'listOrders'=>['order'=>[['order_number'=>'902','order_date'=>$GLOBALS['orderDate']]]],
             'orderDetails'=>['order_number'=>'902','order_date'=>$GLOBALS['orderDate'],'total'=>'8.00',
-                'order_details'=>[['description'=>'example-import.com - renewal','years_qty'=>'1','status'=>'Processed','subtotal'=>'8.00']]],
+                'order_details'=>[['description'=>'example-import-placeholder.com - renewal','years_qty'=>'1','status'=>'Processed','subtotal'=>'8.00']]],
             'getDomainInfo'=>$GLOBALS['importReply'],
             'getAccountBalance'=>['balance'=>'100.00'],
             'getPrices'=>['com'=>['registration'=>'8.00','renew'=>'8.00','transfer'=>'8.00']],
@@ -48,7 +48,7 @@ function curl_exec($h): bool {
         return ($o[CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
     }
     same(['https','www.namesilo.com','/api/getDomainInfo'],[$url['scheme'],$url['host'],$url['path']],'Import can only use the exact interactive read');
-    same(['version'=>'1','type'=>'json','key'=>'placeholder-import-key','domain'=>$GLOBALS['importName']??'example-import.com'],$params,'Exact bound domain and current key');
+    same(['version'=>'1','type'=>'json','key'=>'placeholder-import-key','domain'=>$GLOBALS['importName']??'example-import-placeholder.com'],$params,'Exact bound domain and current key');
     $GLOBALS['importCalls']++;
     if(isset($GLOBALS['importDuring'])){($GLOBALS['importDuring'])();}
     $body=json_encode(['request'=>['operation'=>'getDomainInfo'],'reply'=>$GLOBALS['importReply']]);
@@ -102,9 +102,9 @@ $order=Order::create(['user_id'=>$owner->id,'currency_code'=>'USD']);
 // Retained service predates installation; seed it without checkout events.
 $service=Service::withoutEvents(function()use($owner,$order,$product,$plan){
 $service=Service::create(['user_id'=>$owner->id,'order_id'=>$order->id,'product_id'=>$product->id,'plan_id'=>$plan->id,'quantity'=>1,'price'=>'10.00','currency_code'=>'USD','status'=>'pending']);
-$service->properties()->create(['key'=>'domain','value'=>'example-import.com']);return $service;});
+$service->properties()->create(['key'=>'domain','value'=>'example-import-placeholder.com']);return $service;});
 $mapping=new AdoptionMapping($native,$bindings);$reader=new AdoptionReader($bindings,$mapping,$clock);$commit=new AdoptionCommit($mapping,$bindings,$clock);
-$target=new Target('example-import.com',$service->id,$owner->id,$server->id,Environment::Live);
+$target=new Target('example-import-placeholder.com',$service->id,$owner->id,$server->id,Environment::Live);
 $GLOBALS['importCalls']=0;$GLOBALS['importReply']=['code'=>300,'detail'=>'success','created'=>'2020-01-01','expires'=>'2027-11-02','status'=>'Active','locked'=>'Yes','private'=>'No','auto_renew'=>'No',
     'nameservers'=>[['nameserver'=>'ns1.example.net','position'=>1],['nameserver'=>'ns2.example.net','position'=>2]]];
 $before=scenarioMoney();$ops=Operation::count();$domainCount=Domain::count();
@@ -153,7 +153,7 @@ expect(Eligibility::unproven($d->fresh()),'Cancel leaves the import unconfirmed'
 $view->callAction('confirm_price',data:['standard_price'=>true])->assertHasNoActionErrors();
 $proof=$d->refresh()->renewal_policy['standard_price']??[];
 same([$staff->id,$staff->name,$clock->now()->getTimestamp()],[$proof['actor_id']??null,$proof['name']??null,$proof['at']??null],'Staff confirmation survives reload');
-foreach(['account_fingerprint'=>str_repeat('a',64),'domain'=>'other.com','authority_generation'=>$d->authority_generation+1] as $field=>$value){
+foreach(['account_fingerprint'=>str_repeat('a',64),'domain'=>'other-placeholder.com','authority_generation'=>$d->authority_generation+1] as $field=>$value){
     $moved=clone $d;$moved->$field=$value;
     expect(Eligibility::unproven($moved),'Confirmation does not follow a changed '.$field);
 }
@@ -192,7 +192,7 @@ $clock->time=$clock->now()->modify('+301 seconds');
 same('succeeded',(new RenewalCompletion($bindings,$clock))->run($op->id)->state,'The annual renewal completes');
 same([1,2],$billing->renewalChoices($d->fresh())['terms'],'The next cycle offers the normal terms');
 unset($GLOBALS['renewReads']);
-$GLOBALS['importName']='another-import.com';
+$GLOBALS['importName']='another-import-placeholder.com';
 $second=Service::withoutEvents(function()use($service){
     $copy=$service->replicate();$copy->status='pending';$copy->save();
     $copy->properties()->create(['key'=>'domain','value'=>$GLOBALS['importName']]);return $copy;

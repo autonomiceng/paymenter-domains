@@ -206,26 +206,21 @@ $hosting=Service::withoutEvents(static function()use($owner,$order,$hostingProdu
     $row->properties()->create(['key'=>'domain','value'=>'example.com']);return $row;
 });
 same('ready', $run()->code, 'Ordinary hosting source may coexist with dedicated domain service');
-$legacyServer = Server::create(['name' => 'Synthetic legacy registrar', 'extension' => 'Enom', 'type' => 'server', 'enabled' => true]);
-DB::table('products')->where('id', $hostingProduct->id)->update(['server_id' => $legacyServer->id]);
-$count = count($wire->calls); same('competing_holding', $run()->code, 'Another registrar extension cannot coexist'); same($count, count($wire->calls), 'Competing registrar zero wire');
-foreach (['example.com.', ' EXAMPLE.COM ', ' Example.Com. '] as $spelling) {
-    $hosting->properties()->where('key', 'domain')->update(['value' => $spelling]);
-    $count = count($wire->calls); same('competing_holding', $run()->code, 'Canonical legacy registrar spelling competes: '.$spelling); same($count, count($wire->calls), 'Canonical competing spelling zero wire');
-}
-$hosting->properties()->where('key', 'domain')->update(['value' => 'example.com']);
-DB::table('products')->where('id', $hostingProduct->id)->update(['server_id' => null]);
-
 $hostingServer = Server::create(['name' => 'Synthetic hosting', 'extension' => 'SyntheticHosting', 'type' => 'server', 'enabled' => true]);
 DB::table('products')->where('id', $hostingProduct->id)->update(['server_id' => $hostingServer->id]);
-same('competing_holding', $run()->code, 'A second server-backed service with the same name blocks adoption');
+same('ready', $run()->code, 'Hosting on a server keeps the name beside the domain service');
+// Another registrar's extension looks like hosting here; staff end its service before importing (docs/adoption.md).
+$legacyServer = Server::create(['name' => 'Synthetic legacy registrar', 'extension' => 'Enom', 'type' => 'server', 'enabled' => true]);
 DB::table('products')->where('id', $hostingProduct->id)->update(['server_id' => $legacyServer->id]);
-same('competing_holding', $run()->code, 'A second registrar service blocks adoption');
+same('ready', $run()->code, 'A service on any other server keeps the name');
 DB::table('products')->where('id', $hostingProduct->id)->update(['server_id' => null]);
 $peer = Service::withoutEvents(static fn()=>Service::create(['user_id' => $other->id, 'order_id' => $order->id, 'product_id' => $product->id,
     'plan_id' => $plan->id, 'quantity' => 1, 'price' => '10.00', 'currency_code' => 'USD', 'status' => 'pending']));
 $peerProperty = Service::withoutEvents(static fn()=>$peer->properties()->create(['key' => 'domain', 'value' => 'EXAMPLE.COM']));
-same('competing_holding', $run()->code, 'Other service canonical name collision refused');
+foreach (['EXAMPLE.COM', 'example.com.', ' Example.Com. '] as $spelling) {
+    DB::table('properties')->where('id', $peerProperty->id)->update(['value' => $spelling]);
+    $count = count($wire->calls); same('competing_holding', $run()->code, 'Another service Domains sells competes in any spelling: '.$spelling); same($count, count($wire->calls), 'Competing service zero wire');
+}
 DB::table('properties')->where('id',$peerProperty->id)->update(['value'=>'other-placeholder.com']);
 $cancel = ServiceCancellation::create(['service_id' => $service->id, 'type' => 'immediate', 'reason' => 'Synthetic']);
 same('mapping_unconfirmed', $run()->code, 'Conflicting immediate cancellation refused');

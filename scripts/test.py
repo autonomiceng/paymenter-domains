@@ -20,6 +20,7 @@ import threading
 import time
 import php_suite
 from php_suite import runtime as prepare
+import mariadb_server
 import native
 import test_workers
 import test_scheduling
@@ -35,8 +36,6 @@ BROWSER_ENV = ['NODE_PATH', 'CHROME_BIN', 'PLAYWRIGHT_BROWSERS_PATH']
 # Tests named for a category must be listed there, so they never fall back to native.
 NAMED = [('mariadb', 'tests/test_*_mariadb.py'), ('runner', 'tests/test_runner*.py'), ('package', 'tests/test_package*.py')]
 WORKER_MEMORY_MIB = 1024
-# About 85 s alone; parallel load pushed it past the 120 s native limit.
-SLOW_NATIVE = {'native-paid-baseline-test.php', 'transfer-completion-test.php'}
 
 def kill_tree(pid):
     """Freeze parents before discovering children, including detached sessions."""
@@ -366,9 +365,7 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
         kind, argv = commands[index]
         started = time.monotonic()
         attempted[index] = (kind, argv, started, worker)
-        slow = Path(argv[-1]).name.startswith('test_installed_') or Path(argv[-1]).name in SLOW_NATIVE
-        timeout = (3000 if kind == 'mariadb' else 300 if kind == 'native' and slow
-                   else 120 if kind == 'native' else 180 if kind == 'ui' else 60)
+        timeout = test_scheduling.timeout(kind, argv[-1])
         bounded = bool((env or {}).get('DOMAINS_TEST_CGROUP'))
         phased = bounded and test_workers.installed_phases(argv[-1])
         local_budget = bounded and env.get('DOMAINS_TEST_BUDGET') == str(ROOT/'scripts/case_budget.py')
@@ -409,6 +406,8 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
             code, timed_out = 130 if isinstance(error, KeyboardInterrupt) else None, False
         seconds = time.monotonic() - started
         cancelled = interrupted is not None or index in processes.cancelled
+        if kind == 'mariadb' and shared_mariadb and not cancelled:
+            code, stderr, interrupted = shared_mariadb(argv[-1], code, stderr)
         result = {'kind': kind, 'argv': argv, 'worker': worker, 'exit': code, 'timed_out': timed_out,
                   'time_limit': test_limits['wall_seconds'] if case_budget else timeout, 'cancelled': cancelled, 'peak_rss_kib': None, 'command_error': str(interrupted) if interrupted else None,
                   'runtime_unchanged': False, 'runtime_error': 'Integrity verification did not finish.',
@@ -475,7 +474,7 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
 
     runner_error, runner_error_detail = None, None
     try:
-        with timing('commands', timings):
+        with timing('commands', timings), mariadb_server.shared(env or {}, output) as shared_mariadb:
             if jobs == 1:
                 for index in range(len(commands)):
                     record(index, command(index, 0))
@@ -723,7 +722,7 @@ def main(*, launch=False):
                 mounted = Path(source).is_dir() and bool(os.statvfs(source).f_flag & os.ST_RDONLY)
                 shared = mounted or (args.jobs == 1 and bool(requested)
                                      and requested <= set(suites['native']) | set(suites['ui']))
-                snapshot = native.prepare(source, fixture, share_vendor=shared)
+                snapshot = test_workers.prepare_fixture(source, fixture, output, shared=shared, reuse=bool(args.only))
             dependency = (source, snapshot)
         binary = extension = None
         if selected != ['mariadb']:
@@ -742,11 +741,11 @@ def main(*, launch=False):
         if fixture:
             env.update(PAYMENTER_TEST_FIXTURE=str(fixture), PAYMENTER_TEST_NATIVE_EXTENSIONS=str(extension.parent),
                        LD_LIBRARY_PATH=str(runtime/'usr/lib/x86_64-linux-gnu'))
-        if fixture and not args.only:
-            with timing('databases', timings):
-                test_workers.prepare_databases(env, output, ROOT)
+            if not args.only or len(requested.intersection(suites['native'])) >= test_workers.SNAPSHOT_FILES:
+                with timing('databases', timings):
+                    test_workers.prepare_databases(env, output, ROOT)
             with timing('opcodes', timings):
-                test_workers.prepare_opcodes(env, output, ROOT)
+                test_workers.prepare_opcodes(env, output, ROOT, whole=not args.only)
         php = str(ROOT/'scripts/php-test')
         batch = 32 if env.get('DOMAINS_TEST_CGROUP') else 1
         commands = [('lint', [php, '-l', *php_files[index:index+batch]])
