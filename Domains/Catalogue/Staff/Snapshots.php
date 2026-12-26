@@ -6,7 +6,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Facts,
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants;
@@ -24,22 +23,19 @@ final class Snapshots
         if($tlds->isEmpty()){return [];}
         $accounts=Account::whereIn('server_id',$tlds->pluck('server_id'))->get()->keyBy('server_id');$queries=[];
         foreach($tlds->groupBy('server_id') as $server=>$rows){$queries[]=new Query(AccountBindings::binding($accounts[$server]),$rows->pluck('tld')->all(),'register');}
-        $policies=DB::table('domains_sales_policies')->whereIn('tld',$tlds->pluck('tld'))->get()->keyBy('tld');
-        $sellers=$policies->pluck('server_id','tld');
         $accountNames=[];
         $holders=$holders&&!$salesOnly?self::holders($tlds):[];
         $byIdentity = $tlds->keyBy(fn (Tld $t) => $t->server_id.':'.$t->tld);
         $out=[];$pricingOnce=[];$defaultsOnce=[];
         // Reduce each ending to its page row while the offer batch is evaluated. Account summaries
         // keep just the sales data, so they do not retain hundreds of endings' full offer graphs.
-        $this->ports->displayBatch($queries, Context::Staff, function (AccountBinding $b, string $name, array $offers) use (
-            $byIdentity, $accounts, $policies, $sellers, $holders, $grants, $salesOnly, &$out, &$pricingOnce, &$defaultsOnce, &$accountNames
+        $this->ports->displayBatch($queries, Context::Staff, function (AccountBinding $b, string $name, array $offers, ?object $policy) use (
+            $byIdentity, $accounts, $holders, $grants, $salesOnly, &$out, &$pricingOnce, &$defaultsOnce, &$accountNames
         ): void {
             $t = $byIdentity[$b->serverId.':'.$name];
             [$d,$badDefaults]=$defaultsOnce[$t->server_id]??=self::accountDefaults($accounts[$t->server_id]);
-            $row=$this->row($t,$d,$badDefaults,$offers,$policies[$t->tld]??null,$sellers,
-                $accounts[$t->server_id]??null,(int)($holders[$t->server_id.':'.$t->tld.':'.$t->account_fingerprint]??0),$accounts[$t->server_id],$grants,$pricingOnce,$accountNames);
-            $out[$t->id] = $salesOnly ? array_intersect_key($row, array_flip(['selected', 'own', 'acquisition', 'sales'])) : $row;
+            $out[$t->id]=$this->row($t,$d,$badDefaults,$offers,$policy,$salesOnly,
+                (int)($holders[$t->server_id.':'.$t->tld.':'.$t->account_fingerprint]??0),$accounts[$t->server_id],$grants,$pricingOnce,$accountNames);
         });
         $out = array_replace(array_fill_keys($tlds->pluck('id')->all(), null), $out);
         return $out;
@@ -51,31 +47,34 @@ final class Snapshots
             ->selectRaw('server_id,tld,account_fingerprint,count(*) as holders')->groupBy('server_id','tld','account_fingerprint')->get()
             ->mapWithKeys(fn($r)=>[$r->server_id.':'.$r->tld.':'.$r->account_fingerprint=>(int)$r->holders]);
     }
-    private function row(Tld $t,array $d,bool $badDefaults,array $offers,?object $policy,Collection $sellers,?object $queue,int $holders,
+    private function row(Tld $t,array $d,bool $badDefaults,array $offers,?object $policy,bool $salesOnly,int $holders,
         Account $account,StaffGrants $grants,array &$pricingOnce,array &$accountNames): array
     {
         ['raw'=>$raw,'own'=>$own,'unreadable'=>$unreadable,'invalidRule'=>$invalidRule,'ruleKind'=>$ruleKind,'holderRenewal'=>$holderRenewal]
             =self::rule($t,$d,$badDefaults,$pricingOnce);
         $all=$unreadable?[]:$offers;
-        $prices=$this->prices($t,$all,$invalidRule,$holderRenewal,$grants);
+        // The account status only needs to know if any term has a cost observation.
+        $prices=$salesOnly?[]:$this->prices($t,$all,$invalidRule,$holderRenewal,$grants);
+        $synced=$salesOnly?collect($all)->contains(fn($offer)=>$offer->observation()!==null):collect($prices)->contains('synced',true);
         [$chosen,$reason,$sold,$facts,$stopped]=$this->sales($t,$all,$raw,$d,$policy,$unreadable);
         $selected=!$unreadable&&OfferState::sold($t,$d,$policy);
         $chosen=$invalidRule?null:$chosen;
-        [$label,$refreshed,$alternate]=self::label($t,$reason,$stopped,$facts,$selected,$sellers,$unreadable,$prices,$queue,$policy,$accountNames);
+        [$label,$refreshed,$alternate]=self::label($t,$reason,$stopped,$facts,$selected,$unreadable,$synced,$account,$policy,$accountNames);
         $error=['invalid_rule_kind'=>$ruleKind];
+        $sales=['selected'=>$selected,'own'=>$own,'acquisition'=>$sold,
+            'sales'=>['label'=>$chosen?'For sale':'Not for sale','tone'=>$chosen?'success':(!$invalidRule&&TldFacts::unsupported($label)?'warning':'gray'),'reason'=>$chosen?null:($invalidRule?TldFacts::ruleProblem($error):$label)]];
+        if($salesOnly){return $sales;}
         $pricing = match (true) {
             $unreadable => 'Pricing unreadable',
             !$own => 'Default pricing',
             ($raw['pricing_rule']['mode'] ?? null) === 'fixed' => 'Fixed price',
             default => 'Custom markup',
         };
-        return ['selected'=>(bool)$selected,'alternate'=>$alternate,'invalid_rule'=>$invalidRule,...$error,
-            'refresh'=>$refreshed,
-            'prices'=>$prices,'acquisition'=>$sold,'sales'=>['label'=>$chosen?'For sale':'Not for sale','tone'=>$chosen?'success':(!$invalidRule&&TldFacts::unsupported($label)?'warning':'gray'),'reason'=>$chosen?null:($invalidRule?TldFacts::ruleProblem($error):$label)],
+        return [...$sales,'alternate'=>$alternate,'invalid_rule'=>$invalidRule,...$error,'refresh'=>$refreshed,'prices'=>$prices,
             'checking_sales'=>!$chosen&&!$invalidRule&&$selected&&$label===TldFacts::TERMS_CHECKING,
-            'seller'=>isset($sellers[$t->tld])?(int)$sellers[$t->tld]:null,'holders'=>$holders,
+            'seller'=>isset($policy->server_id)?(int)$policy->server_id:null,'holders'=>$holders,
             'demo'=>\Paymenter\Extensions\Servers\Domains\Support\DemoData::is($account),'intent'=>array_intersect_key(get_object_vars($unreadable?new Intent:OfferState::intent($t,$badDefaults?[]:$d)),array_flip(['sell','longest','transfers','stops','defaultTransfers','salesPaused'])),'defaults'=>self::publicDefaults($d,$grants->costs),'bad_defaults'=>$badDefaults,
-            'unreadable'=>$unreadable,'own'=>$own,'pricing'=>$pricing,'offers'=>$all,'facts'=>$facts];
+            'unreadable'=>$unreadable,'pricing'=>$pricing,'offers'=>$all,'facts'=>$facts];
     }
     /** The row's saved settings and whether its pricing rule can be used. */
     private static function rule(Tld $t,array $d,bool $badDefaults,array &$pricingOnce): array
@@ -139,16 +138,16 @@ final class Snapshots
         return [$chosen,$reason,$sold,$facts,$stopped];
     }
     /** @return array{0:string,1:array,2:bool} Sales status, price refresh and whether another account takes new orders. */
-    private static function label(Tld $t,?string $reason,bool $stopped,?Facts $facts,bool $selected,Collection $sellers,bool $unreadable,
-        array $prices,?object $queue,?object $policy,array &$accountNames): array
+    private static function label(Tld $t,?string $reason,bool $stopped,?Facts $facts,bool $selected,bool $unreadable,
+        bool $synced,Account $queue,?object $policy,array &$accountNames): array
     {
-        $label=match($reason){'staff_stopped','staff_term_stopped','renewal_stopped'=>'Stopped by staff','not_sold_by_default'=>'Not sold by default','seller_changed'=>TldFacts::NO_SELLER,'publication_pending'=>'Prices not published','stale_price'=>'Cost out of date','below_cost'=>'Below cost','unknown_price'=>'Cost missing','unknown_facts','stale_facts'=>TldFacts::TERMS_CHECKING,'unsupported_facts'=>TldFacts::unmet(OfferTerms::unsupportedCause($facts,(string)$t->registrar_key,(string)$t->tld),!$stopped),'unsupported_term','provider_disabled'=>'Not offered by this registrar','unpublished_price'=>'Price missing','account_unavailable'=>$queue&&Accounts::salesStop($queue)===RuntimeReason::SalesOff?TldFacts::SALES_OFF:TldFacts::CHECK_ACCOUNT,'cost_limit'=>'Over the cost limit',default=>'Check TLD settings'};
-        if(!$selected&&!isset($sellers[$t->tld])){$label=TldFacts::NO_SELLER;}
+        $label=match($reason){'staff_stopped','staff_term_stopped','renewal_stopped'=>'Stopped by staff','not_sold_by_default'=>'Not sold by default','seller_changed'=>TldFacts::NO_SELLER,'publication_pending'=>'Prices not published','stale_price'=>'Cost out of date','below_cost'=>'Below cost','unknown_price'=>'Cost missing','unknown_facts','stale_facts'=>TldFacts::TERMS_CHECKING,'unsupported_facts'=>TldFacts::unmet(OfferTerms::unsupportedCause($facts,(string)$t->registrar_key,(string)$t->tld),!$stopped),'unsupported_term','provider_disabled'=>'Not offered by this registrar','unpublished_price'=>'Price missing','account_unavailable'=>Accounts::salesStop($queue)===RuntimeReason::SalesOff?TldFacts::SALES_OFF:TldFacts::CHECK_ACCOUNT,'cost_limit'=>'Over the cost limit',default=>'Check TLD settings'};
+        if(!$selected&&!isset($policy->server_id)){$label=TldFacts::NO_SELLER;}
         // Another account takes this TLD's new orders: name it, so each account's page for one TLD tells the same story.
-        $other=!$unreadable&&isset($sellers[$t->tld])&&(int)$sellers[$t->tld]!==(int)$t->server_id?(int)$sellers[$t->tld]:null;
+        $other=!$unreadable&&isset($policy->server_id)&&(int)$policy->server_id!==(int)$t->server_id?(int)$policy->server_id:null;
         $otherSeller=static function()use(&$accountNames,$other):string{return TldFacts::OTHER_SELLER.' '.($accountNames[$other]??=(string)(\App\Models\Server::whereKey($other)->value('name')?:'another registrar account'));};
         if($other!==null&&$reason==='seller_changed'){$label=$otherSeller();}
-        if($queue&&$queue->account_fingerprint!==$t->account_fingerprint){$queue=null;}
+        if($queue->account_fingerprint!==$t->account_fingerprint){$queue=null;}
         $work=$queue?OfferState::decode($queue->offer_work):[];
         // A terms read that failed says so, instead of checking with no end. The next try is in the row's refresh.
         if(!$unreadable&&in_array($reason,['unknown_facts','stale_facts'],true)&&$label===TldFacts::TERMS_CHECKING){
@@ -161,7 +160,7 @@ final class Snapshots
         $refreshed=['succeeded_at'=>$queue->offer_feed_succeeded_at??null,'due_at'=>$work['feed_due']??null,
             'failure'=>$queue->offer_feed_failure??null,'failed_at'=>$queue->offer_feed_failed_at??null,'selected_at'=>$selectedAt];
         $confirmed=TldFacts::feedConfirmed($refreshed);
-        if(!$unreadable&&!collect($prices)->contains(fn($price)=>$price['synced'])&&($selected||isset($sellers[$t->tld]))){
+        if(!$unreadable&&!$synced&&($selected||isset($policy->server_id))){
             if($confirmed){$label="Not in the registrar's price feed; not for sale";}
             // Keep an account-unavailable status. A first read failure cannot establish a missing feed entry.
             elseif($label!==TldFacts::SALES_OFF&&($reason==='account_unavailable'||$refreshed['failure'])){$label=TldFacts::CHECK_ACCOUNT;}

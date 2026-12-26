@@ -140,6 +140,10 @@ final class OfferReader
                     foreach ([$tld, ...$rows] as $row) {
                         if ($row->account_fingerprint !== $b->fingerprint || $row->registrar_key !== $b->registrarKey) { throw new \DomainException(self::BINDING_CHANGED); }
                     }
+                    $usd = [];
+                    foreach ($rows as $price) {
+                        if ($price->currency === 'USD') { $usd[$price->action.':'.(int) $price->term] = $price; }
+                    }
                     $snapshots = []; // Actions differ only in readiness: share one snapshot per readiness, not one per action.
                     foreach (['register', 'renew', 'transfer'] as $action) {
                         $seed = new Query($b, [$name], $action);
@@ -151,13 +155,13 @@ final class OfferReader
                             // load() authorized this query's binding and context once; per-term reads add no new grant.
                             $q = new Query($b, [$name], $action, $term);
                             $d = $evaluator->evaluate($snapshot, $q, $context, $now);
-                            $row = $rows->first(static fn ($p) => $p->action === $action && (int)$p->term === $term && $p->currency === 'USD');
-                            $batch[$name][$action.':'.$term] = new ReadOffer($d, $b, $row, $context, $freshness, $snapshot, $q);
+                            $termKey = $action.':'.$term;
+                            $batch[$name][$termKey] = new ReadOffer($d, $b, $usd[$termKey] ?? null, $context, $freshness, $snapshot, $q);
                         }
                     }
                 } catch (\PDOException $error) { throw $error; } catch (\Throwable) { $batch[$name] = []; } // One malformed ending cannot poison its siblings.
                 finally {
-                    if ($project !== null) { $batch[$name] = $project($b, $name, $batch[$name]); }
+                    if ($project !== null) { $batch[$name] = $project($b, $name, $batch[$name], $policies[$name] ?? null); }
                 }
             }
             $result[] = $batch;
