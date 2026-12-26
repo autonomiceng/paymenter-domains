@@ -23,6 +23,12 @@ final class OperationAttempts
     /** The claim evidence purchaseSend() checks for each attempt. */
     public const CLAIM_KINDS = ['claim', 'admission', 'test_capacity', 'capacity'];
 
+    /** Retained evidence that rules out an unsent purchase, even when its contents are unreadable. */
+    public static function settlementKinds(bool $unsealed): array
+    {
+        return ['observation', 'held', 'settlement', 'answer', PurchaseFinalAnswer::KIND, ...($unsealed ? ['admission', 'reply', 'decision'] : [])];
+    }
+
     public static function definitelyUnsent(AttemptFacts $attempt): bool
     {
         return $attempt->sendState === SendState::DefinitelyUnsent
@@ -315,7 +321,7 @@ final class OperationAttempts
     {
         return self::attempt($token, $lock)?->purchaseEvidence?->positive() !== false
             || DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $token->operationId, 'attempt_id' => $token->attemptId])
-            ->whereIn('kind', ['observation', 'held', 'settlement', 'answer', PurchaseFinalAnswer::KIND, ...($unsealed ? ['admission', 'reply', 'decision'] : [])])
+            ->whereIn('kind', self::settlementKinds($unsealed))
             ->when($lock, fn ($q) => $q->lockForUpdate())->first(['id']) !== null;
     }
 
