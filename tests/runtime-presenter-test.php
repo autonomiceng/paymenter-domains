@@ -159,6 +159,7 @@ same(['rejected','cancelled',$before+\Paymenter\Extensions\Servers\Domains\Catal
     [$op->state,DB::table('invoices')->where('id',$op->invoice_id)->value('status'),$credit(),count(MoneyFacts::lateReturns($op))],'The late payment returns once as account credit and the order stays closed');
 try{DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$foreign->id],'names'=>['consumer-placeholder.com']]));expect(false,'Another user\'s holding is not cleaned up');}catch(DomainException){}
 require_once __DIR__.'/Support/consumer-cleanup.php';
+$ticket = Domain::where('service_id', $fixtureService->id)->sole();
 checkConsumerCleanup($fixtureService, $foreign);
 // Consumer reader and notice cases use named fixtures, not private table mutations.
 expect(!$offer['available'] && $offer['product_id'] !== null && $offer['plan_id'] !== null, 'Retained native fixture does not become saleable');
@@ -210,5 +211,25 @@ $review=app(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionReade
     new \Paymenter\Extensions\Servers\Domains\Data\Adoption\Target('unheld-fixture.net',$unheld->id,$user->id,$demoServer->id,\Paymenter\Extensions\Servers\Domains\Data\Environment::Test),
     new \Paymenter\Extensions\Servers\Domains\Data\Adoption\StaffContext($adoptionGrant->id,'Review retained demo service'));
 expect($review->code!=='ready' && $review->ticket()===null,'Synthetic account cannot authorize adoption');
+// A ticket's service selector uses the installed owner reader, including NameSilo management capabilities.
+$services = [];
+foreach (range(1, 12) as $i) {
+    $service = Service::withoutEvents(fn () => tap($fixtureService->replicate())->save());
+    $services[] = $service->id;
+    $ending = $i === 1 ? 'com' : 'zone'.chr(97 + $i).'.com';
+    $name = 'ticket-'.$i.'.'.$ending;
+    Domain::withoutEvents(fn () => $ticket->replicate()->forceFill(['service_id' => $service->id,
+        'domain' => $name, 'reservation_name' => $name, 'sld' => 'ticket-'.$i, 'tld' => $ending])->save());
+}
+$presenterQueries = static function (callable $read, int $rows) use ($user, $services): int {
+    DB::flushQueryLog(); DB::enableQueryLog();
+    try {
+        same($rows, count($read($user, array_slice($services, 0, $rows))), 'Every service belongs to the customer');
+        return count(DB::getQueryLog());
+    } finally { DB::disableQueryLog(); DB::flushQueryLog(); }
+};
+$presenter->services($user, [$services[0]]); // Warm application services before comparing batch sizes.
+same($presenterQueries($presenter->services(...), 3), $presenterQueries($presenter->services(...), 12),
+    'The service selector reads account capabilities once per batch');
 printf("PHP memory limit=%s peak_reserved=%d bytes\n", ini_get('memory_limit'), memory_get_peak_usage(true));
 echo "Installed paired native checkout, held status, service/batch/invoice DTO and foreign-owner refusal passed.\n";$nativeSuccessful=true;
