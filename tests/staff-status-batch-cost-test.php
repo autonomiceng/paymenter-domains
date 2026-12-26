@@ -188,10 +188,13 @@ $request($replaced,'renew','held',extra:$cycle);
 $request($replaced,'renew','succeeded',extra:$cycle);
 // A later entry for an earlier expiry cannot hide a current hold.
 $held=$causes['renewal held'];
-$request($held,'renew','succeeded',extra:['base_expires_at'=>$held->provider_expires_at->subYear()->format('Y-m-d')]);
+$past=$request($held,'renew','succeeded',extra:['base_expires_at'=>$held->provider_expires_at->subYear()->format('Y-m-d')]);
 $expected=$listed=[];
 $all=Domain::with('latestAcquisition')->orderBy('id')->get();
+$pastLoaded=false;
+Operation::retrieved(static function(Operation $op)use($past,&$pastLoaded):void{ if ($op->id===$past->id) { $pastLoaded=true; } });
 $listInputs=StaffDomainInputs::for($all);
+expect(!$pastLoaded,'The list leaves past renewals without linked alerts in history');
 foreach ($all as $d) {
     $sync=StaffDomainSync::sync($d); $missing=DomainDecisions::account($d)===null;
     if (DomainDecisions::act(DomainDecisions::status($d->fresh()),$sync,$missing,$d)) { $expected[$d->id]=$d->domain; }
