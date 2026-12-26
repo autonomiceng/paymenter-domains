@@ -216,10 +216,10 @@ $services = [];
 foreach (range(1, 12) as $i) {
     $service = Service::withoutEvents(fn () => tap($fixtureService->replicate())->save());
     $services[] = $service->id;
-    $ending = $i === 1 ? 'com' : 'zone'.chr(97 + $i).'.com';
-    $name = 'ticket-'.$i.'.'.$ending;
+    [$label, $ending] = $i === 1 ? ['ticket-1-placeholder', 'com'] : ['ticket-'.$i, 'zone'.chr(97 + $i).'.example.com'];
+    $name = $label.'.'.$ending;
     Domain::withoutEvents(fn () => $ticket->replicate()->forceFill(['service_id' => $service->id,
-        'domain' => $name, 'reservation_name' => $name, 'sld' => 'ticket-'.$i, 'tld' => $ending])->save());
+        'domain' => $name, 'reservation_name' => $name, 'sld' => $label, 'tld' => $ending])->save());
 }
 $presenterQueries = static function (callable $read, int $rows) use ($user, $services): int {
     DB::flushQueryLog(); DB::enableQueryLog();

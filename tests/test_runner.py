@@ -241,9 +241,13 @@ class RunnerTests(unittest.TestCase):
     def test_all_requires_a_green_database_run_before_the_offline_suites(self):
         with mock.patch.dict(os.environ, {'PAYMENTER_TEST_APP': 'pristine'}), \
              mock.patch.object(sys, 'argv', ['test.py', '--all', '--jobs', '1']), \
-             mock.patch.object(subprocess, 'call', side_effect=[77, 0]) as database, \
+             mock.patch.object(subprocess, 'Popen') as database, \
              mock.patch.object(os, 'execv', side_effect=SystemExit) as offline:
+            database.return_value.wait.side_effect = [77, KeyboardInterrupt, 0, 0]
             self.assertEqual(runner.main(), 77)
+            with self.assertRaises(KeyboardInterrupt):
+                runner.main()
+            database.return_value.terminate.assert_called_once_with()  # The database run removes its own container.
             offline.assert_not_called()
             with self.assertRaises(SystemExit):
                 runner.main()

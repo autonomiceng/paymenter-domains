@@ -636,7 +636,17 @@ def main(*, launch=False):
             parser.error('All suites require Paymenter: '+php_suite.RELEASE_FIX+'.')
         # The database harness owns Docker. Only the second run enters the delegated, offline PHP scope.
         command = [sys.executable, __file__, *(arg for arg in sys.argv[1:] if arg != '--all')]
-        if code := subprocess.call([*command, '--suite', 'mariadb']):
+        database = subprocess.Popen([*command, '--suite', 'mariadb'])
+        try:
+            code = database.wait()
+        except KeyboardInterrupt:
+            # Its own shutdown removes the database container, so give it time before the kill.
+            database.terminate()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                database.wait(timeout=60)
+            database.kill()
+            raise
+        if code:
             return code
         os.environ.pop('DOMAINS_MARIADB_READ_COMMITTED', None)
         os.execv(sys.executable, command)
