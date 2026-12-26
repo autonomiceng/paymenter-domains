@@ -254,6 +254,7 @@ $rate = \Paymenter\Extensions\Servers\Domains\Models\Price::where('server_id', $
 $offerPorts=$fixturePorts;$offerQuery=new Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'renew');
 $offerRevision=fn()=>$offerPorts->readOffers($offerQuery,Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision;
 $retained=$tld->fresh()->catalogue_retained_annual_retail;
+same(null, $run()->details['price_notice'], 'A current cost covered by retail needs no margin check');
 $offerPorts->apply(Paymenter\Extensions\Servers\Domains\Catalogue\Edit::retainRenewal($binding,'com','1.00'),$offerRevision());
 $belowCost = $run();
 same('below_cost', $belowCost->details['price_notice'], 'Below-cost retail is reviewed without a floor');

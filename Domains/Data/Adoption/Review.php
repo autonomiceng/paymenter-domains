@@ -44,12 +44,12 @@ final readonly class Review implements \JsonSerializable
         self::CHANGED => 'The service, permissions, account or price changed during the check. Check again.',
         self::PRICE_UNCONFIRMED => "Couldn't confirm the annual price, charge, tax or invoice timing.",
     ];
-    public static function priceNotice(string $code): string
-    { return match ($code) {
-        'below_cost' => 'Annual price is below registrar cost. Check the margin. No price floor is applied.',
-        'unknown_price', 'unknown_margin' => 'Registrar cost missing. Check the published annual price.',
-        default => "Saved annual price needs a check. Couldn't confirm the current cost.",
-    }; }
+    public static function priceNotice(?string $code, bool $showPrice = true): ?string
+    {
+        if ($code === null) { return null; }
+        if ($code === 'below_cost') { return 'Annual price is below registrar cost. Check the margin. No price floor is applied.'; }
+        return 'Current registrar cost unknown.'.($showPrice ? ' Check the saved price.' : '');
+    }
     /** Which renewal sentence applies: test, off, unproven, unconfirmed or on. */
     public static function renewalCase(array $details): string
     {

@@ -251,12 +251,15 @@ class AdoptDomain extends Page
 
     public function updatedStandard(): void { unset($this->cachedSchemas['content']); }
 
+    private static function pair(Row $first, Row $second): Group
+    { return Group::make([$first, $second])->extraAttributes(['class' => 'domains-import-pair']); }
+
     private function summary(): array
     {
         $r = $this->review['details']; $calendar = $r['calendar'];
         $identity = [
-            Row::make('Domain', Value::fact(Fact::host($r['name']))),
-            Row::make('Registrar account', Value::fact(Fact::entered($this->accounts[$this->target['account']]['label']))),
+            self::pair(Row::make('Domain', Value::fact(Fact::host($r['name']))),
+                Row::make('Registrar account', Value::fact(Fact::entered($this->accounts[$this->target['account']]['label'])))),
             Row::make('Customer', Value::fact(Fact::entered(self::customerLabel($r['customer_id'])))),
             Row::make('Service', Value::fact(Fact::words($r['service_id'] ? '#'.$r['service_id'] : 'New annual domain service'))),
         ];
@@ -269,23 +272,25 @@ class AdoptDomain extends Page
             $terms[] = Group::make([Checkbox::make('standard')->live()->extraInputAttributes(['checked' => $this->standard])->label(AdoptionRenewalEligibility::priceLabel($r['name']))])
                 ->extraAttributes(['class' => 'domains-import-fields']);
         }
+        $warning = $r['price_notice'];
         $window = false;
         $near = !$r['do_not_renew'] && !$calendar;
         if ($r['do_not_renew']) {
             $terms[] = Row::make('Renewal', Value::fact(Fact::words('Do not renew'), 'No invoice, reminder or renewal request.'));
         } elseif (!$r['renewal_eligibility']['eligible'] && !($manual && $this->standard)) {
-            $terms[] = Row::make('Annual charge', Value::fact(Fact::words('Unconfirmed'), AdoptionRenewalEligibility::STAFF));
+            $terms[] = Row::make('Annual charge', Value::fact(Fact::words('Unconfirmed'),
+                trim(AdoptionRenewalEligibility::STAFF.' '.Review::priceNotice($warning, false))))->named('import-info');
         } elseif ($r['complimentary']) {
-            $terms[] = Row::make('Annual charge', Value::fact(Fact::words('Complimentary ($0.00)')));
+            $terms[] = Row::make('Annual charge', Value::fact(Fact::words('Complimentary ($0.00)'), Review::priceNotice($warning, false)))->named('import-info');
         } else {
-            $terms[] = Row::make('Annual charge', Value::fact(Fact::moneyText(Fact::money($r['gross'])->text.' including tax')));
+            $terms[] = Row::make('Annual charge', Value::fact(Fact::moneyText(Fact::money($r['gross'])->text.' including tax'),
+                Review::priceNotice($warning)))->named('import-price');
             if ($calendar) {
                 $window = BillingCalendar::reached($calendar['issue'], app(Clock::class)->now());
-                $terms[] = Row::make('Renewal invoice', Value::fact($window ? Fact::words('Today') : Fact::day($calendar['issue'])));
-                $terms[] = Row::make('Payment due', Value::fact(Fact::day($calendar['due'])));
+                $terms[] = self::pair(Row::make('Renewal invoice', Value::fact($window ? Fact::words('Today') : Fact::day($calendar['issue']))),
+                    Row::make('Payment due', Value::fact(Fact::day($calendar['due']))));
             }
         }
-        if ($r['price_notice']) { $terms[] = self::line('price', Review::priceNotice($r['price_notice'])); }
         if ($near) { $terms[] = self::line('cutoff', DomainNotices::NEAR_DUE); }
         $submit = $note = null;
         if ($this->canConfirm()) {

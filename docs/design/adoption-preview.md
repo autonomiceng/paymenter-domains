@@ -20,7 +20,9 @@ replay checks and a second unlocked read before local commit. See [NameSilo impo
 
 ## Account discovery
 
-The list and its refresh require enabled imports and all five [import permissions](../adoption.md).
+The list, refresh and exact checks require the [view and preview permissions](../adoption.md).
+The list includes local services awaiting import even when the account omits a name.
+Only confirmation requires enabled imports and all five permissions.
 `Contracts/InventorySource` adds page reads to an account-bound import reader. Enom reads
 [GetDomains](https://api.enom.com/docs/get-domains) with Tab=IOwn, Display=100 and Start=1.
 Start, end and the next position must agree with DomainCount. [NameSilo](namesilo-import.md)
@@ -61,14 +63,14 @@ Pending IDs/dates must agree; competing registrar services, unresolved debt or o
 definitely-unsent proof refuse. Another service with the name competes only when Domains sells it or a holding names
 it; hosting coexists, with or without a server, and so does another registrar's extension, which staff end first
 ([imports](../adoption.md)). Retained cancelled peers still require explicit qualification.
-Current published renewal retail is grossed through the same native helper; retained/below-cost alerts are shown
+Current published renewal retail is grossed through the same native helper; unknown-cost and below-cost alerts are shown
 without a price floor. Billing and preview share the validated issue/due calendar (21/7 defaults). A native
 end-of-period cancellation forces effective DNR; the preview never creates or deletes one.
 
 Check domain requires an ownership reason. Without a service, `AdoptionDraft` uses unsaved
 native models with null IDs. The same checks bind the owner, product, annual plan, quantity,
 USD price, tax, current funding, role, calendar and revisions. Both native create grants are
-required at preview and under lock.
+required when confirming a draft and checked again under lock.
 
 On confirmation the second unlocked exact read must match the review except for read times.
 After locking the users and invoice history, the writer inserts any new order, pending

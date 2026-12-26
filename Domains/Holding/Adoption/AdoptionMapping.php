@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureProof;
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentityLock;
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
@@ -37,7 +37,7 @@ final class AdoptionMapping
         $sourceExpiry = self::holdingExpiry($domain, $target, $binding, $service);
         $peerStamps = self::peerStamps($service, $target, $departedServices);
         ['ops' => $ops, 'items' => $items, 'invoices' => $invoices] = self::settledHistory($service, $domain, $lock, $l, $target);
-        ['retail' => $retail, 'gross' => $gross] = self::renewalPrice($lock, $binding, $tld, $extension, $l);
+        ['retail' => $retail, 'gross' => $gross, 'alert' => $alert] = self::renewalPrice($lock, $binding, $tld, $extension, $l);
         $settings = $extension['settings'] ?? \App\Models\Server::findOrFail($binding->serverId)->settings()->orderBy('id')->get();
         try { $timing = BillingCalendar::timing(); } catch (\DomainException) { throw new \DomainException(Review::PRICE_UNCONFIRMED); }
         $native = ['user_id' => $target->customerId, 'service_id' => $service->id, 'order_id' => $order->id,
@@ -63,7 +63,7 @@ final class AdoptionMapping
             'existing_do_not_renew' => $l['cancel']->contains('service_id', $service->id) || (bool) ($domain?->renewal_policy['renewals_stopped'] ?? false), 'expected_provider_id' => $domain?->provider_domain_id,
             'expected_expiry' => $sourceExpiry, 'stamps' => $stamps,
             'prior_generation' => $domain?->authority_generation ?? 0, 'prior_revision' => $domain?->confirmed_revision ?? 0,
-            'retail' => ['price_id' => $retail->id, 'revision' => $retail->revision, 'annual_net' => $retail->retail, 'annual_gross' => $gross, 'currency' => 'USD', 'tax_basis' => 'native_exclusive_once', 'tax_digest' => $stamps['tax'], 'retained' => $retail->retained, 'staff_alert' => $retail->staffAlert],
+            'retail' => ['price_id' => $retail->id, 'revision' => $retail->revision, 'annual_net' => $retail->retail, 'annual_gross' => $gross, 'currency' => 'USD', 'tax_basis' => 'native_exclusive_once', 'tax_digest' => $stamps['tax'], 'retained' => $retail->retained, 'staff_alert' => $alert],
             'calendar_timing' => $timing,
             'history_review' => $invoices->map(fn ($i) => ['invoice_id' => (int) $i->id, 'status' => $i->status])->all()];
     }
@@ -188,12 +188,10 @@ final class AdoptionMapping
             $holderPrices = $extension['prices'] ?? \Paymenter\Extensions\Servers\Domains\Models\Price::where(['server_id'=>$binding->serverId,'tld'=>$tld->tld,'action'=>'renew'])->orderBy('id')->get();
             $holder = $caps->holding($binding,$tld,$holderPrices);
             $retail = $holder['retail'] ?? throw new \DomainException('No retained annual retail.');
-            if($holder['cost']!==null&&PricingRule::units($retail->retail,2)*100<PricingRule::units($holder['cost']->total)){
-                $retail=new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RenewalPrice($retail->id,$retail->revision,$retail->retail,$retail->currency,true,'below_cost');
-            }
+            $alert = $holder['cost'] === null ? 'unknown_margin' : ($retail->staffAlert === 'below_cost' ? 'below_cost' : null);
             $gross = NativeDomainGuard::gross($retail->retail, $l['tax']);
         } catch (\Throwable) { throw new \DomainException(Review::PRICE_UNCONFIRMED); }
-        return ['retail' => $retail, 'gross' => $gross];
+        return compact('retail', 'gross', 'alert');
     }
     /** Stamps of this target's own native rows. */
     private static function identityStamps(array $l, Order $order, Service $service): array

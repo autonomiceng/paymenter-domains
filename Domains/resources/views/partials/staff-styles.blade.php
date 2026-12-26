@@ -220,6 +220,9 @@ td.domains-history-detail{min-width:20rem}
 /* On narrow screens the expiry sits under the name, leaving room for the action. */
 .domains-sheet .domains-panel-row[data-domains-key=inventory]{grid-template-columns:minmax(0,1fr) auto;align-items:center;min-height:52px;border-top:1px solid var(--panel-line-soft);border-bottom:0;padding-block:10px}
 .domains-sheet [data-domains-key=inventory]>.domains-panel-row-a{grid-column:2;align-self:center}
+.domains-import-pair>.fi-grid{gap:0}
+.domains-sheet :is([data-domains-key=import-info],[data-domains-key=import-price]) .domains-panel-sub{font-size:13px;line-height:18px}
+.domains-sheet [data-domains-key=import-price] .domains-panel-sub{color:var(--panel-warn,var(--warning-500))}
 .domains-import-fields,.domains-import-actions{padding:16px 24px;border-top:1px solid var(--panel-line-soft)}
 .domains-import-fields .fi-grid{align-items:start;row-gap:16px}
 .domains-import-actions .fi-ac{flex-direction:row;justify-content:flex-end}
@@ -235,6 +238,14 @@ td.domains-history-detail{min-width:20rem}
 }
 @media(max-width:39.99rem){
 .domains-import-fields,.domains-import-actions{padding:16px}
+.domains-import-fields .fi-fo-field:has(input[type=checkbox]) .fi-fo-field-content-col{padding-inline-start:28px}
+.domains-sheet .domains-panel-row[data-domains-key=inventory-retry]{row-gap:8px}
+.domains-sheet .domains-panel-row[data-domains-key=inventory-retry]>.domains-panel-row-a{justify-self:start}
+.domains-import-pair>.fi-grid{display:flex;flex-wrap:wrap;column-gap:16px;padding-inline:16px;border-top:1px solid var(--panel-line-soft)}
+.domains-import-pair>.fi-grid>.fi-grid-col{flex:1 1 max-content;min-width:calc(50% - 8px);max-width:100%}
+.domains-import-pair .domains-panel-row{display:flex;flex-direction:column;align-items:start;padding-inline:0;border:0}
+.domains-import-pair .domains-panel-row-v{max-width:100%}
+.domains-import-pair .domains-panel-row-a{display:none}
 .domains-import-actions .fi-btn{min-height:44px}
 .domains-import-fields .fi-fo-field:has(input[type=checkbox]){min-height:44px}
 .domains-import-footer .domains-import-actions{padding-top:0}

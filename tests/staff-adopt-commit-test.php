@@ -62,8 +62,13 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     panelTheme(getenv('PAYMENTER_TEST_FIXTURE'));
     config(['domains.time_zone'=>'America/Los_Angeles']);
     DB::table('users')->where('id',$owner->id)->update(['first_name'=>'Mira','last_name'=>'Chen','email'=>'mira@example.com']);
-    DB::table('properties')->where('id',$property->id)->update(['value'=>'unlisted.com']);
     $capture = fn ($name, $page) => writePanelPage($argv[1].'/'.$name.'.html', $page);
+    config(['domains.adoption.enabled'=>false]);
+    $preview = $open(staffUser([Staff::VIEW,Staff::ADOPT_PREVIEW,'admin.users.view']));
+    $capture('preview',$preview->call('choose',$enom,'example.com')->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready'));
+    config(['domains.adoption.enabled'=>true]);
+    DB::table('properties')->where('id',$property->id)->update(['key'=>'other']);
+    DB::table('domains_prices')->where('action','renew')->update(['cost_enabled'=>null]);
     $capture('offline', $open($full));
     $otherWire->down = false;
     $page = $open($full); $capture('list',$page);
@@ -74,8 +79,14 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     $show = fn () => $open($full)->call('choose',$enom,'example.com')->set('customer',(string)$owner->id)
         ->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready');
     $capture('enom',$show());
+    App\Models\Server::whereKey($enom)->update(['name'=>'Enom annual registrations']);
+    $capture('long',$show());
+    App\Models\Server::whereKey($enom)->update(['name'=>'Enom']);
     foreach ($wire->payloads as $key => $body) { $wire->payloads[$key] = str_replace('10/19/2027','11/01/2026',$body); }
     $capture('window',$show());
+    foreach ($wire->payloads as $key => $body) { $wire->payloads[$key] = str_replace('11/01/2026','10/25/2026',$body); }
+    $late=$show(); $capture('cutoff',$late);
+    $capture('result',$late->call('confirm')->assertSet('ticket',null));
     $list([]); $otherWire->names = [];
     $capture('empty',$open($full));
     $nativeSuccessful=true; return;

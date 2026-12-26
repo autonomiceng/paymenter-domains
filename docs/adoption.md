@@ -31,6 +31,9 @@ on in the site configuration.
    (`admin.domains.manage`), and the service update permission
    (`admin.services.update`).
 
+Staff with View domains and Preview domain import can open **Domains → Import domains**,
+refresh the accounts and check a name even while imports are off. Test accounts allow
+rehearsal only. Confirmation requires enabled imports and all five permissions above.
 Creating an order and service also requires `admin.orders.create` and `admin.services.create`.
 Staff with `admin.users.view` can search by name or email. Other staff enter a customer ID.
 
@@ -52,6 +55,6 @@ Staff with `admin.users.view` can search by name or email. Other staff enter a c
    details require a fresh review. **Cancel** discards the review and keeps your edits.
    If you lose the reply, look up the name in Domains before trying again.
 
-Staff with View domains and Preview domain import can open the import route with
-`?service=<service ID>` to check that service even while imports are off. Test accounts
-allow rehearsal only.
+Renewals use the price in effect when the invoice is made. From the payment due date
+onward, no scheduled renewal invoice goes out for this cycle. Check with the customer
+about renewal before the domain expires.
