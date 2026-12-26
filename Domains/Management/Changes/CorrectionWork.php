@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\SavedReconciliation;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -32,7 +33,7 @@ final class CorrectionWork
                     : ($original->acquisitionAttempt()?->reconciliation()['observed_corrections']??[]);
                 $required=array_unique([...(in_array('provider_auto_renew_unconfirmed',[$original->safe_code,$original->policy['renewal_execution']['reason']??null],true)?['auto_renew']:[]),
                     ...RegistrationDns::corrections($original),
-                    ...($original->policy['reconciliation']['observed_corrections']??[]),
+                    ...SavedReconciliation::observedCorrections($original),
                     ...$observed]);
                 foreach($required as $section){
                     $inputs=match($section){

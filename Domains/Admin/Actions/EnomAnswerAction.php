@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers as Answers;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\SavedCheck;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
@@ -45,7 +46,7 @@ final class EnomAnswerAction
         return Action::make('enom_answer')->label(self::button($op))->modalHeading(self::label($op))->color('gray')
             // Wait for scheduled checks unless the last one could not reach the registrar.
             ->visible(fn()=>Staff::can(Staff::POLICY)&&Staff::can(Review::permission('enom_answer'))&&Answers::ready($op,app(Clock::class)->now())
-                &&(!\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::scheduled($op)||($op->policy['status_check']['outcome']??null)==='unavailable')&&($identity??Answers::reviewIdentity($op))!==''&&$outcomes()!==[])
+                &&(!\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::scheduled($op)||SavedCheck::outcome($op)==='unavailable')&&($identity??Answers::reviewIdentity($op))!==''&&$outcomes()!==[])
             ->modalDescription('Saving sends nothing to '.$registrar.'.')
             ->modalSubmitActionLabel('Record answer')->schema([
                 Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,null,'enom_answer',$stamp)),

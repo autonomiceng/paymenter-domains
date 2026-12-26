@@ -16,13 +16,13 @@ use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\StaffFinancialRights;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffActions, StaffReason};
 /** A price increase never expands an issued account grant without an audited staff approval. */
 final class ComplimentaryCosts
 {
     public static function cap(Operation $op,string $usual):string
     {
-        $approvals=array_column($op->policy['staff_actions']??[],'approved_cost');$approved=$approvals?end($approvals):null;
+        $approved=StaffActions::approvedCost($op);
         if($approved===null||WriteMoney::compare($approved,$usual)<=0){return $usual;}
         [$whole,$fraction]=explode('.',$approved);return $whole.'.'.(rtrim($fraction,'0')?:'0');
     }

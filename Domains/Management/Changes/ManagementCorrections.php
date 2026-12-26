@@ -25,7 +25,7 @@ final class ManagementCorrections
             || $op->account_fingerprint !== $d->account_fingerprint || $op->authority_generation !== $d->authority_generation
             || !CorrectionProgress::sealed($op) || $op->returnDecided() || ($op->action === 'transfer' && $op->acquisitionTerminalProof() !== [])) { return false; }
         foreach($l['operations'] as $peer){
-            if($peer->id>$op->id&&isset($peer->policy['management'])&&!isset($peer->policy['management']['correction'])
+            if($peer->id>$op->id&&ChangeRequest::is($peer)&&!isset($peer->policy['management']['correction'])
                 &&DomainManagement::capability($peer->action)===DomainManagement::capability($action)){
                 return false;
             }

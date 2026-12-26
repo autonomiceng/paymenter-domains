@@ -9,8 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\HoldingWriter;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffActions, StaffOperationReview, StaffReviewRefused};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -40,9 +39,9 @@ final class CapturedChargeReview
     /** Consume the last audited resume before I/O, so another worker cannot reuse it. */
     public static function reserve(Operation $op,Clock $clock):array
     {
-        $policy=$op->policy;$reads=$policy['captured_charge_reads']??[];$resumes=$policy['renewal_resumptions']??[];$actions=$policy['staff_actions']??[];
-        if(!is_array($actions)||!is_array($resumes)||!array_is_list($resumes)||!$resumes){throw new \DomainException('No audited charge observation.');}
-        $audits=array_values(array_filter($actions,static fn($a)=>($a['action']??null)==='resume_reads'&&($a['phase']??null)==='completed'));$audit=$audits[count($resumes)-1]??null;
+        $policy=$op->policy;$reads=$policy['captured_charge_reads']??[];$resumes=$policy['renewal_resumptions']??[];
+        if(!StaffActions::readable($op)||!is_array($resumes)||!array_is_list($resumes)||!$resumes){throw new \DomainException('No audited charge observation.');}
+        $audit=StaffActions::completed($op, 'resume_reads')[count($resumes)-1]??null;
         if(!self::hasProof($op)||$op->state!=='uncertain'||($policy['renewal_execution']['reason']??null)!=='resumed'
             ||!is_array($reads)||!array_is_list($reads)||count($reads)>=20||!is_array($resumes)||!array_is_list($resumes)||!$resumes
             ||($audit['action']??null)!=='resume_reads'||($audit['phase']??null)!=='completed'||($audit['operation_key']??null)!==$op->operation_key

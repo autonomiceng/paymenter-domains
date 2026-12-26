@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Contacts;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ChangeRequest;
 /** A domain's contacts as last stored: the registration request, then its confirmed contact changes. The customer and
  * staff pages show them, and the editors refuse a save made on details that changed. */
 final class SavedContacts
@@ -35,7 +36,7 @@ final class SavedContacts
     public static function contactsFormDigest(Domain $d, ?\Illuminate\Support\Collection $operations = null): string
     {
         $operations ??= self::contactOperations($d);
-        $latest = $operations->filter(fn($op) => $op->action === 'contacts' && isset($op->policy['management'])
+        $latest = $operations->filter(fn($op) => $op->action === 'contacts' && ChangeRequest::is($op)
             && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->first();
         return hash('sha256', json_encode([self::contactsDigest(self::contacts($d, $operations)), $latest?->id], JSON_THROW_ON_ERROR));
     }

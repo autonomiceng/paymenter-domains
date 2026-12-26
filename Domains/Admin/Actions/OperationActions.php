@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Actions;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
-    ManagementCheck, PaidUncertainty, RequestFacts, RequestHoldReasons, RequestOffers, RequestReads, StaffReviewHistory, TransferChecks,
+    ManagementCheck, PaidUncertainty, RequestFacts, RequestHoldReasons, RequestOffers, RequestReads, StaffActions, StaffReviewHistory, TransferChecks,
 };
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts;
 use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
@@ -91,7 +91,7 @@ final class OperationActions
                     $notification=Notification::make();
                     $check&&$check['title']!=='Registrar checked'?$notification->warning():$notification->success();
                     // The toast says the saved action as History and the bell say it.
-                    $entry=rescue(fn()=>collect($saved->policy['staff_actions']??[])->last(fn($e)=>is_array($e)&&($e['action']??null)===$name),null,false);
+                    $entry=rescue(fn()=>StaffActions::latest($saved, $name),null,false);
                     $notification->title($check['title']??($entry?StaffReviewHistory::event($saved,$entry):self::DONE[$name]))
                         ->body($check['body']??RenewalReplacements::next($entry['auto_renew_off']??null))->send();
                 }catch(StaffReviewRefused $error){

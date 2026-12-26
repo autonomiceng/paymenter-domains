@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallL
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, ReadDeferred, ReadFailed};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarFactories};
 use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementRequest, ManagementResult};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, DomainManagement, ManagementRequest, ManagementResult};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 /** Named capability port. No default exchange, public command execution, purchase or retry path. */
 abstract class ManagementProtocol implements ObservationReader
@@ -36,7 +36,7 @@ abstract class ManagementProtocol implements ObservationReader
     protected function withinProviderReservation(Operation $op, \Closure $work): mixed { return $work(0); }
     final protected function matchesOperation(Operation $op): bool
     {
-        return isset($op->policy['management']) && $op->registrar_key === $this->binding->registrarKey
+        return ChangeRequest::is($op) && $op->registrar_key === $this->binding->registrarKey
             && $op->server_id === $this->binding->serverId && $op->account_fingerprint === $this->binding->fingerprint;
     }
     final public function sendRefusal(Operation $op, AccountBinding $current, bool $sealed, \Throwable $error, int $generation): ?string

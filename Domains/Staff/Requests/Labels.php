@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DsState, RequestStatus, TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\SavedReconciliation;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
@@ -89,17 +90,13 @@ final class Labels
     /** The stored display name on the latest hold in the request's staff history. Like StaffReviewHistory, actor_id is never resolved for display. */
     private static function holdActor(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): ?string
     {
-        try { $history=$op->policy['staff_actions']??[]; } catch (\Throwable) { return null; }
-        if (!is_array($history)) { return null; }
-        foreach (array_reverse($history) as $entry) {
-            if (is_array($entry)&&($entry['action']??null)==='hold') { $name=$entry['actor_name']??null; return is_string($name)&&trim($name)!==''?trim($name):null; }
-        }
-        return null;
+        try { $name=StaffActions::latest($op, 'hold')['actor_name']??null; } catch (\Throwable) { return null; }
+        return is_string($name)&&trim($name)!==''?trim($name):null;
     }
     /** Details the registrar did not take as ordered, from the attempt and later reads. */
     public static function corrections(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): string
     {
-        try { $kinds=[...RegistrationDns::corrections($op),...($op->policy['reconciliation']['observed_corrections']??[])]; }
+        try { $kinds=[...RegistrationDns::corrections($op),...SavedReconciliation::observedCorrections($op)]; }
         catch (\Throwable) { $kinds=[]; }
         $names=['nameservers'=>'nameservers','contacts'=>'contact details','auto_renew'=>'auto-renew','privacy'=>'WHOIS privacy'];
         return implode(', ',array_values(array_unique(array_filter(array_map(fn($kind)=>is_string($kind)?($names[$kind]??null):null,$kinds))))) ?: 'registrar details';

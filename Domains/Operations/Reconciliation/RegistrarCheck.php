@@ -122,10 +122,10 @@ final class RegistrarCheck
     public static function nextAt(Operation $op): ?int
     {
         if (TransferPolling::applies($op)) { return TransferPolling::schedule($op, app(Clock::class)->now()->getTimestamp())['next_read_at']; }
-        return isset($op->policy['status_check']['next_at']) ? (int) $op->policy['status_check']['next_at'] : null;
+        return SavedCheck::nextAt($op);
     }
     private static function exhausted(Operation $op): bool
-    { return ($op->action === 'renew' ? ($op->policy['renewal_polls'] ?? 0) : ($op->policy['reconciliation']['polls'] ?? 0)) >= OperationReconciliation::POLL_LIMIT; }
+    { return $op->action === 'renew' ? ($op->policy['renewal_polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT : SavedReconciliation::readsExhausted($op); }
     /** A stopped check can wake only when current history facts permit a useful read. */
     public static function due(Operation $op, \DateTimeImmutable $now): bool
     {
@@ -312,7 +312,7 @@ final class RegistrarCheck
     public static function scheduled(Operation $op, ?array $known = null, ?RenewalAttempt $renewal = null): bool
     {
         // Most requests have no saved next check; only those pay for the full status read.
-        if (!in_array($op->action,['register','renew'],true) || !in_array($op->state,OperationEvent::UNCONFIRMED,true) || !isset($op->policy['status_check']['next_at'])) { return false; }
+        if (!in_array($op->action,['register','renew'],true) || !in_array($op->state,OperationEvent::UNCONFIRMED,true) || SavedCheck::nextAt($op) === null) { return false; }
         $check=self::status($op,$known,$renewal);
         // A deferral by our own limit or sending settings keeps its own cause on the page.
         $outcome=$check['outcome']??null;

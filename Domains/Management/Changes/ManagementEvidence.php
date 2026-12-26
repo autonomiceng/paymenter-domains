@@ -40,14 +40,14 @@ final class ManagementEvidence
         if(count($m?->deferrals??[])>self::DEFERRAL_LIMIT){return false;}
         $closed=in_array($op->state,['held','rejected'],true)&&$op->provider_order_id===null;
         if ($m?->unsent) {
-            return Profiles::of($op->registrar_key)?->reservesSends && isset($op->policy['management']) && $op->funding_basis === 'non_billable_management'
+            return Profiles::of($op->registrar_key)?->reservesSends && ChangeRequest::is($op) && $op->funding_basis === 'non_billable_management'
                 && $closed && $m->sealed() && $m->sendState() === SendState::DefinitelyUnsent && $m->reads === [] && $m->ack === [];
         }
-        if($m?->testUnsent){return isset($op->policy['management'])&&$op->funding_basis==='non_billable_management'
+        if($m?->testUnsent){return ChangeRequest::is($op)&&$op->funding_basis==='non_billable_management'
             &&$closed&&$m->sealed()&&$m->sendState()===SendState::DefinitelyUnsent&&$m->reads===[]&&$m->ack===[];}
         if($m?->claimed()&&$m->facts->claimedAt===null){return false;}
         // A worker's live claim is not idle: it may still prepare and send.
-        return isset($op->policy['management'])&&in_array($op->state,['queued','waiting','held','rejected'],true)&&Operations::worker($op)===null
+        return ChangeRequest::is($op)&&in_array($op->state,['queued','waiting','held','rejected'],true)&&Operations::worker($op)===null
             &&$op->provider_order_id===null&&$op->confirmed_expires_at===null
             &&(!$m?->recorded()||($m->unsealed()&&$m->sendState()===SendState::DefinitelyUnsent&&$m->preparationOnly()));
     }

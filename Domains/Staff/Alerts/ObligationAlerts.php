@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Alerts;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionPaymentReviews;
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationTerminalProof, SavedReconciliation};
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -20,6 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, O
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry,ReadStates};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffActions;
 /** Safe durable staff inbox; expiry/account/generation/obligation distinguish once-only alerts. */
 final class ObligationAlerts
 {
@@ -210,12 +211,12 @@ final class ObligationAlerts
             return $op->state==='queued'&&in_array($op->safe_code,[RenewalCode::Rate->value,RenewalCode::Repeat->value,RenewalCode::Reads->value],true)
                 &&$d->provider_expires_at?->getTimestamp()>$now+$window;
         }
-        $review=$op->policy['reconciliation']??[];$read=$review['read_at']??TransferPolling::start($op);
+        $read=SavedReconciliation::readAt($op)??TransferPolling::start($op);
         $first=TransferPolling::firstPoll($op);
         return in_array($op->state,OperationEvent::UNCONFIRMED,true)&&$op->safe_code==='reconciliation_required'
             &&(TransferPolling::expected($op)||$first)&&$now<TransferPolling::deadline($op)
-            &&empty($review['read_failed'])&&$read>$now-self::READ_STALE_SECONDS
-            &&(($review['transfer_status']??null)==='pending'||$first);
+            &&!SavedReconciliation::readFailed($op)&&$read>$now-self::READ_STALE_SECONDS
+            &&(SavedReconciliation::transferStatus($op)==='pending'||$first);
     }
     /** Existing detail-only cleanups that need additional encrypted evidence. Releases are already removed by open().
      * Anything we can't read stays live. $reads: as observation(). */
@@ -254,7 +255,7 @@ final class ObligationAlerts
     {
         try {
             $p=$op->policy??[];
-            return ($p['reconciliation']['staff_alert']??false)&&!self::corrected($op,$operations,$d)||($p['renewal_execution']['staff_alert']??false)&&!self::settledRenewal($op,$d,$moneyFor);
+            return SavedReconciliation::alertsStaff($op)&&!self::corrected($op,$operations,$d)||($p['renewal_execution']['staff_alert']??false)&&!self::settledRenewal($op,$d,$moneyFor);
         } catch (\Illuminate\Contracts\Encryption\DecryptException) { return true; }
     }
     /** A saved result whose charge still needs a person after a departure: the registrar charged more than the authorized
@@ -265,13 +266,13 @@ final class ObligationAlerts
     public static function moneyReview(Operation $op): bool
     {
         try {
-            $r=$op->policy['reconciliation']??[]; $e=$op->policy['renewal_execution']??[];
-            $reconciled=(bool)($r['staff_alert']??false); $renewed=(bool)($e['staff_alert']??false);
+            $e=$op->policy['renewal_execution']??[];
+            $reconciled=SavedReconciliation::alertsStaff($op); $renewed=(bool)($e['staff_alert']??false);
             if(!$reconciled&&!$renewed){return false;}
             $sealed=$op->action==='renew'?RenewalAttempt::of($op)->authorizedCost():null;
             $authorized=$op->action==='renew'?($sealed?['amount'=>$sealed->amount,'currency'=>$sealed->currency]:null):(in_array($op->action,['register','transfer'],true)?$op->acquisitionAttempt()?->authorizedCost():null);
             $actual=$op->cost['actual']??null;
-            if(!is_array($authorized)||!is_array($actual)){return $reconciled&&($r['reason']??null)==='actual_charge_changed'
+            if(!is_array($authorized)||!is_array($actual)){return $reconciled&&SavedReconciliation::reason($op)==='actual_charge_changed'
                 ||$renewed&&in_array($e['reason']??null,['actual_cost_overrun','actual_charge_changed'],true);}
             if(($authorized['currency']??null)!==($actual['currency']??null)){return true;}
             return WriteMoney::compare((string)$actual['amount'],(string)$authorized['amount'])>0;
@@ -287,9 +288,8 @@ final class ObligationAlerts
     /** Every section the registration flagged was fixed by a successful, confirmed request. The saved flag itself never changes. */
     private static function corrected(Operation $op,Collection $operations,Domain $d):bool
     {
-        $review=$op->policy['reconciliation']??[];
-        if($op->action!=='register'||$op->state!=='succeeded'||($review['reason']??null)!=='correction_required'){return false;}
-        $sections=RegistrationDns::corrections($op,$review['observed_corrections']??[]);
+        if($op->action!=='register'||$op->state!=='succeeded'||SavedReconciliation::reason($op)!=='correction_required'){return false;}
+        $sections=RegistrationDns::corrections($op,SavedReconciliation::observedCorrections($op));
         foreach($sections as $section){
             if(!$operations->contains(fn(Operation $peer)=>$peer->state==='succeeded'&&($peer->policy['management']['correction_link']['section']??null)===$section
                 &&ManagementCorrections::resolvedFor($peer,$op,$d))){return false;}
@@ -299,9 +299,8 @@ final class ObligationAlerts
     /** Staff's latest action was a release, the request is moving, and no check has raised the alert since. */
     private static function released(Operation $op,int $lastSeen):bool
     {
-        $history=$op->policy['staff_actions']??[];$last=$history?end($history):[];
-        return in_array($op->state,self::IN_FLIGHT,true)&&($last['action']??null)==='release'&&($last['phase']??null)==='completed'
-            &&is_string($last['at']??null)&&$lastSeen<strtotime($last['at']);
+        $at=StaffActions::releasedAt($op);
+        return in_array($op->state,self::IN_FLIGHT,true)&&$at!==null&&$lastSeen<$at;
     }
     /** Resolve only after a successful, complete inspection, retaining all historical rows. */
     public static function finish(Domain $d,array $active,int $now):void

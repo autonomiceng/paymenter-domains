@@ -81,7 +81,7 @@ final class ManagementProgress
         foreach($candidates as $op){
             $key=self::setting($op->action);
             try {
-                if(!isset($op->policy['management']) || ManagementSequence::parentKey($op->policy['management'] ?? null)!==null){continue;}
+                if(!ChangeRequest::is($op) || ManagementSequence::parentKey($op->policy['management'] ?? null)!==null){continue;}
                 $row=self::sequence($op, $d, self::row($op, $d), $related, $configuration);
                 $priority=$row['pending']?2:($op->safe_code==='management_retired'?0:1);
             } catch (\DomainException) {
@@ -231,7 +231,7 @@ final class ManagementProgress
     /** The customer's words for a refused nameserver change: what was refused and what to check. Staff keep RequestStatus::NAMESERVERS_REFUSED. */
     private static function nameserversRefused(Operation $op): string
     {
-        $servers=$op->policy['management']['input']['nameservers']??null;
+        $servers=ChangeRequest::nameservers($op);
         $list=is_array($servers)?implode(', ',array_filter($servers,'is_string')):'';
         // The registrar refuses the change as a whole, so the words never say each server was refused.
         return $list!==''?'Not changed: the registrar did not take the change to '.$list.'. Check that each one is a working nameserver, then try again.'

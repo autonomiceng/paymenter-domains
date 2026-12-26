@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
     ContactProfileHold, ContactRecovery, ContactStepRetries,
 };
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffActions;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 /** Admission, pre-seal holds and retry schedules for an acquisition. Writes hold the operation lock. */
@@ -244,9 +245,9 @@ final class AcquisitionResult
         // Every admission is a command, so it advances the revision even when the state stays held.
         Operations::apply($operation, $event, $prepared, $correctedTransfer ? 'held' : null, revise: true);
         if ($admission === AcquisitionAdmission::CostApproval) {
-            $approval = $approve($now);$history = $operation->fresh()->policy['staff_actions'] ?? [];
+            $approval = $approve($now);$saved = $operation->fresh();
             if (($approval['approved_cost'] ?? null) !== ($row->policy['complimentary_cost_review']['amount'] ?? null)
-                || end($history) !== $approval || count($history) !== count($row->policy['staff_actions'] ?? []) + 1) {
+                || StaffActions::last($saved) !== $approval || StaffActions::count($saved) !== StaffActions::count($row) + 1) {
                 throw new \DomainException('Acquisition cost approval changed.');
             }
             $proof['approval'] = $approval;

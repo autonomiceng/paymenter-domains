@@ -8,6 +8,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\{InteractsWithQueue,SerializesModels};
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ChangeRequest;
 final class RunOperation implements ShouldQueue,ShouldBeUnique
 {
     use Dispatchable,InteractsWithQueue,Queueable,SerializesModels;
@@ -42,7 +43,7 @@ final class RunOperation implements ShouldQueue,ShouldBeUnique
     /** Seconds until a change still queued after its run can go on: a second after the taken write slot ends, or none when the slot is free. */
     public static function wait(int $id): ?int
     {
-        $op=Operation::find($id);if($op?->state!=='queued'||!isset($op->policy['management'])){return null;}
+        $op=Operation::find($id);if($op?->state!=='queued'||!ChangeRequest::is($op)){return null;}
         $ends=Cache::get('domains-write-slot:'.$op->account_fingerprint);
         return is_numeric($ends)?max(0,(int)$ends-now()->getTimestamp())+1:0;
     }

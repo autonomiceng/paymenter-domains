@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, M
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationTerminalProof, SavedReconciliation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
@@ -86,7 +86,7 @@ final class RequestOffers
         if($op->state!=='rejected'||$op->completed_at!==null||\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::closed($op->state,$op->safe_code)||!($d=$op->domain)){return false;}
         try {
             return (OperationTerminalProof::safe($op,$d)||ManagementEvidence::resolved($op,$d))
-                &&!collect($op->policy['staff_actions']??[])->contains(fn($row)=>($row['action']??null)==='disposition'&&($row['phase']??null)==='completed');
+                &&StaffActions::completed($op, 'disposition')===[];
         } catch (\Exception) { return false; }
     }
     public static function transferCutoff(Operation $op): bool
@@ -111,9 +111,9 @@ final class RequestOffers
         } catch (\Exception) { return false; }
         $now = app(Clock::class)->now()->getTimestamp();
         if (TransferPolling::followupScheduled($op, $now)) { return false; }
-        if(($p['reconciliation']['reason']??null)==='transfer_deadline_passed'||($p['reconciliation']['final_check']??null)==='done'){return true;}
+        if(SavedReconciliation::reason($op)==='transfer_deadline_passed'||SavedReconciliation::finalCheckDone($op)){return true;}
         if (TransferPolling::applies($op) && (($cutoff = TransferPolling::cutoff($op)) === null || $now >= $cutoff)) { return true; }
         if(TransferPolling::expected($op)){return false;}
-        return ($p['renewal_polls']??0)>=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation::POLL_LIMIT||($p['reconciliation']['polls']??0)>=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation::POLL_LIMIT;
+        return ($p['renewal_polls']??0)>=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation::POLL_LIMIT||SavedReconciliation::readsExhausted($op);
     }
 }

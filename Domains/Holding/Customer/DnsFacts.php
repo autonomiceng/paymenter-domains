@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence,ManagementProgress,ManagementSequence};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, ManagementEvidence, ManagementProgress, ManagementSequence};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage,DsState,OwnedDomain,RecordFamilies,RequestStatus};
@@ -27,7 +27,7 @@ final class DnsFacts
         $now=ObservationProjection::nameservers($d)?->nameservers??[];
         if ($moving['sent']??false) {
             $profile=Profiles::of($d->registrar_key);
-            $asked=($d->operations()->find($moving['id'])->policy['management']['input']['nameservers']??[])?:($profile?->nameservers??Profiles::FALLBACK_HOSTS);
+            $asked=ChangeRequest::nameservers($d->operations()->find($moving['id']))?:($profile?->nameservers??Profiles::FALLBACK_HOSTS);
             $free=$profile?->hostsDns($asked)??false;
             // A sync can read the new ones before the change is confirmed. Then nothing here is a previous one.
             $there=$free?$profile->hostsDns($now):!array_diff($now,$asked)&&!array_diff($asked,$now);

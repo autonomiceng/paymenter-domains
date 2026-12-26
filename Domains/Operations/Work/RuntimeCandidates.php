@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, ManagementEvidence};
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
@@ -60,7 +60,7 @@ final class RuntimeCandidates
         // A claimed worker is not new work: its lease, reads and recovery choose the handler, as for a sent request.
         $worker=Operations::worker($op)!==null;
         $queued=Operations::unclaimed($op);
-        if(isset($op->policy['management'])){
+        if(ChangeRequest::is($op)){
             // An ended claim that sent nothing goes back to the worker, which releases it. A sent one is only read.
             if($queued||ManagementEvidence::recoverable($op)||Operations::claimEnded($op,$now)&&!$op->managementAttempt()?->sealed()){return 'management';}
             $handler='management_read';

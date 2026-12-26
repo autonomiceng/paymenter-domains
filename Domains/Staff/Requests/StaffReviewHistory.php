@@ -31,7 +31,7 @@ final class StaffReviewHistory
             if ($phase==='read_requested'&&isset($done[$entry['key']??''])) { continue; }
             $row=self::row($op,$entry); $action=$entry['action']??null; $date=$row['time'];
             $sameCheck=$action==='recheck'&&$phase==='read_finished'&&isset($entry['check']);
-            $check=$sameCheck?array_diff_key($entry['check'],array_flip(['at','read_at','started','order','next_at'])):null;
+            $check=$sameCheck?array_diff_key($entry['check'],array_flip(['at','read_at','next_at'])):null;
             $signature=$sameCheck?[$check,$row['event'],$row['sub'],$row['by']]:null;
             if($sameCheck&&$signature===$lastCheck){continue;}
             $lastCheck=$signature;
@@ -80,7 +80,7 @@ final class StaffReviewHistory
             // A transfer resume is one manual check (OperationReconciliation::resume); automatic checks stay stopped.
             $action==='resume_reads'&&$op->action==='transfer'=>'Status check requested',
             $action==='recheck'=>$phase==='read_failed'?'Status check failed':($phase==='read_requested'?'Status check requested':(isset($entry['check'])?\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::words($entry['check'])['title']
-                :(isset($entry['management_check'])?match($entry['management_check']['outcome']??(($entry['management_check']['confirmed']??false)===true?'confirmed':(($entry['after']['state']??null)==='rejected'?'failed':'unconfirmed'))){'confirmed'=>'Status check: change confirmed','failed'=>'Status check: failed',default=>'Status check: still unconfirmed'}:'Status check finished'))),
+                :(isset($entry['management_check'])?match($entry['management_check']['outcome']??null){'confirmed'=>'Status check: change confirmed','failed'=>'Status check: failed',default=>'Status check: still unconfirmed'}:'Status check finished'))),
             default=>self::EVENTS[$action]??'Staff action',
         };
     }

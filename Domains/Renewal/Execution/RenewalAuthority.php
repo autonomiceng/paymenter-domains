@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibi
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, ExpiryPrecision, Money};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, ManagementEvidence};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDecisions;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
@@ -113,7 +113,7 @@ final readonly class RenewalAuthority
     /** Nonfinancial changes may stay unknown while renewal proceeds; management still requires their outcome. */
     public static function blocksRenewal(Operation $op, array $l): bool
     {
-        if ($op->funding_basis === 'non_billable_management' && isset($op->policy['management'])
+        if ($op->funding_basis === 'non_billable_management' && ChangeRequest::is($op)
             && in_array($op->action, ['forwarding', 'auth_code_email', 'nameservers', 'lock', 'privacy_enable', 'privacy_disable', 'contacts', 'contact_profile',
                 'dns', 'srv', 'ds_add', 'ds_delete', 'glue_add', 'glue_update', 'glue_delete'], true)) { return false; }
         return !HoldingAnchor::resolved($op, $l);

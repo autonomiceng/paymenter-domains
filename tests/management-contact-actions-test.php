@@ -33,9 +33,6 @@ same(['Failed',false,'The registrar did not take this change. The customer can t
 $toast=collect(fixtureNotifications())->last();
 same([$words['title'],$words['body']],[$toast['title'],$toast['body']],'The staff toast shows the rejection result');
 same('Status check: failed',collect(StaffReviewHistory::rows($done))->last()['event'],'History keeps the failed check result');
-// Earlier entries saved only confirmed; their recorded after-state still distinguishes rejection.
-$legacy=$done->replicate();$policy=$legacy->policy;foreach($policy['staff_actions'] as &$entry){if(isset($entry['management_check'])){$entry['management_check']=['confirmed'=>false];}}unset($entry);$legacy->policy=$policy;
-same('Status check: failed',collect(StaffReviewHistory::rows($legacy))->last()['event'],'Earlier rejected checks use their saved after-state');
 Cache::flush();$op=$submit($d,$driver,'lock',['locked'=>false]);same('succeeded',$management->run($op->id,$driver)->state,'Tools work again after a role the registrar does not keep');
 $ignore=ini_set('zend.exception_ignore_args','0');$sensitive=$contact;$sensitive['email_address']='CONTACT-TRACE-SENTINEL';
 try{\Paymenter\Extensions\Servers\Domains\Registrars\Enom\ManagementInput::validate('contacts',['contact'=>$sensitive],$d->domain);throw new \RuntimeException('Expected validation refusal.');}catch(\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation $e){expect(!str_contains(print_r($e->getTrace(),true),'CONTACT-TRACE-SENTINEL'),'Validation trace redacts contact values');}finally{ini_set('zend.exception_ignore_args',$ignore);}

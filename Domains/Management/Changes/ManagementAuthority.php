@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{Money, RequestContext, SendState}
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, OperationWriter, ReadToken, SealTerms, StepKey, Transition, WireOutcome, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffActions, StaffReviewRefused};
 
 /** Called after the holding and operation locks, with the feature's binding, owner and native funding checked. */
 final readonly class ManagementAuthority
@@ -104,10 +104,7 @@ final readonly class ManagementAuthority
 
     private static function requireReview(Operation $op): void
     {
-        $actions = $op->policy['staff_actions'] ?? [];
-        $review = end($actions);
-        if (($review['action'] ?? null) !== 'recheck' || ($review['phase'] ?? null) !== 'read_requested'
-            || ($review['operation_key'] ?? null) !== $op->operation_key || ($review['generation'] ?? null) !== $op->authority_generation) {
+        if (!StaffActions::checkRequested($op)) {
             throw new \DomainException('Reviewed management recovery required.');
         }
     }

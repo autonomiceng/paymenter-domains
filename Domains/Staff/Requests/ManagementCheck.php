@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\{RequestStatus,StaffTime};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementReadRecovery;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, ManagementReadRecovery};
 /** The latest registrar read of a DNS, nameserver or contact change, in staff words. The toast, notice and History share it. */
 final class ManagementCheck
 {
@@ -16,7 +16,7 @@ final class ManagementCheck
     public static function words(Operation $op): ?array
     {
         try{
-            if(!isset($op->policy['management'])){return null;}
+            if(!ChangeRequest::is($op)){return null;}
             $read=ManagementReadRecovery::latest($op);
             if(!is_string($read['at']??null)){return null;}
             $at=(new \DateTimeImmutable($read['at']))->getTimestamp();
