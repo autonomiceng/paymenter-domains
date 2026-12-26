@@ -184,7 +184,7 @@ final class AccountChecklist
         $cause=match(true){$failed!==null=>$failed,$paused||$endings=>null,default=>$url===null&&$a->sales_enabled?'Choose the TLDs you sell.':null};
         return [...self::row('TLDs for sale',match(true){(bool)$endings=>number_format(count($endings)),$paused=>'None of '.number_format(count($chosen)),$choose&&!$a->sales_enabled=>'None',default=>null},null,$cause),
             'url'=>$endings||$paused?$url:null,
-            'selected'=>(bool)$chosen,'choosing'=>$choose,'buttons'=>[Sheet::go('what_you_sell_'.$a->server_id,$choose&&$a->sales_enabled?'Choose':'Change',$url)]];
+            'selected'=>(bool)$chosen,'choosing'=>$choose&&$url!==null,'buttons'=>[Sheet::go('what_you_sell_'.$a->server_id,$choose&&$a->sales_enabled?'Choose':'Change',$url)]];
     }
     /** The TLDs people know first, then a count. The full list is in TLDs & pricing. */
     private static function sample(array $endings): string
@@ -193,7 +193,7 @@ final class AccountChecklist
         $shown=implode(', ',array_map(fn($e)=>'.'.$e,array_slice($first,0,3)));
         return count($first)>3?$shown.' and '.(count($first)-3).' more':$shown;
     }
-    /** $choosing: the row above has Choose, which opens the same list as this row's View. */
+    /** $choosing: these staff see Choose on the row above, which opens the same list as this row's View. */
     private static function prices(Account $a,?object $binding,bool $choosing): array
     {
         if($binding===null){return [...self::row('TLD prices',null,null,'Restore the API connection first.',null,self::PRICES),'buttons'=>[]];}
@@ -231,7 +231,6 @@ final class AccountChecklist
         $freshness=CatalogueFreshness::readable();
         return $freshness===null ? 'Couldn’t read the maximum price age' : ($age<$freshness->maxAge()?'Ready':'Out of date');
     }
-    /** Sync covers every TLD of the account at once. Staff who can't sync can still open the TLD list. */
     /** Sync for staff who may sync a connected account. Otherwise View opens the prices, unless Choose already opens that list. */
     private static function priceButtons(Account $a,bool $choosing): array
     {

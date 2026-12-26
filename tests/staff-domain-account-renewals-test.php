@@ -28,6 +28,10 @@ $row=DomainDecisions::for($active->fresh())['Renewal'];
 same(['Off',DomainDecisions::ACCOUNT_RENEWALS_OFF],[$row['value'],$row['sub']],'Requests off on the account: the domain page says Off and why');
 expect(!isset(DomainDecisions::for($active->fresh())['Next invoice']),'No next invoice date while the account sends none');
 same(['Off',null],$cell(),'Requests off on the account: the list says Off on one line; why is on the domain page');
+// The switch is on, but this Test account may not send renewals on a Live site: the reason does not blame the switch.
+$switch(true);$sites=['domains.enom_identity.environment','domains.namesilo_account.environment'];$mode=array_map(static fn($k)=>config($k),$sites);
+config(array_fill_keys($sites,'live'));$waits=DomainDecisions::for($active->fresh())['Renewal'];config(array_combine($sites,$mode));$switch(false);
+same(['Off',DomainDecisions::ACCOUNT_CANT_RENEW],[$waits['value'],$waits['sub']],'Requests on, but the account can not renew here: the domain page says Off and why');
 // A domain we do not bill keeps its own state: the switch only stops billed renewals.
 DB::table('domains_domains')->where('id',$active->id)->update(['billing_managed'=>false]);
 same('On',DomainDecisions::for($active->fresh())['Renewal']['value'],'An unbilled domain is not held by the switch');

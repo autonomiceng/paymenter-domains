@@ -473,7 +473,8 @@ final class AccountBindings
             $this->configuration($account, true);
             return 'matched';
         } catch (\PDOException $e) { throw $e; } // A database error is not a configuration answer.
-        catch (\Throwable) { return isset($binding) && !$this->credentialsSaved($serverId) ? 'credentials_missing' : 'configuration_unavailable'; } // An identity that can't be read comes before a missing login.
+        // An identity that can't be read, or a registrar this site doesn't load, comes before a missing login.
+        catch (\Throwable) { return isset($binding) && $this->hasRegistrar($binding->registrarKey) && !$this->credentialsSaved($serverId) ? 'credentials_missing' : 'configuration_unavailable'; }
     }
 
     /** Whether staff saved a login for this server, working or not. */

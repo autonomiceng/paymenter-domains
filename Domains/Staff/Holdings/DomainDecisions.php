@@ -132,7 +132,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
             $off=match(true) {$renewal===null=>null,RenewalStop::adopted($renewal)=>'Set at import',$pending=>'Until import',
                 RenewalStop::blocksExisting($renewal)=>'Service cancellation pending',$cancel=>'Cancels at period end',
                 (bool)($policy['renewals_stopped']??false)=>'Stopped by staff',RenewalStop::ownerOff($renewal)=>self::OWNER_OFF,
-                self::accountRenewalsOff($d,$account)=>self::ACCOUNT_RENEWALS_OFF,
+                self::accountRenewalsOff($d,$account)=>$account?->processing_enabled?self::ACCOUNT_CANT_RENEW:self::ACCOUNT_RENEWALS_OFF,
                 AdoptionRenewalEligibility::unproven($d)=>AdoptionRenewalEligibility::STAFF,default=>null};
             $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread):Facts::row($off?'Off':'On',sub:$off);
             $f['Renewal price']=self::price($d,$service,$observation);
@@ -251,6 +251,8 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
         return null;
     }
     public const ACCOUNT_RENEWALS_OFF='Registrar requests are off. No renewal invoice goes out.';
+    /** The switch is on, but this site or a missing approval holds the account's renewals. */
+    public const ACCOUNT_CANT_RENEW='This registrar account can’t send renewals. No renewal invoice goes out.';
     /** No renewal invoice goes out for a billed domain's account: the same rule as the account's Managed domains waiting row. */
     public static function accountRenewalsOff(Domain $d, ?Account $account=null): bool
     {
