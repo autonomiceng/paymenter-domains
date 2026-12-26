@@ -44,7 +44,7 @@ foreach(['pending','other_hold','new_shortfall','unknown','unreadable','lost'] a
     same($deadline,FundsWaits::renewalDeadline($op->fresh()),'Original funds deadline remains evidence');
     if(in_array($case,['pending','lost'],true)){
         DB::transaction(fn()=>ObligationAlerts::retained(HoldingLocks::take($d),$clock->now()->getTimestamp()));
-        expect(DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','operation_review')->whereNull('resolved_at')->exists(),'Unconfirmed execution keeps its independent review');
+        same($case==='lost',DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','operation_review')->whereNull('resolved_at')->exists(),'A lost reply keeps its own review. An accepted renewal waits first');
         // Also repair a warning retained by an execution that predates the fix.
         DB::transaction(fn()=>ObligationAlerts::record($d,'renewal_funds',$clock->now()->getTimestamp(),(int)$op->id));
     }
