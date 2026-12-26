@@ -30,7 +30,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\RegistrarBalances;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment as WireEnvironment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Transport;
@@ -121,13 +121,14 @@ $cases['fixture-registrar'] = static function () use (&$verifier, &$environment,
     finally{DB::setDefaultConnection('sqlite');DB::purge('disk');unlink($disk);}
     // Staged sends go through the real limiter: usage reads them back, and sends two minutes ago leave only the day count.
     FoundationSchema::install();
-    $usage=static fn():array=>array_intersect_key(EnomTestSendLimit::usage('fixture-uid'),['day'=>0,'minute'=>0]);
+    Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::install();
+    $usage=static fn():array=>array_intersect_key(TestReservationPolicy::usage('fixture-uid'),['day'=>0,'minute'=>0]);
     Fixtures::recordEnomTestSends('fixture-uid',3,new DateTimeImmutable('-2 minutes'));
     same(['day'=>3,'minute'=>0],$usage(),'Sends two minutes ago count for the day, not this minute');
     same(['day'=>5,'minute'=>2],Fixtures::recordEnomTestSends('fixture-uid',2,new DateTimeImmutable),'Sends now count for both');
-    config([EnomTestSendLimit::PER_MINUTE=>2]);
+    config([TestReservationPolicy::PER_MINUTE=>2]);
     try{Fixtures::recordEnomTestSends('fixture-uid',1,new DateTimeImmutable);expect(false,'The real limit refuses a send over it');}
-    catch(DomainException $e){expect(str_contains($e->getMessage(),EnomTestSendLimit::PER_MINUTE),'The over-limit refusal names the setting to raise');}
+    catch(DomainException $e){expect(str_contains($e->getMessage(),TestReservationPolicy::PER_MINUTE),'The over-limit refusal names the setting to raise');}
     same(['day'=>5,'minute'=>2],$usage(),'A refused send is not counted');
     $artisan = (require __DIR__.'/Support/demo-console.php')();
     same(1,$artisan->call('domains:test-facts'),'Site facts refuse outside TEST');

@@ -21,10 +21,10 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestSendLimit};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, TestReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestCallLimit};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
-if(!function_exists('enomTestSendCount')){function enomTestSendCount():int {return EnomTestSendLimit::usage('test-uid')['day'];}}
+if(!function_exists('enomTestSendCount')){function enomTestSendCount():int {return TestReservationPolicy::usage('test-uid')['day'];}}
 $clock=new class implements Clock {
     public DateTimeImmutable $at;
     public function __construct(){$this->at=new DateTimeImmutable('2026-10-21T12:00:00Z');}

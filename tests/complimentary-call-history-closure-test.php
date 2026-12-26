@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 (new NativeDomainGuard(new HolderPricing(),$clock))->boot();
 $staff=commerceUser();$staff->update(['role_id'=>App\Models\Role::create(['name'=>'History closure','permissions'=>['admin.domains.fund','admin.domains.view','admin.domains.manage','admin.invoices.update','admin.domains.operations.credit']])->id]);
@@ -20,9 +20,9 @@ ComplimentaryAccounts::set($user->id,$staff,true,'Synthetic history closure',$cl
 foreach(['register','transfer']as$action){
     $clock->instant=$now;Cache::flush();$op=$new(placeholderComFixtureName('comp-history-'.$action.'-placeholder.com'),false,true,$action);
     config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
-    EnomTestSendLimit::admit(Environment::Test,'account-enom','Check');
-    config(['domains.enom_test_sends_per_day'=>EnomTestSendLimit::usage('account-enom')['day']]);
-    $preflight->during=static fn()=>EnomTestSendLimit::admit(Environment::Test,'account-enom','Check');
+    TestReservationPolicy::admit(Environment::Test,'account-enom','Check');
+    config(['domains.enom_test_sends_per_day'=>TestReservationPolicy::usage('account-enom')['day']]);
+    $preflight->during=static fn()=>TestReservationPolicy::admit(Environment::Test,'account-enom','Check');
     $held=$engine->execute($op->id);$preflight->during=null;
     same('held',$held->state,'Real Enom counter refusal holds the claimed '.$action);expect(isset($held->acquisitionAttempt()?->history()['test_call_refusals'][0]),'Engine retains real call refusal history');
     fixtureAcquisitionFundsWait($held, $now);

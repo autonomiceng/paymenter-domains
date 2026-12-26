@@ -15,11 +15,11 @@ final class ApiCallLimits
             $account = Account::where('server_id', $binding->serverId)->sole();
             if (EnomLive::deployment($binding)) {
                 $cap = EnomLive::account($binding)['daily_call_cap'] ?? 0;
-                $used = (int) \Illuminate\Support\Facades\DB::table(EnomLiveCallSchema::TABLE)->where(['account' => hash('sha256', (string) $account->stable_identity), 'day' => EnomTestCalls::day()])->value('used');
+                $used = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations::loginUsage('enom', $account->stable_identity, Environment::Live);
                 return ['used' => $used, 'limit' => is_int($cap) && $cap > 0 ? $cap : 0];
             }
-            if (($uid = EnomTestSendLimit::login($account)) === null) { return null; }
-            $usage = EnomTestSendLimit::usage($uid);
+            if (($uid = TestReservationPolicy::login($account)) === null) { return null; }
+            $usage = TestReservationPolicy::usage($uid);
             if ($usage['day'] === null || $usage['day_limit'] === null || $usage['minute_limit'] === null) { return null; }
             return ['used' => $usage['day'], 'limit' => $usage['minute_limit'] === 0 ? 0 : $usage['day_limit']];
         } catch (\Exception) { return null; }
@@ -36,8 +36,8 @@ final class ApiCallLimits
     public static function read(Environment $environment,string $uid): array
     {
         $test=$environment===Environment::Test;
-        $day=$test?config(EnomTestSendLimit::PER_DAY,1000):(config('domains.enom_live.accounts',[])[$uid]['daily_call_cap']??0);
-        $minute=$test?config(EnomTestSendLimit::PER_MINUTE,60):null;
+        $day=$test?config(TestReservationPolicy::PER_DAY,1000):(config('domains.enom_live.accounts',[])[$uid]['daily_call_cap']??0);
+        $minute=$test?config(TestReservationPolicy::PER_MINUTE,60):null;
         $defaults=['day'=>is_int($day)&&$day>=0&&(!$test||$day<=self::MAX)?$day:null,
             'minute'=>$test&&is_int($minute)&&$minute>=0&&$minute<=self::MAX?$minute:null];
         if($uid===''){return $defaults;}

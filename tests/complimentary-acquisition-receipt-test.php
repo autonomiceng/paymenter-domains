@@ -28,7 +28,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferNotifications;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
 (new NativeDomainGuard(new HolderPricing(), $clock))->boot();
 app()->instance(Clock::class, $clock); app()->instance(Refunds::class, new Refunds($clock));
 $staff = commerceUser();
@@ -158,8 +158,8 @@ same([], $inputFailures, 'Complimentary receipt authority: '.json_encode($inputF
 // Exercise the real TEST counter, staff release and price approval against returned zero receipts.
 
 config(['domains.enom_test_sends_per_day' => 1000, 'domains.enom_test_sends_per_minute' => 100000]);
-EnomTestSendLimit::admit(Environment::Test, 'account-enom', 'Check');
-$spent = EnomTestSendLimit::usage('account-enom')['day'];
+TestReservationPolicy::admit(Environment::Test, 'account-enom', 'Check');
+$spent = TestReservationPolicy::usage('account-enom')['day'];
 $retryFailures = [];
 foreach (['release', 'funds deadline', 'price'] as $case) {
     $op = $new(placeholderComFixtureName('comp-receipt-retry-'.str_replace(' ', '-', $case).'-placeholder.com'), false);
@@ -167,7 +167,7 @@ foreach (['release', 'funds deadline', 'price'] as $case) {
     config(['domains.enom_test_sends_per_day' => $price ? 1000 : $spent]);
     $preflight->during = $price
         ? static fn ($op) => ComplimentaryCosts::require($op, new Money('8.01', 'USD'), '8.00')
-        : static fn () => EnomTestSendLimit::admit(Environment::Test, 'account-enom', 'Check');
+        : static fn () => TestReservationPolicy::admit(Environment::Test, 'account-enom', 'Check');
     $held = $engine->execute($op->id);
     same($price ? 'registrar_price_increased' : 'enom_test_call_cap', $held->safe_code, 'The original preflight holds before purchase');
     $before = $credit();

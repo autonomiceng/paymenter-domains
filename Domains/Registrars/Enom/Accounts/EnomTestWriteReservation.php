@@ -19,7 +19,7 @@ final class EnomTestWriteReservation
     /** The unsent proof for one operation: armed and not yet handed to cURL. */
     public static function unconsumed(AccountBinding $b,string $action,int $id): bool
     { return self::active($b,$action)&&self::$scope->id===$id&&self::$scope->day!==null&&!self::$scope->consumed; }
-    /** Arm the scope. TEST arms with '' (EnomTestSendLimit counts the send); LIVE reserves its UTC day. */
+    /** Arm the scope. TEST arms with '' (TestReservationPolicy counts the send); LIVE reserves its UTC day. */
     public static function reserve(AccountBinding $b,string $action,?\Paymenter\Extensions\Servers\Domains\Data\Money $cost=null): void
     {
         if(self::$scope===null){return;}
@@ -39,7 +39,7 @@ final class EnomTestWriteReservation
         if(self::$scope->day===null){throw new EnomTestCallLimit;}
         EnomTestCalls::assertReservedDay(self::$scope->day);return self::$scope->day;
     }
-    /** Called after EnomTestSendLimit admits the send; only curl_exec follows. */
+    /** Called after TestReservationPolicy admits the send; only curl_exec follows. */
     public static function consume(AccountBinding $b,string $action,string $day): void
     {
         if(self::prepare($b,$action)!==$day){throw new EnomTestCallLimit;}

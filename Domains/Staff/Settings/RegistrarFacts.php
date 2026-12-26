@@ -18,8 +18,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLive, EnomTestSendLimit};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
@@ -225,7 +225,7 @@ final class RegistrarFacts
         return new HtmlString(e($gap['text']).($gap['at']===null?'':', '.Sheet::moment($gap['at'])->toHtml()).'.');
     }
     public static function testCallFacts(?Account $account): string
-    {return EnomTestSendLimit::facts($account ? EnomTestSendLimit::login($account) : null);}
+    {return Offers::enomTestFacts($account);}
 
     private const LIMIT_UNSET='Daily call limit not set.';
     /** Each Enom login shares our saved cap; TEST uses a 24-hour window and Live resets at UTC midnight. A reached limit reads Paused,
@@ -252,18 +252,18 @@ final class RegistrarFacts
             $full=$u['used']>=$u['limit'];$off=$u['limit']===0;
             return ['value'=>$off?null:number_format($u['used']).' of '.number_format($u['limit']),'tone'=>$off?'danger':null,'state'=>match(true){$off=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Failed,$full=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused,default=>null},'sub'=>$off?self::LIMIT_UNSET:($full?'Limit reached. ':'').'Resets at midnight UTC','help'=>'Failed and unsent calls count.'];
         }
-        $uid=EnomTestSendLimit::login($account);$u=EnomTestSendLimit::usage((string)$uid);
-        if ($uid===null||$u['day_limit']===null||$u['minute_limit']===null||$u['day']===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>EnomTestSendLimit::facts($uid),'help'=>null]; }
+        $u=Offers::enomTestUsage($account);
+        if ($u===null||$u['day_limit']===null||$u['minute_limit']===null||$u['day']===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>Offers::enomTestFacts($account),'help'=>null]; }
         $full=$u['day']>=$u['day_limit']||$u['minute']>=$u['minute_limit'];
         $off=$u['day_limit']===0||$u['minute_limit']===0;
-        return ['value'=>number_format($u['day']).' of '.number_format($u['day_limit']),'tone'=>$off?'danger':null,'state'=>$full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null,'sub'=>$off?EnomTestSendLimit::facts($uid):($full?'Limit reached. Try again later.':'Current 24-hour window'),
+        return ['value'=>number_format($u['day']).' of '.number_format($u['day_limit']),'tone'=>$off?'danger':null,'state'=>$full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null,'sub'=>$off?Offers::enomTestFacts($account):($full?'Limit reached. Try again later.':'Current 24-hour window'),
             'help'=>'We also limit this login to '.$u['minute_limit'].' calls per minute. Failed calls count.'];
     }
     public static function nameSiloCalls(Account $account): ?array
     {
         try {
             $binding = AccountBindings::binding($account);
-            $policy = \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers::reservations($binding);
+            $policy = Offers::reservations($binding);
             $calls = (new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations($policy, $binding->environment))->dailyCalls($binding);
             foreach (['commands', 'consumers'] as $group) { arsort($calls[$group]); }
             return [...$calls, 'limit'=>$policy->limits($binding)['daily_call_cap']];

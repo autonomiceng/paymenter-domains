@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement as Policy;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestSendLimit};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, TestReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationRecords};
@@ -20,7 +20,7 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 $nativeSuccessful=false;$d=Domain::where('domain','paid-test-placeholder.com')->sole();$clock->at=new DateTimeImmutable('2026-10-22T01:00:00Z');
 config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
-$recentSends=static fn():int=>EnomTestSendLimit::usage('test-uid')['day'];
+$recentSends=static fn():int=>TestReservationPolicy::usage('test-uid')['day'];
 // Changes have no switch of their own. With Registrar requests off the owner is offered none and a request is refused.
 $write('processing',['enabled'=>false,'confirmed'=>true]);$offPorts=new RuntimePorts;$offEngine=$offPorts->managementEngine($binding);$offDriver=$offPorts->management($binding);Auth::setUser($user);same([],app(OwnedDomains::class)->present($d)->management,'Registrar requests off offers no owner management');try{$offEngine->request($user,$d->id,'lock',['locked'=>false],hash('sha256','off'),$offDriver);throw new LogicException('Registrar requests off must refuse owner requests');}catch(DomainException){}$write('processing',['enabled'=>true,'confirmed'=>true]);
 foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$env]);expect(!Policy::enabled($binding),'TEST management refuses live/unset identity');}

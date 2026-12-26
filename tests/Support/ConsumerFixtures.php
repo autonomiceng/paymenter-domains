@@ -35,7 +35,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, Nativ
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
@@ -134,12 +134,12 @@ final class ConsumerFixtures
         $prior = Carbon::getTestNow();
         Carbon::setTestNow(Carbon::instance($at));
         try {
-            for ($i = 1; $i <= $count; $i++) { EnomTestSendLimit::admit(Environment::Test, $login, 'GetBalance'); }
+            for ($i = 1; $i <= $count; $i++) { TestReservationPolicy::admit(Environment::Test, $login, 'GetBalance'); }
         } catch (EnomTestCallLimit $refusal) {
             throw new \DomainException('The send limit refused send '.$i.' of '.$count.' ('.$refusal->reason.'). Pass a login and stay under '
-                .EnomTestSendLimit::PER_DAY.' and '.EnomTestSendLimit::PER_MINUTE.', or raise them.');
+                .TestReservationPolicy::PER_DAY.' and '.TestReservationPolicy::PER_MINUTE.', or raise them.');
         } finally { Carbon::setTestNow($prior); }
-        return array_intersect_key(EnomTestSendLimit::usage($login), ['day' => 0, 'minute' => 0]);
+        return array_intersect_key(TestReservationPolicy::usage($login), ['day' => 0, 'minute' => 0]);
     }
 
     private static function requireSyntheticRun(): void

@@ -21,14 +21,14 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestSendLimit};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, TestReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestCallLimit};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-sales-fixture.php';
 $reader=$bindings->reader($server->id,true);$generalReader=$bindings->reader($server->id);
 $unpaidOp=Domain::where('domain','unpaid-test-placeholder.com')->sole()->operations()->sole();
 $op=Domain::where('domain','paid-test-placeholder.com')->first()?->operations()->sole();
-config(['domains.enom_test_sends_per_day'=>0]);same('Our test send limit is 0, so no Enom test requests are sent.',EnomTestSendLimit::facts('test-uid'),'Zero limit wording is accurate');$beforeCalls=count($GLOBALS['enomWire']['forms']);$beforeUsed=enomTestSendCount();
+config(['domains.enom_test_sends_per_day'=>0]);same('Our test send limit is 0, so no Enom test requests are sent.',TestReservationPolicy::facts('test-uid'),'Zero limit wording is accurate');$beforeCalls=count($GLOBALS['enomWire']['forms']);$beforeUsed=enomTestSendCount();
 $balanceBeforeRefusal=fixtureBalance((int) $server->id);
 $capRead=static fn()=>new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),
     new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1),$clock,Runtime::limiter());
@@ -42,13 +42,13 @@ Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Page
 same($beforeCalls,count($GLOBALS['enomWire']['forms']),'Staff Refresh now honors the exhausted cap before transport');
 $evidenceAfter=fixtureBalance((int) $server->id);
 same($evidenceBefore,array_intersect_key((array)$evidenceAfter,array_flip(['amount','currency','source','attempted_at','read_at','last_error_code'])),'Staff cap refusal preserves the prior successful USD evidence');
-config(['domains.enom_test_sends_per_day'=>'50']);same('Our test send limit on this site is invalid, so no Enom test requests are sent. Ask your site admin to fix it.',EnomTestSendLimit::facts('test-uid'),'Non-integer limit wording says who fixes it');
+config(['domains.enom_test_sends_per_day'=>'50']);same('Our test send limit on this site is invalid, so no Enom test requests are sent. Ask your site admin to fix it.',TestReservationPolicy::facts('test-uid'),'Non-integer limit wording says who fixes it');
 $beforeCalls=count($GLOBALS['enomWire']['forms']);$beforeUsed=enomTestSendCount();
 try{\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceReads::read($reader,$capRead(),'manual');throw new LogicException('Non-integer cap must refuse');}catch(EnomTestCallLimit){}
 same($beforeUsed,enomTestSendCount(),'Non-integer cap refuses without increment');same($beforeCalls,count($GLOBALS['enomWire']['forms']),'Non-integer cap refuses before transport send');
 config(['domains.enom_test_sends_per_day'=>500]);
 $clock->at=$clock->at->modify('+61 seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());Cache::flush();
-$beforeCalls=count($GLOBALS['enomWire']['forms']);$beforeUsed=enomTestSendCount();$faultFacts=EnomTestSendLimit::facts('test-uid');$counterFault=true;
+$beforeCalls=count($GLOBALS['enomWire']['forms']);$beforeUsed=enomTestSendCount();$faultFacts=TestReservationPolicy::facts('test-uid');$counterFault=true;
 $real=\Illuminate\Support\Facades\RateLimiter::getFacadeRoot();$mock=Mockery::mock($real);
 $mock->shouldReceive('hit')->once()->andReturnUsing(static function()use(&$counterFault){$counterFault=false;throw new RuntimeException('Synthetic counter error');});
 \Illuminate\Support\Facades\RateLimiter::swap($mock);

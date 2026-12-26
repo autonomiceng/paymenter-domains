@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 
 use App\Models\Server;
-use Illuminate\Support\Facades\{DB,RateLimiter};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Projection, Writer};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\{CredentialFeed, OfferPorts};
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCallSchema, TestReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\OfferTransport;
@@ -28,17 +28,18 @@ $bindings = new AccountBindings($registry);
 $server = Server::create(['name' => 'Synthetic offer account', 'extension' => 'Domains', 'type' => 'server', 'enabled' => true]);
 $binding = $bindings->configure($server->id, 'enom', Environment::Test, ['uid' => 'offer-fixture', 'token' => 'synthetic-first']);
 $clock = new class implements Clock {
-    public function now(): DateTimeImmutable { return new DateTimeImmutable('2026-11-02T20:00:00Z'); }
+    public string $at = '2026-11-02T20:00:00Z';
+    public function now(): DateTimeImmutable { return new DateTimeImmutable($this->at); }
 };
 app()->instance(Clock::class, $clock);
 $ports = new OfferPorts($bindings, $clock);
-config([EnomTestSendLimit::PER_DAY => 100, EnomTestSendLimit::PER_MINUTE => 60]);
+config([TestReservationPolicy::PER_DAY => 100, TestReservationPolicy::PER_MINUTE => 60]);
 config(['domains.enom_identity.environment'=>null]);
 same(0, $ports->allowance($binding, RequestOrigin::Background), 'A site outside Test mode cannot admit automatic offer reads');
 try { $ports->feed($binding); throw new LogicException('Feed constructed outside Test mode'); } catch (DomainException) {}
 config(['domains.enom_identity.environment'=>'test']);
 same(25, $ports->allowance($binding, RequestOrigin::Background), 'Our catalogue allowance also reserves minute headroom');
-$counterKey='domains.enom_test.'.EnomTestSendLimit::account('offer-fixture').':';RateLimiter::hit($counterKey.'day',86400);
+TestReservationPolicy::admit(Environment::Test, 'OFFER-FIXTURE', 'GetBalance');
 same(25, $ports->allowance($binding, RequestOrigin::Interactive), 'Manual sync shares catalogue headroom instead of consuming checkout capacity');
 $revision = $ports->revision($binding);
 same(5, $ports->feed($binding)->priceReads(), 'The real Enom factory composes the bounded five-read feed without sending');
@@ -74,14 +75,14 @@ try { $transport->send(EnomEnvironment::Test, ReadCommand::Tlds, [], 'offer-fixt
 catch (DomainException) { $refusedGeneration = true; }
 same(true, $refusedGeneration, 'Generation fence is rechecked for every physical read in a group');
 same(2, $wire->calls, 'A changed generation refuses before a second physical wire send');
-config([EnomTestSendLimit::PER_DAY => 'bad']);
+config([TestReservationPolicy::PER_DAY => 'bad']);
 same(0, $ports->allowance($binding, RequestOrigin::Background), 'Unreadable local allowance fails closed');
 // The factory's worker must reserve our cumulative minute cap for manual Sync as well as daily work.
-config([EnomTestSendLimit::PER_DAY => 1000, EnomTestSendLimit::PER_MINUTE => 60]);
+config([TestReservationPolicy::PER_DAY => 1000, TestReservationPolicy::PER_MINUTE => 60]);
 $normalMinute = new AccountReadBudget($clock);
 $lease = $normalMinute->reserve($binding, RequestOrigin::Interactive, 25);
 $normalMinute->release($binding, RequestOrigin::Interactive, $lease);
-RateLimiter::increment($counterKey.'day',86400,25);RateLimiter::increment($counterKey.'minute',60,25);
+for ($i=0; $i<25; ++$i) { TestReservationPolicy::admit(Environment::Test, 'offer-fixture', 'GetBalance'); }
 $attempts = 0;
 config(['domains.provider_send_guard' => static function () use (&$attempts): never {
     $attempts++; throw new RuntimeException('Synthetic no-send boundary');
@@ -100,15 +101,14 @@ $normalMinute->release($binding, RequestOrigin::Interactive, $lease);
 same(26, (int) DB::table('domains_read_budgets')->where('server_id', $binding->serverId)->value('used'), 'Ordinary interactive checkout retains its normal allowance above the catalogue ceiling');
 config(['domains.provider_send_guard' => null]);
 // Our catalogue share counts catalogue sends only; the whole day still stops at our cap.
-$reset = static function (int $day, int $older) use ($counterKey): void {
-    foreach (['day','minute','catalogue'] as $name) { RateLimiter::clear($counterKey.$name); }
-    config([EnomTestSendLimit::PER_DAY => $day, EnomTestSendLimit::PER_MINUTE => 100000]);
-    RateLimiter::increment($counterKey.'day',86400,$older);
+$reset = static function (int $day, int $older): void {
+    config([TestReservationPolicy::PER_DAY => $day, TestReservationPolicy::PER_MINUTE => 100000]);
+    DB::table(EnomLiveCallSchema::TABLE)->update(['used'=>$older,'catalogue_used'=>0]);
 };
 // The real feed's read scope, driven without a provider send.
 $scope = (new ReflectionProperty(CredentialFeed::class, 'scope'))->getValue($ports->feed($binding));
 $sends = static function (int $count, bool $catalogue) use ($scope): int {
-    $admit = static fn () => EnomTestSendLimit::admit(Environment::Test, 'offer-fixture', 'GetTLDList');
+    $admit = static fn () => TestReservationPolicy::admit(Environment::Test, 'offer-fixture', 'GetTLDList');
     for ($sent = 0; $sent < $count; $sent++) {
         try { $catalogue ? $scope($admit) : $admit(); } catch (EnomTestCallLimit) { return $sent; }
     }
@@ -117,7 +117,7 @@ $sends = static function (int $count, bool $catalogue) use ($scope): int {
 $reset(1000, 909);
 same(25, $ports->allowance($binding, RequestOrigin::Interactive), 'Catalogue reads still go at 909 of 1000 sends when none are catalogue sends');
 same(10, $sends(10, true), 'Catalogue sends go at 909 of 1000 total sends');
-same(919, EnomTestSendLimit::usage('offer-fixture')['day'], 'Each catalogue send counts once toward the whole day');
+same(919, TestReservationPolicy::usage('offer-fixture')['day'], 'Each catalogue send counts once toward the whole day');
 same(25, $ports->allowance($binding, RequestOrigin::Interactive), 'Catalogue reads still go at 919 of 1000 sends with 10 catalogue sends');
 $reset(100, 50);
 same(30, $sends(31, true), 'Catalogue sends stop once they reach our 30% share');
@@ -127,6 +127,24 @@ $reset(100, 95);
 same(5, $ports->allowance($binding, RequestOrigin::Interactive), 'Catalogue allowance also stops at the room left under our cap');
 same(5, $sends(6, true), 'Catalogue sends stop at our cap even under their share');
 same([0, 0], [$sends(1, false), $ports->allowance($binding, RequestOrigin::Interactive)], 'Everything stops at our cap');
-same(100, EnomTestSendLimit::usage('offer-fixture')['day'], 'Refused sends are not counted');
+same(100, TestReservationPolicy::usage('offer-fixture')['day'], 'Refused sends are not counted');
+// A login's 24 hours start on the first send. Its catalogue share starts on the first catalogue send.
+$at = static function (string $time) use ($clock): void {
+    $clock->at = $time;
+    Carbon\Carbon::setTestNow($clock->now());
+};
+$at('2030-01-01T23:57:00Z');
+config([TestReservationPolicy::PER_DAY => 10]);
+same(7, $sends(7, false), 'Ordinary sends start the login window');
+$at('2030-01-01T23:59:00Z');
+same(3, $sends(3, true), 'A later catalogue group fills both windows');
+$at('2030-01-02T00:01:00Z');
+same(0, $sends(1, false), 'Midnight cannot reopen a capped TEST login');
+$at('2030-01-02T23:57:01Z');
+same([1, 0], [$sends(1, false), $sends(1, true)], 'Catalogue stays closed when only the login window expires');
+$at('2030-01-02T23:59:01Z');
+same(3, $sends(4, true), 'The catalogue share reopens only after its own 24 hours');
+DB::table(EnomLiveCallSchema::TABLE)->update(['call_counts'=>null]);
+same([0, null], [$sends(1, false), TestReservationPolicy::usage('offer-fixture')['day']], 'A lost expiry cannot reopen a login or look like zero usage');
 echo "offer ports: ok\n";
 $nativeSuccessful = true;

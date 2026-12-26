@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestSendLimit};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, TestReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestCallLimit};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-sales-fixture.php';
@@ -42,7 +42,7 @@ same(1,count(($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['test_cal
 same('purchase',$capOp->fresh()->acquisitionAttempt()?->history()['test_call_refusals'][0]['phase']??null,'The limit refused the Purchase itself, at send');
 same(1,count(($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals']??[]),'Cap refusal history remains append-only');
 same('Not sent: stopped by our test send check',\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('enom_test_call_cap'),'Staff wording directs safe cap recovery and states the USD evidence requirement');
-expect(str_contains(EnomTestSendLimit::facts('test-uid'),'Limit reached. Try again later.'),'Staff sees the reached limit');
+expect(str_contains(TestReservationPolicy::facts('test-uid'),'Limit reached. Try again later.'),'Staff sees the reached limit');
 $capViewer=Auth::user();Auth::setUser($staff);
 expect(RequestOffers::relevant('release',$capOp->fresh()),'Retained registration cap proof offers release');
 same('release',RequestFacts::notice($capOp->fresh())['action']??null,'Retained registration cap notice offers release');

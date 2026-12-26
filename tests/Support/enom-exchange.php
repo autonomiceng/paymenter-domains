@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, AccountReadBudget, WriteAcceptance, WriteFeatures,
 };
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
@@ -27,7 +27,7 @@ if(!\Illuminate\Support\Facades\Schema::hasTable('domains_accounts')){app(Instal
 // The fake clock stands still, so every send lands in one minute.
 config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
 expect(app()->bound(Installation::class),'Synthetic Enom fixture binds the retained installation authority');
-$sends=static fn():int=>EnomTestSendLimit::usage('synthetic-uid')['day'];
+$sends=static fn():int=>TestReservationPolicy::usage('synthetic-uid')['day'];
 $credentials=static function()use(&$count){$count++;return ['uid'=>'synthetic-uid','token'=>'SYNTHETIC-TOKEN'];};
 $make=static fn($b,$get)=>RuntimeFactory::make($b,$bindings,$clock,new WriteFeatures,new WriteAcceptance($b,catalogue: $GLOBALS['caps']??null),new RenewalAcceptance($b),new TransferPrecheck(new Rdap(static fn()=>null)),$get);
 app()->instance(Runtime::class,new Runtime);app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new AccountReadBudget($clock));

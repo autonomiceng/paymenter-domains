@@ -108,7 +108,7 @@ final class RuntimeFactory
                 $day=$reserved??\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::prepareSend($this->binding,$purchase);
                 \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\ProviderSendGuard::beforeSend('enom',$this->binding->environment->value,$named->value);
                 // Counted before the last deadline check, so DB time cannot stretch the deadline.
-                \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit::admit($this->binding->environment,$uid,$named->value);
+                \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::admit($this->binding->environment,$uid,$named->value);
                 if ($purchase && $this->binding->environment === Environment::Live
                     && !($role === 'transfer' ? EnomTestTransfer::accepted($this->binding) : EnomTestRegistration::sellable($this->binding))) {
                     throw new EnomTestCallLimit;

@@ -11,8 +11,8 @@ use Filament\Notifications\Notification;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SiteRules, StaffSettingsWrites};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestSendLimit};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarFactories};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers, RegistrarFactories};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, SandboxEnrollment};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
@@ -32,7 +32,7 @@ final class SettingsRefusals
             'send_guard'=>'This site does not allow that Enom request, so it was not sent. '.$earlier.'Add it to the send guard list to allow it.',
             'bad_setting'=>'Our test send limit setting is missing or not valid, so this Enom request was not sent. '.$earlier,
             'unreadable'=>'We could not read our test send count, so this Enom request was not sent. '.$earlier.'Try again in a minute.',
-            default=>'Our test send check stopped this Enom request before sending. '.$earlier.EnomTestSendLimit::facts(($account=Account::where('server_id',$server)->first())?EnomTestSendLimit::login($account):($data['uid']??null))};
+            default=>'Our test send check stopped this Enom request before sending. '.$earlier.Offers::enomTestFacts(Account::where('server_id',$server)->first(),$data['uid']??null)};
     }
     private static function registrarName(array $data): string { return Accounts::NAMES[$data['registrar']??'']??'The registrar'; }
     /** Only our own rules refuse a change. Any other error means it couldn't be saved. */
