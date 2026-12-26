@@ -15,7 +15,8 @@ python3 scripts/build.py
 python3 scripts/build.py --verify dist/paymenter-domains-*.zip
 ```
 
-1. Start with a stock Paymenter site with no Domains data from another package. Pause legacy Enom processing.
+1. [Install Paymenter](https://paymenter.org/docs/installation/install) if you need a stock site.
+   Start with no Domains data from another package. Pause legacy Enom processing.
    In the admin panel open **Extensions → Available Extensions → Ready to Install / Upload → Upload Extension**.
    Upload the ZIP as built. Paymenter puts it in `extensions/Servers/Domains/` and runs the install hook.
 2. [Check the installed schema](docs/release-runbook.md#verify-an-upload). In **Extensions → Servers**, create
