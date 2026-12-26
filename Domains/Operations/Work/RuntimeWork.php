@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Accounts\RegistrarBalances, Dispatch\Accounts, Dispatch\Profiles};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionLateMoney, AcquisitionRetirement};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, RefundCandidates, Refunds};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
@@ -122,7 +122,7 @@ final readonly class RuntimeWork
     }
     private function domains(Account $a,array &$held): void
     {
-        $page=static function($rows)use(&$observed):void{$observed=AcquisitionRetirement::observe($rows->pluck('id')->all());};
+        $page=static function($rows)use(&$observed):void{$observed=AcquisitionLateMoney::observe($rows->pluck('id')->all());};
         foreach(FairDueScan::rows('domain',(int)$a->server_id,Domain::where('server_id',$a->server_id),25,null,$page) as $d){
             $this->attempt('acquisition_retirement',fn()=>app(AcquisitionRetirement::class)->inspect((int)$d->id,$observed),(int)$d->id);
             $this->attempt('native_identity',fn()=>NativeIdentityDiscrepancies::inspect($d,$this->clock->now()->getTimestamp()),(int)$d->id);

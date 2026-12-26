@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\{
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionLateMoney, AcquisitionRetirement, UnpaidAcquisitionProof};
 // The durable cursor does not need model events (the native cron invoice UPDATE bypasses them).
 $solo=$new(placeholderComFixtureName('unpaid-solo-placeholder.com'),paid:false);$cancel($solo);$retirement->inspect($solo->domain_id);
 same('rejected',$solo->fresh()->state,'Solo cancelled unpaid request is terminal');same(UnpaidAcquisitionProof::CODE,$solo->fresh()->safe_code,'Dedicated unfunded terminal code');
@@ -48,7 +48,7 @@ $immediate=Domain::where('domain','unpaid-immediate-shared-placeholder.com')->so
 (new App\Listeners\CancellationCreatedListener)->handle(new App\Events\ServiceCancellation\Created($immediateCancellation));same('cancelled',$immediate->domain->service->fresh()->status,'Native immediate listener closes service');same('cancelled',App\Models\Invoice::find($immediate->invoice_id)->status,'Native immediate listener bulk-cancels whole shared invoice');$retirement->inspect($immediate->domain_id);same(null,$immediate->domain->fresh()->reservation_name,'Sweep after native immediate bulk update releases name');
 // Payment can beat retirement after a rolled-back cancellation.
 App\Helpers\ExtensionHelper::addPayment($rollback->invoice_id,null,$rollback->amount);
-AcquisitionRetirement::retainClosure($rollback->fresh(),collect(),'paid',$clock->now());
+AcquisitionLateMoney::retainClosure($rollback->fresh(),collect(),'paid',$clock->now());
 DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding::lock((int)$rollback->invoice_id)->requireInitial($rollback->fresh(),$rollback->domain->fresh()));
 same(null,$invoicePresenter->invoiceOutcome($user,(int)$rollback->invoice_id),'A paid acquisition that can still run is not closed by a snapshot alone');
 // The customer's confirmation is bound to the login, domain and action.

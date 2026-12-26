@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionLateMoney;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffDomainInputs};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -108,7 +109,7 @@ DB::table('domains_operations')->where('id',$retired->id)->update(['state'=>'rej
 $cid=MoneyFacts::creditOf($retired);
 DB::transaction(fn()=>Invoice::findOrFail($retired->invoice_id)->update(['status'=>'cancelled']));
 MoneyFacts::retainLate($retired,MoneyFacts::credit($cid,[(int)$retiredPayment->id=>100]));
-$activity=new ReflectionMethod(AcquisitionRetirement::class,'activity');
+$activity=new ReflectionMethod(AcquisitionLateMoney::class,'activity');
 $retiredActivity=static fn()=>$activity->invoke(null,$retired->fresh(),'cancelled','cancelled',
     InvoiceMoney::postings($retired->invoice_id)->orderBy('id')->get(),InvoiceMoney::project((int)$retired->invoice_id));
 same(false,$retiredActivity(),'A fully credited retired receipt needs no inspection');

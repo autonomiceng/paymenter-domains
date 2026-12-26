@@ -171,7 +171,7 @@ final class DomainPage
     public static function statusReason(OwnedDomain $d, ?array $notice, DomainSheet $sheet): ?string
     { return in_array($d->statusReasonKey, [...($notice['covers'] ?? []), ...$sheet->headReasons], true) ? null : (self::stays($d) ?? $d->statusReason); }
     /** Where an ended order's payment went, said once: what happened, how much and to where. Null when nothing was paid or our team is checking it.
-     * @param ?array $money OwnedDomains::order */
+     * @param ?array $money PendingOrder::order */
     private static function returned(?array $money): ?array
     {
         if (($money[0] ?? 'review') === 'review') { return null; }

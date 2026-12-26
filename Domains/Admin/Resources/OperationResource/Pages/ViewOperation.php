@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
-    Labels, PaidUncertainty, RequestFacts, RequestOffers, RequestReads, StaffReviewHistory,
+    Labels, PaidUncertainty, RequestFacts, RequestOffers, RequestReads, StaffReviewHistory, TransferChecks,
 };
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Reader, RequestStatus, State};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
@@ -135,7 +135,7 @@ class ViewOperation extends RecordDetailPage
         $request=[]; $payment=[];
         $events=StaffReviewHistory::rows($op,$grants);
         $this->history=$events===null?null:StaffReviewHistory::timeline($op,$events,self::renewal($op));
-        $transferChecks=($facts['unreadable']??false)?null:RequestFacts::transferChecks($op);
+        $transferChecks=($facts['unreadable']??false)?null:TransferChecks::transferChecks($op);
         $state=RequestRows::state($status=RequestFacts::status($op,true,$op->domain),$op);
         $answer=$this->getAction('enom_answer',false); $answers=(bool)$answer?->isVisible();
         // Support needs the request's facts for the ticket, so whoever can record the answer can copy them.
@@ -143,7 +143,7 @@ class ViewOperation extends RecordDetailPage
         $fail=$this->getAction('mark_failed',false); $fail=$fail?->isVisible()?Sheet::button($fail):null;
         $accountLabel=($notice['link']??null)==='registrars'?($notice['link_label']??RegistrarFacts::OPEN):RegistrarFacts::OPEN;
         $action=isset($notice['action'])?$this->getAction($notice['action'],false):null;
-        $delayed=$transferChecks && RequestFacts::delayedTransfer($op);
+        $delayed=$transferChecks && TransferChecks::delayedTransfer($op);
         $waiting=$transferChecks && in_array($notice['action']??null,['recheck','resume_reads'],true) && ($transferChecks['manual_queued'] || $transferChecks['checking']
             || ($delayed && ($notice['action']??null)==='recheck' && $transferChecks['next_at']!==null && !$transferChecks['due']));
         $lead=!$waiting && $action?->isVisible()?Sheet::button($action,$notice['action']==='refund'?'danger':'gray'):null;

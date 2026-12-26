@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 /** Display evidence only. A failed primary lookup can coexist with an earlier or later incomplete discovery. */
 final class ReadProjection
 {
@@ -66,7 +66,7 @@ final class ReadProjection
             if ($old && ($sequence!==null&&isset($old['sequence'])?$sequence<=$old['sequence']:strtotime($at)<strtotime($old['at']))) { return; }
             $proof[$kind]=compact('value','at','sequence');
         };
-        $owner=static fn(array $facts)=>OwnedDomains::owner($facts['contacts']??[]);
+        $owner=static fn(array $facts)=>SavedContacts::owner($facts['contacts']??[]);
         foreach ([...($batch['families']??[]),...($batch['settings']??[])] as $kind=>$row) {
             $complete=($row['state']??null)==='complete';
             $good=$complete?$row:($row['last_good']??[]);

@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
-    Labels, RequestFacts, StaffOperationReview, StaffReviewHistory,
+    Labels, RequestFacts, StaffOperationReview, StaffReviewHistory, TransferChecks,
 };
 staffPanel(); [$held,$active,$long]=staffData(ordinaryCompleted:true);
 // Notice links lead to the account page or Registrars, so their routes are registered too.
@@ -409,11 +409,11 @@ DB::table('domains_operations')->where('id',$longOp->id)->update(['state'=>'unce
 $transfer=sealTransferForPolling($longOp,$readNow-2*86400);$policy=$transfer->policy;
 $policy['reconciliation']=['transfer_status'=>'pending','reason'=>'transfer_pending','staff_alert'=>false,'read_at'=>$readNow-25*3600];
 $transfer->update(['policy'=>$policy]);
-same(false,RequestFacts::automaticTransfer($transfer),'A stale transfer read cannot promise automatic progress');
+same(false,TransferChecks::automaticTransfer($transfer),'A stale transfer read cannot promise automatic progress');
 same(Labels::requestStatus($transfer)['label'],RequestFacts::status($transfer)['label'],'A stale uncertain transfer keeps its review status');
 $filter('status',['under_review'])->assertCanSeeTableRecords([$transfer]);
 $policy['reconciliation']['read_at']=$readNow;$transfer->update(['policy'=>$policy]);
-same(true,RequestFacts::automaticTransfer($transfer),'A fresh pending read still progresses automatically');
+same(true,TransferChecks::automaticTransfer($transfer),'A fresh pending read still progresses automatically');
 $filter('status',['under_review'])->assertCanNotSeeTableRecords([$transfer]);
 // A checklist or failed read does not replace the schedule. The latter still permits a manual check.
 $missingChecks=[];
@@ -427,13 +427,13 @@ foreach (['needs_action'=>'transfer_needs_action','unknown'=>'transfer_status_un
     }
     if (array_diff([$read['read_at'],$read['next_at']],$times)) { $missingChecks[]=$result; }
     if ($result==='unknown') { expect(str_contains($page->html(),"mountAction('recheck',"),'Staff can retry the failed read now'); }
-    else { $page->assertSee(RequestFacts::OLD_REGISTRAR_FIX); }
+    else { $page->assertSee(TransferChecks::OLD_REGISTRAR_FIX); }
 }
 same([],$missingChecks,'Both check times appear beside the checklist or the retry action');
 unset($policy['reconciliation']['read_at']);$transfer->update(['policy'=>$policy]);
-same(false,RequestFacts::automaticTransfer($transfer),'Without a read the old transfer start is stale');
+same(false,TransferChecks::automaticTransfer($transfer),'Without a read the old transfer start is stale');
 sealTransferForPolling($transfer,$readNow-3600);
-same(true,RequestFacts::automaticTransfer($transfer),'A newly started transfer can await its first read');
+same(true,TransferChecks::automaticTransfer($transfer),'A newly started transfer can await its first read');
 sealTransferForPolling($transfer,$readNow-8*86400);
 $policy['reconciliation']=['transfer_status'=>'pending','reason'=>'transfer_deadline_passed','staff_alert'=>true,
     'read_at'=>$readNow-3600,'next_at'=>$readNow+3600,'final_check'=>'done'];
@@ -441,14 +441,14 @@ $policy = Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferFollow
 $transfer->update(['policy'=>$policy]);
 $filter('status',['delayed'])->assertCanSeeTableRecords([$transfer]);
 $filter('status',['under_review'])->assertCanNotSeeTableRecords([$transfer]);
-$timing=RequestFacts::transferChecks($transfer);
+$timing=TransferChecks::transferChecks($transfer);
 same([$readNow-3600,null],[$timing['last_at'],$timing['next_at']],'A stopped transfer retains the last read and ignores the expired schedule');
 Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$transfer->id])->assertSuccessful()
     ->assertActionVisible('resume_reads')->assertActionHidden('recheck')->assertActionHidden('release');
 $policy['reconciliation']['manual_check']=true;
 $policy['status_check']=['outcome'=>'scheduled','at'=>$readNow];
 $transfer->update(['policy'=>$policy]);
-same($readNow+3600,RequestFacts::transferChecks($transfer)['next_at'],'A manual check deferred by the registrar limit uses the recorded retry time');
+same($readNow+3600,TransferChecks::transferChecks($transfer)['next_at'],'A manual check deferred by the registrar limit uses the recorded retry time');
 // Reserve the missed final check shortly before cutoff, when the next retry is already outside the window.
 $nearCutoff=$readNow-14*86400+1800;
 $lastReadAt = $readNow-8*86400;
@@ -461,7 +461,7 @@ foreach ([false, true] as $checking) {
     $policy = Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferFollowup::record($transfer, $policy, $lastReadAt, 'unavailable');
     $transfer->update(['policy'=>$policy]);
     $page = Livewire::actingAs($manager)->test(ViewOperation::class, ['record'=>$transfer->id])->assertSuccessful();
-    $checks = RequestFacts::transferChecks($transfer);
+    $checks = TransferChecks::transferChecks($transfer);
     same([!$checking,$checking],[$checks['due'],$checks['checking']],'A prior read failure still has a due or running automatic check');
     $html = $page->html();
     $times = [];
@@ -489,7 +489,7 @@ foreach ([null, $readNow+120] as $reservation) {
         'transfer_privacy_blocked'=>true,'manual_check'=>true,'final_check'=>'done'];
     $policy = Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferFollowup::record($transfer, $policy, $lastReadAt, 'needs_action');
     $transfer->update(['policy'=>$policy]);
-    $instruction = RequestFacts::transferChecks($transfer)['customer_action'];
+    $instruction = TransferChecks::transferChecks($transfer)['customer_action'];
     expect($instruction !== null, 'The stored response requires action at the old registrar');
     $page = Livewire::actingAs($manager)->test(ViewOperation::class, ['record'=>$transfer->id])->assertSuccessful()
         ->assertSee($instruction);
@@ -507,7 +507,7 @@ foreach ([null, $readNow+120] as $reservation) {
 $policy['reconciliation'] = ['reason'=>'transfer_pending', 'transfer_status'=>'pending', 'staff_alert'=>false];
 $transfer->update(['policy'=>$policy]);
 sealTransferForPolling($transfer,$readNow-8*86400);
-same(true,RequestFacts::transferChecks($transfer)['due'],'A missed day-seven read is due even if the saved deadline is in the past');
+same(true,TransferChecks::transferChecks($transfer)['due'],'A missed day-seven read is due even if the saved deadline is in the past');
 $customerNotice = Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::for($transfer, $readNow);
 same(false,$customerNotice['contact']??true,'A missed day-seven read still due automatically does not send the customer to support');
 sealTransferForPolling($transfer,$readNow-15*86400);

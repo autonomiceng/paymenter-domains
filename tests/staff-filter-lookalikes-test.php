@@ -13,7 +13,7 @@ require_once __DIR__.'/Support/attempt-phase.php';
 use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, RequestFacts, StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, RequestFacts, StaffReviewHistory, TransferChecks};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\{
@@ -135,7 +135,7 @@ $still = readTransferStatus($claims, $clock, $binding, $clearing, TransferStatus
 same($waitingOn, $staffView($still), 'A transfer the old registrar still has to approve ends its next read exactly as before');
 $clock->instant = $clock->now()->modify('+12 hours');
 $cleared = readTransferStatus($claims, $clock, $binding, $still, TransferStatus::Pending);
-same(['pending', 'reconciliation_required', 'transfer_pending', 'In progress', 'Pending transfer', RequestFacts::AUTO_TRANSFER, false],
+same(['pending', 'reconciliation_required', 'transfer_pending', 'In progress', 'Pending transfer', TransferChecks::AUTO_TRANSFER, false],
     $staffView($cleared),
     'A needs-action transfer whose next read is Pending stays pending and reads In progress, with no staff step');
 

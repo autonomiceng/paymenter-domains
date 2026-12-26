@@ -4,44 +4,35 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord, OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
-use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent, Operations};
-use App\Models\{Invoice,User};
+use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,Support};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Holding\History\DomainHistory, Presentation\CustomerValues, Presentation\OwnedDomain, Presentation\Reader, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill};
-use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Contract\RegistrarProfile, Dispatch\Accounts, Dispatch\Profiles};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Holding\History\DomainHistory, Presentation\CustomerValues, Presentation\OwnedDomain, Presentation\Reader, Presentation\StaffTime, Presentation\StatusPill};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\RegistrarProfile, Dispatch\Accounts, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
 use Paymenter\Extensions\Servers\Domains\Renewal\{BillingCalendar, Execution\RenewalRepeatWait};
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     DomainManagement, ManagementNameservers, ManagementProgress, OwnerPorts,
 };
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
-use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, SavedContacts};
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
-use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
     AcquisitionSetup, ContactRecovery, NewDomainDns, RegistrationDns,
 };
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, ReceiptReturns};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
-use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, OwnerAutoRenew, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalAutoPay, RenewalCycles};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\{TransferInputs, TransferNameservers};
 final readonly class OwnedDomains
 {
-    /** Holds only the owner can clear. */
-    private const OWNER_HOLDS = ['contact_details_required','nameservers_required'];
     public function __construct(private Clock $clock, private OwnerPorts $ports, private ?DomainManagement $engine = null, private ?DomainBilling $billing = null) {}
     /** Always query current native AND ledger ownership; IDs are locators, never authority. */
     public function owned(User $user, int $id): Domain
@@ -54,83 +45,6 @@ final readonly class OwnedDomains
     }
     public static function acquisition($operations, Domain $d): ?Operation
     { return $operations->filter(fn($op)=>in_array($op->action,['register','transfer'],true)&&$op->authority_generation===$d->authority_generation&&$op->account_fingerprint===$d->account_fingerprint)->sortByDesc('id')->first(); }
-    public static function readsOrderMoney(Operation $op): bool
-    {
-        return $op->moneyRecorded() && ($op->state === 'rejected' || $op->safe_code === UnpaidAcquisitionProof::CODE);
-    }
-    /** Where a pending order stands for its owner: unpaid with the invoice link, paid, cancelled (money: where the payment went, as ReceiptReturns::status, and what is still on its way), or failed. Empty otherwise. Paid says what's still the owner's in next: setup_required, awaiting_code, or null for nothing.
-     * $closed: the service is cancelled, so payment can no longer start an order that hasn't been sent (InvoiceFunding::requireInitialFacts). */
-    public static function order(Domain $d, ?Operation $op, ?Invoice $invoice, bool $closed=false, ?array $paying=null, ?\Closure $moneyFor=null, ?\DateTimeImmutable $now=null): array
-    {
-        if (!$op) { return []; }
-        $kind=$op->action==='transfer'?'transfer':'registration';
-        $moneyFor ??= static fn (int $id): array => InvoiceMoney::project($id);
-        if($op->state==='rejected' && self::readsOrderMoney($op)){
-            try{$money=$moneyFor((int)$op->invoice_id);$returned=ReceiptReturns::status($op,$money);$open=($returned[0]??'review')==='review'?0:ReturnOutcome::of($op,$money)->pending();}
-            catch(\Throwable){[$returned,$open]=[['review',0,0],0];}
-            if(($returned[0]??'zero')!=='zero'){return ['state'=>'cancelled','kind'=>$kind,'money'=>[...$returned,$open]];} // A zero return has no customer words.
-        }
-        $approved=$op->state==='rejected'&&($op->safe_code==='refund_approved'||$op->returnDecided()&&in_array($op->safe_code,[...WriteHeld::FINAL_REFUSALS,TransferRejections::CODE],true))&&in_array($d->status,['registration_pending','transfer_pending',$kind.'_rejected'],true);
-        $late=$op->safe_code===UnpaidAcquisitionProof::CODE&&$op->moneyRecorded();
-        // Account credit has no return status, so its recorded amount is read here. Unreadable or blocked invoice money still keeps it in review.
-        $credit=null;
-        if($approved&&$op->returnDecided()||$late){
-            try{$money??=$moneyFor((int)$op->invoice_id);$credit=self::creditUnsafe($op,$money)?null:ReturnOutcome::of($op,$money)->amount();}catch(\Throwable){}
-            if($credit===null){return ['state'=>'cancelled','kind'=>$kind,'money'=>['review',0,0,0]];}
-        }
-        $added=$credit?['money'=>['credited',0,$credit,0]]:[];
-        // Applying the credit closes the domain row too. The order still reads Cancelled, as its request does. Approval alone adds no money: the credit can fail and retry. A paid order's close authority comes only from staff Cancel and refund.
-        if ($approved) {
-            $pending=$op->funding_basis==='paid_invoice'&&!$op->returnDecided()&&$op->closeAuthority()!==null;
-            return ['state'=>'cancelled','kind'=>$kind,...($pending?['money'=>['pending',0,0,PricingRule::minor($op->amount)]]:$added)];
-        }
-        if ($late) { return ['state'=>'cancelled','kind'=>$kind,...$added]; }
-        if (!in_array($d->status,Domain::PENDING,true)) { return []; }
-        if ($op->state==='rejected') { return RequestStatus::closed($op->state,$op->safe_code)?[]:['state'=>'failed','kind'=>$kind]; }
-        // A closed service cancels work nobody has picked up; a worker's claim is still being finished.
-        if ($closed && Operations::unclaimed($op)) { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
-        if (Operations::waitsForPayment($op) && $invoice?->status==='pending') { return ['state'=>'unpaid','kind'=>$kind,'invoice'=>route('invoices.show',$invoice)]; }
-        if (Operations::waitsForPayment($op) && $invoice?->status==='cancelled') { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
-        // A lost reply keeps its answer deadline on the page even while another read is scheduled.
-        $retrying=RegistrarCheck::nextAt($op)!==null&&($op->policy['status_check']['outcome']??null)!=='awaiting_answer';
-        $next=match (true) {
-            $op->state==='held'&&in_array($op->safe_code,self::OWNER_HOLDS,true) => 'setup_required',
-            $op->action==='transfer'&&!TransferInputs::validCode($op->payload['epp']??null) => 'awaiting_code',
-            $op->action==='transfer' => TransferNameservers::setup($op,$now)==='required' ? 'setup_required' : null,
-            // With default nameservers the registration goes ahead without the owner: choosing them is optional, never Action required.
-            !Profiles::of($d->registrar_key)?->implicitNameservers&&!isset($op->policy['owner_setup'])&&in_array($op->state,OperationEvent::CLAIMABLE,true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
-            default => null,
-        };
-        return $invoice?->status==='paid'&&in_array($op->state,OperationEvent::OPEN,true)?['state'=>'paid','kind'=>$kind,'next'=>$next,...($next==='setup_required'&&$op->state!=='held'&&$op->action==='transfer'?['nameservers'=>true]:[]),'progress'=>$op->state,'retrying'=>$retrying,...($op->safe_code==='new_account_review_required'?['confirmation'=>true]:[]),...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
-    }
-    /** Credit a lost dispute removed from this order's receipt cannot be spent, even when another order recorded the removal. */
-    private static function creditUnsafe(Operation $op, array $money): bool
-    { return DisputeRecoveries::creditRemoved($op,$money)||$money['N']+$money['recoveredElsewhere']<0; }
-    private static function defaultNameservers(Operation $op): bool
-    { try { return NewDomainDns::forOperation($op) !== []; } catch (\Exception) { return false; } }
-    /** A cancelled order nobody paid or is paying: a normal cancel with nothing to review.
-     * $paying: invoice ids with a payment that succeeded or is processing, from the caller's batch (DomainStateInputs::paying). Null reads this invoice. */
-    private static function unpaidCancel(Operation $op, ?Invoice $invoice, ?array $paying): array
-    {
-        if (!Operations::waitsForPayment($op) || $invoice?->status==='paid') { return []; }
-        $id=$op->invoice_id===null?null:(int)$op->invoice_id;
-        $moving=$id!==null&&($paying===null?InvoiceMoney::moving($id):in_array($id,$paying,true));
-        return $moving ? [] : ['unpaid'=>true];
-    }
-    /** The service is gone, or a cancellation or native intent stops it. */
-    public static function closed(?string $serviceStatus, bool $stopped): bool
-    { return !in_array($serviceStatus,['pending','active'],true)||$stopped; }
-    /** The status from current payment and saved inputs: the request can still await payment or a code until it is picked up. */
-    public static function orderStatus(array $state, Domain $d, array $order): array
-    {
-        return match (true) {
-            ($order['state']??null)==='cancelled' => ($order['unpaid']??false)||in_array($order['money'][0]??null,['refunded','credited','returned'],true)?['cancelled',null]:['needs_review','Order cancelled'],
-            ($order['state']??null)==='failed' => [$order['kind']==='transfer'?'transfer_rejected':'registration_rejected',null],
-            $order['nameservers']??false => ['setup_required','Enter nameservers'],
-            ($order['state']??null)==='paid'&&in_array($state[0],['awaiting_payment','awaiting_code'],true) => [in_array($order['next']??null,['setup_required','awaiting_code'],true)?$order['next']:$d->status,null],
-            default => $state,
-        };
-    }
     /** Why a History change failed, in owner words. A test call cap stops the change before it is sent. */
     public const ASK_US=' Contact support to make this change.';
     /** A failed change the customer can't redo asks them to contact us, not to try again. */
@@ -146,7 +60,7 @@ final readonly class OwnedDomains
     public static function authCodeRecipient(Domain $d): string
     {
         $role=Profiles::of($d->registrar_key)?->authCodeTo??'registrant'; $admin=$role==='admin';
-        try { $address=self::contacts($d)[$role]['email_address']??null; } catch (\Throwable) { $address=null; }
+        try { $address=SavedContacts::contacts($d)[$role]['email_address']??null; } catch (\Throwable) { $address=null; }
         if (!filled($address)) { return $admin?'the admin contact’s email address':'the domain owner’s email address'; }
         return $address;
     }
@@ -240,7 +154,7 @@ final readonly class OwnedDomains
         $bill=$in->invoice($op?->invoice_id,$d);
         if ($state->status[0]==='needs_review' && in_array($order['state']??null,['cancelled','failed'],true)) { $order['reviewInvoice']=CustomerValues::invoiceLink($bill); }
         if ($caps) { $setup['maxNameservers']=$profile?->maxNameservers??Profiles::MAX_NAMESERVERS; }
-        try { $contactOperations=$forms?self::pageContactOperations($d,$entries):collect(); $contacts=self::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
+        try { $contactOperations=$forms?SavedContacts::pageContactOperations($d,$entries):collect(); $contacts=SavedContacts::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
         $progressBySetting=$forms?ManagementProgress::forCustomer($d):[];
         if ($forms) {
             $labels=['glue'=>'Glue records','nameservers'=>'Nameservers','contacts'=>'Contacts','lock'=>'Transfer lock','privacy'=>'WHOIS privacy','auto_renew_off'=>'Renewal settings','auth_code_email'=>'Auth code'];
@@ -271,7 +185,7 @@ final readonly class OwnedDomains
                     $management['nameservers']['current']=$now=self::storedNameservers($d);$site=$choice['servers'];
                     // The set that answers now: the registrar's own, the site's, or the customer's.
                     $management['nameservers']['inUse']=match(true){$inUse===true=>'registrar',!$now=>null,!array_diff($now,$site)&&!array_diff($site,$now)=>'site',default=>'custom'}; }
-                if (isset($management['contacts'])) { $management['contacts']+=self::contactForm($d,$contacts)+['digest'=>self::contactsFormDigest($d,$contactOperations)]; }
+                if (isset($management['contacts'])) { $management['contacts']+=self::contactForm($d,$contacts)+['digest'=>SavedContacts::contactsFormDigest($d,$contactOperations)]; }
                 if (isset($management['auth_code_email'])) { $to=self::authCodeRecipient($d); $management['auth_code_email']['route']=self::authCodeSender($d).' emails it to '.$to.'.'; $management['auth_code_email']['recipient']=self::authCodeRoute($to); }
                 if (isset($management['lock']) && ($opens = self::transferOutWindow($op, $this->clock->now()))) { $management['lock']['transferOutDate'] = $opens; }
                 // Lock and privacy as last read from the registrar, null until read.
@@ -368,53 +282,14 @@ final readonly class OwnedDomains
             renewalOff:$renewal==='Off'?RenewalStop::offReason($renewalState):null,
             autoRenew:$forms&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState),'invoice'=>($state->invoiceLink['open']??false)?rescue(fn()=>RenewalCycles::offEffect($in->cycle($d),$in->ledger($d,collect([$in->cycle($d)]))),null,false):null]:[],
             verification:$forms && in_array($state->status[0],['verify_email','suspended'],true)?ObservationRecords::verification($d):[],
-            dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], rejectedAcquisition:$rejected, statusReasonKey:DomainStates::reasonKey($state->status[0],$order,$rejected), demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:self::owner($contacts??[]),
+            dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], rejectedAcquisition:$rejected, statusReasonKey:DomainStates::reasonKey($state->status[0],$order,$rejected), demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:SavedContacts::owner($contacts??[]),
             departureSuspected:DepartureChecks::suspected($d), restoreFee:$forms?AfterExpiry::fee($d):null, redemption:$redemption, invoiceLink:$invoiceLink, registrar:$renewal===''?null:Accounts::displayName($d->registrar_key), renewBy:BillingCalendar::passed($last,$this->clock->now())?null:$last, complimentary:$d->price_mode==='complimentary', dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
         return \Paymenter\Extensions\Servers\Domains\Presentation\DsState::owner($page,$d,$forms&&$caps!==null);
-    }
-    /** The requests contacts() reads, and how many of them: the newest by id. */
-    public const CONTACT_ACTIONS = ['register', 'transfer', 'contacts'];
-    public const CONTACT_LIMIT = 100;
-    private static function contactOperations(Domain $d): \Illuminate\Support\Collection
-    { return $d->operations()->whereIn('action', self::CONTACT_ACTIONS)->where('authority_generation', $d->authority_generation)->where('account_fingerprint', $d->account_fingerprint)->orderByDesc('id')->limit(self::CONTACT_LIMIT)->get(); }
-    /** The same requests from the page's own, which are the last changed ones: at the limit those can be others than the newest, so they are read again. */
-    private static function pageContactOperations(Domain $d, \Illuminate\Support\Collection $entries): \Illuminate\Support\Collection
-    { return $entries->whereIn('action', self::CONTACT_ACTIONS)->count() < self::CONTACT_LIMIT ? $entries : self::contactOperations($d); }
-    /** Details by role as last stored: the registration request, then confirmed contact changes in order. Throws on unreadable data. Shared by the customer and staff domain pages. */
-    public static function contacts(Domain $d, ?\Illuminate\Support\Collection $operations = null): array
-    {
-        $ops = $operations ?? self::contactOperations($d);
-        $ops = $ops->filter(fn($op) => in_array($op->action, self::CONTACT_ACTIONS, true) && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->take(self::CONTACT_LIMIT);
-        $saved = array_intersect_key(self::acquisition($ops, $d)?->payload['contacts'] ?? [], array_flip(ContactDetails::ROLES));
-        foreach ($ops->where('action', 'contacts')->where('state', 'succeeded')->sortBy('id') as $change) {
-            $role = $change->payload['role'] ?? null;
-            foreach ($role === 'all' ? ContactDetails::ROLES : array_intersect([$role], ContactDetails::ROLES) as $target) { $saved[$target] = $change->payload['contact'] ?? null; }
-        }
-        return array_filter($saved, 'is_array');
-    }
-    /** The saved details a contacts form opened on. The customer and staff editors refuse a save when it no longer matches. */
-    public static function contactsDigest(array $contacts): string
-    { return hash('sha256', json_encode($contacts, JSON_THROW_ON_ERROR)); }
-    /** Includes the latest intent so another tab cannot replace a save that has not reached the registrar yet. */
-    public static function contactsFormDigest(Domain $d, ?\Illuminate\Support\Collection $operations = null): string
-    {
-        $operations ??= self::contactOperations($d);
-        $latest = $operations->filter(fn($op) => $op->action === 'contacts' && isset($op->policy['management'])
-            && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->first();
-        return hash('sha256', json_encode([self::contactsDigest(self::contacts($d, $operations)), $latest?->id], JSON_THROW_ON_ERROR));
     }
     /** The editor: one form for the whole domain, prefilled from the owner, the role every registrar reads back. */
     private static function contactForm(Domain $d, array $saved): array
     {
         return ['staged' => Profiles::of($d->registrar_key)?->stateRequired??false, 'limits' => ContactDetails::limits($d->registrar_key), 'saved' => $saved['registrant'] ?? []];
-    }
-    /** The owner's name and email from contacts(), or null. */
-    public static function owner(array $contacts): ?array
-    {
-        $contact = $contacts['registrant'] ?? null;
-        if (!is_array($contact) || !filled($contact['email_address'] ?? null)) { return null; }
-        $name = trim(($contact['first_name'] ?? '').' '.($contact['last_name'] ?? ''));
-        return ['name' => $name !== '' ? $name : (string) ($contact['organization_name'] ?? ''), 'email' => (string) $contact['email_address']];
     }
     /** Existing cycle visibility is independent of eligibility to request a new invoice. The form replaces a settled invoice's status. */
     private function renewNow(Domain $d, bool $forms, DomainState $state, DomainStateInputs $in): array

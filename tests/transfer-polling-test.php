@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDispatch, Runti
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, HistoryAcceptances, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{HistoryAcceptance, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\TransferChecks;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 $op=$prepare('automatic-wait');
@@ -72,7 +73,7 @@ $calls=count($observe->calls);$clock->instant=$clock->now()->modify('+1 day');$r
 foreach($reads as $start){expect(count(array_filter($reads,fn($at)=>$at>=$start&&$at<$start+86400))<=4,'At most four automatic passes per rolling day');}
 same(16,count($reads),'Seven-day watch has sixteen automatic passes');
 $notice=RequestFacts::notice($r,['unreadable'=>false]);
-same([true,'recheck'],[RequestFacts::transferChecks($r)['next_at']!==null,$notice['action']??null],'Scheduled transfers show their checks and retain ordinary read permission');
+same([true,'recheck'],[TransferChecks::transferChecks($r)['next_at']!==null,$notice['action']??null],'Scheduled transfers show their checks and retain ordinary read permission');
 HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,9*86400,'namesilo_transfer_v1'));
 $reconcile->resume($r->id,'provider_facts_updated');$observe->status='Transfer Completed';$observe->fault='';
 same('succeeded',$reconcile->run($r->id)->state,'Explicit reviewed check can confirm a late success without extending the window');
@@ -159,7 +160,7 @@ same('uncertain',$r->state,'Outage never completes transfer');
 same('unavailable',$r->policy['status_check']['outcome'],'No successful reply remains unavailable');
 same(null,$r->policy['status_check']['reason'],'A future reservation is not a scheduled deferral');
 expect($r->policy['reconciliation']['next_at']>$clock->now()->getTimestamp(),'Existing future retry remains reserved');
-$order=\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order($r->domain->fresh(),$r->fresh(),App\Models\Invoice::findOrFail($r->invoice_id));
+$order=\Paymenter\Extensions\Servers\Domains\Holding\Customer\PendingOrder::order($r->domain->fresh(),$r->fresh(),App\Models\Invoice::findOrFail($r->invoice_id));
 same([true,false],[$order['retrying']??null,Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::orderHeld($order)],'A failed read with a reserved retry shows a scheduled check, not a stopped order');
 
 $op = $prepare('daily-cap-refusal');

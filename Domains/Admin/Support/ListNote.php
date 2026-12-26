@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
  * Staff only; customers never see these notes. */
 final class ListNote
 {
-    /** How staff restart a stopped sync (DomainDecisions::stoppedStep): after "Sync stopped." it is not the row's own step. */
+    /** How staff restart a stopped sync (StaffDomainSync::stoppedStep): after "Sync stopped." it is not the row's own step. */
     private const RESTART = '/^(?:Use (?:Sync now|Resume sync)\b|Ask staff who can resume sync\b)/';
     /** Blocking reasons, short, for "Paid · Requests off". */
     private const BLOCKED = ['Registrar requests are off' => 'Requests off'];

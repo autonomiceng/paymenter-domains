@@ -66,7 +66,7 @@ final class DomainQueries
                 if($release){
                     $account=$inputs[$d->id]['release']['accounts'][OperationQueries::accountKey($d->server_id,$d->registrar_key,$d->account_fingerprint)]??null;
                     $read=$inputs[$d->id]['reads']->of($d);
-                    try{$sync=DomainDecisions::sync($d,$account,$read->stopped,accountLoaded:true);}
+                    try{$sync=StaffDomainSync::sync($d,$account,$read->stopped,accountLoaded:true);}
                     catch(\Illuminate\Contracts\Encryption\DecryptException){$sync='failed';}
                     $inputs[$d->id]+=['sync'=>$sync,'no_account'=>$account===null,'read'=>$read];
                 }

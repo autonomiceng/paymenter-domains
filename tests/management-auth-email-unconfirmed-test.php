@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress, OwnerPorts};
 // An auth code email whose send reply was lost stays unconfirmed: never resent and never marked sent. It no longer holds
 // nameserver changes, the customer gets a step instead of an endless wait, and Check status says what the read showed.
@@ -40,7 +41,7 @@ $at=static function(string $registrar,int $generation=0)use($d):array {
 $admin=Paymenter\Extensions\Servers\Domains\Models\Operation::create(operationRow(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,'account_fingerprint'=>$d->account_fingerprint,
     'authority_generation'=>$d->authority_generation,'authorized_by'=>(int)$user->id,'operation_key'=>hash('sha256','admin-contact-change'),'action'=>'contacts','term'=>1,'funding_basis'=>'non_billable_management','state'=>'succeeded',
     'payload'=>['role'=>'admin','contact'=>['email_address'=>'admin@example.com']],'policy'=>[]]));
-$owner=OwnedDomains::contacts($d->fresh())['registrant']['email_address'];
+$owner=SavedContacts::contacts($d->fresh())['registrant']['email_address'];
 same([['NameSilo','admin@example.com'],['Enom',$owner]],[$at('namesilo'),$at('enom')],'The sender is the registrar and the address is the contact it writes to');
 same([['NameSilo',null],['Enom',null]],[$at('namesilo',1),$at('enom',1)],'With no saved contact the line names no address');
 Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$admin->id)->delete();

@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Installation\{Registry, Runtime\HookRegistration};
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionLateMoney, UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 /** Scoped native write guards. No provider calls and no transaction spans two model events. */
 final class NativeCancellation
@@ -116,7 +116,7 @@ final class NativeCancellation
             if($reactivation){
                 // Paying the rest of a shared invoice tries to activate every service on it, even a waived order.
                 if($service->status==='cancelled'&&$acquisitions->where('safe_code',UnpaidAcquisitionProof::CODE)->whereNotNull('waiver_note_id')->isNotEmpty()){$reactivation->status='cancelled';return;}
-                foreach($domains as $d){AcquisitionRetirement::prepareReactivation($d,$acquisitions,$service->status);}
+                foreach($domains as $d){AcquisitionLateMoney::prepareReactivation($d,$acquisitions,$service->status);}
                 return;
             }
             if($acquisitions->isEmpty()){
@@ -166,7 +166,7 @@ final class NativeCancellation
             // Keep closure evidence at the guarded decision, before a lost after-commit wake
             // or native re-payment can erase the observable Cancelled state.
             if($closing){foreach($acquisitions as$op){
-                AcquisitionRetirement::retainClosure($op,$money->where('invoice_id',$op->invoice_id),
+                AcquisitionLateMoney::retainClosure($op,$money->where('invoice_id',$op->invoice_id),
                     $invoices->firstWhere('id',$op->invoice_id)?->status,now(),cancelled:true);
             }}
             if(!$allTerminal){

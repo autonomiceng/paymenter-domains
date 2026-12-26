@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
     AcquisitionRetryProof, OperationClaims, OperationEvent, Operations, OperationWriter,
 };
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
-    AcquisitionRetirement, PayCheck, UnpaidAcquisitionProof,
+    AcquisitionLateMoney, AcquisitionRetirement, PayCheck, UnpaidAcquisitionProof,
 };
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
@@ -86,7 +86,7 @@ trait CreditsRejectedRequests
         ContactRecovery::financialDisposition($op, ['actor_id' => $staffId, 'reason' => $reason,
             'operation_key' => $op->operation_key, 'generation' => $op->authority_generation], $now);
         if ($purchase) { TransferInputs::clearTerminalCode($op); }
-        AcquisitionRetirement::retainClosure($op,$l['transactions']->where('invoice_id',$op->invoice_id),
+        AcquisitionLateMoney::retainClosure($op,$l['transactions']->where('invoice_id',$op->invoice_id),
             $l['invoices']->firstWhere('id',$op->invoice_id)?->status,$now);
         // The order and its service end in this commit, before any money moves: a refund that fails later leaves
         // a cancelled service and a retryable refund, never a refund for a live service.

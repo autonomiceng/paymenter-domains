@@ -54,8 +54,8 @@ final class OperationQueries
                 foreach ($rows as $op) {
                     if (RefundCandidates::waitsForStaff($op)) { $staff[]=(int)$op->id; continue; }
                     $check=RequestFacts::checkState($op,$known[$op->server_id]??null,$renewals[(int)$op->id]??null);
-                    if ($check===State::Delayed || RequestFacts::delayedTransfer($op)) { $delayed[]=(int)$op->id; }
-                    elseif ($check===State::Checking || RequestFacts::automaticTransfer($op)) { $automatic[]=(int)$op->id; }
+                    if ($check===State::Delayed || TransferChecks::delayedTransfer($op)) { $delayed[]=(int)$op->id; }
+                    elseif ($check===State::Checking || TransferChecks::automaticTransfer($op)) { $automatic[]=(int)$op->id; }
                 }
             },'domains_operations.id','id');
         return [$automatic, $delayed, $staff];

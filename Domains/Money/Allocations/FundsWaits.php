@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundPro
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDecisions;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
 use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyOutcome, MoneyRequest};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionLateMoney;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Renewal\{PaymentClearance,PaymentClearanceFailure,RenewalCode};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, LateRenewalQuote, RenewalCycles};
@@ -172,7 +172,7 @@ final class FundsWaits
                 OperationTerminalProof::recordUnsent($current, $prior, $now);
                 Operations::apply($current, OperationEvent::Close, ['safe_code'=>'registrar_balance_insufficient','completed_at'=>$now]);
                 TransferInputs::clearTerminalCode($current);
-                AcquisitionRetirement::retainClosure($current,$l['transactions']->where('invoice_id',$current->invoice_id),
+                AcquisitionLateMoney::retainClosure($current,$l['transactions']->where('invoice_id',$current->invoice_id),
                     $l['invoices']->firstWhere('id',$current->invoice_id)?->status,$now);
                 $l['domain']->update(['status'=>$current->action==='transfer'?'transfer_rejected':'registration_rejected']);
                 if($current->funding_basis==='complimentary'){NativeDomainGuard::terminal($l,$current);}

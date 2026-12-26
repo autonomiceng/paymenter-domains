@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnerActionController, OwnedDomainController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
@@ -29,7 +30,7 @@ $session=app('request')->session();$session->put('_token','owner-csrf');
 $post=static function(string $action,array $data=[])use($d,$user,$session):Request {
     $data=['confirmed'=>'1',...$data];
     // Contact submissions carry the saved-details digest from the editor they opened.
-    if($action==='contacts'){$data=['opened_contacts_digest'=>OwnedDomains::contactsFormDigest($d->fresh()),...$data];}
+    if($action==='contacts'){$data=['opened_contacts_digest'=>SavedContacts::contactsFormDigest($d->fresh()),...$data];}
     $r=Request::create('/domains/'.$d->id.'/manage/'.$action,'POST',$data,[],[],['CONTENT_TYPE'=>'application/x-www-form-urlencoded'],http_build_query($data));
     nativeNormalizeInput($r);$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);
     $r->request->set('_request_key',FormKeys::issue($r,'owner:'.$d->id.':'.$action));return $r;

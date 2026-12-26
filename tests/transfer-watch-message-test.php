@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
 require __DIR__.'/Support/owner-pages.php';
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\TransferChecks;
 $op=$prepare('shared-message');app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 foreach([
     ['pending','reconciliation_required','transfer_pending','pending','keep checking'],
@@ -22,10 +22,10 @@ foreach([
     $text=html_entity_decode(strip_tags($html),ENT_QUOTES|ENT_HTML5,'UTF-8');
     expect(str_contains(strtolower($text),$words),'Customer receives the actual transfer reason and next step: '.$reason);
     if ($status==='needs_action') {
-        same(RequestFacts::OLD_REGISTRAR_FIX,RequestFacts::transferChecks($op)['customer_action'],'Staff send the general checklist to the customer');
+        same(TransferChecks::OLD_REGISTRAR_FIX,TransferChecks::transferChecks($op)['customer_action'],'Staff send the general checklist to the customer');
         expect(!str_contains($text,'WHOIS privacy'),'A needs-action outcome without a specific cause keeps the general checklist');
     }
-    $checks=RequestFacts::transferChecks($op);
+    $checks=TransferChecks::transferChecks($op);
     if ($times) { same(array_values($times),[$checks['last_at'],$checks['next_at']],'The read and retry are independent of the transfer notice: '.$reason); }
     else { expect($checks['next_reason']!==null && $checks['next_at']===null,'An overdue transfer gives the reason checks stopped'); }
     if($reason==='transfer_deadline_passed'){expect(!str_contains($text,'don’t need to do anything')&&!str_contains($text,'nothing you need to do'),'Expired transfer never tells its owner no action is needed');}

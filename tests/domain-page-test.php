@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use Paymenter\Extensions\Servers\Domains\Presentation\{
     DomainPage, DomainSummary, OwnedDomain, OwnerHelp, RenewalPayment, RequestStatus,
 };
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates, DomainSummaryStrings, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates, DomainSummaryStrings, PendingOrder};
 
 config(['settings.company_name'=>'Example Hosting']);
 storefrontViews();CarbonImmutable::setTestNow('2026-10-23 12:00:00');\Carbon\Carbon::setTestNow('2026-10-23 12:00:00');
@@ -59,7 +59,7 @@ foreach (['held','uncertain'] as $state) {
     $record=new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'transfer_pending','registrar_key'=>'enom']);
     $op=new \Paymenter\Extensions\Servers\Domains\Models\Operation(['action'=>'transfer','state'=>$state,'payload'=>['epp'=>'SyntheticOnly'],'policy'=>[]]);
     $invoice=new \App\Models\Invoice(['status'=>'paid']);
-    $order=\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order($record,$op,$invoice);
+    $order=\Paymenter\Extensions\Servers\Domains\Holding\Customer\PendingOrder::order($record,$op,$invoice);
     same($state,$order['progress']??null,'Paid order retains held or unresolved transfer progress');
     $notice=DomainPage::notice($domain(['order'=>$order,'status'=>'Under review','management'=>[]]),'/support');
     same('prog',$notice['tone']??null,'Transfer check belongs to staff');
@@ -317,7 +317,7 @@ foreach([
     'failed'=>['Failed',['state'=>'failed'],['status'],'failed'],
 ]as$state=>[$status,$order,$slots,$says]){
     $order+=['state'=>'cancelled','kind'=>'registration'];
-    [$key, $reason]=OwnedDomains::orderStatus([],new \Paymenter\Extensions\Servers\Domains\Models\Domain,$order);
+    [$key, $reason]=PendingOrder::orderStatus([],new \Paymenter\Extensions\Servers\Domains\Models\Domain,$order);
     $page=domainPage($html=$render($d=$domain(['status'=>$status,'tone'=>'warn','statusReason'=>$reason,'statusReasonKey'=>DomainStates::reasonKey($key,$order),'order'=>$order]+$gone),$summary($d)));expect(!str_contains($html,'data-piece="sheet"'),'An ended order has no empty panel: '.$state);
     same([$slots,$says,$says===null?[]:$support],[array_keys(array_diff_key($page,['notice'=>1,'notices'=>1,'history'=>1])),$page['notice']['state']??null,$page['notice']['links']??[]],'An ended order: '.$state);
     if($reason!==null){same($says===null,str_contains($page['status']['text'],$reason),'Only a return without a notice keeps the cancellation reason: '.$state);}

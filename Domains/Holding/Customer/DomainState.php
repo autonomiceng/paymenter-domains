@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use Paymenter\Extensions\Servers\Domains\{Models\Operation, Renewal\Cycle\NextInvoice};
 /** One customer domain's state, built by DomainStates::project. The Domains list and the domain page both read it,
  * so their status, order, renewal setting and renewal invoice agree.
- * status: [state, reason] for StatusPill. order: OwnedDomains::order. stops: the RenewalStop read ledger.
+ * status: [state, reason] for StatusPill. order: PendingOrder::order. stops: the RenewalStop read ledger.
  * renewal: '' (no renewal row), 'On' or 'Off'. renewalOff: future renewals stop (an import still being confirmed counts).
  * cycle: the current renewal invoice as OwnedDomains::renewalCycle words it (['invoice' => url] or ['status' => ...]), or null.
  * retained: the status a settled earlier invoice for this expiry keeps when nothing replaces it, or null.

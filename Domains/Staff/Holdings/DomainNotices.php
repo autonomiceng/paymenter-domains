@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionPaymentReview;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts, StatusMark};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts, TransferChecks};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
@@ -100,7 +100,7 @@ final class DomainNotices
             $name=\App\Models\Server::whereKey($d->server_id)->value('name');
             return $withPayment(['title'=>'Domain is not in the registrar account.','tone'=>'warning',
                 'body'=>(is_string($name)&&trim($name)!==''?'Assigned account: '.trim($name).'. Register or transfer the domain there. ':'Register or transfer the domain into the assigned registrar account. ')
-                    .(DomainDecisions::syncNow($d)?'Then use Sync now.':'Ask staff who can sync this domain.'),
+                    .(StaffDomainSync::syncNow($d)?'Then use Sync now.':'Ask staff who can sync this domain.'),
                 'action'=>['label'=>RegistrarFacts::OPEN,'url'=>Facts::url(fn()=>RegistrarFacts::accountUrl((int)$d->server_id))]]);
         }
         // Sync cannot run until a pending import is confirmed, so the import notice comes first.
@@ -108,16 +108,16 @@ final class DomainNotices
             return ['title'=>'Imported without purchase records. Check open invoices.','tone'=>'warning'];
         }
         if (!DomainDecisions::ended($d)) {
-            $hold=DomainDecisions::hold($d,$records);
+            $hold=StaffDomainSync::hold($d,$records);
             if ($hold||(($records['notice']??null)&&DomainDecisions::registered($d))) {
                 if (($waits=ObservationWork::resumeBlocked($d))!==null) { return $withPayment(['title'=>$waits,'tone'=>'info','resume'=>true]); }
-                $sync=DomainDecisions::syncNow($d)&&empty($hold['directed']);
+                $sync=StaffDomainSync::syncNow($d)&&empty($hold['directed']);
                 // Restart steps are only for stops that need staff. A read that retries by itself, quickly or daily, needs none: its notice says
                 // what failed, with the next check as its own time, at the top of Registrar records, with Sync now as the faster way.
                 $retry=empty($hold['directed'])&&!empty($read['read_retry_at']);
                 $restart=!$sync&&($hold['stopped']??false)&&empty($hold['directed'])&&!$retry;
                 return $withPayment(['title'=>$hold['text']??$read['read_cause'],'tone'=>'warning','resume'=>true,'sync'=>$sync,'retry'=>$retry,
-                    'restart'=>$restart,'body'=>$restart&&!$records?DomainDecisions::restart($d):null]);
+                    'restart'=>$restart,'body'=>$restart&&!$records?StaffDomainSync::restart($d):null]);
             }
         }
         if ($payment!==null) { return $payment; }
@@ -135,7 +135,7 @@ final class DomainNotices
             $cause=rtrim(preg_replace('/^Not sent: /','',(string)(str_ends_with((string)$op->safe_code,'_call_cap')?Labels::requestStatus($op)['reason']:Labels::reason($op->safe_code,$op->funding_basis==='complimentary'))),'.');
             $title=$cause===Labels::NOT_SENT_TO_ENOM?Labels::action($op->action).' '.lcfirst($cause).'.':(in_array($op->safe_code,\Paymenter\Extensions\Servers\Domains\Data\ResultReason::REFUSED_HOLDS,true)?$cause.'.':Labels::action($op->action).($op->state==='held'?' not sent'.($cause===''?'':': '.(preg_match('/\A(?:Enom|NameSilo)\b/',$cause)?$cause:lcfirst($cause))).'.':' not confirmed by the registrar.'));
             // The transfer was sent: the fix is with the old registrar.
-            if ($approval) { $title=Labels::action($op->action).' sent: '.lcfirst($cause).'. '.RequestFacts::OLD_REGISTRAR_FIX; }
+            if ($approval) { $title=Labels::action($op->action).' sent: '.lcfirst($cause).'. '.TransferChecks::OLD_REGISTRAR_FIX; }
             // A held order's cause reads as its request Review says it.
             try{$title=RequestFacts::readyMessage($op)??RequestFacts::heldCause($op)??$title;}catch(\Throwable){}
             // An order waiting only for Orders names the one fix, the registrar's Orders switch.

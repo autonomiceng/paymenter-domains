@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, OperationEvent, Operations, OperationWriter, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainQueries, StaffDomainInputs};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainQueries, StaffDomainInputs, StaffDomainSync};
 
 $instant=new DateTimeImmutable(NATIVE_FIXTURE_INSTANT);
 staffPanel(); [$namesilo, $seed]=staffData(); $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
@@ -183,7 +183,7 @@ $request($queued=$domain('quiet','active'),'renew','queued',extra:['base_expires
 $quiet=[$queued,$domain('quiet','cancelled'),$domain('quiet','transfer_rejected','transfer','rejected'),$domain('quiet','registration_rejected','register','rejected','registration_provider_rejected')];
 $expected=[];
 foreach (Domain::orderBy('id')->get() as $d) {
-    if (DomainDecisions::act(DomainDecisions::status($d),DomainDecisions::sync($d),DomainDecisions::account($d)===null,$d)) { $expected[]=$d->id; }
+    if (DomainDecisions::act(DomainDecisions::status($d),StaffDomainSync::sync($d),DomainDecisions::account($d)===null,$d)) { $expected[]=$d->id; }
 }
 same([],array_keys(array_filter($causes,fn(Domain $d)=>!in_array($d->id,$expected,true))),'Fixture: every cause needs staff');
 same([],array_intersect($ids($quiet),$expected),'Fixture: a closed order without money needs no one');

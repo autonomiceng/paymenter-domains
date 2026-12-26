@@ -17,7 +17,7 @@ use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\{DB,Event,Mail,Queue};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CatalogueRate, PricingRule};
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\PendingOrder;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeServiceRefusal;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
@@ -27,7 +27,7 @@ use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,Transition};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
-    AcquisitionRetirement, CheckoutEvidence, PayCheck, UnpaidAcquisitionProof, UnpaidHoldSetting,
+    AcquisitionLateMoney, AcquisitionRetirement, CheckoutEvidence, PayCheck, UnpaidAcquisitionProof, UnpaidHoldSetting,
 };
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 
@@ -83,7 +83,7 @@ same(['held','name_unavailable'],[$held->state,$held->safe_code],'The refusal ho
 $tick();$tick();
 same(number_format((float)$before+(float)$refused->amount,2,'.',''),number_format((float)$cash(),2,'.',''),'One credit, once');
 same('cancelled',Service::whereKey($refused->service_id)->value('status'),'The refused service closes');
-$fresh=$refused->fresh();$o=OwnedDomains::order($fresh->domain,$fresh,Invoice::find($fresh->invoice_id));same(['state'=>'cancelled','kind'=>'registration','money'=>['credited',0,\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($refused->amount),0]],$o,'The customer sees one plain state and the recorded credit');
+$fresh=$refused->fresh();$o=PendingOrder::order($fresh->domain,$fresh,Invoice::find($fresh->invoice_id));same(['state'=>'cancelled','kind'=>'registration','money'=>['credited',0,\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($refused->amount),0]],$o,'The customer sees one plain state and the recorded credit');
 // A transfer refusal can be fixed by the customer, so it stays with staff.
 $transfer=$new(placeholderComFixtureName('refused-transfer-placeholder.com'),action:'transfer');DB::table('domains_operations')->where('id',$transfer->id)->update(['state'=>'held','safe_code'=>'name_unavailable']);
 $tick();same('held',$transfer->fresh()->state,'A refused transfer keeps its hold');
@@ -123,7 +123,7 @@ foreach(['register','transfer'] as $action){
     same(['cancelled','cancelled',null],$closed($late),$action.': the invoice stays closed, nothing starts and the name stays free');
     same($plus($before,$late->amount),$cash(),$action.': a full late payment becomes credit once');
     $retirement->inspect($late->domain_id);same([$sent+1,0,0],[$mails(),$paidEvents,$alerts($late)],$action.': one credit mail, no paid mail and nothing for staff');
-    $fresh=$late->fresh();same(['credited',0,Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($late->amount),0],OwnedDomains::order($fresh->domain,$fresh,Invoice::find($fresh->invoice_id))['money']??null,$action.': the customer sees the recorded credit amount');
+    $fresh=$late->fresh();same(['credited',0,Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($late->amount),0],PendingOrder::order($fresh->domain,$fresh,Invoice::find($fresh->invoice_id))['money']??null,$action.': the customer sees the recorded credit amount');
 }
 Livewire::withQueryParams(['checkPayment'=>''])->actingAs($user)->test(Show::class,['invoice'=>Invoice::findOrFail($late->invoice_id)])->assertRedirect(route('domains.domains.search',['name'=>$late->domain->domain]));
 same('paid_late',session('domains.closed')['why']??null,'A customer back from the pay form is not told they were not charged');Livewire::withQueryParams([]);
@@ -243,7 +243,7 @@ DB::listen(static function($query)use(&$historyQueries,&$requestReads,&$countHis
     if(!$countHistory||!preg_match('/^select .* from (?:invoices|invoice_transactions|domains_operations)\b/i',$sql)){return;}
     if(in_array($sql,$requests,true)){$requestReads++;}else{$historyQueries++;}
 });
-$settledCash=$cash();$seen=$retirement::observe($settled);foreach($settled as $id){$retirement->inspect((int)$id,$seen);}$countHistory=false;
+$settledCash=$cash();$seen=AcquisitionLateMoney::observe($settled);foreach($settled as $id){$retirement->inspect((int)$id,$seen);}$countHistory=false;
 expect($historyQueries>0&&$historyQueries<=8&&$requestReads<=2*count($settled),'Settled history inspection batches invoice, payment and peer reads; queries='.$historyQueries.', request reads='.$requestReads);
 same($settledCash,$cash(),'Inspecting the settled cursor history moves no money');
 $behind=$new(placeholderComFixtureName('late-behind-placeholder.com'),paid:false);$shut($behind);ExtensionHelper::addPayment($behind->invoice_id,null,amount:$behind->amount);$before=$cash();

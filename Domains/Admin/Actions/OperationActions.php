@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Actions;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
-    ManagementCheck, PaidUncertainty, RequestFacts, RequestHoldReasons, RequestOffers, RequestReads, StaffReviewHistory,
+    ManagementCheck, PaidUncertainty, RequestFacts, RequestHoldReasons, RequestOffers, RequestReads, StaffReviewHistory, TransferChecks,
 };
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts;
 use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
@@ -52,7 +52,7 @@ final class OperationActions
             $complimentaryClosure=$name==='credit'&&$op->funding_basis==='complimentary';
             if($complimentaryClosure){$label='Close order';}
             $ticket=fn()=>StaffOperationReview::ticket((int)Auth::id(),(int)$op->domain_id,(int)$op->id,$name,$stamp,app(Clock::class));
-            $button=in_array($name,['recheck','resume_reads'],true)&&RequestFacts::delayedTransfer($op)?'Check now':$label;
+            $button=in_array($name,['recheck','resume_reads'],true)&&TransferChecks::delayedTransfer($op)?'Check now':$label;
             $action=Action::make($name)->label($button)->color($name==='refund'?'danger':'gray')
                 ->visible(fn()=>Staff::can(StaffOperationReview::permission($name))&&RequestOffers::relevant($name,$op));
             if(in_array($name,[...self::REASON,'disposition'],true)){

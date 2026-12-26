@@ -9,6 +9,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainSync;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 staffPanel();[$held,$active,$longHeld]=staffData();Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
@@ -115,7 +116,7 @@ foreach (['test'=>true,'live'=>false] as $environment=>$paused) {
     same($paused?'Sync paused.':null,$columns['note']->record($records[$demo->id])->getState(),'Demo list row says sync is paused: '.$environment);
     same($paused?'Paused':null,DomainDecisions::for($demo->fresh())['Last sync']['value']??null,'Staff page agrees: '.$environment);
     same($paused,DemoData::syncPaused($demo->fresh()),'Customer view agrees: '.$environment);
-    same($paused?'paused':null,DomainDecisions::sync($demo->fresh()),'Standalone sync lazily loads the valid demo account: '.$environment);
+    same($paused?'paused':null,StaffDomainSync::sync($demo->fresh()),'Standalone sync lazily loads the valid demo account: '.$environment);
 }
 config(['domains.enom_identity.environment'=>'test']);
 same(false,DemoData::syncPaused($active->fresh()),'A real account is never demo paused');
@@ -153,7 +154,7 @@ for($i=0;$i<3;$i++){foreach(['absent','mismatched'] as $fault){
 [$columns,$records,,$queries,$listPage]=$list();same($rows+18,count($records),'Missing-account controls are on the same rendered page');
 same($beforeMissing,$accountReads($queries),'Missing or mismatched accounts do not add row queries');
 foreach($missing as $i=>$id){$row=$records[$id];$sync=$i<4?'failed':null;
-    same($sync,DomainDecisions::sync($row),'Direct callers still lazily read the identity and stopped state');
+    same($sync,StaffDomainSync::sync($row),'Direct callers still lazily read the identity and stopped state');
     $decided=(fn(Domain $d):array=>$this->row($d))->call($listPage,$row);
     same([$sync,true,null],[$decided['sync'],$decided['note']['act'],$decided['note']['next']],'Missing accounts never falsely pause demo sync: a stopped read is stopped, staff act, no next check');
     expect(str_starts_with((string)$columns['note']->record($row)->getState(),DomainDecisions::NO_ACCOUNT),'The Note leads with the missing account');
