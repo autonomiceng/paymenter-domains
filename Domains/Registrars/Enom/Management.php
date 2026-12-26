@@ -174,7 +174,7 @@ final class Management extends ManagementProtocol
         elseif(str_starts_with($a,'glue_')){$args=[];$extra=match($a){'glue_add'=>['Add'=>'true','NSName'=>$p['host'],'IP'=>$p['ip']],'glue_update'=>['NS'=>$p['host'],'OldIP'=>$p['old_ip'],'NewIP'=>$p['ip']],default=>['NS'=>$p['host']]};}
         $ack=(new ResponseParser)->parse($cmd,$this->write($r,$c,$cmd->value,$args+$extra)); $id=$ack->value('orderid');
         if($a==='auth_code_email') { if($ack->status==='success'&&(Driver::flag($ack->value('infosynched'))===true||is_string($ack->value('eppemailmessage'))&&$ack->value('eppemailmessage')!=='')){$this->acknowledge($r,$c,['email_accepted'=>true]);} $this->owned($r,$c); return new ManagementResult(false,$ack->status==='success'&&(Driver::flag($ack->value('infosynched'))===true||is_string($ack->value('eppemailmessage'))&&$ack->value('eppemailmessage')!==''),[], $ack->status==='rejected'); }
-        $facts=[]; if(in_array($a,['privacy_purchase','privacy_renew'],true)&&$ack->status==='success'&&is_string($id)&&preg_match('/^[1-9][0-9]{0,19}$/D',$id)){$facts['order_id']=$id;$this->acknowledge($r,$c,$facts);}
+        $facts=[]; if(in_array($a,['privacy_purchase','privacy_renew'],true)&&$ack->status==='success'&&R::validOrderId($id)){$facts['order_id']=$id;$this->acknowledge($r,$c,$facts);}
         $observed=isset($facts['order_id'])?new ManagementRequest($r->binding,$r->key,$r->name,$r->action,$p,$r->providerId,$facts['order_id']):$r;
         $refused=$ack->status==='rejected';
         if ($refused && in_array($a,['forwarding','privacy_enable','privacy_disable'],true)) { $this->acknowledge($r,$c,['refused'=>true]); }

@@ -41,7 +41,7 @@ final class EnomAnswerAction
         $options = array_intersect_key(['accepted'=>'Processed: support confirmed the order number',
             'not_processed'=>$unproven ? 'Not processed: return payment as account credit only' : 'Not processed',
             'transfer_rejected'=>'Rejected: the transfer will not complete'], $results);
-        $outcomes = static fn()=>Answers::canRecordNotProcessed(\App\Models\User::with('role')->find(Auth::id()))
+        $outcomes = static fn()=>Answers::canRecordNegativeAnswer(\App\Models\User::with('role')->find(Auth::id()))
             ? $options : array_intersect_key($options, ['accepted'=>true]);
         return Action::make('enom_answer')->label(self::button($op))->modalHeading(self::label($op))->color('gray')
             // Wait for scheduled checks unless the last one could not reach the registrar.

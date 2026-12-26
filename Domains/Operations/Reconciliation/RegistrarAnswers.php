@@ -51,7 +51,7 @@ final class RegistrarAnswers
         } catch (DecryptException|\DomainException|\JsonException) { return false; }
     }
     /** Both refund permissions are required for a negative answer, even before returning payment. */
-    public static function canRecordNotProcessed(?\App\Models\User $staff): bool
+    public static function canRecordNegativeAnswer(?\App\Models\User $staff): bool
     { return $staff !== null && $staff->hasPermission('admin.domains.manage') && $staff->hasPermission('admin.invoices.update'); }
     /** Saved answers, status checks and transfer follow-ups depend on these exact serialized inputs.
      * Purchase reconciliation is excluded from the retained attempt format before hashing.
@@ -338,7 +338,7 @@ final class RegistrarAnswers
         }
         if($op->action==='transfer'){$answer=[...$answer,...TransferRejections::evidence($op,$l,$input,$required,$money)];}
         if($outcome==='not_processed'){
-            if(!self::canRecordNotProcessed($l['staff'])){throw new \DomainException('Refund permission required.');}
+            if(!self::canRecordNegativeAnswer($l['staff'])){throw new \DomainException('Refund permission required.');}
             if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireSent($op,$l);}
         }
         return [$op, $d, $attempt, $answer, $facts, $prior, $now];

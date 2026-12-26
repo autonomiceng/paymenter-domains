@@ -28,11 +28,12 @@ _pin = importlib.util.module_from_spec(_pin_spec)
 _pin_spec.loader.exec_module(_pin)
 PIN = _pin.read()
 COMMIT, ARCHIVE_SHA256, LOCK_SHA256 = PIN['PAYMENTER_COMMIT'], PIN['PAYMENTER_SOURCE_SHA256'], PIN['PAYMENTER_LOCK_SHA256']
+APP = Path('.cache')/('paymenter-'+COMMIT)
 # The AE Stripe commit whose published contracts native tests load. This line is the only AE pin.
 AE_COMMIT = 'af73de6bd0ea5636885148709444f0b8b6b7745c'
 AE_HTTP = 'tests/Support/StripeHttp.php'
-AE_FIX = ('set DOMAINS_TEST_AE to a paymenter-stripe checkout that has AE_COMMIT in scripts/native.py, as '
-          '.github/workflows/native.yml does, and delete a .cache/ae-pair export of another commit')
+AE_FIX = ('move any stale .cache/ae-pair aside and run python3 scripts/bootstrap.py --download --only native, '
+          'or set DOMAINS_TEST_AE to a checkout containing the pinned commit')
 
 
 def hashes(root):
@@ -306,10 +307,13 @@ def git_tree(directory):
     return hashlib.sha1(b'tree %d\0' % len(body)+body).hexdigest()
 
 
-def ae_source(root):
-    """Verify the AE export native tests read, first exporting AE_COMMIT from DOMAINS_TEST_AE when it is missing."""
+def ae_source(root, checkout=None):
+    """Return None only for an absent partner. A supplied checkout or export must verify."""
     pair = Path(root)/'.cache/ae-pair'
-    if not pair.exists() and not pair.is_symlink() and (checkout := os.environ.get('DOMAINS_TEST_AE')):
+    checkout = checkout or os.environ.get('DOMAINS_TEST_AE')
+    if not pair.exists() and not pair.is_symlink():
+        if not checkout:
+            return None
         def git(*args):
             return subprocess.run(['git', '-C', checkout, *args], check=True, capture_output=True, timeout=60,
                                   env=dict(_suite.host_environment(), GIT_NO_LAZY_FETCH='1')).stdout
@@ -338,7 +342,7 @@ def ae_source(root):
         http_digest = hashlib.sha256(http.read_bytes()).hexdigest()
     except (OSError, ValueError) as error:
         raise ValueError('Native tests need AE Stripe '+AE_COMMIT+' in '+str(pair)+': '+AE_FIX+'.') from error
-    if (manifest.get('ae_sha') != AE_COMMIT or manifest.get('ae_tree') != tree
+    if (manifest.get('ae_sha') != AE_COMMIT or manifest.get('paymenter_pin') != COMMIT or manifest.get('ae_tree') != tree
             or manifest.get('ae_http_sha256') != http_digest):
         raise ValueError(str(pair)+' holds AE '+str(manifest.get('ae_sha'))+', not the tree of pinned AE '+AE_COMMIT+': '+AE_FIX+'.')
     return manifest

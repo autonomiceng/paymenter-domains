@@ -3,12 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AttemptEvidence, TransferStatus};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ProtocolResult;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand};
 final class TransferState
 {
-    public static function validReference(mixed $reference): bool
-    { return is_string($reference) && preg_match('/^[1-9][0-9]{0,19}$/D', $reference) === 1; }
-
     public static function read(AttemptEvidence $attempt, ProtocolResult $reply): TransferStatus
     {
         $h = $reply->value('transferorder'); $d = $reply->value('transferorder.transferorderdetail');
@@ -44,7 +41,7 @@ final class TransferState
         }
         if ($found === []) { return false; }
         $login = $found[0]['loginid'] ?? null; $b = $attempt->binding;
-        return count($found) === 1 && $fits && self::validReference($found[0]['transferorderid'] ?? null) && is_string($login) && $login !== ''
+        return count($found) === 1 && $fits && ReadCommand::validOrderId($found[0]['transferorderid'] ?? null) && is_string($login) && $login !== ''
             && (new AccountBinding('enom', $b->serverId, $b->environment, $login))->matches($b) ? $found[0] : null;
     }
 }

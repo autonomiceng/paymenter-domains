@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, Profile as EnomProfile, TransferState};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Api\ReadCommand as EnomRead, CataloguePreview, Profile as EnomProfile};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Profile as NameSiloProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
@@ -60,7 +60,7 @@ final readonly class Accounts
     public static function transferStatusAddressable(string $registrar, mixed $reference): bool
     {
         return match ($registrar) {
-            'enom' => TransferState::validReference($reference),
+            'enom' => EnomRead::validOrderId($reference),
             'namesilo' => true, // The status lookup uses the sealed domain name.
             default => false,
         };

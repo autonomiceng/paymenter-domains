@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, SealPreflight, WriteGate};
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Disposition, DriverResult, Money, Query, RequestContext, ResultReason, SendState,
+    Disposition, DriverResult, Money, Query, RequestContext, ResultReason, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
@@ -179,7 +179,7 @@ final class OperationClaims
             $entryExpired = $startedAt !== null
                 && ($startedAt > $now || $startedAt < $now->modify('-'.RunOperation::EXECUTION_SECONDS.' seconds'));
             if ($first && $failure === null && $contactReady && !$transferExpired && !$entryExpired) {
-                $digest = self::digest($op, $domain);
+                $digest = AcquisitionAuthority::digest($op, $domain);
                 $outcome = AcquisitionResult::admit($op, AcquisitionAdmission::FirstClaim, null, $this->clock,
                     function (\DateTimeImmutable $at) use ($op, $domain, $all, $digest, $paid): array {
                         ObservationWork::discardUnsent($domain, $at, $all);
@@ -221,7 +221,7 @@ final class OperationClaims
             }
             // The worker still has its entry budget.
             if ($entryExpired) { return $holdInvalidAuthority(); }
-            $digest = self::digest($op, $domain);
+            $digest = AcquisitionAuthority::digest($op, $domain);
             if (!$window->fits($now)) {
                 $this->expireWindow($op, $window, $now);
                 return null;
@@ -256,7 +256,7 @@ final class OperationClaims
             AcquisitionDispatch::requireNoSendEvidence($op);
             [$binding, $paid] = $this->authority->validate($op, $domain, $all, $funding, $server, $account);
             ContactSetup::requireReady($op);
-            $digest = self::digest($op, $domain);
+            $digest = AcquisitionAuthority::digest($op, $domain);
             if ($prior->digest() !== $digest || !InvoiceFunding::sameFunding($prior->claimFunding(), $paid)) {
                 throw new \DomainException('Recovered acquisition authority changed.');
             }
@@ -613,8 +613,6 @@ final class OperationClaims
         });
     }
 
-    public function requireProcessing(AccountBinding $binding): void { $this->authority->requireProcessing($binding); }
-
     /** Successful preflight can end a shortfall even when a later local gate stops the send. */
     public function confirmFunds(Operation $claimed, DispatchReadiness $ready): bool
     {
@@ -652,6 +650,5 @@ final class OperationClaims
 
     public static function payloadDigest(Operation $op): string { return AcquisitionAuthority::payloadDigest($op); }
     public static function query(Operation $op, Domain $domain): Query { return AcquisitionAuthority::query($op, $domain); }
-    public static function digest(Operation $op, Domain $domain): string { return AcquisitionAuthority::digest($op, $domain); }
     public static function outside(): void { AcquisitionAuthority::outside(); }
 }

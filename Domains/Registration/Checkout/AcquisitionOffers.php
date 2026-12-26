@@ -146,7 +146,7 @@ final class AcquisitionOffers
     private function eligibleRows(array $endings, ?int $serverId = null, ?array &$transferOpen = null, int $batch = self::BATCH, ?int $first = null): \Generator
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Display requires unlocked reads.'); }
-        $policies = SalesPolicy::whereIn('tld', $endings)->when($serverId !== null, static fn ($q) => $q->where('server_id', $serverId))->get();
+        $policies = SalesPolicy::whereIn('tld', $endings)->when($serverId !== null, static fn ($q) => $q->where('server_id', $serverId))->get(['server_id', 'tld']);
         $ids = $policies->pluck('server_id')->filter()->unique();
         $accounts = Account::whereIn('server_id', $ids)->get()->keyBy('server_id');
         $now = app(Clock::class)->now();
@@ -158,14 +158,17 @@ final class AcquisitionOffers
             $names = $group->pluck('tld')->all();
             foreach (array_filter([array_slice($names, 0, $first ?? 0), ...array_chunk(array_slice($names, $first ?? 0), $batch)]) as $names) {
                 $offers = $native = null; // the batch before this one
-                $tlds = Tld::where('server_id', $id)->whereIn('tld', $names)->get()->keyBy('tld');
-                try { $offers = $this->ports->displayBatch([new Query($b, $names, 'register')])[0]; }
-                catch (\PDOException $error) { throw $error; } catch (\Throwable) { continue 2; /* An unreadable account withdraws only its own remaining endings. */ }
                 // Only endings with something on sale need their products, plans and plan prices.
-                $selling = array_filter($offers, static fn ($rows) => array_filter($rows, static fn ($row) => $row->decision->available && $row->decision->action !== 'renew'));
-                $native = $this->native->displayBatch($tlds->intersectByKeys($selling)->all());
+                $selling = [];
+                try {
+                    $offers = $this->ports->displayBatch([new Query($b, $names, 'register')], project: static function ($binding, $name, $rows, $policy, ?Tld $tld) use (&$selling) {
+                        if (array_filter($rows, static fn ($row) => $row->decision->available && $row->decision->action !== 'renew')) { $selling[$name] = $tld; }
+                        return $rows;
+                    })[0];
+                } catch (\PDOException $error) { throw $error; } catch (\Throwable) { continue 2; /* An unreadable account withdraws only its own remaining endings. */ }
+                $native = $this->native->displayBatch($selling);
                 foreach ($offers as $name => $rows) {
-                    $tld = $tlds[$name] ?? null;
+                    $tld = $selling[$name] ?? null;
                     if ($transferOpen !== null && ($rows['transfer:1'] ?? null)?->transferOpen($now)) {
                         $transferOpen[$name] = true;
                     }

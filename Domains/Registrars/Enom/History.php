@@ -157,7 +157,7 @@ final class History
             foreach ($rows as $row) {
                 $id = $row['orderid'] ?? null;
                 $date = self::localClock($row['trans-date'] ?? null);
-                if (!is_string($id) || !preg_match('/^[1-9][0-9]{0,19}$/D', $id) || isset($seen[$id])
+                if (!ReadCommand::validOrderId($id) || isset($seen[$id])
                     || !$date || $date < $begin || $date >= $end || ($row['transtype'] ?? null) !== '1'
                     || ($row['orderprocessflag'] ?? null) !== 'True' || ($row['transstatus'] ?? null) !== 'Successful') { continue; }
                 if (count($seen) >= self::TRANSACTION_DETAILS || $context->budget->remaining() < 1 || $context->now() >= $context->deadline) { break; }
@@ -221,7 +221,7 @@ final class History
         if (!is_array($saved) || count($saved) > self::ORDERS) { return []; }
         $known = [];
         foreach ($saved as $id=>$value) {
-            if (!preg_match('/^[1-9][0-9]{0,19}$/D', (string)$id) || !is_string($value) || !preg_match('/^([nc]):([a-f0-9]{12})$/D', $value, $m)) { return []; }
+            if (!ReadCommand::validOrderId((string) $id) || !is_string($value) || !preg_match('/^([nc]):([a-f0-9]{12})$/D', $value, $m)) { return []; }
             $known[(string)$id] = [$m[1], $m[2]];
         }
         return $known;
@@ -273,7 +273,7 @@ final class History
         }
         foreach ($rows as $row) {
             if (!is_array($row) || array_diff(array_keys($row), ['orderid', 'orderdate', 'statusdesc', 'orderprocessflag'])
-                || !is_string($row['orderid'] ?? null) || !preg_match('/^[1-9][0-9]{0,19}$/D', $row['orderid'])
+                || !ReadCommand::validOrderId($row['orderid'] ?? null)
                 || !self::localClock($row['orderdate'] ?? null)
                 || !in_array($row['statusdesc'] ?? null, ['New', 'Authorization Succeeded', 'Authorization Failed', 'Processing', 'Ready for billing', 'Order complete', 'Order canceled'], true)
                 || !in_array($row['orderprocessflag'] ?? null, ['True', 'False'], true)) { return null; }

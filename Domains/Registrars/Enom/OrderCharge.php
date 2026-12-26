@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{ExecutionRecord, PersistedExecution};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, HistoryAcceptance};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ProtocolResult;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand};
 
 /** Single exact item only. A quote, acknowledgement or order ID alone never proves a charge. */
 final class OrderCharge
@@ -46,7 +46,7 @@ final class OrderCharge
         $header = $order->value('order');
         $id = is_array($header) ? ($header['orderid'] ?? null) : null;
         if (!in_array($query->action, [Action::Register, Action::Renew, Action::Transfer], true) || $binding->registrarKey !== 'enom'
-            || !is_string($id) || !preg_match('/^[1-9][0-9]{0,19}$/D', $id)
+            || !ReadCommand::validOrderId($id)
             || $order->status !== 'success' || !is_array($header) || strtolower($header['result'] ?? '') !== 'true') { return null; }
         $items = $header['orderdetail'] ?? null;
         if (!is_array($items)) { return null; }

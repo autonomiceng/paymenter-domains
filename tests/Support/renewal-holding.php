@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{PriceCatalogue, Pric
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationClaims, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAuthority, OperationAttempts, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionOffers, CheckoutEvidence};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceDescription, InvoiceFunding};
@@ -111,7 +111,7 @@ function reusableRenewalHolding(
                 'invoice_item_id' => $itemId, 'operation_key' => $key,
             ]);
             // Recompute the production digest for the new operation, name and frozen evidence.
-            $digest = (new ReflectionMethod(OperationClaims::class, 'digest'))->invoke(null, $op, $holding);
+            $digest = AcquisitionAuthority::digest($op, $holding);
             $policy = [...$original->policy, CheckoutEvidence::DIGEST => CheckoutEvidence::digest($holding, $checkout),
                 'price' => $price($register)];
             $policy['status_check']['attempt_identity'] = RegistrarAnswers::identity($op);

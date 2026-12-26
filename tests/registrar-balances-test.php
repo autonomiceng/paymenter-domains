@@ -244,6 +244,21 @@ $stopped->update(['renewal_policy'=>['renewals_stopped'=>true]]);
 $issued->update(['state'=>'succeeded']);$stopped->update(['provider_expires_at'=>'2027-11-20']);
 same(0,BalanceForecast::for($a,$clock->now()->modify('+1 year'))['count'],'Next cycle within its next-year window is not forecast on stopped holding');$stopped->update(['billing_managed'=>false]);
 foreach(['pending','uncertain','succeeded','rejected'] as $state){$h=$make(placeholderComFixtureName('balance-'.$state.'-placeholder.com'),'2026-11-01');$renew($h,$state);same(0,$forecast()['count'],'Sent/completed/retired cycle excluded');$h->update(['billing_managed'=>false]);}
+// A changed or missing expiry must not hide open requests from the forecast's spending checks.
+DB::beginTransaction();
+$future='2027-11-01';$prior='2026-11-01';
+$pending=$renew($make(placeholderComFixtureName('forecast-pending-placeholder.com'),$future),'pending',['base_expires_at'=>$prior]);
+$uncertain=$renew($make(placeholderComFixtureName('forecast-uncertain-placeholder.com'),$future),'uncertain',['base_expires_at'=>$prior]);
+$missingExpiry=$renew($make(placeholderComFixtureName('forecast-no-expiry-placeholder.com'),null),'succeeded',['base_expires_at'=>$prior]);
+$missingBase=$renew($make(placeholderComFixtureName('forecast-no-base-placeholder.com'),$future),'succeeded',['base_expires_at'=>null]);
+$renew($make(placeholderComFixtureName('forecast-past-placeholder.com'),$future),'succeeded',['base_expires_at'=>$prior]);
+$loaded=[];
+Operation::retrieved(static function(Operation $op)use(&$loaded):void{if($loaded!==null){$loaded[]=$op->id;}});
+$result=$forecast();sort($loaded);
+same([$pending->id,$uncertain->id,$missingExpiry->id,$missingBase->id],$loaded,'Only a closed renewal with two known, different dates can be skipped');
+$loaded=null;
+same([1,1,'0.000000'],[$result['count'],$result['unknown'],$result['total']],'Only the undated holding counts, with no new spend for the unresolved requests');
+DB::rollBack();
 $off=$make(placeholderComFixtureName('balance-off-placeholder.com'));$renew($off);$cancel=ServiceCancellation::create(['service_id'=>$off->service_id,'type'=>'end_of_period','reason'=>'Synthetic']);
 same(1,$forecast()['count'],'Native end-of-period stop preserves issued obligation');
 $cancel->update(['type'=>'immediate']);same(0,$forecast()['count'],'Immediate cancellation excludes unsendable issued obligation');$cancel->delete();

@@ -22,8 +22,15 @@ final class BalanceForecast
         try{$binding=$catalogue?AccountBindings::binding($account):null;}catch(\Throwable){$binding=null;}
         $terms=$binding?$catalogue->batch():null;
         Domain::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
-            ->whereIn('status',Domain::REGISTERED)->with(['service','operations'=>fn($q)=>$q->where('action','renew')
-                ->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)->with('item')])->chunkById(500,function($domains)use($account,$catalogue,$terms,$now,$timing,&$priced,&$unknown,&$count,&$unreadable):void {
+            ->where('billing_managed',true)->whereIn('status',Domain::REGISTERED)
+            // Skip only closed renewals known to belong to a different expiry.
+            ->with(['service','operations'=>fn($q)=>$q->select('domains_operations.*')->where('action','renew')
+                ->join('domains_domains as holding','holding.id','=','domains_operations.domain_id')
+                ->where('domains_operations.server_id',$account->server_id)->where('domains_operations.account_fingerprint',$account->account_fingerprint)
+                ->where(fn($q)=>$q->whereIn('state',OperationEvent::OPEN)
+                    ->orWhereNull('base_expires_at')->orWhereNull('holding.provider_expires_at')
+                    ->orWhereRaw('date(base_expires_at) = date(provider_expires_at)'))->with('item')])
+            ->chunkById(500,function($domains)use($account,$catalogue,$terms,$now,$timing,&$priced,&$unknown,&$count,&$unreadable):void {
             $serviceIds=$domains->pluck('service_id')->all();
             $cancel=NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id',$serviceIds)->get(),$serviceIds,true)->groupBy('service_id');
             $invoices=Invoice::whereKey($domains->flatMap(fn($d)=>$d->operations->pluck('invoice_id'))->filter()->unique())->get()->keyBy('id');
@@ -32,7 +39,7 @@ final class BalanceForecast
             $attempts = RenewalAttempt::loaded($domains->flatMap->operations);
             $unissued=[];$cycles=collect();
             foreach($domains as $d){
-                if(!$d->billing_managed||!$d->service||$d->service->status!=='active'){continue;}
+                if(!$d->service||$d->service->status!=='active'){continue;}
                 $policy=RenewalStop::policy($d);if($policy===null){$unknown++;$count++;$unreadable++;continue;}
                 if($policy['automatic_spend_paused']??false){continue;}
                 $stop=['domain'=>$d,'cancel'=>$cancel->get($d->service_id,collect())];if(RenewalStop::blocksRenewal($stop)){continue;}

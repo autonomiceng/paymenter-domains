@@ -23,8 +23,7 @@ SCOPE_OUTPUT_PREFIX = 'domains-tests-scope-'
 # in its output. See kept_vendor.
 VENDOR_BUILT, VENDOR_DIGESTS = 'built', 'vendor-digests.json'
 # How to restore the pinned Paymenter release that native and UI runs read from PAYMENTER_TEST_APP.
-RELEASE_FIX = ('prepare it with the download and Composer install steps in .github/workflows/native.yml, then set '
-               'PAYMENTER_TEST_APP to its canonical path')
+RELEASE_FIX = 'run python3 scripts/bootstrap.py --download or set PAYMENTER_TEST_APP to a pristine pinned copy'
 # Every suite process sees the same locale, zone and Git configuration, whatever the caller's.
 FIXED_INPUTS = {'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'TZ': 'UTC', 'GIT_CONFIG_NOSYSTEM': '1',
                 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_OPTIONAL_LOCKS': '0', 'PYTHONDONTWRITEBYTECODE': '1'}

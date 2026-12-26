@@ -11,6 +11,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import uuid
 import case_budget
 import confine
@@ -78,13 +79,29 @@ def caller_settings(selected, only):
             for name in dropped)]))
 
 
-def pinned_inputs(root, fixture, mariadb):
-    """Refuse a FIXTURE (native or UI) run without the pinned Paymenter release, and a fixture or MARIADB run without
-    the pinned AE Stripe export, before anything starts."""
-    if fixture and not os.environ.get('PAYMENTER_TEST_APP'):
-        raise ValueError('Native and UI suites require PAYMENTER_TEST_APP, the pinned Paymenter release: '+php_suite.RELEASE_FIX+'.')
-    if fixture or mariadb:
-        native.ae_source(root)
+def pinned_inputs(root, suites, selected, requested):
+    """Require Paymenter for all app tests. Only named pairing tests require AE Stripe."""
+    if not os.environ.get('PAYMENTER_TEST_APP'):
+        raise ValueError('These tests require PAYMENTER_TEST_APP, the pinned Paymenter release: '+php_suite.RELEASE_FIX+'.')
+    if native.ae_source(root) is not None:
+        return set(), {'verified': True, 'skipped_checks': []}
+    paths = requested or {path for kind in selected for path in suites.get(kind, ())}
+    missing = {path for path in paths if path.startswith('tests/paired/')}
+    if missing.intersection(requested):
+        raise ValueError('The requested pairing tests require AE Stripe: '+native.AE_FIX+'.')
+    if not os.environ.get('PHP_SUITE_OUTPUT'):
+        print('AE Stripe absent. Omitting pairing checks. Run python3 scripts/bootstrap.py --download --only native to include them.', flush=True)
+    # Mixed files still run. Record the unavailable checks separately from whole-file omissions.
+    skipped = sorted(missing)
+    if 'native' in selected or 'tests/test_receipt_lock_order_mariadb.py' in paths:
+        skipped.append('receipt_owner_contract')
+    if 'tests/test_class_references.py' in paths:
+        skipped.append('class_references')
+    if 'tests/acquisition-retirement-refusals-test.php' in paths:
+        skipped.extend(['card_deposit_return', 'failed_card_fallback'])
+    if 'tests/native-paid-refunds-test.php' in paths:
+        skipped.extend(['card_capture', 'audit_rollback_before_send', 'refund_posting_and_replay', 'cancel_after_hosting_refund'])
+    return missing, {'verified': False, 'skipped_checks': skipped}
 
 
 def docker_daemon(environ):
@@ -118,11 +135,18 @@ def docker_daemon(environ):
     return {'host': host, 'source': source, 'refused': None}
 
 
-def mariadb_environment(environ):
+def mariadb_environment(environ, resources):
     """The caller inputs a MariaDB command gets, with the admitted daemon as DOCKER_HOST, and that daemon's receipt row."""
     daemon = docker_daemon(environ)
     inputs = {name: environ[name] for name in MARIADB_INPUTS if name in environ}
-    return dict(inputs, **({'DOCKER_HOST': daemon['host']} if daemon['host'] else {})), daemon
+    if daemon['host']:
+        inputs['DOCKER_HOST'] = daemon['host']
+        if not inputs.get('CONVERSION_MARIADB_PHP'):
+            directory = resources.enter_context(tempfile.TemporaryDirectory(prefix='mariadb-client-'))
+            root, image = resources.enter_context(php_suite.image_root(Path(directory)))
+            inputs.update(CONVERSION_MARIADB_PHP=str(root/'usr/bin/php8.4'), DOMAINS_MARIADB_CLIENT_ROOT=str(root))
+            daemon['client_image'] = image
+    return inputs, daemon
 
 
 def runtime_hashes(root):

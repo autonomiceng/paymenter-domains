@@ -26,7 +26,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, Regis
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{DetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue;
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader,StaffTime,State};
 /** One registrar account (a Domains server): its own state in the head, then Account, Balance and Sales,
  * with System checks on the rail. The rules every account shares are in Domains > Settings. Reached from the Registrars list. Each switch sits with
@@ -61,16 +61,7 @@ class RegistrarAccount extends DetailPage
     { $this->resetContent(); $this->accountActionCalled($action); }
     protected function saleSnapshots(Account $account): ?array
     {
-        if ($this->sales !== null) { return $this->sales; }
-        $catalogue = StaffCatalogue::routed();
-        if ($catalogue === null) { return null; }
-        $binding = AccountBindings::binding($account);
-        $sales = [];
-        Tld::where('server_id', $binding->serverId)->where('account_fingerprint', $binding->fingerprint)
-            ->chunkById(StaffCatalogue::ACCOUNT_BATCH, function ($rows) use ($catalogue, &$sales): void {
-                $sales += $catalogue->accountSales($rows);
-            });
-        return $this->sales = $sales;
+        return $this->sales ??= StaffCatalogue::routed()?->saleSnapshots(AccountBindings::binding($account));
     }
     private function checklist(Account $account): array
     {

@@ -7,7 +7,6 @@ from contextlib import contextmanager
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import fnmatch
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -24,11 +23,11 @@ import mariadb_server
 import native
 import test_workers
 import test_scheduling
+from test_scheduling import ORDER, history, order_commands
 
 ROOT = Path(__file__).resolve().parents[1]
 SUPERVISOR = Path(__file__).with_name('process_supervisor.py')
 CATEGORIES = ['lint', 'provider', 'contracts', 'native', 'ui', 'runner', 'package', 'mariadb']
-ORDER = ['lint', 'provider', 'contracts', 'runner', 'package', 'ui', 'native', 'mariadb']
 # Suites that run in the pristine native fixture, so they need PAYMENTER_TEST_APP.
 FIXTURE_SUITES = {'native', 'ui'}
 # The ui suite drives an existing Playwright and Chromium, which the clean environment would hide.
@@ -194,30 +193,6 @@ def bounded_jobs(requested, memory_mib, *, explicit=False):
         raise ValueError(f'Requested {requested} workers, but only {fitting} worker(s) fit the memory budget and host reserve.')
     return min(requested, fitting)
 
-def history(path):
-    result = {}
-    if path:
-        for row in json.loads(Path(path).read_text())['results']:
-            if row.get('cancelled'):
-                continue
-            seconds = float(row['seconds'])
-            if not math.isfinite(seconds) or seconds < 0:
-                raise ValueError('Invalid command duration in timing receipt.')
-            result[(row['kind'], row['argv'][-1])] = (row['exit'] != 0 or not row['runtime_unchanged'], seconds)
-    return result
-
-def order_commands(commands, previous=None):
-    previous = previous or {}
-    def priority(item):
-        index, (kind, argv) = item
-        # Previous failures run first, shortest first, for quick feedback. Longer
-        # passing commands start before shorter ones so short ones fill the
-        # tail; a command without a timing may be long and starts first.
-        failed, seconds = previous.get((kind, argv[-1]), (False, math.inf))
-        return (ORDER.index(kind), not failed, not failed and not test_scheduling.installed(kind, argv),
-                seconds if failed else -seconds, index)
-    return [command for _, command in sorted(enumerate(commands), key=priority)]
-
 def git_tree():
     """Return (tree, reason): the HEAD tree only for a clean checkout rooted here."""
     def git(*args):
@@ -296,8 +271,8 @@ def shutdown(process, graceful, *, supervised):
 def execute(argv, *, cwd, env, timeout=60, graceful=0, processes=None, index=None, rss_path=None, supervised=False):
     if rss_path is not None:
         supervised = True
-        argv = [sys.executable, str(SUPERVISOR), '--grace-seconds', str(max(graceful, 1)), '--',
-                '/usr/bin/time', '-f', '%M', '-o', str(rss_path), '--', *argv]
+        argv = [sys.executable, str(SUPERVISOR), '--grace-seconds', str(max(graceful, 1)),
+                '--rss', str(rss_path), '--', *argv]
     with subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           start_new_session=True) as process:
         if processes is not None:
@@ -333,7 +308,7 @@ def cancel_on_error(processes):
         raise
 
 def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, workers=None, worker_check=None, timings=None, only=None,
-        fail_fast=False, requested_jobs=None, memory_mib=None, jobs_explicit=False, lint_base=None, checkout=None, coverage=None, retry=frozenset(), docker_daemon=None):
+        fail_fast=False, requested_jobs=None, memory_mib=None, jobs_explicit=False, lint_base=None, checkout=None, coverage=None, ae_stripe=None, retry=frozenset(), docker_daemon=None):
     started_run = time.monotonic()
     image = os.environ.get('PHP_SUITE_IMAGE') if selected != ['mariadb'] else None
     php_version, php_packages = php_suite.installed_versions() if image else (None, {})
@@ -548,7 +523,7 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
                    'runner_error': runner_error, 'runner_error_detail': runner_error_detail, 'final_guard_complete': final_guard_complete,
                    'final_guard_error': final_guard_error, 'timings': timings, 'only_tests': sorted(set(only or [])),
                    'lint_base': lint_base, 'coverage': coverage, 'test_options': test_workers.test_options(), 'docker_daemon': docker_daemon,
-                   'git_tree': tree, 'git_tree_error': tree_error,
+                   'git_tree': tree, 'git_tree_error': tree_error, 'ae_stripe': ae_stripe,
                    'fail_fast': fail_fast, 'first_failure': first_failure, 'failures': failed_indexes,
                    'cancelled': cancelled, 'commands_planned': len(commands),
                    'plan': [{'index': index, 'kind': kind, 'argv': argv} for index, (kind, argv) in enumerate(commands)],
@@ -637,11 +612,13 @@ def lint_files(base=None):
                    and os.fsdecode(p).endswith('.php') and (ROOT/os.fsdecode(p)).is_file()})
 
 def main(*, launch=False):
-    # The timing receipt is the only argument the host must mount and rewrite.
+    if (ROOT/native.APP).exists():
+        os.environ.setdefault('PAYMENTER_TEST_APP', str(ROOT/native.APP))
     timing_option = argparse.ArgumentParser(add_help=False)
     timing_option.add_argument('--timings-from', metavar='RECEIPT', help='Run previous failures first, then longer commands first, within each category.')
-    parser = argparse.ArgumentParser(description=__doc__, parents=[timing_option])
+    parser = argparse.ArgumentParser(description=__doc__, parents=[timing_option], allow_abbrev=False)
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--all', action='store_true', help='Run MariaDB and then all pinned PHP suites, with separate receipts.')
     selection.add_argument('--suite', choices=CATEGORIES, action='append')
     selection.add_argument('--only', nargs='+', action='extend', metavar='TEST_PATH',
                            help='Run only exact registered test paths; not a full boundary run.')
@@ -654,6 +631,15 @@ def main(*, launch=False):
     args = parser.parse_args()
     if args.lint_base is not None and args.suite != ['lint']:
         parser.error('--lint-base requires --suite lint alone.')
+    if args.all:
+        if not os.environ.get('PAYMENTER_TEST_APP'):
+            parser.error('All suites require Paymenter: '+php_suite.RELEASE_FIX+'.')
+        # The database harness owns Docker. Only the second run enters the delegated, offline PHP scope.
+        command = [sys.executable, __file__, *(arg for arg in sys.argv[1:] if arg != '--all')]
+        if code := subprocess.call([*command, '--suite', 'mariadb']):
+            return code
+        os.environ.pop('DOMAINS_MARIADB_READ_COMMITTED', None)
+        os.execv(sys.executable, command)
     os.umask(0o077)
     checkout = git_tree()
     selected = args.suite or []
@@ -685,7 +671,11 @@ def main(*, launch=False):
         if 'mariadb' in selected and len(selected) > 1:
             raise ValueError('Run MariaDB separately from the pinned PHP suites.')
         test_workers.caller_settings(selected, args.only or [])
-        test_workers.pinned_inputs(ROOT, any(suites[kind] for kind in FIXTURE_SUITES.intersection(selected)), 'mariadb' in selected)
+        omitted, ae_stripe = set(), None
+        if FIXTURE_SUITES.intersection(selected) or 'mariadb' in selected:
+            omitted, ae_stripe = test_workers.pinned_inputs(ROOT, suites, selected, requested)
+        if omitted and coverage == 'full':
+            coverage = 'standalone'
     except BaseException as error:
         setup_failure(setup_output(), error)
         raise
@@ -701,11 +691,10 @@ def main(*, launch=False):
     output = setup_output()
     runtime = fixture = None
     workers = docker_daemon = None
+    resources = contextlib.ExitStack()
     try:
         previous = history(args.timings_from)
         Path(f'/proc/{os.getpid()}/task/{os.getpid()}/children').read_text()
-        if not Path('/usr/bin/time').is_file():
-            raise ValueError('GNU time (/usr/bin/time) is required for per-command peak RSS.')
         for name in selected:
             if name != 'lint' and not suites[name]:
                 if args.suite:
@@ -736,7 +725,7 @@ def main(*, launch=False):
         if binary:
             env.update(PAYMENTER_TEST_PHP=str(binary), PAYMENTER_TEST_CURL_EXTENSION=str(extension))
         if 'mariadb' in selected:
-            mariadb, docker_daemon = test_workers.mariadb_environment(os.environ)
+            mariadb, docker_daemon = test_workers.mariadb_environment(os.environ, resources)
             env.update(mariadb, DOMAINS_MARIADB_READ_COMMITTED=os.environ.get('DOMAINS_MARIADB_READ_COMMITTED','0'))
         if fixture:
             env.update(PAYMENTER_TEST_FIXTURE=str(fixture), PAYMENTER_TEST_NATIVE_EXTENSIONS=str(extension.parent),
@@ -756,7 +745,7 @@ def main(*, launch=False):
         for kind, paths in suites.items():
             if kind in selected:
                 for path in paths:
-                    if requested and path not in requested:
+                    if (requested and path not in requested) or path in omitted:
                         continue
                     argv = [sys.executable] if path.endswith('.py') else [php]
                     if kind == 'native' and path.endswith('.php') and env.get('DOMAINS_TEST_FIXTURE_COSTS') == '1':
@@ -776,12 +765,13 @@ def main(*, launch=False):
             worker_check = lambda: test_workers.verify(workers, runtime_snapshot)
         return run(commands, env, output, selected, suites, dependency, jobs=jobs, workers=workers, worker_check=worker_check,
                    timings=timings, only=args.only, fail_fast=args.fail_fast, requested_jobs=args.jobs, memory_mib=args.memory_mib,
-                   jobs_explicit=jobs_explicit, lint_base=args.lint_base, checkout=checkout, coverage=coverage,
+                   jobs_explicit=jobs_explicit, lint_base=args.lint_base, checkout=checkout, coverage=coverage, ae_stripe=ae_stripe,
                    retry=test_scheduling.known_failures(commands, previous), docker_daemon=docker_daemon)
     except BaseException as error:
         setup_failure(output, error)
         raise
     finally:
+        resources.close()
         shutil.rmtree(output/'workers', ignore_errors=True)
         if fixture:
             shutil.rmtree(fixture, ignore_errors=True)

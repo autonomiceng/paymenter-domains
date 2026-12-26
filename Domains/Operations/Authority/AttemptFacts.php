@@ -17,6 +17,27 @@ final readonly class AttemptFacts
 
     public function sealed(): bool { return $this->sealedAt !== null; }
 
+    public function definitelyUnsent(): bool
+    {
+        return $this->sendState === SendState::DefinitelyUnsent
+            && ($this->sealed() || $this->grantConsumedAt === null)
+            && !$this->unresolvedRead();
+    }
+
+    public function unresolvedRead(): bool
+    { return $this->readToken !== null || $this->readUntil !== null || $this->readUnresolved; }
+
+    public function orderedRelease(): bool
+    {
+        return $this->released && !$this->current && $this->claimedAt !== null
+            && $this->releasedAt !== null && $this->releasedAt >= $this->claimedAt;
+    }
+
+    public function recordedLease(): bool
+    {
+        return $this->claimedAt !== null && $this->claimUntil !== null && $this->claimedAt <= $this->claimUntil;
+    }
+
     /** A live pre-seal claim: current, unreleased and inside its deadline. */
     public function claiming(\DateTimeImmutable $now): bool
     { return $this->current && !$this->released && !$this->sealed() && !Operations::ended($this->claimUntil, $now); }

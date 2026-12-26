@@ -32,6 +32,10 @@ enum ReadCommand: string
     case Nameservers = 'GetDNS'; case Hosts = 'GetHosts'; case Srv = 'GetDomainSRVHosts';
     case Ds = 'GetDnsSec'; case HostStatus = 'CheckNSStatus';
 
+    /** OrderID and TransferOrderID share a format, but identify different orders. */
+    public static function validOrderId(mixed $value): bool
+    { return is_string($value) && preg_match('/^[1-9][0-9]{0,19}$/D', $value) === 1; }
+
     /** Exact parameters for the named read; no shared credential/mutation overrides. */
     public function validate(#[\SensitiveParameter] array $parameters): void
     {
@@ -60,7 +64,7 @@ enum ReadCommand: string
                 'CheckNSName' => is_string($value) && strlen($value) <= 253 && (bool) filter_var($value, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME),
                 'SLD' => is_string($value) && preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D', $value),
                 'TLD' => is_string($value) && strlen($value) <= 189 && preg_match('/^[a-z]{2,63}(?:\.[a-z]{2,63})*$/D', $value),
-                'OrderID', 'TransferOrderID' => is_string($value) && preg_match('/^[1-9][0-9]{0,19}$/D', $value),
+                'OrderID', 'TransferOrderID' => self::validOrderId($value),
                 'BeginDate', 'StartDate', 'EndDate' => is_string($value) && preg_match('/^\d{2}\/\d{2}\/\d{4}$/D', $value),
                 'Tab' => $value === 'IOwn',
                 'Display' => $value === 100,

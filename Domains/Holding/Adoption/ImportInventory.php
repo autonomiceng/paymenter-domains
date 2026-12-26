@@ -74,7 +74,7 @@ final readonly class ImportInventory
         foreach ($accounts as $server => $group) {
             foreach ($group['names'] ?? [] as $name => $day) { $claims[$group['environment']][$name][] = $server; }
         }
-        foreach (Tld::whereIn('server_id', array_keys($accounts))->get() as $tld) {
+        foreach (Tld::whereIn('server_id', array_keys($accounts))->select(['server_id', 'tld', 'catalogue_retained_annual_retail'])->cursor() as $tld) {
             $prices[$tld->server_id][$tld->tld] = (float) $tld->catalogue_retained_annual_retail > 0;
         }
         foreach (Domain::select(['id', 'domain', 'status', 'provenance', 'reservation_name', 'service_id', 'server_id',

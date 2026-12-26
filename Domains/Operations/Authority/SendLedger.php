@@ -14,15 +14,11 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
  */
 final class SendLedger
 {
-    /** Evidence that settles an attempt (OperationAttempts::hasAcquisitionSettlementEvidence), and what an unsealed one adds. */
-    private const SETTLED = ['observation', 'held', 'settlement', 'answer', PurchaseFinalAnswer::KIND];
-    private const UNSEALED = ['admission', 'reply', 'decision'];
-
     /** The contact step, false until read. */
     private ProfileAttempt|\Throwable|null|false $profile=false;
 
     /** @param list<object> $rows the step's attempts by ordinal @param array $claims OperationAttempts::CLAIM_KINDS evidence by attempt
-     * @param array<int,array<string,object>> $kinds each attempt's first row of each SETTLED and UNSEALED kind */
+     * @param array<int,array<string,object>> $kinds each attempt's first row of each settlement kind */
     private function __construct(private readonly int $operationId, public readonly StepKey $key, public readonly ?object $step,
         public readonly array $rows, public readonly array $claims, private readonly array $kinds) {}
 
@@ -46,7 +42,7 @@ final class SendLedger
         $kinds = [];
         if ($claimed) {
             foreach (DB::table(OperationSchema::EVIDENCE)->whereIn('operation_id', array_keys($claimed))->whereNotNull('attempt_id')
-                ->whereIn('kind', [...self::SETTLED, ...self::UNSEALED])->orderBy('id')->get() as $row) {
+                ->whereIn('kind', OperationAttempts::settlementKinds(unsealed: true))->orderBy('id')->get() as $row) {
                 $kinds[(int) $row->operation_id][(int) $row->attempt_id][$row->kind] ??= $row;
             }
         }
@@ -63,7 +59,7 @@ final class SendLedger
     {
         if ($attempt->purchaseEvidence?->positive() !== false) { return true; }
         $kinds = $this->kinds[$attempt->token->attemptId] ?? [];
-        return array_intersect_key($kinds, array_flip($unsealed ? [...self::SETTLED, ...self::UNSEALED] : self::SETTLED)) !== [];
+        return array_intersect_key($kinds, array_flip(OperationAttempts::settlementKinds($unsealed))) !== [];
     }
 
     /** ProfileAttempt::load for this request, read the first time a check asks. An unreadable step throws each time, as a fresh read does. */
@@ -76,7 +72,7 @@ final class SendLedger
         return $this->profile;
     }
 
-    /** OperationAttempts::evidence over these rows: the attempt's first row of a SETTLED or UNSEALED kind. A row that no longer decrypts throws. */
+    /** OperationAttempts::evidence over these rows: the attempt's first row of a settlement kind. A row that no longer decrypts throws. */
     public function first(AttemptToken $token, string $kind): ?array
     {
         $row = $this->kinds[$token->attemptId][$kind] ?? null;

@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Data\{CostUnit, DateEvidence, DomainSnapshot, Evidence, ExpiryPrecision, Query, QuoteEvidence, RenewalEvidence, RenewalStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RefusalKind;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, RegistrationCommand, ResponseParser};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand, RegistrationCommand, ResponseParser};
 
 /** Renewal assessment and command mapping. Operations owns admission and the send grant. */
 final class Renewal
@@ -30,7 +30,7 @@ final class Renewal
             $ref = $nested;
         }
         if ($reply->status !== 'success' || (!$grace && !in_array($reply->code, ['200', '1300'], true))) { return Registration::refusal($reply); }
-        return new RenewalEvidence($query, is_string($ref) && preg_match('/^[1-9][0-9]{0,19}$/D', $ref) ? $ref : null);
+        return new RenewalEvidence($query, ReadCommand::validOrderId($ref) ? $ref : null);
     }
 
     /** What the term limit, the expiry and the expired list settle without a price. Only Ordinary and Grace can still be sent. */

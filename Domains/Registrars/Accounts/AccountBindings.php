@@ -338,14 +338,20 @@ final class AccountBindings
         return $this->registry->reader($this->binding($account), $this->configuration($account, true), $balanceOnly);
     }
 
+    private function boundAccount(AccountBinding $expected): Account
+    {
+        $this->server($expected->serverId);
+        $account = Account::where('server_id', $expected->serverId)->sole();
+        $expected->requireMatch(self::binding($account));
+        return $account;
+    }
+
     /** Bound reads for a paid preflight. PayCheck can pass the reader it used to discover the binding. */
     public function acquisitionPreflightReader(AccountBinding $expected, ?Action $action = null, ?RegistrarDriver $reader = null): RegistrarDriver
     {
         if (!RegistrarRegistry::settings($expected)->targetedAcquisitionReads($action)) { return $this->boundReader($expected, $reader); }
         if (DB::transactionLevel() !== 0) { throw new \DomainException('TEST registration preflight is unavailable.'); }
-        $this->server($expected->serverId);
-        $account = Account::where('server_id', $expected->serverId)->sole();
-        $expected->requireMatch($this->binding($account));
+        $account = $this->boundAccount($expected);
         return $this->registry->registrationPreflightReader($expected, $this->configuration($account, true));
     }
 
@@ -363,9 +369,7 @@ final class AccountBindings
         return \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ReadRuntime::factory($expected,$clock,
             function(string $revision)use($expected):array {
                 OperationClaims::outside();
-                $this->server($expected->serverId);
-                $account=Account::where('server_id',$expected->serverId)->sole();
-                $expected->requireMatch($this->binding($account));
+                $account = $this->boundAccount($expected);
                 $credentials=$this->configuration($account,true);
                 $this->requireCredentialRevision($expected,$revision);
                 return $credentials;
@@ -380,9 +384,7 @@ final class AccountBindings
         return \Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::make($expected,$this,$clock,$features,$accepted,
             $renewalAccepted,$precheck,function(bool $write)use($expected):array {
                 OperationClaims::outside();
-                $this->server($expected->serverId);
-                $account=Account::where('server_id',$expected->serverId)->sole();
-                $expected->requireMatch($this->binding($account));
+                $account = $this->boundAccount($expected);
                 if ($write&&!$account->processing_enabled) { throw new RuntimeIneligible(RuntimeReason::ProcessingOff); }
                 return $this->configuration($account,true);
             },$managementAccepted,$testManagement);
@@ -413,10 +415,8 @@ final class AccountBindings
             if (!$this->registry->localEnrollment($expected->registrarKey) && !LocalAccountEnrollment::enrolled($account)) {
                 throw new ReadDeferred('Local offer enrollment unavailable.');
             }
-            // #387 owns local enrollment and its opaque, persisted revision. No inferred fallback.
-            if (!method_exists($this, 'credentialRevision')) { throw new \DomainException('Offer credential revision dependency unavailable.'); }
             $revision = $this->credentialRevision($expected, $fresh);
-            // #387's public read may use an existing InnoDB snapshot. Under writer locks also
+            // The public read may use an existing InnoDB snapshot. Under writer locks also
             // compare the current encrypted enrollment row, never the earlier snapshot alone.
             if (!hash_equals($revision, $this->localEnrollmentRevision($account, $credentials, $server))) {
                 throw new \DomainException('Offer credentials changed.');
@@ -490,9 +490,7 @@ final class AccountBindings
         \Paymenter\Extensions\Servers\Domains\Contracts\Clock $clock): \Paymenter\Extensions\Servers\Domains\Contracts\AdoptionSource
     {
         if (DB::transactionLevel() !== 0) { throw new \DomainException('Adoption read unavailable.'); }
-        $this->server($expected->serverId);
-        $account = Account::where('server_id', $expected->serverId)->sole();
-        $expected->requireMatch($this->binding($account));
+        $account = $this->boundAccount($expected);
         $credentials = $this->configuration($account, true);
         return $this->registry->adoptionReader($expected, $credentials, $clock);
     }

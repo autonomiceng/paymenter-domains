@@ -98,8 +98,13 @@ foreach (['Domains', 'tests'] as $directory) {
 foreach (array_diff_key($names->imports, $names->namespaces) as $name => $locations) {
     $names->references[$name] = array_merge($locations, $names->references[$name] ?? []);
 }
-$names->definitions += ClassMapGenerator::createMap($argv[2]);
-$names->testDefinitions += array_flip(PhpFileParser::findClasses($argv[3]));
+$paired = is_dir($argv[2]);
+if ($paired) {
+    $names->definitions += ClassMapGenerator::createMap($argv[2]);
+    $names->testDefinitions += array_flip(PhpFileParser::findClasses($argv[3]));
+} else {
+    $names->testDefinitions['StripeHttp'] = true;
+}
 $names->definitions += Facade::defaultAliases()->all();
 foreach (glob('Domains/Management/Contacts/Phone/*.zip') as $archive) {
     $zip = new ZipArchive;
@@ -114,6 +119,9 @@ foreach (glob('Domains/Management/Contacts/Phone/*.zip') as $archive) {
 
 $failed = false;
 foreach (array_diff_key($names->references, $names->definitions) as $name => $locations) {
+    if (!$paired && str_starts_with($name, 'Paymenter\\Extensions\\Gateways\\AeStripe\\')) {
+        continue;
+    }
     if (class_exists($name, false) || interface_exists($name, false) || trait_exists($name, false)
         || (($file = $loader->findFile($name)) && in_array($name, PhpFileParser::findClasses($file), true))) {
         continue;
@@ -127,6 +135,6 @@ foreach (array_diff_key($names->references, $names->definitions) as $name => $lo
     }
 }
 if (!$failed) {
-    echo count($names->references)." distinct class names resolved in Domains and tests.\n";
+    echo count($names->references)." distinct class names checked in Domains and tests".($paired ? "" : " (AE Stripe excluded)").".\n";
 }
 exit((int) $failed);

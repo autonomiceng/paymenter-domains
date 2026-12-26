@@ -42,12 +42,18 @@ final class DomainQueries
             ->whereNotIn('domains_domains.status',['active','cancelled','registration_rejected','transfer_rejected','departed'])->orWhere('domains_domains.provenance','adoption_pending')
             ->orWhere(fn($q)=>$q->where('domains_domains.status','active')->where(fn($q)=>$q->whereNull('domains_domains.provider_expires_at')->orWhere('domains_domains.provider_expires_at','<',app(Clock::class)->now()->modify('+1 day')->format('Y-m-d'))))
             ->orWhereExists(fn($rows)=>$own($rows,'domains_obligation_alerts')->whereNull('row.resolved_at'))
-            // A renewal that waits for staff, and a closed order whose money may still need a decision.
-            ->orWhereExists(fn($rows)=>$own($rows,'domains_operations')->where(fn($q)=>$q->whereIn('row.state',['queued','held','uncertain'])->orWhereNotNull('row.return_to')->orWhere('row.safe_code','refund_approved')))
+            // PendingOrder reads returns on rejected orders, including those closed unpaid (OperationEvent::Close).
+            // Keep both branches on the state index so the menu skips completed history.
+            ->orWhereExists(fn($rows)=>$own($rows,'domains_operations')->where(fn($q)=>$q
+                ->whereIn('row.state',['queued','held','uncertain'])
+                ->orWhere(fn($q)=>$q->where('row.state','rejected')->where(fn($q)=>$q->whereNotNull('row.return_to')->orWhere('row.safe_code','refund_approved')))))
             ->orWhereNotExists(fn($rows)=>$rows->selectRaw('1')->from('domains_accounts as row')->whereColumn('row.server_id','domains_domains.server_id')
                 ->whereColumn('row.registrar_key','domains_domains.registrar_key')->whereColumn('row.account_fingerprint','domains_domains.account_fingerprint')))
             ->toBase()->pluck('domains_domains.id')->all();
-        (clone $q)->reorder()->where('domains_domains.status','active')->whereIntegerNotInRaw('domains_domains.id',$ids)->chunkById(500,static function($page)use(&$ids):void {
+        // ReadStates needs the active holding's observation and identity. Leave the order snapshot and renewal policy out.
+        (clone $q)->reorder()->where('domains_domains.status','active')->whereIntegerNotInRaw('domains_domains.id',$ids)
+            ->select(['id','status','provenance','domain','server_id','registrar_key','account_fingerprint','authority_generation','provider_domain_id','observation'])
+            ->chunkById(500,static function($page)use(&$ids):void {
             $reads=new ReadStates($page);
             foreach($page as $d){
                 try{$read=$reads->of($d);$quiet=$read->readable&&!$read->stopped&&!$read->absent;}catch(\Throwable){$quiet=false;}

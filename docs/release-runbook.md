@@ -5,11 +5,40 @@ Use this checklist with [runtime composition](runtime.md) and the
 archive hash, environment, operator, time and independent acceptance receipts privately.
 Keep credentials, contact data, transfer codes and raw provider replies out of tickets.
 
+## Verify an upload
+
+Follow [Install](../README.md#install). Paymenter can log a hook failure and still report a successful upload.
+Check the Paymenter log for install or upgrade errors. From the Paymenter application directory, run
+
+```sh
+php artisan tinker --execute='dump(\Paymenter\Extensions\Servers\Domains\Installation\Verification::current());'
+```
+
+Expect `true` from this read-only check of the package, recorded migrations and physical schema. On an error
+or `false`, leave processing paused and follow [recovery](#schema-steps-after-launch). Never edit migration
+history to force a match.
+
+## Upgrade or remove
+
+- **Upgrade.** Turn off **Registrar requests** for every account, stop new work and drain workers. Keep a
+  tested backup of the database, encryption keys and current ZIP. Rehearse on a restored copy first.
+  Upload the new ZIP over the installed package, keeping the server records. [Verify the upload](#verify-an-upload)
+  and check retained domains, invoices and outstanding requests. Follow the [cutover checks](#qualification-and-installed-candidate)
+  before restarting workers. For schema changes, check the [baseline and upgrade rules](#stored-schema-changes-before-production)
+  before starting.
+- **Unused installation.** After a backup and drain, delete only unused, unconnected Domains servers through
+  **Extensions → Servers**. When nothing depends on the extension, remove `extensions/Servers/Domains/`
+  from the deployment, rebuild any route cache and restart PHP and queue workers. Keep the database and keys.
+  Upload the same ZIP to reinstall against retained history.
+- **Connected account.** Paymenter refuses to delete a server with a retained registrar account. Turn
+  **Registrar requests** off and keep the extension installed. Review open orders, payments and renewals before
+  changing who manages the domains. [Pausing](#rollback-boundaries) can still allow reconciliation reads.
+
 ## Qualification and installed candidate
 
-1. Start from a clean reviewed commit. Run the full suite as [testing](testing.md#setup) sets it up,
-   with `PAYMENTER_TEST_APP`. Retain `receipt.json`,
-   selected/omitted suites and command counts; a partial or skipped run is not a green run.
+1. Start from a clean reviewed commit. [Prepare the dependencies](testing.md#setup) and run
+   `python3 scripts/test.py --all` with the pinned AE Stripe export. Retain both receipts, selected and
+   omitted suites and command counts. A partial or skipped run cannot qualify a release.
 2. Build and verify a runtime archive in a fresh output directory:
 
    ```sh
@@ -19,13 +48,10 @@ Keep credentials, contact data, transfer codes and raw provider replies out of t
 
    Verification checks the embedded manifest and payload. Obtain the archive from a
    trusted source; a matching hash alone does not establish publisher identity.
-   Development fixtures and the supplied site
-   shell are separate artifacts and must not be added to the runtime ZIP.
-3. Rehearse native upload, install and uninstall/reinstall with synthetic holdings and money:
-   run the full suite (`python3 scripts/test.py`) with `PAYMENTER_TEST_APP` set ([testing](testing.md#setup)); its
-   native tests install the package through the native uploader. Also run the [MariaDB suite](testing.md#mariadb), which proves fresh install and
-   retained reinstall or upgrade on real MariaDB with empty and prefixed table names. Keep its
-   receipt separately; the default install tests use SQLite.
+   Keep development fixtures and site customizations out of the runtime ZIP.
+3. Check the receipts from step 1 for stock Paymenter upload, install, upgrade and uninstall/reinstall
+   with synthetic holdings and money. Native upload tests use SQLite. The [MariaDB suite](testing.md#mariadb)
+   checks fresh install and retained reinstall or upgrade with both empty and prefixed table names.
 4. Record the settings and acceptance checks below. Inspect both registrar accounts independently: binding/environment, exact accepted
    terms, annual renewal support, retail publication and selected seller. Install
    creates no account or sale offer. Processing, billing, optional reminders and every
@@ -38,11 +64,11 @@ Keep credentials, contact data, transfer codes and raw provider replies out of t
    repair these dates. Preserve provider-confirmed expiry and hosting dates. Repeat
    validation after privileged maintenance. Rebuild route caches and restart PHP/queue
    workers only after that check passes. Check the
-   native staff setup, owned pages, cart/checkout and invoice DTOs with the supplied
-   site shell. Cover engine absent, Enom-only, NameSilo-only and both holders; inspect
+   native staff setup, owned pages, cart/checkout and invoice DTOs with the deployed
+   theme. Cover engine absent, Enom-only, NameSilo-only and both holders; inspect
    long names, keyboard access, narrow layouts, errors and distinct renewal due/expiry
-   dates. Verify that only owner-safe DTO fields reach customer HTML. Shell/browser
-   acceptance is coordinated in its own repository and is not supplied by engine tests.
+   dates. Verify that only owner-safe DTO fields reach customer HTML. Test any custom theme or
+   panel separately on top of the stock checks.
 6. Before reopening, verify shared atomic cache/session storage, asynchronous queue,
    accepted account compositions, live-site confirmation, retry/worker deadlines and
    single boot authority against [runtime requirements](runtime.md). Check two scheduler

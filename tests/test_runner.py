@@ -72,6 +72,8 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual([(kind, argv[-1]) for kind, argv in run.call_args.args[0]], expected)
                 self.assertEqual(run.call_args.args[3], selected)
                 self.assertEqual(run.call_args.kwargs['only'], requested)
+                if 'mariadb' in selected:
+                    self.assertEqual(run.call_args.kwargs['ae_stripe'], {'verified': True, 'skipped_checks': []})
 
     def test_container_forwards_mounted_timing_receipt_and_requires_complete_output(self):
         suite = runner.php_suite
@@ -174,8 +176,10 @@ class RunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); (root/'Domains').mkdir(); (root/'output').mkdir()
             with mock.patch.object(runner, 'ROOT', root), mock.patch.object(runner, 'execute', return_value=(b'image unavailable', b'', 77, False)), contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(runner.run([('mariadb', ['probe'])], {}, root/'output', ['mariadb'], {}, jobs=4), 77)
+                ae = {'verified': False, 'skipped_checks': ['receipt_owner_contract']}
+                self.assertEqual(runner.run([('mariadb', ['probe'])], {}, root/'output', ['mariadb'], {}, jobs=4, ae_stripe=ae), 77)
             receipt = json.loads((root/'output/receipt.json').read_text())
+            self.assertEqual(receipt['ae_stripe'], ae)
             self.assertFalse(receipt['complete'])
             self.assertEqual(receipt['skipped_suites'], ['mariadb'])
             self.assertTrue(receipt['results'][0]['skipped'])
@@ -234,6 +238,19 @@ class RunnerTests(unittest.TestCase):
             with mock.patch.object(runner, 'ROOT', root), self.assertRaisesRegex(ValueError, 'JavaScript'):
                 runner.manifest()
 
+    def test_all_requires_a_green_database_run_before_the_offline_suites(self):
+        with mock.patch.dict(os.environ, {'PAYMENTER_TEST_APP': 'pristine'}), \
+             mock.patch.object(sys, 'argv', ['test.py', '--all', '--jobs', '1']), \
+             mock.patch.object(subprocess, 'call', side_effect=[77, 0]) as database, \
+             mock.patch.object(os, 'execv', side_effect=SystemExit) as offline:
+            self.assertEqual(runner.main(), 77)
+            offline.assert_not_called()
+            with self.assertRaises(SystemExit):
+                runner.main()
+            command = [sys.executable, runner.__file__, '--jobs', '1']
+            self.assertEqual(database.call_args.args[0], [*command, '--suite', 'mariadb'])
+            offline.assert_called_once_with(sys.executable, command)
+
     def test_default_boundary_keeps_every_registered_command_and_lint(self):
         suites = runner.manifest()
         with tempfile.TemporaryDirectory() as temp, \
@@ -244,8 +261,28 @@ class RunnerTests(unittest.TestCase):
              mock.patch.object(runner, 'prepare', return_value=(Path(temp)/'runtime', Path(temp)/'runtime/php', Path(temp)/'runtime/curl.so')), \
              mock.patch.object(runner, 'run', return_value=0) as run, contextlib.redirect_stdout(io.StringIO()):
             (Path(temp)/'runtime').mkdir()
+            with mock.patch.object(runner.native, 'ae_source', return_value=None), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(runner.main(), 0)
+                standalone = run.call_args.args[0]
+                self.assertEqual(run.call_args.kwargs['coverage'], 'standalone')
+                ae = run.call_args.kwargs['ae_stripe']
+                self.assertFalse(ae['verified'])
+                self.assertIn('card_capture', ae['skipped_checks'])
+                self.assertIn('class_references', ae['skipped_checks'])
+                self.assertIn('receipt_owner_contract', ae['skipped_checks'])
+                pair = next(path for path in suites['native'] if path.startswith('tests/paired/'))
+                self.assertIn(pair, ae['skipped_checks'])
+                with mock.patch.object(sys, 'argv', ['test.py', '--only', pair]), self.assertRaises(ValueError):
+                    runner.main()
+                run.assert_called_once()
+                with mock.patch.object(sys, 'argv', ['test.py', '--suite', 'mariadb']):
+                    self.assertEqual(runner.main(), 0)
+                    self.assertEqual(run.call_args.kwargs['ae_stripe'], {'verified': False, 'skipped_checks': ['receipt_owner_contract']})
             self.assertEqual(runner.main(), 0)
+            self.assertEqual(run.call_args.kwargs['ae_stripe'], {'verified': True, 'skipped_checks': []})
         commands = run.call_args.args[0]
+        self.assertEqual(standalone, [(kind, argv) for kind, argv in commands
+                                      if kind != 'native' or not argv[-1].startswith('tests/paired/')])
         expected = [(kind, path) for kind, paths in suites.items() if kind != 'mariadb' for path in paths]
         expected.sort(key=lambda item: (runner.ORDER.index(item[0]), not (item[0]=='native' and Path(item[1]).name.startswith(('test_installed_package','test_installed_namesilo_enrollment')))))
         self.assertEqual([(kind, argv[-1]) for kind, argv in commands if kind != 'lint'], expected)

@@ -14,11 +14,15 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, 
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, CostUnit, Environment, Money, NameserverEvidence, Query as OrderQuery, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionRetirement, CheckoutEvidence, PayCheck, UnpaidAcquisitionProof,
 };
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDnsController;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
@@ -33,6 +37,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
 require_once __DIR__.'/LifecycleProof.php';
@@ -232,6 +237,77 @@ final class ConsumerFixtures
         self::requireSyntheticRun();
         $domain = Domain::findOrFail(self::id($holdingRef, 'holding'));
         $domain->update(['observation' => ObservationProjection::recordNameservers($domain, $nameservers)]);
+    }
+
+    /** Page tests also run on a disposable, socket-only MariaDB instance. */
+    private static function requirePageTest(): void
+    {
+        $db = DB::connection();
+        if ($db->getDriverName() === 'sqlite') {
+            self::requireSyntheticRun();
+            return;
+        }
+        if (!app()->runningInConsole() || !app()->environment('testing') || $db->getDriverName() !== 'mariadb'
+            || !$db->getConfig('unix_socket') || $db->getPdo()->query('SELECT DATABASE()')->fetchColumn() !== 'speed') {
+            throw new \DomainException('Page fixtures require a disposable console test database.');
+        }
+    }
+
+    /** Old, finished requests and daily provider totals for page query plans. No sends or active reservations. */
+    public static function seedPageHistory(string $holdingRef, int $rows): void
+    {
+        self::requirePageTest();
+        $domain = Domain::findOrFail(self::id($holdingRef, 'holding'));
+        if (!DemoData::is($domain)) { throw new \DomainException('History requires a demo holding.'); }
+        $template = (new Operation([
+            'domain_id' => $domain->id, 'service_id' => $domain->service_id, 'server_id' => $domain->server_id,
+            'registrar_key' => $domain->registrar_key, 'account_fingerprint' => $domain->account_fingerprint,
+            'authority_generation' => $domain->authority_generation, 'action' => 'lock', 'term' => 1,
+            'state' => 'succeeded', 'funding_basis' => 'offline_demo', 'payload' => [],
+            'policy' => ['offline_demo' => true, 'management' => ['input' => ['locked' => true]]],
+        ]))->getAttributes();
+        DB::transaction(static function () use ($template, $rows): void {
+            $batch = bin2hex(random_bytes(16));
+            $account = hash('sha256', $batch);
+            $at = app(Clock::class)->now();
+            for ($offset = 0; $offset < $rows; $offset += 200) {
+                $requests = $calls = [];
+                for ($i = $offset; $i < min($offset + 200, $rows); $i++) {
+                    $at = $at->modify('-1 day');
+                    $requests[] = $template + ['operation_key' => "history:$batch:$i",
+                        'completed_at' => $at, 'created_at' => $at, 'updated_at' => $at];
+                    $calls[] = ['account' => $account, 'day' => $at->format('Y-m-d'), 'used' => 1];
+                }
+                Operation::query()->insert($requests);
+                DB::table(EnomLiveCallSchema::TABLE)->insert($calls);
+            }
+        });
+    }
+
+    /** Give only the DNS page the registrar's capabilities, with no transport or send authority. */
+    public static function enableDnsPage(): void
+    {
+        self::requirePageTest();
+        $offline = static fn () => throw new \LogicException('No registrar calls in a page fixture.');
+        $ports = new OwnerPorts(static fn (AccountBinding $binding) => match ($binding->registrarKey) {
+            'enom' => new Enom\Management($binding, $offline),
+            'namesilo' => new NameSilo\Management($binding, $offline),
+        });
+        app()->when(OwnedDnsController::class)->needs(OwnedDomains::class)
+            ->give(static fn ($app) => $app->makeWith(OwnedDomains::class, ['ports' => $ports]));
+    }
+
+    /** A complete list of registrar DNS records on the registrar's own nameservers. */
+    public static function observeDns(string $holdingRef, array $records): void
+    {
+        self::requirePageTest();
+        $domain = Domain::findOrFail(self::id($holdingRef, 'holding'));
+        $profile = Profiles::of($domain->registrar_key) ?? throw new \DomainException('Unknown fixture registrar.');
+        $now = app(Clock::class)->now();
+        $delegation = NameserverEvidence::observed($profile->nameservers, $profile->nameserverSource, $now);
+        $domain->observation = ObservationProjection::recordNameservers($domain, $delegation);
+        ObservationRecords::save($domain, ['dns' => ['state' => 'complete', 'records' => $records],
+            'srv' => ['state' => 'complete', 'records' => []]], $now);
     }
 
     /** Staff action on a fixture through the same one-use review and locks as the native staff page. */
