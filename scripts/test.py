@@ -637,7 +637,8 @@ def lint_files(base=None):
                    and os.fsdecode(p).endswith('.php') and (ROOT/os.fsdecode(p)).is_file()})
 
 def main(*, launch=False):
-    # The timing receipt is the only argument the host must mount and rewrite.
+    if (ROOT/native.APP).exists():
+        os.environ.setdefault('PAYMENTER_TEST_APP', str(ROOT/native.APP))
     timing_option = argparse.ArgumentParser(add_help=False)
     timing_option.add_argument('--timings-from', metavar='RECEIPT', help='Run previous failures first, then longer commands first, within each category.')
     parser = argparse.ArgumentParser(description=__doc__, parents=[timing_option])

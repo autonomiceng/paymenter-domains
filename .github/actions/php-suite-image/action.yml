@@ -46,7 +46,7 @@ runs:
         fi
     - if: steps.load.outputs.ready != 'true'
       shell: bash
-      run: python3 scripts/bootstrap.py --download
+      run: python3 scripts/bootstrap.py --download --only image
     - id: archive
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
