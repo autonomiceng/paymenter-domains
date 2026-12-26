@@ -80,8 +80,8 @@ final readonly class OperationWriter
     {
         self::requireTransaction(); $facts = OperationAttempts::attempt($token, true);
         $now = $this->clock->now();
-        if (!$facts?->current || $facts->sealed() || $facts->released || !OperationAttempts::definitelyUnsent($facts)
-            || !OperationAttempts::recordedLease($facts) || $now < $facts->claimedAt) { return Transition::Stale; }
+        if (!$facts?->current || $facts->sealed() || $facts->released || !$facts->definitelyUnsent()
+            || !$facts->recordedLease() || $now < $facts->claimedAt) { return Transition::Stale; }
         $this->archive($facts, $now);
         return Transition::Applied;
     }
@@ -134,7 +134,7 @@ final readonly class OperationWriter
         self::requireTransaction();
         $facts = OperationAttempts::attempt($token, true);
         $now = $this->clock->now();
-        if (!$facts?->claiming($now) || !OperationAttempts::definitelyUnsent($facts)
+        if (!$facts?->claiming($now) || !$facts->definitelyUnsent()
             || $facts->claimedAt === null || $now < $facts->claimedAt) { return Transition::Stale; }
         $this->append($token->operationId, $token->attemptId, 'capacity', 'local', 'deferred', $counted ? [] : ['counted' => false], 'capacity');
         $this->archive($facts, $now);
@@ -149,7 +149,7 @@ final readonly class OperationWriter
         $now = $this->clock->now();
         if (!$facts?->current || $facts->released || Operations::ended($facts->claimUntil, $now)
             || $facts->claimedAt === null || $now < $facts->claimedAt
-            || ($facts->sealed() ? OperationAttempts::unresolvedRead($facts) : !OperationAttempts::definitelyUnsent($facts))) {
+            || ($facts->sealed() ? $facts->unresolvedRead() : !$facts->definitelyUnsent())) {
             return Transition::Stale;
         }
         if ($facts->sealed() && $this->recordReply($token, WireOutcome::localRefusal('test_capacity')) !== Transition::Applied) {

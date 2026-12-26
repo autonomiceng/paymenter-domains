@@ -29,32 +29,16 @@ final class OperationAttempts
         return ['observation', 'held', 'settlement', 'answer', PurchaseFinalAnswer::KIND, ...($unsealed ? ['admission', 'reply', 'decision'] : [])];
     }
 
-    public static function definitelyUnsent(AttemptFacts $attempt): bool
-    {
-        return $attempt->sendState === SendState::DefinitelyUnsent
-            && ($attempt->sealed() || $attempt->grantConsumedAt === null)
-            && !self::unresolvedRead($attempt);
-    }
-
-    public static function unresolvedRead(AttemptFacts $attempt): bool
-    { return $attempt->readToken !== null || $attempt->readUntil !== null || $attempt->readUnresolved; }
-
     /** $ledger: the rows a list read for the whole page (SendLedger), in place of reads for this attempt. */
     public static function releasedUnsent(AttemptFacts $attempt, bool $lock = false, ?SendLedger $ledger = null): bool
     {
-        return self::orderedRelease($attempt)
+        return $attempt->orderedRelease()
             && ($attempt->sealed() ? self::sealedRefusal($attempt, $lock, $ledger) : self::unsealedUnsent($attempt, $lock, $ledger));
-    }
-
-    private static function orderedRelease(AttemptFacts $attempt): bool
-    {
-        return $attempt->released && !$attempt->current && $attempt->claimedAt !== null
-            && $attempt->releasedAt !== null && $attempt->releasedAt >= $attempt->claimedAt;
     }
 
     public static function unsealedUnsent(AttemptFacts $attempt, bool $lock, ?SendLedger $ledger = null): bool
     {
-        return !$attempt->sealed() && self::definitelyUnsent($attempt)
+        return !$attempt->sealed() && $attempt->definitelyUnsent()
             && !($ledger ? $ledger->settled($attempt, unsealed: true) : self::hasAcquisitionSettlementEvidence($attempt->token, $lock, unsealed: true));
     }
 
@@ -62,7 +46,7 @@ final class OperationAttempts
     public static function sealedRefusal(AttemptFacts $attempt, bool $lock = false, ?SendLedger $ledger = null): bool
     {
         if (!$attempt->sealed() || $attempt->claimedAt === null || $attempt->sealedAt < $attempt->claimedAt
-            || !self::definitelyUnsent($attempt)) { return false; }
+            || !$attempt->definitelyUnsent()) { return false; }
         $token = $attempt->token;
         $evidence = static fn (string $kind): ?array => $ledger ? $ledger->first($token, $kind) : self::evidence($token->operationId, $token->attemptId, $kind, $lock);
         $reply = $evidence('reply');
@@ -110,7 +94,7 @@ final class OperationAttempts
                 $proof = $evidence[$facts->token->attemptId] ?? [];
                 $claim = $proof['claim']['evidence'] ?? [];
                 $capacity = $proof['test_capacity']['evidence'] ?? null;
-                if ($facts->token->ordinal !== $index + 1 || !self::recordedLease($facts)
+                if ($facts->token->ordinal !== $index + 1 || !$facts->recordedLease()
                     || in_array(self::UNREADABLE, $proof, true)
                     || ($proof['claim']['source'] ?? null) !== 'local' || ($proof['claim']['outcome'] ?? null) !== 'claimed'
                     || ($claim['identity'] ?? null) !== $facts->token->claimKey || !is_string($proof['claim']['recorded_at'] ?? null)
@@ -148,15 +132,10 @@ final class OperationAttempts
         }
     }
 
-    public static function recordedLease(AttemptFacts $attempt): bool
-    {
-        return $attempt->claimedAt !== null && $attempt->claimUntil !== null && $attempt->claimedAt <= $attempt->claimUntil;
-    }
-
     public static function replaceable(AttemptFacts $attempt, \DateTimeImmutable $now, bool $lock = false): bool
     {
         return self::releasedUnsent($attempt, $lock) || ($attempt->current && !$attempt->released && !$attempt->sealed()
-            && self::recordedLease($attempt) && Operations::ended($attempt->claimUntil, $now) && self::unsealedUnsent($attempt, $lock));
+            && $attempt->recordedLease() && Operations::ended($attempt->claimUntil, $now) && self::unsealedUnsent($attempt, $lock));
     }
 
     public static function step(int $operationId, StepKey $key, bool $lock = false): ?object

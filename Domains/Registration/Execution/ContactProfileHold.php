@@ -177,7 +177,7 @@ final class ContactProfileHold
     private static function unsentContact(ProfileAttempt $row, bool $retry = false): bool
     {
         return match ($row->state()) {
-            'ready' => OperationAttempts::definitelyUnsent($row->facts),
+            'ready' => $row->facts->definitelyUnsent(),
             // The grant is spent before the exchange. Only the worker's local refusal can settle it as unsent.
             'unsent' => !$retry,
             default => false,
