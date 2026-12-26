@@ -5,7 +5,7 @@ repository alone. A pass covers the named fixtures and says nothing about a live
 
 ## Setup
 
-Use a full Git clone on Linux x86-64 with Python 3.12+, local Docker with BuildKit and a user who can run Docker.
+Use a full Git clone on Linux x86-64 with Python 3.12+ and access to a local rootful Docker daemon with BuildKit.
 The runner uses cgroup v2 with memory and swap limits, a systemd user session, rootless `runc`, `unshare` and
 unprivileged user namespaces. Run as your normal user. No host PHP, Composer, Node or database is needed.
 
