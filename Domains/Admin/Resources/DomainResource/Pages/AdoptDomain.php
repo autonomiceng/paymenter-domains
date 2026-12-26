@@ -50,32 +50,50 @@ class AdoptDomain extends Page
             && ($this->target['service'] || AdoptionDraft::allowed(Staff::viewer(Auth::user())));
     }
 
-    public function mount(): void { $this->scan(); }
+    public function mount(): void { $this->refreshList(); }
     public function hydrate(): void { abort_unless(Staff::can(Staff::ADOPT_PREVIEW), 403); }
 
     protected function getHeaderActions(): array
     {
         return [Sheet::button(Action::make('refreshList')->label('Refresh')->visible(fn () => !$this->target)
-            ->action(fn () => $this->scan()))];
+            ->action(fn () => $this->refreshList()))];
+    }
+
+    private function refreshList(): void
+    {
+        abort_unless(Staff::can(Staff::ADOPT_PREVIEW) && !$this->target, 403);
+        $this->reset('adoptedId', 'refusal', 'rows');
+        $this->accounts = app(ImportInventory::class)->accounts();
+        if ($this->accounts) { $this->js('$wire.scan()'); }
+        unset($this->cachedSchemas['content']);
+    }
+
+    private function pending(): array
+    {
+        return array_filter($this->accounts, fn ($group) => !isset($group['names']) && !isset($group['error']));
     }
 
     public function scan(?int $retry = null): void
     {
         abort_unless(Staff::can(Staff::ADOPT_PREVIEW) && !$this->target, 403);
+        $id = $retry ?? array_key_first($this->pending());
+        if ($id === null) { return; }
+        $group = $this->accounts[$id] ?? abort(422);
         $this->reset('adoptedId', 'refusal');
         $inventory = app(ImportInventory::class);
-        if ($retry === null) { $this->accounts = $inventory->accounts(); }
-        foreach ($this->accounts as $id => $group) {
-            if ($retry !== null && $retry !== $id) { continue; }
-            unset($group['names'], $group['error']);
-            try { $group['names'] = $inventory->scan($id); }
-            catch (\BadMethodCallException) { $group['error'] = 'Not supported by this registrar.'; }
-            catch (\Throwable $e) { $this->diagnostic($e, 'inventory'); $group['error'] = "Couldn't get the full list."; }
-            $this->accounts[$id] = $group;
-        }
-        $this->rows = $inventory->unmatched($this->accounts);
-        foreach ($this->accounts as $id => $group) {
-            $this->accounts[$id]['names'] = array_intersect_key($group['names'] ?? [], $this->rows[$id] ?? []);
+        unset($group['names'], $group['error']);
+        try { $group['names'] = $inventory->scan($id); }
+        catch (\BadMethodCallException) { $group['error'] = 'Not supported by this registrar.'; }
+        catch (\Throwable $e) { $this->diagnostic($e, 'inventory'); $group['error'] = "Couldn't get the full list."; }
+        $this->accounts[$id] = $group;
+        $pending = $this->pending();
+        $this->rows = $inventory->unmatched(array_diff_key($this->accounts, $pending));
+        if ($pending && $retry === null) { $this->js('$wire.scan()'); }
+        // Keep all claims until the last account has had a chance to report a duplicate.
+        if (!$pending) {
+            foreach ($this->accounts as $id => $group) {
+                $this->accounts[$id]['names'] = array_intersect_key($group['names'] ?? [], $this->rows[$id] ?? []);
+            }
         }
         unset($this->cachedSchemas['content']);
     }
@@ -83,7 +101,7 @@ class AdoptDomain extends Page
     public function choose(int $account, string $name): void
     {
         $row = $this->rows[$account][$name] ?? null;
-        abort_unless($row && !$row['problem'] && !$this->target, 422);
+        abort_unless($row && !$row['problem'] && !$this->target && !$this->pending(), 422);
         $this->reset('adoptedId', 'refusal', 'review');
         $this->target = compact('account', 'name') + $row;
         unset($this->cachedSchemas['content']);
@@ -179,15 +197,17 @@ class AdoptDomain extends Page
     {
         if ($this->ticket) { return $schema->components([Sheet::single($this->summary())]); }
         $sections = [];
+        $pending = $this->pending();
         $owners = collect($this->rows)->flatMap(fn ($group) => array_column($group, 'customer'))->filter()->unique();
         $labels = Staff::can('admin.users.view') ? User::whereKey($owners->all())->get()->keyBy('id') : [];
         if ($this->adoptedId) { $sections[] = $this->completed(Domain::findOrFail($this->adoptedId)); }
         if (!$this->accounts) { $sections[] = self::line('accounts', 'Connect a registrar account under Registrars.'); }
-        elseif (!array_filter($this->rows) && !array_column($this->accounts, 'error')) {
+        elseif (!$pending && !array_filter($this->rows) && !array_column($this->accounts, 'error')) {
             $sections[] = self::line('empty', 'No domains to import from '.collect($this->accounts)->pluck('label')->join(', ', ' or ').'.');
         } else {
             foreach ($this->accounts as $id => $group) {
                 $rows = [];
+                if (isset($pending[$id])) { $rows[] = Row::notice('loading-'.$id, Value::state(State::Checking, Reader::Staff)); }
                 if ($error = $group['error'] ?? null) {
                     $rows[] = self::line('failed-'.$id, $error, $this->target ? null : Sheet::button(Action::make('retry'.$id)->label('Try again')->action(fn () => $this->scan($id))))->named('inventory-retry');
                 }
@@ -195,7 +215,7 @@ class AdoptDomain extends Page
                     $open = ($this->target['account'] ?? null) === $id && $this->target['name'] === $name;
                     $label = $row['service'] ? 'Check domain' : 'Choose customer';
                     $key = 'choose'.$id.'_'.count($rows);
-                    $button = $this->target || $row['problem'] ? null : Sheet::button(Action::make($key)->label($label)
+                    $button = $pending || $this->target || $row['problem'] ? null : Sheet::button(Action::make($key)->label($label)
                         ->extraAttributes(['aria-label' => $label.' for '.$name])->action(fn () => $this->choose($id, $name)));
                     $expiry = $row['day'] ? 'Expires '.Fact::day($row['day'])->text : null;
                     $rows[] = Row::noticeText($key, Value::fact(Fact::host($name) ?? Fact::entered($name), $expiry), $button)->named('inventory');

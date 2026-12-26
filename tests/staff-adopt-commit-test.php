@@ -29,11 +29,13 @@ $ns = Account::where('registrar_key','namesilo')->sole()->server_id;
 $enom = $binding->serverId;
 $otherWire = new class implements DeadlineTransport {
     public bool $down = true;
+    public int $calls = 0;
     public array $names = ['garden.com'];
     public function send(WireEnvironment $e, RequestContext $c, RegistrarRequest $r, string $key): TransportResponse
     { throw new LogicException('Unbounded read'); }
     public function sendWithin(WireEnvironment $e, RequestContext $c, RegistrarRequest $r, string $key, int $timeout): TransportResponse
     {
+        $this->calls++;
         if ($this->down) { throw new RuntimeException('PRIVATE'); }
         $reply = match ($r->command) {
             'listDomains' => ['domains'=>array_map(fn ($name) => ['domain'=>$name,'expires'=>'2027-04-12'],$this->names),
@@ -56,7 +58,8 @@ $list = static function (array $names) use ($wire): void {
         <StartPosition>1</StartPosition><EndPosition>$count</EndPosition><NextRecords>0</NextRecords><DomainCount>$count</DomainCount></GetDomains>";
 };
 $list(['example','studio']);
-$open = fn ($user) => Livewire::actingAs($user)->test(AdoptDomain::class);
+$draw = fn ($user) => Livewire::actingAs($user)->test(AdoptDomain::class);
+$open = fn ($user) => $draw($user)->call('scan')->call('scan');
 $full = staffUser([...$permissions,'admin.orders.create','admin.services.create','admin.users.view']);
 if (isset($argv[1]) && is_dir($argv[1])) {
     require_once __DIR__.'/Support/panel-render.php';
@@ -76,7 +79,8 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     DB::table('domains_prices')->where('action','renew')->update(['cost_enabled'=>null]);
     $capture('offline', $open($full));
     $otherWire->down = false;
-    $page = $open($full); $capture('list',$page);
+    $page = $draw($full); $capture('loading',$page);
+    $capture('list',$page->call('scan')->call('scan'));
     $page->call('choose',$ns,'garden.com')->set('customer',(string)$owner->id);
     $capture('check',$page);
     $page->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready');
@@ -101,9 +105,15 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     $capture('empty',$open($full));
     $nativeSuccessful=true; return;
 }
-$open(staffUser([Staff::VIEW]))->assertForbidden();
-$open(staffUser([Staff::ADOPT_PREVIEW]))->assertForbidden();
+$draw(staffUser([Staff::VIEW]))->assertForbidden();
+$draw(staffUser([Staff::ADOPT_PREVIEW]))->assertForbidden();
 same([], $wire->calls, 'No discovery without view and preview');
+$first = $draw($staff)->assertSuccessful();
+same([0,0], [count($wire->calls),$otherWire->calls], 'Opening the import page reads neither registrar');
+$first->call('scan');
+same([1,0], [count($wire->calls),$otherWire->calls], 'First load reads only Enom');
+expect(isset($first->get('rows')[$enom]['studio.com']), 'First list is available while another account is pending');
+$first->call('choose',$enom,'studio.com')->assertStatus(422);
 config(['domains.adoption.enabled'=>false]);
 $preview = $open(staffUser([Staff::VIEW,Staff::ADOPT_PREVIEW]))->assertSuccessful();
 same($service->id,$preview->get('rows')[$enom]['example.com']['service'],'Preview finds a staged native service');
@@ -111,7 +121,10 @@ $preview->call('choose',$enom,'example.com')->set('reason','Verified customer')-
 same(0, Domain::count(), 'Preview cannot confirm');
 config(['domains.adoption.enabled'=>true]);
 $used = DB::table('domains_read_budgets')->where('server_id',$enom)->value('used');
-$page = $open($staff)->assertSuccessful()->assertDontSee($owner->email)->assertDontSee('PRIVATE');
+$page = $draw($staff)->call('scan');
+$before = [count($wire->calls), $otherWire->calls];
+$page->call('scan')->assertSuccessful()->assertDontSee($owner->email)->assertDontSee('PRIVATE');
+same([$before[0], $before[1]+1], [count($wire->calls), $otherWire->calls], 'Second load reads only NameSilo');
 expect(isset($page->get('accounts')[$ns]['error']), 'One account down');
 same($service->id, $page->get('rows')[$enom]['example.com']['service'], 'import.list: Matching service on the other account is usable');
 same($used+1, DB::table('domains_read_budgets')->where('server_id',$enom)->value('used'), 'List charged to account read budget');
@@ -136,8 +149,9 @@ same([false,false,true,true], [isset($moved[$enom]['example.com']),isset($cancel
     'Moved and cancelled services still block conflicts without offering local checks');
 $usage = DB::table('domains_read_budgets')->where('server_id',$enom);
 $usage->update(['used'=>AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT]);
-$page->call('scan',$enom);
+$page->call('mountAction','refreshList')->assertSet('rows',[])->call('scan')->call('scan');
 same($calls, count($wire->calls), 'Listing leaves checkout capacity untouched');
+expect(isset($page->get('rows')[$ns]['garden.com']), 'Refresh continues after the first account fails');
 expect(isset($page->get('accounts')[$enom]['error']), 'Exhausted budget does not look empty');
 same($service->id,$page->get('rows')[$enom]['example.com']['service'],'Can check an existing service without a list');
 $usage->update(['used'=>1]);

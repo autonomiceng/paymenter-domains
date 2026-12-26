@@ -201,8 +201,9 @@ $second=Service::withoutEvents(function()use($service){
     $copy=$service->replicate();$copy->status='pending';$copy->save();
     $copy->properties()->create(['key'=>'domain','value'=>$GLOBALS['importName']]);return $copy;
 });
-$page=Livewire::actingAs($staff)->test(AdoptDomain::class)
-    ->call('choose',$server->id,$GLOBALS['importName'])->set('reason','Verified service ownership')->call('check')
+$page=Livewire::actingAs($staff)->test(AdoptDomain::class);
+foreach ($page->get('accounts') as $_) { $page->call('scan'); }
+$page->call('choose',$server->id,$GLOBALS['importName'])->set('reason','Verified service ownership')->call('check')
     ->assertSet('standard',false)->set('standard',true)->call('confirm')->assertHasNoErrors();
 $import=Domain::findOrFail($page->get('adoptedId'));
 expect(!Eligibility::unproven($import),'Staff can confirm during import');
