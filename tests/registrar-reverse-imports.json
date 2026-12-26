@@ -65,7 +65,6 @@
  "Registrars/Accounts/EnomLiveActivation.php": [
   "Registrars\\Accounts\\NameSiloFeatureSettings",
   "Registrars\\Enom\\Accounts\\EnomLive",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
   "Registrars\\Enom\\ActivationEvidence",
   "Registrars\\NameSilo\\ActivationEvidence"
  ],
@@ -144,8 +143,7 @@
  ],
  "Staff/Settings/StaffSettingsReview.php": [
   "Registrars\\Accounts\\EnomLiveActivation",
-  "Registrars\\Enom\\Accounts\\ApiCallLimits",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal"
+  "Registrars\\Enom\\Accounts\\ApiCallLimits"
  ],
  "Staff/Settings/StaffSettingsWrites.php": [
   "Registrars\\Accounts\\EnomLiveActivation",

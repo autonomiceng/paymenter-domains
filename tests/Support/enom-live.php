@@ -172,13 +172,7 @@ $write('probe');
 require_once __DIR__.'/installed-offer-evidence.php';
 $tld=installedOfferEvidence($binding,$clock);
 $write('acceptance',['sell'=>['terms'=>['com'=>['longest'=>1,'transfer'=>false]]]]);
-foreach(['renewal'=>EnomTestRenewal::class] as $action=>$class){
-    $server->settings()->create(['key'=>$class::KEY,'encrypted'=>true,'type'=>'string','value'=>json_encode(['fingerprint'=>$binding->fingerprint,...$class::protocol($binding)])]);
-    expect(!$class::accepted($binding),'A TEST acceptance row with even the live fingerprint and route grants no live authority');
-    $deny(fn()=>$write('test_'.$action,['accept'=>true,'verified'=>true]));
-    $deny(fn()=>$write('live_'.$action,['accept'=>true,'verified'=>true]));expect(!$class::accepted($binding),'The shared writer refuses Live turn-on, whatever the caller supplies');
-
-}
+expect(!EnomTestRenewal::accepted($binding),'Before requests are approved a Live account takes no renewals');
 saveDefaultRule(['mode'=>'markup_percent','markup'=>'30.00','round_up'=>'none']);
 $listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$before=count($GLOBALS['enomWire']['forms']);
 $offerPorts=new \Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferPorts($bindings,$clock);
@@ -197,7 +191,7 @@ require __DIR__.'/enom-live-activation.php';
 $observations=app(ObservationWork::class);$q=DB::table('domains_accounts')->where('server_id',$server->id);$work=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($q->value('offer_work'));$work['feed_due']=$clock->now()->getTimestamp()+86400;$work['credential_revision']=$bindings->offerCredentialRevision($binding);$work['catalogue_generation']=\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation();$q->update(['offer_work'=>json_encode($work,JSON_THROW_ON_ERROR)]);$before=count($GLOBALS['enomWire']['forms']);$observations->tick();same($before,count($GLOBALS['enomWire']['forms']),'Not-due active catalogue keeps this financial turn off wire');same(null,DB::table('domains_accounts')->where('server_id',$server->id)->value('offer_feed_failure'),'No spurious automatic catalogue failure');
 $listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$observations->tick();same($before,count($GLOBALS['enomWire']['forms']),'An unlisted account sends no scheduled refresh');same(null,DB::table('domains_accounts')->where('server_id',$server->id)->value('offer_feed_failure'),'An unlisted account creates no false failure');config(['domains.enom_live.accounts'=>$listed]);
 $accountPage=Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])
-    ->assertSeeInOrder(['Sales','Renewals','On'])->assertSee(['Live account ID',$binding->fingerprint])->assertDontSee('LIVE-SECRET-TOKEN');
+    ->assertSeeInOrder(['Registrar requests','On','Sales'])->assertSee(['Live account ID',$binding->fingerprint])->assertDontSee('LIVE-SECRET-TOKEN');
 $accountHtml=new DOMDocument();@$accountHtml->loadHTML($accountPage->html());
 $copy=(new DOMXPath($accountHtml))->query('//*[@data-copy and normalize-space(.)="Copy"]')->item(0);
 expect($binding->fingerprint===$copy?->getAttribute('data-copy'),'Copy uses the displayed Live account ID');
@@ -325,15 +319,11 @@ $billing=new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling($
 $listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);try{$billing->invoice($op->domain_id,$user);throw new LogicException('An unlisted account refuses a new Live invoice');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::ProcessingOff,$e->reason,'Live off the site list gets no new invoice: its requests read off');}config(['domains.enom_live.accounts'=>$listed]);
 // A Live holding on a TEST site never sends either.
 config(['domains.enom_identity.environment'=>'test']);try{$billing->invoice($op->domain_id,$user);throw new LogicException('Other environment refuses a new Live invoice');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::ProcessingOff,$e->reason,'Live holding on a TEST site reads off and gets no new invoice');}config(['domains.enom_identity.environment'=>'live']);
-$renewalSwitch=$server->settings()->where('key','domains_enom_live_renewal')->sole();$renewalValue=$renewalSwitch->value;
-// Renewals have no dated answer of their own at invoice time: it is checked when Renewals turns on.
-foreach(['feature_off'] as $missing){
-    $renewalSwitch->value='null';$renewalSwitch->save();
-    $debts=App\Models\Invoice::count();
-    try{$billing->invoice($op->domain_id,$user);throw new LogicException('Inactive renewal must not create debt');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::BillingOff,$e->reason,'Renewal acceptance guards invoicing despite retained billing flags');}
-    same($debts,App\Models\Invoice::count(),$missing.' creates no renewal invoice');
-    $renewalSwitch->value=$renewalValue;$renewalSwitch->save();
-}
+// Renewals follow Registrar requests and have no dated answer of their own at invoice time: it is checked when requests turn on.
+$requests=static fn(bool $on)=>\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->update(['processing_enabled'=>$on]);
+$requests(false);$debts=App\Models\Invoice::count();
+try{$billing->invoice($op->domain_id,$user);throw new LogicException('Requests off must not create debt');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::ProcessingOff,$e->reason,'Registrar requests off: no new renewal invoice');}
+same($debts,App\Models\Invoice::count(),'Requests off creates no renewal invoice');$requests(true);
 $invoice=$billing->invoice($op->domain_id,$user);same($invoice->id,$billing->invoice($op->domain_id,$user)->id,'Duplicate renewal reuses native invoice');
 $renew=Operation::where('invoice_id',$invoice->id)->sole();App\Helpers\ExtensionHelper::addPayment($invoice->id,null,$renew->amount);
 $state=(object)['name'=>$op->domain->domain,'after'=>false,'bill'=>''];

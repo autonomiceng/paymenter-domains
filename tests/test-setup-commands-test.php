@@ -89,11 +89,11 @@ same([], $rules()['changed'], 'A second run changes no rule');
 
 // Prepare checks every right it may need before any feed or facts read, and names the missing one.
 $limited = User::create(['first_name' => 'Synthetic', 'last_name' => 'Limited', 'email' => 'test-setup-limited@example.test', 'password' => 'synthetic-password',
-    'role_id' => Role::create(['name' => 'Synthetic without renewals', 'permissions' => array_values(array_diff(array_keys(Staff::permissions()), ['admin.domains.settings.test_renewal']))])->id]);
+    'role_id' => Role::create(['name' => 'Synthetic without requests', 'permissions' => array_values(array_diff(array_keys(Staff::permissions()), ['admin.domains.settings.processing']))])->id]);
 $before = $state();
 [$code, $out] = $run(TestPrepare::class, ['server' => (string) $server, 'endings' => ['com:1'], '--staff' => $limited->email]);
-expect($code === 1 && str_contains($out, 'lacks admin.domains.settings.test_renewal, so nothing was read or changed'), 'Prepare without the renewals right names it before any read: '.trim($out));
-same($before, $state(), 'Prepare without the renewals right reads no registrar and changes nothing');
+expect($code === 1 && str_contains($out, 'lacks admin.domains.settings.processing, so nothing was read or changed'), 'Prepare without the requests right names it before any read: '.trim($out));
+same($before, $state(), 'Prepare without the requests right reads no registrar and changes nothing');
 $before = $state();
 
 // Readiness on the native console reads saved facts only. This fixture installs Domains without booting its runtime.

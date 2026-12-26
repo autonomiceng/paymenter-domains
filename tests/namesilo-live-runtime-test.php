@@ -50,7 +50,7 @@ expect($engine->current($binding),'Synthetic receipt models local activation onl
 expect(Offers::salesFeature($binding,'register',false),'Live catalogue recognizes the accepted registration choice');
 same(['register'=>true,'transfer'=>true],$ports->acquisitionGates($account),'The current approval alone opens the installed acquisition gates');
 $cached=$composition();$features=(new \ReflectionProperty($cached['renewal'],'features'))->getValue($cached['renewal']);
-expect($features->renewal&&$features->management,'Current reviewed renewal and management choices reach the shared engines');
+expect($features->renewal&&$features->management,'With the approval, renewals and changes reach the shared engines with nothing else saved');
 $deny=static function(callable $work):void {
     $before=count($GLOBALS['liveCalls']);$refused=false;
     try{$work();}catch(\Throwable $e){$refused=true;expect(!str_contains($e->getMessage().$e->getTraceAsString(),'placeholder-live-key'),'Refusal redacts credentials');}
@@ -59,9 +59,9 @@ $deny=static function(callable $work):void {
 $accepted=(new \ReflectionProperty($cached['renewal'],'accepted'))->getValue($cached['renewal']);
 $accepted->requireCurrent($binding);
 // Each retained engine also has to honor later withdrawals, without rebuilding its objects.
-$save('domains_namesilo_renewal',['fingerprint'=>$binding->fingerprint,'enabled'=>false]);
+$receipt(false);
 $deny(fn()=>$accepted->requireCurrent($binding));
-$save('domains_namesilo_renewal',['fingerprint'=>$binding->fingerprint,'enabled'=>true]);
+$receipt();
 $cached=$composition();
 $accepted=(new \ReflectionProperty($cached['renewal'],'accepted'))->getValue($cached['renewal']);$accepted->requireCurrent($binding);
 $exchange=(new \ReflectionProperty(\Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::class,'exchange'))->getValue($cached['management_protocol'])->getValue();

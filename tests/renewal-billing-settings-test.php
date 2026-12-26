@@ -8,11 +8,10 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting;
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings as Billing;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
@@ -35,7 +34,7 @@ foreach([$enom,$silo] as $server){
         'domains_transfer_creation_lock_days'=>'10','domains_enom_test_late_renewal'=>'{}'] as $key=>$value){$server->settings()->create(['key'=>$key,'type'=>'string','value'=>$value]);}
 }
 same($fresh,$rules(),'A key an account kept from before changes nothing');
-same([['issue'=>21,'due'=>7],60,48,false],[BillingCalendar::timing(),UnpaidHoldSetting::minutes(),CatalogueFreshness::current()->hours,Billing::enabled(collect($enom->settings()->pluck('value','key')),true)],'Invoices, unpaid orders, prices and early renewal read the site');
+same([['issue'=>21,'due'=>7],60,48,false],[BillingCalendar::timing(),UnpaidHoldSetting::minutes(),CatalogueFreshness::current()->hours,SiteRules::read('early_renewal')],'Invoices, unpaid orders, prices and early renewal read the site');
 
 // One save through the form reaches both accounts, and each account's history keeps it.
 $name=siteAction('renewal_billing');$open=static fn()=>Livewire::actingAs($u)->test(DomainSettings::class)->mountAction($name)->assertActionMounted($name);
@@ -122,22 +121,20 @@ commerceReject(fn()=>$writer->run(new Review($u->id,Review::ALL_ACCOUNTS,null,'r
 commerceReject(fn()=>$writer->run(new Review($u->id,Review::ALL_ACCOUNTS,null,'renewal_billing',Review::ticket($u->id,Review::ALL_ACCOUNTS,null,'reminders',$stamp),'Ticket bound to another action'),$valid));
 same($saved,$state(),'Denied submissions write nothing');
 
-// The account's Renewals switch still starts and stops its own invoices, once the invoice days can be read.
+// Scheduled invoices follow the account's Registrar requests, on the account, domain and settings rows alike.
 $writer->run($review(),$valid);
 enomTestSite();
-$switcher=staffUser([...$permissions,Review::permission('test_renewal')]);$renewals=setupAction('test_renewal',(int)$enom->id);$binding=AccountBindings::binding(Account::where('server_id',$enom->id)->sole());
-$page=static fn()=>Livewire::actingAs($switcher)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$enom->id])->mountAction($renewals)->assertActionMounted($renewals);
-$halves=static fn():array=>[EnomTestRenewal::accepted($binding),Billing::scheduled($enom->id)];
-$page()->callMountedAction();same([true,true],$halves(),'On allows renewals and issues invoices');
-$page()->callMountedAction();same([false,false],$halves(),'Off stops both');
-// A half left on reads On, so one click stops it, also after the site withdraws renewals.
-fixtureRules($enom,['scheduled_invoices'=>true]);config(['domains.enom_identity.environment'=>null]);
+$switcher=staffUser([...$permissions,Review::permission('processing')]);$requests=setupAction('processing',(int)$enom->id);$binding=AccountBindings::binding(Account::where('server_id',$enom->id)->sole());
+$page=static fn()=>Livewire::actingAs($switcher)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$enom->id])->mountAction($requests)->assertActionMounted($requests);
 $shown=function()use($enom,$binding,$switcher):array {
     Auth::setUser($switcher);$account=Account::where('server_id',$enom->id)->sole();
-    $switches=array_column(AccountChecklist::setup($account,['label'=>'Active','reason'=>null]),'value','action');
+    $rows=array_column(AccountChecklist::setup($account,['label'=>'Active','reason'=>null]),'value','label');
     $domain=(new Domain)->forceFill(['server_id'=>$enom->id,'registrar_key'=>'enom','billing_managed'=>true]);
-    return [RegistrarRegistry::settings($binding)->switch('renewal')['on'],DomainDecisions::accountRenewalsOff($domain),$switches['test_renewal']??null];
+    return [EnomTestRenewal::accepted($binding),Accounts::billsRenewals($account),DomainDecisions::accountRenewalsOff($domain),$rows[AccountChecklist::REQUESTS],isset($rows['Renewals'])];
 };
-same([true,false,'On'],$shown(),'Invoices alone read On on the account, domain and settings rows');
-$page()->callMountedAction();same([false,true,null],$shown(),'Once off, the withdrawn switch cannot come back on');
+$on=(bool)Account::where('server_id',$enom->id)->sole()->processing_enabled;
+if(!$on){$page()->callMountedAction();}
+same([true,true,false,'On',false],$shown(),'Requests on: renewals are sent and invoiced, with no row or choice of their own');
+$page()->callMountedAction();same([true,false,true,'Off',false],$shown(),'Requests off: no renewal invoice goes out');
+same(0,$enom->settings()->whereIn('key',['domains_enom_test_renewal','domains_billing_enabled'])->count(),'Nothing is saved for renewals');
 echo "Site rules: defaults, both accounts, audit, bounds, replay, stale and permission refusals passed.\n";$nativeSuccessful=true;

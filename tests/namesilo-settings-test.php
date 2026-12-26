@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 $writes->run($review('processing'),['enabled'=>false,'confirmed'=>true]);
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful();
 $page->assertActionDoesNotExist('accept_namesilo_account');
@@ -22,36 +21,21 @@ expect($account->fresh()->processing_enabled,'The switch turns the authenticated
 same(1,$GLOBALS['enrollmentCalls'],'Turning a TEST account on is local and makes no provider request');
 // Every action still gets a fresh native mount; release completed cyclic Filament trees.
 unset($page);gc_collect_cycles();gc_mem_caches();
-// An unsaved TEST renewal choice must agree with the account's scheduled invoices. Early renewal is a rule for the whole site and approves nothing.
+// Renewals follow Registrar requests: nothing is saved for them, and the site's early renewal rule approves or stops none.
 $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account->fresh());
 $rows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Active','reason'=>null]),null,'label');
 expect(!isset($rows['Late renewal']),'Late renewal is no row while the site keeps it off');
-same('Off',$rows['Renewals']['value'],'A fresh TEST account with billing Off displays Renewals Off');
-foreach([[false,false],[true,false],[false,true],[true,true]] as [$scheduled,$manual]){
-    fixtureRules($server, ['scheduled_invoices'=>$scheduled, 'early_renewal'=>$manual]);
-    same($scheduled,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::accepted($binding),
-        'An unsaved TEST renewal permission follows scheduled invoices');
+expect(!isset($rows['Renewals']),'Renewals is no row of its own: Registrar requests covers them');
+$domain=(new \Paymenter\Extensions\Servers\Domains\Models\Domain)->forceFill(['server_id'=>$server->id,'registrar_key'=>'namesilo','billing_managed'=>true]);
+$scheduled=static fn():bool=>\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::load([$domain],[])->invoicesScheduled($domain);
+foreach([false,true] as $manual){
+    fixtureRules($server, ['early_renewal'=>$manual]);
+    same([true,true],[EnomTestRenewal::accepted($binding),$scheduled()],'Requests on is all a TEST renewal and its scheduled invoice ask');
 }
-// Start the existing toggle/rotation cases from an explicitly reviewed On choice.
-$writes->run($review('test_renewal'),['accept'=>true,'verified'=>true]);
-$failures=[];
-foreach(['renewal'] as $feature){
-    try{
-        $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id]);
-        $action=setupAction('test_'.$feature,(int)$server->id);
-        $page->assertActionVisible($action)->callAction($action)->assertNotified('Saved');
-        $rows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Active','reason'=>null]),null,'label');
-        $label='Renewals';
-        same('Off',$rows[$label]['value'],$label.' can be turned off');
-        $class=EnomTestRenewal::class;
-        expect(!$class::accepted(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account->fresh())),$label.' Off closes the sending gate');
-        unset($page);gc_collect_cycles();gc_mem_caches();
-        $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id]);
-        $page->callAction($action)->assertNotified('Saved');
-        expect($class::accepted(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account->fresh())),$label.' On opens its admitted TEST gate');
-    }catch(Throwable $e){$failures[]=$feature.': '.$e->getMessage();}
-    unset($page);gc_collect_cycles();gc_mem_caches();
-}
-expect($failures===[],implode(PHP_EOL,$failures));
+same(0,$server->settings()->where('key','like','domains_namesilo_%')->orWhere('key','domains_billing_enabled')->count(),'Nothing is saved for renewals');
+$writes->run($review('processing'),['enabled'=>false,'confirmed'=>true]);
+same(false,$scheduled(),'Requests off: no scheduled invoice');
+try{app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class)->requireProcessing($binding);throw new LogicException('Requests off must refuse a send');}
+catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::ProcessingOff,$e->reason,'Requests off: no renewal is sent');}
 if($automaticSettingsGc){gc_enable();}
 $nativeSuccessful=true;

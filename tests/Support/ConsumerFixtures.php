@@ -26,8 +26,6 @@ use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccoun
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads, LocalAccountEnrollment};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{DomainReservations, HoldingLocks};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, NativeCatalogue, PricingRule};
@@ -189,8 +187,8 @@ final class ConsumerFixtures
         if (!DemoData::is($account) || $account->registrar_key !== $scenario || $account->environment !== 'test') {
             throw new \DomainException('Existing account is outside this offline demo. Use another server.');
         }
-        // Synthetic costs never confer billing: both renewal invoice switches stay off.
-        fixtureRules($serverId, ['scheduled_invoices' => false, 'early_renewal' => false]);
+        // Synthetic costs never confer billing: the owner's early renewal stays off, and scheduled invoices follow Registrar requests.
+        fixtureRules($serverId, ['early_renewal' => false]);
         if ($account->balance_observation === null) {
             BalanceReads::record(AccountBindings::binding($account), new Money($balance, 'USD'), app(Clock::class)->now(), 'manual');
         }
@@ -291,10 +289,6 @@ final class ConsumerFixtures
             if ($binding->registrarKey !== 'enom' || $binding->environment !== Environment::Test || DemoData::is($account)) {
                 throw new \DomainException('Independent TEST fixture account required.');
             }
-            $actor = (int) $terms['ready_staff'];
-            $review = new StaffSettingsReview($actor, $serverId, null, 'test_renewal',
-                StaffSettingsReview::ticket($actor, $serverId, null, 'test_renewal', StaffSettingsReview::stamp($serverId, null)), 'Independent TEST fixture');
-            app(StaffSettingsWrites::class)->run($review, ['accept' => true, 'verified' => true]);
             app(AccountBindings::class)->setProcessing($serverId, true, static fn () => null);
             $at = app(Clock::class)->now();
             $ports->apply(new FactsObserved($binding, $ending, new Facts(['register' => [1], 'renew' => [1], 'transfer' => []],

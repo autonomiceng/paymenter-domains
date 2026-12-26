@@ -3,30 +3,23 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 
-use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, RequestContext};
-use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, Profile as EnomProfile, TransferState};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, RegistrationCommand};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment as WireEnvironment;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Profile as NameSiloProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, EnomLiveActivation, EnomTestManagement, LocalAccountEnrollment, NameSiloFeatureSettings, TestCatalogue,
+    AccountBindings, EnomLiveActivation, EnomTestManagement, LocalAccountEnrollment, TestCatalogue,
 };
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomLive, EnomTestRegistration, EnomTestRenewal, EnomTestTransfer};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomLive, EnomTestRegistration, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 
 final readonly class Accounts
 {
     /** Every registrar this extension knows, by key, with the name pages show. */
     public const NAMES = ['enom' => EnomProfile::NAME, 'namesilo' => NameSiloProfile::NAME];
-    private const SWITCHES = ['renewal' => EnomTestRenewal::class];
-    /** A renewal switch that does not fit this account or site, by environment. */
-    public const RENEWAL_UNAVAILABLE = ['Live' => 'Live renewal deployment is unavailable.', 'TEST' => 'TEST renewal deployment is unavailable.'];
 
     public function __construct(private AccountBinding $binding) {}
 
@@ -69,19 +62,6 @@ final readonly class Accounts
         };
     }
 
-    /** A retained choice remains available after deployment is turned off. */
-    public function switch(string $feature): array
-    {
-        $class = self::SWITCHES[$feature];
-        $b = $this->binding;
-        $on = $this->renewalsOn();
-        return ['available' => $on || $class::enabled($b), 'on' => $on];
-    }
-
-    /** One switch over the send permission and scheduled invoices. Either half left on shows On, so the first click clears both. */
-    public function renewalsOn(): bool
-    { return $this->purchaseStored('renewal') || RenewalBillingSettings::scheduled($this->binding->serverId); }
-
     public function lateRenewalAvailable(): bool
     {
         return $this->binding->registrarKey === 'enom' ? EnomLateRenewal::available($this->binding)
@@ -94,71 +74,20 @@ final readonly class Accounts
         return EnomLiveActivation::featureEnabled($b, $feature) || TestCatalogue::testDeployment($b);
     }
 
+    /** Whether the account may send this purchase: the site composes it and, on Live, its approval stands. A Live transfer also needs its dated answer. */
     public function purchaseAccepted(string $feature): bool
     {
         $b = $this->binding;
-        return $b->registrarKey === 'namesilo' ? NameSiloFeatureSettings::accepted($b, $feature)
-            : $this->purchaseEnabled($feature) && ($b->environment !== Environment::Live || EnomLiveActivation::accepts($b, $feature))
-                && ($feature === 'transfer' || $this->purchaseStored($feature));
+        return $this->purchaseEnabled($feature) && ($b->environment !== Environment::Live || EnomLiveActivation::accepts($b, $feature));
     }
-
-    /** Retained switch state still allows staff to turn it off when deployment or evidence is withdrawn. */
-    public function purchaseStored(string $feature): bool
-    {
-        $b = $this->binding;
-        if ($b->registrarKey === 'namesilo') { return NameSiloFeatureSettings::stored($b, $feature); }
-        try {
-            $s = Server::findOrFail($b->serverId)->settings()->where('key', self::purchaseKey($b, $feature))->first();
-            return $s?->encrypted === true && json_decode($s->value, true, 8, JSON_THROW_ON_ERROR) === self::purchaseEvidence($b, $feature);
-        } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
-    }
-
-    private static function purchaseKey(AccountBinding $b, string $feature): string
-    { return EnomLive::key($b, EnomTestRenewal::KEY); }
-
-    private static function purchaseEvidence(AccountBinding $b, string $feature): array
-    { return ['fingerprint' => $b->fingerprint, ...self::enomPurchaseProtocol($b, $feature)]; }
 
     /** The Enom endpoint for an account, or the TEST endpoint before an account is chosen. */
     public static function enomRoute(?AccountBinding $b): string
     { return ($b?->environment === Environment::Live ? WireEnvironment::Live : WireEnvironment::Test)->origin(); }
 
-    public static function enomPurchaseProtocol(?AccountBinding $b, string $feature): array
-    {
-        return ['route' => self::enomRoute($b),
-            'command' => ($feature === 'renewal' ? RegistrationCommand::Renew : RegistrationCommand::Transfer)->value,
-            'interval' => RunOperation::REQUEST_SECONDS];
-    }
-
-    public function review(string $feature, StaffSettingsReview $review, array $data): void
-    {
-        if (!isset(self::SWITCHES[$feature])) { throw new \InvalidArgumentException('Unsupported feature review.'); }
-        if ($this->binding->registrarKey === 'namesilo') { NameSiloFeatureSettings::review($review, $data, $feature, $this->binding); return; }
-        $review->local(function () use ($review, $data, $feature): void {
-            $b = AccountBindings::binding(Account::where('server_id', $review->serverId)->sole());
-            $this->binding->requireMatch($b);
-            $on = ($data['accept'] ?? false) === true;
-            $live = $b->environment === Environment::Live;
-            $label = $live ? 'Live' : 'TEST';
-            $unavailable = self::RENEWAL_UNAVAILABLE[$label];
-            if (str_starts_with($review->action, 'live_') !== $live
-                || ($on && !$this->purchaseEnabled($feature))) { throw new \DomainException($unavailable); }
-            $value = null;
-            if ($on) {
-                EnomLiveActivation::requireFeature($review, $b, $feature);
-                if (!$live && ($data['verified'] ?? false) !== true) {
-                    throw new \DomainException('Independent '.$label.' '.$feature.' review required.');
-                }
-                $value = self::purchaseEvidence($b, $feature);
-                if ($feature === 'renewal' && ($value['command'] !== 'Extend' || $value['interval'] < 25)) {
-                    throw new \DomainException($unavailable);
-                }
-            }
-            Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key' => self::purchaseKey($b, $feature)],
-                ['encrypted' => true, 'type' => 'string', 'value' => json_encode($value, JSON_THROW_ON_ERROR)]);
-            RenewalBillingSettings::setSwitch($b->serverId, $on);
-        });
-    }
+    /** Whether renewal invoices go out by themselves for this account: Registrar requests are on and nothing holds them. */
+    public static function billsRenewals(Account $account): bool
+    { return $account->processing_enabled && !self::holdsRenewalInvoices(AccountBindings::binding($account)); }
 
     /** Once the site names this registrar's environment, an account that can't send renewals gets no new invoice: a paid one
      * would sit with no renewal behind it. That includes an account from the other environment, which never sends. */

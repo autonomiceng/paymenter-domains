@@ -54,16 +54,15 @@ function tldRefusal(callable $call,string $message): void
 /** Account actions shared by write assertions and rendered fixtures. */
 function staffSetupActions(): array
 {
-    return ['configure','probe','import','processing','enroll_sandbox',
-        'test_renewal','live_renewal'];
+    return ['configure','probe','import','processing','enroll_sandbox'];
 }
 
 /** Where each settings action's button is for the Enom TEST fixture: the TLD page, the account page or an account price row.
- * Live and test renewals and NameSilo enrollment are off in its server config. Sync prices has nothing to sync. tld_settings is a link to TLDs & pricing.
+ * NameSilo enrollment is off in its server config. Sync prices has nothing to sync. tld_settings is a link to TLDs & pricing.
  */
 function staffActionPlaces(): array
 {
-    $hidden=['live_renewal','test_renewal','enroll_sandbox','import'];
+    $hidden=['enroll_sandbox','import'];
     return ['tld'=>['override','tld_settings','seller'],'account'=>array_values(array_diff(staffSetupActions(),$hidden)),'row'=>['restore_cost'],'site'=>array_keys(\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::CHOICES),'hidden'=>$hidden];
 }
 
@@ -94,17 +93,10 @@ function pinStaffClock(DateTimeImmutable $at): void
     app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new class($at) implements \Paymenter\Extensions\Servers\Domains\Contracts\Clock{public function __construct(private DateTimeImmutable $at){} public function now():DateTimeImmutable{return $this->at;}});
 }
 
-/** Synthetic TEST feature acceptance for pages that assert actual sale availability.
+/** A Test site for pages that assert actual sale availability: its Enom accounts sell and renew with nothing else saved.
  * Uses the installed feature guards; no provider factory or request is resolved.
  */
 function staffSalesFixture(): void
 {
     enomTestSite();
-    foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key','enom')->get() as $account){
-        $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
-        foreach([\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class] as $policy){
-            \App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key'=>$policy::KEY],
-                ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...$policy::protocol($binding)],JSON_THROW_ON_ERROR)]);
-        }
-    }
 }

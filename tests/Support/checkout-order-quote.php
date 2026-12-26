@@ -53,11 +53,6 @@ $bindings = new AccountBindings($registry);
 app()->instance(AccountBindings::class, $bindings);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class, $native);
 enomTestSite();
-$binding = AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
-foreach ([\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class] as $feature) {
-    App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key' => $feature::KEY],
-        ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $binding->fingerprint, ...$feature::protocol($binding)])]);
-}
 \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();
 $ports = CallerPorts::routed();
 expect($ports instanceof CallerPorts, 'Real installed customer catalogue composition');

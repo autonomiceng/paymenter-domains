@@ -218,7 +218,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
             }
             elseif (!$fenced&&($shared['due']??null)!==null) { $f['Next invoice']=['due'=>$shared['due'],...Facts::row(StaffTime::due($shared['due'],StaffTime::pastDue($shared['due'],$now)))]; }
             // An invoice whose day passed was not issued.
-            elseif (!$fenced&&!$off&&!$expired&&$state?->renewal==='On'&&$state->next?->missing($now->setTimezone(new \DateTimeZone('UTC')))) { $f['Next invoice']=Facts::row(null,sub:'Not issued. Check Renewals on the registrar account.'); }
+            elseif (!$fenced&&!$off&&!$expired&&$state?->renewal==='On'&&$state->next?->missing($now->setTimezone(new \DateTimeZone('UTC')))) { $f['Next invoice']=Facts::row(null,sub:'Not issued. Check the registrar account.'); }
             // The customer's page shows the same: a restore fee instead of the renewal rows in redemption.
             if (DomainStates::managed($d,null,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now()))[0]==='redemption') {
                 unset($f['Renewal'],$f['Renewal price'],$f['Next invoice']);
@@ -239,13 +239,13 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
         return self::alerts($d,$f,$notice,$shownAlert);
     }
     public const ACCOUNT_RENEWALS_OFF='Renewals are off for this registrar account. No renewal invoice goes out.';
-    /** The account's Renewals switch is off for a billed domain: the same rule as the account's Managed domains waiting row. */
+    /** No renewal invoice goes out for a billed domain's account: the same rule as the account's Managed domains waiting row. */
     public static function accountRenewalsOff(Domain $d, ?Account $account=null): bool
     {
         if (!$d->billing_managed||!$d->server_id) { return false; }
         try {
             $account??=Account::where('server_id',$d->server_id)->where('registrar_key',$d->registrar_key)->first();
-            return $account!==null&&!RegistrarRegistry::settings(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account))->renewalsOn();
+            return $account!==null&&!\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::billsRenewals($account);
         } catch (\Exception) { return false; }
     }
     /** Safe cause text shared by the domain page and the list. Unknown saved kinds still need review. With the domain, a stopped sync names the control these staff have. */

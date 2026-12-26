@@ -118,6 +118,23 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
     same(1, $state->writes, 'Only one audited synthetic write');
 };
 
+// Scheduled invoices start when Registrar requests turn on. An imported domain keeps its own stop, whatever the switch says.
+$cases['imported stop']=static function()use($fixed):void {extract($fixed);
+    $pin();
+    $clock->time=DateTimeImmutable::createFromInterface($domain->provider_expires_at)->modify('-10 days');Carbon\Carbon::setTestNow($clock->time);Carbon\CarbonImmutable::setTestNow($clock->time);
+    $scheduled=static fn()=>$billing->invoice($domain->id); // The worker's call: no owner asked for it.
+    expect(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$domain->server_id)->sole()->processing_enabled,'Registrar requests are on');
+    $before=(array)DB::table('domains_domains')->where('id',$domain->id)->first();
+    $holding=$domain->snapshot;$holding['holding']['do_not_renew']=true;$row=clone $domain;$row->snapshot=$holding;
+    DB::table('domains_domains')->where('id',$domain->id)->update(['snapshot'=>$row->getAttributes()['snapshot']]);
+    try{
+        expect(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::adopted(['domain'=>$domain->fresh()]),'The import said: do not renew');
+        holdingRefused($scheduled,'An imported do-not-renew domain gets no scheduled invoice while Registrar requests are on');
+        same(0,$domain->operations()->count(),'The stop leaves no renewal obligation');
+    }finally{DB::table('domains_domains')->where('id',$domain->id)->update($before);}
+    same('pending',$scheduled()?->status,'Without the stop, Registrar requests on is all a scheduled invoice asks');
+};
+
 // Link, environment, identity, revision, expiry, encryption, staff review and acquisition refusals.
 $cases['refusals']=static function()use($fixed):void {extract($fixed);
     $pin();

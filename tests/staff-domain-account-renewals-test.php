@@ -1,5 +1,5 @@
 <?php
-// A billed domain on an account with Renewals off says Off on its page and in the list, as the account page does.
+// A billed domain on an account with Registrar requests off says Renewal Off on its page and in the list: no renewal invoice goes out.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
@@ -11,10 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 staffPanel();[$held,$active]=staffData();Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);
-$switch=function(bool $on)use($active){
-    $server=App\Models\Server::findOrFail($active->server_id);
-    fixtureRules($server, ['scheduled_invoices'=>$on, 'early_renewal'=>$on]);
-};
+$switch=static fn(bool $on)=>Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->update(['processing_enabled'=>$on]);
 $cell=function()use($viewer,$active){
     $page=Livewire::actingAs($viewer)->test(ListDomains::class)->assertSuccessful()->instance();
     $c=$page->getTable()->getColumn('auto_renew')->record($page->getTableRecords()->firstWhere('id',$active->id));
@@ -23,16 +20,16 @@ $cell=function()use($viewer,$active){
 };
 DB::table('domains_domains')->where('id',$active->id)->update(['billing_managed'=>true]);
 $switch(true);
-same('On',DomainDecisions::for($active->fresh())['Renewal']['value'],'Renewals on: the domain renews');
-same(['On',null],$cell(),'Renewals on: the list says On');
-// The account Renewals switch off: no renewal invoice goes out, so neither page may say On.
+same('On',DomainDecisions::for($active->fresh())['Renewal']['value'],'Requests on: the domain renews, with nothing else saved');
+same(['On',null],$cell(),'Requests on: the list says On');
+// Registrar requests off: no renewal invoice goes out, so neither page may say On.
 $switch(false);
 $row=DomainDecisions::for($active->fresh())['Renewal'];
-same(['Off',DomainDecisions::ACCOUNT_RENEWALS_OFF],[$row['value'],$row['sub']],'Renewals off on the account: the domain page says Off and why');
+same(['Off',DomainDecisions::ACCOUNT_RENEWALS_OFF],[$row['value'],$row['sub']],'Requests off on the account: the domain page says Off and why');
 expect(!isset(DomainDecisions::for($active->fresh())['Next invoice']),'No next invoice date while the account sends none');
-same(['Off',null],$cell(),'Renewals off on the account: the list says Off on one line; why is on the domain page');
+same(['Off',null],$cell(),'Requests off on the account: the list says Off on one line; why is on the domain page');
 // A domain we do not bill keeps its own state: the switch only stops billed renewals.
 DB::table('domains_domains')->where('id',$active->id)->update(['billing_managed'=>false]);
-same('On',DomainDecisions::for($active->fresh())['Renewal']['value'],'An unbilled domain is not held by the Renewals switch');
+same('On',DomainDecisions::for($active->fresh())['Renewal']['value'],'An unbilled domain is not held by the switch');
 echo "Account renewals state passed.\n";
 $nativeSuccessful=true;

@@ -29,7 +29,7 @@ retained holders depend on it.
 
 ## After expiry
 
-**Late renewal** is one site switch, off by default. Each account also needs **Renewals** on.
+**Late renewal** is one site switch, off by default. Each account also needs **Registrar requests** on.
 While the switch is off, an open late invoice can't be paid; a paid one keeps its deadline.
 A one-year invoice freezes the fresh registrar cost, the price with the regular dollar margin,
 and the deadline. Late invoices have no automatic card charge. A lost reply never authorizes a second send.

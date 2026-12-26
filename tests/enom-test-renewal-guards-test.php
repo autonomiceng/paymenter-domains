@@ -62,10 +62,9 @@ config(['domains.enom_identity.environment'=>'test']);
 same('held',$termEngine->run($termOp->id,$termWriter)->state,'TEST composition refuses a fixed multi-year term');same('renewal_term_refused',$termOp->fresh()->safe_code,'Annual-only guard precedes provider reads');same([],$state->calls,'Annual-only guard sends nothing');
 $state->name=$onCapDomain->domain;$state->afterWrite=static fn()=>throw new EnomTestCallLimit;Cache::flush();
 same('held',$onCapEngine->run($onCapOp->id,$onCapWriter)->state,'Active reserved runtime retains proven unsent wire refusal');same('renewal_definitely_unsent',$onCapOp->fresh()->safe_code,'Only reserved cap refusal can be proven unsent');
-$setting=$product->server->settings()->firstOrNew(['key'=>EnomTestRenewal::KEY]);$setting->encrypted=true;$setting->type='string';$setting->value=json_encode(['fingerprint'=>$b->fingerprint,...EnomTestRenewal::protocol()]);$setting->save();
-expect(EnomTestRenewal::accepted($b),'Exact encrypted acceptance');$setting->encrypted=false;$setting->value=json_encode(['fingerprint'=>$b->fingerprint,...EnomTestRenewal::protocol()]);$setting->save();expect(!EnomTestRenewal::accepted($b),'Unencrypted review refused');$setting->encrypted=true;$setting->value=json_encode(['fingerprint'=>$b->fingerprint,...EnomTestRenewal::protocol()]);$setting->save();expect(!EnomTestRenewal::accepted($foreign),'Fingerprint bound acceptance');
-$accepted=EnomTestRenewal::acceptance($b);$accepted->requireCurrent($b);$setting->value='null';$setting->save();commerceReject(fn()=>$accepted->requireCurrent($b));
-$setting->value=json_encode(['fingerprint'=>$b->fingerprint,...EnomTestRenewal::protocol(),'interval'=>26]);$setting->save();expect(!EnomTestRenewal::accepted($b),'Protocol drift invalidates review');
+// Renewals follow Registrar requests: on a Test site the account takes them with nothing saved, and stops when the site leaves Test mode.
+expect(EnomTestRenewal::accepted($b),'A Test site account takes renewals');$accepted=EnomTestRenewal::acceptance($b);$accepted->requireCurrent($b);
+config(['domains.enom_identity.environment'=>null]);commerceReject(fn()=>$accepted->requireCurrent($b));config(['domains.enom_identity.environment'=>'test']);
 $refuse=static function(Closure $f):void {try{$f();throw new LogicException('Reservation must refuse');}catch(EnomTestCallLimit){}};
 expect(!Reservation::active($b,'renewal'),'No active scope');same(null,Reservation::prepare($b,'renewal'),'No scope preserves explicit runtime wire behavior');
 $refuse(fn()=>Reservation::run($live,'renewal',1,fn()=>null));$refuse(fn()=>Reservation::run($b,'renewal',0,fn()=>null));$refuse(fn()=>Reservation::run($b,'unsupported',1,fn()=>null));
@@ -86,7 +85,6 @@ Reservation::run($b,'renewal',1,function()use($b,$foreign,$refuse){
 same(null,Reservation::prepare($b,'renewal'),'Scope closes after work');
 $refuse(fn()=>Reservation::run($b,'renewal',2,static function()use($b){Reservation::reserve($b,'renewal');throw new EnomTestCallLimit;}));same(null,Reservation::prepare($b,'renewal'),'Scope closes after exception');
 // The production exchange: a send-limit refusal proves the renewal unsent only before cURL.
-$setting->value=json_encode(['fingerprint'=>$b->fingerprint,...EnomTestRenewal::protocol()]);$setting->save();
 config(['domains.enom_test_sends_per_minute'=>100000]);
 // Only the runs bind the offline production runtime.
 $wired=static function($binding)use($renewBindings,$authority,$bindings,$clock):array {

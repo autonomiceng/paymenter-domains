@@ -40,14 +40,8 @@ final class AccountChecklist
     private const PAYMENTS='Starts domain orders when an invoice is paid. If it fails, restart the queue worker.';
     private const EDITOR='Adds the domain fields and warnings to Paymenter’s service page. If it fails, update Paymenter or Domains.';
     private const WORKER='Runs background work every minute: sending orders, retries and domain checks. If it stops, start the scheduler and the queue worker.';
-    private const NOT_YET='Not available yet';
-    private const RENEWALS='Can issue renewal invoices, use customer credit, try saved Auto Pay and send paid renewals. Off: no new invoices. Issued invoices stay payable, and paid renewals wait.';
     private static function row(string $label,?string $value,?string $tone=null,string|Htmlable|null $cause=null,?string $action=null,?string $help=null): array
     { return compact('label','value','tone','cause','action','help'); }
-    private static function unavailable(string $label,string $why): array { return self::row($label,self::NOT_YET,null,null,null,$why); }
-    /** Staff can't change the site config, so a row says who can. release-runbook.md lists what the site admin sets. */
-    private static function siteOff(Account $a): string
-    { return ($a->environment==='live'?'Live sales are not set up on this site yet.':'This site does not offer this yet.').' Your site admin can turn it on.'; }
     /** @return list<array> */
     public static function setup(Account $a,array $status,?StaffCatalogue $offers=null, ?\Closure $sales=null): array
     {
@@ -60,11 +54,6 @@ final class AccountChecklist
         try { $binding=AccountBindings::binding($a); } catch (\Throwable) { $binding=null; }
         $tlds=self::tlds($a,$binding,$offers,$sales,$paused);
         $rows=[$connection,$tlds,self::prices($a,$binding),self::orders($a,$paused)];
-        $switch=$binding?RegistrarRegistry::settings($binding)->switch('renewal'):null;
-        $rows[]=match(true){
-            $switch===null=>[...self::unavailable('Renewals',self::RENEWALS),'cause'=>'Restore the API connection first.'],
-            !$switch['available']=>self::unavailable('Renewals',self::siteOff($a)),
-            default=>self::writeSwitch($a,'Renewals','renewal',$switch['on'],self::RENEWALS)};
         if($binding!==null&&($late=self::lateRenewal($a,$binding))!==null){$rows[]=$late;}
         if($binding!==null&&$a->environment==='live'&&!self::transfersAnswered($binding)){$rows[]=self::answer($a,'Transfers');}
         return $rows;
@@ -95,19 +84,9 @@ final class AccountChecklist
             return self::row('Late renewal','Paused',null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('actual_charge_changed'));
         }
         if(RegistrarRegistry::settings($binding)->lateRenewalAvailable()){return null;}
-        return RegistrarRegistry::settings($binding)->purchaseAccepted('renewal')?self::answer($a,'Late renewal'):self::row('Late renewal','Paused',null,'Turn on Renewals first.');
+        return RegistrarRegistry::settings($binding)->purchaseAccepted('renewal')?self::answer($a,'Late renewal'):self::row('Late renewal','Paused',null,self::REQUESTS_FIRST);
     }
     private const REQUESTS_FIRST='Turn Registrar requests on first.';
-    /** A Live feature needs Registrar requests approved first. Renewals also start invoices, so a bad calendar stops them turning on. */
-    private static function writeSwitch(Account $a,string $label,string $key,bool $on,string $help): array
-    {
-        $live=$a->environment==='live';$action=($live?'live_':'test_').$key;
-        $row=self::paused($a,match(true){$on=>self::row($label,'On','success',null,$action,$help),
-            $live&&!EnomLiveActivation::current(AccountBindings::binding($a))=>self::row($label,'Off',null,self::REQUESTS_FIRST,null,$help),
-            $key==='renewal'&&SiteRules::read('renewal_billing')===null=>self::row($label,'Off',null,'Renewal billing is paused. Save the invoice days in Domains > Settings first.',null,$help),
-            default=>self::row($label,'Off',null,null,$action,$help)});
-        return $row;
-    }
     /** Why DNS, nameservers and contacts changes are paused on an account that sends: 'setup' (site or account setup).
      * Null when changes are sent; a failed read ('unread') never is. */
     public static function managementPause(Account $a): ?string

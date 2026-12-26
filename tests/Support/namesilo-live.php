@@ -110,9 +110,8 @@ $composition=static fn()=>(new \ReflectionMethod(RuntimePorts::class,'compositio
 $engine=new LiveActivation(new ActivationEvidence);
 $receipt=static function(bool $approved=true)use($save,$engine,$binding,$server):void {$approved?$save(LiveActivation::KEY,$engine->receiptFor($binding)):$server->settings()->where('key',LiveActivation::KEY)->delete();};
 // Staff turned requests on with this key: that saves the transfer History too.
-$turnOn=static function()use($receipt,$engine,$save,$binding):void {
+$turnOn=static function()use($receipt,$engine,$binding):void {
     $receipt();\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances::save($engine->history($binding,$engine->evidence($binding),'transfer'));
-    $save('domains_namesilo_renewal',['fingerprint'=>$binding->fingerprint,'enabled'=>true]);
 };
 // The account's price list, .com for up to ten years and the nameservers a new domain gets.
 $publishPrices=static function()use($user,$native,$clock,$bindings,$binding,$context):CallerPorts {

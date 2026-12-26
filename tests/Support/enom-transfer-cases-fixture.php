@@ -33,7 +33,7 @@ $setupForms=$GLOBALS['enomWire']['forms'];$accountHtml=Livewire\Livewire::acting
 // Read the rows as data, not page order: the switch sits beside its word, wherever the layout draws it.
 $accountDom=new DOMDocument();@$accountDom->loadHTML('<?xml encoding="utf-8" ?>'.$accountHtml);$accountX=new DOMXPath($accountDom);
 $salesRow=static fn(string $key):?DOMElement=>$accountX->query('//*[@data-piece][@id="domains-panel-content-sheet-sales-row-'.$key.'"]')->item(0);
-same([null,true],[$salesRow('transfers-experimental'),$accountX->query('//*[starts-with(@id,"domains-panel-content-sheet-renewal-row-")]')->length>0],'Staff Sales has no Transfers switch; Renewals keeps its own');same($setupForms,$GLOBALS['enomWire']['forms'],'Staff account page zero provider calls');app('request')->setLaravelSession($session);
+same([null,0],[$salesRow('transfers-experimental'),$accountX->query('//*[starts-with(@id,"domains-panel-content-sheet-renewal-row-")]')->length],'Staff Sales has no Transfers switch, and Renewals has none either');same($setupForms,$GLOBALS['enomWire']['forms'],'Staff account page zero provider calls');app('request')->setLaravelSession($session);
 expect(TransferPolicy::accepted($binding),'On a Test site, requests on are all a transfer needs');
 $write('publish',[],$tld->id);$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class)->product($tld,'transfer');expect($transferProduct!==null,'Current active transfer publication follows real account review');
 }else{$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class)->product($tld,'transfer');}

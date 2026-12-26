@@ -41,8 +41,6 @@ final class SettingsActions
     private const NO_KEY_CHECK='No key check was sent and nothing was saved.';
     private const NOT_SENT='Nothing was sent to the registrar.';
     /** Each switch clicks straight through; the audit keeps who, when, before and after. Popups: spends money or stops sales. */
-    private const SWITCHES=['processing','test_renewal','live_renewal'];
-    private const POPUPS=['processing'=>'registrar requests','test_renewal'=>'renewals','live_renewal'=>'renewals'];
     /** The largest margin the pricing dialogs take, as a percentage or a USD amount per year. Larger is almost always a typo. */
     private const MARGIN_MAX=500;
     /** Keep one snapshot per form, including empty arrays and absent rows. */
@@ -193,11 +191,11 @@ final class SettingsActions
     { return self::make(Review::ALL_ACCOUNTS,null,fn()=>Review::stamp(Review::ALL_ACCOUNTS,null),true,['default_pricing'])[0]; }
     public static function make(int $server,?int $tld,string|\Closure $stamp,bool $setup=false,?array $only=null): array
     {
-        $out=[];$names=$setup?['enroll_sandbox','configure','probe','call_limits','test_renewal','live_renewal','processing','default_pricing']:['override','tld_settings','seller'];
+        $out=[];$names=$setup?['enroll_sandbox','configure','probe','call_limits','processing','default_pricing']:['override','tld_settings','seller'];
         if($only!==null){$names=array_values(array_intersect($names,$only));}
         $target=fn()=>\App\Models\Server::find($server)?->name ?? 'Server #'.$server;
         foreach($names as $id){
-            $name=$id;$switch=in_array($id,self::SWITCHES,true);$popup=isset(self::POPUPS[$id]);
+            $name=$id;$switch=$id==='processing';
             $fields=[Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,$tld,$name,value($stamp)))];
             if(in_array($name,['default_pricing','override'],true)){
                 // Saving writes rule and fee together. The form shows only the rule's own fields, so no fee may swap them for the built-in rule.
@@ -333,27 +331,27 @@ final class SettingsActions
             if(($help=self::details($name))!==null){(collect($fields)->last(fn($f)=>$f instanceof Checkbox&&in_array($f->getName(),['verified','confirmed'],true))
                 ??collect($fields)->first(fn($f)=>$f instanceof Select||$f instanceof Textarea))?->hintAction(HelpHint::make($help));}
             $processing=fn()=>(bool)Account::where('server_id',$server)->first()?->processing_enabled;
-            $cannotEnable=fn()=>$name==='processing'&&!self::switchOn($id,$server)&&!app(AccountBindings::class)->configurationAvailable($server);
+            $cannotEnable=fn()=>$switch&&!self::switchOn($server)&&!app(AccountBindings::class)->configurationAvailable($server);
             $registrar=fn()=>AccountPageReads::get(self::class.'.registrar', $server, fn()=>Account::where('server_id',$server)->value('registrar_key'));
             // Setup buttons that can't run are hidden, not disabled (layout.md section 6).
             $blocked=fn()=>$cannotEnable()||($name==='enroll_sandbox'&&(!\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox::enabled()||Account::where('server_id',$server)->exists()))
                 ||($name==='configure'&&!app(StaffSettingsWrites::class)->connectionAvailable($registrar()))||($name==='probe'&&!app(StaffSettingsWrites::class)->connectionAvailable((string)$registrar()))||($name==='call_limits'&&$registrar()!=='enom');
-            $turn=fn()=>self::switchOn($id,$server)?'Turn off':'Turn on';
+            $turn=fn()=>self::switchOn($server)?'Turn off':'Turn on';
             $label=$setup?fn()=>self::setupLabel($name,$registrar()!==null):Review::ACTIONS[$name];
             // Filament adds its own sentence to a confirmation with no description, so those dialogs open as plain forms. Turning requests on is no warning either.
-            $confirm=match(true){$name==='call_limits'=>false,$switch=>$popup?fn()=>$name!=='processing'||self::switchOn($id,$server):false,$name==='probe'=>fn()=>$registrar()==='namesilo',default=>self::description($name)!==null};
+            $confirm=match(true){$name==='call_limits'=>false,$switch=>fn()=>self::switchOn($server),$name==='probe'=>fn()=>$registrar()==='namesilo',default=>self::description($name)!==null};
             $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()?'danger':'gray')->modalWidth(match($name){'call_limits'=>null,'default_pricing'=>Width::Screen,default=>'lg'})
-                ->visible(fn()=>!($setup&&$blocked())&&(!in_array($name,Review::PUBLISHES,true)||self::canSee(Review::permission('publish')))&&self::canSee(Staff::POLICY)&&(collect(Review::rights($name))->every(fn($right)=>self::canSee($right))||($name==='override'&&self::canSee(Review::permission('remove_override'))))&&self::featureSwitch($server,$name,visibility:true))
-                ->requiresConfirmation($confirm)->modalAlignment($popup?\Filament\Support\Enums\Alignment::Center:null)->modalFooterActionsAlignment($popup?\Filament\Support\Enums\Alignment::Center:null)->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHidden($switch&&!$popup)->modalHeading($setup?fn()=>$popup?$turn().' '.self::POPUPS[$id].'?':self::setupHeading($name,$registrar()!==null):$label)
-                ->modalDescription($popup?fn()=>self::switchWarning($id,$server):($switch?null:($name==='probe'?fn()=>$registrar()==='namesilo'?self::details($name):null:($name==='configure'?fn(Action $action)=>($action->getRawData()['registrar']??null)==='namesilo'?'Checks the key with one balance read, then saves it. This does not confirm who owns the account.':self::description($name):($name==='seller'&&$tld!==null?fn()=>self::sellerDescription((int)$tld,$policy()?->server_id,$selectable()):self::description($name))))))
-                ->modalSubmitActionLabel($setup?fn()=>$popup?$turn():self::submitLabel($name,$registrar()!==null):($name==='override'?'Save and publish':$submitLabel))->modalCancelActionLabel($cancelLabel)
-                ->modalSubmitAction($submitAction)->schema($switch?[$fields[0],self::direction(fn()=>self::switchOn($id,$server))]:$fields)
-                ->action(function(#[\SensitiveParameter] array $data,$livewire)use($id,$name,$server,$tld,$setup,$switch){
+                ->visible(fn()=>!($setup&&$blocked())&&(!in_array($name,Review::PUBLISHES,true)||self::canSee(Review::permission('publish')))&&self::canSee(Staff::POLICY)&&(collect(Review::rights($name))->every(fn($right)=>self::canSee($right))||($name==='override'&&self::canSee(Review::permission('remove_override')))))
+                ->requiresConfirmation($confirm)->modalAlignment($switch?\Filament\Support\Enums\Alignment::Center:null)->modalFooterActionsAlignment($switch?\Filament\Support\Enums\Alignment::Center:null)->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHeading($setup?fn()=>$switch?$turn().' registrar requests?':self::setupHeading($name,$registrar()!==null):$label)
+                ->modalDescription($switch?fn()=>self::switchWarning($server):($name==='probe'?fn()=>$registrar()==='namesilo'?self::details($name):null:($name==='configure'?fn(Action $action)=>($action->getRawData()['registrar']??null)==='namesilo'?'Checks the key with one balance read, then saves it. This does not confirm who owns the account.':self::description($name):($name==='seller'&&$tld!==null?fn()=>self::sellerDescription((int)$tld,$policy()?->server_id,$selectable()):self::description($name)))))
+                ->modalSubmitActionLabel($setup?fn()=>$switch?$turn():self::submitLabel($name,$registrar()!==null):($name==='override'?'Save and publish':$submitLabel))->modalCancelActionLabel($cancelLabel)
+                ->modalSubmitAction($submitAction)->schema($switch?[$fields[0],self::direction(fn()=>self::switchOn($server))]:$fields)
+                ->action(function(#[\SensitiveParameter] array $data,$livewire)use($name,$server,$tld,$setup,$switch){
                     try{
                         if($switch){
                             $on=($data['on']??null)===true;
-                            if(self::stood($id,$server,$on)){if($name==='processing'){$livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$server]));}return;}
-                            $data=[...$data,...self::saved($id,$on),'reason'=>$on?'Turned on':'Turned off'];
+                            if(self::stood($server,$on)){$livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$server]));return;}
+                            $data=[...$data,'enabled'=>$on,'confirmed'=>true,'reason'=>$on?'Turned on':'Turned off'];
                         }
 
                         $default=$name==='override'&&($data['pricing']??null)==='default';
@@ -544,45 +542,20 @@ final class SettingsActions
             ($summary['audit_failed']??false)?"Nothing was undone: your change and any prices published stay in place. Only the record of this result couldn't be saved.":null,
         ]));
     }
-    /** A retained switch can always be turned off. Writers recheck permissions. */
-    private static function featureSwitch(int $server,string $name,bool $visibility=false): bool
-    {
-        if(!preg_match('/^(test|live)_(renewal)$/',$name,$m)){return $visibility;}
-        $read = static function () use ($server, $m, $visibility): bool {
-            try {
-                $a=Account::where('server_id',$server)->sole();
-                if($visibility&&$a->environment!==$m[1]){return false;}
-                return RegistrarRegistry::settings(AccountBindings::binding($a))->switch($m[2])[$visibility?'available':'on'];
-            } catch (\Exception) { return false; }
-        };
-        return $visibility ? AccountPageReads::get(__METHOD__, $server.':'.$name, $read) : $read();
-    }
     /** Whether the switch's dialog turns it off. Requests whose saved On would send again by itself count as on, so staff can turn that off for good. */
-    private static function switchOn(string $id,int $server): bool
-    {
-        return match($id){'processing'=>($a=Account::where('server_id',$server)->first())!==null&&Accounts::stands($a),
-            default=>self::featureSwitch($server,$id)};
-    }
+    private static function switchOn(int $server): bool
+    { return ($a=Account::where('server_id',$server)->first())!==null&&Accounts::stands($a); }
     /** One way for every on/off dialog. It says what it will do when it opens, and that direction is taken then, with the
      * ticket: never worked out at submit. $on: whether the dialog turns the switch off. */
     public static function direction(\Closure $on): Hidden
     { return Hidden::make('on')->default(static fn():bool=>!$on()); }
     /** The switch already stands where the dialog wanted it, so nothing is written and the page shows it as it is. */
-    private static function stood(string $id,int $server,bool $on): bool
+    private static function stood(int $server,bool $on): bool
+    { $a=Account::where('server_id',$server)->sole();return $on?$a->processing_enabled:!$a->getRawOriginal('processing_enabled'); }
+    /** What the switch does: it spends money when it goes on and stops sales when it goes off. */
+    private static function switchWarning(int $server): ?string
     {
-        if($id!=='processing'){return self::featureSwitch($server,$id)===$on;}
-        $a=Account::where('server_id',$server)->sole();return $on?$a->processing_enabled:!$a->getRawOriginal('processing_enabled');
-    }
-    /** What the writer needs beyond the form. Only a TEST switch vouches for its own check: no real money moves there.
-     * A Live switch rechecks activation and setup before turning on. */
-    private static function saved(string $id,bool $on): array
-    { return $id==='processing'?['enabled'=>$on,'confirmed'=>true]:['accept'=>$on,...(str_starts_with($id,'test_')?['verified'=>true]:[])]; }
-    /** What a switch that spends money or stops sales does. */
-    private static function switchWarning(string $id,int $server): ?string
-    {
-        $on=self::switchOn($id,$server);
-        return match($id){'processing'=>$on?'This account stops selling domains. Unsent orders, renewals and changes wait. Some TLDs may take about an hour to return when sales resume.':AccountChecklist::turnOn(Account::where('server_id',$server)->sole()),
-            default=>$on?'New renewal invoices stop. Issued invoices stay payable. Paid renewals wait until you turn this back on.':'Customers start getting renewal invoices. Paid renewals go to the registrar, which takes the cost from this account’s balance.'};
+        return self::switchOn($server)?'This account stops selling domains. Unsent orders, renewals and changes wait. Some TLDs may take about an hour to return when sales resume.':AccountChecklist::turnOn(Account::where('server_id',$server)->sole());
     }
     private static function setupLabel(string $name,bool $connected): string
     {
@@ -692,8 +665,6 @@ final class SettingsActions
                 CardFee::UNCOVERABLE=>'No price can cover the card fee with this markup. Lower the markup or the card fee. Nothing was changed.',
                 BillingCalendar::INVALID_TIMING=>'Enter whole numbers of days. Nothing was saved.',
                 BillingCalendar::INVALID=>'Issue days must be more than due days. Issue days can be at most 365 and due days at least '.BillingCalendar::MIN_DUE.'. Nothing was saved.',
-                Accounts::RENEWAL_UNAVAILABLE['Live']=>'Live renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
-                Accounts::RENEWAL_UNAVAILABLE['TEST']=>'Test renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
                 default=>match(true){$name==='probe'&&$error instanceof ReadDeferred=>'We’ve reached our API call limit. Try again later.',default=>match($name){'enroll_sandbox'=>self::GENERIC_OUTCOME_UNKNOWN,'seller'=>'The registrar change could not be saved. Reopen Change registrar and try again.',default=>!$error instanceof \DomainException?UnexpectedError::STAFF:(isset(SiteRules::CHOICES[$name])?$error->getMessage():'Check this page, then try again. If it fails again, open System checks on the registrar account.')}}};
     }
 }

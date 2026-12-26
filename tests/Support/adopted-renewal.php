@@ -42,7 +42,7 @@ function adoptedRenewalFixture(Environment $environment = Environment::Live, boo
         DB::transaction(fn () => \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::recordUnsent($op, null, $f['clock']->now()));
     } : null); extract($f);
     attachHolding($f); $bindings->setProcessing($binding->serverId, true, syntheticActivation());
-    if ($environment === Environment::Live) { approvedEnomLiveFixture($binding->serverId, renewals: true); }
+    if ($environment === Environment::Live) { approvedEnomLiveFixture($binding->serverId); }
     $domain->refresh(); $service->update(['status' => 'active']);
     \App\Models\Setting::updateOrCreate(['key'=>'credits_auto_use','settingable_type'=>null], ['value'=>false,'type'=>'boolean']);
 $state = (object) ['name' => '', 'expiry' => '10/20/2027 5:00:00 AM', 'day' => '10/20/2027',

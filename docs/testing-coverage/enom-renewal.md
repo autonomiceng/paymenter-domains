@@ -6,18 +6,15 @@ identity environments refuse TEST renewal. This
 configuration supplies no processing, catalogue or financial approval.
 
 Use the existing positively verified TEST account and accepted annual holder
-renewal terms. In Registrars, the **Renewals** switch records an
-independent check of Extend, the TEST route, request interval and USD balance.
-The encrypted review binds to the immutable account fingerprint and exact protocol.
-Clearing it stops new writes; retained attempts still reconcile while the
+renewal terms. Renewals follow **Registrar requests**: nothing else is saved for them.
+Turning requests off stops new writes; retained attempts still reconcile while the
 site stays in TEST identity mode. Leaving that mode pauses confirmation. It never permits resend or automatic credit.
 
-The **Renewals** switch writes acceptance and `domains_billing_enabled` together, and
-a paid-renewal request refuses without acceptance, so a customer cannot pay for a
+Scheduled invoices follow **Registrar requests** too, and
+a paid-renewal request refuses while they are off, so a customer cannot pay for a
 renewal that can't go out. **Early renewal** in Domains > Settings is a rule for every account and
-adds no approval: it works only where Renewals is on. Off clears both halves, and either
-half left on reads On. `DomainBilling` refuses a new invoice for any Enom account unless send acceptance
-is current, once the site has an Enom identity. That includes a Live account the site list does not name and an account from
+adds no approval: it works only where requests are on. `DomainBilling` refuses a new invoice for any Enom account that
+can't send, once the site has an Enom identity. That includes a Live account the site list does not name and an account from
 the other environment (`renewal-billing-test.php`, `enom-live.php`).
 A manual owner request creates or retrieves the native invoice for the current
 cycle. Scheduled billing uses the saved issue/due calendar. Native payment funds

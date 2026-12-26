@@ -111,7 +111,7 @@ if ($live) {
     if ($withTransfer) {
         expect(!EnomTestTransfer::accepted($binding)&&!$a->fresh()->processing_enabled,'A connected Live account sends nothing until staff turn requests on');
         // The switch is the approval and starts transfers; renewals keep their own switch.
-        $activate = static function () use ($write,$server): void { if (!Account::where('server_id',$server->id)->sole()->processing_enabled) { $write('processing',['enabled'=>true,'confirmed'=>true]); }$write('live_renewal',['accept'=>true]); };
+        $activate = static function () use ($write,$server): void { if (!Account::where('server_id',$server->id)->sole()->processing_enabled) { $write('processing',['enabled'=>true,'confirmed'=>true]); } };
     }
     $reset = static function () use ($server,$setupReply): void {
         Cache::flush();

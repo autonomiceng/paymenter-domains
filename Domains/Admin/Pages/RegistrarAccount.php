@@ -29,8 +29,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{DetailPage,Se
 use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Plain,Reader,StaffTime,State};
-/** One registrar account (a Domains server): its own state in the head, then Account, Balance, Sales and
- * Renewals and changes, with System checks on the rail. The rules every account shares are in Domains > Settings. Reached from the Registrars list. Each switch sits with
+/** One registrar account (a Domains server): its own state in the head, then Account, Balance and Sales,
+ * with System checks on the rail. The rules every account shares are in Domains > Settings. Reached from the Registrars list. Each switch sits with
  * what it controls; a link that came for a switch lands on it. A cause the head used to say opens the section it concerns. */
 class RegistrarAccount extends DetailPage
 {
@@ -113,8 +113,7 @@ class RegistrarAccount extends DetailPage
             Section::make('Account', [...$this->notice('account'), ...$this->rows([...array_slice($account = $this->accountRows($a), 0, 2), ...$pick(AccountChecklist::REQUESTS), ...array_slice($account, 2), ...$pick('API connection'), ...$this->activityRows($s, $a), $this->sharedSettings()])], null, 'account'),
             ...($balance === null ? [] : [$balance]),
             Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick('TLDs for sale', 'TLD prices')), ...$this->rows($this->restoreCost($a)),
-                ...$this->rows($pick('WHOIS privacy'))], null, 'sales'),
-            Section::make('Renewals and changes', $this->rows($pick('Renewals', 'Late renewal')), null, 'renewal'),
+                ...$this->rows($pick('Late renewal', 'WHOIS privacy'))], null, 'sales'),
         ];
     }
     protected function rail(): array

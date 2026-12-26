@@ -194,7 +194,7 @@ expect(filled($help?->getAttribute('x-tooltip')),'Dialog help renders as a butto
 expect(!$help->hasAttribute('wire:click'),'Help button runs nothing');
 unset($dialog,$html,$help);gc_collect_cycles();gc_mem_caches();
 
-foreach(['Account','API connection','OK','Test connection','Sales','TLDs for sale','TLD prices','Renewals',
+foreach(['Account','API connection','OK','Test connection','Sales','TLDs for sale','TLD prices',
     'Registrar requests','API user','History',
     'System checks','Background worker','Payment events'] as $needle){$page->assertSee($needle);}
 $page->assertSeeHtml('href="'.e(\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::getUrl()).'"');
@@ -215,7 +215,7 @@ foreach(['test','live'] as $mode){
     DB::table('domains_accounts')->where('id',$siloAccount->id)->update(['environment'=>$mode,'account_fingerprint'=>$modeBinding->fingerprint,
         'identity_fingerprint'=>hash('sha256',json_encode(['namesilo',$mode,$siloAccount->stable_identity],JSON_THROW_ON_ERROR))]);
     $rows=$siloRows();
-    same(['Not available yet',null],[$rows['Renewals']['value'],$rows['Renewals']['action']],$mode.' without sending cannot enable billing');
+    same(false,isset($rows['Renewals']),'Renewals is no row: Registrar requests covers them');
     same(false,isset($rows['Late renewal']),'Late renewal is no row while the site keeps it off');
     fixtureRules($siloServer,['late_renewal'=>true]);$late=$siloRows()['Late renewal'];fixtureRules($siloServer,['late_renewal'=>false]);
     same(null,$late['action'],'The site switch leaves NameSilo without late renewal in '.$mode);
@@ -403,8 +403,6 @@ foreach(['test','live'] as $mode){
     config(['domains.enom_identity.environment'=>$mode]);
     $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful()
         ->assertActionVisible(setupAction('configure',(int)$enom->server_id));
-    $page->assertActionDoesNotExist(setupAction('live_renewal',(int)$enom->server_id));
-    $page->assertSee('Restore the API connection first.');
     same(1,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceForecast::for(Account::findOrFail($enom->id),$clock->now())['unknown'],'Unreadable identity keeps the due renewal cost unknown');
 }
 unset($page);gc_collect_cycles();gc_mem_caches();
@@ -419,7 +417,7 @@ $checklist=fn()=>array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settin
 $noKeys=function()use($checklist,$enom){foreach([...array_values($checklist()),...array_merge(...array_values(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::system())),\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::runtime(Account::findOrFail($enom->id))] as $row){
     expect(!preg_match('/domains\.|_[a-z]+_|site config/',($row['cause']??'').' '.($row['help']??'')),'No setting name in '.$row['label'].': '.($row['cause']??'').' '.($row['help']??''));}};
 $site='https://billing.example.com';config(['app.url'=>$site,'domains.enom_live.accounts'=>[]]);
-same(['Not available yet',null],[$checklist()['Renewals']['value'],$checklist()['Renewals']['action']],'Live with no opt-in shows no switch');$noKeys();
+$noKeys();
 $noKeys();
 config(['domains.enom_live.accounts'=>[$enom->stable_identity=>['fingerprint'=>$liveBinding->fingerprint]]]);DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>$site,'processing_enabled'=>false]);
 // Verified Live credentials and a saved site do not replace current activation.
@@ -482,11 +480,8 @@ same(['false',true,['Site setup']],[$unlisted['switch'],$unlisted['id'],array_va
 expect(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id))!==$stops[0],'An unlisted account asks to be added, not for limits alone');
 config(['domains.enom_live.accounts'=>$listed]);$savedOn(false);$approve($site);
 $approve('https://elsewhere.example.invalid');$assertOff('Another site\'s');gc_collect_cycles();gc_mem_caches();$activation->delete();
-same(['Off',null],[$checklist()['Renewals']['value'],$checklist()['Renewals']['action']],'A Live feature has no switch before requests are approved');
-$page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSee($checklist()['Renewals']['cause'])
-    ->assertSee('Managed domains waiting')->assertSee('Open domain')->assertDontSee('attention while this is off')->assertActionDoesNotExist(setupAction('live_renewal',(int)$enom->server_id));
-\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::setup((int)$enom->server_id,$page->instance()->reviewStamp,'live_renewal')->getActionFunction()([],$page->instance());
-same(0,App\Models\Server::findOrFail($enom->server_id)->settings()->where('key','domains_enom_live_renewal')->count(),'A Live switch with empty form data creates no acceptance');
+$page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])
+    ->assertSee('Managed domains waiting')->assertSee('Open domain')->assertDontSee('attention while this is off');
 unset($page);gc_collect_cycles();gc_mem_caches();
 // A copy of another site. The switch row and Site setup name the first site. A row the copy stops keeps its word alone, and Balance its time, with nothing to press.
 $attempted=json_encode(['source'=>'manual','attempted_at'=>$clock->now()->getTimestamp(),'last_error_code'=>'configuration_unavailable','amount'=>null,'currency'=>null,'read_at'=>null],JSON_THROW_ON_ERROR);
@@ -503,7 +498,7 @@ DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>'http
 expect(str_contains($copy['sheet.account.switch-orders']??'','first.example.invalid')&&str_contains($setup,'first.example.invalid'),'On a copy the switch row and Site setup name the first site');
 config(['domains.enom_live.accounts'=>[]]);[$bare,$bareSetup]=$rowParts();config(['domains.enom_live.accounts'=>$listed]);
 expect(str_contains($bare['sheet.account.switch-orders']??'','first.example.invalid')&&str_contains($bareSetup,'first.example.invalid'),'A copy that lists no Live account still names the first site in both rows');unset($bare);
-same([],array_values(array_filter(['sheet.account.row-api-connection','sheet.account.row-api-calls','sheet.renewal.row-renewals','sheet.usage.balance'],
+same([],array_values(array_filter(['sheet.account.row-api-connection','sheet.account.row-api-calls','sheet.usage.balance'],
     static fn(string $key)=>!isset($copy[$key])||str_contains($copy[$key],'<button')||($key!=='sheet.usage.balance'&&$line($copy,$key)!==null))),'On a copy each stopped row shows its word alone, with nothing to press');
 expect($line($copy,'sheet.usage.balance')!==null&&$line($copy,'sheet.usage.balance')!==$line($own,'sheet.usage.balance')&&str_ends_with((string)$line($own,'sheet.usage.balance'),(string)$line($copy,'sheet.usage.balance')),
     'On a copy Balance keeps the time of its last attempt and drops the step');
@@ -521,20 +516,16 @@ expect(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRe
 config(['domains.enom_writes'=>null,'domains.enom_catalogue'=>null]);unset($plain);
 // Ready Off shapes explain the pause and retain the existing turn-on actions.
 $offRows=$checklist();
-foreach(['Renewals'=>'test_renewal','Registrar requests'=>'processing'] as $label=>$action){
-    same(['Off',$action],[$offRows[$label]['value'],$offRows[$label]['action']],$label.' keeps its switch');
-    expect($label==='Renewals'||trim($offRows[$label]['cause']??'')!=='',$label.' explains the pause');
-    // The row stays one plain line; System checks lists the managed domains that wait.
-    same([null,1],[$offRows[$label]['tone'],$offRows[$label]['paused']['count']??null],$label.' leaves its managed domain to System checks');
-}
+$label='Registrar requests';
+same(['Off','processing'],[$offRows[$label]['value'],$offRows[$label]['action']],$label.' keeps its switch');
+expect(trim($offRows[$label]['cause']??'')!=='',$label.' explains the pause');
+// The row stays one plain line; System checks lists the managed domains that wait.
+same([null,1],[$offRows[$label]['tone'],$offRows[$label]['paused']['count']??null],$label.' leaves its managed domain to System checks');
 $pausedChecks=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks($offRows);
-same(1,count($pausedChecks),'One System checks row covers every Off switch');$waiting=$pausedChecks[0];
+same(1,count($pausedChecks),'One System checks row covers the Off switch');$waiting=$pausedChecks[0];
 same(['1','warning','Open domain'],[$waiting['value'],$waiting['tone'],$waiting['buttons'][0]->getLabel()],'System checks names the waiting domain and the Off switches');
 expect(str_ends_with((string)$waiting['buttons'][0]->getUrl(),'/'.Domain::where('server_id',$enom->server_id)->sole()->id),'The paused domain links to its page');
-// One Off switch reads as a plural name, and several domains link to the account's list.
-$oneOff=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks([['label'=>'Renewals','paused'=>['count'=>2,'domain'=>null,'server'=>(int)$enom->server_id]]])[0];
-same(['2','Renewals are off.','View domains'],[$oneOff['value'],$oneOff['cause'],$oneOff['buttons'][0]->getLabel()],'One Off switch says Renewals are off');unset($pausedChecks,$waiting,$oneOff);
-same('Not available yet',$siloRows()['Renewals']['value'],'Legacy NameSilo cannot enable renewal billing without sending');
+unset($pausedChecks,$waiting);
 $siloLive=App\Models\Server::create(['name'=>'Synthetic Live NameSilo','extension'=>'Domains','type'=>'server','enabled'=>true]);
 $siloLiveReview=new StaffSettingsReview($admin->id,(int)$siloLive->id,null,'configure',
     StaffSettingsReview::ticket($admin->id,(int)$siloLive->id,null,'configure',StaffSettingsReview::stamp((int)$siloLive->id,null)),
@@ -543,10 +534,6 @@ $bindings->configure((int)$siloLive->id,'namesilo',Environment::Live,['token'=>'
 same('matched',$bindings->configurationStatus((int)$siloLive->id),'A Live NameSilo account no site has bound can be set up');
 $siloLiveRows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup(Account::where('server_id',$siloLive->id)->sole(),['label'=>'Active','reason'=>null]),null,'label');
 same(['Off','processing'],[$siloLiveRows['Registrar requests']['value'],$siloLiveRows['Registrar requests']['action']],'Live NameSilo uses the same switch');
-foreach(['invoices','customer credit','Auto Pay','paid renewals'] as $effect){expect(str_contains($offRows['Renewals']['help'],$effect),'Renewals explains '.$effect);}
-$testBinding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::findOrFail($enom->id));
-$review=new StaffSettingsReview($admin->id,(int)$enom->server_id,null,'test_renewal',StaffSettingsReview::ticket($admin->id,(int)$enom->server_id,null,'test_renewal',StaffSettingsReview::stamp((int)$enom->server_id,null)),'Approve test renewal setup');
-(new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts($testBinding))->review('renewal',$review,['accept'=>true,'verified'=>true]);
 fixtureRules((int)$enom->server_id,['late_renewal'=>true]);
 expect(!isset($checklist()['Late renewal']),'An account that can renew late says nothing about the site switch');
 fixtureRules((int)$enom->server_id,['late_renewal'=>false]);

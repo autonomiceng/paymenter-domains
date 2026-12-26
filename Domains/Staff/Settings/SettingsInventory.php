@@ -35,15 +35,11 @@ final class SettingsInventory
     public const SANDBOX_ENROLLMENT = 'domains_namesilo_sandbox_enrollment';
     public const LIVE_ACTIVATION = 'domains_live_activation';
     public const BILL_ZONE = 'domains_enom_bill_zone';
-    public const BILLING_ENABLED = 'domains_billing_enabled';
     public const RESTORE_COST = 'domains_restore_cost';
 
     public const HISTORY = 'domains_history_acceptance';
     public const HISTORY_RENEWAL = self::HISTORY.'_renewal';
     public const HISTORY_TRANSFER = self::HISTORY.'_transfer';
-    public const ENOM_RENEWAL = 'domains_enom_test_renewal';
-    private const NAMESILO = 'domains_namesilo_';
-    public const NAMESILO_FEATURES = ['renewal'];
 
     public const CATALOGUE = 'domains_catalogue';
     public const TLD_ID = 'domains_tld_id';
@@ -68,7 +64,7 @@ final class SettingsInventory
         self::PRICE_AGE => ['owner'=>'CatalogueFreshness', 'type'=>'json', 'default'=>48],
         self::UNPAID_MINUTES => ['owner'=>'UnpaidHoldSetting', 'type'=>'json', 'default'=>60],
         self::INVOICE_DAYS => ['owner'=>'BillingCalendar', 'type'=>'json', 'default'=>['issue'=>21, 'due'=>7]],
-        self::EARLY_RENEWAL => ['owner'=>'RenewalBillingSettings', 'type'=>'json', 'default'=>false],
+        self::EARLY_RENEWAL => ['owner'=>'DomainBilling', 'type'=>'json', 'default'=>false],
         self::LATE_RENEWAL => ['owner'=>'LateRenewal', 'type'=>'json', 'default'=>false],
         // Three days before is the last one every registrar still renews in time for.
         self::REMINDERS => ['owner'=>'ReminderSchedules', 'type'=>'json', 'default'=>['enabled'=>true, 'before'=>[1, 3, 7, 30, 60], 'after'=>[3]]],
@@ -83,7 +79,6 @@ final class SettingsInventory
         self::SANDBOX_ENROLLMENT => ['owner'=>'NameSiloSandbox', 'type'=>'encrypted-json', 'default'=>null],
         self::LIVE_ACTIVATION => ['owner'=>'LiveActivation', 'type'=>'encrypted-json', 'default'=>null],
         self::BILL_ZONE => ['owner'=>'EnomBillZones', 'type'=>'encrypted-json', 'default'=>['counts'=>[], 'orders'=>[]]],
-        self::BILLING_ENABLED => ['owner'=>'RenewalBillingSettings', 'type'=>'boolean', 'default'=>false],
         self::RESTORE_COST => ['owner'=>'RestoreCost', 'type'=>'decimal-string', 'default'=>null],
     ];
     private const PRODUCT = [
@@ -99,11 +94,6 @@ final class SettingsInventory
         return array_keys(array_filter(self::SERVER, static fn(array $row) => $row['fresh'] ?? false));
     }
 
-    public static function namesilo(string $feature): string
-    {
-        return self::NAMESILO.$feature;
-    }
-
     private static function accountKeys(): array
     {
         $keys = [
@@ -112,10 +102,6 @@ final class SettingsInventory
         foreach ([self::HISTORY, self::HISTORY_RENEWAL, self::HISTORY_TRANSFER] as $key) {
             $keys[$key] = ['owner'=>'HistoryAcceptances', 'type'=>'encrypted-json', 'default'=>null];
         }
-        foreach (self::NAMESILO_FEATURES as $feature) {
-            $keys[self::namesilo($feature)] = ['owner'=>'NameSiloFeatureSettings', 'type'=>'encrypted-json', 'default'=>null];
-        }
-        $keys[self::ENOM_RENEWAL] = $keys[str_replace('_test_', '_live_', self::ENOM_RENEWAL)] = ['owner'=>'Accounts', 'type'=>'encrypted-json', 'default'=>null];
         return $keys;
     }
 

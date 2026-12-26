@@ -19,22 +19,16 @@ function fixtureClearBusinessChoice(string $key): void
 
 /**
  * The renewal, order and transfer rules staff edit, in the words tests use. Only this function names their storage.
- * Null clears a saved value and text saves unreadable bytes. Only scheduled invoices belong to the account.
+ * Null clears a saved value and text saves unreadable bytes. Scheduled invoices follow Registrar requests: their
+ * name is skipped here until its callers go with the next commit.
  */
 function fixtureRules(int|\App\Models\Server $server, array $rules): void
 {
-    $account = ['scheduled_invoices' => 'domains_billing_enabled'];
     $site = ['early_renewal' => ['early_renewal'], 'late_renewal' => ['late_renewal'], 'unpaid_minutes' => ['unpaid_minutes'], 'price_hours' => ['price_age_hours'],
         'issue_days' => ['invoice_days', 'issue'], 'due_days' => ['invoice_days', 'due'],
         'creation_lock_days' => ['transfer_lock_days', 'creation'], 'previous_lock_days' => ['transfer_lock_days', 'previous']];
-    $server = is_int($server) ? \App\Models\Server::findOrFail($server) : $server;
     foreach ($rules as $rule => $value) {
-        if (isset($account[$rule])) {
-            $setting = $server->settings()->firstOrNew(['key' => $account[$rule]]);
-            if ($value === null) { $setting->exists && $setting->delete(); continue; }
-            $setting->fill(['value' => $value, 'encrypted' => false, 'type' => is_bool($value) ? 'boolean' : 'string'])->save();
-            continue;
-        }
+        if ($rule === 'scheduled_invoices') { continue; }
         [$choice, $part] = [...$site[$rule], null];
         if ($part !== null) {
             $default = \Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory::BUSINESS[$choice]['default'];

@@ -26,7 +26,7 @@ same('complimentary',$d->price_mode,'A new imported holding inherits current acc
 same($money,scenarioMoney(),'Import creates no invoice, payment or credit');
 same(0,Operation::count(),'Import grants no provider operation');
 $clock->time=new DateTimeImmutable('2027-09-29T12:00:00Z');
-approvedEnomLiveFixture($binding->serverId, renewals: true);$bindings->setProcessing($binding->serverId,true,syntheticActivation());
+approvedEnomLiveFixture($binding->serverId);$bindings->setProcessing($binding->serverId,true,syntheticActivation());
 activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'));
 $billing=new DomainBilling($bindings,new NativeDomainGuard(new HolderPricing(),$clock),$clock);
 fixtureRules($binding->serverId, ['early_renewal'=>true]);

@@ -16,16 +16,11 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $renewalGroup='policy';
 $renewalCases=['success', 'calendar'];
 require __DIR__.'/enom-renewal-holders.php';
-Auth::setUser($staff);$write('test_renewal',['accept'=>false]);
+Auth::setUser($staff);
 foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$env]);expect(!EnomTestRenewal::enabled($binding),'Live and unset cannot compose TEST renewal');}
-try{$write('test_renewal',['accept'=>true,'verified'=>true]);throw new LogicException('Off cannot record acceptance');}catch(DomainException $e){same('TEST renewal deployment is unavailable.',$e->getMessage(),'Off review refuses safely');}
 config(['domains.enom_identity.environment'=>'test']);expect(EnomTestRenewal::enabled($binding),'A Test site composes TEST renewal');
 expect(!EnomTestRenewal::enabled(new Paymenter\Extensions\Servers\Domains\Data\AccountBinding('enom',$binding->serverId,Paymenter\Extensions\Servers\Domains\Data\Environment::Live,'test-uid')),'Live fingerprint refused');
-expect(!EnomTestRenewal::accepted($binding),'New renewal acceptance defaults closed');
-try{$write('test_renewal',['accept'=>true]);throw new LogicException('Independent review required');}catch(DomainException){}
-$write('test_renewal',['accept'=>true,'verified'=>true]);expect(EnomTestRenewal::accepted($binding),'Audited account-bound TEST renewal review accepted');
-$saved=App\Models\Server::find($server->id)->settings()->where('key',EnomTestRenewal::KEY)->sole();expect($saved->encrypted,'Renewal review stored encrypted');
-expect(!EnomTestRenewal::accepted(new Paymenter\Extensions\Servers\Domains\Data\AccountBinding('enom',$binding->serverId,Paymenter\Extensions\Servers\Domains\Data\Environment::Test,'foreign-uid')),'Accepted fingerprint cannot cross accounts');
+expect(EnomTestRenewal::accepted($binding),'On a Test site the account takes renewals with nothing saved for them');
 fixtureRules($server, ['early_renewal'=>false]);
 try{$billing->invoice($holders['success']->id,$user);throw new LogicException('Manual gate stays off');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible){}
 fixtureRules($server, ['early_renewal'=>true, 'scheduled_invoices'=>true]);

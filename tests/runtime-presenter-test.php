@@ -78,7 +78,7 @@ use Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures as Fixtures;
 $demoServer=\App\Models\Server::withoutEvents(fn()=>\App\Models\Server::create(['name'=>'Synthetic demo','type'=>'server','extension'=>'Domains','enabled'=>true]));
 same(['server_id'=>$demoServer->id,'registrar'=>'enom','environment'=>'test'],Fixtures::seedAccount($demoServer->id,'enom',['token'=>'demo-enom']),'Demo account seeded');
 expect(\Paymenter\Extensions\Servers\Domains\Support\DemoData::is(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$demoServer->id)->sole())
-    &&!Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::scheduled($demoServer->id),'Demo account has the demo identity and renewal invoices off');
+    &&!Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::billsRenewals(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$demoServer->id)->sole()),'Demo account has the demo identity and, with requests off, no renewal invoices');
 $sellers = DB::table('domains_sales_policies')->count();
 $offer=Fixtures::seedOffer($demoServer->id,'net',['retail'=>'15.99','sell'=>false,'longest'=>3,'transfers'=>true,'fixed'=>['register'=>'15.99','renew'=>'15.99','transfer'=>'15.99'],'retained'=>true]);same(['net','15.99'],[$offer['ending'],$offer['retail']],'Demo offer keeps its retail');
 same($sellers, DB::table('domains_sales_policies')->count(), 'Retaining a price creates no seller policy');

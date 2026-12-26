@@ -61,10 +61,6 @@ class StaffSettingsWrites
         }
         $now??=$clock->now();$r->input($data);
         if($r->action==='enom_answer'){RegistrarAnswers::record($r,$data,$now);return null;}
-        if(preg_match('/^(?:test|live)_(renewal)$/D',$r->action,$switch)){
-            $binding=AccountBindings::binding(Account::where('server_id',$r->serverId)->sole());
-            RegistrarRegistry::settings($binding)->review($switch[1],$r,$data);return null;
-        }
         if(isset(SiteRules::CHOICES[$r->action])){SiteRules::save($r,$data);return $r->action==='price_freshness'?$this->republishSold():null;}
         if($r->action==='call_limits'){ApiCallLimits::save($r,$data);return null;}
         if($r->action==='restore_cost'){\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost::save($r,$data);return null;}
