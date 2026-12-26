@@ -9,7 +9,7 @@ require __DIR__.'/Support/money-receipt.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Credit,Gateway,InvoiceTransaction,Service,User};
-use Illuminate\Support\Facades\{DB,Mail};
+use Illuminate\Support\Facades\{DB,Mail,URL};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -21,6 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureProof, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{Reminders};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay, Returns\ReceiptReturns, Returns\RefundPayment, StripeGateway};
 // Every case starts from the same issued renewal followed by the registrar's definite absence. Each case adds its own
@@ -239,7 +240,7 @@ $cases['batch-open-payment']=static function()use($fixed):void {extract($fixed);
     same(['cancelled','rejected',$before+$amount],[$invoice->fresh()->status,$renewal->fresh()->state,$cash($owner)],'Both debts settle in the replayed departure');
 };
 // A paid renewal refunded outside Domains departs with a zero credit and its email.
-$cases['zero-credit']=static function()use($fixed,$fixture):void {extract($fixed);
+$cases['zero-credit']=static function()use($fixed,$fixture,$staff):void {extract($fixed);
     $pin();
     // The mail shell and fakes belong to this case only; the reset restores the container, config and schema after it.
     require __DIR__.'/Support/reminder-mail.php';
@@ -261,9 +262,24 @@ $cases['zero-credit']=static function()use($fixed,$fixture):void {extract($fixed
     same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'Nothing is left on the closed invoice');
     same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','template_failed')->count(),'The email data builds');
     same(1,Mail::queued(DomainNotice::class)->count(),'The departure email is sent once');
-    same([['invoice'=>(string)($invoice->fresh()->number??$invoice->id),'credited'=>true,'amount'=>'$0.00','card'=>null,'credit'=>null]],($mail=Mail::queued(DomainNotice::class)->first())->data['renewals'],'The email data holds the zero credit');
+    $mail=Mail::queued(DomainNotice::class)->first();
+    same([true,false],[$mail->hasTo(User::findOrFail($owner)->email),$mail->hasTo($staff->email)],'The departure email goes to the owner, not the staff member who confirmed');
+    same([['invoice'=>(string)($invoice->fresh()->number??$invoice->id),'credited'=>true,'amount'=>'$0.00','card'=>null,'credit'=>null]],$mail->data['renewals'],'The email data holds the zero credit');
     expect(!str_contains($mail->render(),'$0.00'),'The email says nothing about a payment that already went back');
     same([],domainHistory($held,kind:'refund'),'History has no entry for a credit that was not made');
+};
+// Building the email data fails: the departure still commits once and closes its review, and staff get the email alert.
+// The template, subject, disabled mail and delivery log failures run nightly in departure-email-failure-test.php.
+$cases['email-data-failure']=static function()use($fixed):void {extract($fixed);
+    $pin();
+    URL::formatHostUsing(static fn()=>throw new RuntimeException('Email data unavailable.'));
+    try{$result=$confirm();}finally{URL::formatHostUsing(static fn(string $root)=>$root);}
+    $held=$d->fresh();
+    same([MoneyOutcome::Applied,null,'departed'],[$result->outcome,$result->error?->getMessage(),$held->status],'The email failure does not block the departure');
+    same(1,count(array_filter($held->renewal_policy['staff_holdings'],fn($h)=>($h['action']??null)===HoldingDeparture::ACTION)),'The departure is recorded once');
+    expect(isset($held->renewal_policy['departure']['confirmed_at']),'The frozen departure record is saved');
+    $open=static fn(string $code)=>DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',$code)->whereNull('resolved_at')->count();
+    same([0,1],[$open(RenewalOwnership::REVIEW),$open('template_failed')],'The departure review closes and staff get one email alert');
 };
 nativeFixtureCases($cases,compact('clock','observation','state','observer','billing','d','user','invoice','renewal','staff'));
 echo "Departure credit actions keep the staff decision, refund sweep and each payment history.\n";

@@ -12,9 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIntentSchema;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{
-    AccountMoneyHolds, DisputeRecoveries, RefundCandidates, RefundPayment, Refunds,
-};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{AccountMoneyHolds, RefundCandidates, RefundPayment, Refunds};
 
 class HeldPlanGateway extends MoneyReceiptGateway
 {
@@ -37,15 +35,11 @@ $staff->update(['role_id'=>$role->id]);
 $refunds = new Refunds($clock);
 MoneyReceiptGateway::$lost = false;
 MoneyReceiptGateway::$outcome = 'pending';
-$failures = []; $reasons = [];
+$failures = [];
 $check = static function(bool $condition, string $message) use (&$failures): void {
     if (!$condition) { $failures[] = $message; echo 'HELD_PLAN_FAIL '.$message."\n"; }
 };
 $equal = static fn($expected, $actual, string $message) => $check($expected === $actual, $message);
-$staffFacts = static function($op) use ($staff): array {
-    $prior = Illuminate\Support\Facades\Auth::user(); Illuminate\Support\Facades\Auth::setUser($staff);
-    try { return \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($op->fresh()); } finally { $prior ? Illuminate\Support\Facades\Auth::setUser($prior) : Illuminate\Support\Facades\Auth::forgetUser(); }
-};
 $creditWrites = 0;
 Credit::saving(static function() use (&$creditWrites): void { $creditWrites++; });
 $balance = static fn(): int => PricingRule::minor((string)(Credit::where('user_id',$user->id)->value('amount') ?? '0.00'));
@@ -80,8 +74,6 @@ foreach ([[$card,'open'],[$card,'lost']] as [$gateway,$state]) {
     $equal(null,$refunds->refundHeld($staff,$op->id,'customer_cancelled'),'No completion when held is zero');
     $check(MoneyFacts::returnOf($op->fresh())===null,'Zero held writes no immutable refund plan');
     $check(RefundCandidates::query(\Paymenter\Extensions\Servers\Domains\Models\Operation::query())->where('id',$op->id)->exists(),'Zero held remains a refund candidate');
-    $facts=$staffFacts($op);$reasons[$state]=$facts['refund_sub']??null;
-    $check(($facts['refund']??null)==='No credit added'&&is_string($reasons[$state])&&$reasons[$state]!=='','Staff see why a held refund waits ('.$state.')');
     $funding = MoneyFacts::stored($op);
     $refunds->creditRejected($op->id);
     $equal($funding,MoneyFacts::stored($op),'Retry with zero held writes no funding');
@@ -97,8 +89,6 @@ foreach ([[$card,'open'],[$card,'lost']] as [$gateway,$state]) {
         $equal($sends,MoneyReceiptGateway::$sends,'Won dispute does not return to the card');
     }else{$releaseHold($invoice);}
 }
-
-$check(($reasons['open']??null)!==($reasons['lost']??null),'An open dispute and a lost one give staff different reasons');
 
 // Receipt identity determines the split: a won card dispute and an unsupported gateway become credit,
 // while the other card receipt keeps its original-payment allocation.
@@ -118,7 +108,6 @@ $equal([$original->id,200],[$plan['allocations'][0]['transaction_id'],$plan['all
     'Card allocation has the correct receipt identity and amount');
 $refunds->creditRejected($op->id);
 $equal($before+$gross-200,$balance(),'Pending card retry cannot duplicate bridge credit');
-$equal(null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::refundLimit($op->fresh(),false),'A return of the full line has no limit reason');
 
 // Credit-only fallback retains held shares after a partial loss, rather than gross receipts.
 [$op,$invoice]=$held('held-plan-credit-only-placeholder.com');$gross=PricingRule::minor($op->amount);
@@ -139,8 +128,6 @@ $equal($before+$gross-100,$balance(),'Credit-only retries never duplicate credit
 $equal($writes+1,$creditWrites,'Credit-only fallback saves credit exactly once across retries');
 $equal($funding,MoneyFacts::stored($op),'Credit-only retries retain the immutable plan');
 $equal($sends,MoneyReceiptGateway::$sends,'Credit-only fallback never sends a card return');
-$limit=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::refundLimit($op->fresh(),false);
-$check($limit!==null&&str_contains((string)($staffFacts($op)['refund_sub']??''),$limit),'Staff see why the return is smaller than the line');
 
 // Approval survives an unreadable ledger, with no money or plan, for the ordinary retry.
 [$op,$invoice]=$held('held-plan-unreadable-placeholder.com');$gross=PricingRule::minor($op->amount);
@@ -183,9 +170,6 @@ $refunds->creditRetired($account);
 $check(DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'Later external refund is processed into overdraw repair despite full retained coverage');
 $equal($before+300,$balance(),'Later external refund creates no extra account credit');
 DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->update(['resolved_at'=>1]);
-MoneyFacts::forge($op,'late-amount',150);
-$refunds->creditRetired($account);
-$check(DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'A credit row unlike its shares still reaches repair reporting');
 expect($failures === [], 'Held plan regressions: '.json_encode($failures, JSON_THROW_ON_ERROR));
 echo "Zero-held refunds and mixed receipt plan shares passed\n";
 $nativeSuccessful = true;

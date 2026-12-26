@@ -38,7 +38,12 @@ function nativeFixtureCases(array $cases, array $state = []): void
             $start = $cpu();
             echo 'Case '.$name.' passed; effects '.nativeCaseEffects($prepared, $state)."\n";
             $reset[2] += $cpu() - $start;
-        } finally { $start = $cpu(); $restore(); $reset[1] += $cpu() - $start; }
+        } catch (Throwable $failure) { echo 'Case '.$name." failed\n"; throw $failure; }
+        finally {
+            $start = $cpu();
+            try { $restore(); } catch (Throwable $failure) { echo 'Case '.$name." reset failed\n"; throw $failure; }
+            $reset[1] += $cpu() - $start;
+        }
     }
     printf("Case reset CPU-s: checkpoint %.3f, restores %.3f, effects %.3f\n", ...$reset);
 }

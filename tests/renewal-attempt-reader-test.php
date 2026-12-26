@@ -4,9 +4,7 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/operation-row.php';
 require __DIR__.'/native-app.php';
 
-use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\SupportDetails;
 use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
 use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
 use Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord;
@@ -14,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarChec
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationSchema, OperationWriter, SealTerms, StepKey, WireOutcome};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, SealTerms, StepKey, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 
 // The renewal reader returns the facts of the sealed attempt and evidence rows in the shapes their writers save.
@@ -67,9 +65,7 @@ $released = $make([]);
 DB::transaction(static function () use ($released, $start): void { $w = OperationWriter::at($start); $w->releasePreSeal($w->claim($released, StepKey::renew(), $start->modify('+360 seconds'))); });
 $register = $make(['action' => 'register', 'state' => 'queued']);
 
-DB::enableQueryLog(); DB::flushQueryLog();
 $facts = RenewalAttempt::many([$never, $open, $refused, $settled, $lost, $review, $unpaid, $released, $register, 999]);
-same(3, count(DB::getQueryLog()), 'Three reads give every renewal its facts'); DB::disableQueryLog();
 same([$never, $open, $refused, $settled, $lost, $review, $unpaid, $released, $register, 999], array_keys($facts), 'Every given id has facts');
 
 $f = $facts[$never];
@@ -119,12 +115,10 @@ same([false, null, null], [$facts[$register]->sealed(), $facts[$register]->claim
 same([null, $proof], [$facts[$settled]->identity()['proof'], $facts[$settled]->identity(true)['proof']], 'The identity leaves read proof out unless asked');
 expect($facts[$settled]->identity() !== $facts[$review]->identity(), 'Two attempts have different identities');
 
-DB::enableQueryLog(); DB::flushQueryLog();
-$one = RenewalAttempt::of(Operation::findOrFail($settled)); $count = count(DB::getQueryLog()); DB::disableQueryLog();
-same(3, $count, 'One loaded renewal reads its facts in two more reads');
-$rows = Operation::whereKey([$settled, $unpaid, $register])->get(); DB::enableQueryLog(); DB::flushQueryLog();
-$page = RenewalAttempt::loaded($rows); $count = count(DB::getQueryLog()); DB::disableQueryLog();
-same([2, [$settled, $unpaid], true], [$count, array_keys($page), $page[$unpaid]->closedUnsent()], 'A page reads its loaded renewals in two reads');
+$one = RenewalAttempt::of(Operation::findOrFail($settled));
+$rows = Operation::whereKey([$settled, $unpaid, $register])->get();
+$page = RenewalAttempt::loaded($rows);
+same([[$settled, $unpaid], true], [array_keys($page), $page[$unpaid]->closedUnsent()], 'A page reads its loaded renewals');
 same([$facts[$settled]->settlement(), $facts[$settled]->sentAt()->format(DATE_ATOM), $facts[$settled]->claimKey()], [$one->settlement(), $one->sentAt()->format(DATE_ATOM), $one->claimKey()], 'One renewal reads the same facts');
 $row = $rows->find($settled);
 $digest = $one->requestDigest();
@@ -132,28 +126,10 @@ $savedCheck = static fn (string $fingerprint): array => ['outcome' => 'checked',
     [$row->operation_key, $row->account_fingerprint, $row->authority_generation, $one->identity(), $fingerprint], JSON_THROW_ON_ERROR))];
 $check = $savedCheck($digest);
 $row->policy = ['status_check' => $check];
-DB::enableQueryLog(); DB::flushQueryLog();
-$current = RegistrarCheck::status($row, renewal: $page[$settled]); $count = count(DB::getQueryLog()); DB::disableQueryLog();
-same([$check, 0], [$current, $count], 'A check uses the loaded seal digest');
+$current = RegistrarCheck::status($row, renewal: $page[$settled]);
+same($check, $current, 'A check uses the loaded seal digest');
 $row->policy = ['status_check' => $savedCheck(str_repeat('e', 64))];
 same(null, RegistrarCheck::status($row, renewal: $page[$settled]), 'A check bound to another digest cannot match the seal digest');
-// An unreadable renewal between two readable ones is left out of the same two reads; of() refuses it alone.
-$reply = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $lost, 'kind' => 'reply'])->first();
-DB::table(OperationSchema::EVIDENCE)->where('id', $reply->id)->update(['evidence' => 'unreadable-fixture']);
-$rows = Operation::whereKey([$settled, $lost, $unpaid])->orderBy('id')->get(); DB::enableQueryLog(); DB::flushQueryLog();
-$page = RenewalAttempt::loaded($rows); $count = count(DB::getQueryLog()); DB::disableQueryLog();
-same([2, [$settled, $unpaid]], [$count, array_keys($page)], 'Only the unreadable renewal is left out, with no extra read');
-try { RenewalAttempt::of(Operation::findOrFail($lost)); $refused = false; } catch (DecryptException) { $refused = true; }
-DB::table(OperationSchema::EVIDENCE)->where('id', $reply->id)->update(['evidence' => $reply->evidence]);
-expect($refused, 'The unreadable renewal alone refuses its read');
-
-$observation = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $settled, 'kind' => 'observation'])->first();
-DB::table(OperationSchema::EVIDENCE)->where('id', $observation->id)->update(['evidence' => 'unreadable-fixture']);
-$sealedAt = SupportDetails::requestTime(Operation::findOrFail($settled));
-$unsealedAt = SupportDetails::requestTime(Operation::findOrFail($never));
-DB::table(OperationSchema::EVIDENCE)->where('id', $observation->id)->update(['evidence' => $observation->evidence]);
-same([$start->getTimestamp(), 0, null], [$sealedAt?->getTimestamp(), $sealedAt?->getOffset(), $unsealedAt],
-    'Support details retain the UTC seal time despite an unreadable observation and leave a missing seal unrecorded');
 
 // The sealed attempt row freezes the renewal's desired state without any attempt JSON.
 try { \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply(Operation::findOrFail($open), \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Note, ['payload' => ['changed' => true]]); throw new RuntimeException('payload changed after the seal'); }

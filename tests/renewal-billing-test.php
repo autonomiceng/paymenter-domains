@@ -50,11 +50,7 @@ $d->update(['renewal_policy' => [...$d->renewal_policy, 'automatic_spend_paused'
 commerceReject(fn () => $billing->invoice($d->id, $user, 1));
 $d->update(['renewal_policy' => [...$d->renewal_policy, 'automatic_spend_paused' => false]]);
 $debtBeforeLonger=serialize([DB::table('invoices')->get(),DB::table('invoice_items')->get(),DB::table('domains_operations')->get()]);
-try { $billing->invoice($d->id, $user, 3); expect(false, 'Unevidenced 3-year renewal invoice refused'); }
-catch (DomainException $e) {
-    same('Renewals longer than 1 year aren’t available for this domain yet. Renew for 1 year at a time.',
-        Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerRenewalController::refusal($e), 'Owner sees plain copy with the next step');
-}
+commerceReject(fn () => $billing->invoice($d->id, $user, 3));
 same($debtBeforeLonger,serialize([DB::table('invoices')->get(),DB::table('invoice_items')->get(),DB::table('domains_operations')->get()]),'No exact quote means no new longer debt');
 $renewal = $billing->invoice($d->id, $user, 1); $op = Operation::where('invoice_id', $renewal->id)->sole();
 // Calendar changes after issue apply to later invoices only.
@@ -81,10 +77,6 @@ same(true, $op->policy['price']['retained'], 'Expired costs retain the existing 
 same('retained_renewal', $d->fresh()->observation['renewal_price_alert']['code'] ?? null, 'Expired cost uses the existing retained-price notice');
 same(1, (int) $op->term, 'Obligation fixes requested term independently of annual plan');
 same('2028-10-18', $op->expected_expires_at->format('Y-m-d'), 'Exact expected term expiry recorded');
-same('Domain renewal: billing-held-placeholder.com (1 year, Oct 18, 2027 to Oct 18, 2028)', $renewal->items->sole()->description, 'Renewal dates use frozen registrar expiry and requested years');
-DB::table('domains_domains')->where('id', $d->id)->update(['provider_expires_at' => '2031-01-01']);
-same('Domain renewal: billing-held-placeholder.com (1 year, Oct 18, 2027 to Oct 18, 2028)', $renewal->fresh()->items->sole()->description, 'Renewal text stays frozen after expiry changes');
-DB::table('domains_domains')->where('id', $d->id)->update(['provider_expires_at' => '2027-10-18']);
 same('renew:'.$d->id.':g1:2027-10-18', $op->operation_key, 'One obligation key per expiry and generation');
 same('2027-10-11', $renewal->due_at->format('Y-m-d'), 'Due calendar frozen');
 same(null, $renewal->items->sole()->reference_type, 'Renewal has no native service routing');

@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 // Every case starts from the same committed live adoption with no acquisition history. The retained-history mode
-// stays in adopted-renewal-history-test.php: its proved-unsent row must exist before the adoption preview reads it.
+// stays in adopted-history-test.php: its proved-unsent row must exist before the adoption preview reads it.
 $fixture=adoptedRenewalFixture(); extract($fixture);
 // Pin each case to the prepared adoption and Carbon clocks explicitly, whatever a reset restores.
 $pinned=[$clock->time,Carbon\Carbon::getTestNow(),Carbon\CarbonImmutable::getTestNow()];
