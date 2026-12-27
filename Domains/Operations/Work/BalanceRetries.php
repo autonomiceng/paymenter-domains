@@ -22,7 +22,8 @@ final class BalanceRetries
     /** Past those, a failed read keeps trying daily: reading changes nothing at the registrar, so code heals it, not staff.
      * Each try runs the full fresh preflight, so a price or name that really changed still meets its own refusal. */
     public const DAILY_WAIT=86400;
-    public const INITIAL_CODES=[...self::BALANCE_CODES,...self::READ_CODES];
+    public const DAILY_LIMITS=['over_limit'=>'daily_call_limit','over_spend'=>'daily_spend_limit'];
+    public const INITIAL_CODES=[...self::BALANCE_CODES,...self::READ_CODES,...self::DAILY_LIMITS];
     /** The account stopped accepting orders after a worker claimed this one and before anything was sent. That says nothing
      * about the order, so it gets one fresh look. */
     public const ACCEPTANCE_CODE='write_acceptance_required';
@@ -65,10 +66,10 @@ final class BalanceRetries
     /** A failed read, or our rate guard during its retry, retries on the read schedule. */
     private static function readHold(Operation $op): bool
     { return in_array($op->safe_code,self::READ_CODES,true)||self::reads($op)>0&&$op->safe_code==='write_rate_limited'; }
-    /** Transfers retry only failed reads, except Enom TEST transfers, which also wait for TEST funds. */
+    /** Transfers retry failed reads and local daily limits, except Enom TEST transfers, which also wait for TEST funds. */
     private static function supported(Operation $op): bool
     {
-        return $op->action==='register'||$op->action==='transfer'&&(self::readHold($op)||Profiles::of($op->registrar_key)?->testTransfersWaitForFunds
+        return $op->action==='register'||$op->action==='transfer'&&(self::readHold($op)||in_array($op->safe_code,self::DAILY_LIMITS,true)||Profiles::of($op->registrar_key)?->testTransfersWaitForFunds
             &&Account::where('server_id',$op->server_id)->value('environment')==='test');
     }
     /** Called with the domain and operation locked, after a definitely-unsent finish. */

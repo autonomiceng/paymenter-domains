@@ -203,21 +203,36 @@ $setTime($clock->now()->modify('+361 seconds'));
 $run($order);
 same([1, 'uncertain', 'possibly_sent'], [$purchases(), $order->fresh()->state, $order->fresh()->acquisitionAttemptFacts()->sendState->value],
     'The released order is sent once, and the same error after the send never sends it again');
-// The daily cap stops an order with the same hold.
-$wire();
-$cart = commerceCart($user);
-$name = placeholderComFixtureName('live-daily-call-cap-placeholder.com');
-commerceAdd($cart, $product, $name);
-commerceCheckout($user, $cart)->assertHasNoErrors();
-$order = Domain::where('domain', $name)->sole()->operations()->sole();
-App\Helpers\ExtensionHelper::addPayment($order->invoice_id, null, $order->amount);
-$cap = 'domains.enom_live.accounts.live-uid.daily_call_cap';
-$allowed = config($cap);
-config([$cap => (int) DB::table(EnomLiveCallSchema::TABLE)->where('day', CallReservations::day())->value('used')]);
-$run($order);
-config([$cap => $allowed]);
-$order->refresh();
-same(['enom_test_call_cap', 0], [$order->safe_code, $purchases()], 'The daily cap holds the order before any Purchase');
+// A daily limit stops the local reservation, never the next fully checked attempt.
+foreach (['calls', 'price', 'next day'] as $limitCase) {
+    $wire();
+    $cart = commerceCart($user);
+    $name = placeholderComFixtureName('live-daily-'.str_replace(' ', '-', $limitCase).'-placeholder.com');
+    commerceAdd($cart, $product, $name);
+    commerceCheckout($user, $cart)->assertHasNoErrors();
+    $order = Domain::where('domain', $name)->sole()->operations()->sole();
+    App\Helpers\ExtensionHelper::addPayment($order->invoice_id, null, $order->amount);
+    $cap = 'domains.enom_live.accounts.live-uid.daily_call_cap';
+    $allowed = config($cap);
+    config([$cap => (int) DB::table(EnomLiveCallSchema::TABLE)->where('day', CallReservations::day())->value('used')]);
+    $run($order);
+    $order->refresh();
+    same(['held', 0, null], [$order->state, $purchases(), AcquisitionResult::continuation($order)->deadlineAt],
+        'A call limit sends nothing and starts no refund clock');
+    if ($limitCase !== 'next day') { config([$cap => $allowed]); }
+    $setTime($limitCase === 'next day' ? $clock->now()->modify('tomorrow') : $clock->now()->modify('+901 seconds'));
+    Auth::setUser($staff);
+    installedOfferEvidence($binding, $clock);
+    $wire(registrationPrice: $limitCase === 'price' ? '20.0000' : '10.0000');
+    $run($order);
+    $run($order);
+    config([$cap => $allowed]);
+    if ($limitCase === 'price') {
+        same([0, 'registrar_price_increased'], [$purchases(), $order->fresh()->safe_code], 'Higher cost still stops a recovered order');
+    } else {
+        same(1, $purchases(), 'Restored Live capacity lets the worker buy the paid order exactly once: '.$limitCase);
+    }
+}
 
 $observed = [];
 $day = $clock->now()->modify('+2 days');

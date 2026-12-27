@@ -525,7 +525,7 @@ final class OperationClaims
     /** Record the counter refusal, or leave completion to the caller when the sealed purchase lacks physical no-send proof. */
     public function holdTestCallCap(Operation $claimed, string $cause = 'send_check'): ?Operation
     {
-        return $this->locked((int)$claimed->id,function($op)use($claimed, $cause):?Operation {
+        return $this->locked((int)$claimed->id,function($op,$domain,$all,$funding,$server,$account)use($claimed, $cause):?Operation {
             $worker = AcquisitionAttempt::lockedClaim($op, $claimed);
             if ($worker === null || AcquisitionAttempt::key($op->action) === null) { return $op; }
             $attempt = $op->acquisitionAttempt();
@@ -539,11 +539,14 @@ final class OperationClaims
             $continuation = AcquisitionResult::continuation($op, true);
             $now = $this->clock->now();
             if (!$sealed && AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $worker) !== AcquisitionAuthority::FUNDS_PROCEED) { return $op; }
-            return $this->refuseTestCapacity($op, $worker->token, $now, $continuation->lane === AcquisitionLane::BalancePurchase, $cause);
+            // Live reserves calls and spend before sealing. Keep the original funding for a fresh preflight.
+            $limit = !$sealed && $op->funding_basis === 'paid_invoice' && $op->registrar_key === 'enom' && $account->environment === 'live'
+                ? BalanceRetries::DAILY_LIMITS[$cause] ?? null : null;
+            return $this->refuseTestCapacity($op, $worker->token, $now, $continuation->lane === AcquisitionLane::BalancePurchase || $limit !== null, $cause, $limit);
         });
     }
 
-    private function refuseTestCapacity(Operation $op, AttemptToken $token, \DateTimeImmutable $now, bool $balance, string $cause): Operation
+    private function refuseTestCapacity(Operation $op, AttemptToken $token, \DateTimeImmutable $now, bool $balance, string $cause, ?string $limit): Operation
     {
         $attempt = $op->acquisitionAttempt();
         $sealed = $attempt->sealed();
@@ -555,13 +558,13 @@ final class OperationClaims
         $op->reloadAcquisitionAttempt();
         $reason = match (true) {
             ExecutionWindow::pastTransferCutoff($op, $now) => 'transfer_setup_review_required',
+            $limit !== null => $limit,
             $balance => 'write_rate_limited',
             $op->action === 'transfer' => 'enom_test_transfer_call_cap',
             default => 'enom_test_call_cap',
         };
         Operations::apply($op, OperationEvent::Hold, ['safe_code' => $reason, 'policy' => [...$op->policy ?? [], 'send_refusal' => $cause]]);
-        if ($reason === 'write_rate_limited') { BalanceRetries::held($op, $now); }
-        else { AcquisitionResult::schedule($op, null, null); }
+        if (!$balance || !BalanceRetries::held($op, $now)) { AcquisitionResult::schedule($op, null, null); }
         return $op;
     }
     /** Disabled feature gates create no claim, seal or provider traffic. */

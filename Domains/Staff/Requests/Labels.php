@@ -181,6 +181,7 @@ final class Labels
             'enom_test_transfer_setup_required'=>'Not sent: registrar account not set up','enom_test_setup_required'=>'Not sent: registrar account not set up',
             'enom_test_transfer_usd_balance_required'=>'Not sent: registrar balance needs another check','usd_balance_required'=>'Not sent: registrar balance needs another check',
             'configuration_unavailable'=>"Not sent: couldn't load the registrar account's settings",
+            'daily_call_limit'=>'Not sent: our daily call limit was reached','daily_spend_limit'=>'Not sent: our daily spending limit was reached',
             'write_rate_limited'=>'Not sent: our request limit reached. Try later.','write_acceptance_required'=>self::FEATURE_OFF,
             'nameservers_required'=>'Not sent: nameservers missing','name_unavailable'=>'Not sent: name not available.' . $cancel,
             'premium_name'=>'Not sent: premium names not supported.' . $cancel,'order_not_supported'=>'Not sent: registrar does not support this order.' . $cancel,

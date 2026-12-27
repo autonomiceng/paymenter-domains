@@ -28,12 +28,11 @@ $run=static fn()=>app(RuntimeWork::class)->operation($op->id);
 $reflection=new ReflectionClass(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::class);$wire=$reflection->newInstanceWithoutConstructor();$credentialReads=0;
 $reflection->getConstructor()->invoke($wire,$binding,static function()use(&$credentialReads):array {$credentialReads++;return ['uid'=>'live-uid','token'=>'SYNTHETIC-LIVE-TOKEN'];});
 $exchange=$reflection->getMethod('exchange')->invoke($wire,'transfer');
-foreach(['site entry','dated answer','requests off','calls','spend'] as $missing){
+foreach(['site entry','dated answer','requests off','spend'] as $missing){
     $reset();$accountConfig=config('domains.enom_live.accounts');
     if($missing==='site entry'){config(['domains.enom_live.accounts'=>[]]);}
     if($missing==='dated answer'){config(['domains.enom_live.accounts.live-uid.evidence.history.transfer'=>null]);}
     if($missing==='requests off'){$write('processing',['enabled'=>false,'confirmed'=>true]);}
-    if($missing==='calls'){config(['domains.enom_live.accounts.live-uid.daily_call_cap'=>1]);}
     if($missing==='spend'){config(['domains.enom_live.accounts.live-uid.daily_spend_limit_usd'=>'0.00']);}
     if(in_array($missing,['site entry','dated answer'],true)){
         try{$exchange(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment::Live->origin(),'TP_CreateOrder',[],25000);throw new RuntimeException('Physical transfer should refuse');}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused){}
@@ -87,7 +86,6 @@ same(['7001','transfer_pending'],[$lost->fresh()->acquisitionAttempt()->reply()[
 expect(!in_array('TP_CreateOrder',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Finding an order sends nothing');
 echo "Live transfer gates, one guarded send and opt-out recovery passed without sockets.\n";
 
-$instant = $clock->now();
 $setTime = static function (DateTimeImmutable $date) use ($clock): void {
     $clock->at = $date;
     Carbon\Carbon::setTestNow($date);
@@ -105,6 +103,25 @@ $newPaidTransfer = static function (string $label) use ($user, $transferProduct)
     app(TransferInputs::class)->submitCode($request, $order->id);
     return $order->fresh();
 };
+foreach (['daily_call_cap'=>1, 'daily_spend_limit_usd'=>'1.00'] as $limit=>$low) {
+    $key = 'domains.enom_live.accounts.live-uid.'.$limit;
+    $allowed = config($key);
+    $reset();
+    $limited = $newPaidTransfer(str_replace('_', '-', $limit));
+    $reset();
+    config([$key => $low]);
+    app(RuntimeWork::class)->operation($limited->id);
+    same(['held', false], [$limited->fresh()->state, in_array('TP_CreateOrder', array_column($GLOBALS['enomWire']['forms'], 'Command'), true)],
+        'The daily limit stops a paid transfer before sending: '.$limit);
+    config([$key => $allowed]);
+    $setTime($clock->now()->modify('+901 seconds'));
+    $reset();
+    app(RuntimeWork::class)->operation($limited->id);
+    same(1, array_count_values(array_column($GLOBALS['enomWire']['forms'], 'Command'))['TP_CreateOrder'] ?? 0,
+        'The paid transfer goes through once when the limit rises: '.$limit);
+}
+$instant = $clock->now();
+$reset();
 $priced = $newPaidTransfer('expired price');
 $cutoffOrders = [];
 foreach (['full budget', 'short budget', 'wire refusal', 'acceptance withdrawn'] as $case) {
