@@ -4,7 +4,6 @@ declare(strict_types=1);
 require __DIR__.'/departure-late-receipt.php';
 use App\Models\{Gateway,Invoice};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 
 $nativeSuccessful=false;

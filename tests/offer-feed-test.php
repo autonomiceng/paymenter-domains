@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueFreshness, PricedFeed};
+use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;

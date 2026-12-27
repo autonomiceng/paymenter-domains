@@ -5,9 +5,8 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Capabilities, OfferScheduler, CatalogueActivation};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Capabilities, OfferScheduler};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionOffers, CheckoutEligibility};

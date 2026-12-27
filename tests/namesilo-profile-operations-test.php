@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,Requ
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
-    OperationClaims, OperationWriter, ProfileAttempt, SealTerms, Transition,
+    OperationWriter, ProfileAttempt, SealTerms, Transition,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ProfileContactOperations, RegistrationProfiles};

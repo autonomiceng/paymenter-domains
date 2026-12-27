@@ -20,10 +20,8 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentityDiscrepancies;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
-use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 function identityReject(callable $attempt,string $label):void {
     global $checkingIdentityMutation;$checkingIdentityMutation=true;$refused=false;

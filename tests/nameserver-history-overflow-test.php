@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Synthetic native nameserver page evidence.
 declare(strict_types=1);
 require __DIR__.'/Support/nameserver-pages.php';
-use Illuminate\Support\Facades\{Auth,Cache,DB};
+use Illuminate\Support\Facades\{Auth,Cache};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;

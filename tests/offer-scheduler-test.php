@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
-    DomainObservation, HoldingObservationWork, ObservationWork,
+    DomainObservation, HoldingObservationWork,
 };
 [$d,,$original] = $holding(placeholderComFixtureName('shared-holder-placeholder.com'));
 $b = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id', $d->server_id)->sole());

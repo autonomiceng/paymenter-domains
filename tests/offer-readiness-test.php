@@ -6,7 +6,7 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/native-commerce.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Capabilities, OfferReadiness, OfferState};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Capabilities, OfferReadiness};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Edit, Facts, FactsObserved, FeedObserved, Intent, Query};
 use Paymenter\Extensions\Servers\Domains\Models\Account;

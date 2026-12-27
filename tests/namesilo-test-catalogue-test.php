@@ -9,7 +9,7 @@ require_once __DIR__.'/Support/site-dns-default.php';
 // Checklist and checkout render the extension's scoped native views.
 app('view')->addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 require_once __DIR__.'/Support/FakeRegistrar.php';
-use App\Models\{Category,Currency,Invoice,Setting};
+use App\Models\{Category,Currency,Invoice};
 use Illuminate\Support\Facades\{Auth, DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;

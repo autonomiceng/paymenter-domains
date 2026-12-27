@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Capabilities, CallerPorts, Projection, Facts, OfferState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, LateRenewalQuote};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\LateRenewalQuote;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 expect((new ReflectionMethod(HoldingLocks::class,'take'))->getNumberOfParameters() >= 10, 'Holding consumers need the prepared offer snapshot before operation locks');

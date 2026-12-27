@@ -7,7 +7,6 @@ require __DIR__.'/Support/FakeRegistrar.php';
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, StatusRead};
 use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceReads;
-use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AttemptEvidence,Disposition,DriverResult,Evidence,Money,Query,RequestBudget,RequestContext,RequestOrigin,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;

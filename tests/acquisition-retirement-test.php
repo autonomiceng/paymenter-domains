@@ -5,14 +5,8 @@ require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/acquisition-retirement.php';
 use App\Models\{Service,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionActions;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\{
-    DomainReservations, HoldingLocks, NativeCancellation, NativeIntentSchema,
-};
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
+use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIntentSchema;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionLateMoney, AcquisitionRetirement, UnpaidAcquisitionProof};
 // The durable cursor does not need model events (the native cron invoice UPDATE bypasses them).
 $solo=$new(placeholderComFixtureName('unpaid-solo-placeholder.com'),paid:false);$cancel($solo);$retirement->inspect($solo->domain_id);

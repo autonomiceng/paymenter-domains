@@ -7,7 +7,6 @@ $automaticSettingsGc=gc_enabled();gc_disable();
 require __DIR__.'/Support/namesilo-settings-fixture.php';
 gc_collect_cycles();gc_mem_caches();
 use Filament\Facades\Filament;
-use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;

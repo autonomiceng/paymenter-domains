@@ -12,7 +12,6 @@ use App\Models\{Credit,Gateway,InvoiceTransaction,Service,User};
 use Illuminate\Support\Facades\{DB,Mail,URL};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
