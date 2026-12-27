@@ -1,6 +1,6 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. Owner forms, facts, numbered steps and the action dialog. Part of partials/styles, in its order. --}}
 @media (prefers-reduced-motion: reduce) { .domains * { transition: none !important; animation: none !important; } }
-/* Owner forms retain the approved management layout. */
+{{-- Owner forms retain the approved management layout. --}}
 .domains .domains-owner-form { display: grid; gap: .75rem; max-width: 38rem; margin-top: 1rem; }
 .domains .domains-owner-form .domains-btn { justify-self: start; }
 .domains .domains-section > p { margin-block: .5rem; }
@@ -18,7 +18,7 @@
 .domains ol.domains-steps2 li::before { content: counter(s); flex: none; width: 1.375rem; height: 1.375rem; border-radius: 50%; display: inline-grid; place-items: center;
     font-size: .75rem; font-weight: 700; background: hsl(var(--color-primary) / .12); color: var(--e-accent); }
 
-/* Dialog */
+{{-- Dialog --}}
 .domains-dialog { margin: auto; max-height: calc(100vh - 2rem); border: 0; padding: 0; border-radius: .75rem; width: min(28rem, calc(100vw - 2rem)); background: hsl(var(--color-background-secondary)); color: hsl(var(--color-base));
     box-shadow: 0 24px 60px rgb(0 0 0 / .35); }
 .domains-dialog::backdrop { background: rgb(0 0 0 / .55); }

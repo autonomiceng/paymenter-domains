@@ -1,5 +1,5 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. Page head, buttons, panels, status marks, slots and notices. Part of partials/styles, in its order. --}}
-/* Page header */
+{{-- Page header --}}
 .domains .domains-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; }
 .domains .domains-title { font-family: var(--font-display, inherit); font-size: 1.75rem; line-height: 2.25rem; font-weight: 600; letter-spacing: -.015em; }
 .domains .domains-lede { margin-top: .25rem; color: var(--e-muted); font-size: .9375rem; max-width: 60ch; }
@@ -7,8 +7,8 @@
 .domains h3.domains-h3 { font-size: .9375rem; font-weight: 600; }
 
 
-/* Buttons */
-/* Border-box, as the app's base styles already set: one-line buttons keep their min-height; the padding gives a label that must wrap room. */
+{{-- Buttons --}}
+{{-- Border-box, as the app's base styles already set: one-line buttons keep their min-height; the padding gives a label that must wrap room. --}}
 .domains .domains-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; box-sizing: border-box; min-height: 2.5rem; max-width: 100%; padding: .375rem 1rem;
     border-radius: .375rem; border: 1px solid transparent; font-size: .875rem; font-weight: 600; line-height: max(1.25rem, 1.4em); text-align: center; overflow-wrap: break-word;
     cursor: pointer; transition: background-color .15s, border-color .15s, color .15s; text-decoration: none; }
@@ -27,13 +27,13 @@
 .domains .domains-btn:disabled, .domains .domains-btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 @media (pointer: coarse), (max-width: 639px) { .domains .domains-btn, .domains .domains-btn--sm { min-height: 2.75rem; } }
 
-/* Panels and sections */
+{{-- Panels and sections --}}
 .domains .domains-panel { --e-field: var(--e-bg); background: var(--e-panel); border: 1px solid var(--e-line); border-radius: .5rem; }
 .domains .domains-section { padding: 1.25rem 1.5rem; }
 .domains .domains-section + .domains-section { border-top: 1px solid var(--e-line); }
 @media (max-width: 639px) { .domains .domains-section { padding: 1rem; } }
 
-/* Badges */
+{{-- Badges --}}
 .domains .domains-badge { display: inline-flex; align-items: center; gap: .375rem; padding: .125rem .625rem; border-radius: 999px; font-size: .75rem;
     font-weight: 700; line-height: 1.25rem; white-space: nowrap; color: var(--e-muted); background: color-mix(in srgb, currentColor 13%, transparent); }
 .domains .domains-badge::before { content: ""; width: .375rem; height: .375rem; border-radius: 50%; background: currentColor; }
@@ -43,7 +43,7 @@
 .domains .domains-tone-warn { color: var(--e-warn); }
 .domains .domains-tone-err { color: var(--e-err); }
 .domains .domains-tone-off { color: var(--e-muted); }
-/* Status: one hexagon, its shape and tone say what the word says. */
+{{-- Status: one hexagon, its shape and tone say what the word says. --}}
 .domains .domains-status { gap: .4375rem; padding: 0; border-radius: 0; font-size: inherit; font-weight: 500; line-height: inherit; background: none; --domains-mark: var(--e-muted); }
 .domains .domains-status::before { width: 14px; height: 16px; flex: none; border-radius: 0; background: var(--domains-mark);
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 18'%3E%3Cpath d='M8 1 15 5v8l-7 4-7-4V5z' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='M5.6 9h4.8' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
@@ -56,8 +56,8 @@
 .domains .domains-status.domains-tone-warn::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 18'%3E%3Cmask id='m'%3E%3Crect width='16' height='18' fill='white'/%3E%3Cpath d='M8 5.4v4.2' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='12.4' r='1.1'/%3E%3C/mask%3E%3Cpath mask='url(%23m)' d='M8 1 15 5v8l-7 4-7-4V5z' stroke='black' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .domains .domains-status.domains-tone-err::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 18'%3E%3Cmask id='m'%3E%3Crect width='16' height='18' fill='white'/%3E%3Cpath d='M5.7 6.7l4.6 4.6M10.3 6.7l-4.6 4.6' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/mask%3E%3Cpath mask='url(%23m)' d='M8 1 15 5v8l-7 4-7-4V5z' stroke='black' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 
-/* Panel pieces on customer pages: the same Value, Trace and head pieces staff pages draw (data-piece), with the same marks.
-   A State's tone comes from data-domains-tone: ok, off, prog, warn, err. The word is --fg, grey when off, amber and red for warn and err. */
+{{-- Panel pieces on customer pages: the same Value, Trace and head pieces staff pages draw (data-piece), with the same marks.
+   A State's tone comes from data-domains-tone: ok, off, prog, warn, err. The word is --fg, grey when off, amber and red for warn and err. --}}
 .domains .domains-panel-val { display: grid; justify-items: start; gap: .1875rem; min-width: 0; }
 .domains .domains-panel-st, .domains .domains-trace-mark { --domains-mark: var(--e-muted); }
 .domains .domains-panel-st { display: inline-flex; align-items: center; gap: .4375rem; font-weight: 500; color: var(--e-fg); }
@@ -77,22 +77,22 @@
 .domains .domains-head-line .domains-panel-st::before { width: 18px; height: 20px; }
 .domains .domains-trace .domains-trace-mark::before { display: block; width: 12px; height: 14px; margin: .125rem auto 0; }
 .domains .domains-trace-word { font-weight: 500; white-space: nowrap; }
-/* A step that has not started yet has no state: its name is quiet. */
+{{-- A step that has not started yet has no state: its name is quiet. --}}
 .domains .domains-trace li:not([data-domains-tone]) > div > b { font-weight: 400; color: var(--e-muted); }
 .domains .domains-panel-sub { font-size: .75rem; line-height: 1.125rem; font-weight: 400; color: var(--e-muted); }
 .domains .domains-panel-fact[data-domains-fact="host"], .domains .domains-panel-fact[data-domains-fact="code"] { font-family: var(--e-mono); }
-/* Values kept from an earlier read look as they do after a good one: nameservers as .domains-ns-list, the contact's email as .domains-sub. */
+{{-- Values kept from an earlier read look as they do after a good one: nameservers as .domains-ns-list, the contact's email as .domains-sub. --}}
 .domains .domains-row .domains-panel-fact[data-domains-fact="host"] { font-size: .8125rem; }
 .domains #contacts .domains-panel-fact[data-domains-list] > li + li { font-size: .75rem; font-weight: 400; color: var(--e-muted); }
 .domains [data-domains-fact="host"] .domains-panel-sub { font-family: var(--font-sans, sans-serif); }
 .domains .domains-panel-fact[data-domains-fact="money"], .domains .domains-panel-fact[data-domains-fact="count"] { font-variant-numeric: tabular-nums; }
-/* Page head: crumbs or back link, the title with the page's actions, then the one status line. */
+{{-- Page head: crumbs or back link, the title with the page's actions, then the one status line. --}}
 .domains .domains-head--page { display: block; }
 @media (max-width: 639px) { .domains .domains-head--page .domains-title { font-size: 1.5rem; line-height: 2rem; } }
 .domains .domains-head-main { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; }
 .domains .domains-head-back { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .domains .domains-head-line { margin-top: .375rem; }
-/* The domain page's slots: one strip of facts under the title, a hairline between two on the same line (the clip hides the first one's). */
+{{-- The domain page's slots: one strip of facts under the title, a hairline between two on the same line (the clip hides the first one's). --}}
 .domains .domains-head--slots { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
 .domains .domains-head--slots > .domains-crumb { flex: 1 0 100%; }
 .domains .domains-head--slots > .domains-head-main { flex: 1 1 auto; }
@@ -106,7 +106,7 @@
 .domains .domains-slots .domains-sub { max-width: 17rem; line-height: 1.125rem; }
 @media (max-width: 639px) {
     .domains .domains-head--slots > .domains-head-main { flex-basis: 100%; }
-    /* A long line wraps in its own half, so it never squeezes the slot beside it. */
+    {{-- A long line wraps in its own half, so it never squeezes the slot beside it. --}}
     .domains .domains-slots { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); column-gap: 1rem; }
     .domains .domains-slots > div::before { content: none; }
     .domains .domains-slots > [data-domains-key="invoice"]:nth-child(odd):last-child { grid-column: 1 / -1; overflow-wrap: anywhere; }
@@ -114,9 +114,9 @@
     .domains .domains-ns-list .domains-ns-ip { display: block; margin: 0; }
     .domains .domains-ns-list > span:has(.domains-ns-ip) + span { margin-top: .5rem; }
 }
-/* Empty list: one line and the next step, left aligned inside the list's surface. */
+{{-- Empty list: one line and the next step, left aligned inside the list's surface. --}}
 .domains .domains-list-empty { padding: 1.5rem 1.25rem; color: var(--e-muted); }
-/* Notices */
+{{-- Notices --}}
 .domains .domains-notice { display: flex; align-items: flex-start; gap: .75rem; padding: .875rem 1rem; border-radius: .5rem; font-size: .875rem; line-height: 1.375rem;
     border: 1px solid var(--tone, var(--e-prog)); background: transparent; }
 .domains .domains-notice--ok { --tone: var(--e-ok); }

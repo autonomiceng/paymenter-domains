@@ -1,5 +1,5 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. Confirm steps, editors in a dialog, help popovers and the help page. Part of partials/styles, in its order. --}}
-/* Confirm step: a modal with script, an inline panel without. */
+{{-- Confirm step: a modal with script, an inline panel without. --}}
 .domains .domains-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .domains .domains-confirm { width: min(30rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 1.5rem; border: 1px solid var(--e-line); border-radius: .75rem;
     background: var(--e-panel); color: var(--e-fg); box-shadow: 0 24px 60px rgb(0 0 0 / .35); overflow: auto; }
@@ -26,19 +26,19 @@
 
 @media (prefers-reduced-motion: no-preference) { .domains .domains-confirm:modal { animation: domains-confirm-in .15s ease-out; } }
 @keyframes domains-confirm-in { from { opacity: 0; transform: translateY(.5rem); } }
-/* Help popovers and the help page */
+{{-- Help popovers and the help page --}}
 .domains .domains-help-btn { display: inline-grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; flex: none; border: 1px solid var(--e-line); border-radius: 999px; background: transparent; color: var(--e-muted); font-size: .8125rem; font-weight: 700; line-height: 1; cursor: help; }
 .domains .domains-help-btn:hover, .domains .domains-help-btn[aria-expanded="true"] { color: var(--e-fg); border-color: var(--e-accent); }
 .domains .domains-help-btn:focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2px; }
-/* Phones: the help button is a full 44px box drawn as the same 24px ring; negative margins keep the row height. */
+{{-- Phones: the help button is a full 44px box drawn as the same 24px ring; negative margins keep the row height. --}}
 @media (pointer: coarse), (max-width: 639px) { .domains .domains-help-btn { inline-size: 2.75rem; block-size: 2.75rem; margin: -10px -10px -10px -6px; border-color: transparent; background: radial-gradient(circle, transparent 11px, var(--e-line) 11px, var(--e-line) 12px, transparent 12.5px); }
-  .domains .domains-help-btn:focus-visible { outline-offset: -8px; } /* Around the drawn circle, not the touch area. */
+  .domains .domains-help-btn:focus-visible { outline-offset: -8px; } {{-- Around the drawn circle, not the touch area. --}}
   .domains .domains-help-btn:hover, .domains .domains-help-btn[aria-expanded="true"] { border-color: transparent; background: radial-gradient(circle, transparent 11px, var(--e-accent) 11px, var(--e-accent) 12px, transparent 12.5px); } }
 .domains .domains-help-pop { white-space: normal; display: none; box-sizing: border-box; position: absolute; z-index: 20; top: 100%; left: 0; margin-top: .375rem; inline-size: max-content; max-inline-size: min(22rem, 100%); padding: .625rem .75rem; border: 1px solid var(--e-line); border-radius: .5rem; background: var(--e-panel); color: var(--e-fg); box-shadow: 0 .5rem 1.5rem rgb(0 0 0 / .25); font-size: .875rem; font-weight: 400; line-height: 1.375rem; }
 .domains .domains-row__a .domains-help-pop { top: calc(100% - .25rem); left: auto; right: 1.5rem; max-inline-size: min(20rem, 100% - 2rem); }
-/* Above its mark where the screen has room (client-script), so it covers none of the lines it explains. */
+{{-- Above its mark where the screen has room (client-script), so it covers none of the lines it explains. --}}
 .domains .domains-help[data-above] .domains-help-pop { top: auto; bottom: 100%; margin: 0 0 .375rem; }
-/* Under a slot the help opens in the page flow and moves what follows down. Its negative margin keeps the slot as wide as its value. */
+{{-- Under a slot the help opens in the page flow and moves what follows down. Its negative margin keeps the slot as wide as its value. --}}
 .domains .domains-slots .domains-help .domains-help-pop { position: relative; inset: auto; inline-size: min(22rem, 100vw - 2rem); max-inline-size: none; margin: .375rem calc(-1 * min(22rem, 100vw - 2rem)) .25rem 0; box-shadow: none; }
 .domains .domains-help[data-open] .domains-help-pop, .domains .domains-help:not([data-ready]):is(:hover, :focus-within) .domains-help-pop { display: block; }
 @media (prefers-reduced-motion: no-preference) { .domains .domains-help[data-open] .domains-help-pop { animation: domains-confirm-in .12s ease-out; } }

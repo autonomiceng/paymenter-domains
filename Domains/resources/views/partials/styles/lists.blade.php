@@ -1,5 +1,5 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. Toolbar, tabs and pager, record editors, the domains list and its tags. Part of partials/styles, in its order. --}}
-/* Toolbar, tabs and pager */
+{{-- Toolbar, tabs and pager --}}
 .domains .domains-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; min-height: 3.5rem; padding: 0 1.25rem; border-bottom: 1px solid var(--e-line); }
 .domains .domains-toolbar .domains-tabs { align-self: stretch; border-bottom: 0; }
 .domains .domains-toolbar .domains-tab { padding-block: 0; }
@@ -7,8 +7,8 @@
 .domains .domains-tab { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: .5rem; min-width: 2.75rem; padding: .5625rem 0; font-size: .875rem; font-weight: 500; color: var(--e-muted); white-space: nowrap; }
 .domains .domains-tab:hover, .domains .domains-tab[aria-current="true"] { color: var(--e-fg); }
 .domains .domains-tab[aria-current="true"] { box-shadow: inset 0 -2px 0 var(--e-accent); }
-/* The filled count pill every panel tab row uses (DESIGN.md Panels, Tabs); the current tab's pill is a step brighter.
-   Muted text moves a little toward the foreground so the small count keeps 4.5:1 on the fill in both themes. */
+{{-- The filled count pill every panel tab row uses (DESIGN.md Panels, Tabs); the current tab's pill is a step brighter.
+   Muted text moves a little toward the foreground so the small count keeps 4.5:1 on the fill in both themes. --}}
 .domains .domains-tab small { min-width: 1.25rem; height: 1.25rem; padding: 0 .375rem; border-radius: 999px; background: color-mix(in srgb, var(--e-fg) 8%, transparent); font-size: .75rem; font-weight: 500; line-height: 1.25rem; font-variant-numeric: tabular-nums; text-align: center; color: color-mix(in srgb, var(--e-muted) 85%, var(--e-fg)); }
 .domains .domains-tab[aria-current="true"] small { background: color-mix(in srgb, var(--e-fg) 14%, transparent); color: var(--e-fg); }
 .domains .domains-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; min-height: 3.5rem; padding: .625rem 1.25rem; border-top: 1px solid var(--e-line); font-size: .8125rem; color: var(--fg-3, var(--e-muted)); }
@@ -28,7 +28,7 @@
 .domains .domains-filter svg { position: absolute; left: .625rem; top: 50%; width: .875rem; height: .875rem; transform: translateY(-50%); fill: none; stroke: var(--e-muted); stroke-width: 1.5; stroke-linecap: round; pointer-events: none; }
 @media (max-width: 639px) { .domains .domains-filter { flex-basis: 100%; } }
 
-/* Record editors share the table overflow and input focus rules. */
+{{-- Record editors share the table overflow and input focus rules. --}}
 .domains .domains-dns-row { display: grid; grid-template-columns: minmax(0, 5fr) 4.5rem minmax(0, 6fr) 4rem; gap: .25rem 1rem; align-items: center; min-height: 3.25rem; padding: .625rem 1.5rem; border-top: 1px solid var(--e-line); font-size: .875rem; }
 .domains .domains-dns-row > :last-child { text-align: end; }
 .domains .domains-dns-head { min-height: 2.25rem; padding-block: .375rem; color: var(--e-muted); font-size: .78125rem; }
@@ -37,7 +37,7 @@
 .domains .domains-dns-state { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem 1.5rem; align-items: center; padding: 1.125rem 1.5rem; font-size: .9375rem; line-height: 1.5rem; }
 .domains .domains-dns-state .domains-panel-st { font-weight: 600; vertical-align: bottom; }
 .domains .domains-dns-state p a { white-space: nowrap; } .domains .domains-dns-state:not(:has(*)) { display: none; }
-/* Previous and new nameservers, one name per line: side by side, one under the other on a phone. */
+{{-- Previous and new nameservers, one name per line: side by side, one under the other on a phone. --}}
 .domains .domains-dns-servers { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: .875rem 3.5rem; margin-top: .75rem; }
 .domains .domains-dns-servers dt { margin-bottom: .25rem; font-size: .8125rem; color: var(--e-muted); }
 .domains .domains-dns-none { padding: .875rem 1.5rem 1.375rem; border-top: 1px solid var(--e-line); font-size: .875rem; color: var(--e-muted); }
@@ -47,7 +47,7 @@
 .domains .domains-dns-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .875rem 1rem; align-items: start; }
 .domains .domains-dns-grid > div { grid-column: span var(--w); }
 .domains .domains-dns-form .domains-error { font-size: .8125rem; line-height: 1.1875rem; font-weight: 400; }
-.domains .domains-dns-name { min-height: 1.125rem; color: var(--e-fg); overflow-wrap: anywhere; } /* Its place is kept while empty, so the form does not jump. */
+.domains .domains-dns-name { min-height: 1.125rem; color: var(--e-fg); overflow-wrap: anywhere; } {{-- Its place is kept while empty, so the form does not jump. --}}
 .domains .domains-dns-grid:has(option[value=iodef]:checked) [data-caa-hint=issue], .domains .domains-dns-grid:not(:has(option[value=iodef]:checked)) [data-caa-hint=iodef] { display: none; }
 .domains .domains-dns-grid textarea { min-height: 2.5rem; line-height: 1.375rem; resize: none; overflow-wrap: anywhere; }
 .domains .domains-dns-form .domains-buttons { justify-content: flex-end; margin-top: 1.125rem; }
@@ -70,12 +70,12 @@
 .domains #history td[data-label="Date"] { white-space: nowrap; }
 .domains .domains-record-value { white-space: nowrap; overflow-wrap: normal; overflow-x: auto; max-width: 100%; }
 .domains .domains-wrap { overflow-wrap:anywhere; word-break:normal; white-space:normal; }
-/* Domains list: the whole row opens the domain; a fix link inside a cell stays clickable above it. */
+{{-- Domains list: the whole row opens the domain; a fix link inside a cell stays clickable above it. --}}
 .domains .domains-linkrow { position:relative; }
 .domains .domains-row-link::after { content:""; position:absolute; inset:0; }
 .domains .domains-row-link:focus-visible { outline:none; }
 .domains .domains-linkrow:is(:hover, :focus-within) td { background: color-mix(in srgb, var(--e-accent) 10%, transparent); }
-/* Keep cell actions above the stretched domain link. */
+{{-- Keep cell actions above the stretched domain link. --}}
 .domains .domains-linkrow :is(.domains-missing__fix, .domains-btn, .domains-a) { position:relative; z-index:1; }
 .domains .domains-list .domains-btn { display:flex; width:fit-content; margin-top:.375rem; }
 .domains .domains-list .domains-domain { font-family: var(--e-mono); font-weight:500; text-decoration:none; }
@@ -90,12 +90,12 @@
 .domains .domains-edit--behind { visibility: hidden; }
 .domains .domains-edit--behind [data-confirm-dialog] { visibility: visible; }
 .domains .domains-badge { white-space:normal; }
-/* A record's Delete stays one word in the narrow last column. */
+{{-- A record's Delete stays one word in the narrow last column. --}}
 .domains .domains-missing { display:inline-flex; align-items:center; gap:.375rem; color: var(--e-err); font-weight:600; }
 .domains .domains-missing--calm { color:var(--e-muted); font-weight:500; }
 .domains .domains-missing__cause { margin-inline-start:.5rem; color:var(--e-muted); }
 .domains .domains-missing__fix { margin-inline-start:.5rem; white-space:nowrap; }
-/* Demo tag: a neutral tag. Wraps as one unit after the name. The Test variant has the same shape. */
+{{-- Demo tag: a neutral tag. Wraps as one unit after the name. The Test variant has the same shape. --}}
 .domains .domains-demo-tag { display: inline-flex; align-items:center; height:18px; padding:0 6px; margin-inline-start:8px; border-radius:4px;
     font-size:11px; font-weight:500; line-height:1; white-space: nowrap; vertical-align:2px; cursor:help; }
 @include('domains::partials.demo-tag-colors')

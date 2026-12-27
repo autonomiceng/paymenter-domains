@@ -1,5 +1,5 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. Tables, and how their rows stack on a phone. Part of partials/styles, in its order. --}}
-/* Tables */
+{{-- Tables --}}
 .domains .domains-tablewrap { overflow-x: auto; }
 .domains table.domains-tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .875rem; }
 .domains .domains-tbl th { text-align: left; font-weight: 600; font-size: .75rem; color: var(--e-muted); padding: .625rem 1rem; border-bottom: 1px solid var(--e-line); white-space: nowrap; }
@@ -8,15 +8,15 @@
 .domains .domains-tbl th a svg { width: .625rem; height: .875rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
 .domains .domains-tbl th[aria-sort$="ending"] a svg { opacity: 1; }
 .domains .domains-tbl th[aria-sort="ascending"] .down, .domains .domains-tbl th[aria-sort="descending"] .up { display: none; }
-/* The customer list keeps the host's list measures: 1040px wide, 36px heads at 12.5px, the name 42% so Status starts at one place, 20px from the edges. */
+{{-- The customer list keeps the host's list measures: 1040px wide, 36px heads at 12.5px, the name 42% so Status starts at one place, 20px from the edges. --}}
 .domains:has(> [data-piece="table"]) { max-width: 65rem; }
 .domains .domains-list th { height: 2.25rem; padding-block: 0; font-size: .78125rem; font-weight: 500; color: var(--fg-3, var(--e-muted)); }
-/* Every column but the last has its share, so a tab, a search or one row leaves each where Current has it. */
+{{-- Every column but the last has its share, so a tab, a search or one row leaves each where Current has it. --}}
 .domains .domains-list th:first-child { width: 42%; }
 .domains .domains-list th:nth-child(2):not(:last-child) { width: 23.1%; }
 .domains .domains-list th:nth-child(3) { width: 18.4%; }
 @media (min-width: 640px) { .domains .domains-list :is(th, td):first-child { padding-left: 1.25rem; } }
-/* A tab or search without rows: the heads stay and the one row is the empty line, its link quiet as in the host's lists. */
+{{-- A tab or search without rows: the heads stay and the one row is the empty line, its link quiet as in the host's lists. --}}
 .domains .domains-list tr > .domains-list-none, .domains .domains-list tr:hover > .domains-list-none { padding: 0; background: none; }
 .domains .domains-list-none .domains-a { font-size: .8125rem; }
 .domains .domains-list-none .domains-a:not(:hover) { text-decoration: none; }
@@ -41,7 +41,7 @@
     .domains .domains-stackable .domains-end { text-align: left; }
     .domains .domains-head-actions { flex-wrap: nowrap; gap: .5rem; }
     .domains .domains-head-actions .domains-btn { min-width: 0; padding-inline: .625rem; font-size: .8125rem; }
-    /* The host's phone row: the name, then the status opposite its dates. */
+    {{-- The host's phone row: the name, then the status opposite its dates. --}}
     .domains .domains-list tr { grid-template-columns: minmax(min-content, 1fr) auto; gap: .25rem .5rem; padding-block: .75rem; }
     .domains .domains-list .domains-name-cell { grid-column: 1 / -1; }
     .domains .domains-list td[data-label] { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 .375rem; grid-column: 2; text-align: right; }
