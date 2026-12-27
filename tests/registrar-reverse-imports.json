@@ -31,8 +31,7 @@
   "Registrars\\Enom\\Accounts\\EnomPurchaseSend"
  ],
  "Operations/Reconciliation/OperationReconciliation.php": [
-  "Registrars\\Enom\\Accounts\\EnomBillZones",
-  "Registrars\\Enom\\Accounts\\EnomSendRefused"
+  "Registrars\\Enom\\Accounts\\EnomBillZones"
  ],
  "Operations/Work/RuntimeReason.php": [
   "Registrars\\Enom\\Accounts\\EnomSendRefused"
@@ -89,8 +88,7 @@
   "Registrars\\NameSilo\\Api\\ContactReadback"
  ],
  "Renewal/Execution/RenewalCompletion.php": [
-  "Registrars\\Enom\\Accounts\\EnomBillZones",
-  "Registrars\\Enom\\Accounts\\EnomSendRefused"
+  "Registrars\\Enom\\Accounts\\EnomBillZones"
  ],
  "Renewal/Execution/RenewalExecution.php": [
   "Registrars\\Enom\\Accounts\\EnomPurchaseSend",

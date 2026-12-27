@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\{ComplimentaryCosts, ComplimentaryInvoices};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteMoney};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork, ObservationProjection};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomBillZones, EnomSendRefused};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomBillZones;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
     CapturedChargeReview, HistoryResumption, OperationReconciliation, ReconciliationEvidence, RegistrarCheck,
 };
@@ -43,7 +43,7 @@ final readonly class RenewalCompletion
         if (!$capture) { return Operation::findOrFail($id); }
         [$attempt, $stamp,$financialRead,$saved] = $capture; $proof = null; $matchedCharge = null; $covered = false; $autoRenewConfirmed = false; $autoRenewUnconfirmed = $needsOff = Profiles::of($attempt->binding->registrarKey)?->settlesWithAutoRenewOff === true; $scan = null; $sample = null;
         try {
-            $ctx = $check->context = new RequestContext($attempt->binding, RequestOrigin::Background, $deadline, new RequestBudget(25), $this->clock, Runtime::limiter());
+            $ctx = $check->context = new RequestContext($attempt->binding, RequestOrigin::Background, $deadline, new RequestBudget(25), $this->clock, Runtime::limiter(), deferOnReservationLimit: true);
             $ctx->observe($saved->saw(...));
             $result = $this->bindings->reader($attempt->binding->serverId)->reconcile($attempt, $ctx); $result->requireAttempt($attempt);
             $facts = $result->result()->evidence(); $sample = $facts->billZoneSample;
@@ -63,8 +63,9 @@ final readonly class RenewalCompletion
                 if ($facts->domain) { $saved->saw($facts->domain); }
                 $check->observe($attempt,$facts,$proof!==null);
             }
-        } catch (ReadDeferred) { $check->deferred = 'read_limit';
-        } catch (EnomSendRefused $error) { $check->deferred = $error->reason === 'send_guard' ? 'send_guard' : 'send_limit';
+        } catch (ReadRefusal $error) {
+            // A refused read says nothing about auto-renew.
+            $check->deferred = $error->checkReason(); $autoRenewUnconfirmed = false;
         } catch (\Throwable $error) { $check->failed($error); }
         // A charge or later expiry any reply showed was saved as it arrived; a failed save stops this check before it counts.
         $saved->requireSaved();

@@ -8,4 +8,5 @@ final class EnomSendRefused extends \DomainException implements \Paymenter\Exten
     public const MESSAGE='Our send check stopped this Enom request before sending: send limit, setting, counter or UTC day change.';
     /** @param string $reason over_limit, bad_setting, unreadable, send_guard, or send_check when no finer reason is known */
     public function __construct(public readonly string $reason='send_check') { parent::__construct(self::MESSAGE); }
+    public function checkReason(): string { return $this->reason==='send_guard'?'send_guard':'send_limit'; }
 }

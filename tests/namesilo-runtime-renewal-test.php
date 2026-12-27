@@ -70,7 +70,15 @@ for($cycle=0;$cycle<2;$cycle++){
     if($cycle===0){
         $wire->historyYears='2';$wire->historyTotal='17.90';$wire->historyId='902';$wire->expiry='2029-10-18';$wire->historyAction='renewal';$wire->historyDate=$clock->now()->setTimezone(new \DateTimeZone('America/Los_Angeles'))->modify('+1 second')->format('Y-m-d H:i:s');
         \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances::save(new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'namesilo_renewal_v1'));
-        $clock->instant=$clock->now()->modify('+301 seconds');same('succeeded',(new RenewalCompletion($rb,$clock))->run($op->id)->state,'Fresh owned expiry and unique history complete renewal');
+        $clock->instant=$clock->now()->modify('+301 seconds');$saved=$op->fresh()->only(['policy','safe_code']);$limited=[];
+        foreach([new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused('over_limit'),new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused(1000)] as $refusal){
+            $op->fresh()->update($saved);$wire->during=$refuse=static function()use($wire,$refusal,&$refuse):never {$wire->during=$refuse;throw $refusal;};$capped=(new RenewalCompletion($rb,$clock))->run($op->id);$check=$capped->policy['status_check'];
+            $limited[]=[$capped->state,$capped->safe_code,$capped->policy['renewal_polls']??0,$check['outcome'],$check['reason'],$check['next_at']];
+        }
+        same(['pending',$saved['safe_code'],0,'deferred','send_limit'],array_slice($limited[0],0,5),'A used-up daily limit defers the renewal check and spends no read');
+        same($limited[0],$limited[1],'A NameSilo renewal check reports its used-up daily limit as Enom does');
+        $op->fresh()->update($saved);$wire->during=null;
+        same('succeeded',(new RenewalCompletion($rb,$clock))->run($op->id)->state,'Fresh owned expiry and unique history complete renewal');
     }else{
         same('renewal_definitely_unsent',$result->safe_code,'Local unconsumed grant yields strict unsent result');RefundProof::requireUnsent($result,$holding->fresh());
     }
