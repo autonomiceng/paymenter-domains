@@ -91,8 +91,8 @@ trait ManagementReadback
             return Operation::findOrFail($id);
         }
         [$r, $stamp, $token] = $read;
-        $ctx = new RequestContext($r->binding, self::consumer($op, $reviewed), RequestOrigin::Background, $deadline, new RequestBudget(10), $this->clock, Runtime::limiter());
         try {
+            $ctx = new RequestContext($r->binding, self::consumer($op, $reviewed), RequestOrigin::Background, $deadline, new RequestBudget(10), $this->clock, Runtime::limiter());
             return $this->finish($seed, $id, $driver, $driver->observe($r, $ctx), $token, $stamp);
         }
         catch (\Throwable $error) {
