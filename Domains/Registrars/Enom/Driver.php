@@ -34,6 +34,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
     {
         return is_string($value) ? match (strtolower($value)) { '1', 'true', 'yes' => true, '0', 'false', 'no' => false, default => null } : null;
     }
+    /** Enom sends this setting under two names. Unknown when they disagree. */
     public static function autoRenew(ProtocolResult $renew): ?bool
     {
         if ($renew->status !== 'success') { return null; }

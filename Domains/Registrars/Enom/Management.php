@@ -211,7 +211,7 @@ final class Management extends ManagementProtocol
             $facts=['nameservers'=>$actual];
         }
         elseif($a==='lock'){$state=Driver::flag($v->value('reg-lock'));$ok=$state===$p['locked'];$facts=['locked'=>$state];}
-        elseif($a==='auto_renew_off'){$one=Driver::flag($v->value('auto-renew',$v->value('renewname')));$two=$v->value('renewname');$ok=$one===false&&($two===null||Driver::flag($two)===false);$facts=['auto_renew'=>$one];}
+        elseif($a==='auto_renew_off'){$auto=Driver::autoRenew($v);$ok=$auto===false;$facts=['auto_renew'=>$auto];}
         elseif($a==='contacts'){
             $state=Contacts::read($v);$ok=$state!==null;
             foreach($p['role']==='all'?['registrant','admin','tech','auxbilling']:[$p['role']] as $role){if($p['role']==='all'&&$role!=='registrant'&&($state['collected'][$role]??null)===false){continue;}foreach($p['contact'] as $k=>$wanted){$read=trim($state['contacts'][$role][$k]??'');if($k==='email_address'?strcasecmp($read,$wanted)!==0:$read!==$wanted){$ok=false;}}}

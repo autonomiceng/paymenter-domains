@@ -48,6 +48,13 @@ foreach (['Pending Suspension'=>'2027-01-04','Unverified'=>null,'Suspended'=>nul
     same([$required,$status==='Unverified'?'raa@example.com':null,$due,$status==='Suspended'? 'email':null],
         [$verification['required']??null,$verification['email']??null,$verification['due']??null,$verification['suspension']??null],$status);
 }
+// Enom sends its auto-renew setting twice. When the two disagree neither is believed, on a refresh or on the check after a change.
+foreach ([['0','1',null],['1','0',null],['0','0',false],['1','1',true]] as [$flag,$name,$auto]) {
+    $renew=static fn($origin,$cmd,$p,$timeout)=>$cmd==='GetRenew'?$xml($cmd,'<auto-renew>'.$flag.'</auto-renew><RenewName>'.$name.'</RenewName>'):$exchange($origin,$cmd,$p,$timeout);
+    $flags=(new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader($b,$renew))->discover($request,$ctx())['settings']['flags'];
+    $check=(new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($b,$renew))->observe(new ManagementRequest($b,'ns15-auto-renew',$d->domain,'auto_renew_off',[],$d->provider_domain_id,domainId:$d->id),$ctx());
+    same([$auto,$auto===null?'partial':'complete',$auto===false,$auto],[$flags['facts']['auto_renew'],$flags['state'],$check->confirmed,$check->facts()['auto_renew']],'Auto-renew flags '.$flag.' and '.$name);
+}
 $state->fault='GetDomainSRVHosts';$state->calls=[];$clock->instant=$clock->now()->modify('+1 minute');
 $partial=$ns15->discover($request,$ctx());
 // A malformed SRV reply after DNS succeeds keeps its fixed cause for staff (ReadFailed), never the reply itself.
