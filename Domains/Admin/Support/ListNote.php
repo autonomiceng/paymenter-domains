@@ -14,7 +14,6 @@ final class ListNote
     private const SHORT = [
         "/^couldn't confirm the order's contact at .+$/i" => 'Contact not confirmed at registrar',
         '/^registrar balance is too low$/i' => 'Registrar balance too low',
-        '/^The registrar read failed$/' => 'Sync failed',
         // A registration its booked registrar check owns (StaffDomainStatus); the list adds when the check runs.
         '/^(Enom|NameSilo) has not confirmed this registration$/' => 'Waiting for $1',
     ];

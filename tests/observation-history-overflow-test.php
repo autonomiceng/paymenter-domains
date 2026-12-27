@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\CorrectionWork;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
@@ -22,7 +23,8 @@ $state->ns=$observation->nameservers=['ns3.example.net','ns4.example.net'];
 $state->dns=[['name'=>'@','type'=>'TXT','address'=>'old','mx_pref'=>10]];
 $state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>0,'weight'=>5,'port'=>443,'target'=>'sip.example.com.']];
 $state->ds=[['algorithm'=>13,'digest_type'=>2,'key_tag'=>12,'digest'=>str_repeat('A',64)]];
-same('refreshed',$observer->run($d->id,readRecords:true),'History fixture starts with complete inventory');
+same('refreshed',$observer->run($d->id,readRecords:true),'History fixture reads the active records');
+$observer->savedDns($d->fresh(),CallConsumer::CustomerManagement);
 $families=$d->fresh()->observation['records']['families'];
 $families['glue']=['state'=>'partial','records'=>['ns1.history-placeholder.com'=>'8.8.8.8']];
 ObservationRecords::save($d->fresh(),$families,$clock->now());
@@ -121,6 +123,7 @@ same($expected,$observed,'Fresh direct/add evidence stays visible and drift-chec
 $recordIo=count($state->calls);$clock->instant=$clock->now()->modify('+61 seconds');
 same('refreshed',$observer->run($d->id,readRecords:true),'A sync reads the records of a long history');
 expect(count($state->calls)>$recordIo,'More than100 operations no longer refuse record discovery');
+$observer->savedDns($d->fresh(),CallConsumer::CustomerManagement);
 $freshRecords=OwnerRecords::forDomain($d->fresh());
 same('new',$freshRecords['dns'][0]['address'],'Fresh inventory is visible after overflow');
 same(8443,$freshRecords['srv'][0]['port'],'Fresh SRV inventory is visible after overflow');
@@ -147,7 +150,7 @@ foreach([[$second,[12,13,21,22],'An unreadable change before the last confirmed 
 $original->update(['policy'=>[...$original->policy,'reconciliation'=>[...($original->policy['reconciliation']??[]),'observed_corrections'=>['contacts']]]]);
 for($step();$change=CorrectionWork::produce($d,$management,$driver);$step()){same('succeeded',$management->run($change->id,$driver)->state,'The '.$change->payload['role'].' contact is confirmed');}
 same(ContactDetails::ROLES,$d->operations()->where('action','contacts')->orderBy('id')->get()->map(fn($op)=>$op->payload['role'])->all(),'Each role is a change of its own');
-$state->fault='GetHosts';$observer->run($d->id,readRecords:true);$state->fault='';
+$state->fault='GetDnsSec';$observer->run($d->id,readRecords:true);$state->fault='';
 $row=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['contacts'];
 same([true,SavedContacts::owner($original->payload['contacts'])],[$row['read_failed'],$row['confirmed']['value']??null],'The last confirmed owner is still shown');
 

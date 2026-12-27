@@ -347,12 +347,13 @@ final class DomainDecisions
         $text=match(true) { $line!==null=>$sync==='failed'&&!str_contains($line,'Sync ')&&$retry===null?'Sync stopped. '.$line:$line,
             $retry!==null=>$retry->reason,$sync==='failed'=>'Sync stopped. '.StaffDomainSync::stoppedStep($d,' on the domain'),
             $sync==='paused'=>'Sync paused.',default=>null };
-        // Shorten only the staff step. Keep its request link, attention flag and next check.
-        $task=$noAccount?self::NO_ACCOUNT:$text;
+        // Keep the full reason in the column state. Only the displayed clause needs to fit beside the owner step.
+        if ($noAccount) { $text=trim(self::NO_ACCOUNT.' '.$text); }
         $deadline=($status['deadline_unknown']??false)?DomainPage::UNKNOWN_DEADLINE:null;
         $owner=array_values(array_filter([$status['owner']??null,$deadline]));
-        $task=ListNote::clause($task,$status['request']??null);
-        $note=implode(' · ',array_filter([...$owner,$task]));
+        $task=ListNote::clause($text,$status['request']??null);
+        if ($owner && $task==='The registrar read failed') { $task='Sync failed'; }
+        $note=implode(' · ',array_filter([...$owner,$text]));
         return ['text'=>$note?:null,'owner'=>$owner,'task'=>$task,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:$status['next']??null];
     }
     /** Whether the Note asks staff to act (note()'s act), without its words: the Needs attention filter and count read only this. */

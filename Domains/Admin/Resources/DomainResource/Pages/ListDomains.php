@@ -102,7 +102,7 @@ class ListDomains extends RecordListPage
             if ($suspected===null) { return DomainDecisions::UNREADABLE; }
             if (!$suspected) {
                 ['owner'=>$owner,'task'=>$task,'next'=>$next]=$this->note($record);
-                if (!$owner && $next===null) { return $state; }
+                if (!$owner && $next===null) { return $task; }
                 if ($owner && !$task && $next===null) { return new HtmlString('<span class="domains-owner-only">'.e($state).'</span>'); }
                 $prefix=$owner ? '<span data-domains-wide>'.e(implode(' · ',$owner)).($task?' · ':'').'</span>' : '';
                 $when=$next===null?'':'. '.view('domains::components.panel.fact',['fact'=>Fact::next($next,'Next check')])->render();
