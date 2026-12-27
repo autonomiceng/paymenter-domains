@@ -65,7 +65,7 @@ final readonly class RenewalCompletion
             }
         } catch (ReadRefusal $error) {
             // A refused read says nothing about auto-renew.
-            $check->deferred = $error->checkReason(); $autoRenewUnconfirmed = false;
+            $check->refused($error); $autoRenewUnconfirmed = false;
         } catch (\Throwable $error) { $check->failed($error); }
         // A charge or later expiry any reply showed was saved as it arrived; a failed save stops this check before it counts.
         $saved->requireSaved();

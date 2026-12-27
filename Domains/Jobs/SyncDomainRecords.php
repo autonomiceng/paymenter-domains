@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure, ReadRefusal};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
     DomainObservation, HoldingObservationWork, HoldingReadRetry,
 };
@@ -99,15 +99,19 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
                     if (!HoldingObservationWork::ownsManual($work,$claim,$clock->now())) { $lost=true; throw new ReadDeferred('Manual read lease lost.'); }
                 };
                 $before=self::recordFacts($d);
-                $credential=null;
-                try{$result=$observer->run($this->domain,$this->generation,$this->fingerprint,readRecords:true,current:$current,attempted:static function(?string $revision)use(&$credential):void{$credential=$revision;});}
+                $credential=null;$limit=null;
+                try{$result=$observer->run($this->domain,$this->generation,$this->fingerprint,readRecords:true,current:$current,attempted:static function(?string $revision)use(&$credential):void{$credential=$revision;},
+                    refused:static function(ReadRefusal $error)use($d,&$limit):void{$limit=HoldingReadRetry::reason($error->cause(),$d->registrar_key);});}
                 catch(\Throwable $error){
+                    // Our daily limit is no failed read.
+                    if($limit!==null){$this->notice(ReadNotices::LOOKUP_FAILED,$limit);return;}
                     // While record checks are closed a failed lookup is thrown instead of returned. It still counts as a failed read.
                     $code=ReadFailure::code($error);if(!$lost&&in_array($code,HoldingReadRetry::TRANSIENT,true)){HoldingReadRetry::completedManually($d,$code,$claim,$credential);}
                     throw $error;
                 }
                 if($this->departure){$this->departure=false;app(\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::class)->registry($d->fresh());}
                 if($result!=='read_deferred'){HoldingReadRetry::completedManually($d,$result,$claim,$credential);}
+                if ($limit!==null) { $this->notice(ReadNotices::RECORDS_PARTIAL,$limit); return; }
                 if ($result==='records_disabled') { $this->notice(ReadNotices::RECORDS_PAUSED,'Record checks are paused or not set up for this registrar account. Check the registrar account page, then use '.$retryAction.'.'); return; }
                 $failed=ObservationRecords::held($d->refresh())||in_array($result,ReadFailure::CODES,true)||$result==='read_deferred';
                 $retry=HoldingReadRetry::status($d);

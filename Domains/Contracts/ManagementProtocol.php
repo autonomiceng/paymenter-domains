@@ -143,9 +143,9 @@ abstract class ManagementProtocol implements ObservationReader
         OperationClaims::outside(); $this->binding->requireMatch($r->binding); $this->binding->requireMatch($c->binding);
         try { $body = ($this->exchange->getValue())($this->origin($c, $command), $command, $parameters, min(25000, $remaining)); }
         catch (ReadDeferred|\PDOException $e) { throw $e; }
-        catch (EnomSendRefused $limit) { throw new EnomSendRefused($limit->reason); }
-        // Refused at our daily cap before sending: the failure keeps that cause instead of reading as no reply.
-        catch (CallRefused $e) { throw $e->cause()===null ? new \RuntimeException(self::TRANSPORT_UNAVAILABLE) : new ReadFailed($e->cause()); }
+        catch (EnomSendRefused $limit) { throw new EnomSendRefused($limit->reason, $limit->dailyCap); }
+        // Refused at our daily cap before sending: a read that waits for the reset stays a refusal, any other keeps the cause.
+        catch (CallRefused $e) { if ($c->deferOnReservationLimit && $e->dailyCap!==null) { throw new CallRefused($e->dailyCap); } throw $e->cause()===null ? new \RuntimeException(self::TRANSPORT_UNAVAILABLE) : new ReadFailed($e->cause()); }
         catch (\Throwable $e) {
             // The failure stays what its callers know, and carries the fixed kind of a call that got no answer (SendFailure) for the log.
             $kind = $e instanceof SendFailure ? $e : $e->getPrevious();

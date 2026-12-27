@@ -8,4 +8,5 @@ class ReadDeferred extends \DomainException implements \Paymenter\Extensions\Ser
     /** Only a local pacing interval is safe to wait out; capacity/quota refusals have no retry hint. */
     public function __construct(string $message = '', public readonly ?int $retryAfterMicros = null) { parent::__construct($message); }
     public function checkReason(): string { return 'read_limit'; }
+    public function cause(): ?string { return null; }
 }

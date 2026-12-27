@@ -7,4 +7,5 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api;
 final class ReadNotSent extends \RuntimeException implements \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal
 {
     public function checkReason(): string { return 'read_limit'; }
+    public function cause(): ?string { return null; }
 }

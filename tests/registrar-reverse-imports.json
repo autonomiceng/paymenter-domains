@@ -15,12 +15,6 @@
  "Contracts/RegistrationTransport.php": [
   "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],
- "Holding/Observation/DomainObservation.php": [
-  "Registrars\\Enom\\Accounts\\EnomSendRefused"
- ],
- "Holding/Observation/HoldingObservationWork.php": [
-  "Registrars\\Enom\\Accounts\\EnomSendRefused"
- ],
  "Installation/Registry.php": [
   "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
  ],

@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefuse
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs;
 use Paymenter\Extensions\Servers\Domains\Holding\History\DomainHistory;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 // No check has run yet. The passing of two hours alone does not give staff a job.
 $start = $clock->now(); $pending = $op->fresh(); $d = $pending->domain;
@@ -41,14 +42,17 @@ $wire->orderCredit = [];
 $clock->instant = $clock->now()->setTimestamp($result->policy['status_check']['next_at']);
 // Our own daily limit stops a status check the same way at either registrar: it says so, names its next check and spends no read.
 $saved = $result->only(['policy', 'safe_code']); $limited = [];
-foreach ([new EnomSendRefused('over_limit'), new CallRefused(1000)] as $refusal) {
+foreach ([new EnomSendRefused('over_limit', 1000), new CallRefused(1000)] as $refusal) {
     $op->fresh()->update($saved); $wire->during = $refuse = static function () use ($wire, $refusal, &$refuse): never { $wire->during = $refuse; throw $refusal; };
     $result = $reconcile->run($op->id); $check = $result->policy['status_check'];
-    $limited[] = [$result->state, $result->safe_code, $result->policy['reconciliation'], $check['outcome'], $check['reason'], $check['next_at']];
+    $limited[] = [$result->state, $result->safe_code, $result->policy['reconciliation'], $check['outcome'], $check['reason'], $check['next_at'],
+        RegistrarCheck::for($result)['body'], RegistrarCheck::step($result)['title']];
 }
 same(['pending', 'deferred', 'send_limit'], [$limited[0][0], $limited[0][3], $limited[0][4]], 'A used-up daily limit defers the check');
 expect($limited[0][5] > $clock->now()->getTimestamp(), 'A deferred check names its next check');
 same($limited[0], $limited[1], 'NameSilo reports its used-up daily limit as Enom does');
+foreach ([6, 7] as $shown) { expect(str_contains($limited[0][$shown], '1,000'), 'Staff read which limit stopped the check'); }
+expect(!str_contains(RegistrarCheck::forCustomer($result)['body'], '1,000'), 'Customers do not read our limit');
 same($saved['policy']['reconciliation']['polls'], $result->policy['reconciliation']['polls'], 'A check we never sent spends no read');
 $clock->instant = $clock->now()->setTimestamp($check['next_at']); $wire->during = null;
 $wire->omit=['private'];

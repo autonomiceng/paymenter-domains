@@ -159,7 +159,7 @@ final class OperationReconciliation
                 : new AcquisitionObservation($facts->historyScan);
             if ($now < $read->until) { $check->observe($read->attempt, $facts, $observed->proof !== null); }
         } catch (ReadRefusal $error) {
-            $check->deferred = $error->checkReason();
+            $check->refused($error);
             $callCapBlocked = $check->deferred !== 'read_limit';
             if ($read->watch) {
                 $noWire = ($check->context?->exchanges() ?? 0) === 0;
