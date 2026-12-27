@@ -7,11 +7,21 @@ require __DIR__.'/native-app.php';
 $earlier = []; for ($i = 0; $i < 8; $i++) { $earlier[] = \App\Models\Server::withoutEvents(fn () => \App\Models\Server::create(['name'=>'Synthetic','type'=>'server','extension'=>'Domains','enabled'=>true]))->id; }
 $installedFixture = true;
 require __DIR__.'/Support/management.php';
-use App\Models\Server;
+use App\Models\{Server, Service};
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Queue;
+use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Jobs\RunRuntime;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld, SalesPolicy};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Driver, ReadAdapter, OfferFeed};
+use Paymenter\Extensions\Servers\Domains\Tests\OfferFixture;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{FactsObserved, OfferScheduler, PricedFeed, Projection, CatalogueActivation, Writer};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
-use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
+use Paymenter\Extensions\Servers\Domains\Data\{RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
@@ -63,5 +73,111 @@ same($frozen, serialize($original->fresh()->getAttributes()), 'Shared scheduler 
 $reads = count($observation->calls); $scheduler->tick(32);
 same($reads, count($observation->calls), 'Durable due times prevent a duplicate holder read');
 same(1, $feed->accounts[$b->serverId], 'Backoff survives repeated scheduler starts while other accounts get turns');
+
+// Count scheduled minutes to the last saved result. One registrar, all work due together.
+//                   today, 10x, allowed turns, physical reads per item
+$budgets = [
+    'holdings'   => [19, 190, [3,24], 5],
+    'sold facts' => [19, 190, [2,16], 2],
+];
+DB::table('domains_accounts')->whereIn('server_id',$earlier)->delete();
+enomTestSite();
+app(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class)->boot();
+$event = collect(app(Schedule::class)->events())->sole(fn ($e) => $e->description === 'domains-runtime');
+$account = DB::table('domains_accounts')->where('server_id', $b->serverId);
+$listWire = OfferFixture::enomWire();
+$worker = new OfferWork($ports->writer(), $clock, $budget,
+    fn () => new OfferFeed(new Driver(new ReadAdapter($b, 'account-enom', 'fixture', $listWire), [])), fn () => 25);
+$observation->followRequest = true;
+$scheduler = new OfferScheduler($worker, new HoldingObservationWork(
+    new DomainObservation($readBindings,$clock,new AccountReadBudget($clock,48)), $clock), $clock, static fn () => null);
+$runtimePorts = new RuntimePorts;
+$runtimePorts->registerInitialManagedRecordObservations(fn ($kind) => $scheduler->tick(producer:$kind));
+$runtime = new RuntimeWork($clock,$runtimePorts);
+$minute = static function () use ($event,$runtime,$clock): void {
+    $clock->instant = $clock->now()->modify('+1 minute');
+    nativeFixtureClock($clock->instant);
+    expect($event->isDue(app()),'The runtime is due each minute');
+    Queue::fake();
+    $event->run(app());
+    $job = Queue::pushed(RunRuntime::class)->sole();
+    $job->handle($runtime);
+    app(\Illuminate\Bus\UniqueLock::class)->release($job);
+};
+// Each scenario starts with just one queue due. Avoid billing and notifying the same fixtures every minute.
+foreach (['domain','reminder','price_sync','offer'] as $producer) {
+    FairDueScan::save($producer,$b->serverId,['due_at'=>$clock->now()->getTimestamp()+86400]);
+}
+$seed = Service::findOrFail($d->service_id);
+$serviceRow = $seed->getRawOriginal();
+$property = $seed->properties()->where('key','domain')->sole()->getRawOriginal();
+unset($serviceRow['id'],$property['id']);
+$jobs = DB::table('domains_observation_work')->where('server_id',$b->serverId);
+$domains = Domain::where('server_id',$b->serverId);
+$names = array_map(static fn ($i) => 'syn'.chr(97+intdiv($i,676)).chr(97+intdiv($i,26)%26).chr(97+$i%26),range(0,189));
+foreach ($budgets as $task => [$today,$tenfold,$turns,$calls]) {
+    foreach ([$today,$tenfold] as $scale => $size) {
+        $clock->instant = $clock->now()->modify('+1 minute');
+        $observation->calls = $listWire->calls = [];
+        $start = hrtime(true);
+        if ($task === 'holdings') {
+            for ($i = $domains->count(); $i < $size; $i++) {
+                $name = placeholderComFixtureName("refresh-placeholder-$i.com");
+                $service = DB::table('services')->insertGetId($serviceRow);
+                DB::table('properties')->insert([...$property,'model_id'=>$service,'value'=>$name]);
+                $copy = $d->replicate();
+                $copy->service_id = $service;
+                $copy->domain = $name;
+                $copy->sld = substr($name,0,-4);
+                $copy->snapshot = ['checkout'=>array_replace($d->snapshot['checkout'],['name'=>$name,'service_id'=>$service])];
+                $copy->observation = [];
+                $copy->save();
+            }
+            $jobs->delete();
+            $remaining = fn () => $size - (clone $jobs)->where('safe_code','refreshed')->count();
+            $expected = $size * $calls;
+        } elseif ($task === 'sold facts') {
+            FairDueScan::save('holding',$b->serverId,['due_at'=>1]);
+            FairDueScan::save('offer',$b->serverId,['due_at'=>0]);
+            $endings = ['com', ...array_slice($names,0,$size-1)];
+            $prototype = Tld::where('server_id',$b->serverId)->where('tld','com')->sole();
+            $policy = SalesPolicy::where('tld','com')->sole();
+            foreach ($endings as $name) {
+                if (Tld::where('server_id',$b->serverId)->where('tld',$name)->exists()) continue;
+                $row = $prototype->replicate();
+                $row->tld = $name;
+                $row->catalogue_intent = OfferState::json(['sell'=>true]);
+                $row->save();
+                $seller = $policy->replicate();
+                $seller->tld = $name;
+                $seller->server_id = $b->serverId;
+                $seller->account_fingerprint = $b->fingerprint;
+                $seller->registrar_key = 'enom';
+                $seller->register_enabled = true;
+                $seller->saveQuietly();
+            }
+            $sold = DB::table('domains_tlds')->where('server_id',$b->serverId)->whereIn('tld',$endings);
+            $sold->update(['catalogue_facts'=>null]);
+            $account->update(['offer_work'=>OfferState::json(['feed_due'=>$clock->now()->getTimestamp()+86400])]);
+            foreach ($endings as $name) $scheduler->requestFacts($b,$name);
+            $remaining = fn () => (clone $sold)->whereNull('catalogue_facts')->count();
+            $expected = $size * $calls;
+        }
+        gc_collect_cycles(); gc_mem_caches(); memory_reset_peak_usage();
+        for ($turn = 1; $turn <= $turns[$scale]; $turn++) {
+            $minute();
+            if ($task === 'holdings' && $turn === 1) {
+                $search = (new AccountReadBudget($clock))->forSearch();
+                $token = $search->reserve($b,RequestOrigin::Interactive,8);
+                $search->release($b,RequestOrigin::Interactive,$token);
+            }
+            if (!$remaining()) break;
+        }
+        printf("%s %d, %d minutes, peak %.1f MiB, %.2fs\n",$task,$size,$turn,memory_get_peak_usage(true)/1048576,(hrtime(true)-$start)/1e9);
+        expect(memory_get_peak_usage(true) < 128*1048576,"$task ($size) fits a 128 MiB worker");
+        same(0,$remaining(),"$task ($size) unfinished after {$turns[$scale]} minutes");
+        same($expected,count($task === 'holdings' ? $observation->calls : $listWire->calls),"$task ($size) physical reads");
+    }
+}
 $nativeSuccessful = true;
 echo "Shared holding/offer scheduler checks passed.\n";

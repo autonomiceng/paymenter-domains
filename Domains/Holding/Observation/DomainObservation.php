@@ -38,7 +38,9 @@ final class DomainObservation
             if(!hash_equals($credential,$this->bindings->holdingCredentialRevision($binding))){throw new ReadDeferred('Observation credentials changed.');}
         }:null;
         if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(250)){throw new ReadDeferred('Runtime turn budget.');}
-        $ctx=new RequestContext($binding,$scheduled?CallConsumer::Holding:CallConsumer::Staff,RequestOrigin::Background,$this->clock->now()->modify('+250 seconds'),new RequestBudget(25),$this->clock,AccountReadBudget::reading($this->budget),stopOnReadFailure:true,readNameservers:true,current:$wireGuard,
+        // Scheduled refreshes leave eight of the 48 shared reads for search, plus the 12 checkout reads.
+        $budget=$scheduled && $this->budget instanceof AccountReadBudget ? $this->budget->restricted(AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT-8) : $this->budget;
+        $ctx=new RequestContext($binding,$scheduled?CallConsumer::Holding:CallConsumer::Staff,RequestOrigin::Background,$this->clock->now()->modify('+250 seconds'),new RequestBudget(25),$this->clock,AccountReadBudget::reading($budget),stopOnReadFailure:true,readNameservers:true,current:$wireGuard,
             deferOnReservationLimit:true, observationName:$recordEnabled && $seed->status==='active' && !$recordOverflow ? $seed->domain : null,
             retainDiscovery:$scheduled && $recordEnabled && RegistrarRegistry::retainsDiscovery($binding->registrarKey) ? ObservationRecords::weekly($seed, $this->clock->now()) : [],
             observationCredential:$scheduled && empty($seed->observation['discovery_due']['contacts']) ? $credential : null);

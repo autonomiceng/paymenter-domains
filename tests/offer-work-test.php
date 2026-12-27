@@ -222,7 +222,10 @@ same($siloStatus, $worker->status($n, 'com'), 'Repeated hints leave current fact
 $clock->time = $clock->time->modify('+31 days');
 $costBytes = DB::table('domains_prices')->where('server_id', $b->serverId)->where('tld', 'com')->orderBy('id')->get()->toJson();
 $before = count($wire->calls); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);
-same(2, count($wire->calls) - $before, 'Expired requested facts use two reads before the next due account feed');
+same(6, count($wire->calls) - $before, 'All three expired endings get two reads before the next account feed');
+foreach (['co.uk','org','suffixaa'] as $ending) {
+    same($clock->now()->getTimestamp(), $worker->status($b, $ending)['succeeded_at'], 'Refresh saves each requested ending');
+}
 same('ready', $worker->status($n, 'com')['state'], 'Expired NameSilo facts refresh from the account list');
 same($costBytes, DB::table('domains_prices')->where('server_id', $b->serverId)->where('tld', 'com')->orderBy('id')->get()->toJson(), 'Fact renewal cannot freshen costs');
 $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);

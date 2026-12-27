@@ -38,9 +38,10 @@ final class ReminderSchedules
         }
         $days=array_values(array_unique($days));sort($days);return $days;
     }
-    public static function next(int|\Paymenter\Extensions\Servers\Domains\Contracts\Clock $now,int $limit=25,int $accounts=1): \Generator
+    public const PAGE=200;
+    public static function next(int|\Paymenter\Extensions\Servers\Domains\Contracts\Clock $now,int $limit=self::PAGE,int $accounts=8): \Generator
     {
-        if($limit<1||$limit>25){throw new \InvalidArgumentException('Invalid reminder batch.');}
+        if($limit<1||$limit>self::PAGE){throw new \InvalidArgumentException('Invalid reminder batch.');}
         foreach(FairDueScan::accounts('reminder',$accounts,$now,300) as $a){
             foreach(FairDueScan::rows('reminder',(int)$a->server_id,DB::table('domains_domains')->where('server_id',$a->server_id)->select('id'),$limit) as $row){yield (int)$row->id;}
         }

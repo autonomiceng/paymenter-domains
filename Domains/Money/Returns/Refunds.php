@@ -90,7 +90,7 @@ final readonly class Refunds
             ->whereIn('safe_code',WriteHeld::FINAL_REFUSALS)
             ->where(fn($query) => $query->where('safe_code','name_unavailable')->orWhere('funding_basis','complimentary'))
             ->select('id');
-        foreach(FairDueScan::rows('refused',(int)$account->server_id,$q,25) as $row){
+        foreach(FairDueScan::rows('refused',(int)$account->server_id,$q,200) as $row){
             $id=$row->id;
             try { OperationTerminalProof::encode(app(OperationClaims::class), (int) $id); $this->creditRejected((int) $id); }
             catch (\Throwable $e) { logger()->warning('Domains refused order stays with staff.', ['operation_id' => (int) $id, 'exception_class' => $e::class]); }

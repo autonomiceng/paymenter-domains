@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 final readonly class Reminders
 {
     public function __construct(private Clock $clock,private AccountBindings $bindings) {}
-    public function sweep(int $accounts=8,int $limit=25):int
+    public function sweep(int $accounts=8,int $limit=ReminderSchedules::PAGE):int
     {
         OperationClaims::outside();$sent=0;
         if($accounts<1||$accounts>32){throw new \InvalidArgumentException('Invalid account batch.');}

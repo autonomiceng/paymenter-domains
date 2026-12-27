@@ -5,9 +5,13 @@ declare(strict_types=1);
 // on a 507-ending catalogue both ran out of memory reading every ending's offers and native products at once.
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
+require_once __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/offer-commerce.php';
 use App\Models\{Plan, Product};
-use Illuminate\Support\Facades\{Cache, DB};
+use Illuminate\Support\Facades\{Auth, Cache, DB};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{SalesSetup,StaffCommands};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Edit, FactsObserved, Facts, FeedObserved, Intent, PricedFeed, Query};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
@@ -41,7 +45,7 @@ same([$terms, true], [$seed[0]['terms'] ?? null, $seed[0]['transfersOn'] ?? null
 $count = 500; $base = $tlds[0]->fresh(); $names = [];
 foreach (range('a', 'z') as $x) { foreach (range('a', 'z') as $y) { if (count($names) < $count) { $names[] = 'mem'.$x.$y; } } }
 // Clone the published seed in bounded inserts: same endings, native products, settings, plans and prices.
-DB::transaction(function () use ($names, $base, $native): void {
+$cloneEndings = static function (array $names) use ($base, $native): void {
     $rows = ['domains_tlds' => [], 'domains_prices' => [], 'products' => [], 'settings' => [], 'plans' => [], 'prices' => [], 'domains_sales_policies' => []];
     $tldId = (int) Tld::max('id'); $productId = (int) Product::max('id'); $planId = (int) Plan::max('id');
     $policy = SalesPolicy::where('tld', 'net')->sole()->getRawOriginal(); unset($policy['id']);
@@ -70,7 +74,8 @@ DB::transaction(function () use ($names, $base, $native): void {
         $rows['domains_sales_policies'][] = [...$policy, 'tld' => $name];
     }
     foreach ($rows as $table => $batch) { foreach (array_chunk($batch, 100) as $chunk) { DB::table($table)->insert($chunk); } }
-});
+};
+DB::transaction(fn () => $cloneEndings($names));
 same($count + 1, Tld::count(), 'Scale catalogue holds every ending');
 
 // Each path's own peak above what the process already holds, used and allocated: the PHP limit counts allocated memory,
@@ -141,4 +146,37 @@ echo 'Cold storefront list at '.($count + 1).' endings: peak '.$mb($peak).', all
 expect($peak < 64 * 1024 * 1024, 'Cold storefront list stays under 64 MB at '.($count + 1).' endings; peak '.$peak);
 same($count + 1, count($rows), 'Storefront lists every ending');
 same([], array_column(array_filter($rows, static fn ($row) => [...$row, 'tld' => 'net'] !== $seed[0]), 'tld'), 'Every ending shows the same terms and prices as the seed');
+unset($rows);
+
+// A single price review and save for 14 endings after a full sync must fit the shop's PHP limit.
+DB::transaction(fn () => $cloneEndings(array_map(fn ($name) => 'extra'.$name, array_slice($names, 0, 98))));
+same(599, Tld::count(), 'Group save starts with 599 synced endings');
+$restores = DB::table('domains_prices')->where('action','transfer')->get()->map(static function ($row) {
+    unset($row->id);
+    return ['action'=>'restore'] + (array) $row;
+});
+foreach ($restores->chunk(100) as $chunk) DB::table('domains_prices')->insert($chunk->all());
+unset($restores);
+same(13178, DB::table('domains_prices')->count(), 'Ten years of prices, transfer and restore for each ending');
+Auth::setUser(staffUser(array_keys(Staff::permissions())));
+$setup = SalesSetup::routed();
+$group = array_slice($names, 0, 14);
+$options = ['register'=>true, 'transfer'=>false, 'pricing'=>'default', 'longest'=>10];
+[$saved] = $measure(static function () use ($setup, $b, $group, $options): array {
+    foreach ($group as $name) {
+        $row = $setup->preview($b->serverId, [$name], $options)['rows'][$name];
+        expect($row['status'] !== 'blocked', 'Each ending has ten years to price');
+        printf("%s %.1f MiB used %.1f MiB reserved\n", $name, memory_get_usage()/1048576, memory_get_usage(true)/1048576);
+    }
+    $id = $b->serverId;
+    $key = Review::ticket((int) Auth::id(), $id, null, 'acceptance', StaffCommands::stamp($id));
+    $review = new Review((int) Auth::id(), $id, null, 'acceptance', $key, 'Sell only the selected endings.');
+    app(StaffSettingsWrites::class)->run($review, ['sell' => ['rule' => ['mode'=>'only','max_cost'=>null,'years'=>1,'transfers'=>false]]]);
+    printf("Defaults %.1f MiB used %.1f MiB reserved\n", memory_get_usage()/1048576, memory_get_usage(true)/1048576);
+    $preview = $setup->preview($b->serverId, $group, $options);
+    return $setup->save($b->serverId, $group, $options, $preview['review_key'], 'Set retail for the reviewed group.');
+});
+same($group, $saved['rows'], 'One review saves all 14 prices in the 599-ending catalogue');
+echo 'Group save, 14 of 599 endings, peak '.$mb(memory_get_peak_usage(true))."\n";
+expect(memory_get_peak_usage(true) < 128 * 1048576, 'Review and group save fit a 128 MiB worker');
 $nativeSuccessful = true;

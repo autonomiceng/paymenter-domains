@@ -12,7 +12,7 @@ Migration rollback retains the schedule, delivery claims and alerts.
 Every planner inspects each holding, even when another notice was already accepted;
 selection skips claimed identities so a new credit cannot be hidden by a renewal window.
 Each account has its own cursor and five-minute cadence. Durable rotating account order
-prevents a failing account from starving another. Each turn handles at most 25
+prevents a failing account from starving another. Each turn handles at most 200
 holdings; a sweep selects at most eight accounts by default (maximum 32). Missed
 expiry offsets catch up only within two days, choosing the closest window. UTC
 calendar dates and current locked native authority determine each notice. Issued

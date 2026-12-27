@@ -12,7 +12,7 @@ final class HoldingReadRetry
     public const TRANSIENT=['read_failed','read_deadline','storage_unavailable'];
     public const RECOVERABLE=[...self::TRANSIENT,'configuration_unverified'];
     public const LIMIT=5;
-    // Discovery admits 25 holdings and the runtime claims one per account each minute. Allow that batch to drain.
+    // Discovery admits 25 holdings. Allow the batch to drain even if only one long read fits each minute.
     private const OVERDUE_GRACE_SECONDS=30*60;
     public const STOPPED_CAUSE='The registrar read stopped.';
     public const STOPPED=['read_unavailable','budget_exhausted','superseded','records_incomplete',...ReadFailure::CODES];

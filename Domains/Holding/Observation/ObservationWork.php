@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffSyncReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
-/** No installed schedule or writer. One turn/account, bounded discovery and one read job/turn. */
+/** No installed schedule or writer. One turn per account, with bounded discovery and individually leased reads. */
 final class ObservationWork
 {
     public static function stopped(Domain $d): bool { return HoldingObservationWork::stopped($d); }

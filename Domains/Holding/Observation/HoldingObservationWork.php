@@ -176,11 +176,22 @@ final class HoldingObservationWork
         $b=AccountBindings::binding($account);
         if((new Accounts($b))->deferObservation()){return 'read_deferred';}
         $this->discover($queue,$guard); if($catalogue){$catalogue();}
-        if(!FairDueScan::room(250)){return 'read_deferred';}
-        // Background refreshes leave the account's checkout share and read again once the UTC day turns. Public registry
-        // checks make no registrar call, so they still run.
-        $open=CallConsumer::Holding->open($b);
-        $job=$this->claim($queue,$guard,registryOnly:!$open); if(!$job){return $open?'idle':'read_deferred';}
+        // One account can use this minute's allowance. Finish each lease before claiming the next name.
+        $until=$this->clock->now()->getTimestamp()+60;
+        $result=null;
+        while(FairDueScan::room(250)&&$this->clock->now()->getTimestamp()<$until){
+            // Public registry checks still run after the registrar's daily allowance closes.
+            $open=CallConsumer::Holding->open($b);
+            $job=$this->claim($queue,$guard,registryOnly:!$open);
+            if(!$job){return $result??($open?'idle':'read_deferred');}
+            $code=$this->observe($job,$guard);
+            $result??=$code;
+            if($code==='read_deferred'){break;}
+        }
+        return $result??'read_deferred';
+    }
+    private function observe(object $job, \Closure $guard): string
+    {
         $current=function()use($guard,$job):void {
             $guard((int)$job->server_id);
             $q=DB::table('domains_observation_work')->where('id',$job->id)->where('claim',$job->claim)
@@ -207,6 +218,7 @@ final class HoldingObservationWork
     private function discover(object $queue, \Closure $guard): void
     {
         $rows=DB::table('domains_domains')->where('server_id',$queue->server_id)->select('id');
+        // Discovery locks each holding, including fresh ones. Keep it ahead of claims without rescanning the account every minute.
         foreach(FairDueScan::rows('holding',(int)$queue->server_id,$rows,25) as $d){
             try{DB::transaction(function()use($queue,$guard,$d):void {
                 $guard((int)$queue->server_id);
@@ -290,7 +302,7 @@ final class HoldingObservationWork
     { (new RuntimeDiagnostics($this->clock))->attempt('holding',static fn()=>throw $e,$domain); }
     /** Pending initial read, preserved on local deferral until the registrar returns a result. */
     private const INITIAL_READ='initial_read';
-    /** Due rows the scheduler looks through for a first record read. */
+    /** Limit the due rows locked together while selecting a first record read. */
     private const FIRST_READ_WINDOW=25;
     /** Seconds a due read may wait behind initial reads and retries before it takes its turn by due time. */
     private const ROUTINE_WAIT=3600;

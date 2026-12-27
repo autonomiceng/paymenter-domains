@@ -5,10 +5,10 @@ declare(strict_types=1);
 /** The framework instant a native fixture boots at, so migrated rows and snapshots carry the same times in every process. */
 const NATIVE_FIXTURE_INSTANT = '2026-10-18T12:00:00Z';
 
-/** Fix the framework clock, which Laravel timestamps and cache expiry read, for the boot. */
-function nativeFixtureClock(): void
+/** Set the framework instant for boot or a scheduled minute. Laravel timestamps and cache expiry use it. */
+function nativeFixtureClock(?DateTimeImmutable $at = null): void
 {
-    Carbon\CarbonImmutable::setTestNow(new DateTimeImmutable(NATIVE_FIXTURE_INSTANT));
+    Carbon\CarbonImmutable::setTestNow($at ?? new DateTimeImmutable(NATIVE_FIXTURE_INSTANT));
 }
 
 /**

@@ -82,18 +82,18 @@ final class FeedTurn
         $this->republish($writer, $b, $guard, $touched);
         // Republication may have queued facts for newly selected endings.
         $work['facts'] = $job->factsRead = OfferState::decode(DB::table('domains_accounts')->where('server_id', $b->serverId)->value('offer_work'))['facts'] ?? [];
-        $t = $this->nextFacts($work);
+        $endings = $this->dueFacts($work);
         if (empty($work['pending']) && !empty($work['failed']) && $work['local_failed_at'] + self::RETRY <= $this->at()) {
             $work['pending'] = array_values($work['failed']); $work['failed'] = [];
         }
         if (!empty($work['pending'])) {
-            if ($t) { $this->facts($writer, $b, $t, $work, $guard, $touched); }
+            if ($endings) { $this->facts($writer, $b, $job, $endings, $work, $guard, $touched); }
             $this->drain($writer, $b, $job, $work, $guard, $touched);
             return;
         }
         $due = ($work['feed_due'] ?? PHP_INT_MAX) <= $this->at();
-        if ($t && (!$due || ($work['last'] ?? '') === 'feed')) {
-            $work['last'] = 'facts'; $this->facts($writer, $b, $t, $work, $guard, $touched);
+        if ($endings && (!$due || ($work['last'] ?? '') === 'feed')) {
+            $work['last'] = 'facts'; $this->facts($writer, $b, $job, $endings, $work, $guard, $touched);
         } elseif ($due) {
             $this->beginFeed($b, $job, $work);
             $work['last'] = 'feed';
@@ -175,16 +175,27 @@ final class FeedTurn
         return false;
     }
 
-    private function facts(Writer $writer, AccountBinding $b, string $tld, array &$work, \Closure $guard, array &$touched): void
+    private function facts(Writer $writer, AccountBinding $b, object $job, array $endings, array &$work, \Closure $guard, array &$touched): void
+    {
+        $until = $this->at() + 60;
+        foreach ($endings as $tld) {
+            if ($this->at() >= $until || !FairDueScan::room(255)) { break; }
+            if (!$this->readFacts($writer, $b, $job, $tld, $work, $guard, $touched)) { break; }
+        }
+    }
+
+    /** False means no more groups can start this turn. An ending that could not start stays due. */
+    private function readFacts(Writer $writer, AccountBinding $b, object $job, string $tld, array &$work, \Closure $guard, array &$touched): bool
     {
         $guard(); $state = $work['facts'][$tld];
-        if (!empty($state['sold_only']) && !$this->queue->sold($b, $tld)) { unset($work['facts'][$tld]); $work['facts_removed'][] = $tld; return; }
+        if (!empty($state['sold_only']) && !$this->queue->sold($b, $tld)) { unset($work['facts'][$tld]); $work['facts_removed'][] = $tld; return true; }
         try {
             $feed = ($this->feed)($b); $calls = $feed->factsReads();
             if ($calls === 0) {
                 $work['facts'][$tld] = [...$state, 'unsupported' => true, 'due_at' => null];
-                return;
+                return true;
             }
+            if ($job->offer_lease - $this->at() <= self::SAVE + $calls * 25 + 5) { return false; }
             $command = $this->read($b, RequestOrigin::Background, $calls, function ($context) use ($feed, $tld, &$state) {
                 $state['tried_at'] = $this->at(); return $feed->facts($tld, $context);
             }, $guard);
@@ -193,24 +204,30 @@ final class FeedTurn
             $writer->apply($command, $this->revision($b, $tld)); $touched[$tld] = true;
             $state['succeeded_at'] = $this->at(); $state['failure'] = null; $state['tries'] = 0;
             $due = max($this->at() + 120, $command->facts->freshUntil->getTimestamp());
-        } catch (ReadRefusal) { $due = $this->at() + 120; }
+        } catch (ReadRefusal) {
+            if ($state !== $work['facts'][$tld]) {
+                $work['facts'][$tld] = [...$state, 'due_at' => $this->at() + 120];
+            }
+            return false;
+        }
         catch (\Throwable $error) {
             $guard(); $state['tries'] = ($state['tries'] ?? 0) + 1; $state['failed_at'] = $this->at(); $state['failure'] = ReadFailure::code($error);
             $due = $this->at() + $this->backoff($state['tries']);
         }
         $work['facts'][$tld] = [...$state, 'due_at' => $due];
+        return true;
     }
 
-    private function nextFacts(array $work): ?string
+    /** Take one snapshot of due work, oldest first and then alphabetically. */
+    private function dueFacts(array $work): array
     {
-        $ending = null; $due = PHP_INT_MAX;
+        $due = []; $now = $this->at();
         foreach ($work['facts'] ?? [] as $tld => $state) {
-            if (!empty($state['unsupported'])) { continue; }
-            if ($state['due_at'] <= $this->at() && ($state['due_at'] < $due || $state['due_at'] === $due && strcmp($tld, $ending ?? '') < 0)) {
-                $ending = $tld; $due = $state['due_at'];
-            }
+            if (empty($state['unsupported']) && $state['due_at'] <= $now) { $due[$tld] = $state['due_at']; }
         }
-        return $ending;
+        ksort($due, SORT_STRING);
+        asort($due, SORT_NUMERIC);
+        return array_keys($due);
     }
 
     private function read(AccountBinding $b, RequestOrigin $origin, int $calls, \Closure $read, ?\Closure $current = null): mixed

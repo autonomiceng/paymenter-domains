@@ -108,6 +108,7 @@ final readonly class RuntimeWork
             ->orWhere(fn($q)=>$q->where('action','renew')->where('state','held')->where('safe_code','renewal_definitely_unsent')));
         // A change that was never sent goes first in every pass, newest request first and its steps in order, so it does not wait behind rows nobody can move.
         // Old blocked rows are the ring's: it still gives each row its turn.
+        // Both pages can dispatch a job per row. Bound each account's contribution to the worker queue even on a fast tick.
         $fresh=FairDueScan::room()?(clone $q)->where('state','queued')->where('funding_basis','non_billable_management')
             ->where(fn($q)=>$q->whereNull('safe_code')->orWhere('safe_code','management_deferred'))->orderByDesc('created_at')->orderBy('id')->limit(25)->get():[];
         foreach($fresh as $op){if(!FairDueScan::room()){break;}$this->attempt('operation',fn()=>app(RuntimeDispatch::class)->enqueue((int)$op->id),(int)$op->id);}
@@ -122,6 +123,7 @@ final readonly class RuntimeWork
     }
     private function domains(Account $a,array &$held): void
     {
+        // The page loads every invoice's payment history before the first row can check the clock.
         $page=static function($rows)use(&$observed):void{$observed=AcquisitionLateMoney::observe($rows->pluck('id')->all());};
         foreach(FairDueScan::rows('domain',(int)$a->server_id,Domain::where('server_id',$a->server_id),25,null,$page) as $d){
             $this->attempt('acquisition_retirement',fn()=>app(AcquisitionRetirement::class)->inspect((int)$d->id,$observed),(int)$d->id);

@@ -6,7 +6,9 @@ processing on.
 
 `ObservationWork` scans immutable accounts directly. Durable turns rotate even when
 an account has a backlog or fails. Each account turn discovers at most 25 holdings and
-claims one due read job; claims expire after 300seconds. New worker instances retain
+claims due names one at a time while the minute has time and read capacity. Each claim
+expires after 300 seconds. Scheduled holds stop at 40 shared reads, leaving eight for
+search and twelve for checkout. New worker instances retain
 cursors, due dates, attempts and leases. Holdings use their original account regardless
 of current seller. Spending pauses do not prevent otherwise authorized account reads.
 

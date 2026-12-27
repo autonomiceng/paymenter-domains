@@ -28,6 +28,7 @@ $wire = new class($observation) implements Transport {
         if ($this->state->fault === 'transport') { throw new RuntimeException('Synthetic transport unavailable'); }
         if ($this->state->fault === 'send_guard') { throw new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused('send_guard'); }
         expect($timeoutMs > 0 && $timeoutMs <= 25000, 'Bounded read timeout'); $s = $this->state; $s->calls[] = $command;
+        if (($s->followRequest ?? false) && $command === ReadCommand::Info) { $s->name = $parameters['SLD'].'.'.$parameters['TLD']; }
         if ($s->during) { $hook = $s->during; $s->during = null; $hook(); }
         if ($s->fault === 'absent' && $command === ReadCommand::Info) {
             return '<interface-response><Command>'.$command->value.'</Command><ErrCount>1</ErrCount><Done>true</Done><errors><Err1>Domain name not found</Err1></errors>'
