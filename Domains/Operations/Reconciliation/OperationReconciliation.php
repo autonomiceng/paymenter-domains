@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\BackgroundReads;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomBillZones, EnomTestCallLimit};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomBillZones, EnomSendRefused};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferFollowup, TransferPolling, TransferReadBudget};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{HistoryScan, PurchaseReadFact, ReadRefusal, StatusRead};
@@ -159,7 +159,7 @@ final class OperationReconciliation
                 : new AcquisitionObservation($facts->historyScan);
             if ($now < $read->until) { $check->observe($read->attempt, $facts, $observed->proof !== null); }
         } catch (ReadRefusal $error) {
-            $callCapBlocked = $error instanceof EnomTestCallLimit;
+            $callCapBlocked = $error instanceof EnomSendRefused;
             $check->deferred = !$callCapBlocked ? 'read_limit' : ($error->reason === 'send_guard' ? 'send_guard' : 'send_limit');
             if ($read->watch) {
                 $noWire = ($check->context?->exchanges() ?? 0) === 0;

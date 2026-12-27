@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCallSchema, TestReservationPolicy};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\OfferTransport;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
@@ -110,7 +110,7 @@ $scope = (new ReflectionProperty(CredentialFeed::class, 'scope'))->getValue($por
 $sends = static function (int $count, bool $catalogue) use ($scope): int {
     $admit = static fn () => TestReservationPolicy::admit(Environment::Test, 'offer-fixture', 'GetTLDList');
     for ($sent = 0; $sent < $count; $sent++) {
-        try { $catalogue ? $scope($admit) : $admit(); } catch (EnomTestCallLimit) { return $sent; }
+        try { $catalogue ? $scope($admit) : $admit(); } catch (EnomSendRefused) { return $sent; }
     }
     return $sent;
 };

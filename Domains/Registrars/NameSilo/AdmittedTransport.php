@@ -95,14 +95,10 @@ final class AdmittedTransport implements DeadlineTransport
                 ||$expectedKey!==null&&!hash_equals($key,$expectedKey)){throw new CallRefused;}
             $body='';$handle=curl_init();if($handle===false){throw new \RuntimeException;}
             $options=[CURLOPT_URL=>$origin.'/'.$command.'?'.http_build_query(['version'=>1,'type'=>'json','key'=>$key]+$parameters,'','&',PHP_QUERY_RFC3986),
-                CURLOPT_HTTPGET=>true,CURLOPT_HTTPHEADER=>['Accept: application/json'],CURLOPT_FOLLOWLOCATION=>false,CURLOPT_MAXREDIRS=>0,
-                CURLOPT_PROXY=>'',CURLOPT_NOPROXY=>'*',CURLOPT_VERBOSE=>false,CURLOPT_HEADER=>false,
-                CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_REDIR_PROTOCOLS=>CURLPROTO_HTTPS,
-                CURLOPT_CONNECTTIMEOUT_MS=>min(8000,$timeoutMs),CURLOPT_TIMEOUT_MS=>$timeoutMs,
-                CURLOPT_LOW_SPEED_LIMIT=>32,CURLOPT_LOW_SPEED_TIME=>10,CURLOPT_FRESH_CONNECT=>true,CURLOPT_FORBID_REUSE=>true,
+                CURLOPT_HTTPGET=>true,CURLOPT_HTTPHEADER=>['Accept: application/json'],
                 CURLOPT_WRITEFUNCTION=>static function($handle,string $chunk)use(&$body):int {
                     if(strlen($chunk)>CurlTransport::BODY_LIMIT-strlen($body)){return 0;}$body.=$chunk;return strlen($chunk);
-                }];
+                }]+CurlExchange::options($timeoutMs);
             if(!curl_setopt_array($handle,$options)){throw new \RuntimeException;}
             if (!$write) { [$day, $return] = (new CallReservations($this->policy, $this->binding->environment))->reserveCall($this->binding, $command); }
             ProviderSendGuard::beforeSend('namesilo',$this->binding->environment->value,$command);
@@ -112,7 +108,7 @@ final class AdmittedTransport implements DeadlineTransport
                 $midnight=$now->modify('+1 day')->setTime(0,0);
                 $dayMs=intdiv(($midnight->getTimestamp()-$now->getTimestamp())*1000000-(int)$now->format('u'),1000);
                 $timeoutMs=min($dayMs,intdiv($deadline-hrtime(true),1000000));if($timeoutMs<1){throw new CallRefused;}
-                if(!curl_setopt_array($handle,[CURLOPT_CONNECTTIMEOUT_MS=>min(8000,$timeoutMs),CURLOPT_TIMEOUT_MS=>$timeoutMs])){throw new \RuntimeException;}
+                if(!curl_setopt_array($handle,CurlExchange::limits($timeoutMs))){throw new \RuntimeException;}
                 if(hrtime(true)>=$deadline){throw new CallRefused;}
             };
             if($write){$this->reservation->consume($command,$parameters,$prepareDeadline);}

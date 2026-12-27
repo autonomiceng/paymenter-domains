@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AttemptEvidence, 
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalOwnership, RenewalRedemption};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Read-only refresh. The financial reconciliation/completion services are never called. */
 final class DomainObservation
@@ -66,7 +66,7 @@ final class DomainObservation
                     $failedFamily=$records['failed_family']??null;
                     if (isset($records['failure_code'])) { $failureCode=ReadFailure::safe($records['failure_code']); $failureDetail=$records['failure_detail']??null; }
                     if ($this->clock->now()>=$ctx->deadline) { throw new \DomainException(self::DEADLINE_REACHED); }
-                } catch (ReadDeferred|EnomTestCallLimit) { $records=null; $deferred=true; }
+                } catch (ReadDeferred|EnomSendRefused) { $records=null; $deferred=true; }
                 catch (GlueDiscoveryLimit) { $records=null; $recordOverflow=true; }
                 catch (\Throwable $error) { $records=['glue'=>['state'=>'partial','records'=>$knownGlue]]; $recordFailed=true; $failureCode=ReadFailure::code($error); $failureDetail=ReadFailure::detail($error); }
             }
@@ -143,7 +143,7 @@ final class DomainObservation
             if ($snapshot) { $binding->requireMatch($snapshot->binding); if ($snapshot->name!==$seed->domain) { throw new \DomainException(self::NAME_CHANGED); } }
             if ($this->clock->now()>=$ctx->deadline) { throw new \DomainException(self::DEADLINE_REACHED); }
             if (!$snapshot&&$transfer===TransferStatus::Unknown) { throw new \DomainException(self::UNAVAILABLE); }
-        } catch (ReadDeferred|EnomTestCallLimit $e) { throw $e; }
+        } catch (ReadDeferred|EnomSendRefused $e) { throw $e; }
         catch (\Throwable $e) {
             $failureCode=ReadFailure::code($e); $failureDetail=ReadFailure::detail($e);
             if (!in_array($seed->status,Domain::REGISTERED,true)||(!$recordProtected&&$failureCode!=='domain_not_in_account')) { throw $e; }

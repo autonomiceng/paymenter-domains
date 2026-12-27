@@ -5,7 +5,7 @@ require __DIR__.'/Support/enom-identity-fixture.php';
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\IdentityRefused;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 ini_set('zend.exception_ignore_args','0');
 $verifier=new AccountVerifier(Environment::Test);$GLOBALS['identityCalls']=[];
@@ -42,7 +42,7 @@ foreach(['html','partial','done','errors','missing_balance','bad_balance','timeo
 $GLOBALS['identityMode']='empty_account';same('secret-uid',$verifier->verify(Environment::Test,$credentials),'Zero funds and no domains still authenticate; no contact/domain substitute');
 $before=count($GLOBALS['identityCalls']);config(['domains.enom_test_sends_per_day'=>0]);
 $registry=new RegistrarRegistry;$registry->register('enom',['uid','token'],$verifier,static fn()=>throw new LogicException('Reader is unused.'),null,true);
-try{$registry->verify('enom',1,Environment::Test,$credentials);throw new LogicException('Identity cap refusal must remain typed through registry');}catch(EnomTestCallLimit){}
+try{$registry->verify('enom',1,Environment::Test,$credentials);throw new LogicException('Identity cap refusal must remain typed through registry');}catch(EnomSendRefused){}
 same($before,count($GLOBALS['identityCalls']),'Identity cap refuses before transport send');config(['domains.enom_test_sends_per_day'=>1000]);
 $GLOBALS['identityMode']='credentials';
 echo "Enom identity: strict authentication and redaction passed.\n";$nativeSuccessful=true;

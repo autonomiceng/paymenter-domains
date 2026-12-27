@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{IdentityRefused, LocalAccountEnrollment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomSendRefused, EnomPurchaseSend};
 
 /** The shared account registry: verifiers, credential fields and the provider reader factories for each registrar. */
 final class RegistrarRegistry
@@ -133,10 +133,10 @@ final class RegistrarRegistry
     public function verify(string $key, int $serverId, Environment $environment, #[\SensitiveParameter] array $credentials): array
     {
         $credentials = $this->credentials($key, $credentials);
-        $refusals=EnomTestCalls::refusalGeneration();
+        $refusals=EnomPurchaseSend::refusalGeneration();
         try { $identity = AccountBinding::canonicalIdentity($key, $this->entry($key)[1]->verify($environment, $credentials)); }
         catch (IdentityRefused $error) {
-            if(EnomTestCalls::refusedSince($refusals)){throw new EnomTestCallLimit(EnomTestCalls::refusalReason());}
+            if(EnomPurchaseSend::refusedSince($refusals)){throw new EnomSendRefused(EnomPurchaseSend::refusalReason());}
             throw new IdentityRefused($error->reason);
         }
         catch (\Throwable) { throw new \RuntimeException('Registrar account ownership could not be verified.'); }

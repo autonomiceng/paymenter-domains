@@ -29,7 +29,7 @@ $activate();expect(!(new Accounts($binding))->featureAccepted('transfer'),'Reque
 config(['domains.enom_live.accounts.live-uid.evidence'=>$evidence]);
 // A dated answer added while requests are on: nothing is sold or sent until the worker has saved the History that proves the charge.
 expect(!(new Accounts($binding))->featureAccepted('transfer'),'An answer added later takes no transfers before its History is saved');$publicOffers(false,'Answer added, History not saved');$deny(fn()=>TransferPrecheck::rules($selection));
-$deny(fn()=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::withPurchase($binding,static fn()=>null,null,'transfer'));
+$deny(fn()=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::withPurchase($binding,static fn()=>null,null,'transfer'));
 $turn=static function()use($server):void {
     DB::table('domains_runtime_turns')->where(['producer'=>'operation','server_id'=>$server->id])->delete(); // The fixture parks the worker an hour ahead.
     app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class)->tickOperations();

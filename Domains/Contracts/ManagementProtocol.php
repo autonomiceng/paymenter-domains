@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Contracts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestWriteReservation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomSendRefused, EnomWriteSend};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, ReadDeferred, ReadFailed};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarFactories};
 use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
@@ -47,7 +47,7 @@ abstract class ManagementProtocol implements ObservationReader
             ? ($this->reservation ? 'unsent' : 'test_capacity') : null;
     }
     protected function preparationRefusal(int $generation): ?string { return null; }
-    final public static function refusalCause(\Throwable $error): string { return $error instanceof EnomTestCallLimit ? $error->reason : 'send_check'; }
+    final public static function refusalCause(\Throwable $error): string { return $error instanceof EnomSendRefused ? $error->reason : 'send_check'; }
 
     private ?ManagementRequest $active = null;
     private ?RequestContext $context = null;
@@ -94,7 +94,7 @@ abstract class ManagementProtocol implements ObservationReader
     {
         $this->checkSeal($request);
         $context->requireReservedCapacity();
-        EnomTestWriteReservation::prepare($this->binding, 'management');
+        EnomWriteSend::prepare($this->binding, 'management');
     }
     /** Local provider preconditions checked under the holding locks. */
     protected function checkSeal(ManagementRequest $request): void {}
@@ -125,7 +125,7 @@ abstract class ManagementProtocol implements ObservationReader
     {
         if ($this->active !== $r || $this->context !== $c || $this->sent || !$this->engine || $command!==$this->requestCommand($r)) { throw new \DomainException('No live management grant.'); }
         try{$c->claimRead($this->binding);return $c->withReservedWire(function()use($r,$c,$command,$parameters):string {
-            EnomTestWriteReservation::reserve($this->binding,'management');
+            EnomWriteSend::reserve($this->binding,'management');
             if($this->reservation){
                 if($c->origin!==RequestOrigin::Background){throw new WriteHeld('write_acceptance_required');}
                 $this->reservation->reserve($command,$parameters);
@@ -143,7 +143,7 @@ abstract class ManagementProtocol implements ObservationReader
         OperationClaims::outside(); $this->binding->requireMatch($r->binding); $this->binding->requireMatch($c->binding);
         try { $body = ($this->exchange->getValue())($this->origin($c, $command), $command, $parameters, min(25000, $remaining)); }
         catch (ReadDeferred|\PDOException $e) { throw $e; }
-        catch (EnomTestCallLimit $limit) { throw new EnomTestCallLimit($limit->reason); }
+        catch (EnomSendRefused $limit) { throw new EnomSendRefused($limit->reason); }
         // Refused at our daily cap before sending: the failure keeps that cause instead of reading as no reply.
         catch (CallRefused $e) { throw $e->cause()===null ? new \RuntimeException(self::TRANSPORT_UNAVAILABLE) : new ReadFailed($e->cause()); }
         catch (\Throwable $e) {

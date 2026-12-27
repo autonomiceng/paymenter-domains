@@ -36,7 +36,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
@@ -135,7 +135,7 @@ final class ConsumerFixtures
         Carbon::setTestNow(Carbon::instance($at));
         try {
             for ($i = 1; $i <= $count; $i++) { TestReservationPolicy::admit(Environment::Test, $login, 'GetBalance'); }
-        } catch (EnomTestCallLimit $refusal) {
+        } catch (EnomSendRefused $refusal) {
             throw new \DomainException('The send limit refused send '.$i.' of '.$count.' ('.$refusal->reason.'). Pass a login and stay under '
                 .TestReservationPolicy::PER_DAY.' and '.TestReservationPolicy::PER_MINUTE.', or raise them.');
         } finally { Carbon::setTestNow($prior); }

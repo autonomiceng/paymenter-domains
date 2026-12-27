@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPrefl
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\{TransferNameservers, TransferPreflight};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls, EnomSales};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomSendRefused, EnomPurchaseSend, EnomSales};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 /** Runs one acquisition request. Completion and refund policy live elsewhere. */
@@ -103,8 +103,8 @@ final class DomainOperations
                 $binding = AccountBindings::binding($account);
                 if(!($route->action==='transfer'?(new Accounts($binding))->featureAccepted('transfer'):EnomSales::sellable($binding))) { return $this->claims->holdUnclaimed($id,'write_acceptance_required'); }
                 if(($reason=EnomSales::localHoldReason($binding,$route))!==null){return $this->claims->holdUnclaimed($id,$reason);}
-                return EnomTestCalls::withPurchase($binding,fn()=> $this->executeClaimed($id,$entry,$binding),(int)$route->id,$route->action==='transfer'?'transfer':'registration');
-            } catch (EnomTestCallLimit) { if(BalanceRetries::active($route)){return $this->claims->holdUnclaimed($id,'write_rate_limited');} return $this->claims->holdUnclaimed($id,$route->action==='transfer'?'enom_test_transfer_call_cap':'enom_test_call_cap'); }
+                return EnomPurchaseSend::withPurchase($binding,fn()=> $this->executeClaimed($id,$entry,$binding),(int)$route->id,$route->action==='transfer'?'transfer':'registration');
+            } catch (EnomSendRefused) { if(BalanceRetries::active($route)){return $this->claims->holdUnclaimed($id,'write_rate_limited');} return $this->claims->holdUnclaimed($id,$route->action==='transfer'?'enom_test_transfer_call_cap':'enom_test_call_cap'); }
             catch (ReadDeferred) { return $route->fresh(); }
             catch (WriteHeld $held) { return $this->claims->holdUnclaimed($id,$held->reason); }
             catch (\PDOException $error) { throw $error; }
@@ -148,7 +148,7 @@ final class DomainOperations
             }
             // A balance retry stops cheaply before account/profile reads. The account guard still precedes every seal.
             if($balanceRetry&&$this->writer instanceof RegistrationBridge){$this->writer->guardAccount($this->clock,$deadline);}
-            if($testPurchase!==null){EnomTestCalls::assertPurchaseCurrent($binding);EnomTestCalls::reservePurchase($binding,$ready->cost);}
+            if($testPurchase!==null){EnomPurchaseSend::assertPurchaseCurrent($binding);EnomPurchaseSend::reservePurchase($binding,$ready->cost);}
             if ($context->budget->remaining() < 1) { throw new \DomainException('No dispatch request budget remains.'); }
             // Each physical call has its own 25-second cap. Sealing must not spend that call's time.
             $now = $this->clock->now();
@@ -180,7 +180,7 @@ final class DomainOperations
             });
         } catch (CallRefused) {
             return $this->interrupted($op,$binding,$result,'write_rate_limited');
-        } catch (EnomTestCallLimit $limit) {
+        } catch (EnomSendRefused $limit) {
             return $this->claims->holdTestCallCap($op, $limit->reason) ?? $this->interrupted($op, $binding, $result);
         } catch (ReadDeferred $wait) {
             if ($op->acquisitionAttemptFacts()?->sealed()) { return $this->interrupted($op, $binding, $result); }

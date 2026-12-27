@@ -6,23 +6,23 @@
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
  "Admin/Actions/SettingsRefusals.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
+  "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],
  "Catalogue/StaffCommands.php": [
   "Registrars\\Enom\\Accounts\\ApiCallLimits"
  ],
  "Contracts/ManagementProtocol.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
-  "Registrars\\Enom\\Accounts\\EnomTestWriteReservation"
+  "Registrars\\Enom\\Accounts\\EnomSendRefused",
+  "Registrars\\Enom\\Accounts\\EnomWriteSend"
  ],
  "Contracts/RegistrationTransport.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
+  "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],
  "Holding/Observation/DomainObservation.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
+  "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],
  "Holding/Observation/HoldingObservationWork.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
+  "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],
  "Installation/Registry.php": [
   "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
@@ -34,14 +34,14 @@
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
  "Operations/Authority/OperationClaims.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCalls"
+  "Registrars\\Enom\\Accounts\\EnomPurchaseSend"
  ],
  "Operations/Reconciliation/OperationReconciliation.php": [
   "Registrars\\Enom\\Accounts\\EnomBillZones",
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
+  "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],
  "Operations/Work/RuntimeReason.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
+  "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],
  "Operations/Work/RuntimeWork.php": [
   "Registrars\\Enom\\Accounts\\EnomSales"
@@ -52,7 +52,7 @@
   "Registrars\\NameSilo\\ReadRuntime"
  ],
  "Registrars/Accounts/BalanceReads.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
+  "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],
  "Registrars/Accounts/CallReservations.php": [
   "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
@@ -75,10 +75,10 @@
   "Registrars\\NameSilo\\TestRuntime"
  ],
  "Registrars/Accounts/ProviderSendGuard.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCalls"
+  "Registrars\\Enom\\Accounts\\EnomPurchaseSend"
  ],
  "Registrars/Accounts/RegistrarBalances.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
+  "Registrars\\Enom\\Accounts\\EnomSendRefused",
   "Registrars\\NameSilo\\Api\\Environment"
  ],
  "Registration/Checkout/RegistrationPreflight.php": [
@@ -88,9 +88,9 @@
   "Registrars\\NameSilo\\Api\\UsNexus"
  ],
  "Registration/Execution/DomainOperations.php": [
+  "Registrars\\Enom\\Accounts\\EnomPurchaseSend",
   "Registrars\\Enom\\Accounts\\EnomSales",
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
-  "Registrars\\Enom\\Accounts\\EnomTestCalls"
+  "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],
  "Registration/Execution/ProfileContactOperations.php": [
   "Registrars\\NameSilo\\Api\\Environment"
@@ -100,12 +100,12 @@
  ],
  "Renewal/Execution/RenewalCompletion.php": [
   "Registrars\\Enom\\Accounts\\EnomBillZones",
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
+  "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],
  "Renewal/Execution/RenewalExecution.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
-  "Registrars\\Enom\\Accounts\\EnomTestCalls",
-  "Registrars\\Enom\\Accounts\\EnomTestWriteReservation"
+  "Registrars\\Enom\\Accounts\\EnomPurchaseSend",
+  "Registrars\\Enom\\Accounts\\EnomSendRefused",
+  "Registrars\\Enom\\Accounts\\EnomWriteSend"
  ],
  "Staff/Settings/AccountChecklist.php": [
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
@@ -117,7 +117,7 @@
   "Registrars\\Enom\\Accounts\\ApiCallLimits"
  ],
  "Storefront/Checkout/CartHandoffFailure.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
+  "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],
  "Transfer/Execution/TransferRejections.php": [
   "Registrars\\NameSilo\\TransferState"

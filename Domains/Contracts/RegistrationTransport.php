@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 /** Final admitted entry. Every real sender MUST extend RegistrationProtocol with its bound bridge/preflight.
  * Direct subclasses are synthetic seams only. Descriptors/payloads/receipts alone cannot reach real senders.
  */
@@ -31,8 +31,8 @@ abstract class RegistrationTransport
         try {
             $result = $this->sendRegistration($operation, $context, $payload, $origin, $timeout);
             $operation->binding->requireMatch($result->binding); return $result;
-        } catch (EnomTestCallLimit $limit) {
-            throw new EnomTestCallLimit($limit->reason);
+        } catch (EnomSendRefused $limit) {
+            throw new EnomSendRefused($limit->reason);
         } catch (\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error) {
             throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure($error->category,$error->timeoutMs);
         } catch (\PDOException $error) { throw $error; } catch (\Throwable) { throw new \RuntimeException('Registrar registration outcome is unresolved.'); }

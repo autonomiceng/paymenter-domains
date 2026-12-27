@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomSales, TestReservationPolicy};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-registration-fixture.php';
 require_once __DIR__.'/installed-offer-evidence.php';
@@ -32,7 +32,7 @@ $write('publish',[],$tld->id);$write('seller',['seller'=>(string)$server->id,'re
 $catalogueUsed=enomTestSendCount();same(2,$catalogueUsed,'Only real configure and probe consume setup sends; independent evidence is local');
 expect(!str_contains(TestReservationPolicy::facts('test-uid'),'Limit reached'),'Facts report sends left below the configured limit');
 config(['domains.enom_test_sends_per_day'=>$catalogueUsed]);expect(str_contains(TestReservationPolicy::facts('test-uid'),'Limit reached. Try again later.'),'Facts report the reached limit');config(['domains.enom_test_sends_per_day'=>1000]);
-same('Our send check stopped this Enom request before sending: send limit, setting, counter or UTC day change.',(new EnomTestCallLimit)->getMessage(),'Internal refusal names the send limit');
+same('Our send check stopped this Enom request before sending: send limit, setting, counter or UTC day change.',(new EnomSendRefused)->getMessage(),'Internal refusal names the send limit');
 TestReservationPolicy::admit(Environment::Live,'test-uid','GetBalance');same($catalogueUsed,enomTestSendCount(),'Live requests do not use the TEST limit');
 $reader=$bindings->reader($server->id,true);$generalReader=$bindings->reader($server->id);
 $readContext=new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive,
@@ -75,7 +75,7 @@ foreach([[ExecutionRecord::Absent,DispatchSeal::Absent,SendState::DefinitelyUnse
 $GLOBALS['enomWire']['execFail']=true;$beforeFailedSend=count($GLOBALS['enomWire']['forms']);$beforeFailedReservation=enomTestSendCount();$reader->balance($readContext);$GLOBALS['enomWire']['execFail']=false;
 same($beforeFailedSend+1,count($GLOBALS['enomWire']['forms']),'Failed synthetic send entered the transport once');same($beforeFailedReservation+1,enomTestSendCount(),'Failed send stays counted');
 $limitUsed=enomTestSendCount();config(['domains.enom_test_sends_per_day'=>$limitUsed]);
-$beforeIdentity=count($GLOBALS['enomWire']['forms']);try{app(Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::class)->verify('enom',$server->id,Environment::Test,['uid'=>'test-uid','token'=>'TEST-SECRET-TOKEN']);throw new LogicException('Identity at the send limit must keep its typed local refusal.');}catch(EnomTestCallLimit){}
+$beforeIdentity=count($GLOBALS['enomWire']['forms']);try{app(Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::class)->verify('enom',$server->id,Environment::Test,['uid'=>'test-uid','token'=>'TEST-SECRET-TOKEN']);throw new LogicException('Identity at the send limit must keep its typed local refusal.');}catch(EnomSendRefused){}
 same($limitUsed,enomTestSendCount(),'Refused identity send records no attempt');
 same($beforeIdentity,count($GLOBALS['enomWire']['forms']),'Identity at the send limit stops before curl_exec');config(['domains.enom_test_sends_per_day'=>1000]);
 

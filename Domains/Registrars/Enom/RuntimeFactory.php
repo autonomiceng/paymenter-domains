@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, SendFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment,ManagementCommand,ReadCommand,RegistrationCommand,ResponseParser};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSales;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
@@ -72,7 +72,7 @@ final class RuntimeFactory
                 }
                 $named=$this->command($role,$command);
                 if($this->binding->environment===Environment::Live
-                    &&(!\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::enabled($this->binding,$named instanceof ReadCommand?'catalogue':$role)||$role==='transfer'&&!(new Accounts($this->binding))->featureAccepted('transfer'))){throw new EnomTestCallLimit;}
+                    &&(!\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::enabled($this->binding,$named instanceof ReadCommand?'catalogue':$role)||$role==='transfer'&&!(new Accounts($this->binding))->featureAccepted('transfer'))){throw new EnomSendRefused;}
                 self::parameters($parameters);
                 // Called only after the protocol's live grant / physical limiter / deadline checks.
                 $credentials=($this->credentials->getValue())(!($named instanceof ReadCommand));
@@ -83,7 +83,7 @@ final class RuntimeFactory
                 $this->binding->requireMatch(new AccountBinding('enom',$this->binding->serverId,$this->binding->environment,$uid));
                 $timeoutMs=intdiv($deadline-hrtime(true),1000000);
                 if ($timeoutMs<1) {
-                    throw new EnomTestCallLimit;
+                    throw new EnomSendRefused;
                 }
                 $body='';$handle=curl_init();
                 if ($handle===false) { throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure('other',max(1,min(25000,$timeoutMs))); }
@@ -91,36 +91,33 @@ final class RuntimeFactory
                     CURLOPT_URL=>$this->origin(),CURLOPT_POST=>true,
                     CURLOPT_POSTFIELDS=>http_build_query(['Command'=>$named->value,'UID'=>$uid,'PW'=>$token,'ResponseType'=>'XML']+$parameters,'','&',PHP_QUERY_RFC3986),
                     CURLOPT_HTTPHEADER=>['Content-Type: application/x-www-form-urlencoded','Accept: application/xml'],
-                    CURLOPT_FOLLOWLOCATION=>false,CURLOPT_MAXREDIRS=>0,CURLOPT_PROXY=>'',CURLOPT_NOPROXY=>'*',
-                    CURLOPT_VERBOSE=>false,CURLOPT_HEADER=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,
-                    CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_REDIR_PROTOCOLS=>CURLPROTO_HTTPS,
-                    CURLOPT_CONNECTTIMEOUT_MS=>min(8000,$timeoutMs),CURLOPT_TIMEOUT_MS=>$timeoutMs,
-                    CURLOPT_LOW_SPEED_LIMIT=>32,CURLOPT_LOW_SPEED_TIME=>in_array($named,[RegistrationCommand::Purchase,RegistrationCommand::Renew,RegistrationCommand::GraceRenew],true)?25:10,CURLOPT_FRESH_CONNECT=>true,CURLOPT_FORBID_REUSE=>true,
+                    // A purchase or renewal reply can stay silent this long.
+                    CURLOPT_LOW_SPEED_TIME=>in_array($named,[RegistrationCommand::Purchase,RegistrationCommand::Renew,RegistrationCommand::GraceRenew],true)?25:10,
                     CURLOPT_WRITEFUNCTION=>static function($handle,string $chunk)use(&$body,$named):int {
                         if (strlen($chunk)>$named->bodyLimit()-strlen($body)) { return 0; }
                         $body.=$chunk;return strlen($chunk);
                     },
-                ];
+                ]+CurlExchange::options($timeoutMs);
                 if(!curl_setopt_array($handle,$options)){throw new \RuntimeException('Enom exchange incomplete.');}
                 $purchase=$named===RegistrationCommand::Purchase||($this->testTransfer||$this->binding->environment===Environment::Live)&&$named===RegistrationCommand::Transfer;
-                $reserved=($role==='renewal'||$role==='management'&&$named instanceof ManagementCommand)?\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation::prepare($this->binding,$role):null;
-                if($this->binding->environment===Environment::Live&&($role==='renewal'||$named instanceof ManagementCommand)&&$reserved===null){throw new EnomTestCallLimit;}
-                $day=$reserved??\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::prepareSend($this->binding,$purchase);
+                $reserved=($role==='renewal'||$role==='management'&&$named instanceof ManagementCommand)?\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomWriteSend::prepare($this->binding,$role):null;
+                if($this->binding->environment===Environment::Live&&($role==='renewal'||$named instanceof ManagementCommand)&&$reserved===null){throw new EnomSendRefused;}
+                $day=$reserved??\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::prepareSend($this->binding,$purchase);
                 \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\ProviderSendGuard::beforeSend('enom',$this->binding->environment->value,$named->value);
                 // Counted before the last deadline check, so DB time cannot stretch the deadline.
                 \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::admit($this->binding->environment,$uid,$named->value);
                 if ($purchase && $this->binding->environment === Environment::Live
                     && !($role === 'transfer' ? (new Accounts($this->binding))->featureAccepted('transfer') : EnomSales::sellable($this->binding))) {
-                    throw new EnomTestCallLimit;
+                    throw new EnomSendRefused;
                 }
                 $timeoutMs=intdiv($deadline-hrtime(true),1000000);
                 if($timeoutMs<1){
-                    throw new EnomTestCallLimit;
+                    throw new EnomSendRefused;
                 }
-                $options[CURLOPT_CONNECTTIMEOUT_MS]=min(8000,$timeoutMs);$options[CURLOPT_TIMEOUT_MS]=$timeoutMs;
+                $options=array_replace($options,CurlExchange::limits($timeoutMs));
                 if(!curl_setopt_array($handle,$options)){throw new \RuntimeException('Enom exchange incomplete.');}
-                if($reserved!==null){\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation::consume($this->binding,$role,$day);}
-                else{\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::authorizeSend($this->binding,$purchase,$day);}
+                if($reserved!==null){\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomWriteSend::consume($this->binding,$role,$day);}
+                else{\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::authorizeSend($this->binding,$purchase,$day);}
                 $reply = CurlExchange::exchange($origin, $options[CURLOPT_POSTFIELDS], $options[CURLOPT_HTTPHEADER],
                     $timeoutMs, $named->bodyLimit(), static function () use ($handle, &$body, $timeoutMs): array {
                         if (curl_exec($handle) === false) {
@@ -138,8 +135,8 @@ final class RuntimeFactory
                     throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure('parse',$timeoutMs);
                 }
                 return $body;
-            } catch (EnomTestCallLimit $error) {
-                throw new EnomTestCallLimit($error->reason);
+            } catch (EnomSendRefused $error) {
+                throw new EnomSendRefused($error->reason);
             } catch (\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error) {
                 throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure($error->category,$error->timeoutMs);
             } catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused|\PDOException $error) { throw $error; } catch (\Throwable) {

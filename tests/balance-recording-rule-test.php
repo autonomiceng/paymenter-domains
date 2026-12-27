@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceReads;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AttemptEvidence,Disposition,DriverResult,Evidence,Money,Query,RequestBudget,RequestContext,RequestOrigin,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 FoundationSchema::install();
 fixtureAccount(1,'enom','synthetic-recording-a');fixtureAccount(2,'enom','synthetic-recording-b');
@@ -27,7 +27,7 @@ foreach([
     ['consumed exception',true,null,new RuntimeException('Synthetic read failure'),true],
     ['unconsumed exception',false,null,new RuntimeException('Synthetic local failure'),false],
     ['consumed deferral',true,null,new ReadDeferred('Synthetic deferral'),false],
-    ['consumed TEST cap',true,null,new EnomTestCallLimit,false],
+    ['consumed TEST cap',true,null,new EnomSendRefused,false],
 ]as[$label,$consumed,$money,$error,$recorded]){
     BalanceReads::record($binding,new Money('7.99','USD'),$clock->now(),'manual');$before=$row($binding);
     $clock->instant=$clock->now()->modify('+1 second');$c=$context($binding);$remaining=$c->budget->remaining();

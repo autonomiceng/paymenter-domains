@@ -11,11 +11,11 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\AcquisitionPort;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Registration,Transfer};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend;
 $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$tlds[0]->server_id)->sole());
 $writes=0;$exchange=static function()use(&$writes,$binding):string{
-    if(EnomTestCalls::purchaseUnconsumed($binding->fingerprint)){
-        EnomTestCalls::authorizeSend($binding,true,EnomTestCalls::prepareSend($binding,true));
+    if(EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint)){
+        EnomPurchaseSend::authorizeSend($binding,true,EnomPurchaseSend::prepareSend($binding,true));
     }
     $writes++;return 'malformed';
 };

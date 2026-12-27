@@ -25,17 +25,17 @@ final class TestReservationPolicy implements CallReservationPolicy
     private static function forLogin(string $uid): array
     {
         ['day'=>$day,'minute'=>$minute]=ApiCallLimits::read(Environment::Test,$uid);
-        if ($day===null || $minute===null) { throw new EnomTestCallLimit('bad_setting'); }
+        if ($day===null || $minute===null) { throw new EnomSendRefused('bad_setting'); }
         $limits=['daily_call_cap'=>$day, 'daily_spend_limit_usd'=>'0.00'];
         // A configured zero closes the daily share before a worker claims a read.
         if ($day===0) { return $limits; }
-        if (!$minute || $uid==='') { throw new EnomTestCallLimit; }
+        if (!$minute || $uid==='') { throw new EnomSendRefused; }
         $key=self::key($uid);
         return $limits + ['minute_left'=>$minute-self::count($key),
             'reserve_minute'=>static function () use ($key,$minute): void {
                 $hits=RateLimiter::hit($key,60);
-                if ($hits<1) { throw new EnomTestCallLimit('unreadable'); }
-                if ($hits>$minute) { throw new EnomTestCallLimit('over_limit'); }
+                if ($hits<1) { throw new EnomSendRefused('unreadable'); }
+                if ($hits>$minute) { throw new EnomSendRefused('over_limit'); }
             }];
     }
 
@@ -45,19 +45,19 @@ final class TestReservationPolicy implements CallReservationPolicy
         if ($environment!==Environment::Test) { return; }
         try {
             $limits=self::forLogin($uid);
-            if (!$limits['daily_call_cap'] || !preg_match('/^[A-Za-z_]{1,32}$/D',$command)) { throw new EnomTestCallLimit; }
-            if ($limits['minute_left']<1) { throw new EnomTestCallLimit('over_limit'); }
+            if (!$limits['daily_call_cap'] || !preg_match('/^[A-Za-z_]{1,32}$/D',$command)) { throw new EnomSendRefused; }
+            if ($limits['minute_left']<1) { throw new EnomSendRefused('over_limit'); }
             CallReservations::reserveLogin('enom',$uid,$limits,$environment);
-        } catch (EnomTestCallLimit $error) { EnomTestCalls::refuse($error->reason); }
-        catch (CallRefused $error) { EnomTestCalls::refuse($error->dailyCap===null?'unreadable':'over_limit'); }
-        catch (\Throwable) { EnomTestCalls::refuse('unreadable'); }
+        } catch (EnomSendRefused $error) { EnomPurchaseSend::refuse($error->reason); }
+        catch (CallRefused $error) { EnomPurchaseSend::refuse($error->dailyCap===null?'unreadable':'over_limit'); }
+        catch (\Throwable) { EnomPurchaseSend::refuse('unreadable'); }
     }
 
     private static function key(string $uid): string { return 'domains.enom_test.'.hash('sha256',strtolower($uid)).':minute'; }
     private static function count(string $key): int
     {
         $count=RateLimiter::attempts($key);
-        if((!is_int($count)&&!(is_string($count)&&ctype_digit($count)))||$count<0){throw new EnomTestCallLimit('unreadable');}
+        if((!is_int($count)&&!(is_string($count)&&ctype_digit($count)))||$count<0){throw new EnomSendRefused('unreadable');}
         return (int)$count;
     }
     /** The saved login, or null when it is missing or cannot be decrypted. */

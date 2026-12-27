@@ -2,6 +2,7 @@
 // Adapted from Enom Api/RegistrarClient.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api;
+use Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange;
 
 final class CurlTransport implements DeadlineTransport
 {
@@ -37,42 +38,27 @@ final class CurlTransport implements DeadlineTransport
                 CURLOPT_URL => $url,
                 CURLOPT_HTTPGET => true,
                 CURLOPT_HTTPHEADER => ['Accept: application/json'],
-                CURLOPT_FOLLOWLOCATION => false,
-                CURLOPT_MAXREDIRS => 0,
-                CURLOPT_PROXY => '',
-                CURLOPT_NOPROXY => '*',
-                CURLOPT_VERBOSE => false,
-                CURLOPT_HEADER => false,
-                CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_SSL_VERIFYHOST => 2,
-                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-                CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+                // Before the shared millisecond limits: cURL keeps one value for both, and the last one set counts.
                 CURLOPT_CONNECTTIMEOUT => 8,
                 CURLOPT_TIMEOUT => 25,
-                CURLOPT_CONNECTTIMEOUT_MS => min(8000, $timeoutMs),
-                CURLOPT_TIMEOUT_MS => $timeoutMs,
-                CURLOPT_LOW_SPEED_LIMIT => 32,
-                CURLOPT_LOW_SPEED_TIME => 10,
-                CURLOPT_FRESH_CONNECT => true,
-                CURLOPT_FORBID_REUSE => true,
                 CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body): int {
                     if (strlen($chunk) > self::BODY_LIMIT - strlen($body)) { return 0; }
                     $body .= $chunk;
                     return strlen($chunk);
                 },
-            ];
+            ] + CurlExchange::options($timeoutMs);
             if (!curl_setopt_array($handle,$options)) { throw new \RuntimeException('Registrar transport incomplete.'); }
             ($this->beforeSend)($environment, $request->command);
             $remaining=intdiv($deadline-hrtime(true),1000000);
             if ($remaining<1) { throw new \RuntimeException('Registrar transport incomplete.'); }
-            $options[CURLOPT_CONNECTTIMEOUT_MS]=min(8000,$remaining);$options[CURLOPT_TIMEOUT_MS]=$remaining;
+            $options=array_replace($options,CurlExchange::limits($remaining));
             if (!curl_setopt_array($handle,$options)) { throw new \RuntimeException('Registrar transport incomplete.'); }
-            $started = true; \Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange::$answered ??= false;
+            $started = true; CurlExchange::$answered ??= false;
             if (curl_exec($handle) === false) {
                 throw new \RuntimeException('Registrar transport incomplete.');
             }
             $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
-            \Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange::$answered = \Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange::$answered || $status === 200;
+            CurlExchange::$answered = CurlExchange::$answered || $status === 200;
             return new TransportResponse($status, $body);
         } catch (\Throwable) {
             // cURL and injected exceptions may contain a credential-bearing URL; discard the cause.

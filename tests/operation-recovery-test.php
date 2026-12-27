@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
     AcquisitionAttempt, AttemptToken, OperationAttempts, OperationWriter, Transition, WireOutcome,
 };
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 
 // Recovery needs the real claim/seal/financial wiring, but checkout is identical in every row.
 $fixtureOperation = $new(reservedFixtureName('recovery.example.com'));
@@ -175,7 +175,7 @@ foreach (['expired', 'swept', 'read cap'] as $late) {
             if ($late === 'read cap') {
                 app()->instance(Runtime::class, new stdClass);
                 $limiter = new WireLimit(1);
-                $limiter->onAcquire = static function (): void { throw new EnomTestCallLimit('over_limit'); };
+                $limiter->onAcquire = static function (): void { throw new EnomSendRefused('over_limit'); };
                 app()->instance(ReadLimiter::class, $limiter);
                 try {
                     $checked = $reconcile->run($saved->id);
