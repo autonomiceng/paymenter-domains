@@ -30,7 +30,7 @@ PIN = _pin.read()
 COMMIT, ARCHIVE_SHA256, LOCK_SHA256 = PIN['PAYMENTER_COMMIT'], PIN['PAYMENTER_SOURCE_SHA256'], PIN['PAYMENTER_LOCK_SHA256']
 APP = Path('.cache')/('paymenter-'+COMMIT)
 # The AE Stripe commit whose published contracts native tests load. This line is the only AE pin.
-AE_COMMIT = '42dd226f531f20ef7aacbf14bfb33c8bba0f1d24'
+AE_COMMIT = 'c7cb7fd7977de977cfd239d79c1cf9ebf7357f0d'
 AE_HTTP = 'tests/Support/StripeHttp.php'
 AE_FIX = ('move any stale .cache/ae-pair aside and run python3 scripts/bootstrap.py --download --only native, '
           'or set DOMAINS_TEST_AE to a checkout containing the pinned commit')
