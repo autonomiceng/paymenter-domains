@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSales;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferNotifications;
 (new Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing(),$clock))->boot();
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
@@ -137,7 +137,7 @@ $check('complimentary price hold release only retries until its cost is approved
         $priced=$newRegistration(placeholderComFixtureName('comp-price-check-placeholder.com'));
         $priced->update(['state'=>'held','safe_code'=>'registrar_price_increased','policy'=>[...$priced->policy,'complimentary_cost_review'=>['amount'=>'8.01','usual'=>'8.00']]]);
         Auth::login($staff);$op=$priced->fresh();$account=RequestReads::account($op)['account'];
-        expect(EnomTestRegistration::releaseSends($op,$account),'Release would send this complimentary registration to Enom');
+        expect(EnomSales::releaseSends($op,$account),'Release would send this complimentary registration to Enom');
         expect(\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts::awaitingApproval($op),'The held cost is above the usual with no approval');
         $release=static fn(Paymenter\Extensions\Servers\Domains\Models\Operation $op)=>collect(OperationActions::make($op,'price-check-stamp'))->first(fn($a)=>$a->getName()==='release')->getModalHeading();
         expect(collect(OperationActions::make($op,'price-check-stamp'))->first(fn($a)=>$a->getName()==='release')->isDisabled(),'Release cannot resolve a missing cost approval');
@@ -145,7 +145,7 @@ $check('complimentary price hold release only retries until its cost is approved
         // An approval that already covers this cost still asks before sending.
         $op->update(['policy'=>[...$op->policy,'staff_actions'=>[['action'=>'release','phase'=>'completed','actor_id'=>$staff->id,'approved_cost'=>'8.01','reason'=>'Approved exact registrar quote','at'=>$clock->now()->format(DATE_ATOM)]]]]);
         $op=$op->fresh();
-        expect(EnomTestRegistration::releaseSends($op,$account)&&!\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts::awaitingApproval($op),'The approval covers the held cost and release still sends');
+        expect(EnomSales::releaseSends($op,$account)&&!\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts::awaitingApproval($op),'The approval covers the held cost and release still sends');
         $action=collect(OperationActions::make($op,'price-check-stamp'))->first(fn($a)=>$a->getName()==='release');
         same(OperationActions::releaseConfirmation($op,$account,'test purchase',false),[(string)$action->getModalHeading(),(string)$action->getModalSubmitActionLabel(),(string)$action->getModalDescription()],'With approval release asks before it sends the test purchase');
         $op->update(['state'=>'rejected','safe_code'=>'staff_review_required']);

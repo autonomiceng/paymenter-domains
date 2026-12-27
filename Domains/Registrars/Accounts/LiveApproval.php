@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 /** The Live approval both registrars share. Proof comes from the site's dated answers, never a staff checkbox or TEST defaults. */
-final class EnomLiveActivation
+final class LiveApproval
 {
     public const KEY=LiveActivation::KEY;
     public const FEATURES=LiveActivation::FEATURES;

@@ -188,7 +188,7 @@ $bindings->configure((int)$enom->server_id,'enom',Environment::Live,['token'=>$e
 $liveEvidence=['fingerprint'=>$liveBinding->fingerprint,'site'=>$site,'confirmed_on'=>$clock->now()->format('Y-m-d'),
     'reference'=>'synthetic-live-orders','sha256'=>str_repeat('a',64),'currency'=>'USD','complete_history'=>true];
 config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence'=>$liveEvidence]);
-$activationClass=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::class;
+$activationClass=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveApproval::class;
 $assertOff=function(string $state)use($bindings,$enom,$liveBinding,$activationClass,$checklist):void {
     same('matched',$bindings->configurationStatus((int)$enom->server_id),$state.' approval keeps verified credentials and the saved site');
     expect(!$activationClass::current($liveBinding),$state.' approval is not current');
@@ -277,7 +277,7 @@ config(['domains.enom_identity.environment'=>'test']);$noKeys();
 // Registrations can't be off by site config: a site that still carries the old settings shows the same page and keeps the same gate.
 $plain=$checklist();config(['domains.enom_writes.registration'=>false,'domains.enom_catalogue.enabled'=>false]);
 same(json_encode($plain),json_encode($checklist()),'On a Test site the old site settings change nothing on the page');
-expect(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration::enabled(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::findOrFail($enom->id))),'On a Test site no site setting turns registrations off');
+expect(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSales::enabled(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::findOrFail($enom->id))),'On a Test site no site setting turns registrations off');
 config(['domains.enom_writes'=>null,'domains.enom_catalogue'=>null]);unset($plain);
 // Ready Off shapes explain the pause and retain the existing turn-on actions.
 $offRows=$checklist();

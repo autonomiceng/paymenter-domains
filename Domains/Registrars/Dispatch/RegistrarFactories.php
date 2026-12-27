@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\IdentityRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestRegistration, EnomTestWriteReservation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomSales, EnomTestWriteReservation};
 /** Account-bound registrar composition; local enrollment authenticates a key without claiming provider identity.
  * Enom continues to require its positive provider identity verifier.
  */
@@ -20,7 +20,7 @@ final class RegistrarFactories
     private static function runtimeProvider(AccountBinding $binding): ?string
     {
         return match ($binding->registrarKey) {
-            'enom' => EnomTestRegistration::class,
+            'enom' => EnomSales::class,
             'namesilo' => $binding->environment === Environment::Test ? NameSilo\TestRuntime::class : NameSilo\LiveRuntime::class,
             default => null,
         };
@@ -30,7 +30,7 @@ final class RegistrarFactories
     {
         $provider = self::runtimeProvider($binding);
         return match ($provider) {
-            EnomTestRegistration::class => EnomTestRegistration::runtimeEnabled($binding),
+            EnomSales::class => EnomSales::runtimeEnabled($binding),
             null => false,
             default => $provider::enabled($binding),
         };
@@ -82,7 +82,7 @@ final class RegistrarFactories
 
     /** Whether the registrar's own local check holds this order now. The binding is read only where such a check exists. */
     public static function locallyHeld(\Paymenter\Extensions\Servers\Domains\Models\Operation $op, \Closure $binding): bool
-    { return $op->registrar_key === 'enom' && EnomTestRegistration::localHoldReason($binding(), $op) !== null; }
+    { return $op->registrar_key === 'enom' && EnomSales::localHoldReason($binding(), $op) !== null; }
 
     /** Deployment opt-in. No default environment and no spending or scheduler port registration. */
     public static function bootstrap(RegistrarRegistry $registry): bool
@@ -96,14 +96,14 @@ final class RegistrarFactories
                 if (!Enom\Catalogue::readable($binding)) { throw new \DomainException(self::TEST_CATALOGUE_OFF); }
                 $endings = self::endings($binding);
                 $driver=new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), $endings);
-                return new Enom\CataloguePreview($driver, EnomTestRegistration::runtimeEnabled($binding));
+                return new Enom\CataloguePreview($driver, EnomSales::runtimeEnabled($binding));
             },
             static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\Driver {
                 if ($binding->environment !== $environment) { throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED); }
                 return new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), []);
             }, true,
             static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\Driver {
-                if ($binding->environment !== $environment || !(EnomTestRegistration::enabled($binding)||(new Accounts($binding))->featureEnabled('transfer'))) {
+                if ($binding->environment !== $environment || !(EnomSales::enabled($binding)||(new Accounts($binding))->featureEnabled('transfer'))) {
                     throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED);
                 }
                 $endings=self::endings($binding);

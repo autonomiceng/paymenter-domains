@@ -221,7 +221,7 @@ $write('processing',['enabled'=>true,'confirmed'=>true]);$write('publish',[],$tl
 // Registration has no answer of its own at send time: only a missing approval stops a saved On.
 foreach(['before_activate'] as $missing){
     $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName('live-'.str_replace('_','-',$missing).'-placeholder.com'));
-    $receiptRow=$server->settings()->where('key',\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::KEY)->sole();
+    $receiptRow=$server->settings()->where('key',\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveApproval::KEY)->sole();
     $receiptRow->delete();
     $debtBefore=[App\Models\Order::count(),App\Models\Invoice::count(),Operation::count()];
     $blockedCheckout=commerceCheckout($user,$cart);
@@ -240,7 +240,7 @@ App\Models\Credit::updateOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],
 // A cached successful name check cannot authorize payment after the approval stops naming the account.
 app(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id));
 $paymentBefore=[(string)App\Models\Credit::where('user_id',$user->id)->value('amount'),App\Models\InvoiceTransaction::where('invoice_id',$pendingSale->invoice_id)->count(),App\Models\Invoice::findOrFail($pendingSale->invoice_id)->status];
-$approval=$server->settings()->where('key',\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::KEY)->sole();$approval->delete();
+$approval=$server->settings()->where('key',\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveApproval::KEY)->sole();$approval->delete();
 $paymentNotice=app(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id));
 expect($paymentNotice!==null,'An account that reads off must stop payment on an already issued registration invoice');
 $paymentWait=$pendingSale->fresh()->only(['state','safe_code']);$pendingSale->update(['state'=>'held']);expect(app(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id))!==null,'An unsent held invoice also refuses payment');

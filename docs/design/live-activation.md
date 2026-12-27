@@ -8,7 +8,7 @@ separate activation step, and no per-feature approval.
 freshness, worker and payment hooks, daily limits, prices) and the saved approval.
 `Contracts/LiveActivationEvidence` supplies each registrar's policy without transport.
 Readiness takes a required price-check closure: the shared engine reads, infers and writes
-no prices itself. `EnomLiveActivation` is the entry point for both registrars.
+no prices itself. `LiveApproval` is the entry point for both registrars.
 
 ## Turning on
 

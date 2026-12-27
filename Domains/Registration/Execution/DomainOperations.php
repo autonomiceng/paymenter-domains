@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPrefl
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\{TransferNameservers, TransferPreflight};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls, EnomTestRegistration};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls, EnomSales};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 /** Runs one acquisition request. Completion and refund policy live elsewhere. */
@@ -96,13 +96,13 @@ final class DomainOperations
         }
         $admission = $route;
         if ($recover) { $admission = clone $route; $admission->state = 'queued'; }
-        if (EnomTestRegistration::applies($admission)) {
+        if (EnomSales::applies($admission)) {
             try {
                 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$route->server_id)->first();
                 if(!$account) { return $this->claims->holdUnclaimed($id,'write_acceptance_required'); }
                 $binding = AccountBindings::binding($account);
-                if(!($route->action==='transfer'?(new Accounts($binding))->featureAccepted('transfer'):EnomTestRegistration::sellable($binding))) { return $this->claims->holdUnclaimed($id,'write_acceptance_required'); }
-                if(($reason=EnomTestRegistration::localHoldReason($binding,$route))!==null){return $this->claims->holdUnclaimed($id,$reason);}
+                if(!($route->action==='transfer'?(new Accounts($binding))->featureAccepted('transfer'):EnomSales::sellable($binding))) { return $this->claims->holdUnclaimed($id,'write_acceptance_required'); }
+                if(($reason=EnomSales::localHoldReason($binding,$route))!==null){return $this->claims->holdUnclaimed($id,$reason);}
                 return EnomTestCalls::withPurchase($binding,fn()=> $this->executeClaimed($id,$entry,$binding),(int)$route->id,$route->action==='transfer'?'transfer':'registration');
             } catch (EnomTestCallLimit) { if(BalanceRetries::active($route)){return $this->claims->holdUnclaimed($id,'write_rate_limited');} return $this->claims->holdUnclaimed($id,$route->action==='transfer'?'enom_test_transfer_call_cap':'enom_test_call_cap'); }
             catch (ReadDeferred) { return $route->fresh(); }

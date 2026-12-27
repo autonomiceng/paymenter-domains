@@ -11,9 +11,9 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Api\ReadCommand as Eno
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Profile as NameSiloProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, EnomLiveActivation, LocalAccountEnrollment,
+    AccountBindings, LiveApproval, LocalAccountEnrollment,
 };
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomLive, EnomTestRegistration};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomLive, EnomSales};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 
 final readonly class Accounts
@@ -28,7 +28,7 @@ final readonly class Accounts
     public static function known(string $registrar): bool { return isset(self::NAMES[$registrar]); }
 
     /** The worker's turn for an account. A dated transfer answer added while requests are on gets its History saved here, so nobody toggles the switch. */
-    public static function saveTransferHistory(Account $account): void { EnomLiveActivation::saveTransferHistory($account); }
+    public static function saveTransferHistory(Account $account): void { LiveApproval::saveTransferHistory($account); }
 
     /** The one reading of "may this account send": saved On and, on a Live account, an approval that still names it. */
     public static function sends(Account $account, bool $saved): bool
@@ -36,7 +36,7 @@ final readonly class Accounts
         if (!$saved || $account->environment !== Environment::Live->value) { return $saved; }
         return \Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account): bool {
             // An account that can't be read doesn't send. A database error is not an answer.
-            try { return EnomLiveActivation::current(AccountBindings::binding($account)); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
+            try { return LiveApproval::current(AccountBindings::binding($account)); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
         });
     }
     /** Whether the saved On still stands: the account sends, or will again by itself once what stops it is gone.
@@ -46,7 +46,7 @@ final readonly class Accounts
         $saved = (bool) $account->getRawOriginal('processing_enabled');
         if (!$saved || $account->environment !== Environment::Live->value) { return $saved; }
         return \Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account): bool {
-            try { return EnomLiveActivation::stands(AccountBindings::binding($account)); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return true; }
+            try { return LiveApproval::stands(AccountBindings::binding($account)); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return true; }
         });
     }
     /** The one reading of "does this account take new sales": null when it does, or what stops registrations and transfers in.
@@ -75,14 +75,14 @@ final readonly class Accounts
     public function featureEnabled(string $feature): bool
     {
         $b = $this->binding;
-        return EnomLiveActivation::featureEnabled($b, $feature) || Offers::enomTestDeployment($b);
+        return LiveApproval::featureEnabled($b, $feature) || Offers::enomTestDeployment($b);
     }
 
     /** Whether the account may use this feature: the site composes it and, on Live, its approval stands. A Live transfer also needs its dated answer. */
     public function featureAccepted(string $feature): bool
     {
         $b = $this->binding;
-        return $this->featureEnabled($feature) && ($b->environment !== Environment::Live || EnomLiveActivation::accepts($b, $feature));
+        return $this->featureEnabled($feature) && ($b->environment !== Environment::Live || LiveApproval::accepts($b, $feature));
     }
 
     /** Whether renewal invoices go out by themselves for this account: Registrar requests are on and nothing holds them. */
@@ -107,7 +107,7 @@ final readonly class Accounts
     /** A runtime with purchases enabled waits for management before refreshing holdings. */
     public function deferObservation(): bool
     {
-        return !$this->featureAccepted('management') && (EnomTestRegistration::enabled($this->binding)
+        return !$this->featureAccepted('management') && (EnomSales::enabled($this->binding)
             || $this->featureEnabled('renewal') || $this->featureEnabled('transfer'));
     }
 
@@ -125,7 +125,7 @@ final readonly class Accounts
     public function targetedAcquisitionReads(?Action $action = null): bool
     {
         return $this->binding->registrarKey === 'enom'
-            && (($action === null || $action === Action::Register) && EnomTestRegistration::enabled($this->binding)
+            && (($action === null || $action === Action::Register) && EnomSales::enabled($this->binding)
                 || ($action === null || $action === Action::Transfer) && $this->featureEnabled('transfer'));
     }
 

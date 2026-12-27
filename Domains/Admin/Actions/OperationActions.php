@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffSyncReview;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSales;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, RegistrarDown};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
@@ -68,7 +68,7 @@ final class OperationActions
             if($name==='release'){
                 $account=!$contactRecovery&&$op->state==='held'?RequestReads::account($op)['account']:null;
                 // A held complimentary cost comes back on release, so release sends nothing until the cost is approved.
-                $sends=!$confirmDomain&&EnomTestRegistration::releaseSends($op,$account)&&!ComplimentaryCosts::awaitingApproval($op)?self::sendWords($op,$account):null;
+                $sends=!$confirmDomain&&EnomSales::releaseSends($op,$account)&&!ComplimentaryCosts::awaitingApproval($op)?self::sendWords($op,$account):null;
                 $action->disabled(fn()=>RequestHoldReasons::releaseBlocked($op)!==null)->tooltip(fn()=>RequestHoldReasons::releaseBlocked($op));
                 [$heading,$submit,$description]=self::releaseConfirmation($op,$account,$sends,$contactRecovery);
                 if($retry){$submit=$label;$heading=$heading==='Release hold?'?$label.'?':$heading;}

@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalCycles, RenewalRedemption};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSales;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentityDiscrepancies;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
@@ -50,7 +50,7 @@ final readonly class RuntimeWork
     /** The deployment's registration switch, independent of the account's Orders pause. */
     public static function paidRegistrationEnabled(Account $account): bool
     {
-        try { return EnomTestRegistration::enabled(AccountBindings::binding($account)); }
+        try { return EnomSales::enabled(AccountBindings::binding($account)); }
         catch (\Exception) { return false; }
     }
     private function notice(int $id): void {$this->attempt('notices',fn()=>app(Reminders::class)->remind($id),$id);}

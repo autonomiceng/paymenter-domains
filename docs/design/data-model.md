@@ -15,7 +15,7 @@ named below; read them for exact types. History of how the model got here lives 
   The process is in the [release runbook](../release-runbook.md#schema-steps-after-launch).
 - Turning on **Registrar requests** in `StaffSettingsWrites` calls `Verification::forOrders` to check the live tables
   against the current shape with `SchemaVerifier` when needed. On a Live account the same switch is the approval
-  (`EnomLiveActivation::approve`). Each order checks only that every step is recorded (`Verification::recorded`, one read,
+  (`LiveApproval::approve`). Each order checks only that every step is recorded (`Verification::recorded`, one read,
   no table check), so orders are refused while a step is pending. One exception: inside the install run that owns an
   interrupted fresh install (`Installer::recovering`), a table whose columns match may get its missing indexes and
   foreign keys added before the comparison (`resumeIndexes`); a missing primary key is still refused.

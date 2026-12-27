@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{TldFacts, TldTerms};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeServiceRefusal;
 use Paymenter\Extensions\Servers\Domains\Installation\Registry;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{NativeServerGuard, RuntimePorts};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation, LiveActivation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveApproval, LiveActivation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Missing,StaffTime,State};
@@ -74,7 +74,7 @@ final class AccountChecklist
     /** False for a Live account whose recorded reply says nothing about transfers. With no reply at all, the switch says so while requests are off, and this does while they are on. */
     private static function transfersAnswered(Account $a,AccountBinding $b): bool
     {
-        $engine=EnomLiveActivation::engine($b);
+        $engine=LiveApproval::engine($b);
         try{$e=$engine->evidence($b);}catch(\DomainException){return !$a->processing_enabled||!$engine->current($b);}
         try{$engine->history($b,$e,'transfer');return true;}catch(\DomainException){return false;}
     }
@@ -127,7 +127,7 @@ final class AccountChecklist
     {
         $money=null;
         if($a->environment==='live'){
-            try{if(($stops=self::blocked($a))!==null){return $stops;}$money=EnomLiveActivation::charges($a,self::transfersAnswered($a,AccountBindings::binding($a)));}catch(\DomainException $refused){return $refused->getMessage();}
+            try{if(($stops=self::blocked($a))!==null){return $stops;}$money=LiveApproval::charges($a,self::transfersAnswered($a,AccountBindings::binding($a)));}catch(\DomainException $refused){return $refused->getMessage();}
         }
         // Unsent work: queued for a worker, or a paid order held while requests were off.
         $waits=Operation::where('server_id',$a->server_id)->where(fn($q)=>$q->where('state','queued')->orWhere(fn($q)=>$q->where('state','held')->where('safe_code','processing')))->exists();
@@ -139,7 +139,7 @@ final class AccountChecklist
         try{
             if(($copy=LiveActivation::copyStops($a))!==null){return $copy;}
             if(self::unlisted($a)){return LiveActivation::UNLISTED;}
-            if($a->environment==='live'){return EnomLiveActivation::problems($a,EnomLiveActivation::features(AccountBindings::binding($a)))[0]??null;}
+            if($a->environment==='live'){return LiveApproval::problems($a,LiveApproval::features(AccountBindings::binding($a)))[0]??null;}
             return match(app(AccountBindings::class)->configurationStatus((int)$a->server_id)){'matched'=>StaffSettingsWrites::processingBlocker($a),'credentials_missing'=>LiveActivation::LOGIN_MISSING,default=>LiveActivation::LOGIN_REFUSED};
         }catch(\PDOException $error){throw $error;}catch(\Exception){return LiveActivation::LOGIN_REFUSED;}
     }

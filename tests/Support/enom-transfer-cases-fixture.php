@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSales;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
@@ -22,7 +22,7 @@ foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$
 config(['domains.enom_identity.environment'=>'test']);
 expect(!(new Accounts(new \Paymenter\Extensions\Servers\Domains\Data\AccountBinding('enom',999,Environment::Live,'test-uid')))->featureEnabled('transfer'),'Transfer requires verified TEST binding');
 
-$runtimeFactory=EnomTestRegistration::factory($binding);DB::enableQueryLog();DB::flushQueryLog();$composed=$runtimeFactory();same([],DB::getQueryLog(),'Returned transfer runtime factory remains pure');DB::disableQueryLog();same(['register'=>true,'transfer'=>true],$composed['acquisition']->gates(),'A Test site composes both purchases');
+$runtimeFactory=EnomSales::factory($binding);DB::enableQueryLog();DB::flushQueryLog();$composed=$runtimeFactory();same([],DB::getQueryLog(),'Returned transfer runtime factory remains pure');DB::disableQueryLog();same(['register'=>true,'transfer'=>true],$composed['acquisition']->gates(),'A Test site composes both purchases');
 $setupForms=$GLOBALS['enomWire']['forms'];$accountHtml=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])->assertDontSee('TEST-SECRET-TOKEN')->html();
 same(['Registrar requests','New sales'],array_keys(panelSwitches($accountHtml)),'The account page has two switches');same($setupForms,$GLOBALS['enomWire']['forms'],'Staff account page zero provider calls');app('request')->setLaravelSession($session);
 expect((new Accounts($binding))->featureAccepted('transfer'),'On a Test site, requests on are all a transfer needs');

@@ -12,10 +12,10 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, CatalogueShare, EnomLiveActivation, CallReservations, LocalAccountEnrollment, NameSiloFeatureSettings,
+    AccountBindings, CatalogueShare, LiveApproval, CallReservations, LocalAccountEnrollment, NameSiloFeatureSettings,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, TestReservationPolicy};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomSales, TestReservationPolicy};
 
 /** Catalogue reads by registrar: the offer feed, our send share and allowance, sales feature gates.
  * Callers keep the credential revision fence and their own refusal handling. */
@@ -136,10 +136,10 @@ final class Offers
         if ($binding->registrarKey === 'namesilo') {
             if ($binding->environment === Environment::Test) { return NameSilo\TestRuntime::enabled($binding, $feature); }
             return NameSiloFeatureSettings::enabled($binding, $feature ?? 'catalogue')
-                && ($setup || $feature === null || EnomLiveActivation::current($binding));
+                && ($setup || $feature === null || LiveApproval::current($binding));
         }
         return $binding->registrarKey === 'enom' && match ($action) {
-            'register' => $setup ? EnomTestRegistration::enabled($binding) : EnomTestRegistration::sellable($binding),
+            'register' => $setup ? EnomSales::enabled($binding) : EnomSales::sellable($binding),
             null => true,
             default => false,
         };

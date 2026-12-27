@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, W
 use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, SendFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment,ManagementCommand,ReadCommand,RegistrationCommand,ResponseParser};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSales;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
@@ -110,7 +110,7 @@ final class RuntimeFactory
                 // Counted before the last deadline check, so DB time cannot stretch the deadline.
                 \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::admit($this->binding->environment,$uid,$named->value);
                 if ($purchase && $this->binding->environment === Environment::Live
-                    && !($role === 'transfer' ? (new Accounts($this->binding))->featureAccepted('transfer') : EnomTestRegistration::sellable($this->binding))) {
+                    && !($role === 'transfer' ? (new Accounts($this->binding))->featureAccepted('transfer') : EnomSales::sellable($this->binding))) {
                     throw new EnomTestCallLimit;
                 }
                 $timeoutMs=intdiv($deadline-hrtime(true),1000000);

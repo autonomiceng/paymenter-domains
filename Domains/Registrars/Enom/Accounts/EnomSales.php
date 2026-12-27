@@ -11,12 +11,12 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, EnomLiveActivation, WriteAcceptance, WriteFeatures,
+    AccountBindings, LiveApproval, WriteAcceptance, WriteFeatures,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Catalogue;
 /** Built-in deployment policy. Staff owns catalogue acceptance and processing. */
-final class EnomTestRegistration
+final class EnomSales
 {
     public static function enabled(AccountBinding $binding): bool
     { return EnomLive::enabled($binding,'registration') || Catalogue::testDeployment($binding); }
@@ -28,7 +28,7 @@ final class EnomTestRegistration
     }
     /** New sales need the selected Live acceptance; enabled() also serves retained-attempt reads. */
     public static function sellable(AccountBinding $binding): bool
-    { return self::enabled($binding)&&(!EnomLive::deployment($binding)||EnomLiveActivation::current($binding)); }
+    { return self::enabled($binding)&&(!EnomLive::deployment($binding)||LiveApproval::current($binding)); }
     /** Catalogue authority can observe a retained sealed attempt after every write opt-in is removed. */
     public static function recoveryEnabled(AccountBinding $binding): bool
     {
@@ -101,7 +101,7 @@ final class EnomTestRegistration
     private static function protocolEvidence(AccountBinding $binding,array $protocol): bool
     {
         if($binding->registrarKey!=='enom'||$binding->environment!==\Paymenter\Extensions\Servers\Domains\Data\Environment::Test&&!EnomLive::enabled($binding,'catalogue')){return false;}
-        if($binding->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live&&!EnomLiveActivation::current($binding)){return false;}
+        if($binding->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live&&!LiveApproval::current($binding)){return false;}
         try {
             return \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed() !== null
                 && \Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::acceptsRegistrationProtocol($binding, $protocol);
