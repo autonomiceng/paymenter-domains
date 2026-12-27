@@ -6,6 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\RateLimiter;
+use Symfony\Component\HttpFoundation\IpUtils;
 use App\Classes\Cart;
 use Paymenter\Extensions\Servers\Domains\Presentation\TermChoice;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
@@ -282,27 +283,35 @@ final class StorefrontController extends Controller
         return \App\Classes\Cart::add($offer['product'], $offer['plan'], [], $config, 1, $replace);
     }
 
+    /** Registrar requests one visitor may cause in 24 hours: 57 searches of 14 TLDs at Enom, 800 searches at NameSilo. */
+    private const DAY = 800;
     private const TOO_MANY = 'Too many searches. Wait a minute, then retry.';
     /**
      * How many names fit, in page order. $sends has the registrar request each goes out in, and each request counts once, null not at all;
      * transfer checks count apart. Leave room for the native cart's ten adds even after a full minute of searches.
+     * The day's limit covers both, so one visitor can't use up the search share of a registrar's day (ReadShare).
      */
     private function limit(Request $request, array $sends = [0], bool $order = false, string $of = 'search'): int|\Illuminate\Http\JsonResponse
     {
         $user = $request->user();
-        $key = 'domains.'.$of.($user ? '.user:'.$user->id : '.ip:'.hash('sha256', (string) $request->ip()));
-        $max = ($user ? 60 : 48) + ($order ? 10 : 0);
-        $left = $max - RateLimiter::attempts($key); $counted = []; $admitted = 0;
+        $ip = (string) $request->ip();
+        // One IPv6 visitor holds a whole /64 of addresses.
+        $who = $user ? '.user:'.$user->id : '.ip:'.hash('sha256', str_contains($ip, ':') ? IpUtils::anonymize($ip, 0) : $ip);
+        $adds = $order ? 10 : 0;
+        $left = []; $counted = []; $admitted = 0;
+        foreach ($windows = ['domains.'.$of.$who => [($user ? 60 : 48) + $adds, 60], 'domains.day'.$who => [self::DAY + $adds, 86400]] as $key => [$max]) {
+            $left[$key] = $max - RateLimiter::attempts($key);
+        }
         foreach ($sends as $send) {
-            if ($send !== null && !isset($counted[$send]) && count($counted) >= $left) { break; }
+            if ($send !== null && !isset($counted[$send]) && count($counted) >= min($left)) { break; }
             if ($send !== null) { $counted[$send] = true; }
             $admitted++;
         }
         if ($admitted === 0) {
             return response()->json(['status' => 'error', 'message' => self::TOO_MANY], 429)
-                ->header('Retry-After', (string) RateLimiter::availableIn($key));
+                ->header('Retry-After', (string) RateLimiter::availableIn(array_search(min($left), $left, true)));
         }
-        if ($counted) { RateLimiter::increment($key, 60, count($counted)); }
+        if ($counted) { foreach ($windows as $key => [, $seconds]) { RateLimiter::increment($key, $seconds, count($counted)); } }
         return $admitted;
     }
     /** The TLD a search starts on: .com when it is on sale, otherwise the first A to Z. */

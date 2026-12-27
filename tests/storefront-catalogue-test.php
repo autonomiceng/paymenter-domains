@@ -88,6 +88,17 @@ $cases['search-list'] = static function () use (&$store, &$offers, &$native, &$b
     same([['available', 'error', 'error', 'error'], 0, 48], $after(47),
         'Room for one request checks the first name and refuses the rest, unread');
     Illuminate\Support\Facades\RateLimiter::clear($limit);
+    // A day's limit stops a visitor who keeps to the minute's, whichever address of their IPv6 network they use.
+    $day = static fn (string $ip): string => 'domains.day.ip:'.hash('sha256', $ip);
+    $from = static function (string $ip) use ($controller, $session, $store, $names): array {
+        $request = Request::create('/domains/check', 'POST', ['names' => [$names[1]]], server: ['REMOTE_ADDR' => $ip]);
+        $request->setLaravelSession($session); $request->request->set('_request_key', FormKeys::issue($request, 'search'));
+        $store->forgetAnswer('example.net'); $response = $controller->check($request);
+        return [$response->getStatusCode(), (int) $response->headers->get('Retry-After') > 3600];
+    };
+    Illuminate\Support\Facades\RateLimiter::increment($day('2001:db8:1:2::'), 86400, 800);
+    same([[429, true], [429, true], [200, false]], array_map($from, ['2001:db8:1:2::9', '2001:db8:1:2:ffff::1', '2001:db8:1:3::9']),
+        'One network shares its day; the next network still searches');
     // A second search within five minutes asks no registrar and spends none of the visitor's searches.
     $rows = $search($names); $wire->calls = [];
     Illuminate\Support\Facades\RateLimiter::clear($limit);
