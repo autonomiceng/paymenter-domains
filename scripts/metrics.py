@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 import re
 
-from php_source import STRING, array_entries, closing_delimiter, code_only, statement_end, statement_start, without_strings
+from php_source import STRING, array_entries, closing_delimiter, code_only, statement_start, without_strings
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMESPACE = r'Paymenter\Extensions\Servers\Domains' + '\\'
@@ -202,29 +202,9 @@ def schema_metrics(sources, namespaces, scopes, constants):
 
 
 def mutation_arrays(source, masked):
-    # Test seeders pass their row through the operationRow builder (tests/Support/operation-row.php).
-    for match in re.finditer(r'(?:->|::)(' + MUTATIONS + r')\s*\(\s*(?:\\?operationRow\s*\(\s*)?\[', masked):
+    for match in re.finditer(r'(?:->|::)(' + MUTATIONS + r')\s*\(\s*\[', masked):
         end = closing_delimiter(masked, match.end(), '[', ']')
         yield match, dict(array_entries(source, match.end(), end)), end
-
-
-# Position of the changes array in each operation writer's arguments (Operations.php, tests/Support/commerce.php).
-WRITER_CHANGES = {'Operations::apply': 2, 'Operations::issue': 0, 'operationWrite': 1}
-
-
-def writer_arrays(masked):
-    """Change arrays handed to the operation writer, found by argument position when written as an array."""
-    for call in re.finditer(r'\b(operationWrite|Operations::(?:apply|issue))\s*\(', masked):
-        close, depth, starts = closing_delimiter(masked, call.end(), '(', ')'), 0, [call.end()]
-        for index in range(call.end(), close):
-            depth += (masked[index] in '([{') - (masked[index] in ')]}')
-            if masked[index] == ',' and depth == 0:
-                starts.append(index + 1)
-        if len(starts) > 1 and not masked[starts[-1]:close].strip():
-            starts.pop()  # a trailing comma leaves no argument
-        position = WRITER_CHANGES[call[1]]
-        if position < len(starts) and (array := re.compile(r'\s*\[').match(masked, starts[position], close)):
-            yield array, None, closing_delimiter(masked, array.end(), '[', ']')
 
 
 def property_write(masked, field, receiver=r'\w+'):
@@ -460,93 +440,6 @@ def money_write_sites(source):
                              r')::addPayment\s*\(', masked):
         add('InvoiceTransaction addPayment', match.start())
     return dict(sites)
-
-
-# Stored waits in tests: tests/Support/stored-waits.php owns the stored pairs and their facts.
-# A wait test proves an action through checkedWait or refusedWait, or a fixture phase checks the
-# wait it leaves. These shapes are ordinary code, not a call graph; tests/test_metrics.py freezes them.
-# The stored wait 'waiting' and the retired wait names (still the domain and request words) count wherever they
-# appear. tests/test_metrics.py lists by name the files where 'waiting' is another vocabulary's ordinary word.
-WAIT_STATES = {'waiting', 'awaiting_payment', 'awaiting_code'}
-WAIT_INPUTS = {'epp', 'code_saved_at', 'paid_at', 'code_cleared'}
-# Checkout, bill, payment, code input, worker or engine run, pay check and recovery calls that leave or move a wait.
-WAIT_ACTIONS = (r'(?:->|::)(paymentAccepted|submitCode|execute|run|holdUnclaimed|operation|addPayment|retireUnpaid'
-                r'|creditRetired|stop)\s*\(|->(invoice)\s*\(\s*\$|(?<!function )\b((?:commerce(?:Legacy)?|ready)Checkout)\s*\(')
-WAIT_SEAMS = ('transfer-fixture.php', 'transfer-input-fixture.php')
-# An attempted action inside one balanced checkedAttempt call is proved by its consumers' observations.
-CHECKED_ATTEMPT = r'(?<!function )\bcheckedAttempt\s*\('
-LEDGER_NAMES = r'domains_operation_(?:attempts|steps|evidence)'
-LEDGER_TABLE = r"""(?:OperationSchema::(?:ATTEMPTS|STEPS|EVIDENCE)|['"]""" + LEDGER_NAMES + r"""['"])"""
-LEDGER_WRITE = r'->(?:insert\w*|update\w*|upsert|delete|increment|decrement|truncate)\s*\('
-
-
-def wait_checkpoints(source):
-    """Return used StoredWait checkpoints (checked, or the expected wait of a checked action) and loose ones."""
-    masked = without_strings(code_only(source))
-    spans = [(m.end(), closing_delimiter(masked, m.end(), '(', ')'))
-             for m in re.finditer(r'(?<!function )\b(?:checkedWait|refusedWait)\s*\(', masked)]
-    checked, loose = 0, []
-    for match in re.finditer(r'\bStoredWait::(?!seed\b)\w+\s*\(', masked):
-        end = closing_delimiter(masked, match.end(), '(', ')')
-        if re.match(r'\s*->\s*check\s*\(', masked[end + 1:]) or any(
-                start <= match.start() and not masked[start:match.start()].strip() for start, _ in spans):
-            checked += 1
-        else:
-            loose.append(match.start())
-    return checked, loose, spans
-
-
-def attempt_spans(masked):
-    """The argument span of each balanced checkedAttempt call; an unclosed call proves nothing."""
-    spans = []
-    for match in re.finditer(CHECKED_ATTEMPT, masked):
-        try:
-            spans.append((match.end(), closing_delimiter(masked, match.end(), '(', ')')))
-        except ValueError:
-            pass
-    return spans
-
-
-def wait_sites(source):
-    source = code_only(source)
-    masked = without_strings(source)
-    sites = defaultdict(list)
-
-    def add(kind, offset):
-        sites[kind].append(source.count('\n', 0, offset) + 1)
-
-    for token in re.finditer(STRING, source):
-        if token[0][1:-1] in WAIT_STATES:
-            add('wait literal', token.start())
-    sites['seed'] = [source.count('\n', 0, m.start()) + 1 for m in re.finditer(r'\bStoredWait::seed\s*\(', masked)]
-    for match in re.finditer(r'\bDB::table\s*\(\s*' + LEDGER_TABLE, source):
-        end = statement_end(masked, match.start())
-        add('ledger write' if re.search(LEDGER_WRITE, masked[match.start():end]) else 'ledger read', match.start())
-    raw_sql = r"""\bDB::(?:insert|update|delete|statement)\s*\(\s*['"][^'"]*""" + LEDGER_NAMES
-    for match in re.finditer(raw_sql, source, re.I):
-        add('ledger write', match.start())
-    for match, _, end in [*mutation_arrays(source, masked), *writer_arrays(masked)]:
-        for key, offset in array_entries(source, match.end(), end, nested=True):
-            if key in WAIT_INPUTS:
-                add('input write', offset)
-    for match in re.finditer(r"""\[\s*['"](\w+)['"]\s*\]""" + ASSIGN, source):
-        if match[1] in WAIT_INPUTS and masked[match.start()] == '[':
-            add('input write', match.start())
-    for match in re.finditer(r'\bunset\s*\(', masked):
-        end = closing_delimiter(masked, match.end(), '(', ')')
-        for key in re.finditer(r"""\[\s*['"](\w+)['"]\s*\]""", source[match.end():end]):
-            if key[1] in WAIT_INPUTS:
-                add('input write', match.end() + key.start())
-    _, loose, spans = wait_checkpoints(source)
-    for offset in loose:
-        add('loose checkpoint', offset)
-    spans = spans + attempt_spans(masked)
-    # A wait file, or a file that proves attempts with checkedAttempt, counts every action outside a checked span.
-    if 'StoredWait' in masked or re.search(CHECKED_ATTEMPT, masked) or any(seam in source for seam in WAIT_SEAMS):
-        for match in re.finditer(WAIT_ACTIONS, masked):
-            if not any(start <= match.start() < end for start, end in spans):
-                add('unchecked ' + next(name for name in match.groups() if name), match.start())
-    return {kind: lines for kind, lines in sites.items() if lines}
 
 
 OPERATION_MODEL = 'Domains/Models/Operation.php'

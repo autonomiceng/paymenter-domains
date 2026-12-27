@@ -60,13 +60,3 @@ def statement_start(masked, end):
         elif char in ';{}' and depth == 0:
             return index + 1
     return 0
-
-
-def statement_end(masked, start):
-    """The first ';' after start outside nested delimiters, so a closure's own statements stay inside the statement."""
-    depth = 0
-    for token in re.finditer(r'[(\[{]|[)\]}]|;', masked[start:]):
-        if token[0] == ';' and depth <= 0:
-            return start + token.start()
-        depth += 1 if token[0] in '([{' else -1 if token[0] != ';' else 0
-    return len(masked)
