@@ -28,7 +28,10 @@ $tick = static function () use ($before, $money): array {
 };
 $done = $tick();
 same(['succeeded', false, $start['now']+86400], [$done['state'], $done['locked'], $done['due']], 'Unlock confirmed and observation due tomorrow');
-same(['GetDomainInfo','GetRenew','GetRegLock','GetWPPSInfo','GetDNS','GetBalance'], $done['reads'], 'Holding and account reads');
+// The balance and holding scans run independently. Each read must happen exactly once.
+$reads = $done['reads'];
+sort($reads);
+same(['GetBalance','GetDNS','GetDomainInfo','GetRegLock','GetRenew','GetWPPSInfo'], $reads, 'Holding and account reads for one unlock');
 same(['GetHosts','GetDomainSRVHosts','GetDnsSec','GetDomainInfo','SetRegLock','GetDomainInfo','GetRegLock'],
     $done['management'], 'Discover managed records and confirm one lock write');
 Fixtures::scheduledLockFacts(nextMinute:true);
