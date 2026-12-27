@@ -118,6 +118,7 @@ same([$enom],array_keys($scoped->get('accounts')),'Import from a registrar opens
 $scoped->call('scan')->callAction('refreshList')->call('scan');
 same([[$enom],0],[array_keys($scoped->get('rows')),$otherWire->calls],'Refresh stays on that account and never reads the other registrar');
 Livewire::actingAs($full)->withQueryParams(['account'=>'0'])->test(AdoptDomain::class)->assertNotFound();
+Livewire::withQueryParams([]);
 config(['domains.adoption.enabled'=>false]);
 $preview = $open(staffUser([Staff::VIEW,Staff::ADOPT_PREVIEW]))->assertSuccessful();
 same($service->id,$preview->get('rows')[$enom]['example.com']['service'],'Preview finds a staged native service');
