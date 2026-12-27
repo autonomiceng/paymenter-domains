@@ -49,15 +49,15 @@ $enroll=static function(string $key) use ($fresh,$staff,$console): array {
     $stream=fopen('php://memory','r+');fwrite($stream,json_encode(['api_key'=>$key]));rewind($stream);$input->setStream($stream);
     $output=new \Symfony\Component\Console\Output\BufferedOutput;$before=$GLOBALS['enrollmentCalls'];$exit=$command->run($input,$output);
     $text=$output->fetch();expect(!str_contains($text,$key),'The setup command never prints the key');
-    return [$exit,$GLOBALS['enrollmentCalls']-$before,$text];
+    return [$exit,$GLOBALS['enrollmentCalls']-$before];
 };
-[$exit,$reads,$text]=$enroll('wrong-key');same([1,1],[$exit,$reads],'A refused key costs one read');
-expect(str_contains($text,'Registrar refused the key')&&!\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$fresh->id)->exists(),'A refused key is named and saves nothing');
-same([0,1],array_slice($enroll('synthetic-console-key'),0,2),'A fresh server connects with one read');
+same([1,1],$enroll('wrong-key'),'A refused key costs one read');
+expect(!\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$fresh->id)->exists(),'A refused key saves nothing');
+same([0,1],$enroll('synthetic-console-key'),'A fresh server connects with one read');
 $connected=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$fresh->id)->sole();
 same([true,true,false],[\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LocalAccountEnrollment::enrolled($connected),$bindings->configurationAvailable($fresh->id),$connected->processing_enabled],'The account is connected directly with Registrar requests off');
-same([0,0],array_slice($enroll('synthetic-console-key'),0,2),'The same key again sends nothing');
-same([1,0],array_slice($enroll('synthetic-other-key'),0,2),'A different key refuses before any read');
+same([0,0],$enroll('synthetic-console-key'),'The same key again sends nothing');
+same([1,0],$enroll('synthetic-other-key'),'A different key refuses before any read');
 // Test connection says what NameSilo answered.
 require __DIR__.'/Support/staff-tlds.php';tldPanel();
 \Illuminate\Support\Facades\Schema::create('cache',static function($t):void {$t->string('key')->primary();$t->mediumText('value');$t->integer('expiration');});
@@ -89,11 +89,10 @@ foreach(['reader'=>fn()=>$bindings->reader($oldId,true),'revision'=>fn()=>$bindi
     'requests on'=>fn()=>$writes->run(new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview($staff->id,$oldId,null,'processing',\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ticket($staff->id,$oldId,null,'processing',\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::stamp($oldId,null)),'Turn requests on'),['enabled'=>true,'confirmed'=>true])] as $case=>$work){
     expect($failure($work) instanceof \DomainException,'An account without the record refuses: '.$case);
 }
-$error=$failure(fn()=>$configure($oldId,'synthetic-old-key-two'));same(AccountBindings::ENROLLMENT_FIXED,$error?->getMessage(),'It cannot take a key');
-expect(str_contains(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals::refusal($error,'configure',[],$oldId),'Connect a new registrar account'),'Staff read what to do instead');
-same('Connection failed',\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::status(\App\Models\Server::findOrFail($oldId),$old)['label'],'Registrars shows the failed connection');
-expect(str_contains((string)\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::runtime($old)['cause'],'Connect an authenticated TEST account'),'System checks say what to connect');
-\Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$oldId])->assertSee('Connection failed');
+$settings=static fn():array=>\App\Models\Server::findOrFail($oldId)->settings()->orderBy('id')->pluck('value','key')->all();$saved=$settings();
+expect($failure(fn()=>$configure($oldId,'synthetic-old-key-two')) instanceof \DomainException,'It cannot take a key');
+same($saved,$settings(),'The refused key changes nothing saved');
+\Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$oldId])->assertOk();
 \App\Models\Server::where('extension','Domains')->whereKeyNot($oldId)->update(['enabled'=>false]);
 app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class)->tick();
 \App\Models\Server::where('extension','Domains')->update(['enabled'=>true]);

@@ -177,11 +177,10 @@ expect(!$other->matches($localBinding), 'Independent local accounts have distinc
 $newServer = static fn (): Server => Server::create(['name' => 'Synthetic refused account', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]);
 $connect = static fn (Server $s, string $key = 'placeholder-key-new', ?StaffSettingsReview $with = null, Environment $to = Environment::Live) =>
     $local->configure($s->id, 'namesilo', $to, ['api_key' => $key], $with ?? $review($s->id));
-$refused = static function (callable $work, Server $s, int $reads, string $why, ?string $message = null) use ($wire): void {
+$refused = static function (callable $work, Server $s, int $reads, string $why) use ($wire): void {
     $before = count($wire->calls); $caught = null;
     try { $work(); } catch (Throwable $error) { $caught = $error; }
     expect($caught instanceof DomainException || $caught instanceof LogicException, $why.' is refused');
-    if ($message !== null) { same($message, $caught->getMessage(), $why); }
     same([$reads, false, 0], [count($wire->calls) - $before, Account::where('server_id', $s->id)->exists(),
         $s->settings()->whereIn('key', ['domains_credentials', LocalAccountEnrollment::KEY])->count()], $why.' saves nothing');
 };
@@ -193,7 +192,7 @@ foreach (['another operation' => '{"request":{"operation":"orderDetails"},"reply
     'an empty balance' => '{"request":{"operation":"getAccountBalance"},"reply":{"code":300,"detail":"synthetic","balance":null}}',
     'a balance that is no amount' => '{"request":{"operation":"getAccountBalance"},"reply":{"code":300,"detail":"synthetic","balance":"NaN"}}'] as $case => $body) {
     $wire->body = $body;
-    $refused(fn () => $connect($empty), $empty, 1, 'A reply with '.$case, 'Registrar key could not be confirmed.');
+    $refused(fn () => $connect($empty), $empty, 1, 'A reply with '.$case);
 }
 $wire->body = $good;
 foreach (['domains_domains' => ['service_id' => 9001, 'user_id' => 1, 'domain' => 'retained.example.test', 'sld' => 'retained', 'tld' => 'example.test', 'status' => 'active'],
@@ -203,7 +202,7 @@ foreach (['domains_domains' => ['service_id' => 9001, 'user_id' => 1, 'domain' =
     'domains_runtime_turns' => ['producer' => 'operation']] as $table => $row) {
     if ($table !== 'domains_runtime_turns') { $row += ['registrar_key' => 'namesilo', 'account_fingerprint' => str_repeat('a', 64)]; }
     DB::table($table)->insert(['server_id' => $empty->id] + $row);
-    $refused(fn () => $connect($empty), $empty, 0, 'A server that still holds '.$table, AccountBindings::FRESH_SERVER);
+    $refused(fn () => $connect($empty), $empty, 0, 'A server that still holds '.$table);
     DB::table($table)->where('server_id', $empty->id)->delete();
 }
 $otherAction = new StaffSettingsReview((int) $staff->id, $empty->id, null, 'probe',

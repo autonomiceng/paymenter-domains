@@ -223,7 +223,7 @@ final class TestPrepare extends TestCommand
         $account = Account::where('server_id', $server->id)->where('registrar_key', 'namesilo')->first();
         if ($account && !RegistrarFactories::runtimeAvailable(AccountBindings::binding($account))) {
             throw new TestRefused('the NameSilo TEST catalogue is unavailable',
-                'enable the local TEST catalogue and connect the account with domains:test-enroll');
+                'enable the local TEST catalogue. If this server has a retired connection, connect a new registrar account on a fresh Domains server with domains:test-enroll');
         }
         return $account;
     }
