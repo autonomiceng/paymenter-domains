@@ -139,7 +139,7 @@ same([1, 480], [$wire['sent'], $used()], 'The refused searches spend no calls');
 Illuminate\Support\Facades\DB::table('domains_read_budgets')->where('server_id', $b->serverId)->update(['leases' => '[]']);
 $clock->instant = $clock->instant->modify('+61 seconds'); $wire['sent'] = 0; $counts = []; $turns = 0;
 $visit = static function (int $visitor) use ($controller): array {
-    $names = array_map(static fn ($i) => ['domain' => 'visitor-'.$visitor.'-'.$i.'.'.['com', 'net', 'org'][$i % 3]] + ($i ? ['tile' => 1] : []), range(0, 13));
+    $names = array_map(static fn ($i) => ['domain' => 'visitor-'.$visitor.'-'.$i.'-placeholder.'.['com', 'net', 'org'][$i % 3]] + ($i ? ['tile' => 1] : []), range(0, 13));
     $r = Request::create('/domains/check', 'POST', ['names' => $names], server: ['REMOTE_ADDR' => '192.0.2.'.$visitor]); $r->setLaravelSession(app('request')->session());
     $r->request->set('_request_key', FormKeys::issue($r, 'search')); return array_count_values(array_column($controller->check($r)->getData(true)['rows'], 'status'));
 };
