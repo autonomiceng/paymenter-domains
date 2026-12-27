@@ -104,9 +104,8 @@ final class RequestNotice
     {
         if (RegistrarAnswers::unprovedTransfer($op)) {
             $who=PaidUncertainty::registrar($op);
-            return ['title'=>$who.' shows this transfer completed, but its order could not be matched. Check its status again, or record the order number from '.$who.'’s order list.',
-                'tone'=>'warning','action'=>RequestOffers::statusAction($op),
-                'fallback'=>$who.' shows this transfer completed, so ask domain staff to check its status or record its order number.'];
+            return ['title'=>'We couldn’t match this transfer to an '.$who.' order.','tone'=>'warning','primary'=>'enom_answer','beside'=>true,'action'=>RequestOffers::statusAction($op),
+                'fallback'=>'No matching '.$who.' order found. Ask domain staff to check status or record the order number.'];
         }
         if ($op->action==='transfer' && $op->state==='rejected' && ($completed=RegistrarAnswers::completedTransfer($op,PurchaseFinalAnswer::attempt($op)))!==null) {
             return ['title'=>$completed,'tone'=>'warning'];

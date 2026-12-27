@@ -305,9 +305,9 @@ final class RegistrarAnswers
         $context = new RequestContext($attempt->binding, CallConsumer::Staff, RequestOrigin::Interactive,
             $clock->now()->modify('+30 seconds'), new RequestBudget(12), $clock, Runtime::limiter());
         try { $facts = app(AccountBindings::class)->reader($attempt->binding->serverId)->reconcile($attempt, $context)->result()->evidence(); }
-        catch (ReadRefusal) { throw new \DomainException('We can’t read '.Accounts::displayName($attempt->binding->registrarKey).' right now. Try again in a minute.'); }
+        catch (ReadRefusal) { throw new \DomainException(Accounts::displayName($attempt->binding->registrarKey).'’s order details are unavailable. Try again in a minute.'); }
         if (ReconciliationEvidence::completion($attempt, $facts, $clock->now()) === null) {
-            throw new \DomainException(Accounts::displayName($attempt->binding->registrarKey).' doesn’t show order '.$reference.' as this finished transfer. Check the number and try again.');
+            throw new \DomainException('We couldn’t match '.Accounts::displayName($attempt->binding->registrarKey).' order '.$reference.' to this transfer. Check the number and try again.');
         }
         return self::saveAnswer($seed, $review, $input, $now);
     }

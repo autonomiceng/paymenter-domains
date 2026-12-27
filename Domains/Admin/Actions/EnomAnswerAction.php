@@ -24,7 +24,7 @@ final class EnomAnswerAction
     public static function label(Operation $op): string
     { return 'Resolve with '.PaidUncertainty::registrar($op).' support'; }
     public static function button(Operation $op): string
-    { return $op->action !== 'transfer' ? 'Record answer' : (Answers::unprovedTransfer($op) ? 'Record order number' : self::label($op)); }
+    { return $op->action !== 'transfer' ? 'Record answer' : (Answers::unprovedTransfer($op) ? 'Record '.PaidUncertainty::registrar($op).' order number' : self::label($op)); }
     /** The page passes its settings review stamp and the renewal attempt it already read. */
     public static function make(Operation $op,string $stamp,?RenewalAttempt $renewal=null,?string $identity=null): Action
     {
@@ -41,7 +41,7 @@ final class EnomAnswerAction
         $charge = isset($order['charged_usd']) ? 'The status check recorded USD '.$order['charged_usd'].'. ' : '';
         $totals = $facts?->purchaseEvidence->creditTotals() ?? [];
         $refund = $totals === [] ? '' : 'Status checks recorded USD '.implode(' and USD ', $totals).'. ';
-        $options = array_intersect_key(['accepted'=>$listed ? 'Completed: I found the order number' : 'Processed: support confirmed the order number',
+        $options = array_intersect_key(['accepted'=>'Processed: support confirmed the order number',
             'not_processed'=>$unproven ? 'Not processed: return payment as account credit only' : 'Not processed',
             'transfer_rejected'=>'Rejected: the transfer will not complete'], $results);
         $outcomes = static fn()=>Answers::canRecordNegativeAnswer(\App\Models\User::with('role')->find(Auth::id()))
@@ -50,16 +50,16 @@ final class EnomAnswerAction
             // Wait for scheduled checks unless the last one could not reach the registrar.
             ->visible(fn()=>Staff::can(Staff::POLICY)&&Staff::can(Review::permission('enom_answer'))&&Answers::ready($op,app(Clock::class)->now())
                 &&(!\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::scheduled($op)||SavedCheck::outcome($op)==='unavailable')&&($identity??Answers::reviewIdentity($op))!==''&&$outcomes()!==[])
-            ->modalDescription($listed ? 'Saving checks the order at '.$registrar.'. It buys nothing.' : 'Saving sends nothing to '.$registrar.'.')
+            ->modalDescription($listed ? 'This checks the existing '.$registrar.' order without placing another.' : 'Saving sends nothing to '.$registrar.'.')
             ->modalSubmitActionLabel($listed ? self::button($op) : 'Record answer')->schema([
                 Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,null,'enom_answer',$stamp)),
                 Hidden::make('operation_id')->default($id)->required(),
                 Hidden::make('attempt_hash')->default(fn()=>$identity ?? Answers::reviewIdentity($op))->required(),
-                Section::make($listed ? '1. The order in '.$registrar : '1. What '.$registrar.' support said')->contained(false)->schema([
-                    Select::make('outcome')->label('Result')->required()->live()->options($outcomes),
+                Section::make($listed ? null : '1. What '.$registrar.' support said')->contained(false)->schema([
+                    $listed ? Hidden::make('outcome')->default('accepted') : Select::make('outcome')->label('Result')->required()->live()->options($outcomes),
                     TextInput::make('order_reference')->label($transfer && !$listed && TransferRejections::numbered($op->registrar_key)?$registrar.' transfer number':'Order number')
                         ->default($results['accepted']['match'] ?? $negative['match'] ?? null)
-                        ->helperText($listed ? 'The transfer order for '.$op->domain->domain.' in the '.$registrar.' order list, not the transfer number.' : null)
+                        ->helperText($listed ? 'Find '.$op->domain->domain.' in '.$registrar.'’s order list. Don’t use the transfer number.' : null)
                         ->required()->visible($needs('order_reference'))->maxLength(20),
                     TextInput::make('processed_at')->label('Processing time')->required()
                         ->visible($needs('processed_at'))
@@ -70,11 +70,11 @@ final class EnomAnswerAction
                         ->helperText($key==='charge'?$charge.'Final charge, 0 if none.':$refund.'Registrar refund, 0 if none. The customer gets a full refund. We cover one failed fee.'),
                         array_keys(TransferRejections::AMOUNTS)),
                 ]),
-                Section::make($listed ? '2. How you know' : '2. The support ticket')->contained(false)->schema([
+                Section::make($listed ? null : '2. The support ticket')->contained(false)->schema([
                     TextInput::make('case_reference')->label('Case number')->maxLength(128)->hidden($listed)->required($needs('case_reference')),
-                    Textarea::make('evidence')->label($listed ? 'What you saw' : 'Their answer')->required()->maxLength(2000)
+                    Textarea::make('evidence')->label($listed ? 'How did you identify this order?' : 'Their answer')->required()->maxLength(2000)
                         ->helperText(fn ($get) => (($detail = $results[$get('outcome')]['evidence'] ?? '') ? 'Include '.$detail.'. ' : '').'Leave out passwords and keys.'),
-                    Checkbox::make($conflict ? 'all_orders_reviewed' : 'confirmed')->label(fn($get)=>$listed ? 'This is the one order '.$registrar.' charged for this transfer.' : $registrar.' support '
+                    Checkbox::make($conflict ? 'all_orders_reviewed' : 'confirmed')->label(fn($get)=>$listed ? 'This is the only order '.$registrar.' billed for this transfer.' : $registrar.' support '
                         .(isset($results[$get('outcome')]['all_orders_reviewed']) ? 'checked all matching orders, explained the conflict and ' : '')
                         .match(true) {
                             $transfer => 'confirmed '.$negative[TransferRejections::FINAL].'. They confirmed the '.implode(' and ', TransferRejections::AMOUNTS).' in USD, including zero amounts.',
