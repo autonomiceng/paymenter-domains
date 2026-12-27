@@ -20,6 +20,10 @@ FILES = {
     'Domains/Support/Billing.php': '<?php\nfinal class Billing { public function __construct(private Clock $clock) {} }\n',
     'tests/clock-test.php': '<?php\n$clock = new Clock();\n',
     'tests/billing-test.php': '<?php\n$billing = new Billing(new Clock());\n',
+    'Domains/Admin/FixtureViewDomain.php': '<?php\nfinal class FixtureViewDomain {}\n',
+    'tests/fixture-staff-domain-test.php': '<?php\nnew FixtureViewDomain();\n',
+    'tests/Support/fixture-record-form.php': '<?php\n$page = new FixtureViewDomain();\n',
+    'tests/fixture-record-editor-test.php': "<?php\nrequire __DIR__.'/Support/fixture-record-form.php';\n",
     'scripts/test.py': 'print("runner")\n',
     'README.md': 'Clock.php and Billing.php\n',
     **{f'tests/other-{n}-test.php': '<?php\n' for n in range(7)},
@@ -41,7 +45,7 @@ class AffectedTests(unittest.TestCase):
         patch = mock.patch.object(affected, 'ROOT', self.root)
         patch.start()
         self.addCleanup(patch.stop)
-        self.tests = {name for name in FILES if name.startswith('tests/')}
+        self.tests = {name for name in FILES if name.endswith('-test.php')}
 
     def pick(self, *files, tests=None):
         return affected.pick(list(files), MAP, self.tests, tests or self.tests)
@@ -50,6 +54,13 @@ class AffectedTests(unittest.TestCase):
         self.assertEqual(self.pick('Domains/Support/Clock.php'), (['tests/billing-test.php', 'tests/clock-test.php'], 2, []))
         self.assertEqual(self.pick('Domains/Support/Billing.php'),
                          (['tests/other-0-test.php', 'tests/billing-test.php'], 2, []))
+
+    def test_view_domain_picks_the_record_editor_through_its_fixture_after_direct_tests(self):
+        files = ['Domains/Admin/FixtureViewDomain.php']
+        direct = 'tests/fixture-staff-domain-test.php'
+        editor = 'tests/fixture-record-editor-test.php'
+        self.assertEqual(affected.select(files, MAP, self.tests, self.tests, 2)[0], [editor, direct])
+        self.assertEqual(affected.select(files, MAP, self.tests, self.tests, 1)[0], [direct])
 
     def test_direct_tests_are_named_and_an_unknown_suite_names_the_valid_ones(self):
         self.assertEqual(affected.select(['Domains/Support/Clock.php'], MAP, self.tests, self.tests, 120)[2],
