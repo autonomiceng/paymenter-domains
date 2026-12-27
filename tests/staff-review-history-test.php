@@ -7,16 +7,12 @@ require_once __DIR__.'/Support/management-attempts.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent,Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome;
-use Paymenter\Extensions\Servers\Domains\Data\SendState;
-use Paymenter\Extensions\Servers\Domains\Presentation\{RequestStatus,State};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
-    Labels, RequestFacts, StaffOperationReview, StaffReviewHistory,
+    RequestFacts, StaffOperationReview, StaffReviewHistory,
 };
 $op=$new(placeholderComFixtureName('staff-history-placeholder.com'));$domain=$op->domain;
 // Staff actions show in the request page History table; the Registrar requests list and the domain page never show them.

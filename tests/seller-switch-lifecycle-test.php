@@ -4,16 +4,12 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/seller-switch-lifecycle.php';
 require_once __DIR__.'/Support/fixture-cases.php';
-use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Service;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Models\SalesPolicy;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 $cases = [];
 $cases['one-send'] = static function () use (&$checkoutSwitch, &$hook, &$i, &$fixturePorts, &$tlds, &$guarded, &$error, &$cart, &$user, &$name, &$native, &$money, &$orders, &$services): void {
     // A post-admission switch attempt is refused by the policy lock-order guard; checkout rolls back.

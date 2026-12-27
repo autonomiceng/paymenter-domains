@@ -6,25 +6,18 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
 require_once __DIR__.'/Support/FakeRegistrar.php';
 require_once __DIR__.'/Support/management-attempts.php';
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarRows;
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Missing, State};
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\{AcquisitionActions, DomainEditActions, HoldingActions};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices, StaffDomainSync};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, DomainSnapshot, ExpiryPrecision, TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
-    HoldingReadRetry, ObservationProjection, ObservationRecords,
-};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 // Saving global settings reloads Paymenter settings from the table.
 App\Models\Setting::updateOrCreate(['key'=>'company_name','settingable_type'=>null,'settingable_id'=>null],['value'=>'Example Hosting','type'=>'string','encrypted'=>false]);config(['settings.company_name'=>'Example Hosting']);

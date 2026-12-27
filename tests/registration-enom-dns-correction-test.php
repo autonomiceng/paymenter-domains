@@ -2,15 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/registration-enom.php';
-use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationTransport;
-use Paymenter\Extensions\Servers\Domains\Data\{
-    Action, DriverResult, Money, NameserverEvidence, Query, RequestBudget, RequestContext, RequestOrigin,
-};
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
-use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
-use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
 require __DIR__.'/Support/reconciliation-fixture.php';
 $registration->mode='clean';$makeEngine($binding,$exchange);$op=$new('editable-dns.example.com');$runRegistration($op);
 require __DIR__.'/Support/new-domain-dns.php';

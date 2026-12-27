@@ -10,7 +10,6 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings,AccountReadBudget,RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarDown;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview,StaffOperations};

@@ -2,9 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';require __DIR__.'/Support/offer-commerce.php';
-use Illuminate\Support\Facades\{Auth,DB};
+use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Cost,Edit,Facts,FactsObserved,FeedObserved,Intent,OfferState,Query,StaffCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Cost,Edit,Facts,FactsObserved,FeedObserved,Intent,Query,StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 extract(offerCommerceFixture());tldPanel();pinStaffClock($now);

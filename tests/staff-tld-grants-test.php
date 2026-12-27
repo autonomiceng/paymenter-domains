@@ -7,7 +7,6 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Models\Price;
 extract(commerceFixture());tldPanel();Carbon\Carbon::setTestNow($now);
 $t=$tlds[0];$viewer=staffUser([Staff::VIEW,Staff::COSTS])->load('role');Auth::setUser($viewer);
 $page=Livewire::actingAs($viewer)->test(WhatYouSell::class)->filterTable('server_id',$t->server_id)->assertCountTableRecords(1);

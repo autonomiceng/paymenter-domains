@@ -5,7 +5,7 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require_once __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/reconciliation-fixture.php';
-use Illuminate\Support\Facades\{Auth, Crypt, DB};
+use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;

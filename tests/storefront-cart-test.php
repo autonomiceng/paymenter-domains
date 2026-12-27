@@ -28,7 +28,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartHandoffFailure;
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartLines;

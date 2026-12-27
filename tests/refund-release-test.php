@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{
-    AccountMoneyHolds, DisputeRecoveries, ReceiptReturns, ReceiptReversals, RefundPayment, Refunds,
+    AccountMoneyHolds, ReceiptReturns, ReceiptReversals, RefundPayment, Refunds,
 };
 
 class ReleaseGateway extends MoneyReceiptGateway

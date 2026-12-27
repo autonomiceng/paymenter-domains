@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, H
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, Driver, ReadAdapter};
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationReconciliation, ReconciliationEvidence};
 // Exercise the installed reader's gate as well as the underlying history proof.

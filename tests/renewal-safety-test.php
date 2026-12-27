@@ -10,7 +10,6 @@ $fixtureRegistrars = ['enom'];
 require __DIR__.'/Support/renewal-execution.php';
 use App\Models\{InvoiceTransaction, ServiceCancellation};
 use Illuminate\Support\Facades\{Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Data\{
     Action, DateEvidence, ExpiryPrecision, Money, Query, RequestBudget, RequestContext, RequestOrigin,
 };
