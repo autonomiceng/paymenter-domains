@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Paymenter\Extensions\Servers\Domains\Admin\{Actions\AcquisitionPaymentReview, Actions\HistoryRecovery, Support\ListNote};
 use Paymenter\Extensions\Servers\Domains\{Data\ResultReason, Management\Changes\ManagementEvidence, Models\Operation, Money\Complimentary\ComplimentaryCosts, Money\MoneyDisplay, Presentation\RequestStatus};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Operations\{Authority\AcquisitionRetryProof, Authority\PurchaseFinalAnswer, Work\BalanceRetries, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{CapturedChargeReview, RegistrarAnswers, RegistrarCheck, SavedCheck, SavedReconciliation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{NewAccountLimits, UnpaidAcquisitionProof};
@@ -27,6 +28,10 @@ final class RequestNotice
         $domain=$op->domain;
         if (($found=self::higherCharge($op))!==null) { return $found; }
         if (($found=self::registrarAnswer($op))!==null) { return $found; }
+        if (RequestOffers::firstTransferRefund($op)) {
+            return ['title'=>ReceiptReturns::REVIEW[0],'tone'=>'warning','action'=>'credit',
+                'fallback'=>'Ask billing staff to review the refund for this rejected transfer.'];
+        }
         if(RequestOffers::complimentaryCloseBlocked($op)){return ['title'=>'Confirm the registrar’s refusal before closing this order.','tone'=>'warning'];}
         if ($domain && in_array((int)$op->id,RenewalReplacements::activityIds($domain),true)) {
             return ['title'=>'Check the invoice for a payment received after credit was added.','invoice_fallback'=>'Ask billing staff to check the payment received after credit was added.','tone'=>'warning','link'=>'invoice'];

@@ -49,20 +49,28 @@ final class OperationActions
             // A release after failed registrar reads sends the order that was never sent, so the button says that.
             $retry=$name==='release'&&!$readback&&RequestOffers::readRetry($op);
             if($retry){$label='Retry '.RequestOffers::KIND[$op->action];}
+            $firstRefund=$name==='credit'&&RequestOffers::firstTransferRefund($op);
+            if($firstRefund){$label='Refund payment';}
             $complimentaryClosure=$name==='credit'&&$op->funding_basis==='complimentary';
             if($complimentaryClosure){$label='Close order';}
             $ticket=fn()=>StaffOperationReview::ticket((int)Auth::id(),(int)$op->domain_id,(int)$op->id,$name,$stamp,app(Clock::class));
             $button=in_array($name,['recheck','resume_reads'],true)&&TransferChecks::delayedTransfer($op)?'Check now':$label;
             $action=Action::make($name)->label($button)->color($name==='refund'?'danger':'gray')
-                ->visible(fn()=>Staff::can(StaffOperationReview::permission($name))&&RequestOffers::relevant($name,$op));
+                ->visible(function()use($firstRefund,$name,$op){
+                    if($firstRefund){
+                        try{StaffOperationReview::requirePermission(Staff::viewer(Auth::user()),$name,$op);return true;}
+                        catch(StaffReviewRefused){return false;}
+                    }
+                    return Staff::can(StaffOperationReview::permission($name))&&RequestOffers::relevant($name,$op);
+                });
             if(in_array($name,[...self::REASON,'disposition'],true)){
                 $action->requiresConfirmation()->modalHeading($name==='disposition'?$label:$label.'?')->modalSubmitActionLabel($label)->modalWidth('lg')
-                    ->modalDescription($complimentaryClosure?'Closes this complimentary order and its service. Nothing is charged or credited.':match($name){
+                    ->modalDescription($complimentaryClosure?'Closes this complimentary order and its service. Nothing is charged or credited.':match($firstRefund?'refund':$name){
                         'refund'=>fn()=>self::refundWords($op),'replacement'=>fn()=>trim(self::description($name).' '.RenewalReplacements::next(RenewalStop::offReason(RenewalStop::read($op->domain)))),
                         default=>self::description($name)});
                 // A destructive confirm is red wherever the action is shown, including as a notice button. Filament passes the
                 // confirm button only as $action; any other name gets this action itself, whose button reopens the dialog.
-                if($name==='refund'){$action->modalCancelActionLabel('Keep order')->modalSubmitAction(fn(Action $action)=>$action->color('danger'));}
+                if($name==='refund'||$firstRefund){$action->modalCancelActionLabel($firstRefund?'Cancel':'Keep order')->modalSubmitAction(fn(Action $action)=>$action->color('danger'));}
             }
             // Every release starts paid work again, so each one asks first and says what it starts.
             if($name==='release'){

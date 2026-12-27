@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundProof};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationTerminalProof, SavedReconciliation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
@@ -29,6 +29,10 @@ final class RequestOffers
         if($op->invoice_id!==null&&($statuses!==null&&array_key_exists((int)$op->invoice_id,$statuses)?$statuses[(int)$op->invoice_id]:\App\Models\Invoice::whereKey($op->invoice_id)->value('status'))!=='paid'){return 'payment';}
         return $op->action==='transfer'&&!TransferInputs::validCode($op->payload['epp']??null)?'code':null;
     }
+    public static function firstTransferRefund(Operation $op): bool
+    {
+        return $op->action==='transfer' && RefundCandidates::waitsForStaff($op) && self::relevant('credit',$op);
+    }
     public static function relevant(string $action,Operation $op): bool
     {
         if(!StaffOperationReview::historyAvailable($op,$action)||StaffOperationReview::liveLease($op,app(Clock::class))){return false;}
@@ -45,8 +49,8 @@ final class RequestOffers
             // A closed unpaid order released its name, so Refunds can never credit it. Late money goes through the payment review.
             // Complimentary orders have no payment for the refund sweep; retry only their unfinished closure.
             'credit'=>$op->state==='rejected'&&ReceiptReturns::retryableLine($op)&&(($op->funding_basis==='paid_invoice'&&$op->safe_code!==UnpaidAcquisitionProof::CODE
-                    &&(!\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates::waitsForStaff($op)
-                        || \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::purchaseReturn($op, $op->domain) !== null))
+                    &&(!RefundCandidates::waitsForStaff($op)
+                        || RefundProof::purchaseReturn($op, $op->domain) !== null))
                 ||($op->funding_basis==='complimentary'&&in_array($op->action,['register','transfer'],true)&&($d=$op->domain)
                     &&!self::complimentaryCloseBlocked($op)&&($d->status!==($op->action==='register'?'registration_rejected':'transfer_rejected')||$d->service?->status!==\App\Models\Service::STATUS_CANCELLED))),
             'replacement'=>$op->action==='renew'&&$op->state==='rejected',

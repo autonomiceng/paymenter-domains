@@ -117,6 +117,7 @@ class ViewOperation extends RecordDetailPage
         $actions=array_filter($this->operationActions(),fn(Action $a)=>in_array($a->getName(),$more,true));
         return [Sheet::more($actions)];
     }
+    public function creditAction(): Action { return $this->pageAction('credit'); }
     public function refundAction(): Action { return $this->pageAction('refund'); }
     public function approve_chargeAction(): Action { return $this->pageAction('approve_charge'); }
     public function recheckAction(): Action { return $this->pageAction('recheck'); }
@@ -146,7 +147,7 @@ class ViewOperation extends RecordDetailPage
         $delayed=$transferChecks && TransferChecks::delayedTransfer($op);
         $waiting=$transferChecks && in_array($notice['action']??null,['recheck','resume_reads'],true) && ($transferChecks['manual_queued'] || $transferChecks['checking']
             || ($delayed && ($notice['action']??null)==='recheck' && $transferChecks['next_at']!==null && !$transferChecks['due']));
-        $lead=!$waiting && $action?->isVisible()?Sheet::button($action,$notice['action']==='refund'?'danger':'gray'):null;
+        $lead=!$waiting && $action?->isVisible()?Sheet::button($action,in_array($notice['action'],['refund','credit'],true)?'danger':'gray'):null;
         $check=null;
         if (!$lead && in_array($notice['action']??null,[HistoryRecovery::NAME,'approve_charge'],true) && ($read=RequestOffers::statusAction($op))) {
             $statusAction=$this->getAction($read,false);
