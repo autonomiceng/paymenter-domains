@@ -35,7 +35,7 @@ final class LiveActivation
     /** What a copy says before any other cause, whatever its own Live list holds. */
     public static function copyStops(Account $a): ?string
     {return ($host=self::copyOf($a))===null?null:'This is a copy of '.$host.'. Requests stay off here.';}
-    public function __construct(private readonly LiveActivationEvidence $provider) {}
+    public function __construct(private readonly LiveActivationEvidence $provider,private readonly ?AccountFacts $facts=null) {}
     private function balance(Account $a): ?object
     {return ($saved=Account::whereKey($a->id)->value('balance_observation'))===null?null:(object)$saved;}
     private function workerReady(): bool
@@ -103,10 +103,10 @@ final class LiveActivation
     }
     /** The saved approval is read last, so one withdrawn while the login was being checked still stops the send. */
     private function names(AccountBinding $b,array $named): bool
-    {$saved=self::saved($b->serverId)[1];return is_array($saved)&&array_intersect_key($saved,$named)===$named;}
+    {$saved=self::saved($b->serverId,$this->facts)[1];return is_array($saved)&&array_intersect_key($saved,$named)===$named;}
     /** @return array{0:?\App\Models\Setting,1:?array} The saved approval's row and what it names. */
-    private static function saved(int $server): array
-    {$s=Server::findOrFail($server)->settings()->where('key',self::KEY)->first();return [$s,$s?->encrypted?json_decode($s->value,true,8,JSON_THROW_ON_ERROR):null];}
+    private static function saved(int $server,?AccountFacts $facts=null): array
+    {$s=($facts?->server($server)->settings??Server::findOrFail($server)->settings())->where('key',self::KEY)->first();return [$s,$s?->encrypted?json_decode($s->value,true,8,JSON_THROW_ON_ERROR):null];}
     /** The login the saved approval names, kept in History: a saved key's random revision, never the key. Null with no approval. */
     public static function approvedLogin(int $server): ?string
     {return self::saved($server)[1]['login']??null;}

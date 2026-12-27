@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings,AccountFacts};
 /** The site's list is the authority for the built-in live composition: one entry per Live login. No implicit account. */
 final class EnomLive
 {
@@ -17,23 +17,24 @@ final class EnomLive
     {return $b->registrarKey==='enom'&&$b->environment===Environment::Live&&config('domains.enom_identity.environment')==='live';}
     /** The one decision on a Live login's reads, for its first check and every later call: this Live site, the entry the
      * site's list has for the login, and the daily limit set for it. */
-    public static function entry(#[\SensitiveParameter] string $uid): array
+    public static function entry(#[\SensitiveParameter] string $uid,?AccountFacts $facts=null): array
     {
         self::site();$row=config('domains.enom_live.accounts',[])[$uid]??null;
         if(!is_array($row)){throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::UNLISTED);}
-        return [...$row,'daily_call_cap'=>ApiCallLimits::read(Environment::Live,$uid)['day']];
+        return [...$row,'daily_call_cap'=>ApiCallLimits::read(Environment::Live,$uid,$facts)['day']];
     }
-    public static function account(AccountBinding $b): array
+    public static function account(AccountBinding $b,?AccountFacts $facts=null): array
     {
         if(!self::deployment($b)){
             throw new \DomainException('Live Enom account required.');
         }
-        $a=Account::where('server_id',$b->serverId)->sole();$uid=(string)$a->stable_identity;$row=self::entry($uid);
+        $accounts=$facts?->accounts??Account::query();
+        $a=(clone $accounts)->where('server_id',$b->serverId)->sole();$uid=(string)$a->stable_identity;$row=self::entry($uid,$facts);
         if(($row['fingerprint']??null)!==$b->fingerprint){throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::UNLISTED);}
         $b->requireMatch(AccountBindings::binding($a));
         if(($a->live_site??self::site())!==self::site()){throw new \DomainException('This account belongs to another site.');}
-        foreach(Account::where('registrar_key','enom')->where('environment','test')->get() as $test){
-            if($test->stable_identity===$uid){throw new \DomainException('An Enom TEST account cannot be used live.');}
+        if($accounts->where('registrar_key','enom')->where('environment','test')->pluck('stable_identity')->containsStrict($uid)){
+            throw new \DomainException('An Enom TEST account cannot be used live.');
         }
         return $row;
     }
