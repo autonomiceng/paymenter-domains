@@ -55,7 +55,7 @@ final class DepartureConfirm
         $invoice=$block['invoice']===null?'the renewal invoice':self::invoice($block['invoice']);
         $request=$block['operation']===null?null:'Request #'.$block['operation'];
         $hold=$block['hold_domain']===null?null:Domain::whereKey($block['hold_domain'])->value('domain');
-        $owner=trim((string)($d->user?->name??''))?:'The customer';
+        $owner=self::owner($d);
         [$state,$text]=match($block['line']){
             HoldingDeparture::UNREADABLE=>[State::CouldntRead,"The payment records for {$invoice} couldn't be read. Reopen this page to read them again. This clears when they read."],
             HoldingDeparture::OWNER_HOLD=>[State::NeedsReview,$owner."'s account is on hold.".($hold?" Use Release hold in Billing.":'')],
@@ -180,7 +180,7 @@ final class DepartureConfirm
     }
     /** The customer's name as the Billing Customer row shows it. */
     private static function owner(Domain $d): string
-    { $u=$d->user; return $u?(trim($u->first_name.' '.$u->last_name)?:(string)$u->email):'The customer'; }
+    { return Staff::customer($d)[0] ?? 'The customer'; }
     /** The page rows confirmation changes, each saying "on confirm" in its own helper (mock 05, 05b). Read-only. */
     public static function pageFacts(Domain $d,array $facts): array
     {

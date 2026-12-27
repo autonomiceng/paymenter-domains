@@ -8,6 +8,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\{Presentation\Fact, Presentation\Reader, Presentation\StaffTime, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers;
@@ -65,7 +66,7 @@ final class DepartedPage
             default => null };
         if ($dns !== null) { $rows[] = Row::make($hosts === null ? 'DNS records' : 'Nameservers', $dns); }
         if ($email = DepartedHistory::email($d, $entry)) {
-            $owner = $d->user; $name = $owner ? (trim($owner->first_name.' '.$owner->last_name) ?: (string) $owner->email) : $email['to'];
+            $name = Staff::customer($d)[0] ?? $email['to'];
             $rows[] = Row::make('Email', Value::fact(Fact::entered('Queued for '.$name.', '.StaffTime::at($email['at'])), 'Subject “'.$email['subject'].'”.'));
         }
         $registration = $alerts ? [$alerts] : []; $us = \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company() ?: 'us';

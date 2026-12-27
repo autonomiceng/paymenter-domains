@@ -163,7 +163,7 @@ class ViewOperation extends RecordDetailPage
         if (!$review && $lead) { $check=$lead; }
         $account=RequestReads::account($op);
         $domain = $op->domain;
-        $customer = Staff::can('admin.users.view') ? $domain?->user : null;
+        [$name, $customer] = Staff::customer($domain);
         $email = $customer?->email;
         $customerUrl = $customer ? Facts::customerUrl($customer) : null;
         $domainUrl=$domain?Facts::url(fn()=>DomainResource::getUrl('view',['record'=>$op->domain_id])):null;
@@ -179,8 +179,7 @@ class ViewOperation extends RecordDetailPage
         }
         $request[]=Row::make('Type',RequestRows::text(Labels::action($op->action)));
         $request[]=self::linked(Row::make('Domain', $domainValue),'Open domain',$domainUrl);
-        $name = $customer ? (trim($customer->first_name.' '.$customer->last_name) ?: $email)
-            : ($domain?->user_id ? 'Customer #'.$domain->user_id : null);
+        $name ??= $domain?->user_id ? Staff::customerNumber((int) $domain->user_id) : null;
         $request[]=self::linked(Row::make('Customer',RequestRows::text($name,$name===$email?null:$email,'Customer account not found.')),'Open customer',$customerUrl);
         $request[]=self::linked(Row::make('Registrar account',RequestRows::text($account['value'],$account['sub'])),$accountLabel,$accountUrl);
         // History opens with Request created and its time, so the sheet says it only when History can't be read.

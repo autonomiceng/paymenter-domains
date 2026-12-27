@@ -21,6 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefu
 use Paymenter\Extensions\Servers\Domains\Renewal\{Cycle\DomainBilling, Execution\RenewalAttempt};
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DepartedHistory, DomainQueries, StaffDomainStatus};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, RequestFacts, StaffActions, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
@@ -197,16 +198,21 @@ final class DomainHistory
     private function read(): array
     {
         $staff = $this->reader === Reader::Staff;
-        $names = !$staff ? [] : User::whereIn('id', array_filter(array_column(array_column($this->entries, 'by'), 0), is_int(...)))->get(['id', 'first_name', 'last_name'])->mapWithKeys(static fn (User $u) => [$u->id => trim($u->first_name.' '.$u->last_name)])->all();
+        $hideCustomers = $staff && !Staff::canViewCustomers();
+        $actors = array_column($this->entries, 'by');
+        if ($hideCustomers) { $actors = array_filter($actors, static fn ($by) => $by[1] ?? false); }
+        $names = !$staff ? [] : User::whereIn('id', array_filter(array_column($actors, 0), is_int(...)))->get(['id', 'first_name', 'last_name'])->mapWithKeys(static fn (User $u) => [$u->id => trim($u->first_name.' '.$u->last_name)])->all();
         $words = new HistoryWords($this->d->registrar_key, Accounts::displayName($this->d->registrar_key) ?? 'the registrar');
         $told = []; $time = static fn (array $e) => [$e['at']?->getTimestamp() ?? 0, $e['request'] ?? 0];
         usort($this->entries, static fn (array $a, array $b) => $time($b) <=> $time($a));
-        return array_map(function (array $e) use ($staff, $words, $names, &$told): array {
+        return array_map(function (array $e) use ($staff, $hideCustomers, $words, $names, &$told): array {
             ['kind' => $kind, 'outcome' => $outcome, 'facts' => $facts, 'by' => $by] = $e; [$id, $support] = ($by ?? []) + [null, false];
             $last = !isset($told[$kind]); $told[$kind] = true;
             return [...array_diff_key($e, ['by' => 1]), 'request' => $staff ? $e['request'] : null, 'tone' => HistoryWords::tone($kind, $outcome)->value,
                 'title' => $words->title($kind, $outcome, $facts), 'lines' => $words->lines($kind, $outcome, $facts, $last),
-                'who' => match (true) { !is_int($id) => $id, $staff => $names[$id] ?? null, $id === (int) $this->d->user_id => 'You', default => $support ? 'Support' : null }];
+                'who' => match (true) {
+                    !is_int($id) => $id, $hideCustomers && !$support => Staff::customerNumber($id),
+                    $staff => $names[$id] ?? null, $id === (int) $this->d->user_id => 'You', default => $support ? 'Support' : null }];
         }, $this->entries);
     }
 }

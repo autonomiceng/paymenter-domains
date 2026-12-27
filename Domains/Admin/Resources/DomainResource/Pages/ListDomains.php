@@ -44,15 +44,20 @@ class ListDomains extends RecordListPage
             Value::state($h['state'], Reader::Staff, PaidUncertainty::line($h)),
             $h['url'] ? Sheet::link('paid_request_'.$h['server_id'], $h['label'], $h['url']) : null)], null, 'paid-orders-'.$h['server_id']), PaidUncertainty::holds(null, $this->orders()));
     }
-    protected function query(): Builder { return parent::query()->with(['user:id,first_name,last_name,email', 'server:id,name', 'latestAcquisition' => fn ($q) => $q->withAcquisitionStep()->with('invoice:id,status')->chaperone('domain')]); }
+    protected function query(): Builder
+    {
+        $query = parent::query()->with(['server:id,name', 'latestAcquisition' => fn ($q) => $q->withAcquisitionStep()->with('invoice:id,status')->chaperone('domain')]);
+        return Staff::canViewCustomers() ? $query->with('user:id,first_name,last_name,email') : $query;
+    }
     protected function columns(): array
     {
+        $customer = Column::text('customer', 'Customer', fn (Domain $d): ?string => Staff::customer($d)[0])->person();
+        if (Staff::canViewCustomers()) { $customer->searchable(self::customerSearch(...)); }
         return [
             Column::domain('domain', 'Domain')->searchable()->sortable(),
             // The status follows the name, so a phone shows both.
             Column::value('status', 'Status', fn (Domain $d): Value => Value::state(DomainDecisions::state($this->status($d)), Reader::Staff, null, 'domain-'.$d->id)),
-            Column::text('customer', 'Customer', fn (Domain $d): ?string => $d->user ? (trim($d->user->first_name.' '.$d->user->last_name) ?: $d->user->email) : null)
-                ->person()->searchable(fn (Builder $query, string $search): Builder => self::customerSearch($query, $search)),
+            $customer,
             Column::value('provider_expires_at', 'Expires', fn (Domain $d): ?Value => $this->expires($d))
                 ->sortable(fn (Builder $query, string $direction): Builder => $query->orderBy('provider_expires_at', $direction)),
             Column::value('auto_renew', 'Auto-renew', fn (Domain $d): ?Value => $this->renewal($d)),
@@ -83,7 +88,7 @@ class ListDomains extends RecordListPage
         ];
     }
     protected function defaultSort(): ?array { return ['domain', 'asc']; }
-    protected function searchLabel(): ?string { return 'Search domain or customer'; }
+    protected function searchLabel(): ?string { return Staff::canViewCustomers() ? 'Search domain or customer' : 'Search domain'; }
     protected function emptyLine(): array { return ['No domains yet', 'No domains match']; }
     private function orders(): array { return $this->orders ??= OperationQueries::ordersOffAccounts(); }
     /** The Orders switches are read at boot or when Filament builds the notices earlier, so a switch that changes
