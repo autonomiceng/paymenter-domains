@@ -115,9 +115,9 @@ final class DomainDecisions
             demo:DemoData::is($account)) : Facts::row(null,sub:$account?'Unknown registrar. Check Registrars.':self::NO_ACCOUNT);
         if ($registered && $observation!==null) { $f=[...$f,...self::registrarRows($d,$observation,$sync,$read,$pending,$families,$account)]; }
         if (($lastSync=self::lastSync($d,$registered,$paused,$sync,$read))!==null) { $f['Last sync']=$lastSync; }
-        $user=$d->user;
-        $f['Customer']=$user?Facts::row(trim($user->first_name.' '.$user->last_name)?:$user->email,sub:$user->email,
-url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. Check the Users page.');
+        [$name, $user] = Staff::customer($d);
+        $f['Customer'] = $name === null ? Facts::row(null, sub:'Customer account not found. Check the Users page.')
+            : Facts::row($name, sub:$user?->email, url:$user ? Facts::customerUrl($user) : null);
         $service=\App\Models\Service::find($d->service_id);
         $f['Service']=$service?Facts::row('#'.$service->id,
             url:Facts::url(fn()=>\App\Admin\Resources\ServiceResource::getUrl('edit',['record'=>$service->id]))):Facts::row(null,sub:'Service #'.$d->service_id.' not found. Check the Services page.');

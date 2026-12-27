@@ -38,7 +38,7 @@ $sub=static fn(Domain $d,string $label)=>DomainDecisions::for($d->fresh())[$labe
 Illuminate\Support\Facades\Route::get('/admin/registrar-account/{account}',fn()=>'')->name('filament.admin.pages.registrar-account'); app('router')->getRoutes()->refreshNameLookups();
 // The page opens for a viewer with the customer it belongs to, and a held transfer reads Under review in its head.
 $page=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSuccessful()->assertSet('data',null);
-$page->assertSee('Ada Lovelace');
+$page->assertSee('Customer #'.$customer->id)->assertDontSee($customer->last_name)->assertDontSee($customer->email);
 same('under_review',domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$held->id])->html())['status']['state'],'A held domain says so in its head');
 // The list shows every domain, and its Status filter uses the staff statuses.
 $list=Livewire::actingAs($viewer)->test(ListDomains::class)->assertCanSeeTableRecords([$held,$active,$long]);

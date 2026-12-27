@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Access;
 use App\Models\User;
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Illuminate\Support\Facades\{Auth, DB};
 /** Permission catalogue. Runtime registers these with Paymenter's permissions event. */
 final class Staff
@@ -54,6 +55,16 @@ final class Staff
     {
         $user = Auth::user();
         return self::allows($user instanceof User ? $user : null, $permission);
+    }
+    public static function canViewCustomers(): bool { return self::can('admin.users.view'); }
+    public static function customerNumber(int $id): string { return 'Customer #'.$id; }
+    /** @return array{?string, ?User} The label and, only for customer readers, the account for email and links. */
+    public static function customer(?Domain $domain): array
+    {
+        if (!$domain) { return [null, null]; }
+        if (!self::canViewCustomers()) { return [self::customerNumber((int) $domain->user_id), null]; }
+        $user = $domain->user;
+        return [$user ? (trim($user->first_name.' '.$user->last_name) ?: $user->email) : null, $user];
     }
     public static function canEditDefaultDns(?User $actor = null): bool
     {

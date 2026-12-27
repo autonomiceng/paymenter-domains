@@ -12,17 +12,33 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainSync;
 staffPanel();[$held,$active,$longHeld]=staffData();Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
-$viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);
+$viewer=staffUser([Staff::VIEW,'admin.users.view']);Auth::setUser($viewer);
 $list=function(?callable $queries=null)use($viewer){
     DB::flushQueryLog();DB::enableQueryLog();$page=Livewire::actingAs($viewer)->test(ListDomains::class)->assertSuccessful();
     $log=DB::getQueryLog();DB::disableQueryLog();DB::flushQueryLog();
     $instance=$page->instance();return [$instance->getTable()->getColumns(),$instance->getTableRecords()->keyBy('id'),count($log),$log,$instance];
 };
 
-// Customer has its own column, and search finds a full name.
+// Viewing domains alone allows neither reading nor searching customer details.
 $owner=App\Models\User::create(['first_name'=>'Ada','last_name'=>'Lovelace','email'=>'ada@example.test','password'=>'synthetic-password']);DB::table('domains_domains')->where('id',$active->id)->update(['user_id'=>$owner->id]);same(true,isset($list()[0]['customer']),'Customer column');
-Livewire::actingAs($viewer)->test(ListDomains::class)->assertSee('Search domain or customer')->searchTable($owner->first_name.' '.$owner->last_name)->assertCanSeeTableRecords([$active]);
-Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable('nobody-by-this-name')->assertCountTableRecords(0);
+$limited=staffUser([Staff::VIEW]);
+$name=$owner->first_name.' '.$owner->last_name;
+$number='Customer #'.$owner->id;
+$page=Livewire::actingAs($limited)->test(ListDomains::class)->assertSuccessful();
+expect(!str_contains($page->html(),$owner->last_name)&&!str_contains($page->html(),$owner->email),'Domain access alone must not expose customer details');
+$page->assertSee($number)->searchTable($name)->assertCountTableRecords(0)->searchTable($owner->email)->assertCountTableRecords(0)
+    ->searchTable($active->domain)->assertCanSeeTableRecords([$active]);
+$customer=DomainDecisions::for($active->fresh())['Customer'];
+same([$number,null,null],[$customer['value'],$customer['sub'],$customer['url']],'Domain details show only the customer number');
+$block=['line'=>Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture::OWNER_HOLD,'operation'=>null,'invoice'=>null,'hold_domain'=>null];
+$line=Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::line($block,$active->fresh())[1];
+expect(str_contains($line,$number)&&!str_contains($line,$owner->last_name),'The departure hold identifies the customer by number');
+DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Audit\Audit::append($active->id,'owner_auto_renew',['actor_id'=>$owner->id,'data'=>['enabled'=>false]],type:'domain',owner:$owner->id));
+same($number,domainHistory($active,kind:'auto_renew')[0]['who'],'History protects the customer who changed renewal');
+Livewire::actingAs($viewer)->test(ListDomains::class)->assertSee($name)->searchTable($name)->assertCanSeeTableRecords([$active])
+    ->searchTable($owner->email)->assertCanSeeTableRecords([$active])->searchTable('nobody-by-this-name')->assertCountTableRecords(0);
+same($name,DomainDecisions::for($active->fresh())['Customer']['value'],'Customer readers see the name on domain details');
+same($name,domainHistory($active,kind:'auto_renew')[0]['who'],'Customer readers still see who changed renewal');
 $processing=Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->toBase()->value('processing_enabled');
 // A demo account's domain, cloned below with the other rows.
 $demo=Domain::create([...fixtureAccount((int)App\Models\Server::max('id')+1,'enom','demo-enom'),'domain'=>'demo-held.test','sld'=>'demo-held','tld'=>'test',
