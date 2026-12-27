@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment as AccountEnvironment, RequestBudget,
     RequestContext as AccountContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client;
 
 require __DIR__.'/bootstrap.php';
@@ -109,7 +110,7 @@ $clock = new class implements Clock {
 };
 $binding = new AccountBinding('namesilo', 13, AccountEnvironment::Test, 'synthetic-account');
 $reader = new Client($binding, 'test-api-key');
-$readContext = static fn () => new AccountContext($binding, RequestOrigin::Background,
+$readContext = static fn () => new AccountContext($binding, CallConsumer::Storefront, RequestOrigin::Background,
     $clock->now()->modify('+1750 milliseconds'), new RequestBudget(1), $clock);
 $request = RegistrarRequest::availability([' ExAmPlE.COM. '], false);
 $reply = ['request' => ['operation' => 'checkRegisterAvailability'],
