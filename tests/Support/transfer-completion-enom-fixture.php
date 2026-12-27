@@ -15,7 +15,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-$state->quote='8.95'; // The registrar charges what the attempt authorized unless a case says otherwise.
 $observe=(object)['name'=>'','fault'=>'','calls'=>[],'during'=>null,'orders'=>1,'unowned'=>false,'countSends'=>false,'beforeSend'=>null];
 $wire=new class($observe) implements Transport {
     public function __construct(private $s){}
@@ -35,7 +34,7 @@ $wire=new class($observe) implements Transport {
             return '<interface-response><Command>GetDNS</Command><ErrCount>1</ErrCount><Done>true</Done><errors><Err1>DNS read refused</Err1></errors></interface-response>';
         }
         $expiry=$s->fault==='short'?'2027-01-01':'2028-01-01'; $owner=$s->unowned||in_array($s->fault,['owner','reject','reject_charge'],true)?'other-account':'account-enom';
-        $id=$p['OrderID']??'9001';$charge=$s->charge??'8.95';
+        $id=$p['OrderID']??'9001';$charge=$s->charge??'7.00';
         $item='<Description>'.$s->name.'</Description><ProductType>Transfer</ProductType><Quantity>1</Quantity><Status>Successful</Status><OrderStatus>Closed</OrderStatus><AmountPaid>'.$charge.'</AmountPaid><ExpiryDateTime>'.($s->orderExpiry??$expiry).'</ExpiryDateTime>'.($s->orderExtra??'');
         if($id!=='9001'&&!($s->twins??false)){$item=str_replace($s->name,'unrelated-'.$s->name,$item);}
         [$label,$tld]=explode('.',$s->name,2); $header=str_starts_with($s->fault,'reject')?'2':($s->fault==='pending'?'5':'3'); $detail=str_starts_with($s->fault,'reject')?'32':($s->fault==='pending'?'100':'5');
