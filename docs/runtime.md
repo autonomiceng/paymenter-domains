@@ -131,7 +131,7 @@ is not `test`, and on a server that is not an enabled Domains server or holds a 
 the fix. Credentials are read as one JSON object from standard input. Every setup change goes through the
 reviewed staff writers in the name of `--staff=<email>`.
 
-- `domains:test-configure <server>` verifies and saves Enom TEST credentials; `domains:test-enroll <server>` enrolls
+- `domains:test-configure <server>` verifies and saves Enom TEST credentials; `domains:test-enroll <server>` connects
   a NameSilo OTE key. Repeating either with the same credentials changes nothing.
 - `domains:test-prepare <server> com:10 ...` reads the account feed and each named ending's facts once, then turns on
   the TEST renewal and management reviews and processing, saves the demo value of each site rule nobody has saved,

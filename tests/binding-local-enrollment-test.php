@@ -173,6 +173,81 @@ same($before, count($wire->calls), 'Malformed credential is rejected before auth
 $wire->body = '{"request":{"operation":"getAccountBalance"},"reply":{"code":300,"detail":"synthetic","balance":"0.00"}}';
 $other = $local->configure(12, 'namesilo', Environment::Live, ['api_key' => 'placeholder-key-other'], $review(12));
 expect(!$other->matches($localBinding), 'Independent local accounts have distinct random lineage');
+// A new connection that is refused saves nothing. Only the cases that say so read the key.
+$newServer = static fn (): Server => Server::create(['name' => 'Synthetic refused account', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]);
+$connect = static fn (Server $s, string $key = 'placeholder-key-new', ?StaffSettingsReview $with = null, Environment $to = Environment::Live) =>
+    $local->configure($s->id, 'namesilo', $to, ['api_key' => $key], $with ?? $review($s->id));
+$refused = static function (callable $work, Server $s, int $reads, string $why, ?string $message = null) use ($wire): void {
+    $before = count($wire->calls); $caught = null;
+    try { $work(); } catch (Throwable $error) { $caught = $error; }
+    expect($caught instanceof DomainException || $caught instanceof LogicException, $why.' is refused');
+    if ($message !== null) { same($message, $caught->getMessage(), $why); }
+    same([$reads, false, 0], [count($wire->calls) - $before, Account::where('server_id', $s->id)->exists(),
+        $s->settings()->whereIn('key', ['domains_credentials', LocalAccountEnrollment::KEY])->count()], $why.' saves nothing');
+};
+$empty = $newServer();
+$refused(fn () => $connect($empty, to: Environment::Test), $empty, 0, 'An account in an environment this site does not connect');
+$good = $wire->body;
+foreach (['another operation' => '{"request":{"operation":"orderDetails"},"reply":{"code":300,"detail":"synthetic","balance":"0.00"}}',
+    'no balance' => '{"request":{"operation":"getAccountBalance"},"reply":{"code":300,"detail":"synthetic"}}',
+    'an empty balance' => '{"request":{"operation":"getAccountBalance"},"reply":{"code":300,"detail":"synthetic","balance":null}}',
+    'a balance that is no amount' => '{"request":{"operation":"getAccountBalance"},"reply":{"code":300,"detail":"synthetic","balance":"NaN"}}'] as $case => $body) {
+    $wire->body = $body;
+    $refused(fn () => $connect($empty), $empty, 1, 'A reply with '.$case, 'Registrar key could not be confirmed.');
+}
+$wire->body = $good;
+foreach (['domains_domains' => ['service_id' => 9001, 'user_id' => 1, 'domain' => 'retained.example.test', 'sld' => 'retained', 'tld' => 'example.test', 'status' => 'active'],
+    'domains_tlds' => ['tld' => 'example.test'],
+    'domains_prices' => ['tld' => 'example.test', 'action' => 'register', 'term' => 1, 'currency' => 'USD', 'unit' => 'year', 'source' => 'synthetic', 'observed_at' => '2026-01-01 00:00:00'],
+    'domains_operations' => ['domain_id' => 9001, 'service_id' => 9001, 'operation_key' => 'retained', 'action' => 'register', 'state' => 'held'],
+    'domains_runtime_turns' => ['producer' => 'operation']] as $table => $row) {
+    if ($table !== 'domains_runtime_turns') { $row += ['registrar_key' => 'namesilo', 'account_fingerprint' => str_repeat('a', 64)]; }
+    DB::table($table)->insert(['server_id' => $empty->id] + $row);
+    $refused(fn () => $connect($empty), $empty, 0, 'A server that still holds '.$table, AccountBindings::FRESH_SERVER);
+    DB::table($table)->where('server_id', $empty->id)->delete();
+}
+$otherAction = new StaffSettingsReview((int) $staff->id, $empty->id, null, 'probe',
+    StaffSettingsReview::ticket((int) $staff->id, $empty->id, null, 'probe', StaffSettingsReview::stamp($empty->id, null)), 'Review another action');
+$refused(fn () => $connect($empty, with: $review(12)), $empty, 0, 'A review of another account');
+$refused(fn () => $connect($empty, with: $otherAction), $empty, 0, 'A review of another action');
+$refused(fn () => $connect($empty, with: new StaffSettingsReview((int) $staff->id, $empty->id, null, 'configure', 'invalid ticket', 'Review with a bad ticket')), $empty, 0, 'A review without its ticket');
+$refused(fn () => DB::transaction(fn () => $connect($empty)), $empty, 0, 'A connection inside a transaction');
+// What changed while the key was read is checked again before saving.
+$permissions = $staff->role->permissions;
+$wire->during = static function () use ($staff): void { $staff->role->update(['permissions' => ['admin.domains.view']]); };
+$refused(fn () => $connect($empty), $empty, 1, 'A permission removed during the read');
+$staff->role->update(['permissions' => $permissions]);
+$wire->during = static function () use ($empty): void { DB::table('domains_runtime_turns')->insert(['server_id' => $empty->id, 'producer' => 'operation']); };
+$refused(fn () => $connect($empty), $empty, 1, 'Domains state saved during the read');
+DB::table('domains_runtime_turns')->where('server_id', $empty->id)->delete();
+$racing = $newServer();
+$wire->during = static function () use ($connect, $racing): void { $connect($racing, 'placeholder-key-racing'); };
+$refused(fn () => $connect($empty, 'placeholder-key-racing'), $empty, 2, 'A key another account took during the read');
+Server::findOrFail(12)->update(['enabled' => false]);
+$refused(fn () => $connect($empty, 'placeholder-key-other'), $empty, 0, 'The key of a switched-off account');
+Server::findOrFail(12)->update(['enabled' => true]);
+$copy = $newServer(); $saved = Server::findOrFail(12)->settings()->whereIn('key', [LocalAccountEnrollment::KEY, 'domains_credentials', 'domains_verified_credentials'])->get();
+foreach ($saved as $row) { $copy->settings()->create(['key' => $row->key, 'encrypted' => true, 'type' => 'string', 'value' => $row->value]); }
+$before = count($wire->calls);
+$reject(fn () => $connect($copy));
+same([$before, false], [count($wire->calls), Account::where('server_id', $copy->id)->exists()], 'A copied record does not connect another server');
+// The record decides: an account whose record does not match in every part reads nothing.
+$record = Server::findOrFail(12)->settings()->where('key', LocalAccountEnrollment::KEY)->sole(); $original = $record->value;
+foreach (['contract' => 'provider_confirmed', 'binding' => $localBinding->fingerprint, 'identity' => $identity, 'provider_confirmed_account' => true,
+    'credential_revision' => 'short', 'key_fingerprint' => LocalAccountEnrollment::keyFingerprint(['api_key' => 'placeholder-key-two'])] as $field => $value) {
+    $record->value = json_encode([$field => $value] + json_decode($original, true)); $record->save();
+    expect(!$local->configurationAvailable(12), 'An edited record is refused: '.$field);
+    $reject(fn () => $local->reader(12)); $reject(fn () => $local->credentialRevision($other));
+}
+$record->value = $original; $record->save();
+expect($local->configurationAvailable(12), 'The original record reads again');
+$claiming = new RegistrarRegistry;
+$claiming->register('namesilo', ['api_key'], new class($identity) implements \Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
+    public function __construct(private string $identity) {}
+    public function verify(Environment $environment, #[SensitiveParameter] array $credentials): string { return $this->identity; }
+}, $factory);
+$reject(fn () => $claiming->verify('namesilo', $empty->id, Environment::Live, ['api_key' => 'placeholder-key-new']));
+same($before, count($wire->calls), 'Record and identity checks never contact the registrar');
 config(['app.url' => 'https://copied.example.com']);
 $before = count($wire->calls);
 $reject(fn () => $local->configure(10, 'namesilo', Environment::Live, ['api_key' => 'placeholder-key-three'], $review(10)));

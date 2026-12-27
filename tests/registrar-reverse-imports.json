@@ -2,9 +2,6 @@
  "Admin/Actions/OperationActions.php": [
   "Registrars\\Enom\\Accounts\\EnomSales"
  ],
- "Admin/Actions/SettingsActions.php": [
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
- ],
  "Admin/Actions/SettingsRefusals.php": [
   "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],
@@ -30,9 +27,6 @@
  "Installation/Runtime/Runtime.php": [
   "Registrars\\Enom\\Accounts\\EnomSales"
  ],
- "Models/Account.php": [
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
- ],
  "Operations/Authority/OperationClaims.php": [
   "Registrars\\Enom\\Accounts\\EnomPurchaseSend"
  ],
@@ -48,7 +42,6 @@
  ],
  "Registrars/Accounts/AccountBindings.php": [
   "Registrars\\Enom\\RuntimeFactory",
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox",
   "Registrars\\NameSilo\\ReadRuntime"
  ],
  "Registrars/Accounts/BalanceReads.php": [
@@ -66,9 +59,6 @@
   "Registrars\\Enom\\Accounts\\EnomLive",
   "Registrars\\Enom\\ActivationEvidence",
   "Registrars\\NameSilo\\ActivationEvidence"
- ],
- "Registrars/Accounts/LocalAccountEnrollment.php": [
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
  "Registrars/Accounts/NameSiloFeatureSettings.php": [
   "Registrars\\NameSilo\\ActivationEvidence",
@@ -106,9 +96,6 @@
   "Registrars\\Enom\\Accounts\\EnomPurchaseSend",
   "Registrars\\Enom\\Accounts\\EnomSendRefused",
   "Registrars\\Enom\\Accounts\\EnomWriteSend"
- ],
- "Staff/Settings/AccountChecklist.php": [
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
  "Staff/Settings/StaffSettingsReview.php": [
   "Registrars\\Enom\\Accounts\\ApiCallLimits"

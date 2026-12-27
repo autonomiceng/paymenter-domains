@@ -11,7 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Dns, DnsSequence, 
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{IdentityRefused, LocalAccountEnrollment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomSendRefused, EnomPurchaseSend};
 
 /** The shared account registry: verifiers, credential fields and the provider reader factories for each registrar. */
@@ -140,7 +139,7 @@ final class RegistrarRegistry
             throw new IdentityRefused($error->reason);
         }
         catch (\Throwable) { throw new \RuntimeException('Registrar account ownership could not be verified.'); }
-        if(str_starts_with($identity,LocalAccountEnrollment::PREFIX)||($key==='namesilo'&&str_starts_with($identity,NameSiloSandbox::PREFIX))){throw new IdentityRefused(IdentityRefused::NAMESILO_UNAVAILABLE);}
+        if(str_starts_with($identity,LocalAccountEnrollment::PREFIX)){throw new IdentityRefused(IdentityRefused::NAMESILO_UNAVAILABLE);}
         return [new AccountBinding($key, $serverId, $environment, $identity), $identity];
     }
 

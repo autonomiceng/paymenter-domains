@@ -41,8 +41,7 @@ function curl_exec($h): bool {
 ini_set('zend.exception_ignore_args','0');(new Installation)->install();
 $clock=new FakeClock(new \DateTimeImmutable('2026-11-02T12:00:00Z'));
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-config(['app.url'=>'https://billing.example.com','domains.namesilo_account.environment'=>'live',
-    'domains.namesilo_sandbox_enrollment.enabled'=>false]);
+config(['app.url'=>'https://billing.example.com','domains.namesilo_account.environment'=>'live']);
 $registry=new RegistrarRegistry;expect(RegistrarFactories::bootstrap($registry),'Local enrollment composition available');
 $bindings=new AccountBindings($registry);app()->instance(AccountBindings::class,$bindings);
 $server=Server::create(['name'=>'Synthetic runtime','type'=>'server','extension'=>'Domains','enabled'=>true]);

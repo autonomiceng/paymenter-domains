@@ -64,7 +64,7 @@ def upgrade(phase, root, database, env, receipts, installed):
 
 
 def main(scenario, *, private_copy=False):
-    if scenario not in ('held', 'fresh', 'enom-live', 'acquisition', 'enom-exchange', 'enom-test-registration', 'enom-test-renewal', 'enom-test-management', 'enom-test-transfer', 'namesilo-renewal', 'namesilo-enrollment', 'upgrade'):
+    if scenario not in ('held', 'fresh', 'enom-live', 'acquisition', 'enom-exchange', 'enom-test-registration', 'enom-test-renewal', 'enom-test-management', 'enom-test-transfer', 'namesilo-renewal', 'upgrade'):
         raise ValueError('Unknown installed package scenario')
     began = time.monotonic()
     # Keep scenario limits above the measured identity and management costs.
@@ -225,9 +225,6 @@ def main(scenario, *, private_copy=False):
             for group in ('dispatch', 'authority', 'reconciliation'):
                 isolated_phase('enom-exchange-group-'+group)
             evidence['bounded_enom_exchange'] = True
-        elif scenario == 'namesilo-enrollment':
-            phase(scenario)
-            evidence['namesilo_ote_enrollment'] = True
         elif scenario.startswith('namesilo-'):
             phase(scenario)
             evidence['namesilo_frozen_nexus' if scenario.endswith('registration') else 'namesilo_renewal_readback'] = True

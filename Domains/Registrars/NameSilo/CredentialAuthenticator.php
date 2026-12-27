@@ -20,13 +20,6 @@ final readonly class CredentialAuthenticator implements \Paymenter\Extensions\Se
         if ($result->outcome !== Outcome::Success) { throw new \DomainException(self::UNCONFIRMED); }
     }
 
-    public static function checkSandboxKey(#[\SensitiveParameter] array $credentials): void
-    {
-        if (self::balance(Environment::Test, $credentials['api_key'])->outcome !== Outcome::Success) {
-            throw new \DomainException(self::SANDBOX_CHECK_FAILED);
-        }
-    }
-
     private static function balance(Environment $environment, #[\SensitiveParameter] string $key,
         ?DeadlineTransport $transport = null): RegistrarResult
     {

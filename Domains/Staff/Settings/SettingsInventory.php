@@ -32,7 +32,6 @@ final class SettingsInventory
     public const CREDENTIALS = 'domains_credentials';
     public const VERIFIED_CREDENTIALS = 'domains_verified_credentials';
     public const LOCAL_ENROLLMENT = 'domains_local_account_enrollment';
-    public const SANDBOX_ENROLLMENT = 'domains_namesilo_sandbox_enrollment';
     public const LIVE_ACTIVATION = 'domains_live_activation';
     public const BILL_ZONE = 'domains_enom_bill_zone';
     public const RESTORE_COST = 'domains_restore_cost';
@@ -76,7 +75,6 @@ final class SettingsInventory
         self::CREDENTIALS => ['owner'=>'AccountBindings', 'type'=>'encrypted-json', 'default'=>null],
         self::VERIFIED_CREDENTIALS => ['owner'=>'AccountBindings', 'type'=>'encrypted-digest', 'default'=>null],
         self::LOCAL_ENROLLMENT => ['owner'=>'LocalAccountEnrollment', 'type'=>'encrypted-json', 'default'=>null],
-        self::SANDBOX_ENROLLMENT => ['owner'=>'NameSiloSandbox', 'type'=>'encrypted-json', 'default'=>null],
         self::LIVE_ACTIVATION => ['owner'=>'LiveActivation', 'type'=>'encrypted-json', 'default'=>null],
         self::BILL_ZONE => ['owner'=>'EnomBillZones', 'type'=>'encrypted-json', 'default'=>['counts'=>[], 'orders'=>[]]],
         self::RESTORE_COST => ['owner'=>'RestoreCost', 'type'=>'decimal-string', 'default'=>null],

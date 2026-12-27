@@ -142,7 +142,7 @@ $cases['fixture-registrar'] = static function () use (&$verifier, &$environment,
     $account::withVerifiedBindingWrite(fn()=>$account::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','environment'=>'test','stable_identity'=>'synthetic-account']));
     same(0,$artisan->call('domains:test-facts',['server'=>$server->id]),'Facts read without provider requests');
     $facts=json_decode(trim($artisan->output()),true,16,JSON_THROW_ON_ERROR);
-    same([false,null,true,false],[$facts['account']['synthetic'],$facts['account']['endpoint'],$facts['account']['domain_reads'],$facts['account']['balance_only']],'Synthetic reader is not a certified TEST endpoint');
+    same([false,null,true],[$facts['account']['synthetic'],$facts['account']['endpoint'],$facts['account']['domain_reads']],'Synthetic reader is not a certified TEST endpoint');
     expect($facts['account']['synthetic_hint'] && !str_contains(json_encode($facts),'synthetic-account'),'Operator hint does not disclose saved identity');
     $local=App\Models\Server::withoutEvents(fn()=>App\Models\Server::create(['name'=>'Local fixture','extension'=>'Domains','type'=>'server','enabled'=>true]));
     $enrollment=Fixtures::seedAccount($local->id,'local_enrollment',['identity'=>'local-account-enrollment:'.str_repeat('a',64),'api_key'=>'fixture-key']);

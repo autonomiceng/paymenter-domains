@@ -9,7 +9,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\IdentityRefused;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomPurchaseSend, EnomSales, EnomWriteSend};
 /** Account-bound registrar composition; local enrollment authenticates a key without claiming provider identity.
  * Enom continues to require its positive provider identity verifier.
@@ -87,7 +86,7 @@ final class RegistrarFactories
     /** Deployment opt-in. No default environment and no spending or scheduler port registration. */
     public static function bootstrap(RegistrarRegistry $registry): bool
     {
-        $nameSilo=self::bootstrapNameSilo($registry) || NameSiloSandbox::bootstrap($registry);
+        $nameSilo=self::bootstrapNameSilo($registry);
         $environment = Environment::tryFrom((string)config('domains.enom_identity.environment', ''));
         if (!$environment) { return $nameSilo; }
         $registry->register('enom', RegistrarRegistry::CREDENTIAL_KEYS['enom'], new Enom\AccountVerifier($environment),
@@ -124,7 +123,6 @@ final class RegistrarFactories
     {
         $environment = Environment::tryFrom((string) config('domains.namesilo_account.environment', ''));
         if (!$environment) { return false; }
-        if (NameSiloSandbox::enabled()) { throw new \DomainException('Choose one NameSilo enrollment composition.'); }
         $runtime = static function(AccountBinding $binding, Clock $clock) use ($environment): \Closure {
             if($binding->environment!==$environment){throw new \DomainException('Credential environment changed.');}
             return $environment===Environment::Test?NameSilo\TestRuntime::reader($binding,$clock):NameSilo\LiveRuntime::reader($binding,$clock);

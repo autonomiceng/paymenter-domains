@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
-use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, PriceSource};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Capabilities, Cost, Facts, PricedFeed};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -12,9 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, CatalogueShare, LiveApproval, CallReservations, LocalAccountEnrollment, NameSiloFeatureSettings,
+    AccountBindings, CatalogueShare, LiveApproval, CallReservations, NameSiloFeatureSettings,
 };
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomSales, TestReservationPolicy};
 
 /** Catalogue reads by registrar: the offer feed, our send share and allowance, sales feature gates.
@@ -77,15 +75,6 @@ final class Offers
         self::reservations($binding)->requireFeature($binding, 'catalogue');
         return true;
     }
-
-    /** A sandbox account enrolled for its balance only is distinct from both an off deployment and unreadable credentials. */
-    public static function balanceOnly(int $server): bool
-    {
-        return self::balanceEnrolled(Account::where('server_id', $server)->sole())
-            && Server::find($server)?->settings()->where('key', LocalAccountEnrollment::KEY)->exists() === false;
-    }
-
-    public static function balanceEnrolled(Account $account): bool { return NameSiloSandbox::enrolled($account); }
 
     /** Saved Enom TEST send counts and limits for one account, without the catalogue share; null without a login. */
     public static function enomTestUsage(Account $account): ?array

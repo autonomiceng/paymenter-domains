@@ -14,7 +14,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
 };
 use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
 use Paymenter\Extensions\Servers\Domains\Installation\{FreshInstallation, Verification};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
@@ -25,7 +24,6 @@ class StaffSettingsWrites
     public const WORKERS_REQUIRED='Runtime acceptance and shared workers are required.';
     public const CHECKS_OFF='Connection checks are unavailable.';
     public const NOT_VERIFIED='Connection not verified.';
-    public const SANDBOX_CONFIRM='Sandbox contract confirmation required.';
     public function __construct(private readonly AccountBindings $bindings,private readonly bool $allowInjectedProbes=false) {}
     protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands
     {return \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::class);}
@@ -65,13 +63,6 @@ class StaffSettingsWrites
         if(isset(SiteRules::CHOICES[$r->action])){SiteRules::save($r,$data);return $r->action==='price_freshness'?$this->republishSold():null;}
         if($r->action==='call_limits'){ApiCallLimits::save($r,$data);return null;}
         if($r->action==='restore_cost'){\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost::save($r,$data);return null;}
-        if($r->action==='enroll_sandbox'){
-            if(($data['confirmed']??false)!==true){throw new \DomainException(self::SANDBOX_CONFIRM);}
-            if(!is_string($data['label']??null)||array_diff(array_keys($data),['environment','label','api_key','confirmed','reason','review_key'])){throw new \DomainException(SandboxEnrollment::INVALID_INPUT);}
-            if(($data['environment']??null)!=='test'){throw new \DomainException(SandboxEnrollment::UNAVAILABLE);}
-            $this->bindings->enrollSandbox($r->serverId,Environment::Test,
-                $data['label'],['api_key'=>$data['api_key']??''],$r);return null;
-        }
         if($r->action==='processing'){
             if(($data['confirmed']??false)!==true){throw new \DomainException('Explicit processing confirmation required.');}
             $enabled=($data['enabled']??false)===true;

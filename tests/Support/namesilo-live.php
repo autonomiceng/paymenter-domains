@@ -78,7 +78,7 @@ foreach(['register','transfer'] as $action){
 }
 // Turned off again: everything below starts from an account nobody has turned on with the saved key.
 Server::findOrFail($binding->serverId)->settings()->where('key',LiveActivation::KEY)->delete();
-config(['domains.namesilo_account.environment'=>'live','domains.namesilo_sandbox_enrollment.enabled'=>false]);
+config(['domains.namesilo_account.environment'=>'live']);
 $registry=new RegistrarRegistry;expect(RegistrarFactories::bootstrap($registry),'Built-in local enrollment registered');
 $bindings=new AccountBindings($registry);app()->instance(AccountBindings::class,$bindings);
 // The installed readers staff use (price readiness at turn-on) must hold the Live bindings too.
