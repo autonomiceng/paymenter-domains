@@ -90,10 +90,11 @@ year, account ownership and full added-year expiry (calendar clamp) are required
 Enom may bill at the send or when the transfer finishes days later, in a local time whose
 zone is not known, so its order may be dated anywhere from the send until the read (-12h/+14h)
 and must cost exactly what we authorized. An expiry on the order must agree with owned
-readback; an order without one still counts. The auth code an order can carry is dropped by
-the reply parser. When no single order qualifies, staff record its number from Enom's order
-list; it is saved only once Enom's own records prove it. Completion atomically records actual charge, native active/null
-expiry, confirmed revision and the transfer billing anchor consumed by renewal billing and admission. Original
+readback; an order without one still counts, one we can't read doesn't. The auth code an order
+can carry is dropped by the reply parser. When no single order qualifies, staff record its number
+from Enom's order list. That order may have cost something else, and what it cost becomes the
+actual charge. Everything else must still hold in Enom's own records, or the number isn't saved.
+Completion atomically records actual charge, native active/null expiry, confirmed revision and the transfer billing anchor consumed by renewal billing and admission. Original
 ordinary acquisition proof remains available after later renewal anchors advance;
 NameSilo renewal Cost remains closed if that proof or matching actual cost is absent.
 
