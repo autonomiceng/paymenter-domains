@@ -32,7 +32,7 @@ function classImports(array $tokens, int &$i): array
 
 function unusedImports(string $source): Generator
 {
-    $tokens = PhpToken::tokenize($source);
+    $tokens = PhpToken::tokenize($source, TOKEN_PARSE); // Tells a method named namespace() from the keyword
     $depth = $namespaceDepth = $scope = 0;
     $imports = $references = [];
     for ($i = 0; isset($tokens[$i]); $i++) {

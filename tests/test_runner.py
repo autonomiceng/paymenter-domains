@@ -302,7 +302,7 @@ class RunnerTests(unittest.TestCase):
             path = Path(temp)/'example.php'
             path.write_text(r"""<?php
 namespace First {
-    use Example\{Annotation, Marker, Embedded, Quoted, Path as Prefix,
+    use Example\{Annotation, Marker, Embedded, Quoted, Later, Path as Prefix,
         Missing as Stale, function helper, const FLAG};
     use function Example\{one, two};
     /** @param Annotation $arg */
@@ -313,7 +313,7 @@ Embedded::class
 CODE;
         return function () use ($source) { return ['Quoted', Prefix\Leaf::class]; };
     }
-    class Sample { use Feature; }
+    class Sample { use Feature; const NAMESPACE = 1; function run(Later $value) {} }
 }
 namespace Second {
     use Example\Marker;
