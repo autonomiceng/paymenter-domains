@@ -59,6 +59,9 @@ $check = static function ($name) use ($controller, $store, $req, $key) {
     return $controller->check($req(['domain' => $name, '_request_key' => $key]));
 };
 same(['com'], array_column($store->endings(), 'tld'), 'Only selected seller ending is published');
+$available = ['com','online','store','site','shop'];
+same($available, Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings::checks($available, 'com'),
+    'Default suggestions include TLDs on sale outside the preferred list');
 // A TLD that sorts before .com must not take the default, and a forged tld is never searched.
 (static function () use ($controller, $store, $req, $bindings, $prices, $native, $now, $fixturePorts, $fixtureClock): void {
     $policies = Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::class;

@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{SiteRules, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
-use Paymenter\Extensions\Servers\Domains\Storefront\{Search\SuggestedEndings, Storefront};
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** The forms and switches of Domains > Settings. Each saves one rule for every registrar account, and a page that showed an older value is refused. */
 final class SiteRuleActions
@@ -84,7 +84,7 @@ final class SiteRuleActions
             ->visible(fn()=>self::can('acceptance'))
             ->schema([TagsInput::make('endings')->label('TLDs in search order')->reorderable()
                 ->default(fn()=>array_map(static fn(string $ending)=>'.'.$ending,SuggestedEndings::saved()))
-                ->suggestions(fn()=>array_map(static fn(array $row)=>'.'.$row['tld'],array_filter(rescue(fn()=>app(Storefront::class)->endings(),[],false),static fn(array $row)=>$row['terms']!==[])))])
+                ->suggestions(fn()=>array_map(static fn(string $ending)=>'.'.$ending,SuggestedEndings::onSale()))])
             ->action(static function(array $data,Action $action):void {
                 abort_unless(self::can('acceptance'),403);
                 try{SuggestedEndings::save($data['endings']??[]);}
