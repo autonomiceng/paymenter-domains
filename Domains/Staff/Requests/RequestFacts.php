@@ -88,7 +88,7 @@ final class RequestFacts
                 $out['approval']=($grants->approveCosts?'Approve the registrar cost':'Ask staff with domain cost, management and funding access to approve the registrar cost').' of '.$increase.' on the domain page.';
             }
             $paid=$op->invoice_id||in_array($op->action,self::PAID_ACTIONS,true);
-            $read=$paid?RequestMoney::invoice($op,$out):[null,[],null];
+            $read=$paid?RequestMoney::invoice($op,$out):[[],null];
             if (self::pastCutoff($op,$blockedCode)) { $out['cutoff']='Auth code deadline passed.'; }
             elseif ($op->state==='held' && $r && $op->safe_code!==ResultReason::RestorationRefused->value && ($r->unsealed()||$r->sealedRefusal()) && RenewalRetries::refusedTooLate($op,app(Clock::class)->now())) { $out['cutoff']='Too late to send this renewal.'; }
             $admissionHold=$op->state==='held'&&RenewalCycles::registrarVirgin($op)&&ReleaseDecision::renewalAdmission((string)$op->action,$op->safe_code);

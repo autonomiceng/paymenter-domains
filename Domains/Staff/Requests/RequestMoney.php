@@ -11,7 +11,7 @@ final class RequestMoney
 {
     /** Staff words for a credit record that cannot be read or is still blocked; customers see ReceiptReturns::REVIEW. */
     private const CREDIT_CHECK=['Refund needs review','Check the invoice payment and the customer\'s account credit. Do not return it again.'];
-    /** The invoice rows. Returns the reads the refund rows use: the invoice, its reversals and its money. */
+    /** The invoice rows. Returns the reads the refund rows use: the invoice's reversals and its money. */
     public static function invoice(Operation $op, array &$out): array
     {
         $reversals=[];$invoice=null;$projected=null;
@@ -24,9 +24,9 @@ final class RequestMoney
             $out['invoice_state'] = self::invoiceState($op, $invoice, $reversals, $projected);
         }
         $out['invoice_sub']=$op->invoice_id ? null : Missing::NO_INVOICE;
-        return [$invoice,$reversals,$projected];
+        return [$reversals,$projected];
     }
-    public static function refund(Operation $op, array &$out, array $p, bool $paid, bool $costs, ?\App\Models\Invoice $invoice, ?array $reversals, ?array $projected): void
+    public static function refund(Operation $op, array &$out, array $p, bool $paid, bool $costs, ?array $reversals, ?array $projected): void
     {
         // The refund row appears once money is in question: a refund was recorded, one is possible, or a paid request ended.
         $closed=$op->state==='rejected'; $neverPaid=UnpaidAcquisitionProof::neverPaid($op);
@@ -39,15 +39,13 @@ final class RequestMoney
             catch(\Throwable){$out['refund_sub']=trim(($out['refund_sub']??'').' Couldn’t read refunds. Check the invoice payments.');}
         }
         // A closed request whose payment a lost dispute already took back: nothing was left to credit, and that is no staff step.
-        // Only when the disputes took the whole payment and the invoice money holds nothing more for it: no money left on any
-        // receipt, no return still on its way, no open dispute or refund (the reads refundLimit uses). Otherwise the refund row
-        // keeps its next step. The Payment row already shows the invoice loss.
-        if ($op->state==='rejected'&&($out['refund']??null)==='No credit added'&&is_array($reversals)
-            &&$invoice!==null
-            &&$projected!==null&&($total=array_sum(array_column($projected['receipts'],'gross')))>0
+        // Only when the disputes took the whole payment and nothing is left. Otherwise the refund row keeps its next step.
+        // The Payment row already shows the invoice loss.
+        if ($op->state==='rejected'&&($out['refund']??null)==='No credit added'&&is_array($reversals)&&$projected!==null
+            &&($total=array_sum(array_column($projected['receipts'],'gross')))>0
             &&array_sum(array_map(fn($r)=>[$r['kind']??null,$r['status']??null]===['dispute','lost']&&is_int($r['amount_minor']??null)?($r['actual_minor']??0):0,$reversals))>=$total
-            &&self::nothingLeft($projected)) {
-            $out['refund_sub']='Nothing left to return.';
+            &&($nothing=self::nothingLeft($projected))!==null) {
+            $out['refund_sub']=$nothing;
         }
     }
     public static function cost(Operation $op, array &$out, ?RenewalAttempt $r, array $p, bool $paid, bool $untouched, bool $purchase, bool $unknown): void
@@ -168,15 +166,14 @@ final class RequestMoney
         }catch(\Exception){return null;}
         if(array_filter($money['receipts'],fn($r)=>$r['review'])){return 'Waits for the open dispute or refund to settle.';}
         if($money['ownerHold']){return 'Waits for the account hold to be released.';}
-        // A return still reserved, sending or pending, or a payment still processing, is not yet lost or returned.
-        if($money['pending']||array_filter($money['receipts'],fn($r)=>$r['reserved']>0)){return null;}
-        return $money['held']===0?'Nothing left to return.':null;
+        return self::nothingLeft($money);
     }
-    /** True when the invoice money holds nothing more to return: no money left on any receipt, nothing pending or reserved,
-     * no open dispute or refund. */
-    private static function nothingLeft(array $money): bool
+    /** The one test for these words: no money left on the invoice, no return or payment still on its way, no open dispute or
+     * refund. The held amount can't tell: it is also 0 while money is blocked. */
+    private static function nothingLeft(array $money): ?string
     {
-        return $money['pool']<=0&&!$money['pending']&&!array_filter($money['receipts'],fn($r)=>$r['reserved']>0||$r['hold']||$r['review']);
+        return $money['pool']<=0&&!$money['pending']&&!array_filter($money['receipts'],fn($r)=>$r['reserved']>0||$r['hold']||$r['review'])
+            ?'Nothing left to return.':null;
     }
     private static function paymentReversed(?\App\Models\Invoice $invoice, ?array &$rows): ?array
     {

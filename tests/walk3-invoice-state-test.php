@@ -50,6 +50,9 @@ $assertRefundedInvoice($op);
 [$second,$secondPaid]=\Illuminate\Support\Facades\DB::transaction(fn()=>[App\Models\InvoiceItem::create(['invoice_id'=>$op->invoice_id,'description'=>'second-cart-placeholder.com','price'=>'12.49','quantity'=>1]),
     App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'12.49','fee'=>'0.00','status'=>'succeeded','transaction_id'=>'synthetic-second-cart'])]);
 $cart=\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id);
+// An invoice whose debt can't be read holds nothing back for this request, yet its payment is still there.
+$empty=[...$cart,'receipts'=>[],'pending'=>false,'ownerHold'=>false,'held'=>0,'pool'=>0];
+same([true,null],[RequestMoney::refundLimit($op,true,$empty)!==null,RequestMoney::refundLimit($op,true,[...$empty,'pool'=>500])],'Only an invoice with no money left has nothing to return');
 expect(array_sum(array_column($cart['receipts'],'gross'))>MoneyFacts::returnOf($op->fresh())['minor'],'The cart payment is larger than this request\'s own return');
 $facts=RequestFacts::for($op->fresh());
 same(['Paid','Refund'],[$facts['invoice_state'],$facts['refund_label']??null],'A cart refund of one domain keeps the invoice Paid and shows the refund on its own row');
