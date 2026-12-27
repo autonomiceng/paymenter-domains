@@ -44,7 +44,7 @@ $reply=static function(array $p)use($clock):string {
     same(0,DB::transactionLevel(),'Every physical request outside financial locks');
     same('https://resellertest.enom.com/interface.asp',$GLOBALS['enomWire']['options'][CURLOPT_URL],'TEST endpoint only');
     $command=$p['Command'];$name=($p['SLD']??'').'.'.($p['TLD']??'com');
-    if($command==='Check'&&($GLOBALS['advanceDuringPreflight']??false)){unset($GLOBALS['advanceDuringPreflight']);$clock->at=$clock->at->modify('+1 second');}
+    if($command==='Check'&&($GLOBALS['advanceDuringPreflight']??false)){unset($GLOBALS['advanceDuringPreflight']);$clock->at=$clock->at->modify('+1 second');Carbon\Carbon::setTestNow($clock->at);Carbon\CarbonImmutable::setTestNow($clock->at);}
     if(isset($GLOBALS['testRegisteredName'])){$name=$GLOBALS['testRegisteredName'];}
     $bill=$clock->now()->setTimezone(new DateTimeZone('America/Denver'))->format('n/j/Y g:i:s A');
     $body=match($command){
