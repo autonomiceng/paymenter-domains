@@ -110,7 +110,7 @@ final class RequestMoney
             ? (($cost=$r->authorizedCost())&&$cost->currency==='USD'&&($m=MoneyDisplay::exact($cost->amount)) ? 'Maximum cost: '.$m : null)
             : (($m=$exact($c['estimated']??null,$c['currency']??null)) && ($op->state!=='succeeded'||$m!==$actual) ? 'Estimated '.$m : null);
         // A local reservation refusal leaves an estimate and no registrar charge to read.
-        if ($actual===null && $purchase && BalanceRetries::pending($op)) { return [$quote??'Not charged yet',null]; }
+        if ($actual===null && $purchase && (BalanceRetries::pending($op) || $op->safe_code==='above_spend_limit')) { return [$quote??'Not charged yet',null]; }
         // Credit needs proof the request was never sent, so neither has a cost to miss.
         if ($actual===null&&$op->state==='rejected'&&$op->moneyRecorded()) { [$actual,$quote]=['Not charged',null]; }
         // A request never sent has no cost to miss. A renewal's saved cap is a spending limit, not a cost.

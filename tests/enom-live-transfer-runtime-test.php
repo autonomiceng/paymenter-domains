@@ -103,7 +103,27 @@ $newPaidTransfer = static function (string $label) use ($user, $transferProduct)
     app(TransferInputs::class)->submitCode($request, $order->id);
     return $order->fresh();
 };
-foreach (['daily_call_cap'=>1, 'daily_spend_limit_usd'=>'1.00'] as $limit=>$low) {
+$reset();
+$ceiling=$newPaidTransfer('over full ceiling');
+// Start with the entire daily allowance available.
+DB::table(EnomLiveCallSchema::TABLE)->update(['spend_micros'=>0]);
+$spendKey='domains.enom_live.accounts.live-uid.daily_spend_limit_usd';$allowed=config($spendKey);
+config([$spendKey=>'1.00']);$reset();
+app(RuntimeWork::class)->operation($ceiling->id);
+$ceiling->refresh();
+Auth::setUser($staff);
+same(['held','above_spend_limit',null,true,true],[$ceiling->state,$ceiling->safe_code,\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($ceiling)->lane,
+    RequestOffers::relevant('release',$ceiling),RequestOffers::relevant('refund',$ceiling)],'An order above the entire ceiling needs a staff release or refund, not a timed retry');
+config([$spendKey=>$allowed]);$setTime($clock->now()->modify('+901 seconds'));$reset();
+app(RuntimeWork::class)->operation($ceiling->id);
+expect(!in_array('TP_CreateOrder',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'A raised ceiling does not replace staff review');
+$ticket = StaffOperationReview::ticket($staff->id, $ceiling->domain_id, $ceiling->id, 'release',
+    StaffOperationReview::stamp($ceiling->fresh(), $ceiling->domain), $clock);
+(new StaffOperations($clock))->run($staff, $ceiling->domain_id, $ceiling->id, 'release', $ticket, 'Daily spending limit raised');
+$reset();
+app(RuntimeWork::class)->operation($ceiling->id);
+same(1,array_count_values(array_column($GLOBALS['enomWire']['forms'],'Command'))['TP_CreateOrder']??0,'Staff release permits one fresh transfer after raising the ceiling');
+foreach (['daily_call_cap'=>1, 'daily_spend_limit_usd'=>'20.00'] as $limit=>$low) {
     $key = 'domains.enom_live.accounts.live-uid.'.$limit;
     $allowed = config($key);
     $reset();

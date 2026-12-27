@@ -542,7 +542,8 @@ final class OperationClaims
             // Live reserves calls and spend before sealing. Keep the original funding for a fresh preflight.
             $limit = !$sealed && $op->funding_basis === 'paid_invoice' && $op->registrar_key === 'enom' && $account->environment === 'live'
                 ? BalanceRetries::DAILY_LIMITS[$cause] ?? null : null;
-            return $this->refuseTestCapacity($op, $worker->token, $now, $continuation->lane === AcquisitionLane::BalancePurchase || $limit !== null, $cause, $limit);
+            $retry = $limit !== null || ($continuation->lane === AcquisitionLane::BalancePurchase && $cause !== 'above_spend_limit');
+            return $this->refuseTestCapacity($op, $worker->token, $now, $retry, $cause, $limit);
         });
     }
 
@@ -560,6 +561,7 @@ final class OperationClaims
             ExecutionWindow::pastTransferCutoff($op, $now) => 'transfer_setup_review_required',
             $limit !== null => $limit,
             $balance => 'write_rate_limited',
+            $cause === 'above_spend_limit' => $cause,
             $op->action === 'transfer' => 'enom_test_transfer_call_cap',
             default => 'enom_test_call_cap',
         };

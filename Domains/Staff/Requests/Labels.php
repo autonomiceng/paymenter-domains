@@ -175,6 +175,7 @@ final class Labels
             'management_deferred'=>null,'readback_confirmed'=>null,
             'auth_email_accepted'=>null,'actual_charge_changed'=>'Registrar charged a different amount',
             'contact_profile_proof_required'=>"Not sent: couldn't confirm the order's contact at NameSilo. The customer's details passed our checks.",'write_disabled'=>self::FEATURE_OFF,
+            'above_spend_limit'=>'This order costs more than the daily spending limit',
             'enom_test_transfer_call_cap'=>'Not sent: stopped by our test send check','enom_test_call_cap'=>'Not sent: stopped by our test send check','enom_test_management_call_cap'=>'Not sent: stopped by our test send check','enom_test_renewal_call_cap'=>'Not sent: stopped by our test send check',
             'enom_test_reconciliation_call_cap'=>RequestStatus::UNCONFIRMED,'enom_test_transfer_reconciliation_call_cap'=>RequestStatus::UNCONFIRMED,
             'enom_test_reconciliation_send_guard'=>'Status check paused: Enom sends are off',
