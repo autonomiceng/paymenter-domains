@@ -9,7 +9,6 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Cos
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance, WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
@@ -84,8 +83,4 @@ same('6.00', $fresh->inspect($op, $op->domain, $ctx())->cost->amount, 'Frozen ho
 $build($enomBinding, $op, $features, $acceptance, $freshBindings); $state->revoke = true;
 $result = $engine->execute($op->id); same('held', $result->state, 'Acceptance checked again at seal');
 same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Revoked acceptance never seals'); same([], $transport->calls, 'No send after seal-time revocation');
-$production = new RegistrarRegistry; RegistrarFactories::install($production, $verifier, $verifier);
-same(['uid', 'token'], $production->credentialKeys('enom'), 'Production Enom schema'); same(['api_key'], $production->credentialKeys('namesilo'), 'Production NameSilo schema');
-[$verified] = $production->verify('namesilo', 999, Environment::Test, ['api_key' => 'synthetic']);
-same('namesilo', $verified->registrarKey, 'Positive verifier required; no credential identity fallback');
 echo "Fresh registration preflight, precision and seal acceptance checks passed\n"; $nativeSuccessful = true;

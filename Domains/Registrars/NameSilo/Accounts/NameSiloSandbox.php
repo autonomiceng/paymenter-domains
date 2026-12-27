@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
@@ -20,7 +19,6 @@ final class NameSiloSandbox
     public static function bootstrap(RegistrarRegistry $registry): bool
     {
         if(!self::enabled()){return false;}
-        // Explicit provider compositions use RegistrarFactories::install instead of this OTE opt-in.
         $registry->register('namesilo',RegistrarRegistry::CREDENTIAL_KEYS['namesilo'],new NameSilo\AccountVerifier,static fn()=>throw new \DomainException('Domain reads require separate deployment composition.'),
             static function(AccountBinding $binding,#[\SensitiveParameter] array $credentials): NameSilo\Driver {
                 self::requireEnrollment($binding,$credentials);

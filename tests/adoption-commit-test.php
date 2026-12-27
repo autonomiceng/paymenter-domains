@@ -8,14 +8,10 @@ use App\Models\{Invoice, InvoiceItem, Order, Service, ServiceCancellation};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices;
-use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomAdoptionReader;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, Price};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionCommit;
 config(['app.url' => 'https://domains-tests.invalid']);
 // The alternate-provider contract below uses a synthetic provider identity, not local enrollment lineage.
@@ -23,14 +19,6 @@ extract(adoptionFixture(Environment::Live,nameSiloLocal:false));
 same(false, \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LocalAccountEnrollment::enrolled(
     \Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key', 'namesilo')->sole()),
     'Alternate-provider fixture retains provider identity without local enrollment lineage');
-// Installed composition exposes the dedicated import reader without making a provider call.
-$installedRegistry = new RegistrarRegistry;
-RegistrarFactories::install($installedRegistry, new class implements AccountVerifier {
-    public function verify(Environment $environment, #[SensitiveParameter] array $credentials): string { return $credentials['uid']; }
-});
-$installedReader = $installedRegistry->adoptionReader($binding, ['uid' => 'account-enom', 'token' => 'synthetic-secret'], $clock);
-expect($installedReader instanceof EnomAdoptionReader, 'Installed Enom registry provides its dedicated import reader');
-same($binding, $installedReader->binding(), 'Installed import reader retains the requested account binding');
 $permissions = [Staff::VIEW, Staff::ADOPT_PREVIEW, Staff::ADOPT, 'admin.domains.manage', 'admin.services.update'];
 DB::table('roles')->where('id', $staff->role_id)->update(['permissions' => json_encode($permissions)]);
 $guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot();

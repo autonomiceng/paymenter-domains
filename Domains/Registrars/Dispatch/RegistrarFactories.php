@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use Illuminate\Support\Facades\Log;
-use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock, WriteReservation};
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, WriteReservation};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, Query, RenewalStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
@@ -112,10 +112,10 @@ final class RegistrarFactories
         return true;
     }
     /** Enom import reads through its own read transport, with the shared clock and read limiter. */
-    private static function enomAdoption(?Environment $environment = null): \Closure
+    private static function enomAdoption(Environment $environment): \Closure
     {
         return static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials, Clock $clock) use ($environment): Enom\EnomAdoptionReader {
-            if ($environment !== null && $binding->environment !== $environment) { throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED); }
+            if ($binding->environment !== $environment) { throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED); }
             return new Enom\EnomAdoptionReader($binding, $credentials['uid'], $credentials['token'], Enom\ReadAdapter::transport(), $clock, Runtime::limiter());
         };
     }
@@ -146,23 +146,4 @@ final class RegistrarFactories
     /** Enom uses these suffixes for read/reconciliation parsing. Sending has separate fresh-fact gates. */
     private static function endings(AccountBinding $b): array
     { return ($caps=\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed()) ? $caps->identities($b) : throw new \DomainException(FreshInstallation::MESSAGE); }
-    public static function install(RegistrarRegistry $registry, ?AccountVerifier $enom = null, ?AccountVerifier $namesilo = null): void
-    {
-        if ($enom) {
-            $registry->register('enom', RegistrarRegistry::CREDENTIAL_KEYS['enom'], $enom, static function (AccountBinding $binding, #[\SensitiveParameter] array $credentials): Enom\Driver {
-                $endings = self::endings($binding);
-                return new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), $endings);
-            }, static fn(AccountBinding $binding, #[\SensitiveParameter] array $credentials): Enom\Driver =>
-                new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), []),
-                adoptionReaderFactory: self::enomAdoption());
-        }
-        if ($namesilo) {
-            $registry->register('namesilo', RegistrarRegistry::CREDENTIAL_KEYS['namesilo'], $namesilo, static function (AccountBinding $binding, #[\SensitiveParameter] array $credentials): NameSilo\Driver {
-                if ($caps=\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed()) {
-                    return new NameSilo\Driver(new NameSilo\Client($binding,$credentials['api_key']),$caps->actions($binding));
-                }
-                throw new \DomainException(FreshInstallation::MESSAGE);
-            });
-        }
-    }
 }

@@ -32,11 +32,7 @@ final class Offers
             $transport = new Enom\OfferTransport($bindings, $binding, $revision, current: $current);
             return new Enom\OfferFeed(new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token'], $transport), []));
         }
-        // #386 is an explicit dependency; never silently fall back to the unadmitted cURL transport.
-        if ($binding->registrarKey !== 'namesilo' || !is_file(dirname(__DIR__, 2).'/Registrars/NameSilo/AdmittedTransport.php')
-            || !class_exists(NameSilo\AdmittedTransport::class)) {
-            throw new \DomainException('Admitted NameSilo offer transport unavailable.');
-        }
+        if ($binding->registrarKey !== 'namesilo') { throw new \DomainException('Admitted NameSilo offer transport unavailable.'); }
         $transport = new NameSilo\AdmittedTransport($binding, function (bool $write) use ($bindings, $binding, $revision, $current): array {
             if ($write) { throw new \DomainException('Offer transport is read only.'); }
             $current();
@@ -77,7 +73,7 @@ final class Offers
     public static function catalogueReadable(AccountBinding $binding): bool
     {
         if ($binding->registrarKey === 'enom') { return Enom\Catalogue::readable($binding); }
-        if ($binding->registrarKey !== 'namesilo' || !class_exists(NameSilo\AdmittedTransport::class)) { return false; }
+        if ($binding->registrarKey !== 'namesilo') { return false; }
         self::reservations($binding)->requireFeature($binding, 'catalogue');
         return true;
     }
