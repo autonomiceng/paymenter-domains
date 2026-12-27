@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
 };
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -42,8 +42,8 @@ $exchange=static function($w,$role):Closure {
     $binding=(new ReflectionProperty($w,'binding'))->getValue($w);
     return static function($url,$command,#[SensitiveParameter] array $parameters,$timeoutMs)use($binding,$inner):string {
         if($command!=='Purchase'||$binding->environment!==Environment::Test||\Illuminate\Support\Facades\DB::transactionLevel()!==0){return $inner($url,$command,$parameters,$timeoutMs);}
-        try{return \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::withPurchase($binding,function()use($binding,$inner,$url,$command,$parameters,$timeoutMs):string {
-                \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::reservePurchase($binding);
+        try{return \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::withPurchase($binding,function()use($binding,$inner,$url,$command,$parameters,$timeoutMs):string {
+                \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::reservePurchase($binding);
                 return $inner($url,$command,$parameters,$timeoutMs);
             });}catch(\Throwable){throw new RuntimeException('Registrar exchange failed.');}
     };
@@ -88,7 +88,7 @@ foreach([Environment::Test] as $environment){
     same($readOptions,$options,'Read and protocol cURL safeguards remain identical');
 }
 $liveFactory=$make(new AccountBinding('enom',1,Environment::Live,'synthetic-uid'),$credentials);$liveWire=(new ReflectionFunction($liveFactory))->getStaticVariables()['wire'];resetWire();
-try{$exchange($liveWire,'registration')('https://reseller.enom.com/interface.asp','Purchase',[],25000);throw new LogicException('Live writes require an opted-in bound account');}catch(EnomTestCallLimit){}
+try{$exchange($liveWire,'registration')('https://reseller.enom.com/interface.asp','Purchase',[],25000);throw new LogicException('Live writes require an opted-in bound account');}catch(EnomSendRefused){}
 same([],$GLOBALS['enomWire']['forms'],'Default-off live wire sends nothing');
 foreach(['registration'=>['Purchase','ModifyNS','GetDNS'],'transfer'=>['TP_CreateOrder'],'renewal'=>['Extend','UpdateExpiredDomains'],
     'management'=>array_merge(array_map(fn($c)=>$c->value,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::cases()),['GetDomainInfo','GetDNS','GetContacts','RAA_GetInfo','GetRegLock','GetWPPSInfo','GetRenew','GetHosts','GetDomainSRVHosts','GetDnsSec','CheckNSStatus','GetBalance','GetOrderDetail'])] as $role=>$commands){
@@ -99,13 +99,13 @@ foreach(['Extend','UpdateExpiredDomains'] as $command){resetWire(['chunks'=>['xm
 resetWire();$before=$sends();$exchange($wire,'management')($origin,'GetBalance',[],25000);
 same([$before+1,1],[$sends(),count($GLOBALS['enomWire']['forms'])],'One TEST exchange send records exactly one attempt');
 config(['domains.enom_test_sends_per_day'=>$before+1]);resetWire();
-try{$exchange($wire,'management')($origin,'GetBalance',[],25000);throw new LogicException('Expected send limit refusal');}catch(EnomTestCallLimit){}
+try{$exchange($wire,'management')($origin,'GetBalance',[],25000);throw new LogicException('Expected send limit refusal');}catch(EnomSendRefused){}
 same([[],$before+1],[$GLOBALS['enomWire']['forms'],$sends()],'A limit refusal at the exchange never reaches curl_exec and records nothing');
 config(['domains.enom_test_sends_per_day'=>1000]);$beforeUsed=$sends();$slow=false;
 \Illuminate\Support\Facades\Event::listen(\Illuminate\Cache\Events\RetrievingKey::class,static function($event)use(&$slow):void {
     if(!$slow&&str_starts_with($event->key,'domains.enom_test.')){$slow=true;$GLOBALS['enomWire']['nanoseconds']+=26000000000;}
 });
-resetWire();try{$exchange($wire,'management')($origin,'GetBalance',[],25000);throw new LogicException('Counter latency cannot extend the TEST deadline');}catch(EnomTestCallLimit){}
+resetWire();try{$exchange($wire,'management')($origin,'GetBalance',[],25000);throw new LogicException('Counter latency cannot extend the TEST deadline');}catch(EnomSendRefused){}
 same([],$GLOBALS['enomWire']['forms'],'Counter delay beyond deadline refuses before curl_exec');
 same($beforeUsed+1,$sends(),'Deadline-expired attempt stays counted');
 foreach([['initFail'=>true],['configFail'=>true],['execFail'=>true],['status'=>302],['status'=>500],['timeout'=>true],['chunks'=>[str_repeat('x',1048576),'x']]] as $failure){

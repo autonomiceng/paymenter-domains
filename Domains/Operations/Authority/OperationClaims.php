@@ -29,7 +29,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 };
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 /** All financial checks run twice: claim and final seal. No provider callback runs under these locks. */
@@ -534,7 +534,7 @@ final class OperationClaims
             if($sealed) {
                 if ($worker->sendState !== SendState::PossiblySent
                     || ($op->action === 'transfer' ? $attempt->transferAdmission() : $attempt->registrationAdmission()) === null) { return $op; }
-                if(!EnomTestCalls::purchaseUnconsumed($op->account_fingerprint,(int)$op->id)) { return null; }
+                if(!EnomPurchaseSend::purchaseUnconsumed($op->account_fingerprint,(int)$op->id)) { return null; }
             } elseif(!AcquisitionRetryProof::unsealed($op)||$worker->sendState !== SendState::DefinitelyUnsent) { return $op; }
             $continuation = AcquisitionResult::continuation($op, true);
             $now = $this->clock->now();

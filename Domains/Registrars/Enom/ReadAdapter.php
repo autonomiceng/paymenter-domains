@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\DomainNotInAccount;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Client, CurlTransport, Environment as WireEnvironment, ProtocolResult, ReadCommand, Transport};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, ProviderSendGuard};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomTestCallLimit, EnomTestCalls};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomSendRefused, EnomPurchaseSend};
 
 /** AccountBindings and RegistrarRegistry remain the credential authority. */
 final class ReadAdapter
@@ -33,8 +33,8 @@ final class ReadAdapter
         $result = $context->withinRead($this->binding, function (int $remaining) use ($command, $parameters, $context): ProtocolResult {
             try {
                 return $this->client->read($command, $parameters, min(Client::MAX_TIMEOUT_MS, $remaining));
-            } catch (EnomTestCallLimit $refusal) {
-                throw new EnomTestCallLimit($refusal->reason);
+            } catch (EnomSendRefused $refusal) {
+                throw new EnomSendRefused($refusal->reason);
             } catch (\PDOException $error) { throw $error; } catch (\Throwable) {
                 $context->exchangeFailed();
                 return new ProtocolResult('unknown', 'transport');
@@ -53,10 +53,10 @@ final class ReadAdapter
                 $day = $environment === WireEnvironment::Live ? EnomLiveCalls::read($uid, $command) : '';
                 ProviderSendGuard::beforeSend('enom', $environment->value, $command->value);
                 TestReservationPolicy::admit(Environment::from($environment->value), $uid, $command->value);
-            } catch (EnomTestCallLimit $refusal) {
-                throw new EnomTestCallLimit($refusal->reason);
+            } catch (EnomSendRefused $refusal) {
+                throw new EnomSendRefused($refusal->reason);
             }
-            return static function () use ($day): void { EnomTestCalls::assertReservedDay($day); };
+            return static function () use ($day): void { EnomPurchaseSend::assertReservedDay($day); };
         });
     }
 

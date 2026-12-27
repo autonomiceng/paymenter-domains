@@ -36,7 +36,7 @@ foreach(['site entry','dated answer','requests off','calls','spend'] as $missing
     if($missing==='calls'){config(['domains.enom_live.accounts.live-uid.daily_call_cap'=>1]);}
     if($missing==='spend'){config(['domains.enom_live.accounts.live-uid.daily_spend_limit_usd'=>'0.00']);}
     if(in_array($missing,['site entry','dated answer'],true)){
-        try{$exchange(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment::Live->origin(),'TP_CreateOrder',[],25000);throw new RuntimeException('Physical transfer should refuse');}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit){}
+        try{$exchange(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment::Live->origin(),'TP_CreateOrder',[],25000);throw new RuntimeException('Physical transfer should refuse');}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused){}
         same(0,$credentialReads,'Physical transfer refuses before credentials: '.$missing);
     }
     $run();

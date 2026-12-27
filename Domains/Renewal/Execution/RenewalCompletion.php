@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork, ObservationProjection};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomBillZones, EnomTestCallLimit};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomBillZones, EnomSendRefused};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
     CapturedChargeReview, HistoryResumption, OperationReconciliation, ReconciliationEvidence, RegistrarCheck,
 };
@@ -64,7 +64,7 @@ final readonly class RenewalCompletion
                 $check->observe($attempt,$facts,$proof!==null);
             }
         } catch (ReadDeferred) { $check->deferred = 'read_limit';
-        } catch (EnomTestCallLimit $error) { $check->deferred = $error->reason === 'send_guard' ? 'send_guard' : 'send_limit';
+        } catch (EnomSendRefused $error) { $check->deferred = $error->reason === 'send_guard' ? 'send_guard' : 'send_limit';
         } catch (\Throwable $error) { $check->failed($error); }
         // A charge or later expiry any reply showed was saved as it arrived; a failed save stops this check before it counts.
         $saved->requireSaved();

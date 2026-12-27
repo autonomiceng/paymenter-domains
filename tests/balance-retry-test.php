@@ -43,7 +43,7 @@ $reader=static function(AccountBinding $b,array $c)use($clock,$state):FakeRegist
         $reader=new FakeRegistrar($b,new Capabilities($b,[]),$state->noReply?new DriverResult($b,Disposition::Unknown,SendState::PossiblySent,ResultReason::Unresolved)
             :new DriverResult($b,Disposition::Accepted,SendState::Sent,ResultReason::Acknowledged,
             new Evidence(quote:$state->priced?$quote:null,balance:$state->funds===null?null:new Money($state->funds,'USD'),available:$state->available,premium:$state->premium)));
-        $reader->beforeRead=static function($method)use($state):void {if($method==='balance'&&$state->cap){Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::refuse();}};
+        $reader->beforeRead=static function($method)use($state):void {if($method==='balance'&&$state->cap){Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::refuse();}};
         $state->readers[]=$reader;return $reader;
     };
 // A rejected key gets the registrar's error reply, with its code, on every read.
@@ -66,13 +66,13 @@ $rdap=new Rdap(static function($url)use($state):array {
 $registration=new Registration($binding,static function($origin,$command,$p,$timeout)use($state,$binding):string {
     same(0,DB::transactionLevel(),'Send outside locks');
     if($state->prewireError){throw new Illuminate\Database\QueryException('sqlite','select 1',[],new PDOException('Synthetic lock timeout'));}
-    if($state->prewireCap){Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::refuse();}
-    if(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::purchaseUnconsumed($binding->fingerprint)){
-        $day=Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::prepareSend($binding,true);
-        Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::authorizeSend($binding,true,$day);
+    if($state->prewireCap){Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::refuse();}
+    if(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint)){
+        $day=Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::prepareSend($binding,true);
+        Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::authorizeSend($binding,true,$day);
     }
     $state->sends++;
-    if($state->afterwireCap){Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::refuse();}
+    if($state->afterwireCap){Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::refuse();}
     return '<interface-response><Command>Purchase</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode><OrderID>1234</OrderID><ExpirationDate>2027-10-18</ExpirationDate></interface-response>';
 });
 $transfer=new Transfer($binding,static function($origin,$command,$p,$timeout)use($state):string {

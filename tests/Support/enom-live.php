@@ -25,7 +25,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, ReadCommand};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomTestCalls, EnomTestCallLimit};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomPurchaseSend, EnomSendRefused};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $clock=new class implements Clock {
     public DateTimeImmutable $at;
@@ -88,7 +88,7 @@ expect($ports->accepted($a->fresh()),'Valid live composition is available');
 $reflection=new ReflectionClass(Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::class);$wire=$reflection->newInstanceWithoutConstructor();$credentialReads=0;
 $reflection->getConstructor()->invoke($wire,$binding,static function()use(&$credentialReads):array {$credentialReads++;return ['uid'=>'live-uid','token'=>'LIVE-SECRET-TOKEN'];});
 $exchange=static fn(string $role)=>(new ReflectionMethod($wire,'exchange'))->invoke($wire,$role);
-$typedRefusal=static function(callable $work):void {try{$work();throw new LogicException('Expected typed pre-send refusal');}catch(EnomTestCallLimit){}};
+$typedRefusal=static function(callable $work):void {try{$work();throw new LogicException('Expected typed pre-send refusal');}catch(EnomSendRefused){}};
 $wireBefore=count($GLOBALS['enomWire']['forms']);
 $listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);foreach([['management','GetBalance'],['registration','ModifyNS'],['renewal','Extend'],['management','SetRegLock']] as [$role,$command]){
     $beforeCredentials=$credentialReads;
@@ -349,19 +349,19 @@ config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_spe
 config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_spend_limit_usd'=>'5.00']]]);Cache::flush();$worker->operation($renew->id);same('held',$renew->fresh()->state,'Renewal spend limit holds unsent intent');expect(!in_array('Extend',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Renewal spend limit sends no Extend');expect(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($renew->fresh())->unsealed(),'Renewal spend refusal precedes seal');config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);$release();
 resetWire(['reply'=>$renewReply]);Cache::flush();$worker->operation($renew->id);
 same('pending',$renew->fresh()->state,'Live renewal acknowledged');same(1,count(array_filter($GLOBALS['enomWire']['forms'],fn($p)=>$p['Command']==='Extend')),'One live Extend');
-same(10000000,(int)DB::table($liveTable)->where('day',EnomTestCalls::day())->value('spend_micros'),'Renewal reserves exact admitted USD cost on its UTC day');
+same(10000000,(int)DB::table($liveTable)->where('day',EnomPurchaseSend::day())->value('spend_micros'),'Renewal reserves exact admitted USD cost on its UTC day');
 $state->after=true;$state->bill=(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($renew->fresh())->sentAt())->setTimezone(new DateTimeZone('America/Los_Angeles'))->format('n/j/Y g:i:s A');
 Cache::flush();$worker->operation($renew->id);same('succeeded',$renew->fresh()->state,'Live renewal confirmed by original charge and full-year expiry');
 same('2028-10-21',$renew->domain()->firstOrFail()->provider_expires_at->format('Y-m-d'),'Live expiry advances one year');
 $before=count($GLOBALS['enomWire']['forms']);$worker->operation($renew->id);same($before,count($GLOBALS['enomWire']['forms']),'Duplicate completed renewal sends nothing');
 // Invalid limits retain usage, and a UTC rollover cannot reuse a reserved mutation.
-$used=(int)DB::table($liveTable)->where('day',EnomTestCalls::day())->value('used');
+$used=(int)DB::table($liveTable)->where('day',EnomPurchaseSend::day())->value('used');
 foreach([['daily_call_cap'=>'1000'],['daily_call_cap'=>-1],['daily_spend_limit_usd'=>10.0],['daily_spend_limit_usd'=>'-1.00'],['daily_spend_limit_usd'=>'0.0000001']] as $invalid){config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,...$invalid]]]);$deny(fn()=>EnomLiveCalls::reserve($binding));}
-config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);same($used,(int)DB::table($liveTable)->where('day',EnomTestCalls::day())->value('used'),'Invalid limits never consume a new unit');
-$day=EnomTestCalls::day();$at=$clock->at;
-Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation::run($binding,'renewal',$renew->id,static function()use($binding,$clock,$deny):void {
-    Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation::reserve($binding,'renewal',new Paymenter\Extensions\Servers\Domains\Data\Money('0.000001','USD'));
-    $clock->at=$clock->at->modify('+1 day');$deny(fn()=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation::prepare($binding,'renewal'));
+config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);same($used,(int)DB::table($liveTable)->where('day',EnomPurchaseSend::day())->value('used'),'Invalid limits never consume a new unit');
+$day=EnomPurchaseSend::day();$at=$clock->at;
+Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomWriteSend::run($binding,'renewal',$renew->id,static function()use($binding,$clock,$deny):void {
+    Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomWriteSend::reserve($binding,'renewal',new Paymenter\Extensions\Servers\Domains\Data\Money('0.000001','USD'));
+    $clock->at=$clock->at->modify('+1 day');$deny(fn()=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomWriteSend::prepare($binding,'renewal'));
 });
 $clock->at=$at;same(10000001,(int)DB::table($liveTable)->where('day',$day)->value('spend_micros'),'Unsent reservation retains one exact USD millionth');
 require __DIR__.'/enom-live-balances.php';

@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend;
 
 /**
  * Optional policy immediately before a physical registrar send. CONTRACT 1 callback arguments:
@@ -25,14 +25,14 @@ final class ProviderSendGuard
     public const CONTRACT = 1;
 
     /** Capture the current Enom refusal generation for refusedBeforeSend(). */
-    public static function mark(): int { return EnomTestCalls::refusalGeneration(); }
+    public static function mark(): int { return EnomPurchaseSend::refusalGeneration(); }
 
     /**
-     * Without a mark, true only if the error or one of its causes is an EnomTestCallLimit.
+     * Without a mark, true only if the error or one of its causes is an EnomSendRefused.
      * With a mark, any Domains Enom refusal recorded since that mark also counts, whatever error is passed.
      */
     public static function refusedBeforeSend(\Throwable $error, ?int $mark = null): bool
-    { return EnomTestCalls::refusedBy($error) || ($mark !== null && EnomTestCalls::refusedSince($mark)); }
+    { return EnomPurchaseSend::refusedBy($error) || ($mark !== null && EnomPurchaseSend::refusedSince($mark)); }
 
     public static function beforeSend(string $registrar,string $environment,string $command): void
     {
@@ -51,7 +51,7 @@ final class ProviderSendGuard
                 catch(\Throwable) {}
             }
             // Preserve the existing definitely-unsent path without exposing deployment exceptions.
-            if($registrar==='enom'){EnomTestCalls::refuse($reason==='guard_threw'?'send_guard':'send_check');}
+            if($registrar==='enom'){EnomPurchaseSend::refuse($reason==='guard_threw'?'send_guard':'send_check');}
             throw new \RuntimeException('Registrar request refused before sending.');
         }
     }

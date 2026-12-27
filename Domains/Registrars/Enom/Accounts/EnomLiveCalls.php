@@ -20,13 +20,13 @@ final class EnomLiveCalls
     private static function refusing(\Closure $reserve): string
     {
         try{return $reserve();}catch(\PDOException $error){throw $error;}
-        catch(CallRefused $limit){EnomTestCalls::refuse($limit->dailyCap===null?'send_check':'over_limit');}catch(\Throwable){EnomTestCalls::refuse();}
+        catch(CallRefused $limit){EnomPurchaseSend::refuse($limit->dailyCap===null?'send_check':'over_limit');}catch(\Throwable){EnomPurchaseSend::refuse();}
     }
     public static function read(string $uid, ReadCommand $command): string
     {
         $uid=strtolower($uid);
         // A login the site's list doesn't name keeps only the balance read that checks its key: staff connect it first, then the site admin lists it.
-        if(!array_key_exists($uid,(array)config('domains.enom_live.accounts',[]))){return $command===ReadCommand::Balance?'':EnomTestCalls::refuse();}
+        if(!array_key_exists($uid,(array)config('domains.enom_live.accounts',[]))){return $command===ReadCommand::Balance?'':EnomPurchaseSend::refuse();}
         // A listed login is held to its entry: through its account, or by itself before an account holds it.
         $holder=Account::where('identity_fingerprint',Account::identity('enom','live',$uid))->first();
         return self::refusing(static fn():string=>$holder!==null?self::reservations()->reserve(AccountBindings::binding($holder))

@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\IdentityRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomSales, EnomTestWriteReservation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomPurchaseSend, EnomSales, EnomWriteSend};
 /** Account-bound registrar composition; local enrollment authenticates a key without claiming provider identity.
  * Enom continues to require its positive provider identity verifier.
  */
@@ -66,8 +66,8 @@ final class RegistrarFactories
     {
         $unsent = match (true) {
             $reservation !== null => $reservation->unconsumed($id),
-            $write === 'purchase' => EnomTestCalls::purchaseUnconsumed($binding->fingerprint, $id),
-            default => EnomTestWriteReservation::unconsumed($binding, $write, $id),
+            $write === 'purchase' => EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint, $id),
+            default => EnomWriteSend::unconsumed($binding, $write, $id),
         };
         if ($unsent && $error) {
             try { Log::warning('Domains request stopped before sending.', ['operation_id' => $id, 'registrar' => $binding->registrarKey, 'exception_class' => $error::class]); }
@@ -78,7 +78,7 @@ final class RegistrarFactories
 
     /** A renewal runs inside the registrar's worker-local send scope, where it keeps one. */
     public static function withinRenewalScope(?AccountBinding $binding, int $id, \Closure $work): mixed
-    { return $binding?->registrarKey === 'enom' && (new Accounts($binding))->featureEnabled('renewal') ? EnomTestWriteReservation::run($binding, 'renewal', $id, $work) : $work(); }
+    { return $binding?->registrarKey === 'enom' && (new Accounts($binding))->featureEnabled('renewal') ? EnomWriteSend::run($binding, 'renewal', $id, $work) : $work(); }
 
     /** Whether the registrar's own local check holds this order now. The binding is read only where such a check exists. */
     public static function locallyHeld(\Paymenter\Extensions\Servers\Domains\Models\Operation $op, \Closure $binding): bool

@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Storefront\Checkout;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestDeadlineReached};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRules};
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
@@ -56,7 +56,7 @@ final class CartHandoffFailure
         ],
         RuntimeIneligible::class => [RuntimeIneligible::PROCESSING_DISABLED => 'processing_disabled'],
         ReadDeferred::class => [AccountReadBudget::UNAVAILABLE => 'account_read_budget_unavailable'],
-        EnomTestCallLimit::class => [EnomTestCallLimit::MESSAGE => 'test_call_limit'],
+        EnomSendRefused::class => [EnomSendRefused::MESSAGE => 'test_call_limit'],
         IdentityRefused::class => [
             IdentityRefused::CREDENTIALS_REFUSED => 'identity_credentials_refused',
             IdentityRefused::UNAVAILABLE => 'identity_unavailable',
@@ -83,7 +83,7 @@ final class CartHandoffFailure
         $key=self::key($error);
         return ['exception_class'=>$error::class,'exception_message_key'=>$key,'phase'=>$phase,
             'cause'=>$error instanceof WriteHeld?$error->reason:($error instanceof ReadDeferred?'read_deferred':$key),
-            'disposition'=>$error instanceof ReadDeferred||$error instanceof EnomTestCallLimit?'deferred':'refused',
+            'disposition'=>$error instanceof ReadDeferred||$error instanceof EnomSendRefused?'deferred':'refused',
             ...($error instanceof EligibilityUnconfirmed&&$error->registrarCode!==null?['registrar_code'=>$error->registrarCode]:[])];
     }
     public static function key(\Throwable $error): string

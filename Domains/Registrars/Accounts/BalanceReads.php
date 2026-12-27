@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\{DB,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Disposition,DriverResult,Money,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 /** Recording never changes a spending guard's result or makes another provider request. */
 final class BalanceReads
@@ -30,7 +30,7 @@ final class BalanceReads
     {
         $consumed=$context->budget->remaining()<$remaining;
         if($error!==null){
-            if(!$consumed||$error instanceof ReadDeferred||$error instanceof EnomTestCallLimit||$error instanceof \PDOException){return;}
+            if(!$consumed||$error instanceof ReadDeferred||$error instanceof EnomSendRefused||$error instanceof \PDOException){return;}
             $money=null;
         }
         if($money||$consumed){self::record($binding,$money,$context->now(),$source,$money?null:'read_failed');}

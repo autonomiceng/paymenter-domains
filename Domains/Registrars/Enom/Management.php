@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementDeferred,
 use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueRecords, OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceReads;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestWriteReservation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomPurchaseSend, EnomWriteSend};
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Capabilities, Capability, Environment, RequestContext, Support,
 };
@@ -35,13 +35,13 @@ final class Management extends ManagementProtocol
     }
     protected function withinProviderReservation(Operation $op, \Closure $work): mixed
     {
-        $enter = fn() => $work(EnomTestCalls::refusalGeneration());
+        $enter = fn() => $work(EnomPurchaseSend::refusalGeneration());
         if (!$this->testManagement || !(new Accounts($this->binding))->featureEnabled('management')) { return $enter(); }
         if (!$this->matchesOperation($op)) { throw new WriteHeld('write_acceptance_required'); }
-        return EnomTestWriteReservation::run($this->binding, 'management', (int)$op->id, $enter);
+        return EnomWriteSend::run($this->binding, 'management', (int)$op->id, $enter);
     }
     protected function preparationRefusal(int $generation): ?string
-    { return $this->testManagement && EnomTestCalls::refusedSince($generation) ? 'test_capacity' : null; }
+    { return $this->testManagement && EnomPurchaseSend::refusedSince($generation) ? 'test_capacity' : null; }
     public function observationCapabilities(): array
     { return RegistrarRegistry::observationCapabilities($this->binding->registrarKey); }
     public function capabilities(): Capabilities

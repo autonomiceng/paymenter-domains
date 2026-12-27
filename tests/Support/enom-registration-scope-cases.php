@@ -8,33 +8,33 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestCallLimit};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomPurchaseSend, EnomSendRefused};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-sales-fixture.php';
 $reader=$bindings->reader($server->id,true);$generalReader=$bindings->reader($server->id);
 $unpaidOp=Domain::where('domain','unpaid-test-placeholder.com')->sole()->operations()->sole();
 $op=Domain::where('domain','paid-test-placeholder.com')->first()?->operations()->sole();
 config(['domains.enom_test_sends_per_day'=>500]);$beforeCalls=count($GLOBALS['enomWire']['forms']);$beforeUsed=enomTestSendCount();
-try{EnomTestCalls::prepareSend($binding,true);throw new LogicException('Purchase requires an armed worker scope');}catch(EnomTestCallLimit){}
-try{EnomTestCalls::withPurchase(new AccountBinding('enom',$binding->serverId,Environment::Live,'live-uid'),fn()=>null);throw new LogicException('Purchase scope is TEST-only');}catch(EnomTestCallLimit){}
+try{EnomPurchaseSend::prepareSend($binding,true);throw new LogicException('Purchase requires an armed worker scope');}catch(EnomSendRefused){}
+try{EnomPurchaseSend::withPurchase(new AccountBinding('enom',$binding->serverId,Environment::Live,'live-uid'),fn()=>null);throw new LogicException('Purchase scope is TEST-only');}catch(EnomSendRefused){}
 $otherBinding=new AccountBinding('enom',$binding->serverId,Environment::Test,'another-test-uid');
-try{EnomTestCalls::withPurchase($binding,function()use($binding,$otherBinding):void{EnomTestCalls::reservePurchase($binding);EnomTestCalls::prepareSend($otherBinding,true);});throw new LogicException('Purchase scope binds the fingerprint');}catch(EnomTestCallLimit){}
-EnomTestCalls::withPurchase($binding,function()use($binding):void{
-    try{EnomTestCalls::prepareSend($binding,true);throw new LogicException('An unarmed Purchase scope cannot send');}catch(EnomTestCallLimit){}
-    expect(!EnomTestCalls::purchaseUnconsumed($binding->fingerprint),'An unarmed scope proves nothing unsent');
-    EnomTestCalls::reservePurchase($binding);
-    try{EnomTestCalls::reservePurchase($binding);throw new LogicException('A Purchase scope is armed once');}catch(EnomTestCallLimit){}
-    $day=EnomTestCalls::prepareSend($binding,true);same('',$day,'An armed TEST Purchase has no UTC day');
-    EnomTestCalls::authorizeSend($binding,true,$day);
-    expect(!EnomTestCalls::purchaseUnconsumed($binding->fingerprint),'A Purchase handed to cURL is never proven unsent');
-    try{EnomTestCalls::prepareSend($binding,true);throw new LogicException('Purchase scope is single-use');}catch(EnomTestCallLimit){}
-    try{EnomTestCalls::authorizeSend($binding,true,$day);throw new LogicException('A consumed Purchase cannot be authorized again');}catch(EnomTestCallLimit){}
-    expect(!EnomTestCalls::purchaseUnconsumed($binding->fingerprint),'Consumed stays sticky after a later refusal');
+try{EnomPurchaseSend::withPurchase($binding,function()use($binding,$otherBinding):void{EnomPurchaseSend::reservePurchase($binding);EnomPurchaseSend::prepareSend($otherBinding,true);});throw new LogicException('Purchase scope binds the fingerprint');}catch(EnomSendRefused){}
+EnomPurchaseSend::withPurchase($binding,function()use($binding):void{
+    try{EnomPurchaseSend::prepareSend($binding,true);throw new LogicException('An unarmed Purchase scope cannot send');}catch(EnomSendRefused){}
+    expect(!EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint),'An unarmed scope proves nothing unsent');
+    EnomPurchaseSend::reservePurchase($binding);
+    try{EnomPurchaseSend::reservePurchase($binding);throw new LogicException('A Purchase scope is armed once');}catch(EnomSendRefused){}
+    $day=EnomPurchaseSend::prepareSend($binding,true);same('',$day,'An armed TEST Purchase has no UTC day');
+    EnomPurchaseSend::authorizeSend($binding,true,$day);
+    expect(!EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint),'A Purchase handed to cURL is never proven unsent');
+    try{EnomPurchaseSend::prepareSend($binding,true);throw new LogicException('Purchase scope is single-use');}catch(EnomSendRefused){}
+    try{EnomPurchaseSend::authorizeSend($binding,true,$day);throw new LogicException('A consumed Purchase cannot be authorized again');}catch(EnomSendRefused){}
+    expect(!EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint),'Consumed stays sticky after a later refusal');
 });
-EnomTestCalls::withPurchase($binding,function()use($binding,$op):void{
-    EnomTestCalls::reservePurchase($binding);
-    expect(EnomTestCalls::purchaseUnconsumed($binding->fingerprint,(int)$op->id),'Unsent Purchase proof matches its operation scope');
-    expect(!EnomTestCalls::purchaseUnconsumed($binding->fingerprint,(int)$op->id+1),'Unsent Purchase proof rejects a different operation');
+EnomPurchaseSend::withPurchase($binding,function()use($binding,$op):void{
+    EnomPurchaseSend::reservePurchase($binding);
+    expect(EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint,(int)$op->id),'Unsent Purchase proof matches its operation scope');
+    expect(!EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint,(int)$op->id+1),'Unsent Purchase proof rejects a different operation');
 },(int)$op->id);
 same($beforeUsed,enomTestSendCount(),'Scope guard checks record no send attempt');
 same($beforeCalls,count($GLOBALS['enomWire']['forms']),'Scope guard checks never reach transport');
@@ -82,10 +82,10 @@ Cache::flush();Queue::fake();$before=count($GLOBALS['enomWire']['forms']);app(Ru
 Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$sealedLimitOp->id);
 same($before,count($GLOBALS['enomWire']['forms']),'Runtime scheduler queues released TEST write without provider traffic');
 $rolloverStart=$clock->at;$rolloverUsed=enomTestSendCount();
-EnomTestCalls::withPurchase($binding,function()use($binding,$clock):void{
-    EnomTestCalls::reservePurchase($binding);$clock->at=$clock->at->modify('+1 day');
-    same('',EnomTestCalls::prepareSend($binding,true),'An armed TEST Purchase has no UTC day to cross');
-    expect(EnomTestCalls::purchaseUnconsumed($binding->fingerprint),'A day change alone does not consume the Purchase');
+EnomPurchaseSend::withPurchase($binding,function()use($binding,$clock):void{
+    EnomPurchaseSend::reservePurchase($binding);$clock->at=$clock->at->modify('+1 day');
+    same('',EnomPurchaseSend::prepareSend($binding,true),'An armed TEST Purchase has no UTC day to cross');
+    expect(EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint),'A day change alone does not consume the Purchase');
 });
 $clock->at=$rolloverStart;same($rolloverUsed,enomTestSendCount(),'Scope checks across a day change record no attempt');
 Cache::flush();$deadlineUsed=enomTestSendCount();$slowCounter=false;

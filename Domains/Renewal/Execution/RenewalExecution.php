@@ -29,7 +29,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls, EnomTestWriteReservation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomSendRefused, EnomPurchaseSend, EnomWriteSend};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{LateRenewalQuote, RenewalCycles, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 /** One sealed attempt. A durable row, request or admission decision is never a live grant. */
@@ -58,7 +58,7 @@ final class RenewalExecution
         [$capture, $admissionClaim] = $capture;
         // The account slot is reserved once. The second complete assessment refreshes every provider fact.
         $deadline = min($finishCap, $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+'.RenewalAdmission::READ_SECONDS.' seconds'));
-        $refusals=EnomTestCalls::refusalGeneration();$first = $this->admission->check($capture, $deadline);
+        $refusals=EnomPurchaseSend::refusalGeneration();$first = $this->admission->check($capture, $deadline);
         $ready=null;
         try {
             RenewalRedemption::save($seed, $capture, $first->status, $this->clock->now());
@@ -74,7 +74,7 @@ final class RenewalExecution
             if (($frozen = LateRenewalQuote::deadline(Operation::findOrFail($id))) !== null) { $until = min($until, $frozen); }
             $reservedContext=new RequestContext($binding,RequestOrigin::Background,$until,new RequestBudget(1),$this->clock,Runtime::limiter());
             return $writer->withinReservation(Operation::findOrFail($id),fn()=>$reservedContext->withReservedWire(function()use($seed,$id,$binding,$name,$stamp,$ready,$until,$writer,$admissionClaim,$reservedContext) {
-            EnomTestWriteReservation::reserve($binding,'renewal',$ready->cost);
+            EnomWriteSend::reserve($binding,'renewal',$ready->cost);
             $writer->reservePurchase($name,(int)Operation::findOrFail($id)->term,$ready->cost);
             $descriptor = FreshTransaction::run(fn () => $this->seal(HoldingLocks::take($seed), $id, $binding, $name, $stamp, $ready, $until, $writer, $admissionClaim, $reservedContext));
             return $descriptor?$this->dispatch($seed,$id,$descriptor,$reservedContext,$writer):Operation::findOrFail($id);
@@ -169,7 +169,7 @@ final class RenewalExecution
             $l = $locks->facts();
             $reason = $error instanceof RenewalRefused ? $error->reason : ($error instanceof ReadDeferred?RenewalCode::Rate:RenewalCode::Changed);
             $retry = in_array($reason, [RenewalCode::Rate, RenewalCode::Reads, RenewalCode::Balance, RenewalCode::Changed, RenewalCode::Acceptance], true);
-            $cap=(new Accounts(AccountBindings::binding($l['account'])))->featureEnabled('renewal')&&($error instanceof EnomTestCallLimit||EnomTestCalls::refusedSince($refusals));
+            $cap=(new Accounts(AccountBindings::binding($l['account'])))->featureEnabled('renewal')&&($error instanceof EnomSendRefused||EnomPurchaseSend::refusedSince($refusals));
             $guard=$error instanceof WriteHeld&&$error->reason==='namesilo_account_guard';
             if($reason===RenewalCode::Balance&&($until=($ready??$first)->renewalUntil)!==null){
                 FundsWaits::startRenewalWait($op, $until);
@@ -179,7 +179,7 @@ final class RenewalExecution
             if($wait===null){$reason=RenewalCode::State;$retry=false;}
             $pause=$error instanceof RenewalHold&&$error->reason===LateRenewal::PAUSED;
             $this->hold($op, $l,$pause?LateRenewal::PAUSED:($guard?'namesilo_account_guard':($cap?'enom_test_renewal_call_cap':$reason->value)),($pause||$retry)&&!$cap&&!$guard,
-                $cap?['send_refusal'=>$error instanceof EnomTestCallLimit?$error->reason:'send_check']:($wait??[]));
+                $cap?['send_refusal'=>$error instanceof EnomSendRefused?$error->reason:'send_check']:($wait??[]));
         }
     }
     private function dispatch($seed,int $id,AdmittedOperation $descriptor,RequestContext $context,RenewalWriter $writer): Operation

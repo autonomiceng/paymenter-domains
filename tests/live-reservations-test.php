@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{ApiCallLimits, EnomLive, EnomTestCallLimit};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{ApiCallLimits, EnomLive, EnomSendRefused};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
@@ -126,7 +126,7 @@ config(['domains.enom_live.accounts.live-cap-uid'=>['fingerprint'=>$capped->fing
 EnomLiveCalls::reserve($capped);EnomLiveCalls::reserve($capped);
 $ticket=Review::ticket($staff->id,$capped->serverId,null,'call_limits',Review::stamp($capped->serverId,null));
 ApiCallLimits::save(new Review($staff->id,$capped->serverId,null,'call_limits',$ticket,'Adjust our Live runaway guard'),['day'=>1,'minute'=>3]);
-$refused=false;try{EnomLiveCalls::reserve($capped);}catch(EnomTestCallLimit){$refused=true;}
+$refused=false;try{EnomLiveCalls::reserve($capped);}catch(EnomSendRefused){$refused=true;}
 expect($refused,'A lowered Live cap counts for the next reservation');
 same(['25.00',2],[EnomLive::account($capped)['daily_spend_limit_usd'],(int)DB::table(EnomLiveCallSchema::TABLE)->where('account',hash('sha256','live-cap-uid'))->value('used')],
     'Lowering keeps the spend ceiling and never resets reservations');

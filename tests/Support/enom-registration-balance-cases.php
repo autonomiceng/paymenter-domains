@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-sales-fixture.php';
 $reader=$bindings->reader($server->id,true);$generalReader=$bindings->reader($server->id);
@@ -18,7 +18,7 @@ config(['domains.enom_test_sends_per_day'=>0]);same('Our test send limit is 0, s
 $balanceBeforeRefusal=fixtureBalance((int) $server->id);
 $capRead=static fn()=>new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),
     new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1),$clock,Runtime::limiter());
-try{\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceReads::read($reader,$capRead(),'manual');throw new LogicException('Zero cap must refuse');}catch(EnomTestCallLimit){}
+try{\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceReads::read($reader,$capRead(),'manual');throw new LogicException('Zero cap must refuse');}catch(EnomSendRefused){}
 same((array)$balanceBeforeRefusal,(array)fixtureBalance((int) $server->id),'A local cap refusal preserves reviewed USD balance evidence');
 same($beforeUsed,enomTestSendCount(),'Zero cap does not increment');same($beforeCalls,count($GLOBALS['enomWire']['forms']),'Zero cap refuses before transport send');
 $clock->at=$clock->at->modify('+61 seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());Cache::flush();
@@ -30,7 +30,7 @@ $evidenceAfter=fixtureBalance((int) $server->id);
 same($evidenceBefore,array_intersect_key((array)$evidenceAfter,array_flip(['amount','currency','source','attempted_at','read_at','last_error_code'])),'Staff cap refusal preserves the prior successful USD evidence');
 config(['domains.enom_test_sends_per_day'=>'50']);same('Our test send limit on this site is invalid, so no Enom test requests are sent. Ask your site admin to fix it.',TestReservationPolicy::facts('test-uid'),'Non-integer limit wording says who fixes it');
 $beforeCalls=count($GLOBALS['enomWire']['forms']);$beforeUsed=enomTestSendCount();
-try{\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceReads::read($reader,$capRead(),'manual');throw new LogicException('Non-integer cap must refuse');}catch(EnomTestCallLimit){}
+try{\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceReads::read($reader,$capRead(),'manual');throw new LogicException('Non-integer cap must refuse');}catch(EnomSendRefused){}
 same($beforeUsed,enomTestSendCount(),'Non-integer cap refuses without increment');same($beforeCalls,count($GLOBALS['enomWire']['forms']),'Non-integer cap refuses before transport send');
 config(['domains.enom_test_sends_per_day'=>500]);
 $clock->at=$clock->at->modify('+61 seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());Cache::flush();

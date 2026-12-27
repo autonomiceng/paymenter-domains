@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Work;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 /** Closed vocabulary only: never derive a diagnostic from an exception message. */
 enum RuntimeReason: string
@@ -27,7 +27,7 @@ enum RuntimeReason: string
     public static function failure(\Throwable $e): string
     {
         return match(true){
-            $e instanceof EnomTestCallLimit=>'enom_test_call_cap',
+            $e instanceof EnomSendRefused=>'enom_test_call_cap',
             $e instanceof WriteHeld=>$e->reason,
             $e instanceof RenewalRefused=>$e->reason->value,
             $e instanceof \Illuminate\Database\QueryException,$e instanceof \PDOException=>self::DatabaseFailed->value,

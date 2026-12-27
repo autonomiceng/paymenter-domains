@@ -7,7 +7,7 @@ require_once __DIR__.'/renewal-attempts.php';
 use App\Models\Invoice;
 use Illuminate\Support\Facades\{Cache, DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, Price};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomWriteSend;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver;
@@ -101,7 +101,7 @@ $compose = static function ($binding, bool $enabled = true) use ($renewBindings,
         same('no', $params['UseCreditCard'], 'Account balance only'); $state->writes++; $state->lastWrite = [$command,$params];
         if ($state->afterWrite) { ($state->afterWrite)(); }
         // As the installed exchange does right before the send: an armed reservation is used up.
-        if (($day = EnomTestWriteReservation::prepare($binding, 'renewal')) !== null) { EnomTestWriteReservation::consume($binding, 'renewal', $day); }
+        if (($day = EnomWriteSend::prepare($binding, 'renewal')) !== null) { EnomWriteSend::consume($binding, 'renewal', $day); }
         if ($state->lost) { throw $state->lost instanceof Throwable ? $state->lost : new RuntimeException('Synthetic lost response'); }
         if ($state->writeReply ?? null) { return $state->writeReply; }
         if ($command === 'UpdateExpiredDomains') { return '<interface-response><Command>'.$command.'</Command><ErrCount>0</ErrCount><Done>true</Done><ReactivateDomainName><Status>true</Status><OrderID>'.$state->order.'</OrderID></ReactivateDomainName></interface-response>'; }

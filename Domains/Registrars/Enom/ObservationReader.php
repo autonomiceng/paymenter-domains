@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment,ReadCommand as R,ResponseParser,ProtocolResult};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 /** Read-only composition over the accepted identity/record discovery contract. */
 final class ObservationReader implements ReadPort
 {
@@ -82,7 +82,7 @@ final class ObservationReader implements ReadPort
         $observed=$c->observationReply($r->name,$command->value);
         if ($observed!==null) { return $observed; }
         try { $body=$c->withinRead($this->binding,fn($remaining)=>($this->exchange->getValue())($origin,$command->value,$p,min(25000,$remaining))); }
-        catch (ReadDeferred|EnomTestCallLimit|\PDOException $e) { throw $e; }
+        catch (ReadDeferred|EnomSendRefused|\PDOException $e) { throw $e; }
         catch (\Throwable) { throw new \RuntimeException(\Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::TRANSPORT_UNAVAILABLE); }
         if (!is_string($body)||strlen($body)>1048576) { throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::RESPONSE_UNAVAILABLE); }
         $v=(new ResponseParser)->parse($command,$body);

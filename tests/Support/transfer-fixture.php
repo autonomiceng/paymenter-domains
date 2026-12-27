@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, QuoteEvidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance, WriteFeatures};
@@ -153,8 +153,8 @@ foreach (['enom','namesilo'] as $key) {
 $freshBindings = new AccountBindings($registry); $claims = new OperationClaims($bindings,$clock,$caps??null);
 $exchange = static function ($origin,$command,$p,$timeout) use ($state,&$binding): string {
     // Even a lost response consumed the one purchase admitted at the wire boundary.
-    if ($command==='TP_CreateOrder' && EnomTestCalls::purchaseUnconsumed($binding->fingerprint)) {
-        EnomTestCalls::authorizeSend($binding,true,EnomTestCalls::prepareSend($binding,true));
+    if ($command==='TP_CreateOrder' && EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint)) {
+        EnomPurchaseSend::authorizeSend($binding,true,EnomPurchaseSend::prepareSend($binding,true));
     }
     same(0,DB::transactionLevel(),'Wire outside locks'); expect($timeout > 0 && $timeout <= 25000,'Bounded wire'); $state->calls[] = $command;
     $reply = ['code'=>300,'detail'=>'synthetic'];

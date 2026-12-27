@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{CostUnit,Environment,QuoteEvidenc
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend;
 fixtureTransferSite();
 $writer=(object)['calls'=>0];
 $paidRegistry=new RegistrarRegistry;
@@ -31,7 +31,7 @@ $paidExchange=static function($origin,$command,$params,$timeout)use($writer):nev
     expect(in_array($command,['Purchase','TP_CreateOrder'],true),'Only the intended acquisition command');
     // A response can be lost only after the simulated registrar received the order.
     $binding=$writer->binding;
-    EnomTestCalls::authorizeSend($binding,true,EnomTestCalls::prepareSend($binding,true));
+    EnomPurchaseSend::authorizeSend($binding,true,EnomPurchaseSend::prepareSend($binding,true));
     expect($timeout>0&&$timeout<=25000,'Native payment bounded acquisition');$writer->calls++;
     throw new RuntimeException('Synthetic response lost after send');
 };
