@@ -119,7 +119,6 @@ same('read_failed', $worker->status($b)['failure'] ?? null, 'A list without one 
 $wire->renewEnabled = 'false'; $retry();
 same(false, $renewal()->enabled, 'A flag that says off withdraws it');
 $wire->renewEnabled = 'true';
-// Sync after durable provider success must survive the rest of the active writer turn.
 $clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b);
 $afterFeed = static function () use ($worker, $b, $clock): void {
     same($clock->now()->getTimestamp(), $worker->status($b)['succeeded_at'], 'The provider success is stored before the manual Sync');
@@ -130,9 +129,7 @@ $afterFeed = static function () use ($worker, $b, $clock): void {
 $before = count($wire->calls); $worker->accountTurn($b->serverId);
 same(5, count($wire->calls) - $before, 'Sync after provider success does not start an overlapping feed');
 $worker->accountTurn($b->serverId);
-same(10, count($wire->calls) - $before, 'Sync after provider success runs one feed on the next turn');
-$worker->accountTurn($b->serverId);
-same(10, count($wire->calls) - $before, 'Sync after provider success is consumed once');
+same(5, count($wire->calls) - $before, 'Sync while the prices just read are being saved asks for no second read');
 
 $factsBefore = count($wire->calls);
 $worker->requestFacts($b, 'co.uk'); $worker->requestFacts($b, 'co.uk');
@@ -157,9 +154,13 @@ $before = count($wire->calls); $worker->accountTurn($b->serverId); $wire->during
 same(2, count($wire->calls) - $before, 'A pending feed batch cannot starve requested facts');
 same(0, $worker->status($b)['remaining'], 'Saved feed observations drain without rereading prices');
 $before = count($wire->calls); $worker->accountTurn($b->serverId);
-same(5, count($wire->calls) - $before, 'Manual Sync during buffer drain starts one feed after the buffer empties');
-$worker->accountTurn($b->serverId);
-same(5, count($wire->calls) - $before, 'Manual Sync during buffer drain is consumed once');
+same(0, count($wire->calls) - $before, 'Manual Sync while prices are being saved starts no second read');
+// Work that reads no prices holds the account too. A Sync pressed then starts one read when it ends.
+$clock->time = $clock->time->modify('+61 seconds'); $worker->requestFacts($b, 'suffixab');
+$wire->during = static function ($command) use ($worker, $b): void { if ($command === ReadCommand::TldInfo) { $worker->sync($b); } };
+$worker->accountTurn($b->serverId); $wire->during = null;
+$before = count($wire->calls); $worker->accountTurn($b->serverId); $worker->accountTurn($b->serverId);
+same(5, count($wire->calls) - $before, 'Manual Sync during another read is answered once, right after it');
 // Slow saves: the turn stops after its minute, well inside its 300-second lease.
 $clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b);
 $slow = static function () use (&$slow, &$afterFeed, $clock): void { $clock->time = $clock->time->modify('+50 seconds'); $afterFeed = $slow; };
@@ -199,8 +200,14 @@ same('retrying', $feedFailure['state'], 'A feed failure exposes its automatic re
 same($lastGood, $feedFailure['succeeded_at'], 'Feed failure retains the previous success timestamp');
 same($clock->now()->getTimestamp() + 120, $feedFailure['due_at'], 'A feed failure stores its retry backoff');
 $before = count($wire->calls); $worker->sync($b); $worker->accountTurn($b->serverId);
-same($before, count($wire->calls), 'Manual Sync coalesces with a scheduled failure retry');
-$wire->fail = null; $clock->time = $clock->time->modify('+121 seconds'); $worker->accountTurn($b->serverId); $worker->accountTurn($b->serverId);
+same([$before, $feedFailure['failed_at'] + 60], [count($wire->calls), $worker->status($b)['due_at']], 'Staff’s Sync after a failure starts a minute after the last try');
+$worker->sync($b, RequestOrigin::Background); same($feedFailure['failed_at'] + 60, $worker->status($b)['due_at'], 'The daily hint does not move it');
+$clock->time = $clock->time->modify('+61 seconds'); $worker->accountTurn($b->serverId); $second = $worker->status($b);
+expect(count($wire->calls) > $before, 'Staff’s Sync reads before the automatic retry would');
+same($clock->now()->getTimestamp() + 600, $second['due_at'], 'A Sync that fails too leaves the longer automatic wait');
+$wire->fail = null; $feedFailure = $second; $clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b);
+$worker->accountTurn($b->serverId); $worker->accountTurn($b->serverId);
+same(null, $worker->status($b)['failure'], 'After the cause is fixed, one Sync reads the prices without the ten minute wait');
 same($feedFailure['failed_at'], $worker->status($b)['failed_at'], 'Feed recovery preserves failure age');
 same($factBytes, Tld::where('server_id', $b->serverId)->where('tld', 'co.uk')->value('catalogue_facts'), 'Feed retries never refresh metadata age');
 
@@ -226,8 +233,9 @@ same($siloStatus, $worker->status($n, 'com'), 'Repeated hints leave current fact
 $clock->time = $clock->time->modify('+31 days');
 $costBytes = DB::table('domains_prices')->where('server_id', $b->serverId)->where('tld', 'com')->orderBy('id')->get()->toJson();
 $before = count($wire->calls); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);
-same(6, count($wire->calls) - $before, 'All three expired endings get two reads before the next account feed');
-foreach (['co.uk','org','suffixaa'] as $ending) {
+$requested = ['co.uk','org','suffixab','suffixaa'];
+same(2 * count($requested), count($wire->calls) - $before, 'Each expired ending gets two reads before the next account feed');
+foreach ($requested as $ending) {
     same($clock->now()->getTimestamp(), $worker->status($b, $ending)['succeeded_at'], 'Refresh saves each requested ending');
 }
 same('ready', $worker->status($n, 'com')['state'], 'Expired NameSilo facts refresh from the account list');
@@ -355,7 +363,7 @@ same(2, count($wire->calls) - $before, 'Sold-set facts expire independently and 
 $fixtureClock->instant = $clock->now()->modify('+1 minute');
 [$scheduler,$listWire,$minute] = OfferFixture::scheduled($b,$fixtureClock,$fixturePorts->writer(),$bindings);
 $account = DB::table('domains_accounts')->where('server_id',$b->serverId);
-foreach (['first list'] as $task) {
+foreach (['first list','Sync after repair'] as $task) {
     [$today,$tenfold,$turns,$calls] = OfferFixture::BUDGETS[$task];
     foreach ([$today,$tenfold] as $scale => $size) {
         $listWire->calls = [];

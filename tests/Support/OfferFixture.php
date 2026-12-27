@@ -50,6 +50,7 @@ final class OfferFixture
         'sold facts' => [19, null, [1], 2],
         'both'       => [19, 190, [4,35], 7],
         'first list' => [587, 5870, [1,1], 5],
+        'Sync after repair' => [587, 5870, [1,1], 5],
     ];
 
     public static function endings(int $count): array

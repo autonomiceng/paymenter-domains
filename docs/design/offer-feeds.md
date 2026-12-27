@@ -69,7 +69,9 @@ range 24–168) covers every account. No environment override exists. `Catalogue
 the same policy to the original observation time. Enom metadata retains its independent lifetime.
 The account feed remains daily, leaving room for one missed run at the default age. A failed feed retries after
 2, 10, 60 and then 360 minutes (`Catalogue/Feed/FeedTurn::backoff`); a feed of more than 5,000 endings, or whose stored list
-with withdrawals passes 8 MiB, is refused (`FeedTurn`).
+with withdrawals passes 8 MiB, is refused (`FeedTurn`). Staff can request an earlier retry with Sync.
+The next price read starts no sooner than one minute after the previous attempt and still requires
+registrar capacity. A request during a price read or while its saved list drains starts no second read.
 Staff can record selling intent while metadata is unknown or expired; the offer stays closed.
 Selected, enabled staff sales request facts after a staff edit and when the bounded account
 rotation finds unknown/expired metadata. Discovery alone never queues the whole catalogue.
