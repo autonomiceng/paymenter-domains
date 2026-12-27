@@ -194,9 +194,15 @@ td.domains-history-detail{min-width:20rem}
 @media (pointer:coarse), (max-width:39.99rem){
     :where(.domains-panel-row-a a.fi-ac-link-action){min-width:44px;min-height:44px}
 }
+{{-- Put navigation below the value so it never takes width from the name. The label stays in its usual column. --}}
+.domains-panel-row[data-domains-row=fact]:has(>.domains-panel-row-a a.fi-ac-link-action[href])>:is(.domains-panel-row-v,.domains-panel-row-a){grid-column:2/-1}
+.domains-panel-row[data-domains-row=fact]>.domains-panel-row-a:has(a.fi-ac-link-action[href]){justify-self:start;justify-content:flex-start}
+@media(max-width:39.99rem){
+    .domains-panel-row[data-domains-row=fact]:has(>.domains-panel-row-a a.fi-ac-link-action[href])>:is(.domains-panel-row-v,.domains-panel-row-a){grid-column:1/-1}
+}
 {{-- One action on a phone sits beside the label and the value, centred on the row. Real specificity, so a skin can't put it back beside the value alone. --}}
-@media(max-width:39.99rem){.domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns)):has(>.domains-panel-row-a:not(:empty))>.domains-panel-row-k{grid-column:1}
-.domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns))>.domains-panel-row-a:not(:empty){grid-area:1/2/span 2;align-self:center}}
+@media(max-width:39.99rem){.domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns),:has(>.domains-panel-row-a a.fi-ac-link-action[href])):has(>.domains-panel-row-a:not(:empty))>.domains-panel-row-k{grid-column:1}
+.domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns),:has(>.domains-panel-row-a a.fi-ac-link-action[href]))>.domains-panel-row-a:not(:empty){grid-area:1/2/span 2;align-self:center}}
 {{-- Two actions on a phone: their own line under the value, from the left. Real specificity, so a skin's end alignment can't put them back beside the value. --}}
 @media(max-width:39.99rem){.domains-panel-row[data-domains-actions]>.domains-panel-row-a,.domains-panel-row[data-domains-actions]>.domains-panel-row-a .fi-ac{grid-column:1/-1;justify-content:flex-start}}
 :where(.domains-panel-nw){white-space:nowrap}:where(.domains-panel-nw .domains-help){display:inline-flex;vertical-align:middle}
