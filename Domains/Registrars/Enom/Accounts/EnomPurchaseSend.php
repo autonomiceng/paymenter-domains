@@ -25,7 +25,7 @@ final class EnomPurchaseSend
     { for($cause=$error;$cause!==null;$cause=$cause->getPrevious()){if($cause instanceof EnomSendRefused){return true;}} return false; }
     /** A LIVE reservation is valid only on its UTC day. TEST scopes are armed with '' and have no day. */
     public static function assertReservedDay(string $day): void
-    { if ($day!==''&&$day!==self::day()) { ++self::$refusalGeneration;throw new EnomSendRefused; } }
+    { if ($day!==''&&$day!==self::day()) { self::refuse(); } }
     /** Open a single-request Purchase scope; it is armed after preflight and before seal. */
     public static function withPurchase(AccountBinding $binding, \Closure $work, ?int $operationId=null,string $action='registration'): mixed
     {

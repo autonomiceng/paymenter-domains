@@ -53,7 +53,11 @@ for($cycle=0;$cycle<2;$cycle++){
         $foreign=clone $op;$foreign->$field=$field==='server_id'?$op->server_id+1:str_repeat('a',64);$entered=false;
         commerceReject(fn()=>$writer->withinReservation($foreign,static function()use(&$entered){$entered=true;}));same(false,$entered,'Foreign renewal '.$field.' cannot enter reservation');
     }
-    if($cycle===0){$row=config($GLOBALS['nsAccountKey']);foreach(['cap','off'] as $refusal){ // Off: the site list no longer names the account.
+    if($cycle===0){$row=config($GLOBALS['nsAccountKey']);$today=$clock->instant; // Yesterday's calls are used up just before the seal.
+        $clock->instant=$today->modify('-1 day');$observeTerms();(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations(new NameSiloLiveReservationPolicy))->reserve($binding);config([$GLOBALS['nsAccountKey']=>['daily_call_cap'=>nsUsage($binding)['used']]+$row]);$limited=$engine->run($op->id,$writer);config([$GLOBALS['nsAccountKey']=>$row]);
+        same(['queued','renewal_rate_limited',null,false],[$limited->state,$limited->safe_code,renewalAttempt($limited),RenewalRetries::readDue($limited,$clock->now())],'A renewal stopped by our limit waits in the queue');
+        $clock->instant=$today;$observeTerms();Cache::flush();same(true,RenewalRetries::readDue($limited,$today),'It is tried again after the limit resets');
+        foreach(['cap','off'] as $refusal){ // Off: the site list no longer names the account.
         config([$GLOBALS['nsAccountKey']=>['daily_spend_limit_usd'=>$refusal==='cap'?'0.00':'1000.00']+$row]);
         $before=nsUsage($binding);if($refusal==='off'){config([$GLOBALS['nsAccountKey']=>null]);}$result=$engine->run($op->id,$writer);config([$GLOBALS['nsAccountKey']=>$row]);
         expect(renewalAttempt($result)===null,'Local cap/Off refuses before the renewal seal');same($before['spend_micros'],nsUsage($binding)['spend_micros'],'No refused purchase spend');
@@ -67,7 +71,7 @@ for($cycle=0;$cycle<2;$cycle++){
     same($money,$nativeMoney(),'Renewal execution preserves native finance and jobs');same($before['spend_micros']+($mode==='success'?$years*8950000:0),nsUsage($binding)['spend_micros'],'A sent renewal keeps its reservation and a local refusal returns it');
     same($cycle===0?'pending':'held',$result->state,'Renewal accepted or strictly unsent');
     $sent=$GLOBALS['nsPhysical'];$engine->run($op->id,$writer);same($sent,$GLOBALS['nsPhysical'],'Original sealed renewal never replays');
-    if($cycle===0){
+    if($cycle===0){same(1,count(array_keys($sent,'renewDomain',true)),'The renewal the limit stopped is sent once');
         $wire->historyYears='2';$wire->historyTotal='17.90';$wire->historyId='902';$wire->expiry='2029-10-18';$wire->historyAction='renewal';$wire->historyDate=$clock->now()->setTimezone(new \DateTimeZone('America/Los_Angeles'))->modify('+1 second')->format('Y-m-d H:i:s');
         \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances::save(new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'namesilo_renewal_v1'));
         $clock->instant=$clock->now()->modify('+301 seconds');$saved=$op->fresh()->only(['policy','safe_code']);$limited=[];

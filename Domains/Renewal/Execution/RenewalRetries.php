@@ -21,7 +21,7 @@ final class RenewalRetries
 {
     /** Registrar retries after the first sealed attempt. */
     public const LIMIT = 3;
-    /** The registrar could not be read, so nothing is known yet: the renewal is tried again on the balance schedule.
+    /** The registrar could not be read, or our own limit stopped us before sending: the renewal is tried again on the balance schedule.
      * In the last 3 days it can be sent every try stays 15 minutes apart, and no wait runs past the start or the end of
      * those days. Null once it can no longer be sent. */
     public static function readWait(Operation $op,Domain $d,\DateTimeImmutable $now): ?array
@@ -54,7 +54,7 @@ final class RenewalRetries
     { $send=$now->modify('+25 seconds');return self::sendUntil($op,$d)<=$send||FundsWaits::elapsed($op,$send); }
     public static function readDue(Operation $op,\DateTimeImmutable $now): bool
     {
-        return $op->safe_code!==RenewalCode::Reads->value||new \DateTimeImmutable($op->policy['renewal_execution']['eligible_at']??'@0')<=$now;
+        return !in_array($op->safe_code,[RenewalCode::Reads->value,RenewalCode::Rate->value],true)||new \DateTimeImmutable($op->policy['renewal_execution']['eligible_at']??'@0')<=$now;
     }
     public static function candidate(Operation $op): bool
     {return $op->action==='renew'&&$op->state==='held'&&$op->safe_code==='renewal_definitely_unsent';}

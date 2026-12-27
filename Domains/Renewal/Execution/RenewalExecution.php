@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, WriteHel
 use Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline;
 use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteFeatures, WriteMoney};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalDecision as AdmissionDecision, RenewalRequest};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
@@ -167,19 +167,22 @@ final class RenewalExecution
         $op = $locks->operation($id); [$revision, $token] = $admissionClaim; $claim = OperationAttempts::attempt($token, true);
         if ($op && RenewalDecision::awaitsAdmission($op->state) && $op->transition_revision === $revision && $claim?->current && !$claim->sealed() && !$claim->released && RenewalCycles::registrarVirgin($op)) {
             $l = $locks->facts();
-            $reason = $error instanceof RenewalRefused ? $error->reason : ($error instanceof ReadDeferred?RenewalCode::Rate:RenewalCode::Changed);
+            // A read keeps no error, so a refusal it met is taken from the send check itself.
+            $stopped=$error instanceof EnomSendRefused?$error->reason:(EnomPurchaseSend::refusedSince($refusals)?EnomPurchaseSend::refusalReason():null);
+            $limit=$stopped==='over_limit'||$error instanceof CallRefused&&$error->dailyCap!==null;
+            $reason = $limit||$error instanceof ReadDeferred ? RenewalCode::Rate : ($error instanceof RenewalRefused ? $error->reason : RenewalCode::Changed);
             $retry = in_array($reason, [RenewalCode::Rate, RenewalCode::Reads, RenewalCode::Balance, RenewalCode::Changed, RenewalCode::Acceptance], true);
-            $cap=(new Accounts(AccountBindings::binding($l['account'])))->featureEnabled('renewal')&&($error instanceof EnomSendRefused||EnomPurchaseSend::refusedSince($refusals));
+            $cap=$stopped!==null&&!$limit&&(new Accounts(AccountBindings::binding($l['account'])))->featureEnabled('renewal');
             $guard=$error instanceof WriteHeld&&$error->reason==='namesilo_account_guard';
             if($reason===RenewalCode::Balance&&($until=($ready??$first)->renewalUntil)!==null){
                 FundsWaits::startRenewalWait($op, $until);
             }
-            $wait=$reason===RenewalCode::Reads&&!$cap?RenewalRetries::readWait($op,$l['domain'],$this->clock->now()):[];
-            // Too late to send, so the unread renewal waits for staff, who can return the payment.
+            $wait=$limit||$reason===RenewalCode::Reads&&!$cap?RenewalRetries::readWait($op,$l['domain'],$this->clock->now()):[];
+            // Too late to send, so the renewal waits for staff, who can return the payment.
             if($wait===null){$reason=RenewalCode::State;$retry=false;}
             $pause=$error instanceof RenewalHold&&$error->reason===LateRenewal::PAUSED;
             $this->hold($op, $l,$pause?LateRenewal::PAUSED:($guard?'namesilo_account_guard':($cap?'enom_test_renewal_call_cap':$reason->value)),($pause||$retry)&&!$cap&&!$guard,
-                $cap?['send_refusal'=>$error instanceof EnomSendRefused?$error->reason:'send_check']:($wait??[]));
+                $cap?['send_refusal'=>$stopped]:($wait??[]));
         }
     }
     private function dispatch($seed,int $id,AdmittedOperation $descriptor,RequestContext $context,RenewalWriter $writer): Operation
