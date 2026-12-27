@@ -6,7 +6,7 @@ require __DIR__.'/Support/adopted-renewal.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 require_once __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth, Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices};
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding;
@@ -22,6 +22,27 @@ $fixture=adoptedRenewalFixture(); extract($fixture);
 $pinned=[$clock->time,Carbon\Carbon::getTestNow(),Carbon\CarbonImmutable::getTestNow()];
 $pin=static function()use($clock,$pinned):void{[$clock->time,$carbon,$immutable]=$pinned;Carbon\Carbon::setTestNow($carbon);Carbon\CarbonImmutable::setTestNow($immutable);};
 $fixed=[...$fixture,'pin'=>$pin];
+
+$cases['cutoff']=static function()use($fixed):void {extract($fixed);
+    $pin();
+    $clock->time = new DateTimeImmutable('2027-10-18T12:00:00Z');
+    app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $clock);
+    $observeRenewal();
+    Auth::login($staff);
+    $domain->update(['observation' => ['adoption_review' => ['near_due' => true]]]);
+    $notice = static fn () => DomainNotices::notice($domain->fresh());
+    expect(isset($notice()['action']), 'A late import without a renewal invoice needs staff follow-up');
+    $invoice = $billing->invoice($domain->id, $owner);
+    same(null, $notice(), 'The owner requested an invoice for the coming term');
+    \App\Helpers\ExtensionHelper::addPayment($invoice, null, $invoice->total);
+    same(['paid', null], [$invoice->fresh()->status, $notice()], 'A paid renewal awaiting the registrar still has an invoice');
+    $renewal = Operation::where('invoice_id', $invoice->id)->sole();
+    $renewal->update(['state'=>'held', 'safe_code'=>'renewal_funding_or_authority']);
+    $refundStaff = staffUser(['admin.domains.manage', 'admin.invoices.update']);
+    (new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock))->refundHeld($refundStaff, $renewal->id, 'service_cancelled');
+    \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::recoverDomain($domain->fresh(), $clock);
+    same(['paid', true], [$invoice->fresh()->status, isset($notice()['action'])], 'After a full refund staff need to follow up again');
+};
 
 // Two paid renewal cycles complete on the adoption anchor and keep the original provenance bytes.
 $cases['renewal']=static function()use($fixed):void {extract($fixed);

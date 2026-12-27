@@ -56,5 +56,6 @@ Staff with `admin.users.view` can search by name or email. Other staff enter a c
    If you lose the reply, look up the name in Domains before trying again.
 
 Renewals use the price in effect when the invoice is made. From the payment due date
-onward, no renewal invoice goes out before expiry. Check with the customer about renewal.
+onward, no automatic renewal invoice goes out before expiry, but the owner can still request
+a renewal if Early renewal is on. Check with the customer about renewal.
 If Late renewal is enabled, an eligible domain can still be billed after expiry.

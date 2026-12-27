@@ -56,7 +56,7 @@ final readonly class Accounts
     /** A NameSilo TEST account not made by local enrollment, so it sells only with a saved enrollment of its own. */
     public static function unenrolled(AccountBinding $b, Account $account): bool
     { return $b->registrarKey === 'namesilo' && $b->environment === Environment::Test && !LocalAccountEnrollment::enrolled($account); }
-    public static function usesApiUser(string $registrar): bool { return $registrar === 'enom'; }
+    public static function usesApiUser(string $registrar): bool { return isset(Profiles::of($registrar)?->credentialLabels['uid']); }
     public static function transferStatusAddressable(string $registrar, mixed $reference): bool
     {
         return match ($registrar) {

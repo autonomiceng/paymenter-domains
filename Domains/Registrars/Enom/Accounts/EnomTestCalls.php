@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 /**
  * The single-request Purchase scope and the typed "refused before sending" path.
- * EnomTestSendLimit counts TEST sends; EnomLiveCalls reserves LIVE days.
+ * TestReservationPolicy counts TEST sends; EnomLiveCalls reserves LIVE days.
  */
 final class EnomTestCalls
 {
@@ -60,7 +60,7 @@ final class EnomTestCalls
         }
         return self::$purchase->reservedDay;
     }
-    /** Called after EnomTestSendLimit admits the send; only curl_exec follows. */
+    /** Called after TestReservationPolicy admits the send; only curl_exec follows. */
     public static function authorizeSend(AccountBinding $binding, bool $purchase, string $day): void
     {
         if ($binding->registrarKey!=='enom') { throw new EnomTestCallLimit; }

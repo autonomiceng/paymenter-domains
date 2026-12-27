@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestSendLimit};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestCallLimit};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-sales-fixture.php';
@@ -32,12 +32,13 @@ $unpaidOp=Domain::where('domain','unpaid-test-placeholder.com')->sole()->operati
 $op=Domain::where('domain','paid-test-placeholder.com')->first()?->operations()->sole();
 // Isolate the limiter after synthetic clock jumps, then enter the worker on the
 // last second to verify preflight rollover with the reviewed price still current.
-config(['domains.enom_test_sends_per_day'=>500]);$clock->at=new DateTimeImmutable('2026-10-21T23:59:59Z');Cache::flush();
+config(['domains.enom_test_sends_per_day'=>500]);$clock->at=new DateTimeImmutable('2026-10-21T23:59:59Z');Carbon\Carbon::setTestNow($clock->at);Carbon\CarbonImmutable::setTestNow($clock->at);Cache::flush();
 DB::table('domains_read_budgets')->where('server_id',$server->id)->delete();$midnightOp=$new(placeholderComFixtureName('preflight-midnight-placeholder.com'));$midnightUsed=enomTestSendCount();$before=count($GLOBALS['enomWire']['forms']);
 $GLOBALS['advanceDuringPreflight']=true;$worker->operation($midnightOp->id);
 same(['Check','PE_GetProductPrice','GetBalance','Purchase'],array_column(array_slice($GLOBALS['enomWire']['forms'],$before),'Command'),'Preflight may cross UTC midnight before arming Purchase; reconciliation waits for completion proof');
 same('pending',$midnightOp->fresh()->state,'Midnight during preflight does not create a false cap hold');
 same($midnightUsed+4,enomTestSendCount(),'Preflights and Purchase each record one attempt across UTC midnight');
+expect(DB::table('domains_enom_live_calls')->where('day','2026-10-22')->exists(),'The count carries into the new UTC day');
 expect($a->fresh()->processing_enabled,'Catalogue-off regression starts after staff enabled processing');$catalogueCart=commerceCart($user);commerceAdd($catalogueCart,$product,placeholderComFixtureName('catalogue-off-processing-placeholder.com'));config(['domains.enom_identity.environment'=>null]);$counts=[App\Models\Order::count(),App\Models\Invoice::count(),App\Models\InvoiceTransaction::count(),count($GLOBALS['enomWire']['forms'])];
 commerceCheckout($user,$catalogueCart)->assertDispatched('notify',fn($event,$params)=>$params[0]['type']==='error');same($counts,[App\Models\Order::count(),App\Models\Invoice::count(),App\Models\InvoiceTransaction::count(),count($GLOBALS['enomWire']['forms'])],'Catalogue key-off with processing enabled creates no order, invoice, payment, or Purchase');config(['domains.enom_identity.environment'=>'test']);
 Auth::setUser($staff);

@@ -6,8 +6,7 @@
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
  "Admin/Actions/SettingsRefusals.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
-  "Registrars\\Enom\\Accounts\\EnomTestSendLimit"
+  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
  ],
  "Catalogue/StaffCommands.php": [
   "Registrars\\Enom\\Accounts\\ApiCallLimits"
@@ -140,8 +139,7 @@
  ],
  "Staff/Settings/RegistrarFacts.php": [
   "Registrars\\Enom\\Accounts\\ApiCallLimits",
-  "Registrars\\Enom\\Accounts\\EnomLive",
-  "Registrars\\Enom\\Accounts\\EnomTestSendLimit"
+  "Registrars\\Enom\\Accounts\\EnomLive"
  ],
  "Staff/Settings/StaffSettingsReview.php": [
   "Registrars\\Accounts\\EnomLiveActivation",

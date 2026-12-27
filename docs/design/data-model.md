@@ -93,7 +93,7 @@ Steps, attempts and evidence reference their parent with restricting foreign key
 | `domains_read_budgets` (`Holding/Observation/ObservationSchema.php`) | Per-account read window, leases, next daily and manual read times, and the login pause: `login_refused` is what the registrar refused (`key`, or `address` with the IP address it named), null while the login works, and `login_refused_at` is the last refusal. The outage wait: `down_since` is the first call that got no reply with none answered since, null while the registrar answers, and `down_until` is when the next test call may go, 0 while nothing waits | `AccountReadBudget` |
 | `domains_observation_work` (same file) | Due holding reads per domain, generation and phase, with claim and lease | `HoldingObservationWork` |
 | `domains_runtime_turns` (`Operations/Work/RuntimeSchema.php`) | Resumable scan position per producer and server | `Operations/FairDueScan` |
-| `domains_enom_live_calls` (`Registrars/Enom/Accounts/EnomLiveCallSchema.php`) | Live calls, catalogue calls and spend per registrar account (hashed identity) and UTC day, for Enom and NameSilo | `LiveReservations` |
+| `domains_enom_live_calls` (`Registrars/Enom/Accounts/EnomLiveCallSchema.php`) | Calls, catalogue calls and spend per registrar account and UTC day. The key hashes the registrar, environment and identity, except Enom Live, which hashes the identity alone. Enom TEST alone carries forward unexpired counts into the new day. Its two 24-hour expiries are Unix seconds in `call_counts` (`CallWindows`). | `LiveReservations` |
 | `domains_public_read_pool` (`Storefront/Search/PublicQuotaSchema.php`) | Public RDAP and DNS lookup quota per scope | `Storefront/Search/RdapQuota`, `PublicDnsQuota` |
 
 ### Alerts, audit and other records

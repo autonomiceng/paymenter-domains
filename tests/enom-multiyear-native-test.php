@@ -154,7 +154,7 @@ $extends = static fn (): array => array_values(array_filter(array_column($GLOBAL
 $ack = static fn (array $p): string => '<interface-response><Command>'.$p['Command'].'</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode><OrderID>9002</OrderID></interface-response>';
 $run = $renewal('renew-limit-write-placeholder.com');
 \Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire(['reply' => $ack]);
-config(['domains.enom_test_sends_per_day' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit::usage('account-enom')['day']]);
+config(['domains.enom_test_sends_per_day' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::usage('account-enom')['day']]);
 $limitOp = $run();
 same([[], 'held', 'renewal_definitely_unsent', 'definitely_unsent'], [$extends(), $limitOp->state, $limitOp->safe_code, renewalAttempt($limitOp)?->sendState()?->value],
     'An Extend the send limit refuses never reaches the registrar and is held as proven unsent');

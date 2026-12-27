@@ -12,13 +12,13 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 // Registration contracts remain in enom-test-registration.php. Seed only this renewal group.
 $staff->role->update(['permissions'=>[...$staff->role->permissions,'admin.invoice_transactions.create']]);
 $nativeSuccessful=false;config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
 // The limit counts this login's sends in the current 24-hour window.
-$recentSends=static fn():int=>EnomTestSendLimit::usage('test-uid')['day'];
+$recentSends=static fn():int=>TestReservationPolicy::usage('test-uid')['day'];
 $clock->at=new DateTimeImmutable('2026-10-22T00:10:00Z');Cache::flush();DB::table('domains_read_budgets')->where('server_id',$server->id)->delete();resetWire(['reply'=>$reply]);
 if(is_file($receipt.'.renewal-holders')){
     $seed=json_decode(file_get_contents($receipt.'.renewal-holders'),true,512,JSON_THROW_ON_ERROR);

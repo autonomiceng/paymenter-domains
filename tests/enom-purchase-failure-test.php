@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestSendLimit};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, TestReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
@@ -52,7 +52,7 @@ $purchaseForms=static fn():int=>count(array_filter($GLOBALS['enomWire']['forms']
 $accepts=static fn($p)=>'<interface-response><Command>'.$p['Command'].'</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode><OrderID>1234</OrderID><ExpirationDate>2027-10-18</ExpirationDate></interface-response>';
 
 require __DIR__.'/Support/staff-panel.php';staffPanel();
-$sends=static fn():int=>EnomTestSendLimit::usage('account-enom')['day'];
+$sends=static fn():int=>TestReservationPolicy::usage('account-enom')['day'];
 $releaser=staffUser(['admin.domains.view','admin.domains.manage',StaffOperationReview::permission('release')]);
 $release=static function($op)use($releaser,$clock):void {
     $key=StaffOperationReview::ticket($releaser->id,$op->domain_id,$op->id,'release',StaffOperationReview::stamp($op,$op->domain->fresh()),$clock);
@@ -76,7 +76,7 @@ same(1,$purchaseForms(),'Exactly one Purchase across the refusal and the retry')
 $clock->instant=$clock->now()->modify('+61 seconds');Cache::flush();
 $sent=$new(placeholderComFixtureName('limit-after-send-placeholder.com'));
 resetWire(['reply'=>$accepts,'during'=>static function(array $form)use($sends):void {
-    if($form['Command']==='Purchase'){config(['domains.enom_test_sends_per_day'=>$sends()]);EnomTestSendLimit::admit(Environment::Test,'account-enom','GetOrderDetail');}
+    if($form['Command']==='Purchase'){config(['domains.enom_test_sends_per_day'=>$sends()]);TestReservationPolicy::admit(Environment::Test,'account-enom','GetOrderDetail');}
 }]);
 $result=$runRegistration($sent)->fresh();
 same([1,'possibly_sent'],[$purchaseForms(),($result->acquisitionAttempt()?->attempt() ?? [])['send_state']??null],'A cap error after the Purchase left keeps it possibly sent');
@@ -94,14 +94,14 @@ foreach ([['timeout',28,200,false],['connect',7,200,false],['tls',60,200,false],
     $GLOBALS['failureErrno']=$errno;
     $expectedTimeout=$parse?24900:25000;
     resetWire(['configure'=>$parse?static function():void{$GLOBALS['enomWire']['nanoseconds']=100000000;}:null,'execFail'=>!$parse&&$status===200,'status'=>$status,'chunks'=>['<invalid private="SENTINEL">']]);
-    $result=$runRegistration($op)->fresh();
+    $used=$sends();$result=$runRegistration($op)->fresh();
     Illuminate\Support\Facades\Auth::setUser($staff);
     same(25,$GLOBALS['enomWire']['options'][CURLOPT_LOW_SPEED_TIME],'A quiet Purchase is allowed its full call limit');
     same(['category'=>$category,'timeout_ms'=>$expectedTimeout],($result->acquisitionAttempt()?->attempt() ?? [])['send_failure']??null,'The original attempt keeps the fixed reason and actual call limit');
     same('uncertain',$result->state,'Failure never authorizes another Purchase');
     same(null,($result->acquisitionAttempt()?->attempt() ?? [])['execution'],'Lost reply keeps recorded-null execution');
     same(1,$purchaseForms(),'One Purchase only');
-    $engine->execute($op->id);same(1,$purchaseForms(),'No replay');
+    $engine->execute($op->id);same([1,$used+1],[$purchaseForms(),$sends()],'A lost reply counts once and never authorizes a replay');
     $facts=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($result);
     same($category.'; time limit '.$expectedTimeout.' ms',$facts['send_failure']??null,'Staff sees safe send failure');
     $page=Livewire\Livewire::test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$result->id]);

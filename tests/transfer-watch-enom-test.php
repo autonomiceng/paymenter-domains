@@ -8,7 +8,7 @@ require __DIR__.'/Support/transfer-completion-enom-fixture.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Facades\RateLimiter;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit as Limit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy as Limit;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 $cases = [];
 $cases['overdue'] = static function () use (&$clock, &$registry, &$verifier, &$binding, &$credentials, &$wire, &$driver, &$readBindings, &$reconcile, &$claims, &$pending, &$label, &$prepare, &$observe, &$op, &$p, &$legacy, &$now, &$job, &$view, &$expected, &$last, &$result, &$next, &$reason, &$notice, &$budget, &$i, &$token, &$r, &$restart, &$sent, &$state, &$broken, &$query, &$stop, &$refunds, &$payment, &$before, &$reservedAt, &$row, &$attempt, &$writer, &$wireDeadline, &$context): void {
@@ -244,7 +244,7 @@ $cases['daily'] = static function () use (&$clock, &$cohort, &$i, &$op, &$prepar
     app()->instance(ReadLimiter::class,new AccountReadBudget($clock,48));
     $op=$cohort[0];$observe->name=$op->domain->domain;$clock->instant=new DateTimeImmutable('@'.$op->policy['reconciliation']['next_at']);
     // Existing account traffic approaches our transfer headroom floor, independently of minute usage.
-    RateLimiter::increment('domains.enom_test.'.Limit::account('account-enom').':day',86400,499-Limit::usage('account-enom')['day']);$observe->calls=[];
+    DB::table(EnomLiveCallSchema::TABLE)->where('account',hash('sha256',"enom\0test\0account-enom"))->update(['used'=>499]);$observe->calls=[];
     // Another send wins after the read budget's precheck. The physical admission must still recheck headroom.
     $observe->beforeSend=fn()=>Limit::admit(Environment::Test,'account-enom','Check');
     $r=$reconcile->run($op->id);same([],$observe->calls,'Headroom refusal occurs before a physical transfer read');

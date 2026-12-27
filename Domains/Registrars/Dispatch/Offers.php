@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestSendLimit};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, TestReservationPolicy};
 
 /** Catalogue reads by registrar: the offer feed, our send share and allowance, sales feature gates.
  * Callers keep the credential revision fence and their own refusal handling. */
@@ -50,11 +50,9 @@ final class Offers
     /** The scope that books one catalogue read group against our send share for this account. */
     public static function share(AccountBinding $binding, string $identity): \Closure
     {
-        $share = self::enomTest($binding)
-            ? static fn (\Closure $read) => EnomTestSendLimit::withCatalogueShare($identity, $read)
-            : ($binding->environment === Environment::Live
-                ? static fn (\Closure $read) => LiveReservations::withCatalogueShare($binding->registrarKey, $identity, $read, $binding->environment)
-                : static fn (\Closure $read) => LiveReservations::withCheckoutHeadroom($binding->registrarKey, $identity, $read, CatalogueShare::PERCENT, $binding->environment));
+        $share = $binding->registrarKey === 'namesilo' && $binding->environment === Environment::Test
+            ? static fn (\Closure $read) => LiveReservations::withCheckoutHeadroom($binding->registrarKey, $identity, $read, CatalogueShare::PERCENT, $binding->environment)
+            : static fn (\Closure $read) => LiveReservations::withCatalogueShare($binding->registrarKey, $identity, $read, $binding->environment);
         return $binding->registrarKey === 'namesilo' ? static fn (\Closure $read) => LiveReservations::forConsumer(CallConsumer::Catalogue, fn () => $share($read)) : $share;
     }
 
@@ -64,17 +62,11 @@ final class Offers
     {
         if ($binding->registrarKey === 'enom' && !Enom\Catalogue::readable($binding)) { return 0; }
         $revision($binding);
-        if (self::enomTest($binding)) {
-            $account = Account::where('server_id', $binding->serverId)->sole();
-            $usage = EnomTestSendLimit::usage($account->stable_identity);
-            foreach (['day', 'day_limit', 'minute', 'minute_limit', 'catalogue', 'catalogue_limit'] as $key) { if (!is_int($usage[$key])) { return 0; } }
-            return max(0, min(25, $usage['catalogue_limit'] - $usage['catalogue'], $usage['day_limit'] - $usage['day'], $usage['minute_limit'] - $usage['minute']));
-        }
         $policy = self::reservations($binding);
         if ($binding->registrarKey === 'enom' && !Enom\Catalogue::readable($binding)) { return 0; }
         if ($binding->registrarKey === 'namesilo') { $policy->requireFeature($binding, 'catalogue'); }
         $reservations = new LiveReservations($policy, $binding->environment);
-        if ($binding->environment === Environment::Test) {
+        if ($policy instanceof NameSilo\TestReservationPolicy) {
             $cap = $policy->limits($binding)['daily_call_cap'] ?? null;
             if (!is_int($cap) || $cap < 1 || $cap > 100000) { return 0; }
             return max(0, min(25, CatalogueShare::limit($cap) - $reservations->usage($binding)['used']));
@@ -104,36 +96,35 @@ final class Offers
     /** Saved Enom TEST send counts and limits for one account, without the catalogue share; null without a login. */
     public static function enomTestUsage(Account $account): ?array
     {
-        $login = EnomTestSendLimit::login($account);
-        return $login === null ? null : array_intersect_key(EnomTestSendLimit::usage($login), array_flip(['day', 'day_limit', 'minute', 'minute_limit']));
+        $login = TestReservationPolicy::login($account);
+        return $login === null ? null : TestReservationPolicy::usage($login);
+    }
+
+    public static function enomTestFacts(?Account $account, ?string $login = null): string
+    {
+        return TestReservationPolicy::facts($account ? TestReservationPolicy::login($account) : $login);
     }
 
     /** Whether a read held to this percentage of the account's daily calls could send now; an unreadable count throws. */
     public static function headroomOpen(AccountBinding $binding, int $percent): bool
     {
-        if (!self::enomTest($binding)) { return (new LiveReservations(self::reservations($binding), $binding->environment))->headroomOpen($binding, $percent); }
-        $usage = self::enomTestUsage(Account::where('server_id', $binding->serverId)->sole());
-        if (!isset($usage['day'], $usage['day_limit'])) { throw new LiveReservationLimit; }
-        return $usage['day'] < CatalogueShare::limit($usage['day_limit'], $percent);
+        return (new LiveReservations(self::reservations($binding), $binding->environment))->headroomOpen($binding, $percent);
     }
 
     /** Runs one read with every send it makes held to this percentage of the account's daily calls. */
     public static function withHeadroom(AccountBinding $binding, int $percent, \Closure $read): mixed
     {
         $identity = Account::where('server_id', $binding->serverId)->sole()->stable_identity;
-        return self::enomTest($binding) ? EnomTestSendLimit::withCheckoutHeadroom($identity, $read, $percent)
-            : LiveReservations::withCheckoutHeadroom($binding->registrarKey, $identity, $read, $percent, $binding->environment);
+        return LiveReservations::withCheckoutHeadroom($binding->registrarKey, $identity, $read, $percent, $binding->environment);
     }
 
-    /** Enom TEST counts its sends apart from the daily ledger every other account uses. */
-    private static function enomTest(AccountBinding $binding): bool
-    { return $binding->registrarKey === 'enom' && $binding->environment === Environment::Test; }
-
     /** The daily call and spend limits that reserve this account's sends. */
-    public static function reservations(AccountBinding $binding): Enom\EnomLiveReservationPolicy|NameSilo\TestReservationPolicy|NameSilo\NameSiloLiveReservationPolicy
+    public static function reservations(AccountBinding $binding): \Paymenter\Extensions\Servers\Domains\Contracts\LiveReservationPolicy
     {
-        return $binding->registrarKey === 'enom' ? new Enom\EnomLiveReservationPolicy
-            : ($binding->environment === Environment::Test ? new NameSilo\TestReservationPolicy : new NameSilo\NameSiloLiveReservationPolicy);
+        if ($binding->registrarKey === 'enom') {
+            return $binding->environment === Environment::Test ? new TestReservationPolicy : new Enom\EnomLiveReservationPolicy;
+        }
+        return $binding->environment === Environment::Test ? new NameSilo\TestReservationPolicy : new NameSilo\NameSiloLiveReservationPolicy;
     }
 
     /** Adapter presence, independent of enrollment, credentials or deployment settings. */

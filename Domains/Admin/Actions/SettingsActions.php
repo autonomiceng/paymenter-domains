@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, RegistrarFacts, StaffSettingsWrites};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 final class SettingsActions
@@ -135,7 +135,6 @@ final class SettingsActions
             'tld_settings'=>'More years or turning sales back on must match this account’s setup. Renewals stay on while customers own this TLD.',
             'seller'=>'Renewals stay with the registrar that holds the domain. If this one can’t sell, no other takes over. On some test accounts, this TLD’s cart items from the old registrar are removed.',
             'configure'=>'Credentials are saved encrypted. The registrar and Test or Live mode stay fixed. You can rotate the key on this account.',
-            'probe'=>'For NameSilo, a successful balance read confirms the key works. It does not confirm who owns the account. Registrar requests and sales stay unchanged.',
             default=>null,
         };
     }
@@ -214,11 +213,22 @@ final class SettingsActions
             $warning=self::cached(static fn():?string=>match(true){$name==='processing'=>self::requestsWarning($server),$on()=>($p=$plan())===null||$p['to']===null&&!$processing()?null:TldRegistrar::salesSwitch($p),default=>self::salesReturn($server)});
             $label=$setup?fn()=>self::setupLabel($name,$registrar()!==null):Review::ACTIONS[$name];
             // Filament adds its own sentence to a confirmation with no description, so those dialogs open as plain forms. Turning requests on is no warning either.
-            $confirm=match(true){$name==='call_limits'=>false,$switch=>$on,$name==='probe'=>fn()=>$registrar()==='namesilo',default=>self::description($name)!==null};
+            $probeWarning=fn()=>Profiles::of($registrar())?->probeWarning;
+            $description=match(true){
+                $switch=>$warning,
+                $name==='probe'=>$probeWarning,
+                $name==='configure'=>static function(Action $action): ?string {
+                    $key=$action->getRawData()['registrar']??null;
+                    return is_string($key)?Profiles::of($key)?->connectionWarning:null;
+                },
+                $name==='seller'&&$tld!==null=>fn()=>self::sellerDescription((int)$tld,$policy()?->server_id,$selectable()),
+                default=>self::description($name),
+            };
+            $confirm=match(true){$name==='call_limits'=>false,$switch=>$on,$name==='probe'=>fn()=>$probeWarning()!==null,default=>self::description($name)!==null};
             $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()||$name==='sales'&&$on()?'danger':'gray')->modalWidth(match($name){'call_limits'=>null,'default_pricing'=>Width::Screen,'sales'=>'2xl',default=>'lg'})
                 ->visible(fn()=>!($setup&&$blocked())&&(!in_array($name,Review::PUBLISHES,true)||self::canSee(Review::permission('publish')))&&self::canSee(Staff::POLICY)&&(collect(Review::rights($name))->every(fn($right)=>self::canSee($right))||($name==='override'&&self::canSee(Review::permission('remove_override')))))
                 ->requiresConfirmation($confirm)->modalAlignment($switch?\Filament\Support\Enums\Alignment::Center:null)->modalFooterActionsAlignment($switch?\Filament\Support\Enums\Alignment::Center:null)->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHeading($setup?fn()=>$switch?$turn().($name==='sales'?' new sales?':' registrar requests?'):self::setupHeading($name,$registrar()!==null):$label)
-                ->modalHidden(fn()=>$name==='sales'&&$warning()===null)->modalDescription($switch?$warning:($name==='probe'?fn()=>$registrar()==='namesilo'?self::details($name):null:($name==='configure'?fn(Action $action)=>($action->getRawData()['registrar']??null)==='namesilo'?'Checks the key with one balance read, then saves it. This does not confirm who owns the account.':self::description($name):($name==='seller'&&$tld!==null?fn()=>self::sellerDescription((int)$tld,$policy()?->server_id,$selectable()):self::description($name)))))
+                ->modalHidden(fn()=>$name==='sales'&&$warning()===null)->modalDescription($description)
                 ->modalSubmitActionLabel($setup?fn()=>$switch?$turn().($moves()?' and move':''):self::submitLabel($name,$registrar()!==null):($name==='override'?'Save and publish':$submitLabel))->modalCancelActionLabel($cancelLabel)
                 ->modalSubmitAction($submitAction)->extraModalFooterActions(fn(Action $action)=>$moves()?[$action->makeModalSubmitAction('stay',['stay'=>true])->label('Turn off')]:[])
                 ->schema($switch?[$fields[0],self::direction($on),...($name==='sales'?[Hidden::make('seller')->default(fn()=>$plan()['to']??null)]:[])]:$fields)
@@ -382,8 +392,8 @@ final class SettingsActions
         $fields=[];
         $fields[]=Select::make('registrar')->label('Registrar')->options(Accounts::NAMES)->default(fn()=>Account::where('server_id',$server)->value('registrar_key'))->live()->required();
         $fields[]=Select::make('environment')->label('Account type')->options(['test'=>'Test','live'=>'Live'])->default(fn()=>Account::where('server_id',$server)->value('environment')??'test')->required();
-        $labels=['uid'=>'Enom user ID','token'=>'Enom API token','api_key'=>'NameSilo API key'];
         foreach(RegistrarRegistry::CREDENTIAL_KEYS as $registrar=>$keys){
+            $labels=Profiles::of($registrar)->credentialLabels;
             foreach($keys as $key){$fields[]=TextInput::make($key)->label($labels[$key])->password()->autocomplete('new-password')->maxLength(RegistrarRegistry::CREDENTIAL_MAX)->visible(fn($get)=>$get('registrar')===$registrar)->required();}
         }
         return $fields;

@@ -22,7 +22,7 @@ $wire=new class($observe) implements Transport {
         same(0,DB::transactionLevel(),'Observation outside locks'); expect($timeoutMs>0 && $timeoutMs<=25000,'Bounded observation'); $s=$this->s;
         if($s->beforeSend){$hook=$s->beforeSend;$s->beforeSend=null;$hook();}
         if ($s->countSends) {
-            \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit::admit(
+            \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::admit(
                 Environment::from($e->value), $uid, $command->value);
         }
         $s->calls[]=$command->value;

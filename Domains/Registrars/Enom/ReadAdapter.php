@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, Requ
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\DomainNotInAccount;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Client, CurlTransport, Environment as WireEnvironment, ProtocolResult, ReadCommand, Transport};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, ProviderSendGuard};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomTestCallLimit, EnomTestCalls};
 
 /** AccountBindings and RegistrarRegistry remain the credential authority. */
@@ -52,7 +52,7 @@ final class ReadAdapter
             try {
                 $day = $environment === WireEnvironment::Live ? EnomLiveCalls::read($uid, $command) : '';
                 ProviderSendGuard::beforeSend('enom', $environment->value, $command->value);
-                EnomTestSendLimit::admit(Environment::from($environment->value), $uid, $command->value);
+                TestReservationPolicy::admit(Environment::from($environment->value), $uid, $command->value);
             } catch (EnomTestCallLimit $refusal) {
                 throw new EnomTestCallLimit($refusal->reason);
             }
