@@ -104,6 +104,12 @@ foreach(['<RegistrarHold>True</RegistrarHold>','<Price>99.00</Price>','<Currency
 $wire->data['RenewalInfo']=$extend;
 same('2028-10-13T06:14:00+00:00', $result->evidence()->domain?->expiry?->value, 'Pacific date reconciles against authenticated precise UTC next day');
 same(ExpiryPrecision::Instant, $result->evidence()->domain?->expiry?->precision, 'No date precision lost');
+foreach (['06:13:59' => true, '06:15:00' => true, '06:15:01' => false] as $time => $agrees) {
+    $wire->data['RenewalInfo'] = str_replace('10/12/2028', '2028-10-13T'.$time.'Z', $extend);
+    same($agrees ? RenewalStatus::Ordinary : RenewalStatus::Unknown, $driver->renewalAssessment($renew, $context())->evidence()->renewal,
+        'Renewal admits at most one minute of clock skew');
+}
+$wire->data['RenewalInfo'] = $extend;
 foreach (['foreign' => str_replace('offline', 'other', $info), 'date' => str_replace('10/12/2028 11:14:00 PM', '10/12/2028', $info)] as $fault => $payload) {
     $wire->data['Info'] = $payload; $before = count($wire->calls);
     same(RenewalStatus::Unknown, $driver->renewalAssessment($renew, $context())->evidence()->renewal, 'Unproved owner/date precision cannot establish renewal eligibility');
@@ -153,11 +159,11 @@ $wire->data['Check'] = str_replace('8.95', '100000000.00', $check);
 same(null, $driver->renewalAssessment($renew, $context())->evidence()->quote, 'Oversized price is unknown cost without arithmetic exception');
 $wire->data['RenewalInfo'] = $extend; $wire->data['Check'] = $check;
 $clock->at = new DateTimeImmutable('2028-10-14T12:00:00Z');
-$wire->data['Expired'] = '<DomainCount>1</DomainCount><DomainDetail><DomainName>example.com</DomainName><DomainNameID>456</DomainNameID><Status>Expired</Status><Expiration-Date>10/13/2028</Expiration-Date></DomainDetail>';
+$wire->data['Expired'] = '<DomainCount>1</DomainCount><DomainDetail><DomainName>example.com</DomainName><DomainNameID>456</DomainNameID><Status>Expired</Status><Expiration-Date>10/12/2028</Expiration-Date></DomainDetail>';
 same(RenewalStatus::Ineligible, $driver->renewalAssessment($renew, $context())->evidence()->renewal, 'Grace is one year only');
 $annual = new Query('example.com', Action::Renew, 1);
 same(RenewalStatus::Grace, $driver->renewalAssessment($annual, $context(5))->evidence()->renewal, 'Exact expired listing corroborates grace');
-foreach ([str_replace('456', '457', $wire->data['Expired']), str_replace('Expired', 'Unknown', $wire->data['Expired']), ''] as $bad) {
+foreach ([str_replace('10/12/2028', '10/13/2028', $wire->data['Expired']), str_replace('456', '457', $wire->data['Expired']), str_replace('Expired', 'Unknown', $wire->data['Expired']), ''] as $bad) {
     $saved = $wire->data['Expired']; $wire->data['Expired'] = $bad;
     same(RenewalStatus::Unknown, $driver->renewalAssessment($annual, $context())->evidence()->renewal, 'Unknown/restorable/foreign listing never grace');
     $wire->data['Expired'] = $saved;

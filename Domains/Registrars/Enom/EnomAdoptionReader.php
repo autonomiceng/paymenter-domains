@@ -81,7 +81,7 @@ final class EnomAdoptionReader implements InventorySource
             $expiry = $identity->expiry;
             if ($expiry === null || $expiry->precision !== ExpiryPrecision::Instant) { return $failure('expiry_unconfirmed'); }
             $dedicated = Expiry::read($exp);
-            if ($dedicated === null || $dedicated->precision !== $expiry->precision || $dedicated->value !== $expiry->value
+            if (!Expiry::same($dedicated, $expiry)
                 || Expiry::reconcile($extend, $expiry, $info) === null) { return $failure('expiry_disagrees'); }
             if (new \DateTimeImmutable($expiry->value) <= $this->clock->now()) { return $failure('expired'); }
             if (new \DateTimeImmutable($expiry->value) > $start->modify('+10 years')) { return $failure('state_unconfirmed'); }

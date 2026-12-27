@@ -224,6 +224,16 @@ echo "Enom reads: catalogue, exact lexical price, ownership, expiry, nullable fl
 $wire->payloads['Expiry'] = '<RegistryExpDate>2027-04-03</RegistryExpDate>';
 same('2027-04-03', $driver->expiry('example.com', $context())->facts()['expiry']->value, 'Named GetDomainExp strict date read');
 $wire->payloads['Expiry'] = '<RegistryExpDate>bad</RegistryExpDate>'; same('unknown', $driver->expiry('example.com', $context())->status, 'Invalid GetDomainExp not acknowledged');
+$aliases = '<RegistryExpDate>2027-04-04T00:00:00Z</RegistryExpDate><ExpirationDate>2027-04-03</ExpirationDate>';
+$wire->payloads['Info'] = $aliases.str_replace('2027-04-03', '2027-04-03T23:59:59Z', $info);
+$wire->payloads['Expiry'] = '<ExpirationDate>2027-04-04T00:00:00Z</ExpirationDate>';
+same('2027-04-03T23:59:59+00:00', $driver->expiry('example.com', $context())->facts()['expiry']->value, 'Expiry refresh retains the authenticated instant across UTC midnight');
+$wire->payloads['Expiry'] = '<ExpirationDate>2027-04-04T23:59:59Z</ExpirationDate>';
+same('unknown', $driver->expiry('example.com', $context())->status, 'A different day cannot confirm expiry');
+$wire->payloads['Info'] = str_replace('23:59:59', '23:58:59', $wire->payloads['Info']);
+$wire->payloads['Expiry'] = '<ExpirationDate>2027-04-03T23:58:59Z</ExpirationDate>';
+same('unknown', $driver->expiry('example.com', $context())->status, 'A calendar date between conflicting timestamps cannot mask a discrepancy');
+$wire->payloads['Info'] = $info;
 $savedExpiry=$wire->payloads['Expiry'];
 foreach (['','<Expiration>bad</Expiration>','<Expiration>2027-04-03</Expiration><Expiration>2028-04-03</Expiration>'] as $expiryPayload) {
     $wire->payloads['Expiry']=$expiryPayload;

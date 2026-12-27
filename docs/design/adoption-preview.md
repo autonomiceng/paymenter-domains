@@ -48,9 +48,9 @@ availability, contact, DNS, email or mutation command is admitted.
 Unknown UID/provider ID, contradictory or unproved expiry, renewal on/unknown, hold/redemption/unknown state,
 expired names and expiry beyond ten years refuse.
 
-Expiry reconciliation reuses the renewal parser: a scalar US date from extend info
-may confirm the Pacific calendar day of the exact authenticated timestamp. It never
-replaces that timestamp with an invented midnight; contradictory aliases refuse.
+The [Enom expiry comparison](enom-driver.md) checks GetDomainExp and GetExtendInfo
+against the precise GetDomainInfo timestamp. A matching date can corroborate that
+timestamp. Conflicting fields refuse the import.
 
 ## Fresh staff review
 

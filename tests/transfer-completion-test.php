@@ -141,7 +141,7 @@ $context = requestContext($binding, CallConsumer::Staff, $clock, limiter: $limit
 try { $readBindings->reader($binding->serverId)->reconcile($attempt, $context); throw new LogicException('Pre-proof refusal was swallowed'); }
 catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) {}
 same([array_slice($proofCommands, 0, 8), 9, 8], [$observe->calls, $limiter->calls, $limiter->released], 'Pre-proof transfer refusal still escapes before order/DNS');
-$op=$prepare(placeholderComFixtureName('full-transfer-placeholder.com'));$r=$reconcile->run($op->id);
+$op=$prepare(placeholderComFixtureName('full-transfer-placeholder.com'));$observe->fault='rounded';$r=$reconcile->run($op->id);
 expect(isset($op->payload['epp']) && !array_key_exists('epp', $r->fresh()->payload), 'Confirmed completion clears the saved transfer code');
 same($op->acquisitionAttempt()->digest(), $r->acquisitionAttempt()->digest(), 'Completion keeps the original request fingerprint');
 same($op->acquisitionAttemptFacts()->requestDigest, $r->acquisitionAttemptFacts()->requestDigest, 'Completion keeps the sealed digest');
@@ -163,7 +163,7 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$cl
 $staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=\App\Models\Role::create(['name'=>'Transfer answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
 $restoreTransfer=nativeRegistrarCheckpoint($clock,$observe);
-foreach (['pending','status','charge','duplicate','short','owner','expiry','late','nohistory','reversed','race','reject_owned','reject_charge'] as $fault) {
+foreach (['pending','status','charge','duplicate','short','wrong-day','owner','expiry','late','nohistory','reversed','race','reject_owned','reject_charge'] as $fault) {
     $restoreTransfer();$op=$unresolved->fresh();$observe->fault=$fault;
     if ($fault==='nohistory') { App\Models\Server::find($op->server_id)->settings()->where('key',HistoryAcceptances::KEY.'_transfer')->delete(); }
     if ($fault==='reversed') { App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'-0.01','fee'=>'0.00','status'=>'succeeded']); }

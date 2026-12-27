@@ -110,6 +110,8 @@ same('8.95', $complete($domain('2029-10-18'), $facts)['charge']['amount'], 'Mixe
 $wire->fault = ''; $facts = $read(); $candidate = $facts->candidates[0];
 $at = fn ($date) => new DateEvidence($date, ExpiryPrecision::Instant, 'synthetic', 'UTC');
 $precise = new OrderEvidence($binding, $query, $candidate->charge, '901', $candidate->processedAt, $at('2029-10-18T12:00:00+00:00'));
+$rounded = new DomainSnapshot($binding, 'example.com', true, $at('2029-10-18T11:59:59+00:00'), false);
+same('2029-10-18', ReconciliationEvidence::completion($attempt, new Evidence(domain: $rounded, candidates: [$precise], historyComplete: true), $clock->now())['expiry'] ?? null, 'A one-second history difference confirms the full term');
 $unequal = new DomainSnapshot($binding, 'example.com', true, $at('2029-10-18T13:00:00+00:00'), false);
 same(null, ReconciliationEvidence::completion($attempt, new Evidence(domain: $unequal, candidates: [$precise], historyComplete: true), $clock->now()), 'Precise expiry instants must agree, not just calendar day');
 foreach (['2029-10-20' => true, '2029-10-21' => false] as $expiry => $accepted) {

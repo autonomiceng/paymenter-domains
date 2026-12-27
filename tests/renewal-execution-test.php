@@ -37,7 +37,8 @@ same(null, $d->service->fresh()->expires_at, 'Native expiry stays null');
 $nativeBeforeReplay = nativeFinancialSnapshot($op);
 $engine->run($op->id, $writer); same(1, $state->writes, 'No replay after acknowledgement');
 same($nativeBeforeReplay, nativeFinancialSnapshot($op), 'Replay preserves native/financial state');
-$state->expiry = '2028-10-18'; $state->charge = '8.00';
+$state->expiry = '2028-10-18T00:00:00Z'; $state->after = '2028-10-17T23:59:59Z';
+$state->orderExpiry = '2028-10-18T00:00:01Z'; $state->charge = '8.00';
 // A database error inside the completion capture rolls it back and reaches the caller; no earlier write commits.
 $broken = 1; $rowBefore = $op->fresh()->only(['state', 'safe_code', 'policy']);
 try { $completion->run($op->id); $thrown = null; } catch (Throwable $error) { $thrown = $error; }
@@ -62,6 +63,7 @@ App\Helpers\ExtensionHelper::addPayment($bill2, null, $op2->amount, '0.00', 'ren
 App\Helpers\ExtensionHelper::addPayment($bill2, null, $op2->amount, '0.20', 'renewal-callback');
 same(1,$bill2->transactions()->count(),'Repeated gateway callback retains one signed credit');
 same('paid', $bill2->fresh()->status, 'Native processing callback settles the full invoice');
+unset($state->orderExpiry);
 $state->expiry = '10/18/2028 5:00:00 AM'; $state->day = '10/18/2028'; $state->after = '2029-10-18'; $state->order = '9003'; $state->orderYear = '2028';
 $clock->instant = new DateTimeImmutable('2028-10-18T11:59:00Z'); Cache::flush();
 same('pending', $engine->run($op2->id, $writer)->state, 'Second renewal executes from latest completed anchor');

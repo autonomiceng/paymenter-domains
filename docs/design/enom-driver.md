@@ -57,6 +57,12 @@ Quotes use a local age
 use a separate age, the site rule `price_age_hours` (24 to 168 hours, default 48; `Catalogue/CatalogueFreshness`).
 `RequestContext::now()` uses the context's deadline clock for these checks.
 
+Enom can round expiry times differently across replies. `Expiry::same` accepts a difference
+of up to 60 seconds between timestamps for the same domain. A date alone must match the
+Pacific calendar day of the timestamp. Two dates must match exactly. Import and expiry
+checks keep the authenticated GetDomainInfo time. The same comparison applies to an order's
+expiry and the owned domain. The required renewal or transfer term and billing dates stay exact.
+
 Renewal assessment authenticates membership then reads GetExtendInfo/Check and, if expired,
 GetExpiredDomains using precise instant comparison. Complete quotes require matching ordinary-name prices/currency, term limits,
 known hold and corroborated precise expiry. Only the scalar US local-date shape reconciles

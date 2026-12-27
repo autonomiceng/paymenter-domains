@@ -208,7 +208,9 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
         $reply = $this->read(ReadCommand::Expiry, $parts, $context);
         $expiry = Expiry::read($reply);
         if ($expiry !== null) { $context->sawDomain(new DomainSnapshot($this->binding(), $name, true, $expiry, providerReference: $domain->providerReference)); }
-        return $this->result($expiry === null ? null : ['name' => $name, 'owned' => true, 'provider_reference' => $domain->providerReference, 'expiry' => $expiry]);
+        // Keep even a conflicting observation above to prevent another send. Only agreement proves completion.
+        if (!Expiry::same($domain->expiry, $expiry)) { return $this->result(null); }
+        return $this->result(['name' => $name, 'owned' => true, 'provider_reference' => $domain->providerReference, 'expiry' => $domain->expiry]);
     }
     public function contacts(string $name, #[\SensitiveParameter] RequestContext $context): ReadResult
     {
