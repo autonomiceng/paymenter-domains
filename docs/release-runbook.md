@@ -25,11 +25,11 @@ history to force a match.
   Upload the new ZIP over the installed package, keeping the server records. [Verify the upload](#verify-an-upload)
   and check retained domains, invoices and outstanding requests. Follow the [cutover checks](#qualification-and-installed-candidate)
   before restarting workers. For schema changes, check the [baseline and upgrade rules](#stored-schema-changes-before-production)
-  before starting.
-- **Unused installation.** After a backup and drain, delete only unused, unconnected Domains servers through
-  **Extensions → Servers**. When nothing depends on the extension, remove `extensions/Servers/Domains/`
-  from the deployment, rebuild any route cache and restart PHP and queue workers. Keep the database and keys.
-  Upload the same ZIP to reinstall against retained history.
+  before starting. If **Domains → Settings → Registrars** is missing afterwards, run
+  `php artisan app:extension:upgrade server Domains` from the Paymenter application directory. It adds the missing server.
+- **Unused installation.** After a backup and drain, when nothing depends on the extension, remove
+  `extensions/Servers/Domains/` from the deployment, rebuild any route cache and restart PHP and queue workers.
+  Keep the database, its server records and the keys. Upload the same ZIP to reinstall against retained history.
 - **Connected account.** Paymenter refuses to delete a server with a retained registrar account. Turn
   **Registrar requests** off and keep the extension installed. Review open orders, payments and renewals before
   changing who manages the domains. [Pausing](#rollback-boundaries) can still allow reconciliation reads.

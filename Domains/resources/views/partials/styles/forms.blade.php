@@ -1,5 +1,5 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. Fields, labels, checkboxes and the contact form. Part of partials/styles, in its order. --}}
-/* Forms */
+{{-- Forms --}}
 .domains .domains-label { display: block; font-size: .8125rem; font-weight: 500; margin-bottom: .375rem; color: var(--e-muted); }
 .domains .domains-input { display: block; width: 100%; min-height: 2.5rem; padding: .5rem .75rem; font-size: .875rem; line-height: 1.25rem; color: var(--e-fg);
     background: var(--e-field); border: 1px solid var(--line-control, var(--e-line)); border-radius: .375rem; transition: border-color .15s, box-shadow .15s; }
@@ -30,7 +30,7 @@
 .domains .domains-fields .domains-span { grid-column: 1 / -1; }
 .domains .domains-contact-edit { min-width: 0; margin: 0; padding: 0; border: 0; }
 .domains .domains-contact-edit[aria-busy="true"] { cursor: progress; }
-/* Phone: the calling code sits in the field's left edge; label and messages span the row. */
+{{-- Phone: the calling code sits in the field's left edge; label and messages span the row. --}}
 .domains .domains-phone { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; }
 .domains .domains-phone > :not(.domains-phone__code, .domains-input), .domains .domains-phone__code[hidden] + .domains-input { grid-column: 1 / -1; }
 .domains .domains-phone__code { display: flex; align-items: center; padding: 0 .75rem; font-size: .875rem; color: var(--e-muted);

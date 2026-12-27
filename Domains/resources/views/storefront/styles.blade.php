@@ -6,7 +6,7 @@
 .domains.domains-registration [data-register-results]:focus { outline: none; }
 .domains:has(.domains-results:not([hidden]) [data-locked]) .domains-steps2 > :first-child { display: none; }
 
-/* The card a search answers with: the name and what is known about it, then its price and the one button. */
+{{-- The card a search answers with: the name and what is known about it, then its price and the one button. --}}
 .domains .domains-results { container: domains-result / inline-size; margin: 0; padding: 0; list-style: none; }
 .domains .domains-result { display: grid; grid-template-columns: minmax(0, 1fr) 18.875rem; align-items: center; gap: 1rem 2rem; padding: 1.5rem;
     border: 1px solid var(--e-line); border-radius: .875rem; background: var(--e-panel); }
@@ -14,7 +14,7 @@
 .domains .domains-result:is([data-state="taken"], [data-state="premium"], [data-state="held"]) .domains-result__name { color: var(--e-muted); }
 .domains .domains-result__status:not(:empty) { margin-top: .5rem; }
 .domains .domains-result .domains-checking { font-size: inherit; animation: domains-late .1s .4s backwards; }
-@keyframes domains-late { from { opacity: 0; } } /* an answer that comes at once never says Checking */
+@keyframes domains-late { from { opacity: 0; } } {{-- an answer that comes at once never says Checking --}}
 .domains .domains-result__note { max-width: 64ch; margin: .5rem 0 0; line-height: 1.5; }
 .domains .domains-result__note:empty { display: none; }
 .domains .domains-result__buy { display: grid; gap: .75rem; }
@@ -23,27 +23,27 @@
 .domains .domains-result__action { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
 .domains .domains-result__action form { flex: 1 1 100%; margin: 0; }
 .domains .domains-result__action form .domains-btn { display: block; width: 100%; min-height: 3rem; overflow-wrap: anywhere; }
-/* The typed name's answer, when another name has the card: one line under the field. */
+{{-- The typed name's answer, when another name has the card: one line under the field. --}}
 .domains .domains-asked { margin-bottom: 1rem; }
 @container domains-result (width <= 44rem) {
     .domains .domains-result { grid-template-columns: minmax(0, 1fr); padding: 1.25rem; }
 }
 .domains .domains-saving--default { color: var(--e-ok); font-weight: 600; white-space: nowrap; }
 
-/* A price with its years (storefront.term-price): the total and its years, and under them the later price, with the saving on
+{{-- A price with its years (storefront.term-price): the total and its years, and under them the later price, with the saving on
    1 year only. The years are the control. A real select lies over the line, unseen, and its list is drawn here where the browser allows
-   that; elsewhere it is the browser's own. */
+   that; elsewhere it is the browser's own. --}}
 .domains .domains-years { position: relative; border-radius: .5rem; font-variant-numeric: tabular-nums; }
 .domains .domains-years__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem; margin: 0; }
 .domains .domains-years__line[hidden] { display: none; }
 .domains .domains-years__line strong { font-size: 1.75rem; font-weight: 700; line-height: 1.15; letter-spacing: -.02em; }
 .domains .domains-years__for { white-space: nowrap; }
 .domains .domains-years__after { flex-basis: 100%; color: var(--e-muted); font-size: .9375rem; }
-/* In the wide card the line has the size of the years. */
+{{-- In the wide card the line has the size of the years. --}}
 @container domains-result (width > 44rem) {
     .domains .domains-years__for, .domains .domains-years__after { font-size: 1.0625rem; }
 }
-@container domains-result (width < 20rem) { /* the line stays one line on the smallest phones */
+@container domains-result (width < 20rem) { {{-- the line stays one line on the smallest phones --}}
     .domains .domains-results .domains-result { padding-inline: 1rem; }
     .domains .domains-years__after { font-size: .875rem; }
 }
@@ -53,8 +53,8 @@
 .domains .domains-years select { position: absolute; inset: -.25rem 0; width: 100%; min-height: 0; opacity: 0; cursor: pointer; }
 .domains .domains-years:has(select:focus-visible) { outline: 2px solid var(--e-accent); outline-offset: .375rem; }
 @media (prefers-reduced-motion: no-preference) { .domains .domains-years__more { transition: rotate .15s; } }
-/* The list shows all its rows when they fit: under the years, else beside them, else above. Where none fits, and on a phone before
-   it would cover the name above, it shows the whole rows there is room for under the years. */
+{{-- The list shows all its rows when they fit: under the years, else beside them, else above. Where none fits, and on a phone before
+   it would cover the name above, it shows the whole rows there is room for under the years. --}}
 @supports (appearance: base-select) {
     .domains .domains-years { --row: 2.25rem; }
     .domains .domains-years select, .domains .domains-years ::picker(select) { appearance: base-select; }
@@ -76,8 +76,8 @@
 @position-try --domains-years-beside { position-area: inline-start span-all; align-self: end; margin: .75rem 1.25rem .75rem .75rem; }
 @position-try --domains-years-short { position-area: block-end span-inline-end; height: calc(round(down, 100% - 2rem, var(--row)) + 1rem); min-height: calc(3 * var(--row) + 1rem); }
 
-/* The name under the other TLDs. A card waits as an empty placeholder of its own size. Its price and years are storefront.term-price's,
-   at the left edge of the name; the button, or "In cart" with Remove, stands at the right, centered on the price. */
+{{-- The name under the other TLDs. A card waits as an empty placeholder of its own size. Its price and years are storefront.term-price's,
+   at the left edge of the name; the button, or "In cart" with Remove, stands at the right, centered on the price. --}}
 .domains .domains-register-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: .75rem; margin: 1.5rem 0 0; padding: 0; list-style: none; }
 .domains .domains-tile { --tile-x: 1.25rem; display: grid; min-width: 0; anchor-name: --domains-tile; anchor-scope: --domains-tile; }
 .domains :is(.domains-register-tiles, .domains-tile)[hidden] { display: none; }
@@ -98,25 +98,25 @@
 .domains .domains-tile .domains-years__line { gap: 0 .5rem; }
 .domains .domains-tile .domains-years__line strong { font-size: 1.375rem; line-height: 1.875rem; }
 .domains .domains-tile .domains-years__for, .domains .domains-tile .domains-years__after { font-size: .875rem; line-height: 1.25rem; }
-/* The line under the price runs on under the button instead of making the price's column wider. */
+{{-- The line under the price runs on under the button instead of making the price's column wider. --}}
 .domains .domains-tile .domains-years__after { width: 0; white-space: nowrap; }
 .domains .domains-tile .domains-years select { inset: 0 0 auto; height: 2.75rem; }
-@media (min-width: 640px) { /* side by side, a card with no later price is as high as one with it */
+@media (min-width: 640px) { {{-- side by side, a card with no later price is as high as one with it --}}
     .domains .domains-tile__box, .domains .domains-tile:not(:has(> *)) { min-height: 7.75rem; }
     .domains .domains-tile .domains-years { min-height: 3.5625rem; }
 }
 @supports (appearance: base-select) {
     .domains .domains-tile .domains-years ::picker(select) { width: 15.5rem; min-width: 0; position-area: block-end span-inline-end; margin: 1.0625rem 0 .25rem; position-try: --domains-tile-above, --domains-tile-short; }
 }
-/* Above, the list ends clear of the card, so its name stays readable. Cut short, it ends in the middle of a year: more follow. */
+{{-- Above, the list ends clear of the card, so its name stays readable. Cut short, it ends in the middle of a year: more follow. --}}
 @position-try --domains-tile-above { position-anchor: --domains-tile; position-area: block-start span-inline-end; margin: 0 0 .5rem var(--tile-x); }
 @position-try --domains-tile-short { position-area: block-end span-inline-end; height: calc(round(down, 100% - 2.5rem - var(--row) / 2, var(--row)) + var(--row) / 2 + .75rem); }
-/* The registered ones, in one line under the cards. */
+{{-- The registered ones, in one line under the cards. --}}
 .domains .domains-registered { margin: 1.25rem 0 0; color: var(--e-muted); line-height: 1.625; }
 .domains .domains-registered[hidden] { display: none; }
 .domains .domains-registered__list { display: inline-block; }
 @media (max-width: 639px) {
-    .domains .domains-registered { margin-bottom: -.625rem; } /* the last link's touch area, not a space */
+    .domains .domains-registered { margin-bottom: -.625rem; } {{-- the last link's touch area, not a space --}}
     .domains .domains-registered .domains-a { display: inline-flex; align-items: center; min-height: 2.75rem; }
     .domains .domains-registered__comma { margin-right: .75rem; }
 }
