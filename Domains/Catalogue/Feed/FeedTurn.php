@@ -339,12 +339,11 @@ final class FeedTurn
             try { Pricing::rule($t, $default, $fee); }
             catch (\DomainException|\InvalidArgumentException) { return false; }
         }
-        ($this->soldFacts)($b, $t->tld);
-        $revision = $this->revision($b, $t->tld);
-        // A marker that can't be read is republished like a stale one.
-        try { $published = OfferState::equivalent(OfferState::decode($t->catalogue_published_revision), get_object_vars($revision)); }
-        catch (\JsonException|\TypeError) { $published = false; }
-        if ($t->catalogue_published_revision !== null && $published) { return false; }
+        $defaults = OfferState::decode($this->queue->account($b)->catalogue_defaults);
+        $policy = DB::table('domains_sales_policies')->where('tld', $t->tld)->first();
+        if (OfferState::sold($t, $defaults, $policy)) { ($this->soldFacts)($b, $t->tld); }
+        if (OfferState::isPublished($t, $defaults, $policy)) { return false; }
+        $revision = OfferState::revision($t, $defaults, $policy);
         try { $writer->apply(Edit::republish($b, $t->tld), $revision); $touched[$t->tld] = true; return true; }
         catch (\Throwable $error) {
             // An obsolete account claim still stops the turn; one failed projection cannot pin the scan.

@@ -139,7 +139,7 @@ final class OfferPublication
         $this->once = [];
         $next = new Revision($revision->offer, $revision->defaults + 1, $revision->selection);
         if (!$reviewed) { $this->audit($server, $command, $revision, $next, $now); }
-        // Every offer republishes under the new defaults. Until then each one sells only what both the old and
+        // Affected offers republish under the new defaults. Until then each one sells only what both the old and
         // the new defaults allow, so already sold TLDs stay on sale.
         $this->afterCommit();
         return $next;
