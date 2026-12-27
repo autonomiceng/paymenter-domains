@@ -288,7 +288,7 @@ final class AccountChecklist
         if(($host=LiveActivation::copyOf($a))!==null){return self::row('Site setup',null,'danger','Manage registrar requests at '.$host.'.',null,$help);}
         if(app(RuntimePorts::class)->registered($a)){return self::row('Site setup','OK',null,null,null,$help);}
         $cause=match(true){self::unlisted($a)=>'This Live account isn’t listed.',
-            \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox::enrolled($a)=>'This account uses the old balance-only TEST connection. Connect an authenticated TEST account.',
+            app(AccountBindings::class)->olderEnrollment($a)=>'This account uses the old balance-only TEST connection. Connect an authenticated TEST account.',
             default=>"The registrar connection isn't set up on this site. Check the registrar's site settings, then connect the account again."};
         return self::row('Site setup',null,'danger',$cause,null,$help);
     }

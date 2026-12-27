@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\ChangeRequest;
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Operation, Presentation\Reader, Presentation\StaffTime};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, OperationWriter, PurchaseReadOutcome, ReadToken, Operations};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadFailed, ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadFailed, ReadFailure, ReadRefusal};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Profiles};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling, TransferRejections};
@@ -27,6 +27,7 @@ final class RegistrarCheck
     public bool $adoptionRefused = false;
     public ?string $deferred = null;
     public ?array $answer = null;
+    private ?string $limit = null;
     /** Set when reconciliation already counted this read toward the read limit. */
     public bool $counted = false;
     /** Set when an order history scan resolved more orders and has more to read: the next turn comes soon. */
@@ -39,6 +40,8 @@ final class RegistrarCheck
     private ?array $unread = null;
     /** The check ended on an unexpected error. */
     public function failed(\Throwable $error): void { $this->unread = ['read' => null, 'cause' => ReadFailure::detail($error) ?? ReadFailure::code($error)]; }
+    /** Our own limit or settings stopped the check before it was sent. */
+    public function refused(ReadRefusal $error): void { $this->deferred = $error->checkReason(); $this->limit = $error->cause(); }
     private array $prior = [];
     /** Called under the check's first lock, after its eligibility check and before any other early return, so every result names its attempt.
      * The saved order number ranks checks, resumes and answers even when they start in the same second. */
@@ -117,6 +120,7 @@ final class RegistrarCheck
                 'next_at' => $next, 'reason' => $this->adoptionRefused ? self::ADOPTION_REFUSED : $this->deferred, 'attempt_identity' => $this->identity,
                 'read_attempted' => $exchanged || self::attempted($op), 'facts' => $this->facts,
                 ...(!in_array($outcome, ['checked', 'unavailable'], true) || $unread === null ? [] : ['unread' => $unread]),
+                ...($outcome === 'deferred' && $this->limit !== null ? ['limit' => ['cause' => $this->limit, 'registrar' => $op->registrar_key]] : []),
                 ...($this->answer ?? [])], [], $exchanged);
             return $op;
         });
@@ -208,12 +212,18 @@ final class RegistrarCheck
                 : self::STILL.' '.self::checkedNext($check)],
             'deferred' => ($check['reason'] ?? null) === 'scheduled'
                 ? ['title' => $next ? 'Check scheduled' : 'Checks stopped', 'body' => self::checkedNext($check)]
-                : ['title' => 'Check delayed', 'body' => (($check['reason'] ?? null) === 'send_guard' ? 'Our sending settings paused this check.' : 'Our check limit was reached.')
+                : ['title' => 'Check delayed', 'body' => (($check['reason'] ?? null) === 'send_guard' ? 'Our sending settings paused this check.' : (($reader === Reader::Staff ? self::limitLine($check) : null) ?? 'Our check limit was reached.'))
                 .($next ? ' '.self::checkedNext($check) : ' Contact support to restart checks.')],
             'not_checked' => ['title'=>'Registrar check pending','body'=>$reader === Reader::Staff ? null : 'Use Check status to check the original attempt.'],
             'scheduled' => ['title' => 'Status checks restarted', 'body' => null],
             default => ['title' => 'Cannot check registrar', 'body' => $next ? self::checkedNext($check) : 'We could not get an answer from the registrar. Support can check the original order.'],
         };
+    }
+    /** The daily limit that stopped this check, without "Not sent": the order itself may have been sent. */
+    private static function limitLine(array $check): ?string
+    {
+        $line = HoldingReadRetry::reason($check['limit']['cause'] ?? null, $check['limit']['registrar'] ?? null);
+        return $line === null ? null : ucfirst(substr($line, strlen('Not sent: ')));
     }
     private const STILL = 'The result is still unconfirmed.';
     private static function checkedNext(array $check): string
@@ -259,8 +269,9 @@ final class RegistrarCheck
         if ($outcome === 'awaiting_answer') { return self::answerWords($check, $op); }
         if ($outcome === 'deferred' && ($check['reason']??null)!=='scheduled') {
             $cause=($check['reason']??null)==='send_guard'?'our sending settings paused this check':'we reached our check limit';
-            if (isset($check['next_at'])) { return ['title'=>ucfirst($cause).'.','next_check'=>$check['next_at']]; }
-            return ['title'=>ucfirst($cause).'.','fallback'=>'Ask staff to check status because '.$cause.'.'];
+            $title=self::limitLine($check)??ucfirst($cause).'.';
+            if (isset($check['next_at'])) { return ['title'=>$title,'next_check'=>$check['next_at']]; }
+            return ['title'=>$title,'fallback'=>'Ask staff to check status because '.$cause.'.'];
         }
         return ['title'=>match($outcome){'not_checked'=>null,'checked'=>isset($check['unread'])?self::words($check)['title'].'.':self::STILL,default=>self::words($check)['title'].'.'},'fallback'=>'Ask staff to check status with the registrar for this unconfirmed request.'];
     }

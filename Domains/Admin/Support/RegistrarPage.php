@@ -78,7 +78,7 @@ trait RegistrarPage
     {
         $id = $this->account;$a = $this->record();$setup = fn (string $name) => SettingsActions::setup($id, $this->reviewStamp, $name);
         // A connected account's API credentials row has its own Edit.
-        return $a ? [] : [$setup('configure'), $setup('enroll_sandbox')];
+        return $a ? [] : [$setup('configure')];
     }
     /** A site that is off or a copy of another allows no edit of the API credentials. */
     protected function editsLogin(): bool

@@ -5,9 +5,7 @@ and turn Registrar requests on. The local enrollment must match the current encr
 requirements still apply. This installs the shared acquisition, reconciliation, renewal and baseline management
 ports without a provider call. **Registrar requests** starts off; turning it off keeps reads and reconciliation running.
 
-For an OTE key enrolled for balance reads only, set `domains.namesilo_sandbox_enrollment.enabled` to false before boot and run
-`domains:test-enroll <server> --staff=<email> --upgrade` with the same `{"api_key":"..."}` on stdin. The first upgrade
-leaves **Registrar requests** off; a repeat on a matched account changes nothing.
+A demo or local site can connect the key with [`domains:test-enroll`](runtime.md#test-setup-commands) instead.
 
 TEST uses only `https://ote.namesilo.com`, named API commands, current credential revisions, and the same
 pre-seal reservation controls as the admitted NameSilo transport. TEST call/spend counters are separate

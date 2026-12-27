@@ -22,7 +22,7 @@ def timeout(kind, test):
 def installed(kind, argv):
     name = Path(argv[-1]).name
     return kind == 'native' and name.endswith('.py') and (
-        name.startswith('test_installed_package') or name == 'test_installed_namesilo_enrollment.py')
+        name.startswith('test_installed_package'))
 
 
 # At most this many ordinary commands run beside a browser case, and only

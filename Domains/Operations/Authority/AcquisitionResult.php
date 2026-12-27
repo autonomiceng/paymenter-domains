@@ -275,13 +275,26 @@ final class AcquisitionResult
      */
     private static function readWindow(Operation $operation): ?AcquisitionWindow
     {
-        $row = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $operation->id, 'kind' => 'admission_window', 'source' => 'local'])
-            ->whereNotNull('attempt_id')->orderByDesc('id')->first();
+        // A list read its page's windows with the send history. A locked read has its own row, without that history.
+        $ledger = DB::transactionLevel() > 0 ? null : $operation->sendLedger();
+        $row = $ledger ? $ledger->window : self::windowRows()->where('operation_id', $operation->id)->orderByDesc('id')->first();
         if ($row === null) { return null; }
         $start = AcquisitionWindow::time($row->recorded_at);
         return new AcquisitionWindow($row->outcome, OperationAttempts::decodeEvidence($row->evidence)['reason'] ?? null, (int) $row->id,
             $start, $start->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds'),
             $operation->action === 'transfer' ? TransferInputs::deadline($operation, $start) : null);
+    }
+
+    private static function windowRows(): \Illuminate\Database\Query\Builder
+    {
+        return DB::table(OperationSchema::EVIDENCE)->where(['kind' => 'admission_window', 'source' => 'local'])->whereNotNull('attempt_id');
+    }
+
+    /** Each request's window row, for a list. @param list<int> $operationIds @return array<int,object> by request */
+    public static function windows(array $operationIds): array
+    {
+        $latest = self::windowRows()->whereIn('operation_id', $operationIds)->groupBy('operation_id')->selectRaw('max(id)');
+        return DB::table(OperationSchema::EVIDENCE)->whereIn('id', $latest)->get()->keyBy('operation_id')->all();
     }
 
     private static function row(Operation $operation, bool $lock): Operation

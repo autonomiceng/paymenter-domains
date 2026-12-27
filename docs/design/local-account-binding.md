@@ -2,8 +2,7 @@
 
 NameSilo can use explicit local enrollment instead of a provider identity verifier. Set
 `domains.namesilo_account.environment` to `test` or `live` in deployment configuration, then use
-the reviewed **Connect** action. The balance-only OTE enrollment switch
-(`domains.namesilo_sandbox_enrollment.enabled`) and this composition are mutually exclusive. The same setting installs the account's readers and, once
+the reviewed **Connect** action. The same setting installs the account's readers and, once
 accepted, its [runtime](namesilo-admitted-transport.md).
 
 One bounded interactive `getAccountBalance` read authenticates the submitted API key. No default
@@ -21,13 +20,12 @@ account; operators must rotate an existing account rather than enroll it again.
 Authentication runs outside locks. The actor-bound single-use review rechecks its original
 settings snapshot before saving; concurrent changes refuse the save. Local enrollment requires
 this review even for direct callers. Live readers still require explicit HTTPS site confirmation;
-a copied site cannot rotate the original account. An existing balance-only OTE enrollment can
-authenticate its current or replacement key through this path in TEST. It retains its original
-identity, encrypted enrollment facts, holdings, held requests and usage; processing stays off.
-Original OTE facts prove retained lineage, while current local facts validate the replacement key
-and credential revision. Another TEST account cannot enroll either its original OTE key or its
-current key. The old balance-only composition still requires its original key and cannot read a
-rotated local enrollment.
+a copied site cannot rotate the original account.
+
+The encrypted enrollment record (`domains_local_account_enrollment`) decides whether an account works.
+Some TEST accounts were first connected by an older balance-only enrollment and keep that identity.
+With the record they work and rotate like any other. Without it every read and send refuses before a
+call, and so does a new key: connect a new registrar account, which can use the same key.
 
 `AccountBindings::credentialRevision(binding)` captures the current opaque local credential
 revision. Credential-bound work must recheck it with `requireCredentialRevision` before saving or

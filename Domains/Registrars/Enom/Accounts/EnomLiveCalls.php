@@ -20,7 +20,7 @@ final class EnomLiveCalls
     private static function refusing(\Closure $reserve): string
     {
         try{return $reserve();}catch(\PDOException $error){throw $error;}
-        catch(CallRefused $limit){EnomPurchaseSend::refuse($limit->dailyCap===null?'send_check':'over_limit');}catch(\Throwable){EnomPurchaseSend::refuse();}
+        catch(CallRefused $limit){EnomPurchaseSend::refuse($limit->dailyCap===null?'send_check':'over_limit',$limit->dailyCap);}catch(\Throwable){EnomPurchaseSend::refuse();}
     }
     public static function read(string $uid, ReadCommand $command): string
     {

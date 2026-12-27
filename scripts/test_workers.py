@@ -406,7 +406,7 @@ def compile_opcodes(env, output, root, directory, part):
 
 def installed_phases(path):
     name = Path(path).name
-    return name.endswith('.py') and (name.startswith('test_installed_package') or name == 'test_installed_namesilo_enrollment.py')
+    return name.endswith('.py') and name.startswith('test_installed_package')
 
 
 def phase_results(stdout):

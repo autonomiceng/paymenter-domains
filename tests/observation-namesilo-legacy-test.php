@@ -43,7 +43,7 @@ $wire=new class($state) implements DeadlineTransport {
     public function send($e,$c,$r,#[SensitiveParameter]string $key):TransportResponse{throw new LogicException('Only bounded reads');}
     public function sendWithin($e,$c,$r,#[SensitiveParameter]string $key,int $timeout):TransportResponse{
         same(0,DB::transactionLevel(),'Legacy holding reads outside locks');same('getDomainInfo',$r->command,'Scheduled legacy read has no offer or write command');
-        expect($timeout>0&&$timeout<=25000,'Legacy read deadline bounded');$this->state->calls[]=$r->command;
+        expect($timeout>0&&$timeout<=25000,'Legacy read deadline bounded');if($this->state->refusal??null){throw $this->state->refusal;}$this->state->calls[]=$r->command;
         return new TransportResponse(200,json_encode(['request'=>['operation'=>$r->command],'reply'=>['code'=>300,'detail'=>'synthetic','created'=>'2020-01-01','expires'=>'2028-01-01','status'=>$this->state->status??'Active','email_verification_required'=>$this->state->required??'No','auto_renew'=>'No','private'=>'No','locked'=>'Yes','contact_ids'=>array_fill_keys(['registrant','administrative','technical','billing'],$this->state->contact),'nameservers'=>[['nameserver'=>'ns1.dnsowl.com'],['nameserver'=>'ns2.dnsowl.com']]]]));
     }
 };
@@ -98,7 +98,8 @@ same([$versioned['families']['glue']['state'],$versioned['families']['glue']['re
 // Refresh of a domain on NameSilo's nameservers reads complete DNS and settings and sends no change.
 $clock->instant=$later->modify('+1 minute');$adapterCalls=[];$dsRefused=false;
 $contact=['first_name'=>'Synthetic','last_name'=>'Person','company'=>'','address'=>'1 Example Street','address2'=>'','city'=>'Portland','state'=>'OR','zip'=>'97201','country'=>'US','email'=>'synthetic@example.com','phone'=>'+1.5035550123'];
-$adapterExchange=static function($origin,$cmd,$p,$timeout)use(&$adapterCalls,$contact,&$dsRefused):string {
+$adapterExchange=static function($origin,$cmd,$p,$timeout)use(&$adapterCalls,$contact,&$dsRefused,&$recordsRefusal):string {
+    if($recordsRefusal){throw $recordsRefusal;}
     $adapterCalls[]=$cmd;
     if($dsRefused && $cmd==='dnsSecListRecords'){return '{"request":{"operation":null,"ip":"192.0.2.10"},"reply":{"code":"107","detail":"Invalid API operation"}}';}
     if($dsRefused && $cmd==='listRegisteredNameServers'){return '{"request":{"operation":"listRegisteredNameServers","ip":"192.0.2.10"},"reply":{"code":300,"detail":"success"}}';}
@@ -128,6 +129,25 @@ same(['complete',[['name'=>'@','type'=>'A','address'=>'192.0.2.3','mx_pref'=>10,
 same(['complete','complete','complete'],[$refreshed['settings']['nameservers']['state']??null,$refreshed['settings']['contacts']['state']??null,$refreshed['settings']['flags']['state']??null],'Refresh reads complete settings');
 same($port->observationCapabilities()['families'],$refreshed['expected_families'],'The refreshed row records what the adapter reads');
 same([false,'refreshed'],[$records::held($d->fresh()),$refreshCode],'A complete refresh holds nothing');
+// Sync now at our daily limit, in the first read or the record reads: nothing counts as a failed read and staff read the limit, at either registrar.
+require_once __DIR__.'/Support/staff-panel.php';
+$syncActor=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'admin.domains.manage']);
+$sync=new \Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords($syncActor->id,$d->id,$d->fresh()->authority_generation,$d->account_fingerprint);
+$reads=static function()use($d):array {
+    $job=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($d->fresh())->sole();$p=$d->fresh()->observation;
+    return [$job->tries,$job->safe_code,$job->due_at,$p['read_retry']??null,$p['record_hold']??null,$p['record_failure']??null,$p['records']];
+};
+$kept=$reads();$line=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::reason('call_cap_reached:1000','namesilo');
+foreach(['first read','record reads'] as $stage){
+    foreach([new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused(1000),new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused('over_limit',1000)] as $refusal){
+        $clock->instant=$clock->now()->modify('+61 seconds');$case=$stage.', '.$refusal::class;$adapterCalls=[];
+        if($stage==='first read'){$state->refusal=$refusal;}else{$recordsRefusal=$refusal;}
+        $sync->handle($refresh);$state->refusal=$recordsRefusal=null;
+        same($kept,$reads(),'Our daily limit counts no failed read: '.$case);
+        same([],$adapterCalls,'No record read is sent: '.$case);
+        same($line,\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::result($d->fresh())['body'],'Staff read the limit and when it resets: '.$case);
+    }
+}
 // Daily reads keep checking DNS and DS while the complete weekly families are current.
 $adapterCalls=[];$state->calls=[];$clock->instant=$clock->now()->modify('+1 day');
 observationFixtureScheduler($refresh, $clock, $ports)->tick(2);

@@ -124,7 +124,7 @@ function staffData(bool $ordinaryCompleted = false): array
 function setupAction(string $action,int $server): string|\Filament\Actions\Testing\TestAction
 {
     // A connected account edits its credentials on its API credentials row. A server without one connects from the page head.
-    $head=$action==='enroll_sandbox'||$action==='configure'&&!\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->exists();
+    $head=$action==='configure'&&!\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->exists();
     return $head?$action.'_'.$server
         :\Filament\Actions\Testing\TestAction::make($action.'_'.$server)->schemaComponent('sheet','content');
 }

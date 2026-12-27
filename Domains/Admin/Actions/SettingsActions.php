@@ -66,7 +66,6 @@ final class SettingsActions
             'override'=>'Issued invoices keep their prices.',
             'seller'=>'Existing domains stay with their registrar.',
             'import'=>'Gets current costs from the registrar for the TLDs this account sells.',
-            'enroll_sandbox'=>'Checks the key with one balance read, then saves it. A key can only be used once, and you can’t change it later.',
             'call_limits'=>'Shared by every connection using this login. A limit below current usage stops calls until usage drops.',
             default=>null,
         };
@@ -181,7 +180,7 @@ final class SettingsActions
     { return self::make(Review::ALL_ACCOUNTS,null,fn()=>Review::stamp(Review::ALL_ACCOUNTS,null),true,['default_pricing'])[0]; }
     public static function make(int $server,?int $tld,string|\Closure $stamp,bool $setup=false,?array $only=null): array
     {
-        $out=[];$names=$setup?['enroll_sandbox','configure','probe','call_limits','processing','sales','default_pricing']:['override','tld_settings','seller'];
+        $out=[];$names=$setup?['configure','probe','call_limits','processing','sales','default_pricing']:['override','tld_settings','seller'];
         if($only!==null){$names=array_values(array_intersect($names,$only));}
         $target=fn()=>\App\Models\Server::find($server)?->name ?? 'Server #'.$server;
         foreach($names as $id){
@@ -194,7 +193,6 @@ final class SettingsActions
                 ['fields'=>$sellerFields,'policy'=>$policy,'selectable'=>$selectable,'submit'=>$sellerSubmit,'submitLabel'=>$submitLabel,'cancelLabel'=>$cancelLabel,'submitAction'=>$submitAction]=self::sellerForm($tld);
                 array_push($fields,...$sellerFields);
             }
-            if($name==='enroll_sandbox'){array_push($fields,...self::sandboxFields());}
             if($name==='configure'){array_push($fields,...self::connectionFields($server));}
             if($name==='call_limits'){array_push($fields,...self::callLimitFields($server));}
             if(!in_array($name,Review::NO_REASON,true)){$fields[]=FieldRules::reason()->visible($sellerSubmit);}
@@ -204,8 +202,7 @@ final class SettingsActions
             $cannotEnable=fn()=>$name==='processing'&&!$on()&&!app(AccountBindings::class)->configurationAvailable($server);
             $registrar=fn()=>AccountPageReads::get(self::class.'.registrar', $server, fn()=>Account::where('server_id',$server)->value('registrar_key'));
             // Setup buttons that can't run are hidden, not disabled (layout.md section 6).
-            $blocked=fn()=>$cannotEnable()||($name==='enroll_sandbox'&&(!\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox::enabled()||Account::where('server_id',$server)->exists()))
-                ||($name==='configure'&&!app(StaffSettingsWrites::class)->connectionAvailable($registrar()))||($name==='probe'&&!app(StaffSettingsWrites::class)->connectionAvailable((string)$registrar()))||($name==='call_limits'&&!Profiles::of($registrar())?->editableCallLimits);
+            $blocked=fn()=>$cannotEnable()||($name==='configure'&&!app(StaffSettingsWrites::class)->connectionAvailable($registrar()))||($name==='probe'&&!app(StaffSettingsWrites::class)->connectionAvailable((string)$registrar()))||($name==='call_limits'&&!Profiles::of($registrar())?->editableCallLimits);
             $turn=fn()=>$on()?'Turn off':'Turn on';
             // Turning New sales off offers the whole move to the account that can take the most. The write counts again.
             $plan=self::cached(static fn():?array=>$name==='sales'&&$on()?SalesSetup::routed()?->salesOff($server):null);
@@ -246,14 +243,13 @@ final class SettingsActions
                         $account=Account::where('server_id',$server)->first();
                         Notification::make()->status(($summary['audit_failed']??false)||($summary['failed']??[])!==[]||($summary['pending']??false)?'warning':'success')->title(self::savedTitle($name,$summary,$account,$setup))
                             ->body(match($name){'default_pricing'=>self::published($summary),
-                                'enroll_sandbox'=>'NameSilo accepted the key. Registrar requests are off and no TLDs are chosen.',
                                 'call_limits'=>'Further calls wait while usage is at or above a limit.',default=>null})->send();
                         if($switch){$livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$server]));}
                     }catch(\Throwable $error){
                         $words=UnexpectedError::explain($error,$name.' setting',$tld??$server);
                         if($name==='call_limits'){Notification::make()->danger()->title("Couldn't save call limits")->body($words)->send();return;}
                         $notice=SettingsRefusals::refused($error,$name,$data,$server,$tld);
-                        if($setup&&$name!=='probe'&&$notice->getTitle()!==SettingsRefusals::KEY_NOT_SAVED){$notice->title(in_array($notice->getBody(),[SettingsRefusals::SAVED_OUTCOME_UNKNOWN,SettingsRefusals::GENERIC_OUTCOME_UNKNOWN],true)?"Couldn't confirm the connection":"Couldn't save");}
+                        if($setup&&$name!=='probe'&&$notice->getTitle()!==SettingsRefusals::KEY_NOT_SAVED){$notice->title("Couldn't save");}
                         $notice->send();}
                     finally{$livewire->mountedActions=[];}
                 });
@@ -376,16 +372,6 @@ final class SettingsActions
                 Tld::findOrFail($tld)->tld, $policy()?->server_id, $proposed($get), $get)]);
         return ['fields'=>$fields,'policy'=>$policy,'selectable'=>$selectable,'submit'=>$sellerSubmit,'submitLabel'=>$submitLabel,'cancelLabel'=>$cancelLabel,'submitAction'=>$submitAction];
     }
-    /** A NameSilo test account to enroll. */
-    private static function sandboxFields(): array
-    {
-        $fields=[];
-        $fields[]=Hidden::make('environment')->default('test');
-        $fields[]=TextInput::make('label')->label('Account label')->helperText('For example, test-west. Do not enter personal data or an API key. You can’t change it later.')->hintAction(HelpHint::make('One line, up to 128 bytes (non-ASCII characters count as more), with no spaces at the start or end. NameSilo does not confirm this label. Staff can see it on this page.'))->required()->maxLength(128);
-        $fields[]=TextInput::make('api_key')->label('NameSilo test API key')->password()->autocomplete('new-password')->required()->maxLength(256);
-        $fields[]=Checkbox::make('confirmed')->label('I understand this is a test account and NameSilo has not confirmed who owns it')->accepted()->required();
-        return $fields;
-    }
     /** The registrar login for an account. */
     private static function connectionFields(int $server): array
     {
@@ -417,7 +403,7 @@ final class SettingsActions
     public static function savedTitle(string $name,?array $summary,?Account $account,bool $setup): string
     {
         return match(true){($summary['audit_failed']??false)=>"Saved, but the result wasn't recorded",$name==='processing'=>$account?->processing_enabled?'Requests on':'Requests off',$name==='sales'=>$account?->sales_enabled?'New sales on':'New sales off',$name==='probe'=>'Connection works',
-            $name==='enroll_sandbox'=>'Account connected',$name==='call_limits'=>'Call limits saved',$name==='override'=>'Prices published',$name==='default_pricing'&&($summary['failed']??[])!==[]=>'Saved. Some prices not published',$setup=>'Saved',default=>'Change recorded'};
+            $name==='call_limits'=>'Call limits saved',$name==='override'=>'Prices published',$name==='default_pricing'&&($summary['failed']??[])!==[]=>'Saved. Some prices not published',$setup=>'Saved',default=>'Change recorded'};
     }
     /** A read that changes nothing gets a plain icon, not the warning triangle kept for changes that spend money or stop sales. */
     private const READ_ICON='heroicon-o-signal';
@@ -618,7 +604,7 @@ final class SettingsActions
     }
     private static function submitLabel(string $name,bool $connected): string
     {
-        return match(true){$name==='enroll_sandbox'||($name==='configure'&&!$connected)=>'Connect',
+        return match(true){$name==='configure'&&!$connected=>'Connect',
             $name==='probe'=>'Test connection',$name==='default_pricing'=>'Save and publish',default=>'Save'};
     }
     /** "1 to 3 years" for a run of terms, "1 or 3 years" otherwise. */

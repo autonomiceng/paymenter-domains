@@ -35,8 +35,8 @@ final class RegistrarClient implements \JsonSerializable
                 return (new ResponseParser)->parse($response->body(), $request, $key);
             }
         } catch (CallRefused $limit) {
-            // Transfer polling accounts for this refusal outside the physical read scope.
-            if ($deferOnReservationLimit) { throw new CallRefused; }
+            // A status check waits for its next turn; every other caller gets no answer.
+            if ($deferOnReservationLimit) { throw new CallRefused($limit->dailyCap); }
             return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent, cause: $limit->cause());
         } catch (ReadNotSent) {
             return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent);

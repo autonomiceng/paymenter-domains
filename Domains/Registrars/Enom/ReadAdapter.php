@@ -34,7 +34,7 @@ final class ReadAdapter
             try {
                 return $this->client->read($command, $parameters, min(Client::MAX_TIMEOUT_MS, $remaining));
             } catch (EnomSendRefused $refusal) {
-                throw new EnomSendRefused($refusal->reason);
+                throw new EnomSendRefused($refusal->reason, $refusal->dailyCap);
             } catch (\PDOException $error) { throw $error; } catch (\Throwable) {
                 $context->exchangeFailed();
                 return new ProtocolResult('unknown', 'transport');
@@ -54,7 +54,7 @@ final class ReadAdapter
                 ProviderSendGuard::beforeSend('enom', $environment->value, $command->value);
                 TestReservationPolicy::admit(Environment::from($environment->value), $uid, $command->value);
             } catch (EnomSendRefused $refusal) {
-                throw new EnomSendRefused($refusal->reason);
+                throw new EnomSendRefused($refusal->reason, $refusal->dailyCap);
             }
             return static function () use ($day): void { EnomPurchaseSend::assertReservedDay($day); };
         });

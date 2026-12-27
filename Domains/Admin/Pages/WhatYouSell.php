@@ -32,7 +32,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,OfferRow,Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Offers};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
@@ -338,11 +338,9 @@ class WhatYouSell extends Page implements HasTable
             $progress=$this->catalogue()->progress($binding->serverId);
             $readerFailed=$this->readerNeedsAttention($binding);
             if($readerFailed){
-                $components[]=Offers::balanceOnly($server)
-                    ?Callout::make($name.' only reports the balance on this Test connection')->warning()->columnSpanFull()
-                    :Callout::make("Can't read prices from ".$name)->warning()->columnSpanFull()
-                        ->description($this->readerReason($server))
-                        ->footer($button(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN,RegistrarAccount::getUrl(['account'=>$server])));
+                $components[]=Callout::make("Can't read prices from ".$name)->warning()->columnSpanFull()
+                    ->description($this->readerReason($server))
+                    ->footer($button(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN,RegistrarAccount::getUrl(['account'=>$server])));
             }
             if($progress['state']==='retrying'||!empty($progress['failure'])){
                 $cause=isset($progress['failure'])?TldFacts::currentCause($server,$progress['failure']).'. ':'';

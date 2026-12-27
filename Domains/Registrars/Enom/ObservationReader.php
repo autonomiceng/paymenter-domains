@@ -44,7 +44,7 @@ final class ObservationReader implements ReadPort
             if (!$complete) { throw new \DomainException('Contacts partial.'); }
         },'flags'=>function()use(&$out,$r,$c):void {
             $locked=Driver::flag($this->get($r,$c,R::Lock)->value('reg-lock'));
-            $renew=$this->get($r,$c,R::Renewal);$auto=Driver::flag($renew->value('auto-renew',$renew->value('renewname')));
+            $auto=Driver::autoRenew($this->get($r,$c,R::Renewal));
             $privacy=ManagementRead::privacy($this->get($r,$c,R::Privacy));
             $facts=['locked'=>$locked,'auto_renew'=>$auto,'privacy'=>$privacy['enabled']];
             $out['settings']['flags']=['state'=>in_array(null,$facts,true)?'partial':'complete','facts'=>$facts];

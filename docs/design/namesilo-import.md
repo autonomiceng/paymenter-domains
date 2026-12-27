@@ -8,8 +8,7 @@ An explicit null or empty list requires a zero total.
 
 `NameSiloAdoptionReader::factory($runtime, $limiter)` adapts the account-bound closure returned
 by `AccountBindings::nameSiloRuntimeReaderFactory($binding, $clock, $readAcceptance)` to the
-registry's `adoptionReaderFactory` argument. The balance-only enrollment composition stays
-insufficient. The import factory does not accept a raw key or construct a fallback transport.
+registry's `adoptionReaderFactory` argument. The import factory does not accept a raw key or construct a fallback transport.
 The runtime retains exact account/site/credential-revision acceptance and physical call limits.
 Test and Live deployments both compose it from their own read runtime.
 

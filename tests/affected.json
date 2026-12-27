@@ -83,8 +83,7 @@
     "Domains/Staff/Settings/StaffSettingsReview.php": ["tests/renewal-lost-reply-proof-test.php"],
     "Domains/Operations/Work/RuntimeWork.php": ["tests/test_installed_package_enom_exchange.py", "tests/test_installed_package_enom_management.py"],
     "Domains/Holding/Identity/HoldingLocks.php": ["tests/renewal-worker-contention-test.php", "tests/renewal-lost-reply-proof-test.php"],
-    "Domains/Registrars/NameSilo/Accounts/NameSiloSandbox.php": ["tests/test_installed_namesilo_enrollment.py"],
-    "Domains/Registrars/NameSilo/CredentialAuthenticator.php": ["tests/test_installed_namesilo_enrollment.py"],
+    "Domains/Registrars/NameSilo/CredentialAuthenticator.php": ["tests/binding-local-enrollment-test.php"],
     "Domains/Registrars/Enom/RuntimeFactory.php": ["tests/test_installed_package_enom_exchange.py"],
     "Domains/Renewal/Execution/RenewalProof.php": [
       "tests/renewal-order-unproven-test.php",
@@ -148,7 +147,6 @@
     "paymenter.version": [
       "tests/native-identity-inventory-test.php",
       "tests/paymenter-upgrade-tripwire-test.php",
-      "tests/test_installed_namesilo_enrollment.py",
       "tests/test_installed_package.py",
       "tests/test_installed_package_acquisition.py",
       "tests/test_installed_package_enom_exchange.py",
@@ -162,7 +160,6 @@
       "tests/test_installed_package_upgrade.py"
     ],
     "tests/package-lifecycle.php": [
-      "tests/test_installed_namesilo_enrollment.py",
       "tests/test_installed_package_acquisition.py",
       "tests/test_installed_package_enom_exchange.py",
       "tests/test_installed_package_enom_live.py",
@@ -175,7 +172,6 @@
       "tests/test_installed_package_upgrade.py"
     ],
     "tests/test_installed_package.py": [
-      "tests/test_installed_namesilo_enrollment.py",
       "tests/test_installed_package_acquisition.py",
       "tests/test_installed_package_enom_exchange.py",
       "tests/test_installed_package_enom_live.py",

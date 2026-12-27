@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\{History\RegistrarChanges, Rete
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, CallReservations};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, ReadDeferred, ReadFailed, ReadFailure, ReadRefusal};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer,Profiles,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
@@ -15,7 +15,6 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AttemptEvidence, 
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalOwnership, RenewalRedemption};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Read-only refresh. The financial reconciliation/completion services are never called. */
 final class DomainObservation
@@ -26,7 +25,7 @@ final class DomainObservation
     public function __construct(private readonly AccountBindings $bindings, private readonly Clock $clock, private readonly ReadLimiter $budget, private readonly ?OwnerPorts $records=null, private readonly ?\Closure $recordGate=null, private readonly ?\Closure $observationReader=null) {}
     /** A core-only observer cannot fill record inventory; do not repeatedly wake it for missing families. */
     public function readsRecords(): bool { return $this->records!==null||$this->observationReader!==null; }
-    public function run(int $id, ?int $generation=null, ?string $fingerprint=null, bool $readRecords=true, ?\Closure $current=null, ?\Closure $completion=null, ?\Closure $attempted=null, bool $scheduled=false): string
+    public function run(int $id, ?int $generation=null, ?string $fingerprint=null, bool $readRecords=true, ?\Closure $current=null, ?\Closure $completion=null, ?\Closure $attempted=null, bool $scheduled=false, ?\Closure $refused=null): string
     {
         OperationClaims::outside(); if($current){$current();} $seed=Domain::findOrFail($id);
         if (($generation!==null&&$seed->authority_generation!==$generation)||($fingerprint!==null&&$seed->account_fingerprint!==$fingerprint)) { throw new ReadDeferred('Stale observation work.'); }
@@ -40,12 +39,13 @@ final class DomainObservation
         }:null;
         if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(250)){throw new ReadDeferred('Runtime turn budget.');}
         $ctx=new RequestContext($binding,RequestOrigin::Background,$this->clock->now()->modify('+250 seconds'),new RequestBudget(25),$this->clock,AccountReadBudget::reading($this->budget),stopOnReadFailure:true,readNameservers:true,current:$wireGuard,
-            observationName:$recordEnabled && $seed->status==='active' && !$recordOverflow ? $seed->domain : null,
+            deferOnReservationLimit:true, observationName:$recordEnabled && $seed->status==='active' && !$recordOverflow ? $seed->domain : null,
             retainDiscovery:$scheduled && $recordEnabled && RegistrarRegistry::retainsDiscovery($binding->registrarKey) ? ObservationRecords::weekly($seed, $this->clock->now()) : [],
             observationCredential:$scheduled && empty($seed->observation['discovery_due']['contacts']) ? $credential : null);
         $records=null; $recordFailed=false; $deferred=false; $capabilities=null; $failedFamily=null;
         $recordHeld=ObservationRecords::held($seed) && !$readRecords;
-        [$snapshot,$transfer,$failed,$failureCode,$failureDetail]=$this->registrarRead($seed,$binding,$attempt,$ctx,$current,$scheduled,$recordProtected);
+        try { [$snapshot,$transfer,$failed,$failureCode,$failureDetail]=$this->registrarRead($seed,$binding,$attempt,$ctx,$current,$scheduled,$recordProtected); }
+        catch (ReadRefusal $e) { if($refused){$refused($e);} throw $e; }
         // A failed primary read retains inventory; record failures retain successful domain facts.
         if (!$failed && $recordEnabled && $seed->status==='active' && !$recordOverflow && !$recordHeld) {
             $records=['glue'=>['state'=>'partial','records'=>$knownGlue]];
@@ -66,7 +66,7 @@ final class DomainObservation
                     $failedFamily=$records['failed_family']??null;
                     if (isset($records['failure_code'])) { $failureCode=ReadFailure::safe($records['failure_code']); $failureDetail=$records['failure_detail']??null; }
                     if ($this->clock->now()>=$ctx->deadline) { throw new \DomainException(self::DEADLINE_REACHED); }
-                } catch (ReadDeferred|EnomSendRefused) { $records=null; $deferred=true; }
+                } catch (ReadRefusal $e) { if($refused){$refused($e);} $records=null; $deferred=true; }
                 catch (GlueDiscoveryLimit) { $records=null; $recordOverflow=true; }
                 catch (\Throwable $error) { $records=['glue'=>['state'=>'partial','records'=>$knownGlue]]; $recordFailed=true; $failureCode=ReadFailure::code($error); $failureDetail=ReadFailure::detail($error); }
             }
@@ -143,8 +143,10 @@ final class DomainObservation
             if ($snapshot) { $binding->requireMatch($snapshot->binding); if ($snapshot->name!==$seed->domain) { throw new \DomainException(self::NAME_CHANGED); } }
             if ($this->clock->now()>=$ctx->deadline) { throw new \DomainException(self::DEADLINE_REACHED); }
             if (!$snapshot&&$transfer===TransferStatus::Unknown) { throw new \DomainException(self::UNAVAILABLE); }
-        } catch (ReadDeferred|EnomSendRefused $e) { throw $e; }
-        catch (\Throwable $e) {
+        } catch (\Throwable $e) {
+            // Our daily limit and other local refusals wait. A NameSilo safety refusal is a failed read.
+            if ($e instanceof CallRefused && $e->dailyCap===null) { $e=new ReadFailed; }
+            if ($e instanceof ReadRefusal) { throw $e; }
             $failureCode=ReadFailure::code($e); $failureDetail=ReadFailure::detail($e);
             if (!in_array($seed->status,Domain::REGISTERED,true)||(!$recordProtected&&$failureCode!=='domain_not_in_account')) { throw $e; }
             $snapshot=null; $transfer=TransferStatus::Unknown; $failed=true;

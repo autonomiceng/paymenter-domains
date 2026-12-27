@@ -126,8 +126,8 @@ config(['domains.enom_live.accounts.live-cap-uid'=>['fingerprint'=>$capped->fing
 EnomLiveCalls::reserve($capped);EnomLiveCalls::reserve($capped);
 $ticket=Review::ticket($staff->id,$capped->serverId,null,'call_limits',Review::stamp($capped->serverId,null));
 ApiCallLimits::save(new Review($staff->id,$capped->serverId,null,'call_limits',$ticket,'Adjust our Live runaway guard'),['day'=>1,'minute'=>3]);
-$refused=false;try{EnomLiveCalls::reserve($capped);}catch(EnomSendRefused){$refused=true;}
-expect($refused,'A lowered Live cap counts for the next reservation');
+$limit=null;try{EnomLiveCalls::reserve($capped);}catch(EnomSendRefused $error){$limit=$error->cause();}
+same('call_cap_reached:1',$limit,'A lowered Live cap counts for the next reservation and names itself');
 same(['25.00',2],[EnomLive::account($capped)['daily_spend_limit_usd'],(int)DB::table(EnomLiveCallSchema::TABLE)->where('account',hash('sha256','live-cap-uid'))->value('used')],
     'Lowering keeps the spend ceiling and never resets reservations');
 // A day change after the conditional update must refuse while retaining that reservation.

@@ -68,7 +68,7 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(runner.main(), 0)
                 # A named test the runner drops would leave its failure unexecuted.
                 expected = [(kind, path) for kind, paths in suites.items() for path in paths if path in requested]
-                expected.sort(key=lambda item: (runner.ORDER.index(item[0]), not (item[0]=='native' and Path(item[1]).name.startswith(('test_installed_package','test_installed_namesilo_enrollment')))))
+                expected.sort(key=lambda item: (runner.ORDER.index(item[0]), not (item[0]=='native' and Path(item[1]).name.startswith('test_installed_package'))))
                 self.assertEqual([(kind, argv[-1]) for kind, argv in run.call_args.args[0]], expected)
                 self.assertEqual(run.call_args.args[3], selected)
                 self.assertEqual(run.call_args.kwargs['only'], requested)
@@ -288,7 +288,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(standalone, [(kind, argv) for kind, argv in commands
                                       if kind != 'native' or not argv[-1].startswith('tests/paired/')])
         expected = [(kind, path) for kind, paths in suites.items() if kind != 'mariadb' for path in paths]
-        expected.sort(key=lambda item: (runner.ORDER.index(item[0]), not (item[0]=='native' and Path(item[1]).name.startswith(('test_installed_package','test_installed_namesilo_enrollment')))))
+        expected.sort(key=lambda item: (runner.ORDER.index(item[0]), not (item[0]=='native' and Path(item[1]).name.startswith('test_installed_package'))))
         self.assertEqual([(kind, argv[-1]) for kind, argv in commands if kind != 'lint'], expected)
         lint = [[str(ROOT/'scripts/php-test'), '-l', str(path.relative_to(ROOT))]
                 for area in ['Domains', 'tests'] for path in sorted((ROOT/area).rglob('*.php'))]

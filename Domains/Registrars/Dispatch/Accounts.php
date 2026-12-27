@@ -8,13 +8,12 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environme
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Api\ReadCommand as EnomRead, CataloguePreview, Profile as EnomProfile};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, CredentialAuthenticator};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\AccountGuard;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Profile as NameSiloProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, LiveApproval, LocalAccountEnrollment,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomLive, EnomSales};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 
 final readonly class Accounts
 {
@@ -113,7 +112,7 @@ final readonly class Accounts
 
     public function balanceReader(AccountBindings $bindings, ?Account $refresh = null): RegistrarDriver
     {
-        $balanceOnly = $refresh === null || ($this->binding->registrarKey === 'namesilo' && NameSiloSandbox::enrolled($refresh)) || EnomLive::enabled($this->binding, 'catalogue');
+        $balanceOnly = $refresh === null || EnomLive::enabled($this->binding, 'catalogue');
         $reader = $bindings->reader($this->binding->serverId, $balanceOnly);
         $this->binding->requireMatch($reader->binding());
         if ($refresh !== null && $reader instanceof CataloguePreview && !$reader->allowsReconciliation) {
@@ -137,10 +136,5 @@ final readonly class Accounts
     public static function checkNameSiloAccount(AccountBinding $binding, RequestContext $context): void
     {
         AccountGuard::check($binding, $context);
-    }
-
-    public static function checkNameSiloSandboxKey(#[\SensitiveParameter] array $credentials): void
-    {
-        CredentialAuthenticator::checkSandboxKey($credentials);
     }
 }

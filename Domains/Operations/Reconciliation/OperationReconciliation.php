@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\BackgroundReads;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomBillZones, EnomSendRefused};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomBillZones;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferFollowup, TransferPolling, TransferReadBudget};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{HistoryScan, PurchaseReadFact, ReadRefusal, StatusRead};
@@ -121,7 +121,7 @@ final class OperationReconciliation
         $runtime = Runtime::limiter();
         $limiter = $read->watch ? new TransferReadBudget($this->clock, $runtime) : $runtime;
         $context = $check->context = new RequestContext($attempt->binding, RequestOrigin::Background, $read->until,
-            new RequestBudget(25), $this->clock, $limiter, deferOnReservationLimit: $read->watch);
+            new RequestBudget(25), $this->clock, $limiter, deferOnReservationLimit: true);
         $context->observePurchase(fn (PurchaseReadFact $fact) => $this->saveFact($read, $fact));
         $work = fn () => $this->bindings->reader($attempt->binding->serverId)->reconcile($attempt, $context, $read->mode);
         $result = $read->watch ? BackgroundReads::run($attempt->binding, $work) : $work();
@@ -159,8 +159,8 @@ final class OperationReconciliation
                 : new AcquisitionObservation($facts->historyScan);
             if ($now < $read->until) { $check->observe($read->attempt, $facts, $observed->proof !== null); }
         } catch (ReadRefusal $error) {
-            $callCapBlocked = $error instanceof EnomSendRefused;
-            $check->deferred = !$callCapBlocked ? 'read_limit' : ($error->reason === 'send_guard' ? 'send_guard' : 'send_limit');
+            $check->refused($error);
+            $callCapBlocked = $check->deferred !== 'read_limit';
             if ($read->watch) {
                 $noWire = ($check->context?->exchanges() ?? 0) === 0;
                 return $this->deferred($id, $read->stamp, $noWire, $read->overdue(), $read->token);

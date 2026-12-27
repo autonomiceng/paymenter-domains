@@ -2,9 +2,6 @@
  "Admin/Actions/OperationActions.php": [
   "Registrars\\Enom\\Accounts\\EnomSales"
  ],
- "Admin/Actions/SettingsActions.php": [
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
- ],
  "Admin/Actions/SettingsRefusals.php": [
   "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],
@@ -18,27 +15,17 @@
  "Contracts/RegistrationTransport.php": [
   "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],
- "Holding/Observation/DomainObservation.php": [
-  "Registrars\\Enom\\Accounts\\EnomSendRefused"
- ],
- "Holding/Observation/HoldingObservationWork.php": [
-  "Registrars\\Enom\\Accounts\\EnomSendRefused"
- ],
  "Installation/Registry.php": [
   "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
  ],
  "Installation/Runtime/Runtime.php": [
   "Registrars\\Enom\\Accounts\\EnomSales"
  ],
- "Models/Account.php": [
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
- ],
  "Operations/Authority/OperationClaims.php": [
   "Registrars\\Enom\\Accounts\\EnomPurchaseSend"
  ],
  "Operations/Reconciliation/OperationReconciliation.php": [
-  "Registrars\\Enom\\Accounts\\EnomBillZones",
-  "Registrars\\Enom\\Accounts\\EnomSendRefused"
+  "Registrars\\Enom\\Accounts\\EnomBillZones"
  ],
  "Operations/Work/RuntimeReason.php": [
   "Registrars\\Enom\\Accounts\\EnomSendRefused"
@@ -48,7 +35,6 @@
  ],
  "Registrars/Accounts/AccountBindings.php": [
   "Registrars\\Enom\\RuntimeFactory",
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox",
   "Registrars\\NameSilo\\ReadRuntime"
  ],
  "Registrars/Accounts/BalanceReads.php": [
@@ -66,9 +52,6 @@
   "Registrars\\Enom\\Accounts\\EnomLive",
   "Registrars\\Enom\\ActivationEvidence",
   "Registrars\\NameSilo\\ActivationEvidence"
- ],
- "Registrars/Accounts/LocalAccountEnrollment.php": [
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
  "Registrars/Accounts/NameSiloFeatureSettings.php": [
   "Registrars\\NameSilo\\ActivationEvidence",
@@ -99,16 +82,12 @@
   "Registrars\\NameSilo\\Api\\ContactReadback"
  ],
  "Renewal/Execution/RenewalCompletion.php": [
-  "Registrars\\Enom\\Accounts\\EnomBillZones",
-  "Registrars\\Enom\\Accounts\\EnomSendRefused"
+  "Registrars\\Enom\\Accounts\\EnomBillZones"
  ],
  "Renewal/Execution/RenewalExecution.php": [
   "Registrars\\Enom\\Accounts\\EnomPurchaseSend",
   "Registrars\\Enom\\Accounts\\EnomSendRefused",
   "Registrars\\Enom\\Accounts\\EnomWriteSend"
- ],
- "Staff/Settings/AccountChecklist.php": [
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
  "Staff/Settings/StaffSettingsReview.php": [
   "Registrars\\Enom\\Accounts\\ApiCallLimits"
