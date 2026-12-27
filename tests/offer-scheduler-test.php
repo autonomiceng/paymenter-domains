@@ -155,14 +155,14 @@ foreach (['holdings','sold facts','both'] as $task) {
         same($size * $calls,count($observation->calls) + count($listWire->calls),"$task ($size) physical reads");
     }
 }
-// One domain never answers. Its retry must not take the next minute away from the other two.
 $ids = (clone $jobs)->orderBy('id')->limit(3)->pluck('domain_id');
 $names = (clone $domains)->whereIn('id',$ids)->pluck('domain','id');
 FairDueScan::save('holding',$b->serverId,['due_at'=>0]);
 // Five successful five-second calls leave too little time for another domain or the other queue.
-$observation->during = $slow = static function () use (&$slow,$observation,$clock): void {
+$seconds = 5;
+$observation->during = $slow = static function () use (&$slow,$observation,$clock,&$seconds): void {
     $observation->during = $slow;
-    $clock->instant = $clock->now()->modify('+5 seconds');
+    $clock->instant = $clock->now()->modify("+$seconds seconds");
 };
 $waiting = (clone $jobs)->whereIn('domain_id',$ids->slice(1));
 $waiting->update(['due_at'=>$clock->now()->getTimestamp()]);
@@ -175,6 +175,15 @@ $observation->during = null;
 $minute();
 same([10,2], [count($observation->calls),count($listWire->calls)], 'Next minute the waiting domain and facts both run');
 
+$seconds = 6;
+$observation->during = $slow;
+$waiting->update(['due_at'=>$clock->now()->getTimestamp()]);
+$minute();
+same(15, count($observation->calls), 'Five six-second reads reach the deadline');
+same([$clock->now()->getTimestamp()+60,0], [(int) (clone $waiting)->max('lease_until'),(int) (clone $waiting)->sum('tries')],
+    'The deadline defers the domain for one minute without spending a failure attempt');
+
+// One domain never answers. Its retry must not take the next minute away from the other two.
 (clone $jobs)->whereIn('domain_id',$ids)->update(['due_at'=>$clock->now()->getTimestamp()]);
 FairDueScan::save('holding',$b->serverId,['due_at'=>0]);
 $asked = [];
