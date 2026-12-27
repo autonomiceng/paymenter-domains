@@ -5,7 +5,6 @@ require __DIR__.'/Support/management.php';
 use App\Models\Role;
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, DomainSnapshot, ExpiryPrecision, NameserverEvidence, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, ManagementRequest};
 use Paymenter\Extensions\Servers\Domains\Holding\{Customer\DomainStateInputs, History\DomainHistory, History\RegistrarChanges};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;

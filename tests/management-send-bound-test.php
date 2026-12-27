@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Native send bounds with local provider responses.
 declare(strict_types=1);
 require __DIR__.'/Support/management-send-bound.php';
-use Illuminate\Support\Facades\{Cache, DB};
+use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;

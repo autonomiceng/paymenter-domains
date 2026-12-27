@@ -7,7 +7,6 @@ require __DIR__.'/Support/operation-fixture.php';
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations, OperationWriter};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 
 // Privileged fixture injection simulates retained/corrupt evidence, never a runtime editing API.

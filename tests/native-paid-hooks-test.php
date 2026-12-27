@@ -8,23 +8,13 @@ $compositionCalls=0;
 $runtimeCompositionWitness=static function()use(&$compositionCalls):void {$compositionCalls++;};
 require __DIR__.'/Support/native-paid-cases.php';
 require_once __DIR__.'/Support/fixture-cases.php';
-use App\Models\Credit;
 use App\Models\Invoice;
-use App\Models\InvoiceTransaction;
 use App\Models\Service;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionPaymentReview;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 $cases = [];
 $cases['hooks'] = static function () use (&$lost, &$new, &$queue, &$paid, &$jobClass, &$work, &$job, &$sent, &$writer, &$waiting, &$clock, &$transfer, &$now, &$manual, &$missing, &$before, &$savingEvent, &$saving, &$money, &$operation, &$notice, &$staff, &$paymentEvents, &$row, &$check, &$setup, &$listener): void {
     // Lost Paid listener: native siblings continue; fair scheduler recovers only retained work.

@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require_once __DIR__.'/Support/FakeRegistrar.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Capabilities, CallerPorts, CatalogueFreshness, Cost, Facts, OfferState, Pricing, Retail, TermSupport};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Capabilities, CallerPorts, CatalogueFreshness, Cost, Facts, OfferState, Pricing, Retail};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceWriter;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferMutation;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment};

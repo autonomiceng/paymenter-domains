@@ -16,10 +16,9 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
-    CheckoutEligibility, ContactSetup, InvoiceBinding, RegistryInputs,
+    ContactSetup, InvoiceBinding, RegistryInputs,
 };
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
-use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 $fixtureEnding = 'test';
 extract(commerceFixture(true, ending: $fixtureEnding));

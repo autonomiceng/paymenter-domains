@@ -3,18 +3,6 @@
 declare(strict_types=1);
 require __DIR__.'/Support/checkout-refresh-time.php';
 require __DIR__.'/Support/checkout-refresh.php';
-use Illuminate\Support\Facades\{Cache, DB, Event};
-use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock, ReadLimiter};
-use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, RegistrarRequest, TransportResponse};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
-use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
-use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $initialOrders=App\Models\Order::count();$initialInvoices=App\Models\Invoice::count();same([0,0],[$initialOrders,$initialInvoices],'Batch fixture starts without native obligations');
 // Advance the budget and registrar clocks together; no host scheduling window determines success.
 $clock->advance(61); $cart = commerceCart($user);

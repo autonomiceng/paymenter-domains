@@ -12,10 +12,9 @@ class CartDisputeGateway extends MoneyReceiptGateway {
     public function accountDisputes(App\Models\User $user):array {return self::$accountRows[(int)$user->id]??[];}
 }
 class_alias(CartDisputeGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
-use App\Models\{CartItem, Coupon, Invoice, Order, Service};
+use App\Models\{Coupon, Invoice, Order, Service};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RetailLine;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;

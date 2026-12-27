@@ -5,25 +5,9 @@ require __DIR__.'/Support/checkout-refresh.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
-use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
-use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
-use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\DeadlineTransport;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\RegistrarRequest;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\TransportResponse;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Driver;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
-use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 $cases = [];
 // Full native checkout refresh contracts.
 $cases['refresh'] = static function () use (&$cart, &$user, &$i, &$product, &$clock, &$page, &$mount, &$before, &$wire, &$click, &$a, &$b, &$line, &$expireDuringAdmission, &$event, &$params): void {

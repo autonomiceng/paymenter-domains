@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Helpers\ExtensionHelper;
-use App\Models\{BillingAgreement, Gateway, Invoice, User};
+use App\Models\{Gateway, Invoice, User};
 
 require __DIR__.'/installed-acceptance.php';
 
