@@ -238,8 +238,9 @@ class ViewOperation extends RecordDetailPage
                 $payment[]=$fix?->isVisible()?$row->actions(Sheet::button($fix)):$row;
             }
         } elseif ($check!==null) { $review[]=Row::make('Registrar reply',RequestRows::text(null,cause:DomainDecisions::nextStep($facts['unreadable'])))->actions($check); }
+        $retryOnly=isset($notice['next_try']) && !$lead && !$transferChecks && count($review)===1 && Section::isNotice($review[0]);
         return [
-            ...($review===[]?[]:[Section::make($transferChecks!==null?'Registrar checks':'Review',$review)]),
+            ...($review===[]?[]:[$retryOnly?Section::notice($review[0]):Section::make($transferChecks!==null?'Registrar checks':'Review',$review)]),
             Section::make('Request',$request),
             ...($payment===[]?[]:[Section::make('Payment',$payment)]),
         ];
@@ -253,7 +254,7 @@ class ViewOperation extends RecordDetailPage
         $handoff=isset($notice['fallback']) && (!$lead || $lead->getName()!==($notice['primary']??$notice['action']??null));
         $line=$handoff?$notice['fallback']:($notice['title']??null);
         $due=null;
-        foreach (['next_check'=>'Next check','answer_after'=>'Record answer after','next_try'=>'Next try'] as $key=>$label) {
+        foreach (['next_check'=>'Next check','answer_after'=>'Record answer after','next_try'=>'Next automatic retry'] as $key=>$label) {
             if (isset($notice[$key])) { $due=[$label,$notice[$key]]; break; }
         }
         if (isset($notice['transfer'])) {
