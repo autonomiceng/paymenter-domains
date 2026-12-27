@@ -50,6 +50,7 @@ foreach ([
         same(['DomainName'=>$d->domain],$p,'Check the observed domain');
         return $status==='unread'?'invalid':$xml($cmd,'<Domain>'.$d->domain.'</Domain><VerificationStatus>'.$status.'</VerificationStatus>'.($status==='Unverified'?'<EmailAddress>raa@example.com</EmailAddress>':'').'<IsSuspended>'.($status==='Suspended'?'True':'False').'</IsSuspended><ToBeSuspendedDate>'.$raw.'</ToBeSuspendedDate>');
     });
+    if ($status==='Pending Suspension' && $due) { $dated=$reader; }
     $state->calls=[];$context=$ctx(); $batch=$reader->discover($request,$context);
     same(count($state->calls)+1,$context->exchanges(),'The verification read consumes a call');
     ObservationRecords::save($d->fresh(),$batch,$clock->now(),$reader->observationCapabilities());
@@ -123,5 +124,13 @@ $status=ObservationProjection::recordStatus($d->fresh(),$clock->now());
 same('Updated',$status['settings']['contacts']['facts']['contacts']['registrant']['first_name']??null,'Sync saves fresh contacts despite rejected glue');
 same(['complete','complete','complete'],array_column($status['settings'],'state'),'Independent settings stay complete');
 same(['glue','unknown',[]],[$status['failed_family'],$status['families']['glue']['state'],$status['families']['glue']['records']],'Rejected glue stays unknown and requires a fresh read');
+
+// The confirming refresh reaches the native mail queue before the next scheduled sweep.
+require __DIR__.'/Support/reminder-mail.php';
+$clock->instant=$clock->now()->modify('+61 seconds');
+(new DomainObservation($readBindings,$clock,$budget,observationReader:fn()=>$dated))->run($d->id);
+$mail=\Illuminate\Support\Facades\Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->sole();
+same($d->domain,$mail->data['domain'],'The affected domain is named immediately');
+expect(!(new \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders($clock,$readBindings))->remind($d->id,contactOnly:true),'The sweep cannot repeat the immediate notice');
 
 $nativeSuccessful=true;echo "Versioned dedicated Enom records, partial contacts, last-good evidence and future refusal passed.\n";

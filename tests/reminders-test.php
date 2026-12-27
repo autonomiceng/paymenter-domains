@@ -134,6 +134,7 @@ $read=static function(?array $answer)use($contact,$clock,$binding):void {
         TransferStatus::Unknown,$clock->now(),$answer);
 };
 $deliver=static fn()=>$reminders->remind($contact->id);
+config(["domains.support_url"=>"https://example.test/support"]);
 $pending=['required'=>true,'suspension'=>null,'email'=>'destination@example.org'];
 $scheduled=['due'=>'2027-10-17']+$pending;
 $read($pending);
@@ -141,6 +142,7 @@ same(false,$deliver(),'No mail without a suspension date');
 $read($scheduled);
 expect($deliver(),'First confirmed deadline reaches the customer with expiry reminders paused');
 $mail=Mail::queued(DomainNotice::class)->last();
+expect(str_contains($mail->render(), $mail->data["support_url"]),"Missing verification mail links to support");
 expect($mail->hasTo($contact->service->user->email) && !$mail->hasTo($pending['email']),'Only the shop customer receives the reminder');
 same([$contact->domain,$pending['email']],[$mail->data['domain'],$mail->data['address']],'The registrar supplied the search destination');
 $read($scheduled);
