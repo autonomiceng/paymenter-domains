@@ -5,7 +5,6 @@ require __DIR__.'/Support/owned.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,StorefrontController};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 // Exercise the installed customer adapter with independent local TEST deployment and transfer review premises.
 enomTestSite();

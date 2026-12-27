@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. TEST terms for the owner calendar matrix only.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Cost,Facts,FactsObserved,FeedObserved,Query,TermSupport};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Cost,Facts,FactsObserved,FeedObserved,Query};
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 
 // Publish two-year renewal support after registration, keeping annual-only matrices separate.

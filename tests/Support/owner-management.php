@@ -5,13 +5,8 @@ require_once __DIR__.'/operation-row.php';
 require __DIR__.'/owner-management-ready.php';
 require __DIR__.'/owner-site-nameservers.php';
 use Illuminate\Http\Request;
-use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnerActionController, OwnedDomainController};
-use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
+use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 $changed=Operation::create(operationRow(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,'authorized_by'=>(int)$user->id,
     'operation_key'=>hash('sha256','owner-contact-change'),'action'=>'contacts','term'=>1,'funding_basis'=>'non_billable_management','state'=>'succeeded','payload'=>['role'=>'registrant','contact'=>[...$registrant,'first_name'=>'Jane','last_name'=>'Doe','email_address'=>'jane@example.com']],'policy'=>[]]));

@@ -2,20 +2,8 @@
 // Adapted from Enom 444f31c transfer-codes; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/transfer-input-fixture.php';
-use App\Models\{Credit, InvoiceTransaction, Service};
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, PricingRule};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEligibility, ContactSetup, InvoiceBinding};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
-use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
-use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
-use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 // Contact correction preserves independent transfer inputs and remains held.
 $contacts=$new(placeholderComFixtureName('transfer-contacts-placeholder.com')); $inputs->paymentAccepted($contacts->id); $inputs->submitCode($post($user,'preserve'),$contacts->id);
 $contacts->refresh()->update(['payload'=>[...$contacts->payload,'nameservers'=>['ns1.example.com','ns2.example.com']]]);

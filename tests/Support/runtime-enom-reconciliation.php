@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__.'/enom-history.php';
 require_once __DIR__.'/money-facts.php';
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Data\{Action, Environment};
+use Paymenter\Extensions\Servers\Domains\Data\Action;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;

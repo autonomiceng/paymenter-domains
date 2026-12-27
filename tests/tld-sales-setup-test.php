@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RetailLine;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{
-    CatalogueFreshness, OfferState, Pricing, SalesSetup, StaffCatalogue,
+    OfferState, Pricing, SalesSetup, StaffCatalogue,
 };
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 

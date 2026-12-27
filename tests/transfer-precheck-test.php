@@ -11,9 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Data\Query;
 use Paymenter\Extensions\Servers\Domains\Data\RequestBudget;
 use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
-use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 $cases = [];
 // Enom 444f31c TransferOrders precheck scenarios

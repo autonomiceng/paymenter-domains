@@ -3,18 +3,10 @@
 declare(strict_types=1);
 $useFundedRegistration = true;
 require __DIR__.'/observation-records.php';
-use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin,
-};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
-    DomainObservation, ObservationProjection, ObservationRecords, ObservationSchema, ObservationWork,
-};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 [$d,$driver,$original]=$holding(fundedRegistrationFixtureName());storefrontViews();
 $clearRecords=static function()use(&$d):void{$fresh=$d->fresh();$p=$fresh->observation??[];unset($p['record_hold']);$fresh->update(['observation'=>$p]);};
 $before=$original->fresh()->getAttributes();$financial=[$d->provider_expires_at->format(DATE_ATOM),$d->confirmed_revision,$d->renewal_policy];

@@ -3,18 +3,13 @@
 declare(strict_types=1);
 require_once __DIR__.'/reserved-fixtures.php';
 require dirname(__DIR__).'/native-app.php';require __DIR__.'/commerce.php';require __DIR__.'/native-commerce.php';require __DIR__.'/installed.php';require_once __DIR__.'/staff-panel.php';
-use App\Models\{Invoice,Service};
-use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{NativePresenter, OwnedDomains};
-use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEligibility, InvoiceBinding};
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, NativeCatalogue, PriceCatalogue};
-use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 // Real fresh installed routing; synthetic registry evidence stays independent of native ownership/finances.
 (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 $entry=new Domains;$entry->installed();extract(commerceFixture(true,static fn()=>null));

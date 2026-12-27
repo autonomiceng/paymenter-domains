@@ -1,7 +1,7 @@
 <?php
 // Registration assertions run separately; this fixture seeds only the paid domain management needs. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Illuminate\Support\Facades\{Cache,DB,Queue,Schema};
+use Illuminate\Support\Facades\{Cache,Queue,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;

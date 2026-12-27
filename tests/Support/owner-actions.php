@@ -9,10 +9,8 @@ $newTransfer=static function (string $name, int $i=0, bool $paid=true, bool $cod
     return $createTransfer(placeholderComFixtureName($name),$i,$paid,$code);
 };
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{DB, Cache};
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
-use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerActionController};
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 // What the registry says about a domain before its transfer; null when it gives no answer.

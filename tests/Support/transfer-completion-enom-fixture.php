@@ -12,7 +12,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, H
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $observe=(object)['name'=>'','fault'=>'','calls'=>[],'during'=>null,'orders'=>1,'unowned'=>false,'countSends'=>false,'beforeSend'=>null];
