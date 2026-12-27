@@ -162,6 +162,7 @@ TestReservationPolicy::admit(Environment::Test, 'account-enom', 'Check');
 $spent = TestReservationPolicy::usage('account-enom')['day'];
 $retryFailures = [];
 foreach (['release', 'funds deadline', 'price'] as $case) {
+    config(['domains.enom_test_sends_per_day' => 1000]);
     $op = $new(placeholderComFixtureName('comp-receipt-retry-'.str_replace(' ', '-', $case).'-placeholder.com'), false);
     $price = $case === 'price';
     config(['domains.enom_test_sends_per_day' => $price ? 1000 : $spent]);

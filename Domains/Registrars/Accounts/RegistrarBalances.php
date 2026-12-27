@@ -9,9 +9,9 @@ use Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffAlert;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Contracts\ReadLimiter, Money\MoneyDisplay};
-use Paymenter\Extensions\Servers\Domains\Data\{Disposition,RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Disposition,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers, ReadShare, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 final readonly class RegistrarBalances
 {
@@ -27,6 +27,7 @@ final readonly class RegistrarBalances
     {
         OperationClaims::outside();
         $binding=AccountBindings::binding($account);
+        self::searchStopping($binding);
         // While the registrar does not answer, this read is the test when no domain refresh took it: a minute after the test time,
         // through the same locked turn, so whoever comes second is refused. It is Test connection's balance-only read: every account can make it.
         $down=AccountReadBudget::down((int)$account->server_id);$now=$this->clock->now()->getTimestamp();$test=$down!==null&&$down['until']+60<=$now;
@@ -57,6 +58,18 @@ final readonly class RegistrarBalances
             if(!$r->evidence()->balance||$r->disposition!==Disposition::Accepted){return 'read_failed';}
             AccountReadBudget::saveLoginRefused($binding,null);return 'refreshed';
         }catch(\Throwable $e){if($e instanceof EnomSendRefused){return 'test_call_refused';}if($e instanceof LoginRefused){return 'read_failed';}if($e instanceof RegistrarDown){return 'not_answering';}if($e instanceof ReadDeferred){return 'rate_limited';}BalanceReads::recordRead($binding,$c,$remaining,$source,error:$e);return 'read_failed';}
+    }
+    /** The bell once a day while search still works, when four fifths of its share of the account's calls are used. */
+    private static function searchStopping(AccountBinding $binding): void
+    {
+        try{
+            $policy=Offers::reservations($binding);$share=ReadShare::Visitors->of($policy->limits($binding)['daily_call_cap']);
+            $used=$share-(new CallReservations($policy,$binding->environment))->left($binding,ReadShare::Visitors);
+        }catch(\Throwable){return;} // Calls & limits shows a limit that can't be read.
+        if($share<1||$used*5<$share*4){return;}
+        StaffAlert::send('Domain search is close to its limit',(\App\Models\Server::whereKey($binding->serverId)->value('name')?:'Registrar account').' has used '.number_format($used)
+            .' calls today. At '.number_format($share).' domain search stops for the day, so orders keep the rest.','filament.admin.pages.registrar-account',Staff::VIEW,
+            'search:'.$binding->serverId.':'.CallReservations::day(),['account'=>$binding->serverId]);
     }
     /** The bell for a registrar that has not answered for an hour, once for each wait. Without $since the wait is over, and it marks the bell read. */
     public static function unanswered(int $server,?int $since=null): void

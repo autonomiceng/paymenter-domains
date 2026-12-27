@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CallRefused,Dispatch\CallConsumer};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CallRefused,Dispatch\CallConsumer,Dispatch\ReadShare};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,CallReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,Money};
@@ -15,8 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, Read
 final class CallReservations
 {
     public const SHARE_USED='This daily read share is used.';
-    private static array $checkoutHeadroom=[];
-    private static array $catalogue=[];
+    /** @var array<string,ReadShare> */
+    private static array $shares=[];
     private static ?CallConsumer $consumer = null;
 
     public static function forConsumer(CallConsumer $consumer, \Closure $work): mixed
@@ -50,19 +50,12 @@ final class CallReservations
         $binding->requireMatch(AccountBindings::binding($account));
         return self::key($binding->registrarKey,$account->stable_identity,$this->environment);
     }
-    /** Narrow this consumer's atomic daily share; default background work keeps half for checkout. */
-    public static function withCheckoutHeadroom(string $provider,#[\SensitiveParameter] string $identity,\Closure $read,int $dailyPercent=50,Environment $environment=Environment::Live): mixed
+    /** Hold this account's sends to a daily share. A nested scope can only narrow it, and restores the outer one on every exit. */
+    public static function withShare(ReadShare $share,string $provider,#[\SensitiveParameter] string $identity,\Closure $read,Environment $environment=Environment::Live): mixed
     {
-        if($dailyPercent<1||$dailyPercent>50){throw new \InvalidArgumentException('Invalid daily read share.');}
-        $account=self::key($provider,$identity,$environment);$prior=self::$checkoutHeadroom[$account]??null;
-        self::$checkoutHeadroom[$account]=min($prior??100,$dailyPercent);
-        try{return $read();}finally{if($prior===null){unset(self::$checkoutHeadroom[$account]);}else{self::$checkoutHeadroom[$account]=$prior;}}
-    }
-    /** Mark only this account/environment's catalogue reads; nested scopes restore on every exit. */
-    public static function withCatalogueShare(string $provider,#[\SensitiveParameter] string $identity,\Closure $read,Environment $environment=Environment::Live): mixed
-    {
-        $key=self::key($provider,$identity,$environment);$outer=isset(self::$catalogue[$key]);self::$catalogue[$key]=true;
-        try{return $read();}finally{if(!$outer){unset(self::$catalogue[$key]);}}
+        $account=self::key($provider,$identity,$environment);$prior=self::$shares[$account]??null;
+        self::$shares[$account]=$prior!==null&&$prior->value<$share->value?$prior:$share;
+        try{return $read();}finally{if($prior===null){unset(self::$shares[$account]);}else{self::$shares[$account]=$prior;}}
     }
     public static function day(): string
     {return app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d');}
@@ -109,19 +102,17 @@ final class CallReservations
             $minute=$row['reserve_minute']??null;
             if ($windowed !== ($minute instanceof \Closure) || ($windowed && $command !== null)) { throw new CallRefused; } // First-use windows never refund attempts.
             $day=$windowed ? CallWindows::day() : self::day();
-            $catalogue=isset(self::$catalogue[$key])?CatalogueShare::limit($limit):null;
-            if(isset(self::$checkoutHeadroom[$key])){$limit=CatalogueShare::limit($limit,self::$checkoutHeadroom[$key]);}
+            $share=self::$shares[$key]??null;$limit=$share?->of($limit)??$limit;
             DB::table(EnomLiveCallSchema::TABLE)->insertOrIgnore(['account'=>$key,'day'=>$day,'used'=>0,'spend_micros'=>0]);
             $row = DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>$key, 'day'=>$day]);
             $query = (clone $row)->where('used','<',$limit)->where('spend_micros','<=',$ceiling-$amount);
             $values=['used'=>DB::raw('used + 1'),'spend_micros'=>DB::raw('spend_micros + '.$amount)];
-            if($catalogue!==null){$query->where('catalogue_used','<',$catalogue);$values['catalogue_used']=DB::raw('catalogue_used + 1');}
             $updated = !$windowed && $command === null ? $query->update($values) : DB::transaction(static function () use (
-                $row, $key, $query, $values, $catalogue, $minute, $day, $command, $consumer, $limit
+                $row, $key, $query, $values, $minute, $day, $command, $consumer, $limit
             ): int {
                 if ($minute instanceof \Closure) {
                     // Lock today's row first, including on its first use. Only a successful reservation starts a window.
-                    $row->update(self::windows($key, true)->counters($catalogue !== null));
+                    $row->update(self::windows($key, true)->counters());
                     if ($query->update($values) !== 1) { throw new CallRefused($limit); }
                     $minute();
                     if ($day !== CallWindows::day()) { throw new CallRefused; }
@@ -134,18 +125,16 @@ final class CallReservations
             if ($updated !== 1) {
                 // A used-up narrower share waits for the next UTC day rather than failing its read; other refusals stay definite.
                 $capped=(int)$row->value('used') >= $limit;
-                if($capped&&isset(self::$checkoutHeadroom[$key])){throw new ReadDeferred(self::SHARE_USED);}
+                if($capped&&$share!==null){throw new ReadDeferred(self::SHARE_USED);}
                 throw new CallRefused($capped?$limit:null,!$capped&&(int)$row->value('spend_micros')>$ceiling-$amount);
             }
             if ($command === null) {
                 if (!$windowed && $day !== self::day()) { throw new CallRefused; }
                 return [$day];
             }
-            return [$day, static function () use ($row, $command, $consumer, $catalogue, $amount): void {
-                DB::transaction(static function () use ($row, $command, $consumer, $catalogue, $amount): void {
-                    $values = ['used'=>DB::raw('used - 1'), 'spend_micros'=>DB::raw('spend_micros - '.$amount)];
-                    if ($catalogue !== null) { $values['catalogue_used'] = DB::raw('catalogue_used - 1'); }
-                    $row->update($values);
+            return [$day, static function () use ($row, $command, $consumer, $amount): void {
+                DB::transaction(static function () use ($row, $command, $consumer, $amount): void {
+                    $row->update(['used'=>DB::raw('used - 1'), 'spend_micros'=>DB::raw('spend_micros - '.$amount)]);
                     self::countCall($row, $command, $consumer, -1);
                 });
             }];
@@ -176,7 +165,7 @@ final class CallReservations
         // Today's insert can still be empty. Only yesterday can have an unexpired window to carry forward.
         $rows = DB::table(EnomLiveCallSchema::TABLE)->where('account', $key)->latest('day')->limit(2);
         $locked = ($write ? $rows->lockForUpdate() : $rows->sharedLock())->get();
-        return CallWindows::read($locked->first(static fn ($row) => $row->used || $row->catalogue_used));
+        return CallWindows::read($locked->first(static fn ($row) => $row->used));
     }
 
     /** As for reserveLogin(), the first credential check may predate the account. */
@@ -197,27 +186,16 @@ final class CallReservations
         return ['used'=>(int)($row->used ?? 0), ...self::callCounts($row->call_counts ?? null)];
     }
 
-    /** Read-only advice; reserve() repeats both ceilings in one conditional SQL update. */
-    public function catalogueAllowance(AccountBinding $binding): int
-    {
-        try {
-            $limits=$this->policy->limits($binding);
-            $limit=$limits['daily_call_cap']??null;
-            if(!is_int($limit)||$limit<1||$limit>100000){throw new CallRefused;}
-            $row=self::counts($this->account($binding), self::windowed($binding->registrarKey, $binding->environment));
-            return max(0,min($limits['minute_left']??PHP_INT_MAX,$limit-(int)($row->used??0),CatalogueShare::limit($limit)-(int)($row->catalogue_used??0)));
-        }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new CallRefused;}
-    }
-    /** Read-only advice: whether a withCheckoutHeadroom() scope of this share could reserve a call now. reserve() repeats it atomically. */
-    public function headroomOpen(AccountBinding $binding,int $dailyPercent=50): bool
+    /** Read-only advice: the calls this share has left today. withShare() enforces it again in the one conditional SQL update. */
+    public function left(AccountBinding $binding,ReadShare $share): int
     {
         try {
             $limit=$this->policy->limits($binding)['daily_call_cap']??null;
             $windowed=self::windowed($binding->registrarKey, $binding->environment);
-            if($windowed && $limit===0){return false;}
+            if($windowed && $limit===0){return 0;}
             if(!is_int($limit)||$limit<1){throw new CallRefused;}
             $row=self::counts($this->account($binding), $windowed);
-            return (int)($row->used??0)<CatalogueShare::limit($limit,$dailyPercent);
+            return max(0,$share->of($limit)-(int)($row->used??0));
         }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new CallRefused;}
     }
     /** @return array{used:int,spend_micros:int} Current counters, with no write or new send authority. */

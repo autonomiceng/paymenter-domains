@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\BackgroundReads;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\ReadShare;
 /** A full pass fits 25 reads, below our background/60-total minute guards; half the shared day stays for other work. */
 final class TransferReadBudget implements ReadLimiter
 {
@@ -20,7 +20,7 @@ final class TransferReadBudget implements ReadLimiter
     }
     public function acquire(AccountBinding $binding,RequestOrigin $origin): string
     {
-        if(!BackgroundReads::open($binding)){throw new ReadDeferred('Our daily transfer read allowance is unavailable.');}
+        if(!ReadShare::Background->open($binding)){throw new ReadDeferred('Our daily transfer read allowance is unavailable.');}
         $token=$this->minute->acquire($binding,$origin);
         try{return json_encode([$token,$this->runtime?->acquire($binding,$origin)],JSON_THROW_ON_ERROR);}
         catch(\Throwable $e){$this->minute->release($binding,$origin,$token);throw $e;}

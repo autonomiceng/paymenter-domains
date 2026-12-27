@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\BackgroundReads;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\ReadShare;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomBillZones;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferFollowup, TransferPolling, TransferReadBudget};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -124,7 +124,7 @@ final class OperationReconciliation
             new RequestBudget(25), $this->clock, $limiter, deferOnReservationLimit: true);
         $context->observePurchase(fn (PurchaseReadFact $fact) => $this->saveFact($read, $fact));
         $work = fn () => $this->bindings->reader($attempt->binding->serverId)->reconcile($attempt, $context, $read->mode);
-        $result = $read->watch ? BackgroundReads::run($attempt->binding, $work) : $work();
+        $result = $read->watch ? ReadShare::Background->run($attempt->binding, $work) : $work();
         $result->requireAttempt($attempt);
         $facts = $result->result()->evidence();
         if ($sample = $facts->billZoneSample) { EnomBillZones::record($attempt->binding, $sample); }

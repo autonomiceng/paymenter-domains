@@ -62,10 +62,12 @@ The NameSilo adapter reads `domains.namesilo_account.environment` and
 the canonical HTTPS app URL. This matches the [admitted transport](namesilo-admitted-transport.md)'s
 account configuration; the switch need not be on to read readiness.
 RuntimePorts independently checks actual composition.
-Scheduled holding refreshes and transfer checks stop once the calls used today reach half the daily limit, leaving the
-rest for checkout, staff Sync now and renewals (`Registrars/Dispatch/BackgroundReads`). Live catalogue reads also keep
-their own count, at most 30% of the same limit (`CatalogueShare`). Usage follows the account's stable identity, so a
-new key gets no fresh calls.
+Other reads stop as the day's calls run out, so paid orders, renewals and their result checks always have some left
+(`Registrars/Dispatch/ReadShare`, the same for both registrars). Counting every call made that day, search and guests'
+cart checks stop at 40% of the limit, price reads at 50%, scheduled refreshes, transfer checks and imports at 60%,
+signed-in customers' cart checks at 80%. With 20,000 calls that is 8,000, 10,000, 12,000 and 16,000; with 5,000 it is
+2,000, 2,500, 3,000 and 4,000. The bell warns staff at four fifths of the search share. Usage follows the account's
+stable identity, so a new key gets no fresh calls.
 
 Evidence carries `fingerprint`, `site`, `confirmed_on` (YYYY-MM-DD, not future),
 redacted `reference`, `sha256`, `currency: USD`, `complete_history: true` and

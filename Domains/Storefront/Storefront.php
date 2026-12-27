@@ -4,9 +4,9 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Storefront;
 
 use Paymenter\Extensions\Servers\Domains\{Contracts\AvailabilityList, Contracts\Clock, Contracts\RegistrarDriver, Catalogue\TermSupport};
-use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Evidence, Query, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Disposition, Evidence, Query, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Presentation\{StaffTime, TermFacts, TransferWay};
-use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, CurlGroup, Dispatch\CallConsumer, Dispatch\RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, CurlGroup, Dispatch\CallConsumer, Dispatch\ReadShare, Dispatch\RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, SalesPolicy, Tld};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\{TransferPrecheck, TransferRestriction};
@@ -361,7 +361,7 @@ class Storefront
     private function group(RegistrarDriver $driver, AccountReadBudget $budget, array $group, array $names, \DateTimeImmutable $deadline): \Generator
     {
         $binding = $driver->binding();
-        $token = $this->admission(static fn () => $budget->reserve($binding, RequestOrigin::Interactive, 0, $deadline->modify('+5 seconds')));
+        $token = $this->admission($binding, static fn () => $budget->reserve($binding, RequestOrigin::Interactive, 0, $deadline->modify('+5 seconds')));
         if ($token === null) { yield from array_fill_keys(array_keys($names), null); return; }
         $limiter = $budget->group($token); $reads = [];
         foreach ($names as $key => $name) {
@@ -384,18 +384,18 @@ class Storefront
     private function admitted(RegistrarDriver $driver, \DateTimeImmutable $deadline, \Closure $read): ?array
     {
         $started = $this->clock->now();
-        return $this->admission(function () use ($driver, $deadline, $read, $started): array {
+        return $this->admission($driver->binding(), function () use ($driver, $deadline, $read, $started): array {
             $context = new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, Runtime::limiter(CallConsumer::Storefront));
             return [CallReservations::forConsumer(CallConsumer::Storefront, fn () => $read($context)), $context, $started, $this->clock->now()];
         });
     }
 
-    /** $admit's result, asked again while the account's read slot is busy; null when it stays busy. */
-    private function admission(\Closure $admit): mixed
+    /** $admit's result, asked again while the account's read slot is busy; null when it stays busy or search has used its share of the day. */
+    private function admission(AccountBinding $binding, \Closure $admit): mixed
     {
         $admitUntil = $this->clock->now()->modify('+'.self::ADMISSION_SECONDS.' seconds');
         for ($wait = 0; ; $wait++) {
-            try { return $admit(); }
+            try { return ReadShare::Visitors->open($binding) ? $admit() : null; }
             catch (RegistrarDown) { return null; } // The registrar is not answering: busy at once, with no wait for a slot.
             catch (ReadDeferred) {}
             if ($wait >= self::ADMISSION_WAITS) { return null; }

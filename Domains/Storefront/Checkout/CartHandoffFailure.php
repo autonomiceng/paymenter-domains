@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, Pri
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, IdentityRefused};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, CallReservations, IdentityRefused};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionOffers, CheckoutEligibility, EligibilityUnconfirmed, RegistryInputs,
@@ -55,7 +55,7 @@ final class CartHandoffFailure
             FreshInstallation::MESSAGE => 'catalogue_activation_required',
         ],
         RuntimeIneligible::class => [RuntimeIneligible::PROCESSING_DISABLED => 'processing_disabled'],
-        ReadDeferred::class => [AccountReadBudget::UNAVAILABLE => 'account_read_budget_unavailable'],
+        ReadDeferred::class => [AccountReadBudget::UNAVAILABLE => 'account_read_budget_unavailable', CallReservations::SHARE_USED => 'daily_share_used'],
         EnomSendRefused::class => [EnomSendRefused::MESSAGE => 'test_call_limit'],
         IdentityRefused::class => [
             IdentityRefused::CREDENTIALS_REFUSED => 'identity_credentials_refused',

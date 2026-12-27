@@ -6,7 +6,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{PricedFeed, Writer};
 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
@@ -31,14 +30,11 @@ final class OfferPorts
         $current = function () use ($binding, $revision): void {
             if (!hash_equals($revision, $this->revision($binding))) { throw new \DomainException('Offer credentials changed.'); }
         };
-        $identity = Account::where('server_id', $binding->serverId)->sole()->stable_identity;
         return new CredentialFeed(Offers::feed($this->bindings, $binding, $revision, $credentials, $current, $this->clock),
-            $current, Offers::share($binding, $identity));
+            $current, Offers::share($binding));
     }
 
-    /** Our catalogue share is 30% of our daily cap, enforced again atomically by each transport send. Live and Enom TEST
-     * count catalogue sends only, and every send still stops at our cap. NameSilo TEST keeps its existing headroom rule.
-     * The minute lease reserves the whole group once. These are our runaway guards, not registrar limits. */
+    /** What ReadShare::Prices has left, enforced again atomically by each transport send. The minute lease reserves the whole group once. These are our runaway guards, not registrar limits. */
     public function allowance(AccountBinding $binding, RequestOrigin $origin): int
     {
         OperationClaims::outside();

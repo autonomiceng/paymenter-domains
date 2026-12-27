@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,Money}
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\ReadShare;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{ApiCallLimits, EnomLive, EnomSendRefused};
@@ -59,8 +60,8 @@ same('2026-11-02',$calls->reserve($other),'UTC midnight starts the next day');
 same(['used'=>1,'spend_micros'=>0],$calls->usage($other),'The new UTC day has independent usage');
 same(3,DB::table(EnomLiveCallSchema::TABLE)->count(),'Prior-day usage remains durable');
 try {
-    CallReservations::withCheckoutHeadroom('namesilo','shared-local-account',static function()use($calls,$other):void {
-        CallReservations::withCheckoutHeadroom('namesilo','shared-local-account',fn()=>$calls->reserve($other));
+    CallReservations::withShare(ReadShare::Prices,'namesilo','shared-local-account',static function()use($calls,$other):void {
+        CallReservations::withShare(ReadShare::Background,'namesilo','shared-local-account',fn()=>$calls->reserve($other));
         $calls->reserve($other);
     });
     throw new LogicException('Background work spent checkout headroom');
@@ -80,35 +81,23 @@ DB::table(EnomLiveCallSchema::TABLE)->insert(['account'=>hash('sha256',"namesilo
 $restored=$account('namesilo','restored-local-account');$restoredCalls=new CallReservations($policy);
 same(['used'=>3,'spend_micros'=>900000],$restoredCalls->usage($restored),'A new local binding retains prior usage by stable identity');
 $restoredCalls->reserve($restored,new Money('0.10','USD'));$refuses(fn()=>$restoredCalls->reserve($restored));
-// The catalogue's narrower daily share is enforced by the same atomic reservation for either provider.
-$cataloguePolicy=new class implements CallReservationPolicy {
+// Each kind of read stops at its own point of one day's calls, for either provider, and orders keep the rest.
+$sharePolicy=new class implements CallReservationPolicy {
     public function limits(AccountBinding $binding):array {return ['daily_call_cap'=>100,'daily_spend_limit_usd'=>'1.00'];}
 };
 foreach(['enom','namesilo'] as $provider){
-    $identity='synthetic-catalogue-'.$provider;$catalogueBinding=$account($provider,$identity);
-    $catalogueCalls=new CallReservations($cataloguePolicy);
-    for($i=0;$i<25;$i++){$catalogueCalls->reserve($catalogueBinding);}
-    same(25,$catalogueCalls->usage($catalogueBinding)['used'],'A catalogue group starts with five calls of our daily share available');
-    $catalogueCalls->reserve($catalogueBinding); // a holding consumes capacity after the advisory snapshot
-    $sent=0;
-    $deferred=false;
-    try{(static function()use($provider,$identity,$catalogueCalls,$catalogueBinding,&$sent):void {
-        CallReservations::withCheckoutHeadroom($provider,$identity,static function()use($provider,$identity,$catalogueCalls,$catalogueBinding,&$sent):void {
-            for($i=0;$i<5;$i++){
-                CallReservations::withCheckoutHeadroom($provider,$identity,fn()=>$catalogueCalls->reserve($catalogueBinding));
-                same(0,DB::transactionLevel(),'Synthetic Live physical send is outside database locks');$sent++;
-            }
-        },30);
-    })();}catch(ReadDeferred){$deferred=true;}
-    same([true,4],[$deferred,$sent],'Our atomic catalogue daily threshold refuses the extra '.$provider.' send');
-    same(30,$catalogueCalls->usage($catalogueBinding)['used'],'Refused catalogue admission consumes no extra reservation');
-    $catalogueCalls->reserve($catalogueBinding);
-    same(31,$catalogueCalls->usage($catalogueBinding)['used'],'Ordinary '.$provider.' checkout keeps its full allowance after catalogue refusal');
-    // Live catalogue reads go through the feed's own scope: thirty of the hundred calls, then only customer work.
-    $share=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers::share($catalogueBinding,$identity);$read=0;
-    try{for(;$read<31;$read++){$share(fn()=>$catalogueCalls->reserve($catalogueBinding));}}catch(CallRefused){}
-    $catalogueCalls->reserve($catalogueBinding);
-    same([30,62],[$read,$catalogueCalls->usage($catalogueBinding)['used']],'Live catalogue work uses only its share of calls, and customer work goes on');
+    $identity='synthetic-shares-'.$provider;$shared=$account($provider,$identity);$shareCalls=new CallReservations($sharePolicy);$sent=[];
+    foreach(ReadShare::cases() as $share){
+        $sent[$share->name]=0;$deferred=false;
+        try{while($sent[$share->name]<100){
+            CallReservations::withShare($share,$provider,$identity,fn()=>$shareCalls->reserve($shared));
+            same(0,DB::transactionLevel(),'Synthetic Live physical send is outside database locks');$sent[$share->name]++;
+        }}catch(ReadDeferred){$deferred=true;}
+        same([true,0],[$deferred,$shareCalls->left($shared,$share)],'A used-up share defers its reads');
+    }
+    for($orders=0;$orders<20;$orders++){$shareCalls->reserve($shared);}
+    $refuses(fn()=>$shareCalls->reserve($shared));
+    same([['Visitors'=>40,'Prices'=>10,'Background'=>10,'Carts'=>20],100],[$sent,$shareCalls->usage($shared)['used']],'Search can use 40 of 100 calls; prices, background reads, signed-in carts and paid orders each keep a part it cannot touch');
 }
 // A login finds its own account. Another Live account whose identity can't be read, here an older one, stops no check of it.
 $unreadable=$account('enom','unreadable-local-account');$second=$account('enom','second-local-account');
@@ -138,7 +127,7 @@ $refuses(fn()=>$calls->reserve($other));
 same(4,(int)DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>hash('sha256',"namesilo\0live\0shared-local-account"),'day'=>'2026-11-02'])->value('used'),'Rollover refusal retains the unsent reservation');
 Schema::rename(EnomLiveCallSchema::TABLE,'domains_live_reservations_unreadable');
 // A database error is an error, never a used-up limit.
-foreach([fn()=>$calls->reserve($other),fn()=>$calls->usage($other),fn()=>$calls->headroomOpen($other),fn()=>$calls->catalogueAllowance($other),fn()=>EnomLiveCalls::reserve($enom)] as $work){
+foreach([fn()=>$calls->reserve($other),fn()=>$calls->usage($other),fn()=>$calls->left($other,ReadShare::Visitors),fn()=>EnomLiveCalls::reserve($enom)] as $work){
     try{$work();$thrown=null;}catch(Throwable $error){$thrown=$error::class;}
     same(Illuminate\Database\QueryException::class,$thrown,'An unreadable ledger is not a limit');
 }

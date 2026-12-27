@@ -3,9 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 
-use Illuminate\Support\Facades\{Cache,DB};
+use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
-use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Registrars\Dispatch\CallConsumer};
+use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Registrars\Contract\ReadDeferred, Registrars\Dispatch\CallConsumer, Registrars\Dispatch\ReadShare};
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
@@ -107,6 +107,9 @@ class CheckoutEligibility
         $this->catalogue()->validate($selection, name: $name);
         $driver = $this->bindings->reader($selection->serverId);
         if ($driver->binding()->fingerprint !== $selection->fingerprint) { throw new \DomainException(self::ACCOUNT_CHANGED); }
+        // A visitor's cart is an anonymous read like search; a signed-in customer's may become an order.
+        $share = $consumer === CallConsumer::Storefront || Auth::guest() ? ReadShare::Visitors : ReadShare::Carts;
+        if (!$share->open($driver->binding())) { throw new ReadDeferred(CallReservations::SHARE_USED); }
         $started = $this->clock->now();
         $transfer = null;
         $terms = [];

@@ -100,10 +100,10 @@ $lease = $normalMinute->reserve($binding, RequestOrigin::Interactive, 1);
 $normalMinute->release($binding, RequestOrigin::Interactive, $lease);
 same(26, (int) DB::table('domains_read_budgets')->where('server_id', $binding->serverId)->value('used'), 'Ordinary interactive checkout retains its normal allowance above the catalogue ceiling');
 config(['domains.provider_send_guard' => null]);
-// Our catalogue share counts catalogue sends only; the whole day still stops at our cap.
+// Price reads stop at their share of all the day's calls; the whole day still stops at our cap.
 $reset = static function (int $day, int $older): void {
     config([TestReservationPolicy::PER_DAY => $day, TestReservationPolicy::PER_MINUTE => 100000]);
-    DB::table(EnomLiveCallSchema::TABLE)->update(['used'=>$older,'catalogue_used'=>0]);
+    DB::table(EnomLiveCallSchema::TABLE)->update(['used'=>$older]);
 };
 // The real feed's read scope, driven without a provider send.
 $scope = (new ReflectionProperty(CredentialFeed::class, 'scope'))->getValue($ports->feed($binding));
@@ -114,36 +114,25 @@ $sends = static function (int $count, bool $catalogue) use ($scope): int {
     }
     return $sent;
 };
-$reset(1000, 909);
-same(25, $ports->allowance($binding, RequestOrigin::Interactive), 'Catalogue reads still go at 909 of 1000 sends when none are catalogue sends');
-same(10, $sends(10, true), 'Catalogue sends go at 909 of 1000 total sends');
-same(919, TestReservationPolicy::usage('offer-fixture')['day'], 'Each catalogue send counts once toward the whole day');
-same(25, $ports->allowance($binding, RequestOrigin::Interactive), 'Catalogue reads still go at 919 of 1000 sends with 10 catalogue sends');
-$reset(100, 50);
-same(30, $sends(31, true), 'Catalogue sends stop once they reach our 30% share');
-same(0, $ports->allowance($binding, RequestOrigin::Interactive), 'No catalogue allowance once catalogue sends reach our share');
-same(20, $sends(25, false), 'Other work still goes after the catalogue share is used, up to our cap');
-$reset(100, 95);
-same(5, $ports->allowance($binding, RequestOrigin::Interactive), 'Catalogue allowance also stops at the room left under our cap');
-same(5, $sends(6, true), 'Catalogue sends stop at our cap even under their share');
-same([0, 0], [$sends(1, false), $ports->allowance($binding, RequestOrigin::Interactive)], 'Everything stops at our cap');
+$reset(1000, 400);
+same(25, $ports->allowance($binding, RequestOrigin::Interactive), 'Price reads still go after search has used its whole share');
+$reset(100, 45);
+same(5, $ports->allowance($binding, RequestOrigin::Interactive), 'The allowance stops at what the share has left');
+same(5, $sends(6, true), 'Price reads stop at their share');
+same([0, 50], [$ports->allowance($binding, RequestOrigin::Interactive), $sends(51, false)], 'Other work still goes after the price share is used, up to our cap');
 same(100, TestReservationPolicy::usage('offer-fixture')['day'], 'Refused sends are not counted');
-// A login's 24 hours start on the first send. Its catalogue share starts on the first catalogue send.
+// A login's 24 hours start on the first send.
 $at = static function (string $time) use ($clock): void {
     $clock->at = $time;
     Carbon\Carbon::setTestNow($clock->now());
 };
 $at('2030-01-01T23:57:00Z');
 config([TestReservationPolicy::PER_DAY => 10]);
-same(7, $sends(7, false), 'Ordinary sends start the login window');
-$at('2030-01-01T23:59:00Z');
-same(3, $sends(3, true), 'A later catalogue group fills both windows');
+same(10, $sends(11, false), 'Ordinary sends fill the login window');
 $at('2030-01-02T00:01:00Z');
 same(0, $sends(1, false), 'Midnight cannot reopen a capped TEST login');
 $at('2030-01-02T23:57:01Z');
-same([1, 0], [$sends(1, false), $sends(1, true)], 'Catalogue stays closed when only the login window expires');
-$at('2030-01-02T23:59:01Z');
-same(3, $sends(4, true), 'The catalogue share reopens only after its own 24 hours');
+same(5, $sends(6, true), 'The next window opens the whole day and its price share');
 DB::table(EnomLiveCallSchema::TABLE)->update(['call_counts'=>null]);
 same([0, null], [$sends(1, false), TestReservationPolicy::usage('offer-fixture')['day']], 'A lost expiry cannot reopen a login or look like zero usage');
 echo "offer ports: ok\n";

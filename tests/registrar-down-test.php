@@ -122,5 +122,16 @@ $at('+61 minutes');$daily();$at('+61 seconds');$daily();
 same($bellsBefore+1,$bells(),'An hour without a reply rings once');
 $dead=$none;$at('+10 minutes');
 same([1,false,$bellsBefore],[$daily(),$down(),$bells()],'A reply to the balance read ends the wait and marks the bell read');
+// Staff hear once, while search still works, that it is about to stop for the day; the account page says when it has.
+$used=static function(int $calls)use($server):array {
+    DB::table('domains_enom_live_calls')->update(['used'=>$calls]);
+    $row=RegistrarFacts::calls(Account::where('server_id',$server->id)->sole());
+    return [$row['value'],$row['tone']];
+};
+config(['domains.enom_test_sends_per_day'=>100,'domains.enom_test_sends_per_minute'=>1000]);
+\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::admit(\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,Account::where('server_id',$server->id)->sole()->stable_identity,'Check');
+$used(31);$daily();same($bellsBefore,$bells(),'No bell under four fifths of the search share');
+same(['32 of 100',null],$used(32),'Search still works');$daily();$daily();same($bellsBefore+1,$bells(),'One bell before search stops');
+same(['40 of 100','warning'],$used(40),'The account page marks a stopped search');
 echo "Registrar down: two failed calls start one wait, nothing is spent while it lasts, and every request is sent once.\n";
 $nativeSuccessful=true;
