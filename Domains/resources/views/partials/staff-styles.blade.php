@@ -60,6 +60,11 @@
 .fi-ta-text-item.domains-person,.domains-person>.fi-ta-text-item{max-width:24ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .domains-cut{display:block;white-space:normal;overflow-wrap:break-word}
 .domains-name-cell{display:block;white-space:nowrap}
+.fi-ta-text-description:has(>.domains-owner-step){display:none}
+@media(max-width:639px){
+.domains-owner-only,.domains-note-cell a:has(.domains-owner-only){display:none}
+.fi-ta-text-description:has(>.domains-owner-step){display:block;white-space:nowrap;font-family:var(--font-sans,system-ui)}
+}
 .domains-list-note{white-space:normal}
 a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-list-note)>.fi-ta-text-item{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 {{-- Filament draws each table text item as a line-clamp -webkit-box, which paints no "...". Ours are plain blocks. --}}

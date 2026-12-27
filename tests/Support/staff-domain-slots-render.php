@@ -7,7 +7,7 @@ require_once __DIR__.'/staff-panel.php';
 require_once __DIR__.'/panel-render.php';
 require_once __DIR__.'/render-artifacts.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 $out=$argv[1]??'';expect(is_dir($out),'Render output exists');
@@ -32,6 +32,9 @@ $job=(array)DB::table('domains_observation_work')->find($work);
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_failed','tries'=>HoldingReadRetry::LIMIT,'due_at'=>$now+86400]);
 $observe(fn(array $p):array=>['read_retry'=>['work_id'=>$work,'credential'=>null,'at'=>gmdate(DATE_ATOM,$now-3600),'auto_resumed'=>false,'since'=>gmdate(DATE_ATOM,$now-3*86400),'failures'=>7]]+$p);
 $shot('failed-read');
+writePanelPage($out.'/verify-and-retry.html',Livewire\Livewire::actingAs($actor)->test(ListDomains::class)->assertCanSeeTableRecords([$d]));
+$observe(fn(array $p):array=>['facts'=>[...$p['facts'],'verification'=>['required'=>true,'deadline_unknown'=>true,'suspension'=>null]]]+$p);
+writePanelPage($out.'/verify-unknown.html',Livewire\Livewire::actingAs($actor)->test(ListDomains::class)->assertCanSeeTableRecords([$d]));
 DB::table('domains_observation_work')->where('id',$work)->update(array_intersect_key($job,['safe_code'=>1,'tries'=>1,'due_at'=>1]));$d->fresh()->update(['observation'=>$saved]);
 // The registrar account sends no requests.
 DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['processing_enabled'=>false]);
