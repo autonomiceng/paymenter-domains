@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, CatalogueShare, LiveApproval, CallReservations, NameSiloFeatureSettings,
+    AccountBindings, LiveApproval, CallReservations, NameSiloFeatureSettings,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomSales, TestReservationPolicy};
 
@@ -39,12 +39,10 @@ final class Offers
         return new NameSilo\OfferFeed(new NameSilo\Driver(new NameSilo\Client($binding, $credentials['api_key'], $transport), clock: $clock));
     }
 
-    /** The scope that books one catalogue read group against our send share for this account. */
-    public static function share(AccountBinding $binding, string $identity): \Closure
+    /** The scope that holds one catalogue read group to the price share of this account's calls. */
+    public static function share(AccountBinding $binding): \Closure
     {
-        $share = $binding->registrarKey === 'namesilo' && $binding->environment === Environment::Test
-            ? static fn (\Closure $read) => CallReservations::withCheckoutHeadroom($binding->registrarKey, $identity, $read, CatalogueShare::PERCENT, $binding->environment)
-            : static fn (\Closure $read) => CallReservations::withCatalogueShare($binding->registrarKey, $identity, $read, $binding->environment);
+        $share = static fn (\Closure $read) => ReadShare::Prices->run($binding, $read);
         return $binding->registrarKey === 'namesilo' ? static fn (\Closure $read) => CallReservations::forConsumer(CallConsumer::Catalogue, fn () => $share($read)) : $share;
     }
 
@@ -57,13 +55,7 @@ final class Offers
         $policy = self::reservations($binding);
         if ($binding->registrarKey === 'enom' && !Enom\Catalogue::readable($binding)) { return 0; }
         if ($binding->registrarKey === 'namesilo') { $policy->requireFeature($binding, 'catalogue'); }
-        $reservations = new CallReservations($policy, $binding->environment);
-        if ($policy instanceof NameSilo\TestReservationPolicy) {
-            $cap = $policy->limits($binding)['daily_call_cap'] ?? null;
-            if (!is_int($cap) || $cap < 1 || $cap > 100000) { return 0; }
-            return max(0, min(25, CatalogueShare::limit($cap) - $reservations->usage($binding)['used']));
-        }
-        return min(25, $reservations->catalogueAllowance($binding));
+        return min(25, max(0, $policy->limits($binding)['minute_left'] ?? 25), (new CallReservations($policy, $binding->environment))->left($binding, ReadShare::Prices));
     }
 
     /** Whether this deployment reads the catalogue for the account at all; capacity is separate. A refused
@@ -86,19 +78,6 @@ final class Offers
     public static function enomTestFacts(?Account $account, ?string $login = null): string
     {
         return TestReservationPolicy::facts($account ? TestReservationPolicy::login($account) : $login);
-    }
-
-    /** Whether a read held to this percentage of the account's daily calls could send now; an unreadable count throws. */
-    public static function headroomOpen(AccountBinding $binding, int $percent): bool
-    {
-        return (new CallReservations(self::reservations($binding), $binding->environment))->headroomOpen($binding, $percent);
-    }
-
-    /** Runs one read with every send it makes held to this percentage of the account's daily calls. */
-    public static function withHeadroom(AccountBinding $binding, int $percent, \Closure $read): mixed
-    {
-        $identity = Account::where('server_id', $binding->serverId)->sole()->stable_identity;
-        return CallReservations::withCheckoutHeadroom($binding->registrarKey, $identity, $read, $percent, $binding->environment);
     }
 
     /** The daily call and spend limits that reserve this account's sends. */

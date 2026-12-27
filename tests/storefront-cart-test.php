@@ -165,11 +165,11 @@ $cases['handoff'] = static function () use (&$registry, &$environment, &$credent
     Illuminate\Support\Facades\DB::table('domains_read_budgets')->delete();
     $clock->instant = $now;
 
-    config(['domains.enom_test_sends_per_day' => 0]); resetWire(['reply' => $reply]);
+    config(['domains.enom_test_sends_per_minute' => 0]); resetWire(['reply' => $reply]);
     $order('budget-placeholder.com');
     same('test_call_limit', end($logger->warnings)[1]['exception_message_key'], 'Native TEST send limit refusal has its own typed key');
     same([], $GLOBALS['enomWire']['forms'], 'Native send limit refusal makes zero physical sends');
-    config(['domains.enom_test_sends_per_day' => 200]);
+    config(['domains.enom_test_sends_per_minute' => 100000]);
     $secret = 'private-placeholder.com credential-placeholder provider-reference-placeholder';
     foreach ([new DomainException($secret), new DomainException('Domain already in cart. '.$secret),
         new RuntimeException('Domain already in cart.'), new class('Domain already in cart.') extends DomainException {},

@@ -244,14 +244,14 @@ $cases['daily'] = static function () use (&$clock, &$cohort, &$i, &$op, &$prepar
     app()->instance(ReadLimiter::class,new AccountReadBudget($clock,48));
     $op=$cohort[0];$observe->name=$op->domain->domain;$clock->instant=new DateTimeImmutable('@'.$op->policy['reconciliation']['next_at']);
     // Existing account traffic approaches our transfer headroom floor, independently of minute usage.
-    DB::table(EnomLiveCallSchema::TABLE)->where('account',hash('sha256',"enom\0test\0account-enom"))->update(['used'=>499]);$observe->calls=[];
+    DB::table(EnomLiveCallSchema::TABLE)->where('account',hash('sha256',"enom\0test\0account-enom"))->update(['used'=>599]);$observe->calls=[];
     // Another send wins after the read budget's precheck. The physical admission must still recheck headroom.
     $observe->beforeSend=fn()=>Limit::admit(Environment::Test,'account-enom','Check');
     $r=$reconcile->run($op->id);same([],$observe->calls,'Headroom refusal occurs before a physical transfer read');
-    same(500,Limit::usage('account-enom')['day'],'Transfer scope cannot cross half our daily allowance');
+    same(600,Limit::usage('account-enom')['day'],'Transfer scope cannot cross its share of our daily allowance');
     $clock->instant=$clock->now()->modify('+61 seconds');$reconcile->run($op->id);same([],$observe->calls,'A later minute cannot spend checkout daily headroom');
-    same(false,\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\BackgroundReads::open($binding),'Scheduled refreshes leave the same half to checkout');
-    Limit::admit(Environment::Test,'account-enom','Check');same(501,Limit::usage('account-enom')['day'],'Checkout retains capacity and the narrowed transfer scope does not leak');
+    same(false,\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\ReadShare::Background->open($binding),'Scheduled refreshes leave the same rest to checkout');
+    Limit::admit(Environment::Test,'account-enom','Check');same(601,Limit::usage('account-enom')['day'],'Checkout retains capacity and the narrowed transfer scope does not leak');
     echo "Light pending polling and daily checkout headroom passed.\n";
 };
 nativeFixtureCases($cases, compact('clock', 'observe', 'state', 'reconcile'));

@@ -37,7 +37,7 @@ final readonly class ImportInventory
             new RequestBudget(100), $this->clock, $budget, stopOnReadFailure: true);
         $reader = $this->bindings->adoptionReader($binding, $this->clock);
         if (!$reader instanceof InventorySource) { throw new \BadMethodCallException; }
-        $names = \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers::withHeadroom($binding, 50, fn () => self::collect($reader, $context));
+        $names = \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\ReadShare::Background->run($binding, fn () => self::collect($reader, $context));
         $this->bindings->adoptionReader($binding, $this->clock);
         if ($this->clock->now() >= $context->deadline) { throw new \DomainException('Domain list timed out.'); }
         return $names;

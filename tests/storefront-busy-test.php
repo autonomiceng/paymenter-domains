@@ -4,14 +4,16 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/storefront.php';
+require_once __DIR__.'/Support/native-commerce.php';
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
-use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
+use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, CallReservations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 extract(commerceFixture(true));
 $eligibility = activeFixtureEligibility($bindings, $clock, $offers);
@@ -109,4 +111,19 @@ $queue->where(['server_id' => $b->serverId])->update(['offer_claim' => str_repea
 expect(!$drained(), 'An expired offer lease does not prove the claim has drained');
 $queue->where('server_id', $b->serverId)->update(['offer_claim' => null]);
 expect($drained(), 'Releasing the offer claim allows activation');
+// Search stops at its share of the day's calls, at once and in the busy words, while an order's own check still goes.
+$clock->instant = $clock->instant->modify('+61 seconds'); $store->waits = 0; $wire = 0;
+config([TestReservationPolicy::PER_DAY => 10]);
+$calls = new CallReservations(new TestReservationPolicy, Environment::Test);
+for ($i = 0; $i < 4; $i++) { $calls->reserve($b); }
+same(['busy', 0, 0], [$store->check('share-placeholder.com')['status'], $wire, $store->waits], 'A used-up search share is busy without a send or a wait');
+$selection = $offers->selection('com', 'register', 1);
+$observe = static fn (): string => $eligibility->observe('share-placeholder.com', $selection, ['share-test']);
+$refused = false; try { $observe(); } catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) { $refused = true; }
+same([true, 0], [$refused, $wire], 'A cart without a customer stops with search');
+Illuminate\Support\Facades\Auth::login(commerceUser()); $observe();
+same(1, $wire, 'A signed-in customer can still order');
+for ($i = 0; $i < 4; $i++) { $calls->reserve($b); }
+$refused = false; try { $eligibility->observe('other-share-placeholder.com', $selection, ['share-test']); } catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) { $refused = true; }
+same([true, 1], [$refused, $wire], 'Carts leave the last calls to paid orders and renewals');
 $nativeSuccessful = true; echo "Storefront busy-slot recovery and plain retry results passed.\n";

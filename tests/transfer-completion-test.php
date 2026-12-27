@@ -455,7 +455,7 @@ $liveAccount=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server
 config(['domains.enom_identity.environment'=>'live',
     'domains.enom_live.accounts'=>[$uid=>['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'1000.00']]]);
 $day=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::day();
-DB::table(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::TABLE)->updateOrInsert(['account'=>hash('sha256',$uid),'day'=>$day],['used'=>50,'spend_micros'=>0]);
+DB::table(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::TABLE)->updateOrInsert(['account'=>hash('sha256',$uid),'day'=>$day],['used'=>60,'spend_micros'=>0]);
 $pollBudget=new \Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferReadBudget($clock);
 try{$pollBudget->acquire($binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);expect(false,'Transfer must leave daily headroom');}
 catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred){}
