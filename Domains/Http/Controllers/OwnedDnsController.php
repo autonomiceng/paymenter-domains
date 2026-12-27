@@ -5,7 +5,9 @@ namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DnsFacts,OwnedDomains};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation,HoldingObservationWork};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement,ManagementForms,OwnerFormValidation,OwnerPorts};
@@ -22,12 +24,21 @@ final readonly class OwnedDnsController
     public function __construct(private OwnedDomains $owners, private DomainManagement $management, private OwnerPorts $ports) {}
     public function show(Request $request,int $domain)
     {
-        $d=$this->owners->owned($request->user(),$domain);$page=DnsFacts::page($this->owners,$d,$request->integer('sent'));
+        $d=$this->owners->owned($request->user(),$domain);
+        if ($d->registrar_key==='enom' && RegistrationDns::registrarDns($d)===false
+            && isset($this->owners->present($d)->management['dns']['actions']['dns'])) {
+            try { app(DomainObservation::class)->savedDns($d,CallConsumer::CustomerManagement); }
+            catch (\Throwable $error) {
+                UnexpectedError::log($error,'saved DNS',$domain,false);
+                return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>OwnerRecords::SAVED_UNAVAILABLE]);
+            }
+        }
+        $page=DnsFacts::page($this->owners,$d,$request->integer('sent'));
         // No list to show, or it is not the one in use: the domain page says why.
         if (!$page) { return redirect()->route('domains.domains.show',$domain); }
         $entry=$page->entry($request->query('edit'));
         $form=match(true) {
-            !$page->editable=>null,
+            !$page->editable||$page->unsupported()=>null,
             $page->failed!==null=>$page->failed,
             $entry!==null=>['key'=>$entry['key'],'row'=>$entry['row'],'delete'=>$request->boolean('delete')],
             $request->boolean('add')&&!$page->full=>['key'=>null,'row'=>DnsRecord::blank('A')],
@@ -45,6 +56,15 @@ final readonly class OwnedDnsController
             // Text records keep their spaces, so the body is read as it was sent.
             $in=RawPost::body($request);$row=is_array($in['record']??null)?array_filter($in['record'],is_string(...)):[];$old=$page->entry($in['key']??null);
             if (($in['do']??null)==='switch') { return $this->use($request,$d,$page,$in,$nonce); }
+            if ($page->unsupported()) {
+                if (!$page->editable || ($in['do']??null)!=='remove_unsupported' || $page->digest!==($in['digest']??null)) {
+                    throw new \DomainException(ManagementForms::RECORDS_REQUIRED);
+                }
+                FormKeys::consume($request,$context);
+                $op=(new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,'dns',
+                    ['records'=>[],'remove_unsupported'=>'1','confirmed'=>'1','preimage_digest'=>$page->domain->management['dns']['digest']],$nonce);
+                return redirect()->route('domains.domains.dns',[$domain,'sent'=>$op->id]);
+            }
             $delete=($in['do']??null)==='delete';$type=$row['type']??'';$type=isset(DnsRecord::TYPES[$type])?$type:'A';
             // A new type shows its own fields first, still for the list the form was opened on. The script asks for them too. During a nameserver change the form says why it has no Save.
             if (!$delete&&$type!==($in['shown']??null)) { return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,$row)]+($page->moving?['said'=>OwnerRecords::MOVING]:[])+array_map(fn($v)=>is_string($v)?$v:'',['digest'=>$in['digest']??'','live'=>$in['live']??''])); }

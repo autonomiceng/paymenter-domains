@@ -22,7 +22,7 @@ final class ManagementRead
         if (!$rows) { throw new \DomainException('Nameservers unknown.'); }
         return array_values(Registration::nameservers($rows));
     }
-    public static function records(ProtocolResult $r, string $kind): array
+    public static function records(ProtocolResult $r, string $kind, bool $saved=false): array
     {
         if ($kind === 'ds') { return self::ds($r); }
         if($r->status!=='success'){throw new \DomainException('Record section unknown.');}
@@ -32,14 +32,20 @@ final class ManagementRead
         else{$box=$r->value('srv-records');if($box===''){$raw=[];}elseif(is_array($box)&&!array_is_list($box)&&array_keys($box)===['srv']&&is_array($box['srv'])){$raw=$box['srv'];}else{throw new \DomainException('SRV section missing or malformed.');}}
         $rows = self::rows($raw); $out=[];
         // CAA has no Enom edit mapping here; name it so the hold can say why, and still refuse the whole list.
-        if ($kind === 'dns' && array_filter($rows, fn ($v) => is_array($v) && is_string($v['type'] ?? null) && strtoupper($v['type']) === 'CAA')) { throw new CaaRecords; }
+        if (!$saved && $kind === 'dns' && array_filter($rows, fn ($v) => is_array($v) && is_string($v['type'] ?? null) && strtoupper($v['type']) === 'CAA')) { throw new CaaRecords; }
         foreach ($rows as $v) {
             if (!is_array($v)) { throw new \DomainException('Malformed records.'); }
-            // Provider targets may omit the root dot; desired input still uses the strict validator.
-            if ($kind === 'dns' && is_string($v['type'] ?? null) && in_array(strtoupper($v['type']), ['CNAME', 'MX'], true)
-                && is_string($v['address'] ?? null) && !str_ends_with($v['address'], '.')) { $v['address'] .= '.'; }
-            $out[] = $kind === 'dns' ? DnsRecord::host(['name'=>$v['name']??null,'type'=>$v['type']??null,'address'=>$v['address']??null,'mx_pref'=>$v['mxpref']??10])
-                : SrvRecords::read($v);
+            if ($kind!=='dns') { $out[]=SrvRecords::read($v); continue; }
+            $rawHost=['name'=>$v['name']??null,'type'=>$v['type']??null,'address'=>$v['address']??null,'mx_pref'=>$v['mxpref']??10];
+            $host=$rawHost;
+            // Provider targets may omit the root dot. Never add it to the evidence for an unsupported row.
+            if (is_string($host['type']) && in_array(strtoupper($host['type']),['CNAME','MX'],true)
+                && is_string($host['address']) && !str_ends_with($host['address'],'.')) { $host['address'].='.'; }
+            try { $out[]=DnsRecord::host($host); }
+            catch (\DomainException $error) {
+                if (!$saved) { throw $error; }
+                $out[]=DnsRecord::unsupportedHost($rawHost);
+            }
         }
         return $out;
     }

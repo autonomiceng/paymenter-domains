@@ -90,7 +90,18 @@ final class Management extends ManagementProtocol
         $out=parent::discover($r,$c);
         $this->owned($r,$c,$c->observationReply($r->name,R::Info->value));
         $out['glue']['records']=array_filter($knownGlue,fn($ip)=>$ip!=='');
-        foreach (['dns'=>R::Hosts,'srv'=>R::Srv,'ds'=>R::Ds] as $kind=>$command) {
+        $lists=['dns'=>R::Hosts,'srv'=>R::Srv];
+        if ($r->action==='saved_dns') {
+            foreach ($lists as $kind=>$command) {
+                $out[$kind]=['state'=>'complete','records'=>ManagementRead::records($this->get($r,$c,$command),$kind,saved:true)];
+            }
+            return $out;
+        }
+        if (\Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns::delegation('enom',$r->payload()['nameservers']??[])===false) {
+            $out['not_applicable']=array_keys($lists);
+            $lists=[];
+        }
+        foreach ($lists+['ds'=>R::Ds] as $kind=>$command) {
             try {
                 $v=$this->get($r,$c,$command);
                 $out[$kind]=['state'=>'complete','records'=>ManagementRead::records($v,$kind)];
@@ -142,7 +153,7 @@ final class Management extends ManagementProtocol
             if ($p['target']) { foreach (['@','www'] as $name) { $p['records'][]=['name'=>$name,'type'=>'URL','address'=>$p['target']]; } }
         }
         if(in_array($a,['dns','srv'],true)) {
-            $rows=ManagementRead::records($this->get($r,$c,$a==='dns'?R::Hosts:R::Srv),$a); $this->preparedRecords=[$a=>['records'=>$rows]]; if(ManagementInput::digest($rows,$a)!==$p['preimage_digest']){throw new \DomainException('DNS preimage changed.');}
+            $rows=ManagementRead::records($this->get($r,$c,$a==='dns'?R::Hosts:R::Srv),$a,saved:true); $this->preparedRecords=[$a=>['records'=>$rows]]; if(ManagementInput::digest($rows,$a)!==$p['preimage_digest']){throw new \DomainException('DNS preimage changed.');}
             if($a==='srv'){$p['host_ids']=SrvRecords::ids($rows,$p['records']);}
         }
         if(str_starts_with($a,'glue_')) {

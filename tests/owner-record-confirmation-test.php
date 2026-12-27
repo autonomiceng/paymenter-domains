@@ -103,6 +103,23 @@ $theirs=['ns1.customer.example','ns2.customer.example'];
 [$d,$driver]=$holding(placeholderComFixtureName('record-switch-placeholder.com'),NameserverEvidence::observed($theirs,'enom_getdns',$clock->now()));
 $state->dns=[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10]];$state->srv=[];$state->ds=[];
 same('refreshed',$observer->run($d->id),'Records are read on other nameservers too');Cache::flush();
+app()->instance(DomainObservation::class,$observer);
+$state->calls=[];$state->dns[]=['name'=>'old','type'=>'MX','address'=>'mail','mx_pref'=>20];
+$opened=$dnsOpen()->getOriginalContent()->getData()['page'];
+same([['GetDomainInfo','GetHosts','GetDomainSRVHosts'],2],[array_column($state->calls,0),count($opened->list)],'Opening the saved records reads the whole list, including an old mail target');
+$state->dns[]=['name'=>'legacy','type'=>'OLD','address'=>'saved & private','mx_pref'=>10];
+Cache::flush();$opened=$dnsOpen()->getOriginalContent()->getData()['page'];
+same(['MX','OLD'],collect($opened->list)->pluck('row')->where('unsupported',true)->pluck('type')->sort()->values()->all(),'Unknown types and invalid targets are individually identified');
+$before=Operation::count();
+$refused($dnsSend(['digest'=>$opened->digest,'record'=>['type'=>'A','name'=>'www','value'=>'198.51.100.20']]),'Other edits cannot discard unsupported records');
+same($before,Operation::count(),'No implicit removal');
+$dnsSend(['digest'=>$opened->digest,'do'=>'remove_unsupported']);$finish();
+same(['A'],array_column($state->dns,'type'),'Explicit removal preserves every supported record');
+$state->fault='GetHosts';Cache::flush();
+expect($dnsOpen()->getSession()->get('errors')?->has('owner_action')===true,'A failed open explains the unread list instead of offering cached records');
+$state->fault='';Cache::flush();
+$dnsSend(['live'=>'0','record'=>['type'=>'A','name'=>'shop','value'=>'198.51.100.20']]);$finish();
+same([$theirs,['@','shop']],[$state->ns,array_column($state->dns,'name')],'dns.prepare: Customer adds a record before switching nameservers');
 $later=$dnsOpen()->getOriginalContent()->getData()['page'];$typed=['digest'=>$later->digest,'live'=>'0','record'=>['type'=>'A','name'=>'later','value'=>'198.51.100.7']];
 $ours=['dns1.name-services.com','dns2.name-services.com'];$state->ns=$ours;
 ObservationProjection::save($d->fresh(),new DomainSnapshot(AccountBindings::binding(Account::where('server_id',$d->server_id)->sole()),$d->domain,true,nameservers:NameserverEvidence::observed($ours,'enom_getdns',$clock->now())),TransferStatus::Unknown,$clock->now());
@@ -111,4 +128,11 @@ same(OwnerRecords::NOW_LIVE,$answer->getOriginalContent()->getData()['form']['sa
 try{[$action,$input]=$later->change(null,$typed['record']);(new ManagementForms($management,$ports))->submit($manager,$d->fresh(),$action,$input+['confirmed'=>'1'],bin2hex(random_bytes(32)));expect(false,'Staff are refused too');}
 catch(DomainException $error){same(ManagementForms::RECORDS_REQUIRED,$error->getMessage(),'Staff are refused too');}
 same($before,Operation::count(),'Nothing prepared for the saved list is sent');
+// A second domain keeps the stale preimage hold independent from the switch above.
+[$d,$driver]=$holding(placeholderComFixtureName('saved-stale-placeholder.com'),NameserverEvidence::observed($theirs,'enom_getdns',$clock->now()));
+$state->calls=[];$dnsSend(['live'=>'0','record'=>['type'=>'A','name'=>'blog','value'=>'192.0.2.31']]);
+$state->dns[]=['name'=>'new','type'=>'TXT','address'=>'other changes','mx_pref'=>10];
+Cache::flush();$management->run($last()->id,$driver);
+expect(in_array('GetHosts',array_column($state->calls,0),true)&&!in_array('SetHosts',array_column($state->calls,0),true),'A fresh pre-send read protects a change to the saved list');
+Cache::flush();
 $nativeSuccessful=true;echo "DNS records page: edit, add, delete, a changed list and another customer passed.\n";

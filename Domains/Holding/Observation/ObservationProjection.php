@@ -136,7 +136,7 @@ final class ObservationProjection
         if ($inventory) {
             foreach (['dns','srv','ds'] as $kind) {
                 $f=$inventory['families'][$kind]??[];
-                if (($f['state']??null)==='complete') { $sections[$kind]=['at'=>$inventory['at'],'facts'=>['records'=>$f['records']]]; }
+                if (($f['state']??null)==='complete') { $sections[$kind]=['at'=>$f['at']??$inventory['at'],'facts'=>['records'=>$f['records']]]; }
             }
             $glue=$inventory['families']['glue']['records']??[];
         }
@@ -154,6 +154,7 @@ final class ObservationProjection
                 $op=$item['op']; $read=$item['read'];
                 $kind=match($op->action) {'forwarding'=>isset($read['facts']['records'])?'dns':'forwarding','privacy_enable','privacy_disable'=>'privacy',
                     'ds_add','ds_delete'=>'ds','glue_add','glue_update','glue_delete'=>'glue',default=>$op->action};
+                if (isset($inventory['families'][$kind]['sequence']) && ($read['sequence']??0)<=$inventory['families'][$kind]['sequence']) { continue; }
                 if ($kind==='nameservers' && $snapshot && ($read['sequence']??0)<=($snapshot['sequence']??$d->observation['management_sequence']??0)) { continue; }
                 if ($kind==='glue') {
                     $sections['glue_at']=$read['at'];

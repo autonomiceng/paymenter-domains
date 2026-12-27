@@ -12,6 +12,9 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProject
 /** Whitelist proven records; DNS/SRV/DS unknown stays absent. Glue is explicitly partial history. No I/O. */
 final class OwnerRecords
 {
+    public const SAVED_UNAVAILABLE='We couldn’t read the saved DNS records. Try again later.';
+    public const SAVED_EFFECT='These records take effect when you switch to the registrar’s nameservers.';
+    public const REMOVE='Remove unsupported records';
     /** The two sources may also have unrelated records. Only an exact URL pair has one destination. */
     public static function redirects(array $rows): array
     { return array_filter($rows,fn($r)=>in_array($r['name'],['@','www'],true)&&in_array($r['type'],['URL','FRAME'],true)); }
@@ -57,6 +60,12 @@ final class OwnerRecords
         // Nothing saved and nothing asked is no change either.
         if ($saved===null||$now[$action.'_digest']!==$digest||!is_array($rows)||!$saved&&!$rows) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
         if (self::forwarding($d,$now)['blocked']??false) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
+        // The registrar replaces all hosts. Only a separate, explicit removal may omit an unsupported row.
+        if ($action==='dns' && array_column($saved,'unsupported')) {
+            if (($p['remove_unsupported']??null)!=='1') { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
+            return ['records'=>array_values(array_filter($saved,fn($row)=>empty($row['unsupported']))),
+                'preimage_digest'=>ManagementPayload::digest($saved)];
+        }
         $typed=$out=$wrong=[];
         foreach (array_values($rows) as $i=>$in) {
             $source=$in['_source']??'';$source=isset($saved[$source])?(int)$source:null;$was=$source===null?null:DnsRecord::row($saved[$source]);

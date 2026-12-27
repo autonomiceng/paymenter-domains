@@ -51,6 +51,7 @@ final class ObservationRecords
         if ($checked) { $clean['glue']['checked']=array_values(array_intersect($checked,$clean['glue']['candidates'])); }
         $record=['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'sequence'=>$p['management_sequence']??0,'families'=>$clean];
         if ($families['glue']['read_failed']??false) { $record['families']['glue']['read_failed']=true; }
+        if ($capabilities===null && isset($families['not_applicable'])) { $record['not_applicable']=$families['not_applicable']; }
         if ($capabilities!==null) {
             $record+=['format'=>1,'capability_revision'=>$capabilities['revision']??null,'expected_families'=>$capabilities['families']??null,'settings'=>$families['settings']??[]];
             $record=RecordInventory::read($record,$d->registrar_key)??throw new \DomainException('Observation capabilities unavailable.');
@@ -81,15 +82,23 @@ final class ObservationRecords
             (isset($facts['records'])?['state'=>'complete','records'=>$facts['records']]:[]);
         $family=RecordInventory::family('dns',$family,$d->registrar_key,$d->domain);
         if ($family['state']!=='complete' || ($capabilities['families']['dns']??null)!=='supported') { return; }
+        self::saveLists($d,['dns'=>$family],$now,$capabilities);
+    }
+    public static function saveLists(Domain $d, array $lists, \DateTimeImmutable $now, array $capabilities): void
+    {
         $p=$d->observation??[];
         $record=self::current($d,$now)??RecordInventory::read(['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'sequence'=>0,
             'families'=>array_fill_keys(RecordInventory::FAMILIES,['state'=>'unknown','records'=>[]]),
             'format'=>1,'capability_revision'=>$capabilities['revision']??null,'expected_families'=>$capabilities['families']],$d->registrar_key);
         if ($record===null) { return; }
         // A read made while the domain used other nameservers expects no DNS and would drop this list on the next read.
-        if (isset($record['format'])) { $record['expected_families']['dns']='supported'; }
         $at=$now->format(DATE_ATOM);
-        $record['families']['dns']=[...$family,'at'=>$at,'last_good'=>['at'=>$at,'records'=>$family['records']]];
+        foreach ($lists as $kind=>$family) {
+            $family=RecordInventory::family($kind,$family,$d->registrar_key,$d->domain);
+            if ($family['state']!=='complete') { throw new \DomainException('Incomplete DNS list.'); }
+            if (isset($record['format'])) { $record['expected_families'][$kind]='supported'; }
+            $record['families'][$kind]=[...$family,'at'=>$at,'sequence'=>$p['management_sequence']??0,'last_good'=>['at'=>$at,'records'=>$family['records']]];
+        }
         // Keep the whole-observation sequence: this single-family read cannot supersede other management evidence.
         $p['records']=$record;
         $d->update(['observation'=>$p]);

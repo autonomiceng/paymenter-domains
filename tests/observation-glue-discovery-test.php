@@ -140,6 +140,12 @@ DB::table('domains_dns_templates')->insert(['name'=>'Glue candidate fixture','na
 $state->glue['ns-template.'.$d->domain]='8.8.4.4';$state->calls=[];$observer->run($d->id,readRecords:true);
 expect(in_array(['CheckNSStatus',['CheckNSName'=>'ns-template.'.$d->domain]],$state->calls,true),'Template child hosts discovered without changing the template');
 expect(!in_array(['CheckNSStatus',['CheckNSName'=>'ns.other.example.net']],$state->calls,true),'Unrelated template hosts excluded');
+// The registrar's saved list is read by its editor, never by the daily job while these nameservers answer.
+$state->calls=[];$state->fault='GetHosts';Cache::flush();
+$observer->run($d->id,readRecords:true,scheduled:true);
+same([false,[]],[ObservationRecords::held($d->fresh()),array_values(array_intersect(['GetHosts','GetDomainSRVHosts'],array_column($state->calls,0)))],
+    'Outside nameservers need neither a registrar DNS retry nor a record alert');
+$state->fault='';Cache::flush();
 // The independent editor/no-lock checks require confirmed registrar DNS after custom glue discovery.
 $observation->nameservers=$state->ns=['dns1.name-services.com','dns2.name-services.com'];
 $clock->instant=$clock->now()->modify('+61 seconds');

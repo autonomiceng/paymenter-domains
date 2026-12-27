@@ -40,6 +40,7 @@ final class DnsRecord
     public static function row(#[\SensitiveParameter] array $r): array
     {
         $type = $r['type'] ?? 'SRV'; $name = strtolower(rtrim($r['name'] ?? '', '.')); $name = $name === '@' ? '' : $name;
+        if ($r['unsupported']??false) { return ['type'=>$type,'name'=>$name,'value'=>$r['address'],'unsupported'=>true]; }
         if ($type === 'CAA') { return ['type' => $type, 'name' => $name, 'flags' => $r['flags'], 'tag' => $r['tag'], 'value' => $r['value']]; }
         if ($type === 'SRV') {
             $r = isset($r['service']) ? ['name' => $name] + $r : self::srvParts($name) + $r;
@@ -138,6 +139,14 @@ final class DnsRecord
             : self::host(['name' => $row['name'] === '' ? '@' : $row['name'], 'type' => $row['type'], 'address' => $value, 'mx_pref' => $row['priority'] ?? 10]);
     }
 
+    /** A well-formed host we cannot write. Keep its exact value for display and the pre-send comparison only. */
+    public static function unsupportedHost(#[\SensitiveParameter] array $r): array
+    {
+        $type=ManagementPayload::text($r['type']??null,32);
+        if (!preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/D',$type) || strtoupper($type)==='SRV') { throw new \DomainException('Invalid record type.'); }
+        return ['type'=>$type,'name'=>ManagementPayload::text($r['name']??null,253),
+            'address'=>ManagementPayload::text($r['address']??null,2048),'mx_pref'=>ManagementPayload::integer($r['mx_pref']??10),'unsupported'=>true];
+    }
     /** A record with a name and one value, checked and kept as typed. */
     public static function host(#[\SensitiveParameter] array $r): array
     {
@@ -188,6 +197,7 @@ final class DnsRecord
             $r = self::srv($r); unset($r['host_id']); $r['target'] = strtolower($r['target']); if (isset($r['name'])) { $r['name'] = strtolower($r['name']); }
             return $r;
         }
+        if (($r['unsupported']??false)===true) { return self::unsupportedHost($r); }
         $r = self::host($r); return ['name' => strtolower(rtrim($r['name'], '.')), 'address' => self::value($r['type'], $r['address'])] + $r;
     }
 }

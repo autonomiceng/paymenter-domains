@@ -39,6 +39,8 @@ final readonly class DnsPage
     }
     private static function item(array $row,?string $action,int $index): array
     { return ['key'=>substr(hash('sha256',serialize($row)),0,16),'row'=>$row,'action'=>$action,'index'=>$index]; }
+    public function unsupported(): bool
+    { return (bool)array_column($this->domain->management['dns']['records'],'unsupported'); }
     /** A saved record someone can edit, by its key. */
     public function entry(mixed $key): ?array
     { return collect($this->confirmed)->first(fn($item)=>$item['key']===$key&&$item['action']!==null); }
@@ -62,6 +64,7 @@ final readonly class DnsPage
     /** The value as the list shows it, with its second line. */
     public static function value(array $row): array
     {
+        if ($row['unsupported']??false) { return [$row['value'],'Unsupported record']; }
         return match($row['type']) {
             'CAA'=>[$row['flags'].' '.$row['tag'].' "'.addcslashes($row['value'], '"\\').'"',null],
             'SRV'=>[$row['value'].', port '.$row['port'],'Priority '.$row['priority'].', weight '.$row['weight']],

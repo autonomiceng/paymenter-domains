@@ -64,7 +64,7 @@ final class RecordInventory
         $registrar=$record['identity']['registrar']??'';
         $expected=$record['expected_families']??RegistrarRegistry::observationCapabilities($registrar)['families'];
         foreach (self::FAMILIES as $kind) {
-            if (($expected[$kind]??'supported')==='unsupported') { continue; }
+            if (($expected[$kind]??'supported')==='unsupported'||in_array($kind,$record['not_applicable']??[],true)) { continue; }
             $f=$record['families'][$kind]??[];$state=$f['state']??null;
             $complete=$kind==='glue'&&Profiles::of($registrar)?->glueByHost
                 ? !($f['read_failed']??false)&&in_array($state,['complete','partial','unknown'],true)
