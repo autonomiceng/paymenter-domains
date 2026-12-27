@@ -91,16 +91,13 @@ final class RuntimeFactory
                     CURLOPT_URL=>$this->origin(),CURLOPT_POST=>true,
                     CURLOPT_POSTFIELDS=>http_build_query(['Command'=>$named->value,'UID'=>$uid,'PW'=>$token,'ResponseType'=>'XML']+$parameters,'','&',PHP_QUERY_RFC3986),
                     CURLOPT_HTTPHEADER=>['Content-Type: application/x-www-form-urlencoded','Accept: application/xml'],
-                    CURLOPT_FOLLOWLOCATION=>false,CURLOPT_MAXREDIRS=>0,CURLOPT_PROXY=>'',CURLOPT_NOPROXY=>'*',
-                    CURLOPT_VERBOSE=>false,CURLOPT_HEADER=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,
-                    CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_REDIR_PROTOCOLS=>CURLPROTO_HTTPS,
-                    CURLOPT_CONNECTTIMEOUT_MS=>min(8000,$timeoutMs),CURLOPT_TIMEOUT_MS=>$timeoutMs,
-                    CURLOPT_LOW_SPEED_LIMIT=>32,CURLOPT_LOW_SPEED_TIME=>in_array($named,[RegistrationCommand::Purchase,RegistrationCommand::Renew,RegistrationCommand::GraceRenew],true)?25:10,CURLOPT_FRESH_CONNECT=>true,CURLOPT_FORBID_REUSE=>true,
+                    // A purchase or renewal reply can stay silent this long.
+                    CURLOPT_LOW_SPEED_TIME=>in_array($named,[RegistrationCommand::Purchase,RegistrationCommand::Renew,RegistrationCommand::GraceRenew],true)?25:10,
                     CURLOPT_WRITEFUNCTION=>static function($handle,string $chunk)use(&$body,$named):int {
                         if (strlen($chunk)>$named->bodyLimit()-strlen($body)) { return 0; }
                         $body.=$chunk;return strlen($chunk);
                     },
-                ];
+                ]+CurlExchange::options($timeoutMs);
                 if(!curl_setopt_array($handle,$options)){throw new \RuntimeException('Enom exchange incomplete.');}
                 $purchase=$named===RegistrationCommand::Purchase||($this->testTransfer||$this->binding->environment===Environment::Live)&&$named===RegistrationCommand::Transfer;
                 $reserved=($role==='renewal'||$role==='management'&&$named instanceof ManagementCommand)?\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation::prepare($this->binding,$role):null;
@@ -117,7 +114,7 @@ final class RuntimeFactory
                 if($timeoutMs<1){
                     throw new EnomTestCallLimit;
                 }
-                $options[CURLOPT_CONNECTTIMEOUT_MS]=min(8000,$timeoutMs);$options[CURLOPT_TIMEOUT_MS]=$timeoutMs;
+                $options=array_replace($options,CurlExchange::limits($timeoutMs));
                 if(!curl_setopt_array($handle,$options)){throw new \RuntimeException('Enom exchange incomplete.');}
                 if($reserved!==null){\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation::consume($this->binding,$role,$day);}
                 else{\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::authorizeSend($this->binding,$purchase,$day);}
