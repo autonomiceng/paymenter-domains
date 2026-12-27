@@ -286,6 +286,7 @@
     "Domains/Transfer/Input/TransferPrecheck.php": ["tests/owner-actions-test.php"],
     "Domains/Money/Complimentary/ComplimentaryCosts.php": ["tests/complimentary-approval-view-test.php"],
     "Domains/Registrars/NameSilo/AdmittedTransport.php": ["tests/namesilo-live-contact-readback-test.php"],
+    "Domains/Registrars/NameSilo/WriteRuntime.php": ["tests/namesilo-test-runtime-test.php"],
     "Domains/resources/views/storefront/transfer-support.blade.php": ["tests/storefront-transfer-test.php"],
     "Domains/resources/views/partials/store-head.blade.php": ["tests/storefront-transfer-test.php"],
     "Domains/resources/views/partials/test-banner.blade.php": ["tests/storefront-transfer-test.php"],

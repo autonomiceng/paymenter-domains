@@ -1,8 +1,8 @@
 # NameSilo admitted transport
 
 `Registrars/NameSilo/AdmittedTransport` sends every NameSilo request of the installed TEST and Live runtimes:
-acquisition, renewal, management and reads. `TestRuntime` and `LiveRuntime` compose it. The standalone API
-client in `Registrars/NameSilo/Api` stays read-only.
+acquisition, renewal, management and reads. `WriteRuntime` builds every port that sends, for both. `TestRuntime`
+and `LiveRuntime` pass it their own checks. The standalone API client in `Registrars/NameSilo/Api` stays read-only.
 
 Live authority is one entry per account in `domains.namesilo_live.accounts`:
 

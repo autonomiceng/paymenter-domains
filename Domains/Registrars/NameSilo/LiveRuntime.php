@@ -3,16 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,Query};
-use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimeComposition;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, LiveActivation, WriteAcceptance, WriteFeatures,
-};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ProfileContactOperations, RegistrationProfiles};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
+use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveActivation};
 /** Installed Live assembly. Local construction grants no activation or processing authority. */
 final class LiveRuntime
 {
@@ -30,59 +22,30 @@ final class LiveRuntime
     public static function factory(AccountBinding $binding): \Closure
     {
         if(!self::enabled($binding)){throw new \DomainException('Live NameSilo runtime unavailable.');}
-        $bindings=app(AccountBindings::class);$clock=app(Clock::class);
+        $bindings=app(AccountBindings::class);
         $revision=$bindings->credentialRevision($binding);$deployment=self::deployment($binding);
         $evidence=new ActivationEvidence;$activation=new LiveActivation($evidence);
-        return static function(AccountBinding $requested)use($binding,$bindings,$clock,$revision,$deployment,$evidence,$activation):array {
-            $binding->requireMatch($requested);$bindings->requireCredentialRevision($binding,$revision);
-            if(!self::enabled($binding)||$deployment!==self::deployment($binding)){
-                throw new \DomainException('Live NameSilo runtime changed.');
-            }
-            $current=static function(AccountBinding $b,?string $feature=null)use($binding,$bindings,$revision,$deployment,$evidence,$activation):bool {
-                try {
-                    $binding->requireMatch($b);$bindings->requireCredentialRevision($b,$revision);
-                    if(!$evidence->enabled($b,$feature??'catalogue')||$deployment!==self::deployment($b)){return false;}
-                    // Every feature needs the approval, read after the credential revision, and a transfer its own gate, so one withdrawn during the check still stops the send.
-                    return $activation->accepts($b,(string)$feature);
-                }catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
-            };
-            $credentials=static function(bool $write)use($binding,$bindings,$revision,$deployment,$current):array {
-                OperationClaims::outside();
-                if(!self::enabled($binding)||$deployment!==self::deployment($binding)){throw new \DomainException('Live NameSilo runtime changed.');}
-                if($write){
-                    if(!$current($binding)){throw new \DomainException('Live NameSilo acceptance unavailable.');}
-                    $bindings->requireProcessing($binding);
-                }
-                return $bindings->offerCredentials($binding,$revision);
-            };
-            $acceptsSend=static fn(string $feature,string $command):bool=>match($feature){
-                'registration','registration_contact'=>$current($binding,'registration'),
-                'transfer','transfer_contact'=>$current($binding,'transfer'),
-                'management'=>$command!=='contactAdd'||$current($binding,'management'),
-                default=>true,
-            };
-            $transport=new AdmittedTransport($binding,$credentials,$acceptsSend);
-            $exchange=$transport->exchange();
-            $profileTransport=new AdmittedTransport($binding,$credentials,$acceptsSend);
-            $profiles=new RegistrationProfiles($binding,
-                new ProfileContactOperations($binding,new OperationClaims($bindings,$clock),$clock,$profileTransport->reservation,$profileTransport->exchange()));
-            $features=new WriteFeatures(registration:$evidence->enabled($binding,'registration')&&$activation->current($binding),
-                transfer:(new Accounts($binding))->featureAccepted('transfer'),renewal:(new Accounts($binding))->featureAccepted('renewal'),
-                management:(new Accounts($binding))->featureAccepted('management'));
-            $check=static fn(AccountBinding $b,bool $lock=false,?Query $query=null):bool=>$current($b,match($query?->action){
-                null=>null,Action::Register=>'registration',Action::Transfer=>'transfer',Action::Renew=>'renewal',
-            });
-            $accepted=new WriteAcceptance($binding,true,true,25,$profiles,$check);
-            $renewal=new RenewalAcceptance($binding,true,true,25,localCheck:static fn($b)=>$current($b,'renewal'));
-            $registration=new Registration($binding,$profiles,$exchange);$registration->useReservation($transport->reservation);
-            $transfer=new Transfer($binding,$profiles,$exchange);$transfer->useReservation($transport->reservation);
-            $management=new Management($binding,$exchange);$management->useReservation($transport->reservation);
-            $ports=RuntimeComposition::make($binding,$bindings,$clock,$features,$accepted,$renewal,app(TransferPrecheck::class),
-                $registration,$transfer,$exchange,$management,$features->management,$profiles,
-                observationReader:new ObservationReader($binding,$exchange,records:true),
-                managementAcceptanceCheck:static fn($b)=>$current($b,'management'));
-            $ports['renewal_writer']->useReservation($transport->reservation);
-            return $ports;
+        $current=static function(AccountBinding $b,?string $feature=null)use($binding,$bindings,$revision,$deployment,$evidence,$activation):bool {
+            try {
+                $binding->requireMatch($b);$bindings->requireCredentialRevision($b,$revision);
+                if(!$evidence->enabled($b,$feature??'catalogue')||$deployment!==self::deployment($b)){return false;}
+                // Every feature needs the approval, read after the credential revision, and a transfer its own gate, so one withdrawn during the check still stops the send.
+                return $activation->accepts($b,(string)$feature);
+            }catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
+        };
+        $requireRuntime=static function(bool $write)use($binding,$deployment,$current):void {
+            if(!self::enabled($binding)||$deployment!==self::deployment($binding)){throw new \DomainException('Live NameSilo runtime changed.');}
+            if($write&&!$current($binding)){throw new \DomainException('Live NameSilo acceptance unavailable.');}
+        };
+        $acceptsSend=static fn(string $feature,string $command):bool=>match($feature){
+            'registration','registration_contact'=>$current($binding,'registration'),
+            'transfer','transfer_contact'=>$current($binding,'transfer'),
+            'management'=>$command!=='contactAdd'||$current($binding,'management'),
+            default=>true,
+        };
+        return static function(AccountBinding $requested)use($binding,$bindings,$revision,$requireRuntime,$current,$acceptsSend):array {
+            $binding->requireMatch($requested);$bindings->requireCredentialRevision($binding,$revision);$requireRuntime(false);
+            return WriteRuntime::ports($binding,$bindings,$revision,$requireRuntime,$current,$acceptsSend,static fn(AccountBinding $b):bool=>$current($b,'management'));
         };
     }
     /** Read-only recovery stays available with Orders paused or a withdrawn write receipt. */
