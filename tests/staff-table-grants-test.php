@@ -6,7 +6,7 @@ require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{PaidUncertainty, RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{PaidUncertainty, RequestFacts, RequestNotice};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 staffPanel();[$held,$active,$long]=staffData();
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Support\SystemClock);
@@ -42,7 +42,7 @@ foreach([[Staff::VIEW],[Staff::VIEW,Staff::COSTS],[Staff::VIEW,Staff::METADATA],
 DB::table('roles')->where('id',$viewer->role_id)->update(['permissions'=>'[]']);
 same([Staff::VIEW,Staff::COSTS,Staff::METADATA],$viewer->role->permissions,'Acting user retains a deliberately stale loaded role');
 $queue->call('$refresh')->assertForbidden();
-foreach([fn()=>RequestFacts::for($op),fn()=>RequestFacts::notice($op),fn()=>PaidUncertainty::summary($op)] as $read){
+foreach([fn()=>RequestFacts::for($op),fn()=>RequestNotice::for($op),fn()=>PaidUncertainty::summary($op)] as $read){
     try{$read();expect(false,'Default support caller requires fresh view');}
     catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(403,$e->getStatusCode(),'Revoked default support read denied');}
 }

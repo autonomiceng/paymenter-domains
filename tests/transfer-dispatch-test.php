@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, RequestNotice};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 $cases = [];
 // Request gates, provider disposition and transfer codes on each registrar.
@@ -188,7 +188,7 @@ $cases['namesilo'] = static function () use (&$assertTransferGuards, &$assertTra
     $late = $toDaily('transfer-daily-cutoff-placeholder.com', static fn ($op) => TransferInputs::deadline($op->fresh(), $clock->now())->modify('-12 hours'));
     $cutoff = TransferInputs::deadline($late->fresh(), $clock->now())->getTimestamp();
     $viewer = commerceUser(); $viewer->update(['role_id' => App\Models\Role::create(['name' => 'Transfer reads', 'permissions' => [Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW, 'admin.domains.manage']])->id]);
-    Illuminate\Support\Facades\Auth::setUser($viewer); $notice = RequestFacts::notice($late->fresh());
+    Illuminate\Support\Facades\Auth::setUser($viewer); $notice = RequestNotice::for($late->fresh());
     same(null, $notice['next_try'] ?? null, 'No next try is promised past the auth code deadline');
     foreach ([$notice['title'] ?? '', (string) RequestFacts::reason($late->fresh())] as $words) {
         expect(!str_contains($words, StaffTime::at($cutoff)) && !str_contains($words, StaffTime::at($due($late))), 'The detail and the list predict nothing past the deadline');
@@ -197,7 +197,7 @@ $cases['namesilo'] = static function () use (&$assertTransferGuards, &$assertTra
     expect(!$claims->readmitBalance($late->id), 'The wake after the deadline does not readmit the transfer');
     same(['held', 'transfer_setup_review_required', false, []], [$late->fresh()->state, $late->fresh()->safe_code, BalanceRetries::pending($late->fresh()), $state->calls],
         'The deadline ends the daily retry with nothing sent');
-    same('refund', RequestFacts::notice($late->fresh())['action'] ?? null, 'Cancel and refund is left, not the setup review');
+    same('refund', RequestNotice::for($late->fresh())['action'] ?? null, 'Cancel and refund is left, not the setup review');
     echo "NameSilo transfer one-use dispatch and uncertainty passed.\n";
 };
 // Native paid dispatch is needed to prove the hold, absent seal and unchanged invoice, not just an exception.

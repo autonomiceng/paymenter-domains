@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice;
 staffPanel();
 foreach(['admin.domains.operations.credit','admin.domains.operations.disposition'] as $permission){$permissions[]=$permission;}
 $staff->role->update(['permissions'=>[...$permissions,'admin.domains.costs','admin.invoices.update']]);$staff->refresh();
@@ -25,13 +25,13 @@ DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
 $request()->assertSee('Cancelled')->assertActionHidden('credit');
 InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded']);
 $retirement->inspect($op->domain_id);
-$notice=RequestFacts::notice($op->fresh());
+$notice=RequestNotice::for($op->fresh());
 $request()->assertSee('Cancelled')->assertSee($notice['title'])->assertSee('Open domain')
     ->assertSee('Not charged')->assertDontSee('not paid')->assertDontSee('Missing')->assertActionHidden('credit');
 // A later failed try cannot hide an earlier real payment or its staff review.
 InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'failed']);
 $retirement->inspect($op->domain_id);
-same($notice,RequestFacts::notice($op->fresh()),'A failed attempt does not replace the outstanding payment review');
+same($notice,RequestNotice::for($op->fresh()),'A failed attempt does not replace the outstanding payment review');
 // Money on another invoice for this service means the order is not unpaid.
 $money=$new(placeholderComFixtureName('truth-second-invoice-placeholder.com'),paid:false);
 $second=Invoice::withoutEvents(fn()=>Invoice::create(['user_id'=>$money->domain->user_id,'currency_code'=>'USD','status'=>'paid','due_at'=>$clock->now()]));

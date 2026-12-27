@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, RequestNotice};
 // Release sends the order once.
 $op=$heldOrder('held-contact-release-placeholder.com');
 expect(HeldRelease::offered($op,$clock->now()),'Release is offered for an unsent contact step hold');
@@ -186,7 +186,7 @@ $filtered('under_review')->assertCanNotSeeTableRecords([$held]);
 same($otherRequests,$staffCount(),'Automatic contact checks leave the staff count unchanged');
 foreach(ContactStepRetries::WAITS as $wait){
     same(State::Checking,RequestRows::state(RequestFacts::status($held),$held),'A scheduled contact check waits on the registrar');
-    $notice=RequestFacts::notice($held);
+    $notice=RequestNotice::for($held);
     same($clock->now()->getTimestamp(),$notice['last_check']??null,'Staff see the last contact check');
     same($clock->now()->getTimestamp()+$wait,$notice['next_check']??null,'Staff see the next scheduled contact check');
     $clock->instant=$clock->now()->modify('+'.$wait.' seconds');
@@ -216,7 +216,7 @@ $payload=$op->payload;$payload['contacts']['registrant']['first_name']='Changed'
 $before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->acquisitionAttempt()?->attempt()];
 expect(!HeldRelease::offered($op,$clock->now()),'Changed order details cannot release the saved contact step');
 expect(RequestOffers::relevant('refund',$op),'A changed unsent order can still be cancelled and refunded');
-same('refund',RequestFacts::notice($op)['action']??null,'Cancellation is the primary recovery when the contact step cannot be retried');
+same('refund',RequestNotice::for($op)['action']??null,'Cancellation is the primary recovery when the contact step cannot be retried');
 same([false,true,ContactProfileHold::RETRY_BLOCKED],[$actions($op,$staff)['release']->isVisible(),$actions($op,$staff)['refund']->isVisible(),ContactProfileHold::releaseBlocked($op->fresh())],'The page offers only Cancel and refund and says why');
 $refused(fn()=>$run($op,'release'),'The writer also refuses changed details','The contact step cannot be retried with these order details. Cancel and refund this order.');
 same(['held','contact_profile_proof_required'],[$op->fresh()->state,$op->fresh()->safe_code],'Changed details stay held');

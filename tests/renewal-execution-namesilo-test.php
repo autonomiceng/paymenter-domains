@@ -59,7 +59,7 @@ for ($cycle=0;$cycle<2;$cycle++) {
         same($heldFinance,nativeFinancialSnapshot($renewal),'Held renewal replay preserves native finance and holding state');
         app()->instance(Clock::class,$clock);
         expect(app(Clock::class)===$clock,'Release offer and writer share the existing fixture clock');
-        $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($renewal->fresh());
+        $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($renewal->fresh());
         same('release',$notice['action']??null,'Unsent notice names release rather than completion reads');
         $fresh=$renewal->fresh();$ticket=Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::ticket($staff->id,$holding->id,$fresh->id,'release',Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($fresh,$holding->fresh()),$clock);
         (new Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations($clock))->run($staff,$holding->id,$fresh->id,'release',$ticket,'Corrected provider auto-renew and reviewed unsent renewal');

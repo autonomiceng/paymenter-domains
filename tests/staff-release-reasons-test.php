@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane, AcquisitionResult};
 use Paymenter\Extensions\Servers\Domains\Staff\Release\{HeldRelease, ReleaseDecision, ReleaseFacts, ReleaseProof, ReleaseRefusal};
@@ -56,7 +56,7 @@ foreach($paths as $kind=>$samples){
             $restore();$row=$op->fresh();$row->update(['safe_code'=>$code]);
             $saveBalanceLane($row, $code);
             $row=$row->fresh();
-            $notice=RequestFacts::notice($row);$visible=RequestOffers::relevant('release',$row);
+            $notice=RequestNotice::for($row);$visible=RequestOffers::relevant('release',$row);
             $guidance($row,$notice,$visible);
             // A contact hold is released by copying the account details in, which the decision leaves to its own recovery.
             same(in_array($code,releaseOffered($kind,$enabled),true)||$code==='contact_details_required'&&$kind!=='renew',$visible,'Page offer matches the decision row: '.$label);

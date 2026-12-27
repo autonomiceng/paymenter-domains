@@ -36,7 +36,7 @@ $clock->instant=$cutoff;Carbon\Carbon::setTestNow($cutoff);Carbon\CarbonImmutabl
 activeCommerceFacts($cutoff,$cutoff->modify('+3 days'),$ports);activeCommerceCostObservations($cutoff,$cutoff->modify('+3 days'),$ports);
 expect(!$claims->readmitBalance($op->id),'The wake past the deadline does not readmit the transfer');
 $viewer=commerceUser();$viewer->update(['role_id'=>Role::create(['name'=>'Transfer reads','permissions'=>[Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'admin.domains.manage']])->id]);
-Illuminate\Support\Facades\Auth::setUser($viewer);$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());
+Illuminate\Support\Facades\Auth::setUser($viewer);$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($op->fresh());
 same(['transfer_setup_review_required',null,'Auth code deadline passed. Closes automatically.'],[$op->fresh()->safe_code,$notice['action']??null,
     \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::reason($op->fresh())],'Staff see the deadline and that the order closes by itself');
 same(null,$inputs->expireMissingCode($op->id),'The deadline closure returns no credit');

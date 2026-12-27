@@ -2,7 +2,7 @@
 // Fresh auto-renew-off proof after one sealed write; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, RequestNotice};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
 require_once __DIR__.'/staff-panel.php';require_once __DIR__.'/renewal-attempts.php';
@@ -48,11 +48,11 @@ foreach(['on','missing','invalid','outage','late'] as $case){
 }
 Illuminate\Support\Facades\Auth::login(staffUser(['admin.domains.view']));
 $guidance=RequestFacts::for($held)['auto_renew']??null;
-$notice=RequestFacts::notice($held);
+$notice=RequestNotice::for($held);
 same('recheck',$notice['action']??null,'Staff notice names removal and a fresh check');
 expect($guidance && ($notice['next_check']??null)===$held->policy['status_check']['next_at'] && !isset($notice['fallback']),'A scheduled check keeps its time without a manual handoff');
 $limit=clone $held;$policy=$limit->policy;$policy['renewal_execution']['reason']='poll_limit_reached';$policy['renewal_polls']=5;unset($policy['status_check']['next_at']);$limit->policy=$policy;
-$notice=RequestFacts::notice($limit);
+$notice=RequestNotice::for($limit);
 same('resume_reads',$notice['action']??null,'Staff can restart stopped checks');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NeedsReview,RequestFacts::state(RequestFacts::status($limit)),
     'A sent renewal waiting on staff after checks stop has one review state');
@@ -79,7 +79,7 @@ $unresolved=$completion->run($renewal->id);
 same('pending',$unresolved->state,'Off readback alone cannot complete unresolved charge history');
 same(null,$unresolved->safe_code,'Fresh off readback clears only the stale auto-renew reason');
 same('original_attempt_unresolved',$unresolved->policy['renewal_execution']['reason'],'Unresolved history keeps its own recovery reason');
-expect(!isset(RequestFacts::for($unresolved)['auto_renew'])&&(RequestFacts::notice($unresolved)['body']??null)!==$guidance,'Staff no longer told to remove auto-renew after fresh off proof');
+expect(!isset(RequestFacts::for($unresolved)['auto_renew'])&&(RequestNotice::for($unresolved)['body']??null)!==$guidance,'Staff no longer told to remove auto-renew after fresh off proof');
 same($financial,nativeFinancialSnapshot($unresolved),'Off with incomplete history preserves finance and holding');
 same($originalAttempt,renewalRecord($unresolved),'Off with incomplete history preserves sealed attempt');
 same(1,$writes,'Off alone triggers no extra write');

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts, RequestNotice};
 
 // Every registrar read and send this fixture can reach: commerce and reconciliation readers, the renewal wire and writer, and the order sender.
 $registrarIo=static fn():array=>['reads'=>$reads->calls,'reconciliation'=>count($observation->calls),'renewal_reads'=>count($state->calls),'renewal_writes'=>$state->writes,'sends'=>$writer->calls];
@@ -79,7 +79,7 @@ foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice
     if($fault==='retained-cap-disabled'){config(['domains.enom_identity.environment'=>null]);}
     if(in_array($fault,['permission','complimentary-permission'],true)){$staff->role->update(['permissions'=>array_values(array_diff($all,[$fault==='permission'?'admin.domains.manage':'admin.domains.fund']))]);}
     $row=$row->fresh();$before=$row->getRawOriginal();$io=$registrarIo();$reading->on=true;
-    $visible=RequestOffers::relevant('release',$row);$notice=RequestFacts::notice($row);$reading->on=false;
+    $visible=RequestOffers::relevant('release',$row);$notice=RequestNotice::for($row);$reading->on=false;
     same([],$reading->writes,'Offer loads read-only facts without locks: '.$kind.':'.$fault);
     $guidance($row,$notice,$visible);
     $facts=RequestFacts::for($row);expect(!($facts['unreadable']??false),'Held request remains readable: '.$kind.':'.$fault);

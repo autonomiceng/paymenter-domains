@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\{ExecutionRecord, PersistedExecution};
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, RequestNotice};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
@@ -87,7 +87,7 @@ $paid = static function (string $name, string $answer) use ($makeRenewal, $compo
     [$op, , $b] = $makeRenewal(placeholderComFixtureName($name)); $state->auto = $answer; $writes = $state->writes;
     [$engine, $writer] = $compose($b); $engine->run($op->id, $writer); $op = $op->fresh();
     Illuminate\Support\Facades\Auth::setUser($full);
-    return [$op->state, $op->safe_code, $state->writes - $writes, RequestFacts::for($op)['auto_renew'] ?? null, RequestFacts::notice($op)];
+    return [$op->state, $op->safe_code, $state->writes - $writes, RequestFacts::for($op)['auto_renew'] ?? null, RequestNotice::for($op)];
 };
 $on = $paid('renew-auto-on-placeholder.com', '1'); $unknown = $paid('renew-auto-unknown-placeholder.com', 'unreadable'); $off = $paid('renew-auto-off-placeholder.com', '0');
 same(['held', 'provider_auto_renew_unconfirmed', 0], array_slice($unknown, 0, 3), 'An unknown answer holds the renewal unsent');

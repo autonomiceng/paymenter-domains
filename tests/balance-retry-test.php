@@ -319,21 +319,21 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
     try {
     $state->funds='1.00';$worker->operation($op->id);same('registrar_balance_insufficient',$op->fresh()->safe_code,'streak: the order first waits for funds');
     $state->funds='100.00';$state->priced=false;$advance(900);$worker->operation($op->id);$worker->operation($op->id);
-    Illuminate\Support\Facades\Auth::setUser($staff);$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());
+    Illuminate\Support\Facades\Auth::setUser($staff);$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($op->fresh());
     same(['registrar_price_missing',1,$clock->now()->getTimestamp()],[$op->fresh()->safe_code,$notice['read_tries']??null,$notice['failing_since']??null],'streak: the failed read dates from itself, not the shortage');
     // A local review ends the streak: once the account is back, the next failed read counts from one again.
     $advance($due($op)-$clock->now()->getTimestamp());$worker->operation($op->id);$worker->operation($op->id);same(2,$retried($op),'streak: a second failed read counts');
     App\Models\Server::whereKey($op->server_id)->update(['enabled'=>false]);$advance($due($op)-$clock->now()->getTimestamp());$worker->operation($op->id);
     same('balance_retry_authority_changed',$op->fresh()->safe_code,'streak: an unavailable account goes to local review');
     App\Models\Server::whereKey($op->server_id)->update(['enabled'=>true]);$advance($due($op)-$clock->now()->getTimestamp());$worker->operation($op->id);$worker->operation($op->id);
-    $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());
+    $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($op->fresh());
     same(['registrar_price_missing',1,$clock->now()->getTimestamp()],[$op->fresh()->safe_code,$notice['read_tries']??null,$notice['failing_since']??null],'streak: after the review the failed read counts from one, dated now');
     // A daily try past the funds deadline is not promised, and the schedule predicts no outcome.
     $deadline=AcquisitionResult::continuation($op->fresh())->deadlineAt;$row=$op->fresh();$p=$row->policy;$p['read_retries']=BalanceRetries::READ_LIMIT-1;$row->policy=$p;
     DB::table('domains_operations')->where('id',$op->id)->update(['policy'=>$row->getAttributes()['policy']]);
     $advance($deadline-43200-$clock->now()->getTimestamp());$worker->operation($op->id);$worker->operation($op->id);
     expect(is_int($deadline)&&$due($op)>$deadline,'streak: the daily try falls past the funds deadline');
-    $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());same(null,$notice['next_try']??null,'streak: no try is promised past the funds deadline');
+    $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($op->fresh());same(null,$notice['next_try']??null,'streak: no try is promised past the funds deadline');
     foreach([$notice['title']??'',(string)\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::reason($op->fresh())] as $words){
         expect(!str_contains($words,Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($deadline))&&!str_contains($words,Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($due($op))),'streak: the detail and the list predict nothing past the funds deadline');
     }
@@ -353,8 +353,8 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
         same([BalanceRetries::READ_LIMIT+1,$clock->now()->getTimestamp()+BalanceRetries::DAILY_WAIT],[$retried($op),$due($op)],$case.': a daily read that fails tries again a day later');
         same(0,$notices()-$noticeBefore,$case.': a daily retry pages nobody');
         Illuminate\Support\Facades\Auth::setUser($staff);
-        same([BalanceRetries::READ_LIMIT+1,$readAt],[\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh())['read_tries']??null,
-            \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh())['failing_since']??null],$case.': the tries count from the first failed read');
+        same([BalanceRetries::READ_LIMIT+1,$readAt],[\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($op->fresh())['read_tries']??null,
+            \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($op->fresh())['failing_since']??null],$case.': the tries count from the first failed read');
         $state->$edge=$healed;$state->premium=$case==='taken'?null:false;$state->price=$healedPrice;$advance(BalanceRetries::DAILY_WAIT);$worker->operation($op->id);$worker->operation($op->id);
         same([$before+$sends,$end],[$state->sends,$op->fresh()->state],$case.': the healed read runs the full checks');
         if($case!=='price'){same(['taken'=>'name_unavailable','higher'=>'registrar_price_increased'][$case],$op->fresh()->safe_code,$case.': a changed answer meets its own refusal');}
@@ -411,7 +411,7 @@ $cases['acceptance']=static function()use($fixed,$pin,$report):void {extract($fi
     foreach(['sends'=>[true,'pending','registration_evidence_required',1],'taken'=>[false,'held','name_unavailable',0],'read'=>[null,'held','registrar_read_failed',0]] as $case=>[$available,$end,$code,$sent]){
         $op=$heldForAcceptance('acceptance-'.$case.'-placeholder.com');$claim=($op->acquisitionAttempt()?->attempt() ?? [])['claim_key'];$before=$state->sends;Illuminate\Support\Facades\Auth::setUser($staff);
         try {
-        $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op);
+        $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($op);
         same([null,null],[$notice['action']??null,$notice['link']??null],$case.': waiting words claim no cause and offer no click');
         Queue::fake();$worker->tickOperations();$advance(61);$worker->tickOperations();
         same(0,Queue::pushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,fn($job)=>$job->operationId===$op->id)->count(),$case.': the runtime scan waits until the saved due time');
@@ -429,7 +429,7 @@ $cases['acceptance']=static function()use($fixed,$pin,$report):void {extract($fi
     });
     $after=$op->fresh();
     expect(!BalanceRetries::acceptanceHold($after)&&!BalanceRetries::pending($after),'A second look is never scheduled');
-    same('registrars',\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($after)['link'],'A hold with nothing scheduled links to its fix');
+    same('registrars',\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($after)['link'],'A hold with nothing scheduled links to its fix');
     $report($failures);
 };
 nativeFixtureCases($cases,compact('clock','state','staff','account','binding','user','registry','freshBindings','precheck','rdap','registration','transfer','ports','offerPorts','worker','dispatch','claims'));

@@ -8,7 +8,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountSpendingHolds;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{PaidUncertainty, RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{PaidUncertainty, RequestFacts, RequestNotice};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Policies\OperationPolicy;
@@ -22,7 +22,7 @@ expect(!str_contains($page->html().json_encode($page->snapshot),'PRIVATE-'),'Que
 // The Registrar requests tab is marked and counts what waits on staff.
 $tab=collect($page->instance()->getSubNavigation())->first(fn($item)=>$item->getUrl()===OperationResource::getUrl('index'));
 same([true,'1'],[$tab?->isActive(),$tab?->getBadge()],'request.list: The requests tab is marked and counts the one request waiting on staff');
-$rejection=RequestFacts::notice($ops[2]);
+$rejection=RequestNotice::for($ops[2]);
 Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[2]->id])->assertSuccessful()->assertSee('Failed')
     ->assertDontSeeText($rejection['title'])->assertSeeText($rejection['fallback'])
     ->assertDontSee(RequestFacts::for($ops[2])['registrar_refund'])->assertDontSee('No staff release');

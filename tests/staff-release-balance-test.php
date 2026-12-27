@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, RequestNotice};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, QuoteEvidence,
@@ -226,7 +226,7 @@ $cases = [
             $reviewWork->operation((int)$changed->id);
             same($before,$writer->calls,'Changed proof sends nothing');
             if($fault!=='missing_claim'){same($saved,$changed->acquisitionAttempt()->claimFunding(),'Review never replaces original funding proof');}
-            Auth::setUser($staff);$notice=RequestFacts::notice($changed);
+            Auth::setUser($staff);$notice=RequestNotice::for($changed);
             $open($changed)->assertActionHidden('release')->assertActionVisible('refund')->assertDontSee(BalanceRetries::MESSAGE);
             if($fault==='missing_claim'){
                 same('invoice',$notice['link'],'Payment review opens the invoice');

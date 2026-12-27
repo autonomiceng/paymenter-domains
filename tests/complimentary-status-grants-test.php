@@ -9,7 +9,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestNotice};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 staffPanel();
@@ -37,7 +37,7 @@ foreach($cases as $role=>$permissions){
     $costs=in_array(Staff::COSTS,$permissions,true);$approve=$costs&&in_array('admin.domains.manage',$permissions,true)&&in_array('admin.domains.fund',$permissions,true);
     $sources=[
         'shared reason'=>static fn()=>Labels::requestStatus($op->fresh())['reason'],
-        'request notice'=>static fn()=>json_encode(RequestFacts::notice($op->fresh()),JSON_THROW_ON_ERROR),
+        'request notice'=>static fn()=>json_encode(RequestNotice::for($op->fresh()),JSON_THROW_ON_ERROR),
         'status'=>static fn()=>json_encode(DomainDecisions::status($d->fresh()),JSON_THROW_ON_ERROR),
         'list page'=>static fn()=>Livewire::actingAs($actor)->test(ListOperations::class)->assertCanSeeTableRecords([$op])->html(),
         'request page'=>static fn()=>Livewire::actingAs($actor)->test(ViewOperation::class,['record'=>$op->id])->assertSuccessful()->html(),
@@ -50,7 +50,7 @@ foreach($cases as $role=>$permissions){
             else{expect(!str_contains($text,'8.01')&&!str_contains($text,'8.00'),'Registrar costs must be redacted');}
             // The list's note is one clause that opens the request; the request page says the step.
             if($surface!=='list page'){same($approve,str_contains($text,'Approve '),'Approval instruction requires the full current grant');}
-            if(!$costs&&$surface==='request page'){expect(str_contains($text,RequestFacts::notice($op->fresh())['title']),'Restricted staff see the handoff without amounts');}
+            if(!$costs&&$surface==='request page'){expect(str_contains($text,RequestNotice::for($op->fresh())['title']),'Restricted staff see the handoff without amounts');}
         }catch(Throwable $e){$failures[]=$role.' / '.$surface.': '.$e->getMessage();}
     }
 }

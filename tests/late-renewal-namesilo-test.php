@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{LateRenewal, Profi
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, RequestNotice, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 
 require __DIR__.'/Support/namesilo-renewal-fixture.php';
@@ -55,7 +55,7 @@ $refunds=new Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);
 $refunds->closeRefused($account);refundTurn();
 same(['held','paid',0],[$late->fresh()->state,$bill->fresh()->status,$writes],'Paid unsent renewal waits for staff at the cutoff');
 Illuminate\Support\Facades\Auth::login($staff);
-same('refund',RequestFacts::notice($late->fresh())['action']??null,'After cutoff the request offers Cancel and refund');
+same('refund',RequestNotice::for($late->fresh())['action']??null,'After cutoff the request offers Cancel and refund');
 $cancel=static fn()=>same(['rejected',Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($late->amount)],$cancelAndRefund($staff,$late,$clock),'Staff return the whole payment');
 $cancel();
 $paid();$clock->instant=$today;
@@ -77,7 +77,7 @@ $refusal=$reply($blocked);
 $held=$engine->run($late->id,$writer);
 same(['held','registrar_refused_restoration',true,false,1],[$held->state,$held->safe_code,renewalAttempt($held)?->sealedRefusal(),
     Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease::offered($held,$clock->now()),$writes],'A blocked restoration is final and bought nothing');
-same('refund',RequestFacts::notice($held)['action']??null,'A blocked restoration offers Cancel and refund');
+same('refund',RequestNotice::for($held)['action']??null,'A blocked restoration offers Cancel and refund');
 $clock->instant=$cutoff;
 same(false,isset(RequestFacts::for($held)['cutoff']),'A final refusal keeps its reason even after the deadline');
 $cancel();

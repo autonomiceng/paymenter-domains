@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\{Auth, Cache, Queue};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane, AcquisitionResult};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestNotice, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
@@ -64,7 +64,7 @@ foreach (['premium','unknown','funds','reverse','rules','profile','rdap404','cha
     $state->rdap404=false; $state->during=null; $state->premium=false; $state->funds='100.00'; $state->available=true; $state->mode='';
     if ($fault==='rules') { fixtureRules($op->server_id, ['creation_lock_days'=>60]); }
     if ($fault==='changed') {
-        Illuminate\Support\Facades\Auth::setUser($staff);same('refund',RequestFacts::notice($r)['action'],'A final refusal offers Cancel and refund');
+        Illuminate\Support\Facades\Auth::setUser($staff);same('refund',RequestNotice::for($r)['action'],'A final refusal offers Cancel and refund');
         $invoiceBefore = App\Models\Invoice::findOrFail($op->invoice_id)->getRawOriginal();
         $itemsBefore = Illuminate\Support\Facades\DB::table('invoice_items')->orderBy('id')->get()->toJson();
         $transactionsBefore = Illuminate\Support\Facades\DB::table('invoice_transactions')->orderBy('id')->get()->toJson();
@@ -107,7 +107,7 @@ $restoreRead=nativeFixtureCheckpoint();$op=$newTransfer(placeholderComFixtureNam
 same(['held','registrar_read_failed'],[$r->state,$r->safe_code],'A failed transfer read keeps its read cause');expect(BalanceRetries::pending($r),'The failed read retries by itself');
 // An acceptance hold with no automatic look reads as the same hold does before a claim: its reason, Release and the way to the account's checks.
 $op=$newTransfer(placeholderComFixtureName('refuse-acceptance-placeholder.com'),1);Illuminate\Support\Facades\Auth::setUser($staff);
-$shown=static function(array $row)use($op):array {Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$op->id)->update($row);$notice=RequestFacts::notice($op->fresh());return array_intersect_key($notice,array_flip(['title','action','link','link_label','fallback']));};
+$shown=static function(array $row)use($op):array {Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$op->id)->update($row);$notice=RequestNotice::for($op->fresh());return array_intersect_key($notice,array_flip(['title','action','link','link_label','fallback']));};
 $saved=['state'=>$op->state,'safe_code'=>$op->safe_code];$unclaimed=$shown(['state'=>'held','safe_code'=>'write_acceptance_required']);Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$op->id)->update($saved);
 $makeTransfer(1);$state->calls=[];$state->reads=0;$state->funds='1.00';$r=$engine->execute($op->id);$state->funds='100.00';
 same(['held','registrar_balance_insufficient'],[$r->state,$r->safe_code],'The transfer is held before any send');

@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestNotice, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling, TransferRejections};
@@ -357,7 +357,7 @@ $refusals = checkedAttempt(['closed' => [true, $before['closed'], false, null], 
         return $seen;
     }, 'A completed Enom transfer takes no rejection and proves no refund');
 foreach (['closed' => $finished, 'open' => $open] as $kind => $row) {
-    $notice = RequestFacts::notice($row->fresh(), []);
+    $notice = RequestNotice::for($row->fresh(), []);
     same($refusals[$kind], $notice['title'], 'The request page gives the same reason');
     same($kind === 'open' ? 'recheck' : null, $notice['action'] ?? null, 'Only the open transfer offers the status check');
     same($kind === 'open', isset($notice['fallback']), 'The open transfer names who can run the check');

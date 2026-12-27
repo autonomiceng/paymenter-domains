@@ -60,7 +60,7 @@ foreach(['on','unknown','refused','claimed'] as $case){
         $clock->instant=$cutoffAt;
         $wake(['held','registrar_refused_account','paid',true,1,0,1],'The payment stays on hold until staff decide: '.$case);
         same([false,true,'refund'],[...array_map(fn(string $action):bool=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers::relevant($action,$dop->fresh()),['release','refund']),
-            \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($dop->fresh())['action']??null],'Only Cancel and refund is left');
+            \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($dop->fresh())['action']??null],'Only Cancel and refund is left');
         same(['rejected',PricingRule::minor($dop->amount)],$cancelAndRefund($late,$dop,$clock),'Cancel and refund returns the payment once');
         continue;
     }

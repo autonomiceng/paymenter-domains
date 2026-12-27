@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, RequestNotice, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 staffPanel();
 app()->instance(Clock::class,$clock);
@@ -86,7 +86,7 @@ for($i=1;$i<=BalanceRetries::READ_RECOVERY_LIMIT&&!$daily;$i++){
 }
 expect($daily,'Past the quick retries the contact read retries daily');
 // Staff see the failed step, the tries, when it first failed and the next try.
-Auth::login($staff);$held=$op->fresh();$notice=RequestFacts::notice($held);
+Auth::login($staff);$held=$op->fresh();$notice=RequestNotice::for($held);
 same([$due(),(int)$held->policy['read_retries'],$first],[$notice['next_try']??null,$notice['read_tries']??null,$notice['failing_since']??null],
     'The request shows the next try, the tries and when the contact read first failed');
 same('contact',RequestFacts::for($held)['read_failure']['step']??null,'The request names the failed contact read');

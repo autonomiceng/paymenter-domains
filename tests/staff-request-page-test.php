@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
-    RequestFacts, StaffOperationReview,
+    RequestNotice, StaffOperationReview,
 };
 staffPanel(); [$held,$active,$long]=staffData(ordinaryCompleted:true);
 // Notice links lead to the account page or Registrars, so their routes are registered too.
@@ -49,14 +49,14 @@ $page->assertActionHidden('release')->assertActionHidden('refund')->assertAction
 // This NameSilo display fixture retains registrar evidence, so these recovery codes cannot offer Release.
 foreach(['pre_send_interrupted','renewal_term_refused','registry_details_unsupported'] as $code){
     DB::table('domains_operations')->where('id',$heldOp->id)->update(['safe_code'=>$code]);
-    $notice=RequestFacts::notice($heldOp->fresh());
+    $notice=RequestNotice::for($heldOp->fresh());
     same(['domain',null],[$notice['link']??null,$notice['action']??null],'A refused recovery opens the domain instead of offering release: '.$code);
     Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertActionHidden('release');
 }
 // A refusal label cannot authorize a return when the display fixture retains provider evidence.
 foreach(['name_unavailable','premium_name','order_not_supported'] as $code){
     DB::table('domains_operations')->where('id',$heldOp->id)->update(['safe_code'=>$code]);
-    same(null,RequestFacts::notice($heldOp->fresh())['action']??null,'The notice offers no return for contradictory evidence: '.$code);
+    same(null,RequestNotice::for($heldOp->fresh())['action']??null,'The notice offers no return for contradictory evidence: '.$code);
 }
 echo "Staff request page: status set, reasons, list, notice, history and actions passed.\n";
 $nativeSuccessful=true;
