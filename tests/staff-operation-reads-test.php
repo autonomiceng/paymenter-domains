@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\CataloguePreview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview, StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestNotice, StaffOperationReview, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffSyncReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSales;
@@ -121,7 +121,7 @@ same([null,null],[$lastPoll->fresh()->policy['status_check']['next_at'],RuntimeC
 expect((($check->fresh()->acquisitionAttempt()?->attempt() ?? [])['execution']??null)!==null,'Completed fixture retains a known send response');
 $closed=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$check->id])->assertDontSee('More')
     ->assertSee('Completed')->assertDontSee('has not confirmed');
-$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($check->fresh());
+$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($check->fresh());
 same([null,'domain'],[$notice['action']??null,$notice['link']??null],'Completed request with details to fix offers no request action, only the domain');
 $before=[$check->fresh()->getRawOriginal(),$check->domain->fresh()->getRawOriginal()];
 foreach(array_keys(StaffOperationReview::ACTIONS) as $action){
@@ -217,7 +217,7 @@ foreach([4=>['recheck',88],5=>['resume_reads',89]] as $polls=>[$action,$limit]){
     foreach([$limit,$limit+1] as $rows){
         $seedAudit($resume->fresh(),'policy',[...$savedPolicy,'reconciliation'=>['polls'=>$polls],'staff_actions'=>array_fill(0,$rows,$history[0])]);
         if($rows>$limit){commerceReject(fn()=>$run($resume->fresh(),$action));}
-        same([$rows===$limit,true],[$shown($resume,$action),$rows===$limit||(RequestFacts::notice($resume->fresh())['action']??null)!==$action],'Request read and its notice step respect audit capacity: '.$action);
+        same([$rows===$limit,true],[$shown($resume,$action),$rows===$limit||(RequestNotice::for($resume->fresh())['action']??null)!==$action],'Request read and its notice step respect audit capacity: '.$action);
     }
 }
 DB::table($resume->getTable())->where('id',$resume->id)->update(['policy'=>$resume->getRawOriginal('policy')]);
@@ -285,8 +285,8 @@ $state->fail=null;$state->expiry='2028-10-18';$state->charge='8.00';
 same([(int)$renew->id],RenewalReplacements::activityIds($domain->fresh()),'Late refunded-debt activity exposes the affected request ID');
 
 // The late payment shows on the refunded request it landed on; the replacement still offers Check status.
-Auth::setUser($staff);same('invoice',RequestFacts::notice($renew->fresh())['link']??null,'The late payment shows on the refunded request');
-Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$replacement->id])->assertDontSeeText(RequestFacts::notice($renew->fresh())['title'])
+Auth::setUser($staff);same('invoice',RequestNotice::for($renew->fresh())['link']??null,'The late payment shows on the refunded request');
+Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$replacement->id])->assertDontSeeText(RequestNotice::for($renew->fresh())['title'])
     ->callAction('recheck')->assertNotified('Registrar checked');
 same('succeeded',$replacement->fresh()->state,'Staff readback completes sealed replacement after old late payment');
 // Before admission, changed old settlement still blocks a new obligation.
@@ -326,7 +326,7 @@ $policy=$limitRenew->policy;$policy['renewal_polls']=5;$policy['renewal_resumpti
 commerceReject(fn()=>$run($limitRenew,'resume_reads'));
 expect(RequestOffers::readLimit($limitRenew->fresh()),'Exhausted renewal remains stopped');
 same([false,false],[$shown($limitRenew,'resume_reads'),$shown($limitRenew,'recheck')],'An exhausted resume budget offers neither status action');
-expect(!in_array(RequestFacts::notice($limitRenew->fresh())['action']??null,['resume_reads','recheck'],true),'Stopped notice offers no unavailable status action');
+expect(!in_array(RequestNotice::for($limitRenew->fresh())['action']??null,['resume_reads','recheck'],true),'Stopped notice offers no unavailable status action');
 commerceReject(fn()=>operationWrite($limitRenew->fresh(),['policy'=>array_diff_key($limitRenew->fresh()->policy,['renewal_resumptions'=>true])]));
 // An Enom lost reply reads the domain first. The read keeps facts only: no charge, completion or money change.
 [$lost,$binding]=$prepare(placeholderComFixtureName('staff-lost-read-placeholder.com'),'absent');
@@ -474,9 +474,9 @@ DB::table('domains_accounts')->where('server_id',$lostRenew->server_id)->update(
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$lostRenew->id])->assertActionHidden('enom_answer')->assertActionVisible('recheck')->assertDontSee('too old to check in its order history');
 $unread($lostRenew,'An Enom lost renewal reply');
 // Too old for order history, the notice still offers the first read: Check status, or the resume once reads are used up.
-same('recheck',RequestFacts::notice($lostRenew->fresh())['action']??null,'An unread too-old renewal offers Check status');
+same('recheck',RequestNotice::for($lostRenew->fresh())['action']??null,'An unread too-old renewal offers Check status');
 $policy=$lostRenew->fresh()->policy;$policy['renewal_polls']=OperationReconciliation::POLL_LIMIT;$lostRenew->fresh()->update(['policy'=>$policy]);
-same('resume_reads',RequestFacts::notice($lostRenew->fresh())['action']??null,'An unread too-old renewal with no reads left offers the resume');
+same('resume_reads',RequestNotice::for($lostRenew->fresh())['action']??null,'An unread too-old renewal with no reads left offers the resume');
 $policy['renewal_polls']=0;$lostRenew->fresh()->update(['policy'=>$policy]);
 $state->during=static function(){throw new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused('send_guard');};
 (new RenewalCompletion($renewBindings,$clock))->run($lostRenew->id);$state->during=null;$state->calls=[];
@@ -488,7 +488,7 @@ expect(in_array(ReadCommand::Info,$state->calls,true),'Automatic renewal recover
 same(false,$lostRenew->fresh()->policy['status_check']['facts']['charge_confirmed'],'A later expiry is not proof of this renewal charge');
 same($before,[renewalRecord($lostRenew),MoneyFacts::evidence($lostRenew->fresh()),$lostDomain->fresh()->provider_expires_at->format('Y-m-d'),$credit(),$state->writes],'Unknown renewal cost keeps its original authority and money');
 // When the answer leads, Check status stays on the page: staff can read again before answering.
-same('enom_answer',RequestFacts::notice($lostRenew->fresh())['primary']??null,'An unconfirmed renewal past the answer wait leads with the answer');
+same('enom_answer',RequestNotice::for($lostRenew->fresh())['primary']??null,'An unconfirmed renewal past the answer wait leads with the answer');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$lostRenew->id])->assertActionVisible('recheck')->assertActionVisible('enom_answer')
     ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Actions\EnomAnswerAction::button($lostRenew))->assertSee('Check status')
     // Whoever can record the answer can copy the request's facts for the support ticket; nothing else on the page offers them.
@@ -536,7 +536,7 @@ DB::table(OperationSchema::EVIDENCE)->where('id',$reply->id)->update(['evidence'
 $unchecked=$lostRenew->fresh();$policy=$unchecked->policy;unset($policy['status_check']);$unchecked->policy=$policy;
 same(null,RegistrarCheck::status($unchecked),'Unreadable evidence cannot report a lost reply before the first check');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$lostRenew->id])->assertSuccessful()->assertActionHidden('enom_answer')->assertSee($lostDomain->domain)
-    ->assertSee(RequestFacts::notice($lostRenew->fresh())['title']);
+    ->assertSee(RequestNotice::for($lostRenew->fresh())['title']);
 same([false,$writes],[RegistrarAnswers::ready($lostRenew->fresh(),$clock->now()),$state->writes],'An unreadable reply is never ready for an answer and sends nothing');
 // One unreadable reply hides only its own request: a batch read keeps the other renewal's facts, and the domain history still reads.
 $batch=RenewalAttempt::loaded([$lostRenew->fresh(),$limitRenew->fresh()]);

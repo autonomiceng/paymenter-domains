@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalRetries};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementCorrections, ManagementEvidence};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
@@ -209,7 +209,7 @@ final class ObligationAlerts
         $window=self::WAIT_DAYS*86400;
         if($op->action==='renew'){
             return $op->state==='queued'&&in_array($op->safe_code,[RenewalCode::Rate->value,RenewalCode::Repeat->value,RenewalCode::Reads->value],true)
-                &&$d->provider_expires_at?->getTimestamp()>$now+$window;
+                &&($op->policy['renewal_execution']['read_tries']??0)<RenewalRetries::ALERT_TRY&&$d->provider_expires_at?->getTimestamp()>$now+$window;
         }
         $read=SavedReconciliation::readAt($op)??TransferPolling::start($op);
         $first=TransferPolling::firstPoll($op);

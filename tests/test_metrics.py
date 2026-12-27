@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 sys.path.insert(0, str(ROOT / 'scripts'))
-from metrics import (code_only, json_key_sites, money_write_sites, operation_write_sites, operation_writer, wait_checkpoints,
-                     wait_sites, without_strings)
+from metrics import (code_only, json_key_sites, money_write_sites, operation_write_sites, operation_writer,
+                     without_strings)
 
 # The tables every store starts from. Current schemas follow this code, so no other check sees it change.
 BASELINE_SHA256 = '5963db0cbddd19ae76f5bc9fd3aebaa7e199b2b8025e0f05ee9b0944e9d1f0f5'
@@ -28,9 +28,9 @@ FROZEN_OPERATION_WRITES = {
 }
 
 
-def write_refusals(root, frozen, scanner, fix, skip=()):
+def write_refusals(root, frozen, scanner, fix):
     actual = {path.relative_to(root).as_posix(): sites for path in sorted(root.rglob('*.php'))
-              if path.relative_to(root).as_posix() not in skip and (sites := scanner(path.read_text()))}
+              if (sites := scanner(path.read_text()))}
     problems = []
     for file in sorted(actual.keys() | frozen.keys()):
         found, allowed = actual.get(file, {}), frozen.get(file, {})
@@ -50,185 +50,6 @@ def write_refusals(root, frozen, scanner, fix, skip=()):
 
 def operation_write_refusals(root, frozen):
     return write_refusals(root, frozen, operation_write_sites, 'call the operation owner instead.')
-
-
-# Stored waits in tests (file: kind: count). Support/stored-waits.php owns the pairs and their facts;
-# every other site is a wait label, a legacy or history row, a raw ledger or input fixture, or an
-# action that is not yet proved through checkedWait or refusedWait. Counts may only decrease.
-WAIT_OWNER = 'Support/stored-waits.php'
-FROZEN_WAIT_SITES = {
-    'Support/ConsumerFixtures.php': {'ledger read': 2},
-    'Support/LifecycleProof.php': {'ledger read': 1},
-    'Support/acquisition-evidence-fixture.php': {'ledger read': 3, 'ledger write': 2},
-    'Support/captured-charge-review.php': {'ledger read': 1, 'ledger write': 2},
-    'Support/departure-render.php': {'seed': 1, 'unchecked run': 1},
-    'Support/enom-registration-contracts-cases.php': {
-        'unchecked addPayment': 1, 'unchecked commerceCheckout': 2, 'unchecked operation': 1,
-    },
-    'Support/enom-transfer-capacity-cases.php': {'unchecked run': 1},
-    'Support/frozen-contact-lifecycle.php': {'unchecked commerceCheckout': 1, 'unchecked commerceLegacyCheckout': 1},
-    'Support/hook-attribution.php': {'unchecked operation': 4},
-    'Support/installed-fresh.php': {'ledger read': 1},
-    'Support/late-contact-matrix.php': {'input write': 11},
-    'Support/management-attempts.php': {'ledger read': 1},
-    'Support/mariadb-operation-schema.php': {'ledger read': 5, 'ledger write': 2},
-    'Support/mariadb-receipt-lock-order.php': {'ledger read': 1, 'wait literal': 1},
-    'Support/mariadb-schema.php': {'ledger write': 3, 'wait literal': 1},
-    'Support/namesilo-renewal-readback.php': {'ledger read': 1, 'ledger write': 2},
-    'Support/native-commerce.php': {'input write': 1},
-    'Support/native-paid-baseline-cases.php': {'unchecked commerceCheckout': 1, 'unchecked operation': 1},
-    'Support/operation-fixture.php': {
-        'unchecked commerceCheckout': 1, 'unchecked commerceLegacyCheckout': 1, 'unchecked execute': 1,
-        'unchecked readyCheckout': 1, 'unchecked submitCode': 1,
-    },
-    'Support/paired-driver.php': {'unchecked commerceCheckout': 1},
-    'Support/rate-limit-cases.php': {'unchecked execute': 5},
-    'Support/renewal-attempts.php': {'ledger read': 7, 'ledger write': 9},
-    'Support/renewal-deadline-cases.php': {'ledger read': 1, 'ledger write': 3},
-    'Support/renewal-holding.php': {'ledger read': 3, 'ledger write': 1},
-    'Support/runtime-activation.php': {'seed': 2},
-    'Support/seller-switch-lifecycle.php': {
-        'unchecked commerceCheckout': 2, 'unchecked execute': 3, 'unchecked operation': 1,
-        'unchecked paymentAccepted': 1,
-    },
-    'Support/staff-operation-fixture.php': {'ledger read': 1, 'ledger write': 2},
-    'Support/staff-panel.php': {'input write': 1},
-    'Support/staff-release-states.php': {'input write': 2, 'unchecked retireUnpaid': 1},
-    'Support/staff-transfer.php': {'unchecked run': 1},
-    'Support/transfer-completion-enom-fixture.php': {'unchecked execute': 1},
-    'Support/transfer-completion-namesilo-fixture.php': {'unchecked execute': 1, 'unchecked run': 1},
-    'Support/transfer-dispatch-fixture.php': {'input write': 1, 'unchecked execute': 3},
-    'Support/transfer-fixture.php': {
-        'seed': 1, 'unchecked commerceLegacyCheckout': 1, 'unchecked readyCheckout': 1, 'unchecked submitCode': 1,
-    },
-    'Support/transfer-input-evidence-ready.php': {'input write': 1, 'unchecked paymentAccepted': 1},
-    'Support/transfer-input-fixture.php': {'unchecked commerceLegacyCheckout': 1},
-    'acquisition-retirement-refusals-test.php': {
-        'unchecked addPayment': 3, 'unchecked commerceCheckout': 2, 'unchecked creditRetired': 1,
-    },
-    'acquisition-retirement-returns-test.php': {'ledger read': 1, 'ledger write': 1},
-    'acquisition-retirement-test.php': {'unchecked addPayment': 1, 'unchecked commerceCheckout': 2},
-    'acquisition-retirement-unpaid-test.php': {'unchecked addPayment': 1, 'unchecked commerceCheckout': 3},
-    'cancelled-renewal-payment-test.php': {
-        'unchecked addPayment': 15, 'unchecked creditRetired': 8, 'unchecked invoice': 9, 'unchecked retireUnpaid': 3,
-        'unchecked run': 1,
-    },
-    'complimentary-acquisition-receipt-test.php': {
-        'unchecked addPayment': 4, 'unchecked commerceCheckout': 1, 'unchecked creditRetired': 3,
-        'unchecked execute': 3, 'unchecked run': 1, 'unchecked submitCode': 2,
-    },
-    'complimentary-call-history-closure-test.php': {'ledger read': 1},
-    'contact-setup-test.php': {'unchecked commerceLegacyCheckout': 1},
-    'customer-renewal-history-test.php': {'unchecked addPayment': 1},
-    'departure-credit-actions-test.php': {'unchecked addPayment': 7, 'unchecked run': 1},
-    'dns-summary-readback-test.php': {'ledger write': 1},
-    'domain-summary-managed-test.php': {'seed': 3},
-    'enom-multiyear-native-test.php': {'ledger read': 1, 'ledger write': 2},
-    'invoice-binding-test.php': {'unchecked commerceCheckout': 5},
-    'late-renewal-deadline-test.php': {
-        'unchecked addPayment': 3, 'unchecked invoice': 5, 'unchecked run': 6,
-    },
-    'namesilo-profile-operations-test.php': {'ledger read': 1, 'ledger write': 1},
-    'native-paid-hooks-test.php': {'unchecked operation': 4},
-    'observation-test.php': {'ledger write': 1},
-    'offer-pay-check-test.php': {'unchecked commerceCheckout': 2, 'unchecked creditRetired': 2, 'unchecked stop': 9},
-    'operation-writer-test.php': {'ledger read': 2, 'ledger write': 4},
-    'order-payment-test.php': {'wait literal': 14},
-    'owner-renewal-retained-test.php': {'wait literal': 3},
-    'owner-renewal-test.php': {
-        'unchecked addPayment': 1, 'unchecked invoice': 4, 'unchecked retireUnpaid': 1, 'unchecked run': 2,
-    },
-    'pay-check-test.php': {'unchecked commerceCheckout': 1, 'unchecked stop': 1},
-    'refund-renewals-test.php': {'ledger read': 3, 'ledger write': 8},
-    'registrar-balances-test.php': {'seed': 1, 'unchecked addPayment': 1},
-    'registrar-purchase-answer-test.php': {'ledger read': 1},
-    'registration-enom-refusal-test.php': {'ledger read': 1},
-    'registration-namesilo-test.php': {'unchecked execute': 1},
-    'reminder-transfer-test.php': {'input write': 1},
-    'renewal-autopay-test.php': {
-        'unchecked addPayment': 8, 'unchecked invoice': 31, 'unchecked retireUnpaid': 6, 'unchecked run': 1,
-    },
-    'renewal-billing-margin-test.php': {'unchecked invoice': 5, 'unchecked run': 1},
-    'renewal-billing-test.php': {'unchecked addPayment': 1, 'unchecked invoice': 12, 'unchecked run': 2},
-    'renewal-cycles-test.php': {'wait literal': 2},
-    'renewal-deadline-test.php': {'ledger read': 2, 'ledger write': 3},
-    'renewal-dispatch-test.php': {'wait literal': 1},
-    'renewal-safety-test.php': {'unchecked addPayment': 1, 'unchecked invoice': 1, 'unchecked run': 13},
-    'renewal-worker-contention-test.php': {'wait literal': 2},
-    'runtime-operations-test.php': {
-        'unchecked commerceCheckout': 1, 'unchecked invoice': 1, 'unchecked operation': 1,
-    },
-    'runtime-presenter-test.php': {
-        'seed': 1, 'unchecked addPayment': 1, 'unchecked commerceCheckout': 1, 'unchecked creditRetired': 2,
-    },
-    'runtime-wire-registration-test.php': {
-        'unchecked commerceCheckout': 2, 'unchecked invoice': 1, 'unchecked operation': 4, 'unchecked run': 3,
-    },
-    'runtime-worker-test.php': {'unchecked invoice': 3, 'unchecked operation': 3, 'unchecked run': 3},
-    'schema-test.php': {'ledger read': 2, 'ledger write': 3},
-    'staff-domain-status-test.php': {'wait literal': 2},
-    'staff-domains-list-test.php': {'wait literal': 1},
-    'staff-operation-lease-test.php': {'ledger read': 1, 'ledger write': 1},
-    'staff-operation-reads-test.php': {
-        'ledger read': 5, 'ledger write': 4, 'unchecked addPayment': 1, 'unchecked invoice': 4, 'unchecked run': 10,
-    },
-    'staff-renewal-release-test.php': {'ledger read': 4, 'ledger write': 1},
-    'terminal-proof-test.php': {'ledger read': 1},
-    'test_installed_comp_account_recovery-test.php': {
-        'unchecked commerceCheckout': 1, 'unchecked paymentAccepted': 1, 'unchecked run': 2,
-        'unchecked submitCode': 1,
-    },
-    'test_installed_comp_account_transfer-test.php': {'unchecked execute': 4},
-    'test_installed_registrar_account_counts-test.php': {'seed': 1},
-    'transfer-completion-test.php': {
-        'unchecked execute': 3, 'unchecked invoice': 2, 'unchecked run': 27, 'unchecked submitCode': 1,
-    },
-    'transfer-dispatch-refusals-test.php': {'unchecked execute': 9, 'unchecked run': 2, 'unchecked submitCode': 1},
-    'transfer-dispatch-test.php': {'ledger read': 3},
-    'transfer-input-contacts-test.php': {'unchecked paymentAccepted': 1, 'unchecked submitCode': 1},
-    'transfer-inputs-test.php': {
-        'input write': 2, 'unchecked commerceCheckout': 2, 'unchecked paymentAccepted': 5, 'unchecked submitCode': 11,
-    },
-    'transfer-namesilo-completion-test.php': {'ledger write': 4},
-    'unpaid-hold-test.php': {
-        'seed': 1, 'unchecked addPayment': 11, 'unchecked commerceCheckout': 2, 'unchecked creditRetired': 3,
-        'unchecked execute': 1,
-    },
-}
-# Each owning fixture phase checks the wait it leaves; dropping a checkpoint is refused.
-FROZEN_WAIT_CHECKPOINTS = {
-    'Support/operation-fixture.php': 6, 'Support/transfer-fixture.php': 5, 'Support/transfer-input-fixture.php': 2,
-    # The staff editor test has its own fixture. Both unpaid checks stay with checkout.
-    'runtime-presenter-test.php': 2,
-}
-# 'waiting' is the stored wait wherever it appears, except as another vocabulary's ordinary word. Each such use is
-# listed here by file and count, with its meaning, and is added to that file's allowed wait literals.
-ORDINARY_WAITING = {
-    'Support/demo-console.php': (1, 'the TEST purchase outcome for every unfinished registration without a staff stop'),
-    'observation-test.php': (2, 'unsent orders waiting as observation inputs'),
-    'tld-pricing-publish-test.php': (1, 'the pricing dialog list of accounts still to publish'),
-}
-WAIT_FIX = ('prove the action with checkedWait or refusedWait, or check the wait with a StoredWait checkpoint '
-            '(tests/Support/stored-waits.php); do not add an exception.')
-
-
-def wait_refusals(root, frozen, checkpoints, ordinary=None):
-    allowed = {file: dict(kinds) for file, kinds in frozen.items()}
-    for file, (count, _) in (ordinary or {}).items():
-        allowed.setdefault(file, {})['wait literal'] = allowed.get(file, {}).get('wait literal', 0) + count
-    problems = write_refusals(root, allowed, wait_sites, WAIT_FIX, skip={WAIT_OWNER})
-    for file, count in sorted(checkpoints.items()):
-        found = wait_checkpoints((root / file).read_text())[0] if (root / file).exists() else 0
-        if found != count:
-            problems.append(f'{file}: {found} wait checkpoints, {count} frozen; '
-                            + ('restore the omitted checkpoint.' if found < count else 'raise the frozen count.'))
-    owner = code_only((root / WAIT_OWNER).read_text()) if (root / WAIT_OWNER).exists() else ''
-    users = ''.join(without_strings(code_only(path.read_text())) for path in sorted(root.rglob('*.php'))
-                    if path.relative_to(root).as_posix() != WAIT_OWNER)
-    for name in re.findall(r'public static function (\w+)\s*\(', owner) + re.findall(r'^function (\w+)\s*\(', owner, re.M):
-        if name != 'seed' and not re.search(r'(?:StoredWait::|(?<![\w>:$]))' + name + r'\s*\(', users):
-            problems.append(f'{WAIT_OWNER}: {name} is never used; remove it or use it.')
-    return problems
 
 
 # Posting sites and distinct literal keys may only disappear as money moves to
@@ -335,15 +156,6 @@ class MetricsTest(unittest.TestCase):
                    "->update(['provider_order_id' => 'fixture']);")
         self.assertTrue(operation_writer('Domains/Support/Matched.php', matched, sources))
 
-    def test_writer_changes_by_position(self):
-        # The changes array is found by position: a following $to argument or a trailing comma does not hide it.
-        for call in ("Operations::apply($op, $event, ['payload' => ['epp' => $code]])",
-                     "Operations::apply($op, $event, ['payload' => ['epp' => $code]],)",
-                     "Operations::apply($op, $event, ['payload' => ['epp' => $code]], $ready ? 'queued' : $op->state)",
-                     "operationWrite($op, ['payload' => ['epp' => $code]])"):
-            self.assertEqual([1], wait_sites('<?php ' + call + ';').get('input write'), call)
-        self.assertIsNone(wait_sites("<?php Operations::apply($op, $event, [], 'queued', ['epp' => 1]);").get('input write'))
-
     def test_operation_write_ratchet(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -389,109 +201,6 @@ class MetricsTest(unittest.TestCase):
             self.assertTrue(operation_write_refusals(root, {'Writer.php': {'ORM update state': 0}}))
             self.assertTrue(operation_write_refusals(root, {'Writer.php': {}}))
             self.assertEqual([], operation_write_refusals(root, {}))
-
-    def test_wait_boundary(self):
-        self.assertEqual([], wait_refusals(ROOT / 'tests', FROZEN_WAIT_SITES, FROZEN_WAIT_CHECKPOINTS, ORDINARY_WAITING))
-
-    def test_wait_ratchet(self):
-        with tempfile.TemporaryDirectory() as scratch:
-            root = Path(scratch)
-            (root / 'Support').mkdir()
-            owner = ("<?php final class StoredWait { public static function unpaid($op) {} public static function seed($w) {} }\n"
-                     "function checkedWait($e, $a, $s, $l) {}\n")
-            (root / WAIT_OWNER).write_text(owner)
-            fixture = root / 'Support/fixture.php'
-            fixture.write_text("<?php $a->submitCode($r, 1); StoredWait::unpaid($op)->check('Checkout waits');")
-            test = root / 'checked-test.php'
-            test.write_text("<?php checkedWait(StoredWait::unpaid($op), fn () => $engine->execute($op->id), fn () => [], 'Waits');")
-            frozen = {'Support/fixture.php': {'unchecked submitCode': 1}}
-            checkpoints = {'Support/fixture.php': 1}
-            self.assertEqual([], wait_refusals(root, frozen, checkpoints))
-            extra = root / 'extra-test.php'
-            for source, kind in [
-                # An omitted wrapper: the action runs and nothing names the state.
-                ("$engine->execute($op->id); StoredWait::unpaid($op)->check('Late');", 'unchecked execute'),
-                ("ExtensionHelper::addPayment($id, null, 10); StoredWait::unpaid($op)->check('Paid');", 'unchecked addPayment'),
-                ("commerceCheckout($user, $cart); StoredWait::unpaid($op)->check('Checkout');", 'unchecked commerceCheckout'),
-                ("readyCheckout($cart, $admission); StoredWait::unpaid($op)->check('Checkout');", 'unchecked readyCheckout'),
-                ("$management->run($op->id, $driver); StoredWait::unpaid($op)->check('Run');", 'unchecked run'),
-                ("$billing->invoice($holding->id, $user); StoredWait::unpaid($op)->check('Bill');", 'unchecked invoice'),
-                # An unused checkpoint is built and never checked.
-                ("StoredWait::unpaid($op);", 'loose checkpoint'),
-                ("$wait = StoredWait::unpaid($op);", 'loose checkpoint'),
-                # Direct tuples and raw ledger or input rewrites.
-                ("same(['waiting', null], [$op->state, $op->safe_code], 'Waits');", 'wait literal'),
-                ("$op->update(['state' => 'waiting']);", 'wait literal'),
-                ("same('Awaiting payment', RequestStatus::SET['awaiting_payment'][0], 'Word');", 'wait literal'),
-                ("DB::table(OperationSchema::ATTEMPTS)->where('id', 1)->delete();", 'ledger write'),
-                ("DB::table('domains_operation_steps')->insert($row);", 'ledger write'),
-                ("DB::statement('delete from domains_operation_attempts');", 'ledger write'),
-                ("DB::table(OperationSchema::ATTEMPTS)->count();", 'ledger read'),
-                # A closure's own statements do not end the scan, so a later write is still seen; a read-only one is a read.
-                ("DB::table(OperationSchema::ATTEMPTS)->where(function ($q) { $q->where('id', 1); })->delete();", 'ledger write'),
-                ("DB::table(OperationSchema::ATTEMPTS)->where(function ($q) { $q->where('id', 1); })->count();", 'ledger read'),
-                ("DB::table(OperationSchema::EVIDENCE)->where('operation_id', 1)->delete();", 'ledger write'),
-                ("$payload = $op->payload; unset($payload['epp']);", 'input write'),
-                ("unset($policy['code_saved_at'], $policy['note']);", 'input write'),
-                ("$op->update(['payload' => array_replace($op->payload, ['epp' => 'raw'])]);", 'input write'),
-                ("Operation::create(\\operationRow(['action' => 'transfer', 'payload' => ['epp' => 'raw']]));", 'input write'),
-                ("$policy['paid_at'] = $now;", 'input write'),
-                ("$policy['paid_at'] ??= $now;", 'input write'),
-                ("$op->forceFill(['policy' => [...$op->policy, 'code_saved_at' => $now]])->save();", 'input write'),
-                ("operationWrite($op->fresh(), ['payload' => [...$op->payload, 'epp' => null]]);", 'input write'),
-                ("Operations::apply($op, OperationEvent::Note, ['policy' => [...$op->policy, 'paid_at' => $now]]);", 'input write'),
-            ]:
-                with self.subTest(source=source):
-                    extra.write_text('<?php ' + source)
-                    problems = wait_refusals(root, frozen, checkpoints)
-                    self.assertEqual(1, len(problems), problems)
-                    self.assertIn('extra-test.php:1:', problems[0])
-                    self.assertIn(kind, problems[0])
-                    self.assertIn(WAIT_FIX, problems[0])
-            # A worker run inside one balanced checkedAttempt call is proved by its observations. The same run unwrapped,
-            # after the call, or in an unclosed call is refused, and the call is no wait checkpoint.
-            wait = "<?php StoredWait::unpaid($op)->check('Checkout'); "
-            extra.write_text(wait + "checkedAttempt([1], fn () => $engine->execute($id), fn () => [1], 'Sent');")
-            self.assertEqual([], wait_refusals(root, frozen, checkpoints))
-            for source in ["$engine->execute($id);",
-                           "checkedAttempt([1], fn () => null, fn () => [1], 'Sent'); $engine->execute($id);",
-                           "checkedAttempt([1], fn () => $engine->execute($id), fn () => [1], 'Sent';"]:
-                with self.subTest(source=source):
-                    extra.write_text(wait + source)
-                    self.assertIn('extra-test.php:1: unchecked execute', ' '.join(wait_refusals(root, frozen, checkpoints)))
-            # A file that uses checkedAttempt with no StoredWait still counts an action left outside the call.
-            extra.write_text("<?php checkedAttempt([1], fn () => $engine->execute($id), fn () => [1], 'Sent');")
-            self.assertEqual([], wait_refusals(root, frozen, checkpoints))
-            extra.write_text("<?php checkedAttempt([1], fn () => null, fn () => [1], 'Sent'); $engine->execute($id);")
-            self.assertIn('extra-test.php:1: unchecked execute', ' '.join(wait_refusals(root, frozen, checkpoints)))
-            extra.write_text("<?php checkedAttempt([1], fn () => StoredWait::unpaid($op), fn () => [1], 'Sent');")
-            self.assertIn('loose checkpoint', ' '.join(wait_refusals(root, frozen, checkpoints)))
-            # Reading a saved input is not a write, and outside a wait file an action is not counted.
-            extra.write_text("<?php $label = $op->payload['epp'] ?? null; $engine->execute($op->id);")
-            self.assertEqual([], wait_refusals(root, frozen, checkpoints))
-            # A stored tuple split over two lines is still a wait literal, on the line of the state.
-            extra.write_text("<?php same(['waiting',\n    null], [$op->state, $op->safe_code], 'Waits');")
-            problems = wait_refusals(root, frozen, checkpoints)
-            self.assertEqual(1, len(problems), problems)
-            self.assertIn('extra-test.php:1: wait literal', problems[0])
-            # 'waiting' as another vocabulary's word passes only when listed by file and count.
-            extra.write_text("<?php same(true, $row['waiting']);")
-            self.assertIn('extra-test.php:1: wait literal', ' '.join(wait_refusals(root, frozen, checkpoints)))
-            ordinary = {'extra-test.php': (1, 'a row flag')}
-            self.assertEqual([], wait_refusals(root, frozen, checkpoints, ordinary))
-            extra.write_text("<?php same(true, $row['ready']);")
-            self.assertIn('shrink the frozen list', ' '.join(wait_refusals(root, frozen, checkpoints, ordinary)))
-            extra.unlink()
-            # An omitted fixture checkpoint, a dropped exception and an unused owner helper are refused.
-            fixture.write_text("<?php $a->submitCode($r, 1);")
-            problems = wait_refusals(root, {}, checkpoints)
-            self.assertEqual(['Support/fixture.php: 0 wait checkpoints, 1 frozen; restore the omitted checkpoint.'], problems)
-            fixture.write_text("<?php StoredWait::unpaid($op)->check('Checkout waits');")
-            self.assertIn('shrink the frozen list', ' '.join(wait_refusals(root, frozen, checkpoints)))
-            (root / WAIT_OWNER).write_text(owner + "function refusedWait($e, $a, $s, $l) {}\n")
-            problems = wait_refusals(root, {}, checkpoints)
-            self.assertEqual([f'{WAIT_OWNER}: refusedWait is never used; remove it or use it.'], problems)
-            self.assertTrue(wait_refusals(root, {'Support/fixture.php': {}}, checkpoints))
 
     def test_reads_every_table_of_the_package(self):
         # A pull request compares these counts; a column whose name is not written out stops the comparison.

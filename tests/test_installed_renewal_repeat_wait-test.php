@@ -7,7 +7,7 @@ app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clo
 use Illuminate\Support\Facades\{Auth, Cache};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestNotice};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, FeedObserved, Query};
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
@@ -58,7 +58,7 @@ $check(Labels::reason('renewal_repeat_wait') === $staffWhy, 'staff lists: the wa
 
 // Staff request page: the reason, payment and fixed time in the viewer’s zone.
 staffPanel(); $staff = staffUser([Staff::VIEW]); Auth::setUser($staff);
-$notice = RequestFacts::notice($op);
+$notice = RequestNotice::for($op);
 $check(($notice['tone'] ?? null) === 'info', 'staff notice: blue, not a warning');
 $check(($notice['title'] ?? null) === $staffWhy.'.', 'staff notice: why it waits');
 $page = Livewire\Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id]);
@@ -122,7 +122,7 @@ $state->expiry = '10/18/2028 5:00:00 AM'; $state->day = '10/18/2028'; $state->ye
 $scheduledSecond();same('pending',$second->fresh()->state,'At the stored time the scheduled native job sends by itself');
 (new Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($second->id))->handle($runtimeWork);
 same($writes + 1, $state->writes, 'Exactly one send');
-expect(!str_contains((string) (RequestFacts::notice($second->fresh())['title'] ?? ''), 'Enom refuses'), 'No wait notice once sent');
+expect(!str_contains((string) (RequestNotice::for($second->fresh())['title'] ?? ''), 'Enom refuses'), 'No wait notice once sent');
 same([], array_intersect_key(DomainPage::slots($owners->present($d->fresh()), null, null)['invoice'] ?? [], ['at' => true]), 'Customer page drops the time once sent');
 echo "Paid repeat renewal waits with its own reason and a fixed time on staff and customer pages\n";
 $nativeSuccessful = true;

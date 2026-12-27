@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalRequest};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
@@ -143,7 +143,7 @@ $retry = RenewalDecision::hold($expired->value, retry:true, hasPayment:false);
 $queued = (new Operation)->forceFill(['action'=>'renew','domain_id'=>$domain->id,'server_id'=>$binding->serverId,
     'registrar_key'=>'enom','account_fingerprint'=>$binding->fingerprint,'state'=>$retry['state'],'safe_code'=>$retry['safe_code'],
     'policy'=>['renewal_execution'=>$retry['renewal_execution']]]);
-$notice = RequestFacts::notice($queued, []);
+$notice = RequestNotice::for($queued, []);
 same(['info',null,null], [$notice['tone']??null,$notice['link']??null,$notice['action']??null],
     'An unfinished renewal check is waiting for a retry without staff intervention');
 $state->duringCommand = null;

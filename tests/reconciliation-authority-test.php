@@ -7,7 +7,7 @@ require_once __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/reconciliation-fixture.php';
 use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 same(5,Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation::POLL_LIMIT,'Shared engine poll limit stays five');
 foreach (['generation', 'cancelled', 'reversal', 'changed', 'paused'] as $race) {
@@ -66,7 +66,7 @@ same(['uncertain', true, 'attempt_adoption_refused'], [$result->state, $result->
 $check = RegistrarCheck::status($result);
 app()->instance(Clock::class, $clock);
 Auth::setUser(staffUser(['admin.domains.view']));
-$notice = RequestFacts::notice($result);
+$notice = RequestNotice::for($result);
 same(['unavailable', 'attempt_adoption_refused', false], [$check['outcome'] ?? null, $check['reason'] ?? null,
     $check['read_attempted'] ?? null], 'The result distinguishes a local refusal from a registrar check');
 same([null, null], [$notice['action'] ?? null, $notice['primary'] ?? null], 'The local refusal offers no registrar next step');

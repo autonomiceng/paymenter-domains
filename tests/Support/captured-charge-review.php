@@ -104,7 +104,7 @@ foreach ($chargeCases as $case => [$limit, $reason]) {
             $page = Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id]);
             $page->assertActionVisible('resume_reads')->callAction('resume_reads')->assertNotified('Status checks restarted');
             same($calls, count($state->calls), 'Audited action makes no inline provider request');
-            same('recheck', \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh())['action'] ?? null,
+            same('recheck', \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($op->fresh())['action'] ?? null,
                 'A queued audited read offers Check status');
             Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id])
                 ->assertActionVisible('recheck')->assertActionHidden('resume_reads');
@@ -333,7 +333,7 @@ $observed=count($op->fresh()->policy['captured_charge_observations']);$reads=cou
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('resume_reads');$calls=count($state->calls);(new \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($op->id))->handle($work);
 $fresh=$op->fresh();same([$reads+1,$observed+1,null],[count($fresh->policy['captured_charge_reads']),count($fresh->policy['captured_charge_observations']),collect($fresh->policy['captured_charge_observations'])->last()['proof']],'The audited read after expiry is retained as unavailable');
 same($calls,count($state->calls),'Expired history makes no registrar read');$calls=count($state->calls);$completion->run($op->id);same([$calls,$observed+1],[count($state->calls),count($op->fresh()->policy['captured_charge_observations'])],'The used read is not taken again');
-$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());
+$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($op->fresh());
 same(null,$notice['action']??null,'Expired history offers no read that cannot settle the charge');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertSeeText($notice['title']);
 same([$rawProof,'uncertain',true],[[renewalRecord($fresh),$fresh->getRawOriginal('cost')],$fresh->state,$d->fresh()->renewal_policy['automatic_spend_paused']],'Expired history keeps the frozen proof, cost, hold and spending pause');

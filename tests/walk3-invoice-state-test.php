@@ -4,7 +4,7 @@ require __DIR__.'/Support/staff-request-invoice-cases.php';
 $nativeSuccessful=false;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, RequestMoney};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,Query};
@@ -50,6 +50,9 @@ $assertRefundedInvoice($op);
 [$second,$secondPaid]=\Illuminate\Support\Facades\DB::transaction(fn()=>[App\Models\InvoiceItem::create(['invoice_id'=>$op->invoice_id,'description'=>'second-cart-placeholder.com','price'=>'12.49','quantity'=>1]),
     App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'12.49','fee'=>'0.00','status'=>'succeeded','transaction_id'=>'synthetic-second-cart'])]);
 $cart=\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id);
+// An invoice whose debt can't be read holds nothing back for this request, yet its payment is still there.
+$empty=[...$cart,'receipts'=>[],'pending'=>false,'ownerHold'=>false,'held'=>0,'pool'=>0];
+same([true,null],[RequestMoney::refundLimit($op,true,$empty)!==null,RequestMoney::refundLimit($op,true,[...$empty,'pool'=>500])],'Only an invoice with no money left has nothing to return');
 expect(array_sum(array_column($cart['receipts'],'gross'))>MoneyFacts::returnOf($op->fresh())['minor'],'The cart payment is larger than this request\'s own return');
 $facts=RequestFacts::for($op->fresh());
 same(['Paid','Refund'],[$facts['invoice_state'],$facts['refund_label']??null],'A cart refund of one domain keeps the invoice Paid and shows the refund on its own row');
@@ -97,7 +100,7 @@ $observeLoss=static function($op,$receipt,int $amount):void {
     StaffInvoiceReversalGateway::$ledger[]=$entry;MoneyReceiptGateway::observe($entry);
 };
 $observeLoss($op,$a->transaction_id,500);
-$facts=$staffFacts($op);$limit=RequestFacts::refundLimit($op->fresh(),false);
+$facts=$staffFacts($op);$limit=RequestMoney::refundLimit($op->fresh(),false);
 same(['refunded',true],[(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::status($op->fresh())[0]??null),str_contains((string)($facts['refund']??''),\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::status($op->fresh())[1]))],'The refunded share settled to the original payment');
 $want('Paid'===$facts['invoice_state'],'A request with only part of its line returned stays Paid');
 $want($limit!==null&&str_contains($limit,\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::decimal($gross-500)))
@@ -126,20 +129,20 @@ MoneyReceiptGateway::$disputes=[];
         ['refund'=>[[(int)$a->id=>500],(int)$credit->id]]];
 });
 $observeLoss($op,$b->transaction_id,$gross-500);
-$capped=RequestFacts::refundLimit($op->fresh(),false);
+$capped=RequestMoney::refundLimit($op->fresh(),false);
 expect($capped!==null&&str_contains((string)($staffFacts($op)['refund_sub']??''),$capped),'A capped refund tells staff why it is smaller');
 // The won dispute reverses the chargeback.
 MoneyReceiptGateway::$disputes=[];
 Illuminate\Support\Facades\DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->where('is_credit_transaction',false)->where('amount','<',0)->delete();StaffInvoiceReversalGateway::$ledger=array_values(array_filter(StaffInvoiceReversalGateway::$ledger,fn($e)=>$e['invoice_id']!==$op->invoice_id));$owner=MoneyFacts::returnOf($op->fresh())['credit'];
 MoneyFacts::retainLate($op,MoneyFacts::credit($owner,[(int)$b->id=>$gross-500],'2026-11-02T00:00:00+00:00'));
 same(0,\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id)['held'],'The later credit returned the rest');
-$want(RequestFacts::refundLimit($op->fresh(),false)===null&&!str_contains((string)($staffFacts($op)['refund_sub']??''),$capped),'Money returned later as account credit counts toward the return');
+$want(RequestMoney::refundLimit($op->fresh(),false)===null&&!str_contains((string)($staffFacts($op)['refund_sub']??''),$capped),'Money returned later as account credit counts toward the return');
 // A closed return can be kept only as a late credit, with no refund record. A part of the price returned that way still says why it is smaller.
 [$op]=$returnSetup('request-invoice-late-only-placeholder.com',static function($op,$a,$b,$gross){
     $credit=App\Models\Credit::firstOrCreate(['user_id'=>App\Models\Invoice::findOrFail($op->invoice_id)->user_id,'currency_code'=>'USD'],['amount'=>'0.00']);
     return [MoneyFacts::returned(null,late:true),['late:0'=>[[(int)$a->id=>500],(int)$credit->id]]];
 });
-$lateOnly=RequestFacts::refundLimit($op->fresh(),false);
+$lateOnly=RequestMoney::refundLimit($op->fresh(),false);
 expect($lateOnly!==null&&str_contains($lateOnly,'$5.00'),'A partial return kept only as a late credit says why it is smaller: '.json_encode($lateOnly));
 expect($followups===[],'Request money follow-ups: '.json_encode($followups,JSON_THROW_ON_ERROR));
 // A discount before payment reduces the actual line debt, not the original operation amount.
@@ -188,7 +191,7 @@ foreach(['external','return','loss','shared-loss'] as $case){
     if($case==='return'){
         MoneyReceiptGateway::complete($bill,array_key_last(MoneyReceiptGateway::$returns));
         $want(RequestFacts::for($op)['invoice_state']==='Refunded','Full adjusted original payment reads Refunded');
-        $want(RequestFacts::refundLimit($op,false)===null,'Full adjusted original payment has no refund limit');
+        $want(RequestMoney::refundLimit($op,false)===null,'Full adjusted original payment has no refund limit');
     }else{foreach($ops as $peer){
         $facts=$staffFacts($peer);
         $want(str_contains((string)($facts['payment_reversed']['words']??''),'$'.number_format($paid/100,2))&&$invoiceLoss((string)($facts['refund_sub']??'')),

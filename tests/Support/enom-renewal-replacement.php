@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Illuminate\Support\Facades\{Cache,DB};
 $start('replacement');$op=$ops['replacement'];
-config(['domains.enom_test_sends_per_day'=>$recentSends()+5]);(new RuntimeWork($clock,new RuntimePorts))->operation($op->id);same('held',$op->fresh()->state,'Replacement begins with proven unsent cap hold');
+config(['domains.enom_test_sends_per_day'=>'invalid']);(new RuntimeWork($clock,new RuntimePorts))->operation($op->id);same('held',$op->fresh()->state,'Replacement begins with proven unsent hold');
 config(['domains.enom_test_sends_per_day'=>1000]);
 $reviewAction=static function(string $action)use($op,$staff,$clock):void {
     $domain=$op->domain()->firstOrFail();$ticket=StaffOperationReview::ticket($staff->id,$domain->id,$op->id,$action,StaffOperationReview::stamp($op->fresh(),$domain),$clock);

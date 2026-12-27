@@ -23,7 +23,7 @@ foreach([[$damaged,'payload'],[$damaged->domain,'snapshot']] as [$record,$field]
         \Illuminate\Support\Facades\Auth::setUser($staff);
         $row=$damaged->fresh();$facts=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($row);
         expect(isset($facts['unreadable']),'Unreadable contact '.$field.' remains a decode failure');
-        Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$row->id])->assertActionHidden('release')->assertSeeText(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($row,$facts)['title']);
+        Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$row->id])->assertActionHidden('release')->assertSeeText(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($row,$facts)['title']);
     }finally{$query->update([$field=>$saved]);}
 }
 
@@ -44,7 +44,7 @@ foreach(['register','transfer'] as $kind){
     $user->properties()->where('key','phone')->update(['value'=>'+1.2025550100']);
     same('',$op->fresh()->payload['contacts']['registrant']['phone'],'Profile edit alone never changes checkout contacts');
     $restricted=Livewire::actingAs(staffUser(['admin.domains.view']))->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('release');
-    $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());
+    $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($op->fresh());
     expect(isset($notice['fallback']), 'A reader without release needs a handoff when the customer has fixed the contact');
     $restricted->assertSeeText($notice['fallback'])->assertDontSeeText($notice['title']);
     Illuminate\Support\Facades\Auth::setUser($staff);
@@ -127,7 +127,7 @@ activeCommerceCostObservations($clock->now(),$clock->now()->modify('+30 days'),$
 $held=static function(string $name)use($new):\Paymenter\Extensions\Servers\Domains\Models\Operation {$op=$new(placeholderComFixtureName($name),true,true);DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'held','safe_code'=>'processing']);return $op->fresh();};
 \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema::install();$dispatch=app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch::class);
 $ready=$held('staff-orders-ready-placeholder.com');\Illuminate\Support\Facades\Auth::setUser($staff);
-$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($ready);
+$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($ready);
 expect(!isset($notice['link_label']),'Automatic readmission has no Orders switch');
 // A release check that fails is not a refusal: staff are not told to cancel and refund the paid order, which stays on hold.
 $checkFails=false;$failures=[];DB::connection()->beforeExecuting(static function(string $sql)use(&$checkFails):void{if($checkFails&&str_contains($sql,'from "orders"')){throw new RuntimeException('Synthetic private failure');}});
@@ -136,7 +136,7 @@ Illuminate\Support\Facades\Log::listen(static function($entry)use(&$failures):vo
 $noGateway=null;foreach([DomainException::class=>static function(bool $on)use(&$noGateway):void{
     if($on){$noGateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card','type'=>'gateway','enabled'=>true]);}else{$noGateway->forceDelete();}},
     RuntimeException::class=>static function(bool $on)use(&$checkFails):void{$checkFails=$on;}] as $cause=>$fail){
-    $failures=[];$fail(true);$title=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($ready->fresh())['title'];$said=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::reason($ready->fresh());$fail(false);
+    $failures=[];$fail(true);$title=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($ready->fresh())['title'];$said=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::reason($ready->fresh());$fail(false);
     expect(!str_contains($said,'Cancel and refund'),'A failed release check never tells staff to refund: '.$said);same(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::CHECK_FAILED,$title,'The request page says the check failed and names no other step');
     same([$ready->id,$cause],[$failures[0]['record']??null,$failures[0]['exception_class']??null],'The failed check leaves its cause');same(['held','processing'],[$ready->fresh()->state,$ready->fresh()->safe_code],'A failed check keeps the paid order');
 }

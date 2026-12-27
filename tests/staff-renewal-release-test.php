@@ -29,7 +29,7 @@ $release=static function($op)use($staff,$clock):void {
 $state->hold='unknown';same('held',$engine->run($op->id,$writer)->state,'Unconfirmed provider state holds before dispatch');
 same('renewal_state_unconfirmed',$op->fresh()->safe_code,'Exact admission refusal');same(null,renewalAttempt($op),'No original attempt');
 Auth::login($staff);
-$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());
+$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($op->fresh());
 same('release',$notice['action']??null,'Unsent admission hold names normal readmission');
 $baseline=$op->fresh()->getRawOriginal();
 // Raw fixture writes model retained/adversarial evidence without manufacturing a new obligation.

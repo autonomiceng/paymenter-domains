@@ -19,6 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalAcceptance};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 expect(method_exists(RenewalWriter::class,'useReservation'),'Renewal writer needs an exact pre-seal reservation seam');
 (new Installation)->install();$installedFixture=true;$fixtureEnvironment=Environment::Live;config(['app.url'=>'https://billing.example.com']);
 require __DIR__.'/Support/namesilo-no-id-registered.php';
@@ -53,21 +54,35 @@ for($cycle=0;$cycle<2;$cycle++){
         $foreign=clone $op;$foreign->$field=$field==='server_id'?$op->server_id+1:str_repeat('a',64);$entered=false;
         commerceReject(fn()=>$writer->withinReservation($foreign,static function()use(&$entered){$entered=true;}));same(false,$entered,'Foreign renewal '.$field.' cannot enter reservation');
     }
-    if($cycle===0){$row=config($GLOBALS['nsAccountKey']);foreach(['cap','off'] as $refusal){ // Off: the site list no longer names the account.
-        config([$GLOBALS['nsAccountKey']=>['daily_spend_limit_usd'=>$refusal==='cap'?'0.00':'1000.00']+$row]);
-        $before=nsUsage($binding);if($refusal==='off'){config([$GLOBALS['nsAccountKey']=>null]);}$result=$engine->run($op->id,$writer);config([$GLOBALS['nsAccountKey']=>$row]);
-        expect(renewalAttempt($result)===null,'Local cap/Off refuses before the renewal seal');same($before['spend_micros'],nsUsage($binding)['spend_micros'],'No refused purchase spend');
+    if($cycle===0){$row=config($GLOBALS['nsAccountKey']);$today=$clock->instant;
+        // A renewal over the daily spend limit is tried again at its saved times, and staff are alerted once a full day of tries has failed.
+        config([$GLOBALS['nsAccountKey']=>['daily_spend_limit_usd'=>'17.89']+$row]);$clock->instant=$first=new \DateTimeImmutable($year.'-09-28T12:00:00Z');$stops=[];
+        $review=static fn(Operation $op):string=>ObligationAlerts::review($op,$op->domain->operations()->get(),$op->domain,$clock->now()->getTimestamp());
+        for($try=1;$try<=9;$try++){
+            $observeTerms();Cache::flush();$before=nsUsage($binding);$limited=$engine->run($op->id,$writer)->fresh();
+            $stops[]=[$limited->state,$limited->safe_code,renewalAttempt($limited),nsUsage($binding)['spend_micros']-$before['spend_micros'],RenewalRetries::readDue($limited,$clock->now()),$review($limited)];
+            if($try<9){$clock->instant=new \DateTimeImmutable($limited->policy['renewal_execution']['eligible_at']??'@'.$clock->now()->modify('+15 minutes')->getTimestamp());}
+        }
+        $stop=['queued','renewal_rate_limited',null,0,false];same([...array_fill(0,8,[...$stop,ObligationAlerts::CLEAR]),[...$stop,ObligationAlerts::ACTIVE]],$stops,'Every try over the spend limit stays queued and paced, and the ninth alerts staff');
+        same(92700,$clock->now()->getTimestamp()-$first->getTimestamp(),'Staff are alerted 25 hours and 45 minutes after the first stop');expect(!in_array('renewDomain',$GLOBALS['nsPhysical'],true),'No refused physical purchase');config([$GLOBALS['nsAccountKey']=>$row]);
+        // Yesterday's calls are used up just before the seal.
+        $clock->instant=$today->modify('-1 day');$observeTerms();(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations(new NameSiloLiveReservationPolicy))->reserve($binding);config([$GLOBALS['nsAccountKey']=>['daily_call_cap'=>nsUsage($binding)['used']]+$row]);$limited=$engine->run($op->id,$writer);config([$GLOBALS['nsAccountKey']=>$row]);
+        same(['queued','renewal_rate_limited',null,false],[$limited->state,$limited->safe_code,renewalAttempt($limited),RenewalRetries::readDue($limited,$clock->now())],'A renewal stopped by our limit waits in the queue');
+        $clock->instant=$today;$observeTerms();Cache::flush();same(true,RenewalRetries::readDue($limited,$today),'It is tried again after the limit resets');
+        // The site list no longer names the account.
+        $before=nsUsage($binding);config([$GLOBALS['nsAccountKey']=>null]);$result=$engine->run($op->id,$writer);config([$GLOBALS['nsAccountKey']=>$row]);
+        expect(renewalAttempt($result)===null,'Off refuses before the renewal seal');same($before['spend_micros'],nsUsage($binding)['spend_micros'],'No refused purchase spend');
         expect(!in_array('renewDomain',$GLOBALS['nsPhysical'],true),'No refused physical purchase');Cache::flush();
-    }config([$GLOBALS['nsAccountKey']=>['daily_spend_limit_usd'=>'1000.00']+$row]);}
+    }
     $mode=$cycle===0?'success':'unsent';
     config(['domains.provider_send_guard'=>static function()use(&$mode):void {
         if($mode==='unsent'&&renewalAttempt(Operation::findOrFail($GLOBALS['nsOperation']))!==null){throw new \RuntimeException('Synthetic local refusal');}
     }]);
     $money=$nativeMoney();$before=nsUsage($binding);$result=$engine->run($op->id,$writer);
     same($money,$nativeMoney(),'Renewal execution preserves native finance and jobs');same($before['spend_micros']+($mode==='success'?$years*8950000:0),nsUsage($binding)['spend_micros'],'A sent renewal keeps its reservation and a local refusal returns it');
-    same($cycle===0?'pending':'held',$result->state,'Renewal accepted or strictly unsent');
+    same($cycle===0?'pending':'held',$result->state,'Renewal accepted or strictly unsent');if($cycle===0){same(ObligationAlerts::CLEAR,$review($result->fresh()),'Sending the renewal clears its alert');}
     $sent=$GLOBALS['nsPhysical'];$engine->run($op->id,$writer);same($sent,$GLOBALS['nsPhysical'],'Original sealed renewal never replays');
-    if($cycle===0){
+    if($cycle===0){same(1,count(array_keys($sent,'renewDomain',true)),'The renewal the limit stopped is sent once');
         $wire->historyYears='2';$wire->historyTotal='17.90';$wire->historyId='902';$wire->expiry='2029-10-18';$wire->historyAction='renewal';$wire->historyDate=$clock->now()->setTimezone(new \DateTimeZone('America/Los_Angeles'))->modify('+1 second')->format('Y-m-d H:i:s');
         \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances::save(new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'namesilo_renewal_v1'));
         $clock->instant=$clock->now()->modify('+301 seconds');$saved=$op->fresh()->only(['policy','safe_code']);$limited=[];

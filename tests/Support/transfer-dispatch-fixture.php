@@ -55,7 +55,7 @@ $assertTransferRefused = static function (int $i) use ($state, $newTransfer, $ma
         // Past the auth code deadline a released transfer could not be sent, so the notice names Cancel and refund.
         $now = $clock->instant; app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $clock); Illuminate\Support\Facades\Auth::setUser($staff);
         $clock->instant = Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($held, $now);
-        same('refund', Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($held->fresh())['action'] ?? null, 'A refused transfer past its deadline can only be cancelled'); $clock->instant = $now;
+        same('refund', Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($held->fresh())['action'] ?? null, 'A refused transfer past its deadline can only be cancelled'); $clock->instant = $now;
         same([true, false], $releaseTwice($staff, $held, $clock), 'The second press changes nothing'); same(1, $sends(), 'Release itself sends nothing');
         // Transfers went off before the worker reached the released order. Once they are on, staff release it again.
         $state->mode = ''; $stopped = $run(1, new Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures);

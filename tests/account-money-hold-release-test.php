@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\AccountMoneyHolds;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestNotice, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
@@ -155,7 +155,7 @@ $held=$newOrder->fresh();
 $viewer=staffUser(['admin.domains.view']);
 $restricted=Livewire\Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$held->id])
     ->assertActionHidden('release')->assertActionHidden('refund');
-$notice=RequestFacts::notice($held->fresh());
+$notice=RequestNotice::for($held->fresh());
 $handoff=$notice['fallback']??null;
 expect($handoff && $handoff!==$notice['title'],'request.reason: New account confirmation gives staff without either control a handoff');
 $restricted->assertSeeText($handoff)->assertDontSeeText($notice['title']);

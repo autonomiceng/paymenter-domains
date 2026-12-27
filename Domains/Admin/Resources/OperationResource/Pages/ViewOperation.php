@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
-    Labels, PaidUncertainty, RequestFacts, RequestOffers, RequestReads, StaffReviewHistory, TransferChecks,
+    Labels, PaidUncertainty, RequestFacts, RequestNotice, RequestOffers, RequestReads, StaffReviewHistory, TransferChecks,
 };
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Reader, RequestStatus, State};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
@@ -108,7 +108,7 @@ class ViewOperation extends RecordDetailPage
     private ?array $history=null;
     private function review(Operation $op): array
     {
-        return $this->review??=[$facts=RequestFacts::for($op,renewal:self::renewal($op)),RequestFacts::notice($op,$facts)];
+        return $this->review??=[$facts=RequestFacts::for($op,renewal:self::renewal($op)),RequestNotice::for($op,$facts)];
     }
     protected function actions(): array
     {

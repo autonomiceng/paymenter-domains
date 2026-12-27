@@ -89,6 +89,7 @@ foreach ([
     'pending transfer keeps polling past the old limit'=>[false,'transfer','uncertain','reconciliation_required',$read('pending','poll_limit_reached'),120,1,$sentOk],
     'renewal rate limit retry'=>[false,'renew','queued','renewal_rate_limited',$retry,120,0,[]],
     'renewal read retry'=>[false,'renew','queued','renewal_reads_unavailable',$retry,120,0,[]],
+    'renewal read retry failing for a day'=>[true,'renew','queued','renewal_reads_unavailable',['renewal_execution'=>[...$retry['renewal_execution'],'read_tries'=>9]],120,0,[]],
     'urgent paid renewal retry'=>[true,'renew','queued','renewal_reads_unavailable',$retry,5,0,[]],
     'renewal needs funds'=>[true,'renew','queued','registrar_balance_insufficient_or_unknown',$retry,120,0,[]],
     'renewal needs setup'=>[true,'renew','queued','renewal_acceptance_required',$retry,120,0,[]],

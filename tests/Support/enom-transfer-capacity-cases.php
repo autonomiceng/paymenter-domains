@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationAttempts};
@@ -18,7 +18,7 @@ require __DIR__.'/enom-transfer-cases-fixture.php';
 $transferState->pending=true;$reset();$after=$newTransfer(placeholderComFixtureName('code-after-pay-placeholder.com'));$reset();$run($after);StoredWait::missingCode($after)->check('Payment waits for code');same([],$GLOBALS['enomWire']['forms'],'No code no provider calls');$code($after,$secret);config(['domains.enom_test_sends_per_day'=>TestReservationPolicy::usage('test-uid')['day']+6]);$reset();$run($after);same(['held','enom_test_transfer_call_cap'],[$after->fresh()->state,$after->fresh()->safe_code],'Cap before transfer held unsent');same(6,count($GLOBALS['enomWire']['forms']),'Cap permits preflight reads only');expect(!in_array('TP_CreateOrder',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Cap zero transfer writes');config(['domains.enom_test_sends_per_day'=>1000]);
 $capViewer=Auth::user();Auth::setUser($staff);
 expect(RequestOffers::relevant('release',$after->fresh()),'Retained transfer cap proof offers release');
-same('release',RequestFacts::notice($after->fresh())['action']??null,'Retained transfer cap notice offers release');
+same('release',RequestNotice::for($after->fresh())['action']??null,'Retained transfer cap notice offers release');
 Auth::setUser($capViewer);
 $job = static fn (Operation $op) => (new RunOperation((int) $op->id))->handle(new RuntimeWork($clock, new RuntimePorts));
 $release = static function (Operation $op) use ($staff, $clock): void {

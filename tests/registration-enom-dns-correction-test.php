@@ -43,7 +43,7 @@ same(1,count(array_filter($correctionCalls,fn($c)=>$c==='ModifyNS')),'Only one c
 $alerts=\Illuminate\Support\Facades\DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::retained(\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d),$clock->now()->getTimestamp()));
 same([],$alerts,'Refused ancillary nameserver correction raises no staff alert');
 same(null,
-    \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($result,['reason'=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::reason($result)]),
+    \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($result,['reason'=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::reason($result)]),
     'The real staff request notice keeps the expected fallback quiet, without a staff task');
 $owned=$owners->present($d);$notice=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($owned,null);
 same('prog',$notice['tone'],'Fallback is a quiet customer information note');
@@ -66,7 +66,7 @@ foreach([[$editableRegistration,false],[$result,false],[$result,true]] as [$regi
         if($staffCase){
             $saved=$registrationCase->fresh();
             same(null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::reason($saved),'Unreadable completed DNS choice leaves the staff request status usable');
-            same(null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($saved,['reason'=>null]),'Unreadable completed DNS choice has no pending correction notice');
+            same(null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($saved,['reason'=>null]),'Unreadable completed DNS choice has no pending correction notice');
             same(false,\Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns::pending($saved,$saved->domain),'Unreadable DNS choice is not a pending correction');
         }else{
             $page=$controller->show($request,$registrationCase->domain_id);$domain=$page->getData()['domain'];

@@ -105,7 +105,7 @@ final class CallReservations
             [$row,$key,$windowed]=$entry();$limit=$row['daily_call_cap']??0;$spend=$row['daily_spend_limit_usd']??'0.00';
             if(!is_int($limit)||$limit<1||!is_string($spend)||$cost!==null&&$cost->currency!=='USD'){throw new CallRefused;}
             $ceiling=self::micros($spend);$amount=$cost?self::micros($cost->amount):0;
-            if($amount>$ceiling){throw new CallRefused;}
+            if($amount>$ceiling){throw new CallRefused(spend:true);}
             $minute=$row['reserve_minute']??null;
             if ($windowed !== ($minute instanceof \Closure) || ($windowed && $command !== null)) { throw new CallRefused; } // First-use windows never refund attempts.
             $day=$windowed ? CallWindows::day() : self::day();
@@ -135,7 +135,7 @@ final class CallReservations
                 // A used-up narrower share waits for the next UTC day rather than failing its read; other refusals stay definite.
                 $capped=(int)$row->value('used') >= $limit;
                 if($capped&&isset(self::$checkoutHeadroom[$key])){throw new ReadDeferred(self::SHARE_USED);}
-                throw new CallRefused($capped?$limit:null);
+                throw new CallRefused($capped?$limit:null,!$capped&&(int)$row->value('spend_micros')>$ceiling-$amount);
             }
             if ($command === null) {
                 if (!$windowed && $day !== self::day()) { throw new CallRefused; }

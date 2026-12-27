@@ -58,7 +58,7 @@ foreach([0,1]as$i){
     Illuminate\Support\Facades\Auth::setUser($lateViewer);
     expect(!\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers::relevant('release',$late->fresh()),'Late corrected transfer offers no impossible staff release');
     expect(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers::relevant('refund',$late->fresh()),'Late corrected transfer retains explicit credit review');
-    same('refund',\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($late->fresh())['action']??null,'Staff notice explains cutoff and offers Cancel and refund');
+    same('refund',\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($late->fresh())['action']??null,'Staff notice explains cutoff and offers Cancel and refund');
     foreach (['succeeded', 'pending', 'held'] as $otherState) {
         $otherOp = $late->fresh(); $otherOp->state = $otherState;
         if ($otherState === 'held') {
@@ -67,7 +67,7 @@ foreach([0,1]as$i){
             $otherOp->reloadAcquisitionAttempt();
         }
         // A claimed hold proven unsent still ends at the deadline; sent and completed transfers never do.
-        same($otherState==='held',isset(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($otherOp)['cutoff'])&&(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($otherOp)['title']??null)==='Auth code deadline passed.',$otherState.': only an unsent hold gets the auth code deadline notice');
+        same($otherState==='held',isset(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($otherOp)['cutoff'])&&(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($otherOp)['title']??null)==='Auth code deadline passed.',$otherState.': only an unsent hold gets the auth code deadline notice');
         if ($otherState === 'held') { restoreAcquisitionFixture($corrected); }
     }
     Illuminate\Support\Facades\Auth::setUser($user);

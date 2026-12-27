@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\Action;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundProof, Refunds};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomSales, TestReservationPolicy};
@@ -31,7 +31,7 @@ same('Not sent: stopped by our test send check',\Paymenter\Extensions\Servers\Do
 expect(str_contains(TestReservationPolicy::facts('test-uid'),'Limit reached. Try again later.'),'Staff sees the reached limit');
 $capViewer=Auth::user();Auth::setUser($staff);
 expect(RequestOffers::relevant('release',$capOp->fresh()),'Retained registration cap proof offers release');
-same('release',RequestFacts::notice($capOp->fresh())['action']??null,'Retained registration cap notice offers release');
+same('release',RequestNotice::for($capOp->fresh())['action']??null,'Retained registration cap notice offers release');
 Auth::setUser($capViewer);
 $capDomain=$capOp->domain->fresh();$releaseTicket=Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::ticket((int)$staff->id,(int)$capDomain->id,(int)$capOp->id,'release',
     Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($capOp->fresh(),$capDomain),$clock);
