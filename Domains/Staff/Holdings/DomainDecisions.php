@@ -211,7 +211,9 @@ final class DomainDecisions
             $f['DNS records']=[...Facts::row($partial?Missing::NOT_READ:($saved!==null?DomainSheet::saved($saved):DomainSheet::saved($count).($answers?' at '.($registrar??'the registrar'):'')),sub:$saved!==null?null:$services),'asOf'=>$sections['dns']['at']??null,'saved'=>$saved,'total'=>$partial?Missing::NOT_READ:DomainSheet::saved($count+$srv)];
         } elseif ($profile?->separateSrv) {
             $limit=ObservationRecords::limitNotice($d);
-            $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??(empty($families['initial_read_pending'])&&Staff::can('admin.domains.manage')?'Use Sync now to read them.':null));
+            // With external nameservers the editor reads the saved records. Sync skips them.
+            $canSync=empty($families['initial_read_pending']) && Staff::can('admin.domains.manage') && RegistrationDns::registrarDns($d)!==false;
+            $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??($canSync?'Use Sync now to read them.':null));
         }
         $p=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d)['forwarding']??[];
         $forward=OwnerRecords::forwarding($d,$records,$p);
