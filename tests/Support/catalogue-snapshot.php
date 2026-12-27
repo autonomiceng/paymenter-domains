@@ -1,8 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,CatalogueActivation};
+use Illuminate\Support\Facades\DB;
 
 /** Rows that catalogue reads and failed activations may alter. */
 function retainedOfferObligations(): string

@@ -3,13 +3,11 @@
 declare(strict_types=1);
 require __DIR__.'/reconciliation-fixture.php';
 require_once __DIR__.'/staff-panel.php';
-use Illuminate\Support\Facades\{Mail,Queue};
+use Illuminate\Support\Facades\Mail;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation,Price};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchema,ReminderTemplates};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 require __DIR__.'/reminder-mail.php';
 $guard=new NativeDomainGuard(new HolderPricing(),$clock);$guard->boot();$billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);

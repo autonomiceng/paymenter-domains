@@ -3,17 +3,10 @@
 declare(strict_types=1);
 require_once __DIR__.'/stored-waits.php';
 require __DIR__.'/native-paid-cases.php';
-use App\Models\{Credit,Invoice,InvoiceTransaction,Service};
+use App\Models\{Credit,Invoice,Service};
 use Illuminate\Support\Facades\{DB,Event,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionPaymentReview;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
-use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
-    AcquisitionRetirement, ContactSetup, UnpaidAcquisitionProof,
-};
 // A product starts with the approved text; republishing keeps custom and deliberately cleared text.
 same(NativeActivationInformation::TEXT,$product->fresh()->email_template,'Approved product information installed');
 // A real mixed checkout; Credit is native and must receive its ordinary one-time contribution.

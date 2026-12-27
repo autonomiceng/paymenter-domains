@@ -7,7 +7,7 @@ require dirname(__DIR__).'/departure-departed.php';
 require_once __DIR__.'/panel-render.php';
 require_once __DIR__.'/render-artifacts.php';
 use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains,ViewDomain};
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 $nativeSuccessful=false;expect(is_dir($out),'Render output exists');
 config(['domains.time_zone'=>'America/Los_Angeles']);
 Auth::setUser($staff);panelTheme(getenv('PAYMENTER_TEST_FIXTURE'));

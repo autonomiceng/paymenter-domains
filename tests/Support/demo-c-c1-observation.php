@@ -4,14 +4,10 @@ declare(strict_types=1);
 $fixtureRegistrars=['enom'];
 require __DIR__.'/management.php';
 require_once __DIR__.'/staff-panel.php';
-use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
-use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
-    DomainObservation, ObservationProjection, ObservationRecords, ObservationSchema,
+    DomainObservation, ObservationSchema,
 };
 $ports=new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts(function($b)use(&$driver){return $driver;});
 ObservationSchema::install();$budget=new AccountReadBudget($clock);$observer=new DomainObservation($readBindings,$clock,$budget,$ports);

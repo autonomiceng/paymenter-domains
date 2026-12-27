@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/acquisition-retirement.php';
 use App\Models\{Credit, Invoice, InvoiceItem, InvoiceTransaction, Service};
-use Illuminate\Support\Facades\{Cache, DB, Event, Queue};
+use Illuminate\Support\Facades\{DB, Event, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;

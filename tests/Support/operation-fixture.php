@@ -18,9 +18,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, DispatchReadiness};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEligibility, InvoiceBinding};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
-use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 

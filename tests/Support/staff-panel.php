@@ -7,7 +7,7 @@ require_once __DIR__.'/operation-row.php';
 require_once __DIR__.'/acquisition-evidence-fixture.php';
 require_once __DIR__.'/money-facts.php';
 use Filament\Facades\Filament;
-use Illuminate\Support\Facades\{Auth, Route};
+use Illuminate\Support\Facades\Route;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};

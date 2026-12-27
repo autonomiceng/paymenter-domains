@@ -7,7 +7,6 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionOffers, CheckoutEligibility, InvoiceBinding};
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
-use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 

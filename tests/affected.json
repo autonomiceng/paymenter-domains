@@ -23,6 +23,7 @@
   ],
   "every_change": ["tests/test_class_references.py"],
   "explicit": {
+    "tests/unused-imports.php": ["tests/test_runner.py"],
     "tests/Support/demo-console.php": ["tests/test_installed_package_fresh.py"],
     "tests/Support/enom-renewal-*.php": ["tests/test_installed_package_enom_renewal.py"],
     "tests/Support/RenewalFixture.php": ["tests/test_package.py", "tests/test_installed_package_fresh.py"],
