@@ -21,7 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffSyncReview;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSales;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
     OperationReconciliation, ReconciliationEvidence, RegistrarAnswers, RegistrarCheck,
@@ -527,7 +527,7 @@ $recovers=static function()use($binding):bool{
     $set=['domains.enom_identity.environment'=>'test'];
     $kept=array_combine(array_keys($set),array_map(static fn(string $key)=>config($key),array_keys($set)));
     config($set);
-    try{return EnomTestRegistration::recoveryEnabled($binding);}finally{config($kept);}
+    try{return EnomSales::recoveryEnabled($binding);}finally{config($kept);}
 };
 same(true,$recovers(),'The account recovers its sealed requests');
 $reply=DB::table(OperationSchema::EVIDENCE)->where(['operation_id'=>$lostRenew->id,'kind'=>'reply'])->orderBy('id')->first();

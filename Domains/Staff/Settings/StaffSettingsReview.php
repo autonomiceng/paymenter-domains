@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRules, RestoreCost};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation, HistoryAcceptances, LiveActivation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveApproval, HistoryAcceptances, LiveActivation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 /** Actor-bound, expiring, single-use review. Settings stay encrypted; audit contains safe state only. */
 final class StaffSettingsReview
@@ -177,7 +177,7 @@ final class StaffSettingsReview
         try{$rule=$t?$rules->rule($t,true):$rules->defaultRule(true);}catch(\Throwable){$rule='unavailable';}
         $live=null;
         if($a?->environment==='live'){
-            try{$b=AccountBindings::binding($a);$live=['current'=>EnomLiveActivation::current($b),'login'=>LiveActivation::approvedLogin($server)];}
+            try{$b=AccountBindings::binding($a);$live=['current'=>LiveApproval::current($b),'login'=>LiveActivation::approvedLogin($server)];}
             catch(\Throwable){$live='unavailable';}
         }
         return ['server_id'=>$server,'binding'=>$a?->account_fingerprint,'processing'=>$a?->processing_enabled,'sales'=>$a?->sales_enabled,'tld_id'=>$tld,

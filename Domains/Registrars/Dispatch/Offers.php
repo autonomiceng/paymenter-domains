@@ -4,19 +4,18 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, PriceSource};
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost, Facts, PricedFeed};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Capabilities, Cost, Facts, PricedFeed};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
+use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, CatalogueShare, EnomLiveActivation, CallReservations, LocalAccountEnrollment,
-    NameSiloFeatureSettings,
+    AccountBindings, CatalogueShare, LiveApproval, CallReservations, LocalAccountEnrollment, NameSiloFeatureSettings,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, TestReservationPolicy};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomSales, TestReservationPolicy};
 
 /** Catalogue reads by registrar: the offer feed, our send share and allowance, sales feature gates.
  * Callers keep the credential revision fence and their own refusal handling. */
@@ -33,11 +32,7 @@ final class Offers
             $transport = new Enom\OfferTransport($bindings, $binding, $revision, current: $current);
             return new Enom\OfferFeed(new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token'], $transport), []));
         }
-        // #386 is an explicit dependency; never silently fall back to the unadmitted cURL transport.
-        if ($binding->registrarKey !== 'namesilo' || !is_file(dirname(__DIR__, 2).'/Registrars/NameSilo/AdmittedTransport.php')
-            || !class_exists(NameSilo\AdmittedTransport::class)) {
-            throw new \DomainException('Admitted NameSilo offer transport unavailable.');
-        }
+        if ($binding->registrarKey !== 'namesilo') { throw new \DomainException('Admitted NameSilo offer transport unavailable.'); }
         $transport = new NameSilo\AdmittedTransport($binding, function (bool $write) use ($bindings, $binding, $revision, $current): array {
             if ($write) { throw new \DomainException('Offer transport is read only.'); }
             $current();
@@ -78,7 +73,7 @@ final class Offers
     public static function catalogueReadable(AccountBinding $binding): bool
     {
         if ($binding->registrarKey === 'enom') { return Enom\Catalogue::readable($binding); }
-        if ($binding->registrarKey !== 'namesilo' || !class_exists(NameSilo\AdmittedTransport::class)) { return false; }
+        if ($binding->registrarKey !== 'namesilo') { return false; }
         self::reservations($binding)->requireFeature($binding, 'catalogue');
         return true;
     }
@@ -130,23 +125,23 @@ final class Offers
     public static function supportsSales(string $registrar): bool { return in_array($registrar, ['enom', 'namesilo'], true); }
 
     /** Local deployment and protocol gates for selling one action, or any action when null. Setup asks whether the
-     * action is switched on; a sale also needs its accepted evidence. Missing NameSilo runtime stays closed. */
+     * action is switched on; a sale also needs its accepted evidence. */
     public static function salesFeature(AccountBinding $binding, ?string $action, bool $setup): bool
     {
+        $feature = match ($action) { 'register'=>'registration','renew'=>'renewal','transfer'=>'transfer',null=>null,default=>'unsupported' };
+        if (in_array($feature, ['renewal', 'transfer'], true)) {
+            $accounts = new Accounts($binding);
+            return $setup ? $accounts->featureEnabled($feature) : $accounts->featureAccepted($feature);
+        }
         if ($binding->registrarKey === 'namesilo') {
-            $feature = match ($action) { 'register'=>'registration','renew'=>'renewal','transfer'=>'transfer',null=>null,default=>'unsupported' };
-            if (in_array($feature, ['renewal', 'transfer'], true)) {
-                return $setup ? NameSiloFeatureSettings::enabled($binding, $feature) : NameSiloFeatureSettings::accepted($binding, $feature);
-            }
             if ($binding->environment === Environment::Test) { return NameSilo\TestRuntime::enabled($binding, $feature); }
             return NameSiloFeatureSettings::enabled($binding, $feature ?? 'catalogue')
-                && ($setup || $feature === null || EnomLiveActivation::current($binding));
+                && ($setup || $feature === null || LiveApproval::current($binding));
         }
         return $binding->registrarKey === 'enom' && match ($action) {
-            'register' => $setup ? EnomTestRegistration::enabled($binding) : EnomTestRegistration::sellable($binding),
-            'renew' => $setup ? EnomTestRenewal::enabled($binding) : EnomTestRenewal::accepted($binding),
-            'transfer' => $setup ? EnomTestTransfer::enabled($binding) : EnomTestTransfer::accepted($binding),
-            default => $action === null,
+            'register' => $setup ? EnomSales::enabled($binding) : EnomSales::sellable($binding),
+            null => true,
+            default => false,
         };
     }
 
@@ -184,6 +179,14 @@ final class Offers
         return self::supportsSales($registrar)
             && !in_array(substr($tld, (int) strrpos('.'.$tld, '.')), ['uk', 'ca', 'eu', 'ai', 'de'], true)
             && !str_ends_with($tld, '.us')
-            && ($registrar === 'namesilo' || $serverId === null || in_array($tld, EnomTestTransfer::endings($serverId), true));
+            && ($registrar === 'namesilo' || $serverId === null || in_array($tld, self::enomTransferEndings($serverId), true));
+    }
+
+    /** TLDs with Transfers on in TLDs & pricing, once the account may take transfers. A catalogue that can't be read throws. @return list<string> */
+    private static function enomTransferEndings(int $serverId): array
+    {
+        $binding = AccountBindings::binding(Account::where('server_id', $serverId)->sole());
+        return (new Accounts($binding))->featureAccepted('transfer')
+            ? (Capabilities::routed() ?? throw new \DomainException(FreshInstallation::MESSAGE))->endings($binding, 'transfer') : [];
     }
 }

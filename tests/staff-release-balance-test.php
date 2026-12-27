@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 };
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationClaims};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSales;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
@@ -56,7 +56,7 @@ enomTestSite();
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
 app()->offsetUnset(RuntimePorts::class);Runtime::register();
 app()->instance(OperationClaims::class, $claims);
-expect(EnomTestRegistration::enabled($binding),'Real TEST registration policy on');
+expect(EnomSales::enabled($binding),'Real TEST registration policy on');
 $open=fn($op)=>Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertSuccessful();
 
 $advance = static function (int $seconds) use ($clock): void {

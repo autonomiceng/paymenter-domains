@@ -9,7 +9,7 @@ gc_collect_cycles();gc_mem_caches();
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 $writes->run($review('processing'),['enabled'=>false,'confirmed'=>true]);
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful();
 $page->assertActionDoesNotExist('accept_namesilo_account');
@@ -29,7 +29,7 @@ $domain=(new \Paymenter\Extensions\Servers\Domains\Models\Domain)->forceFill(['s
 $scheduled=static fn():bool=>\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::load([$domain],[])->invoicesScheduled($domain);
 foreach([false,true] as $manual){
     fixtureRules($server, ['early_renewal'=>$manual]);
-    same([true,true],[EnomTestRenewal::accepted($binding),$scheduled()],'Requests on is all a TEST renewal and its scheduled invoice ask');
+    same([true,true],[(new Accounts($binding))->featureAccepted('renewal'),$scheduled()],'Requests on is all a TEST renewal and its scheduled invoice ask');
 }
 same(0,$server->settings()->where('key','like','domains_namesilo_%')->orWhere('key','domains_billing_enabled')->count(),'Nothing is saved for renewals');
 $writes->run($review('processing'),['enabled'=>false,'confirmed'=>true]);

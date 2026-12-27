@@ -1,6 +1,6 @@
 {
  "Admin/Actions/OperationActions.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration"
+  "Registrars\\Enom\\Accounts\\EnomSales"
  ],
  "Admin/Actions/SettingsActions.php": [
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
@@ -28,7 +28,7 @@
   "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
  ],
  "Installation/Runtime/Runtime.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration"
+  "Registrars\\Enom\\Accounts\\EnomSales"
  ],
  "Models/Account.php": [
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
@@ -44,7 +44,7 @@
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
  ],
  "Operations/Work/RuntimeWork.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration"
+  "Registrars\\Enom\\Accounts\\EnomSales"
  ],
  "Registrars/Accounts/AccountBindings.php": [
   "Registrars\\Enom\\RuntimeFactory",
@@ -57,22 +57,20 @@
  "Registrars/Accounts/CallReservations.php": [
   "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
  ],
- "Registrars/Accounts/EnomLiveActivation.php": [
+ "Registrars/Accounts/HistoryAcceptances.php": [
+  "Registrars\\Enom\\TestOrderHistory",
+  "Registrars\\NameSilo\\TestOrderHistory"
+ ],
+ "Registrars/Accounts/LiveApproval.php": [
   "Registrars\\Accounts\\NameSiloFeatureSettings",
   "Registrars\\Enom\\Accounts\\EnomLive",
   "Registrars\\Enom\\ActivationEvidence",
   "Registrars\\NameSilo\\ActivationEvidence"
  ],
- "Registrars/Accounts/HistoryAcceptances.php": [
-  "Registrars\\Accounts\\EnomLiveActivation",
-  "Registrars\\Enom\\TestOrderHistory",
-  "Registrars\\NameSilo\\TestOrderHistory"
- ],
  "Registrars/Accounts/LocalAccountEnrollment.php": [
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
  "Registrars/Accounts/NameSiloFeatureSettings.php": [
-  "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\NameSilo\\ActivationEvidence",
   "Registrars\\NameSilo\\TestRuntime"
  ],
@@ -90,10 +88,9 @@
   "Registrars\\NameSilo\\Api\\UsNexus"
  ],
  "Registration/Execution/DomainOperations.php": [
+  "Registrars\\Enom\\Accounts\\EnomSales",
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
-  "Registrars\\Enom\\Accounts\\EnomTestCalls",
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
+  "Registrars\\Enom\\Accounts\\EnomTestCalls"
  ],
  "Registration/Execution/ProfileContactOperations.php": [
   "Registrars\\NameSilo\\Api\\Environment"
@@ -108,19 +105,15 @@
  "Renewal/Execution/RenewalExecution.php": [
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
   "Registrars\\Enom\\Accounts\\EnomTestCalls",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestWriteReservation"
  ],
  "Staff/Settings/AccountChecklist.php": [
-  "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
  "Staff/Settings/StaffSettingsReview.php": [
-  "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\Enom\\Accounts\\ApiCallLimits"
  ],
  "Staff/Settings/StaffSettingsWrites.php": [
-  "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\Enom\\Accounts\\ApiCallLimits"
  ],
  "Storefront/Checkout/CartHandoffFailure.php": [

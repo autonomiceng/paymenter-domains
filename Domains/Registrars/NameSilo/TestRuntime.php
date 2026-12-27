@@ -4,14 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
-use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimeComposition;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, NameSiloFeatureSettings, WriteAcceptance, WriteFeatures,
-};
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ProfileContactOperations, RegistrationProfiles};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 /** Built-in OTE composition. Construction is local; every physical send rechecks the saved revision. */
 final class TestRuntime
 {
@@ -25,38 +18,17 @@ final class TestRuntime
     public static function factory(AccountBinding $binding): \Closure
     {
         if(!self::enabled($binding)){throw new \DomainException('TEST NameSilo runtime unavailable.');}
-        $bindings=app(AccountBindings::class);$clock=app(Clock::class);
-        $revision=$bindings->credentialRevision($binding);
-        return static function(AccountBinding $requested)use($binding,$bindings,$clock,$revision):array {
+        $bindings=app(AccountBindings::class);$revision=$bindings->credentialRevision($binding);
+        $current=static function(AccountBinding $b,?string $feature=null)use($binding,$bindings,$revision):bool {
+            try {$binding->requireMatch($b);$bindings->requireCredentialRevision($binding,$revision);return self::enabled($b,$feature);}
+            catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
+        };
+        $requireRuntime=static function()use($binding):void {
+            if(!self::enabled($binding)){throw new \DomainException('TEST NameSilo runtime unavailable.');}
+        };
+        return static function(AccountBinding $requested)use($binding,$bindings,$revision,$requireRuntime,$current):array {
             $binding->requireMatch($requested);$bindings->requireCredentialRevision($binding,$revision);
-            $credentials=static function(bool $write)use($binding,$bindings,$revision):array {
-                OperationClaims::outside();
-                if(!self::enabled($binding)){throw new \DomainException('TEST NameSilo runtime unavailable.');}
-                if($write){$bindings->requireProcessing($binding);}
-                return $bindings->offerCredentials($binding,$revision);
-            };
-            $transport=new AdmittedTransport($binding,$credentials);
-            $exchange=$transport->exchange();
-            // The order's contact is created inside the purchase's registration or transfer scope, so it needs its own send grant.
-            $profileTransport=new AdmittedTransport($binding,$credentials);
-            $profiles=new RegistrationProfiles($binding,
-                new ProfileContactOperations($binding,new OperationClaims($bindings,$clock),$clock,$profileTransport->reservation,$profileTransport->exchange()));
-            $features=new WriteFeatures(registration:self::enabled($binding,'registration'),transfer:NameSiloFeatureSettings::accepted($binding,'transfer'),
-                renewal:NameSiloFeatureSettings::accepted($binding,'renewal'),management:NameSiloFeatureSettings::accepted($binding,'management'));
-            $check=static function(AccountBinding $current)use($binding,$bindings,$revision):bool {
-                try {$binding->requireMatch($current);$bindings->requireCredentialRevision($binding,$revision);return self::enabled($current);}
-                catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
-            };
-            $accepted=new WriteAcceptance($binding,true,true,25,$profiles,$check);
-            $renewal=new RenewalAcceptance($binding,true,true,25,localCheck:static fn($b)=>$check($b)&&NameSiloFeatureSettings::accepted($b,'renewal'));
-            $registration=new Registration($binding,$profiles,$exchange);$registration->useReservation($transport->reservation);
-            $transfer=new Transfer($binding,$profiles,$exchange);$transfer->useReservation($transport->reservation);
-            $management=new Management($binding,$exchange);$management->useReservation($transport->reservation);
-            $ports=RuntimeComposition::make($binding,$bindings,$clock,$features,$accepted,$renewal,app(TransferPrecheck::class),
-                $registration,$transfer,$exchange,$management,$features->management,$profiles,
-                observationReader:new ObservationReader($binding,$exchange,records:true));
-            $ports['renewal_writer']->useReservation($transport->reservation);
-            return $ports;
+            return WriteRuntime::ports($binding,$bindings,$revision,self::enabled($binding,'registration'),$requireRuntime,$current);
         };
     }
     public static function reader(AccountBinding $binding,Clock $clock): \Closure

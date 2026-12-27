@@ -5,14 +5,14 @@ use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionOffers, SaleSelection};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer as Policy;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 $transferEnvironment='live';
 require __DIR__.'/Support/enom-transfer-setup.php';
 $deny=static function(callable $work):void {try{$work();throw new RuntimeException('Expected refusal');}catch(DomainException){}};
 $off=static fn()=>$write('processing',['enabled'=>false,'confirmed'=>true]);
-expect(!Policy::accepted($binding),'A connected Live account takes no transfers before requests are on');
+expect(!(new Accounts($binding))->featureAccepted('transfer'),'A connected Live account takes no transfers before requests are on');
 $publicOffers=static function(bool $expected,string $stage):void {
     $store=app(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);$calls=$GLOBALS['enomWire']['forms'];Cache::flush();
     same($expected,$store->hasTransferOffers(),$stage.' cold Live transfer offer');
@@ -25,17 +25,17 @@ $publicOffers(false,'Before acceptance');
 $selection=new SaleSelection('com',$server->id,'enom',$binding->fingerprint,0,'transfer',1,'USD',0,0);
 $deny(fn()=>TransferPrecheck::rules($selection));
 config(['domains.enom_live.accounts.live-uid.evidence.history.transfer'=>null]);
-$activate();expect(!Policy::accepted($binding),'Requests on take no transfers without the dated transfer answer');$publicOffers(false,'Without the dated answer');
+$activate();expect(!(new Accounts($binding))->featureAccepted('transfer'),'Requests on take no transfers without the dated transfer answer');$publicOffers(false,'Without the dated answer');
 config(['domains.enom_live.accounts.live-uid.evidence'=>$evidence]);
 // A dated answer added while requests are on: nothing is sold or sent until the worker has saved the History that proves the charge.
-expect(!Policy::accepted($binding),'An answer added later takes no transfers before its History is saved');$publicOffers(false,'Answer added, History not saved');$deny(fn()=>TransferPrecheck::rules($selection));
+expect(!(new Accounts($binding))->featureAccepted('transfer'),'An answer added later takes no transfers before its History is saved');$publicOffers(false,'Answer added, History not saved');$deny(fn()=>TransferPrecheck::rules($selection));
 $deny(fn()=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::withPurchase($binding,static fn()=>null,null,'transfer'));
 $turn=static function()use($server):void {
     DB::table('domains_runtime_turns')->where(['producer'=>'operation','server_id'=>$server->id])->delete(); // The fixture parks the worker an hour ahead.
     app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class)->tickOperations();
 };
 $turn();
-expect(Policy::accepted($binding),'The worker saves the History and transfers open without a toggle');$write('publish',[],$tld->id);$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class)->product($tld,'transfer');expect($transferProduct!==null,'Reviewed active Live transfer has its published native product');$publicOffers(true,'After acceptance');$listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$publicOffers(false,'Off the site list');config(['domains.enom_live.accounts'=>$listed]);$publicOffers(true,'Listed again');
+expect((new Accounts($binding))->featureAccepted('transfer'),'The worker saves the History and transfers open without a toggle');$write('publish',[],$tld->id);$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class)->product($tld,'transfer');expect($transferProduct!==null,'Reviewed active Live transfer has its published native product');$publicOffers(true,'After acceptance');$listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$publicOffers(false,'Off the site list');config(['domains.enom_live.accounts'=>$listed]);$publicOffers(true,'Listed again');
 $liveStore = app(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);
 $livePrice = $transferProduct->plans()->sole()->prices()->sole()->getRawOriginal();
 DB::table('prices')->where('id', $livePrice['id'])->delete();
@@ -57,8 +57,8 @@ same([60,60],TransferPrecheck::rules($selection),'TLDs for sale are used only af
 $lag=$evidence['history']['transfer']['lag'];
 foreach([$lag+60,$lag] as $answered){
     config(['domains.enom_live.accounts.live-uid.evidence.history.transfer.lag'=>$answered]);
-    expect(!Policy::accepted($binding),'A changed answer takes no transfers before its History is saved');$turn();
-    expect(Policy::accepted($binding),'The worker saves the changed History and transfers open again');
+    expect(!(new Accounts($binding))->featureAccepted('transfer'),'A changed answer takes no transfers before its History is saved');$turn();
+    expect((new Accounts($binding))->featureAccepted('transfer'),'The worker saves the changed History and transfers open again');
 }
 foreach(['requests_off','evidence_removed'] as $missing){
     $blockedCart=commerceCart($user);commerceAdd($blockedCart,$transferProduct,placeholderComFixtureName('live-transfer-'.str_replace('_','-',$missing).'-placeholder.com'));

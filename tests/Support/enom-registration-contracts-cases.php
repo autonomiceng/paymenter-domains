@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, TestReservationPolicy};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomSales, TestReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-registration-fixture.php';
@@ -87,12 +87,12 @@ same([],app(Storefront::class)->endings(),'A catalogue review cannot open paused
 same($beforeCalls,count($GLOBALS['enomWire']['forms']),'Closed active display makes no provider request');
 $corrupt=clone $a;$corrupt->stable_identity='changed-identity';expect(!$ports->registered($corrupt),'Mismatched identity reports unregistered instead of throwing');
 $deny=static function(callable $work):void {try{$work();throw new LogicException('Expected refusal');}catch(DomainException) {}};
-foreach([null,'live'] as $environment){config(['domains.enom_identity.environment'=>$environment]);expect(!$ports->accepted($a),'Live/unset refuses composition');$deny(fn()=>EnomTestRegistration::factory($binding));}
+foreach([null,'live'] as $environment){config(['domains.enom_identity.environment'=>$environment]);expect(!$ports->accepted($a),'Live/unset refuses composition');$deny(fn()=>EnomSales::factory($binding));}
 config(['domains.enom_identity.environment'=>'test']);
 same('Not sent: registrar account not set up',\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('enom_test_setup_required'),'Setup hold directs staff to actionable checks');
-expect(!EnomTestRegistration::enabled(new AccountBinding('enom',999,Environment::Live,'test-uid')),'LIVE fingerprint refuses');
-expect(!EnomTestRegistration::enabled(new AccountBinding('namesilo',999,Environment::Test,'test-uid')),'Other registrar refuses');
-DB::enableQueryLog();DB::flushQueryLog();$composition=EnomTestRegistration::factory($binding)();same([],DB::getQueryLog(),'Pure factory performs no DB reads');DB::disableQueryLog();
+expect(!EnomSales::enabled(new AccountBinding('enom',999,Environment::Live,'test-uid')),'LIVE fingerprint refuses');
+expect(!EnomSales::enabled(new AccountBinding('namesilo',999,Environment::Test,'test-uid')),'Other registrar refuses');
+DB::enableQueryLog();DB::flushQueryLog();$composition=EnomSales::factory($binding)();same([],DB::getQueryLog(),'Pure factory performs no DB reads');DB::disableQueryLog();
 same(['register'=>true,'transfer'=>true],$composition['acquisition']->gates(),'A Test site composes both purchases');
 expect(!$a->fresh()->processing_enabled,'Composing does not enable processing');
 // Existing audited processing surface with real database cache, shared-worker configuration checks.

@@ -124,9 +124,9 @@ $op=Operation::where('operation_key','like','invoice-item:%')->sole();same('23.4
 same($before,$reads->calls,'Locked checkout creates no second provider read');
 // Active workers use deployed protocol policy, independent of the retired ending list.
 same(false,App\Models\Server::findOrFail($binding->serverId)->settings()->where('key','domains_catalogue_acceptance')->exists(),'B8 removes current legacy acceptance');
-same(null,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration::localHoldReason($binding,$op),'Active worker accepts evidenced order without legacy catalogue acceptance');
+same(null,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSales::localHoldReason($binding,$op),'Active worker accepts evidenced order without legacy catalogue acceptance');
 config(['domains.enom_identity.environment'=>null]);
-expect(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration::localHoldReason($binding,$op)!==null,'A site outside Test mode still holds an active order');
+expect(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSales::localHoldReason($binding,$op)!==null,'A site outside Test mode still holds an active order');
 config(['domains.enom_identity.environment'=>'test']);
 
 $cost=DB::transaction(fn()=>$prices->current($binding->serverId,$binding->fingerprint,'com','register',3,'USD',$now,true,$tlds[0]->fresh()));same([3,'23.40','18.0000'],[$cost->term,$cost->retail,$cost->wholesale],'Locked normalized cost path preserves exact term-total evidence');

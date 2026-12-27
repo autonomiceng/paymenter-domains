@@ -60,7 +60,7 @@ final class HistoryAcceptances
     public static function saveLocked(HistoryAcceptance $acceptance): void
     {
         if(DB::transactionLevel()===0){throw new \LogicException('Outer history transaction required.');}
-        $binding=$acceptance->binding;EnomLiveActivation::requireHistory($acceptance);
+        $binding=$acceptance->binding;LiveApproval::requireHistory($acceptance);
         $server=Server::whereKey($binding->serverId)->lockForUpdate()->firstOrFail();
         $binding->requireMatch(AccountBindings::binding(Account::where('server_id',$binding->serverId)->lockForUpdate()->sole()));
         $key = match (true) {

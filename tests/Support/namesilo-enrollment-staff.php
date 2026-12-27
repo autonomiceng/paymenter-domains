@@ -239,9 +239,9 @@ config(['app.url'=>'https://sandbox.example.test']);
 foreach(['stable_identity'=>'real-account','environment'=>'live','server_id'=>$fresh()->id] as $key=>$value){$refuse(fn()=>$a->fresh()->update([$key=>$value]),'Immutable model');}
 same($n,$GLOBALS['enrollmentCalls'],'Rotation and promotion send nothing');same($before,$a->fresh()->getRawOriginal(),'Old enrollment retained unchanged');
 // Future provider-confirmed seam cannot return a reserved local enrollment identity.
-$fakeRegistry=new RegistrarRegistry;RegistrarFactories::install($fakeRegistry,null,new class($a->stable_identity) implements AccountVerifier {
+$fakeRegistry=new RegistrarRegistry;$fakeRegistry->register('namesilo',RegistrarRegistry::CREDENTIAL_KEYS['namesilo'],new class($a->stable_identity) implements AccountVerifier {
     public function __construct(private string $identity){}public function verify(Environment $e,#[SensitiveParameter] array $c):string{return $this->identity;}
-});
+},static fn()=>throw new LogicException('No provider read'));
 $refuse(fn()=>$fakeRegistry->verify('namesilo',$s->id,Environment::Test,['api_key'=>'synthetic-ote-key']),'Reserved local identity cannot be provider proof');
 // Existing synthetic binding cannot be adopted. Live identity refusal is unchanged and makes no call.
 $synthetic=$fresh();Account::withVerifiedBindingWrite(fn()=>Account::create(['server_id'=>$synthetic->id,'registrar_key'=>'namesilo','environment'=>'test','stable_identity'=>'synthetic-account']));
@@ -263,7 +263,7 @@ $live=$fresh();try{$bindings->configure($live->id,'namesilo',Environment::Live,[
 catch(IdentityRefused $e){same('namesilo_identity_unavailable',$e->reason,'Existing live refusal unchanged');}
 same($n,$GLOBALS['enrollmentCalls'],'Live sends nothing');
 // A positive future verifier still cannot adopt copied local enrollment facts.
-$future=$fresh();$futureRegistry=new RegistrarRegistry;RegistrarFactories::install($futureRegistry,null,new class implements AccountVerifier {public function verify(Environment $e,#[SensitiveParameter] array $c):string{return 'future-provider-account';}});
+$future=$fresh();$futureRegistry=new RegistrarRegistry;$futureRegistry->register('namesilo',RegistrarRegistry::CREDENTIAL_KEYS['namesilo'],new class implements AccountVerifier {public function verify(Environment $e,#[SensitiveParameter] array $c):string{return 'future-provider-account';}},static fn()=>throw new LogicException('No provider read'));
 $futureBindings=new AccountBindings($futureRegistry);$futureBindings->configure($future->id,'namesilo',Environment::Test,['api_key'=>'future-key']);expect($futureBindings->configurationAvailable($future->id),'Synthetic future positive seam');
 $future->settings()->create(['key'=>NameSiloSandbox::KEY,'encrypted'=>true,'type'=>'string','value'=>json_encode($facts)]);same(false,$futureBindings->configurationAvailable($future->id),'Provider identity cannot inherit enrollment facts');
 $future->settings()->where('key',NameSiloSandbox::KEY)->delete();

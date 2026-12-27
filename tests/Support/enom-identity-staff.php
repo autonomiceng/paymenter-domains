@@ -72,7 +72,7 @@ same($calls,count($GLOBALS['identityCalls']),'Building the import reader sends n
 // Retained live account plus TEST deployment must refuse staff reads before transport construction.
 config(['app.url'=>'https://identity.example.invalid']);
 $liveRegistry=new RegistrarRegistry;
-Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories::install($liveRegistry,new Paymenter\Extensions\Servers\Domains\Registrars\Enom\AccountVerifier(Paymenter\Extensions\Servers\Domains\Data\Environment::Live));
+$liveRegistry->register('enom',RegistrarRegistry::CREDENTIAL_KEYS['enom'],new Paymenter\Extensions\Servers\Domains\Registrars\Enom\AccountVerifier(Paymenter\Extensions\Servers\Domains\Data\Environment::Live),static fn()=>throw new LogicException('No provider read'));
 $liveBindings=new AccountBindings($liveRegistry);$liveServer=Server::create(['name'=>'Synthetic retained live account','type'=>'server','extension'=>'Domains','enabled'=>true]);
 $GLOBALS['identityMode']='empty_account';$liveBindings->configure($liveServer->id,'enom',Paymenter\Extensions\Servers\Domains\Data\Environment::Live,['uid'=>'retained-live','token'=>'synthetic-live']);
 $GLOBALS['identityMode']='credentials';

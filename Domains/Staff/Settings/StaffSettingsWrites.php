@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestBudget, Reque
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, AccountReadBudget, BalanceReads, EnomLiveActivation, HistoryAcceptances,
+    AccountBindings, AccountReadBudget, BalanceReads, LiveApproval, HistoryAcceptances,
 };
 use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -88,13 +88,13 @@ class StaffSettingsWrites
                     if($account->environment!=='live'){return;}
                     // On a Live account the switch is the approval, so it keeps the right Activate asked for.
                     $r->requireRights(StaffSettingsReview::permission('activate'),'admin.domains.costs');
-                    EnomLiveActivation::approve($account);
+                    LiveApproval::approve($account);
                 });
             };
             $account=Account::where('server_id',$r->serverId)->sole();
             if($enabled&&$account->environment==='live'){
                 if(!$this->connectionAvailable($account->registrar_key)){throw new \DomainException(self::CHECKS_OFF);}
-                EnomLiveActivation::requireSiteEntry($account); // Needs no call, so it refuses before the balance read. approve() asks again under the lock.
+                LiveApproval::requireSiteEntry($account); // Needs no call, so it refuses before the balance read. approve() asks again under the lock.
                 $this->afterBalanceRead($r,$clock,$now,'processing','Couldn’t read the balance. Try again.',function(bool $read)use($r,$write):void {if($read){$write();$r->record();}});
             }else{$r->local($write);}
             return null;

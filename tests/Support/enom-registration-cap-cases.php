@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, TestReservationPolicy};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomSales, TestReservationPolicy};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-sales-fixture.php';
 $reader=$bindings->reader($server->id,true);$generalReader=$bindings->reader($server->id);
@@ -19,9 +19,9 @@ $unpaidOp=Domain::where('domain','unpaid-test-placeholder.com')->sole()->operati
 $op=Domain::where('domain','paid-test-placeholder.com')->first()?->operations()->sole();
 // Reach the send limit after preflight: the Purchase is armed and sealed, then refused at send. Unsent evidence stays staff-retryable.
 $clock->at=$clock->at->modify('+61 seconds');Cache::flush();$capOp=$new(placeholderComFixtureName('cap-held-placeholder.com'));
-expect(EnomTestRegistration::applies($capOp),'TEST deployment opts in only Enom registration operations');
+expect(EnomSales::applies($capOp),'TEST deployment opts in only Enom registration operations');
 $otherRegistrar=clone $capOp;$otherRegistrar->registrar_key='namesilo';
-expect(!EnomTestRegistration::applies($otherRegistrar),'Enom TEST opt-in leaves NameSilo registration on its own path');
+expect(!EnomSales::applies($otherRegistrar),'Enom TEST opt-in leaves NameSilo registration on its own path');
 $used=enomTestSendCount();config(['domains.enom_test_sends_per_day'=>$used+3]);
 $before=count($GLOBALS['enomWire']['forms']);$worker->operation($capOp->id);same(['Check','PE_GetProductPrice','GetBalance'],array_column(array_slice($GLOBALS['enomWire']['forms'],$before),'Command'),'Cap refuses Purchase before send');same('held',$capOp->fresh()->state,'Cap held');same('enom_test_call_cap',$capOp->fresh()->safe_code,'Safe staff reason');
 same(1,count(($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals']??[]),'Refused claim retained as retryable cap evidence');expect(!isset(($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']),'No uncertain or sealed attempt remains');

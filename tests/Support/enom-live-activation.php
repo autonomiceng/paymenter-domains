@@ -6,17 +6,16 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Data\Action;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, EnomLiveActivation, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, LiveApproval, HistoryAcceptances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal,EnomTestTransfer};
 $on=['enabled'=>true,'confirmed'=>true];$off=['enabled'=>false,'confirmed'=>true];
 $beforeWire=count($GLOBALS['enomWire']['forms']);
 $sends=static fn():bool=>Account::where('server_id',$server->id)->sole()->processing_enabled;
-$saved=static fn():array=>[$sends(),$server->settings()->where('key',EnomLiveActivation::KEY)->exists()];
-$problems=static fn():int=>count(EnomLiveActivation::problems($a->fresh(),EnomLiveActivation::features($binding)));
+$saved=static fn():array=>[$sends(),$server->settings()->where('key',LiveApproval::KEY)->exists()];
+$problems=static fn():int=>count(LiveApproval::problems($a->fresh(),LiveApproval::features($binding)));
 // Each refusal below has one cause and saves neither the approval nor On.
 $refused=static function(string $why,?callable $work=null)use($write,$on,$saved):void {
     $before=$saved();
@@ -40,7 +39,7 @@ config(['domains.enom_live.accounts.live-uid.daily_call_cap'=>null]);DB::table('
 $refused('Missing daily limits',static function()use($write,$on,$server,&$said):void {
     try{$write('processing',$on);}catch(DomainException $e){$said=Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals::refusal($e,'processing',[],(int)$server->id);throw $e;}
 });
-same([$limits,$limits,$limits,$limitWire],[EnomLiveActivation::problems($a->fresh(),EnomLiveActivation::features($binding))[0]??null,Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn($a->fresh()),$said,count($GLOBALS['enomWire']['forms'])],
+same([$limits,$limits,$limits,$limitWire],[LiveApproval::problems($a->fresh(),LiveApproval::features($binding))[0]??null,Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn($a->fresh()),$said,count($GLOBALS['enomWire']['forms'])],
     'Missing daily limits come before the balance in the row, the dialog and the refusal, and send nothing');
 DB::table('domains_accounts')->where('server_id',$server->id)->update(['balance_observation'=>$observed]);config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 $GLOBALS['enomWire']['initFail']=true;$refused('A failed balance read');$GLOBALS['enomWire']['initFail']=false;
@@ -62,7 +61,7 @@ same(3,$auditInserts,'History keeps the request and the refusal around the save 
 $switch=setupAction('processing',(int)$server->id);
 Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])
     ->mountAction($switch)->assertActionMounted($switch)->callMountedAction()->assertHasNoActionErrors();
-expect(EnomLiveActivation::current($binding)&&$sends(),'The switch saves the approval and turns requests on');
+expect(LiveApproval::current($binding)&&$sends(),'The switch saves the approval and turns requests on');
 // On only while the site lists the account, as a send is.
 config(['domains.enom_live.accounts'=>[]]);$unlisted=$sends();config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 same([false,true],[$unlisted,$sends()],'An account taken off the site’s Live list reads off until it is listed again');
@@ -70,7 +69,7 @@ same(60,HistoryAcceptances::load($binding,Action::Register)->lagSeconds,'Turning
 // Changes and renewals follow the switch. Transfers stay off without their own dated answer.
 expect((new Accounts($binding))->featureAccepted('management'),'With Registrar requests on, changes are sent with nothing else asked');
 $account=static fn()=>Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole();
-same([true,true,false],[EnomTestRenewal::accepted($binding),Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::billsRenewals($account()),EnomTestTransfer::accepted($binding)],
+same([true,true,false],[(new Accounts($binding))->featureAccepted('renewal'),Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::billsRenewals($account()),(new Accounts($binding))->featureAccepted('transfer')],
     'Renewals and their invoices turn on with requests, transfers stay off');
 same(60,HistoryAcceptances::load($binding,Action::Renew)->lagSeconds,'Turning on saves the renewal history rule from the dated answer');
 same(0,$server->settings()->whereIn('key',['domains_enom_live_renewal','domains_billing_enabled'])->count(),'Nothing else is saved for renewals');
@@ -96,7 +95,7 @@ $refused('A stopped worker');
 \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>$clock->now()->getTimestamp()]);
 $refused('A dialog opened before the last change',static fn()=>$settings->run($stale,$on));
 AccountReadBudget::saveLoginRefused($binding,LoginRefused::KEY);
-$write('processing',$on);expect($sends()&&EnomTestRenewal::accepted($binding)&&(new Accounts($binding))->featureAccepted('management'),'Off and on again keeps the other switches');
+$write('processing',$on);expect($sends()&&(new Accounts($binding))->featureAccepted('renewal')&&(new Accounts($binding))->featureAccepted('management'),'Off and on again keeps the other switches');
 same(null,AccountReadBudget::loginRefused((int)$server->id),'The balance read that passed while turning on ends the pause of a refused login, so reads go on');
 // Turning requests on invalidated the old publication.
 $write('publish',[],$tld->id);

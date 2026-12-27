@@ -3,14 +3,14 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use Illuminate\Support\Facades\Log;
-use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock, WriteReservation};
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, WriteReservation};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, Query, RenewalStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\IdentityRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestRegistration, EnomTestTransfer, EnomTestWriteReservation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomSales, EnomTestWriteReservation};
 /** Account-bound registrar composition; local enrollment authenticates a key without claiming provider identity.
  * Enom continues to require its positive provider identity verifier.
  */
@@ -20,7 +20,7 @@ final class RegistrarFactories
     private static function runtimeProvider(AccountBinding $binding): ?string
     {
         return match ($binding->registrarKey) {
-            'enom' => EnomTestRegistration::class,
+            'enom' => EnomSales::class,
             'namesilo' => $binding->environment === Environment::Test ? NameSilo\TestRuntime::class : NameSilo\LiveRuntime::class,
             default => null,
         };
@@ -30,7 +30,7 @@ final class RegistrarFactories
     {
         $provider = self::runtimeProvider($binding);
         return match ($provider) {
-            EnomTestRegistration::class => EnomTestRegistration::runtimeEnabled($binding),
+            EnomSales::class => EnomSales::runtimeEnabled($binding),
             null => false,
             default => $provider::enabled($binding),
         };
@@ -78,11 +78,11 @@ final class RegistrarFactories
 
     /** A renewal runs inside the registrar's worker-local send scope, where it keeps one. */
     public static function withinRenewalScope(?AccountBinding $binding, int $id, \Closure $work): mixed
-    { return $binding?->registrarKey === 'enom' && Enom\Accounts\EnomTestRenewal::enabled($binding) ? EnomTestWriteReservation::run($binding, 'renewal', $id, $work) : $work(); }
+    { return $binding?->registrarKey === 'enom' && (new Accounts($binding))->featureEnabled('renewal') ? EnomTestWriteReservation::run($binding, 'renewal', $id, $work) : $work(); }
 
     /** Whether the registrar's own local check holds this order now. The binding is read only where such a check exists. */
     public static function locallyHeld(\Paymenter\Extensions\Servers\Domains\Models\Operation $op, \Closure $binding): bool
-    { return $op->registrar_key === 'enom' && EnomTestRegistration::localHoldReason($binding(), $op) !== null; }
+    { return $op->registrar_key === 'enom' && EnomSales::localHoldReason($binding(), $op) !== null; }
 
     /** Deployment opt-in. No default environment and no spending or scheduler port registration. */
     public static function bootstrap(RegistrarRegistry $registry): bool
@@ -96,14 +96,14 @@ final class RegistrarFactories
                 if (!Enom\Catalogue::readable($binding)) { throw new \DomainException(self::TEST_CATALOGUE_OFF); }
                 $endings = self::endings($binding);
                 $driver=new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), $endings);
-                return new Enom\CataloguePreview($driver, EnomTestRegistration::runtimeEnabled($binding));
+                return new Enom\CataloguePreview($driver, EnomSales::runtimeEnabled($binding));
             },
             static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\Driver {
                 if ($binding->environment !== $environment) { throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED); }
                 return new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), []);
             }, true,
             static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\Driver {
-                if ($binding->environment !== $environment || !(EnomTestRegistration::enabled($binding)||EnomTestTransfer::enabled($binding))) {
+                if ($binding->environment !== $environment || !(EnomSales::enabled($binding)||(new Accounts($binding))->featureEnabled('transfer'))) {
                     throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED);
                 }
                 $endings=self::endings($binding);
@@ -112,10 +112,10 @@ final class RegistrarFactories
         return true;
     }
     /** Enom import reads through its own read transport, with the shared clock and read limiter. */
-    private static function enomAdoption(?Environment $environment = null): \Closure
+    private static function enomAdoption(Environment $environment): \Closure
     {
         return static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials, Clock $clock) use ($environment): Enom\EnomAdoptionReader {
-            if ($environment !== null && $binding->environment !== $environment) { throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED); }
+            if ($binding->environment !== $environment) { throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED); }
             return new Enom\EnomAdoptionReader($binding, $credentials['uid'], $credentials['token'], Enom\ReadAdapter::transport(), $clock, Runtime::limiter());
         };
     }
@@ -146,23 +146,4 @@ final class RegistrarFactories
     /** Enom uses these suffixes for read/reconciliation parsing. Sending has separate fresh-fact gates. */
     private static function endings(AccountBinding $b): array
     { return ($caps=\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed()) ? $caps->identities($b) : throw new \DomainException(FreshInstallation::MESSAGE); }
-    public static function install(RegistrarRegistry $registry, ?AccountVerifier $enom = null, ?AccountVerifier $namesilo = null): void
-    {
-        if ($enom) {
-            $registry->register('enom', RegistrarRegistry::CREDENTIAL_KEYS['enom'], $enom, static function (AccountBinding $binding, #[\SensitiveParameter] array $credentials): Enom\Driver {
-                $endings = self::endings($binding);
-                return new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), $endings);
-            }, static fn(AccountBinding $binding, #[\SensitiveParameter] array $credentials): Enom\Driver =>
-                new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), []),
-                adoptionReaderFactory: self::enomAdoption());
-        }
-        if ($namesilo) {
-            $registry->register('namesilo', RegistrarRegistry::CREDENTIAL_KEYS['namesilo'], $namesilo, static function (AccountBinding $binding, #[\SensitiveParameter] array $credentials): NameSilo\Driver {
-                if ($caps=\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed()) {
-                    return new NameSilo\Driver(new NameSilo\Client($binding,$credentials['api_key']),$caps->actions($binding));
-                }
-                throw new \DomainException(FreshInstallation::MESSAGE);
-            });
-        }
-    }
 }

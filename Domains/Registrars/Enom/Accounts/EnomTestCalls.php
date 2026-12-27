@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 /**
  * The single-request Purchase scope and the typed "refused before sending" path.
  * TestReservationPolicy counts TEST sends; EnomLiveCalls reserves LIVE days.
@@ -28,7 +29,7 @@ final class EnomTestCalls
     /** Open a single-request Purchase scope; it is armed after preflight and before seal. */
     public static function withPurchase(AccountBinding $binding, \Closure $work, ?int $operationId=null,string $action='registration'): mixed
     {
-        if ($binding->registrarKey!=='enom' || !in_array($action,['registration','transfer'],true) || ($binding->environment!==Environment::Test&&!($action==='transfer'?EnomTestTransfer::accepted($binding):EnomLive::enabled($binding,'registration'))) || ($operationId!==null&&$operationId<1)) { throw new EnomTestCallLimit; }
+        if ($binding->registrarKey!=='enom' || !in_array($action,['registration','transfer'],true) || ($binding->environment!==Environment::Test&&!($action==='transfer'?(new Accounts($binding))->featureAccepted('transfer'):EnomLive::enabled($binding,'registration'))) || ($operationId!==null&&$operationId<1)) { throw new EnomTestCallLimit; }
         if (self::$purchase!==null) { throw new EnomTestCallLimit; }
         self::$purchase=(object)['fingerprint'=>$binding->fingerprint,'operationId'=>$operationId,'reservedDay'=>null,'consumed'=>false];
         try { return $work(); } finally { self::$purchase=null; }

@@ -11,7 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Operations\DispatchSeal;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 /** Catalogue reads with separately admitted holding and sealed-attempt observation. */
 final readonly class CataloguePreview implements \Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver, \Paymenter\Extensions\Servers\Domains\Contracts\AcquisitionPriceReader
@@ -38,7 +37,7 @@ final readonly class CataloguePreview implements \Paymenter\Extensions\Servers\D
         throw new \DomainException('Domain reads require separate deployment composition.');
     }
     private function renewalReads(): bool
-    { return $this->allowsReconciliation && EnomTestRenewal::enabled($this->binding()); }
+    { return $this->allowsReconciliation && (new Accounts($this->binding()))->featureEnabled('renewal'); }
     public function readRenewalDomain(string $name, RequestContext $context): DriverResult
     { return $this->renewalReads() ? $this->driver->readRenewalDomain($name, $context) : throw new \DomainException('Renewal reads require separate deployment composition.'); }
     public function renewalAssessment(Query $query, RequestContext $context): DriverResult
@@ -51,7 +50,7 @@ final readonly class CataloguePreview implements \Paymenter\Extensions\Servers\D
         // A sealed attempt that may have been sent can read its domain facts. Reads never settle the charge or result.
         $observation=$attempt->seal===DispatchSeal::Sealed&&$attempt->sendState!==SendState::DefinitelyUnsent;
         $renewal=$attempt->query->action===Action::Renew&&Catalogue::readable($this->binding());
-        $transfer=$attempt->query->action===Action::Transfer&&(EnomTestTransfer::enabled($this->binding())||EnomLive::enabled($this->binding(),'catalogue'))&&(ReadCommand::validOrderId($attempt->transferReference)||$observation&&$attempt->transferNumberLost());
+        $transfer=$attempt->query->action===Action::Transfer&&((new Accounts($this->binding()))->featureEnabled('transfer')||EnomLive::enabled($this->binding(),'catalogue'))&&(ReadCommand::validOrderId($attempt->transferReference)||$observation&&$attempt->transferNumberLost());
         $captured = ReadCommand::validOrderId($attempt->providerReference) && $attempt->executionFacts;
         $history=($attempt->query->action===Action::Register||$renewal)&&$attempt->historyAcceptance?->covers($attempt,$context->now());
         if($attempt->binding->registrarKey!=='enom'||($attempt->binding->environment!==Environment::Test&&!EnomLive::enabled($this->binding(),'catalogue'))
