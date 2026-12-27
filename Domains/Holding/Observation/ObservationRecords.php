@@ -159,7 +159,7 @@ final class ObservationRecords
         try {
             if ($d->status!=='active') { return []; }
             $facts=$d->observation['facts']??[];
-            return ($facts['owned']??false) && ObservationProjection::matches($d,$facts) ? ($facts['verification']??[]) : [];
+            return ($facts['owned']??false) && ObservationProjection::matches($d,$facts) ? ContactCheck::visible($facts['verification']??[]) : [];
         } catch (\Illuminate\Contracts\Encryption\DecryptException) { return []; }
     }
     public static function current(Domain $d, ?\DateTimeImmutable $now=null): ?array

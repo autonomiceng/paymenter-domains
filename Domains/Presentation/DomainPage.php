@@ -235,6 +235,7 @@ final class DomainPage
             // A row whose family label says Checking counts too, even when it already shows the values we sent at registration.
             || ($family['state'] ?? null) === 'unknown' && empty($family['limited']) && empty($have['family_only']) && (($family['initial_read_pending'] ?? false) || ($family['read_checking'] ?? false));
     }
+    public const UNKNOWN_DEADLINE = 'Deadline unknown';
     public const VERIFY_BY = 'Verify before';
     /** The registrar's contact step for the owner, or for staff to pass on. The address is named only when it was read. A suspension for default contact details has its own step. */
     public static function verification(array $check, Reader $reader): ?string
@@ -246,7 +247,7 @@ final class DomainPage
         }
         $sent = isset($check['email']) ? ' sent to '.$check['email'] : '';
         if ($reader === Reader::Staff) {
-            $deadline = ($check['deadline_unknown'] ?? false) ? ' Deadline unknown.' : '';
+            $deadline = $state === ContactCheck::DeadlineUnknown ? ' '.self::UNKNOWN_DEADLINE.'.' : '';
             return 'Ask the owner to follow the verification link'.$sent.'.'.$deadline;
         }
         return 'Look for the verification email'.$sent.' and follow the link. Check spam too.';

@@ -57,6 +57,7 @@ foreach ([
     ObservationProjection::save($d->fresh(),new DomainSnapshot($b,$d->domain,true),TransferStatus::Unknown,$clock->now(),$batch['verification']??null);
     $verification=ObservationRecords::verification($d->fresh());
     same($expected,\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::managed($d->fresh(),null,30)[0],$status.' '.$raw);
+    same($required && !$due && $status!=='Suspended',$verification['deadline_unknown']??false,'Only an unreadable or missing suspension date needs staff');
     // Only the verification reply names where the link went. The registrant address from Contacts is never put in its place.
     same([$required,$required && $status==='Unverified'?'raa@example.com':null,$due,$status==='Suspended'? 'email':null],
         [$verification['required']??null,$verification['email']??null,$verification['due']??null,$verification['suspension']??null],$status);
@@ -105,6 +106,12 @@ $refresh=static function(?array $answer)use($d,$b,$clock):array {
     ObservationProjection::save($d->fresh(),new DomainSnapshot($b,$d->domain,true),TransferStatus::Unknown,$clock->now(),$answer);
     return ObservationRecords::verification($d->fresh());
 };
+$legacy=$d->fresh()->observation;
+$legacy['facts']['verification']=['required'=>true,'suspension'=>null,'due'=>'2027-01-04','email'=>'prior@example.com'];
+$d->update(['observation'=>$legacy]);
+$aged=$refresh(null);
+same(['verify_email',null,null],[\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::managed($d->fresh(),null,30)[0],
+    $aged['email'],$aged['due']],'A missed first refresh after upgrade hides stale details and preserves a dated warning');
 $suspended=$refresh(['required'=>true,'suspension'=>'email','email'=>'prior@example.com','due'=>null]);
 $missed=$refresh(null);
 same(['email',null,null,$suspended['request']],[$missed['suspension'],$missed['email'],$missed['checked_at'],$missed['request']],'A check without an answer lifts no suspension and starts no new request');

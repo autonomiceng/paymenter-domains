@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
-    HoldingReadRetry, ObservationProjection, ObservationWork, ReadState, ReadStates,
+    ContactCheck, HoldingReadRetry, ObservationProjection, ObservationWork, ReadState, ReadStates,
 };
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates, OwnedDomains, PendingOrder};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
@@ -321,7 +321,10 @@ final class DomainDecisions
         unset($order['unpaid']);
         [$state,$reason]=PendingOrder::orderStatus(DomainStates::managed($d,$op,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now())),$d,$order);
         $shared=['key'=>DomainStatus::key($state),...DomainStatus::for($state,$reason)];
-        if (in_array($state,DomainStatus::CONTACT,true)) { $shared=[...$shared,'owner'=>$shared['reason'],'reason'=>null]; }
+        if (in_array($state,DomainStatus::CONTACT,true)) {
+            $unknown=ContactCheck::of(ObservationRecords::verification($d))===ContactCheck::DeadlineUnknown;
+            $shared=[...$shared,'owner'=>$shared['reason'],'reason'=>null,'deadline_unknown'=>$unknown];
+        }
         if ($inputs['late']) { return StaffDomainStatus::late($shared); }
         return StaffDomainStatus::for($shared,$state,$d,$op,$inputs['alerts'],$inputs['renewal'],$inputs['waiting'],$inputs['orders_off']??false,$inputs['accounts']??null,$inputs['release']??null);
     }
@@ -346,7 +349,8 @@ final class DomainDecisions
             $sync==='paused'=>'Sync paused.',default=>null };
         // Shorten only the staff step. Keep its request link, attention flag and next check.
         $task=$noAccount?self::NO_ACCOUNT:$text;
-        $note=implode(' · ',array_filter([$status['owner']??null,ListNote::clause($task,$status['request']??null)]));
+        $deadline=($status['deadline_unknown']??false)?DomainPage::UNKNOWN_DEADLINE:null;
+        $note=implode(' · ',array_filter([$status['owner']??null,$deadline,ListNote::clause($task,$status['request']??null)]));
         return ['text'=>$note?:null,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:$status['next']??null];
     }
     /** Whether the Note asks staff to act (note()'s act), without its words: the Needs attention filter and count read only this. */
@@ -355,7 +359,7 @@ final class DomainDecisions
     /** $retries: a stopped sync retries daily, which needs nothing from staff. */
     private static function acts(array $status, ?string $sync, bool $noAccount, bool $retries): bool
     {
-        if ($noAccount) { return true; }
+        if ($noAccount || ($status['deadline_unknown']??false)) { return true; }
         $line=self::statusLine($status);
         return match(true) { $line!==null=>$sync==='failed'&&!str_contains($line,'Sync ')&&!$retries||$status['act'], $retries=>false, default=>$sync==='failed' };
     }

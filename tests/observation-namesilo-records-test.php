@@ -104,6 +104,10 @@ foreach ([
     same([$required,$required?'synthetic@example.com':null,null,$suspension],
         [$v['required']??null,$v['email']??null,$v['due']??null,$v['suspension']??null],$status);
 }
+$ms->info=['status'=>'Active'];
+$partial=$ns15->discover($request,$ctx());
+ObservationProjection::save($d->fresh(),new DomainSnapshot($binding,$d->domain,true),TransferStatus::Unknown,$clock->now(),$partial['verification']);
+same('contacts',ObservationRecords::verification($d->fresh())['suspension']??null,'Missing verification information cannot clear the last confirmed hold');
 // Editing the owner at the registrar can leave every profile ID unchanged.
 $retain=ObservationRecords::weekly($d->fresh(),$clock->now());
 $other=new \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest($binding,'other',$d->domain,'discovery',[],domainId:$d->id+1);

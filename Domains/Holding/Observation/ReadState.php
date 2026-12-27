@@ -12,7 +12,7 @@ final class ReadState
      * $absent: HoldingReadRetry::absent(). */
     public function __construct(public readonly ?object $job=null, public readonly bool $workStopped=false, public readonly bool $stopped=false,
         public readonly ?int $nextCheck=null, public readonly ?string $code=null, public readonly ?string $reason=null, public readonly bool $readable=true,
-        public readonly bool $staffHold=false, public readonly bool $absent=false) {}
+        public readonly bool $staffHold=false, public readonly bool $absent=false, public readonly bool $deadlineUnknown=false) {}
     /** A stop that reads again by itself heals without staff, unless a record hold still needs them. */
     public function needsStaff(): bool { return $this->stopped&&($this->nextCheck===null||$this->staffHold); }
 }
