@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\{Disposition, PrivacyMode, RequestBudget, RequestContext, RequestOrigin, Support};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ContactCheck;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
@@ -198,7 +199,7 @@ final class DomainManagement
             if (RegistrarRegistry::retainsDiscovery($op->registrar_key) && ManagementProgress::setting($op->action) === 'glue') { $projection['discovery_due']['glue'] = true; }
             // From here on the registrar may send its verification link to another address, whatever the reply says.
             if (isset($projection['facts']['verification']) && self::movesVerification($op)) {
-                $projection['facts']['verification'] = ['email'=>null, 'due'=>null] + $projection['facts']['verification'];
+                $projection['facts']['verification'] = ContactCheck::stale($projection['facts']['verification']);
             }
             if ($projection !== $seen) { $l['domain']->update(['observation'=>$projection]); }
             return $read;

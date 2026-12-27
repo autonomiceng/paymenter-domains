@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalRepeatWait, R
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, NoInvoice, RenewalAutoPay, RenewalCycles, RenewalRedemption, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ContactCheck, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
 /** The one DomainStatus state for a customer domain. The Domains list, the domain page, the service card and
@@ -45,12 +45,13 @@ final class DomainStates
         }
         if ($d->status === 'departed') { return self::departed($d); }
         if ($d->status !== 'active') { return [$d->status, null]; }
-        $check=ObservationRecords::verification($d);
+        $check=ContactCheck::of(ObservationRecords::verification($d));
         return match (true) {
             $daysLeft === null => ['active_no_expiry', null],
             $daysLeft < 0 => [RenewalRedemption::current($d) ? 'redemption' : 'expired', null],
-            isset($check['suspension']) => ['suspended', DomainStatus::SUSPENDED[$check['suspension']] ?? null],
-            $check['required'] ?? false => ['verify_email', null],
+            $check === ContactCheck::UpdateContacts => ['suspended', DomainStatus::SUSPENDED['contacts']],
+            $check === ContactCheck::Suspended => ['suspended', DomainStatus::SUSPENDED['email']],
+            $check !== ContactCheck::Quiet => ['verify_email', null],
             $daysLeft === 0 => ['expires_today', null],
             default => ['active', null],
         };

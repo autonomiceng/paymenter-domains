@@ -83,8 +83,7 @@ final class ObservationProjection
             ||substr($facts['expiry'],0,10)!==$d->provider_expires_at->format('Y-m-d')){return false;}
         $p['drift']=false;$d->update(['observation'=>$p]);ReadNotices::clear($d,ReadNotices::DRIFT);return true;
     }
-    /** @param bool $asked this run also read the records, where Enom answers for the email check */
-    public static function save(Domain $d, ?DomainSnapshot $facts, TransferStatus $transfer, \DateTimeImmutable $now, ?array $verification=null, bool $asked=false): void
+    public static function save(Domain $d, ?DomainSnapshot $facts, TransferStatus $transfer, \DateTimeImmutable $now, ?array $verification=null): void
     {
         $p=$d->observation??[];
         if ($facts) {
@@ -93,16 +92,8 @@ final class ObservationProjection
                 'precision'=>$facts->expiry?->precision->value,'source'=>$facts->expiry?->source,'timezone'=>$facts->expiry?->timezone,
                 'auto_renew'=>$facts->providerAutoRenew,'privacy'=>$facts->privacy,'locked'=>$facts->locked,'active'=>$facts->active,'at'=>$now->format(DATE_ATOM)];
             // The primary reply can establish suspension even when discovery did not read a destination.
-            $check=$verification??$facts->verification;
-            // A check that got no answer lifts no suspension. Where its link went, and by when, may have changed.
-            if ($asked && $check===null && ($last['suspension']??null)!==null) { $check=['required'=>$last['required'],'suspension'=>$last['suspension']]; }
-            if ($check) {
-                $email=$check['email']??null;
-                $needed=$check['required']===true;
-                $p['facts']['verification']=['required'=>$check['required'],'suspension'=>$check['suspension'],
-                    'email'=>$needed && is_string($email) && filter_var($email,FILTER_VALIDATE_EMAIL)?$email:null,
-                    'due'=>$needed?($check['due']??null):null];
-            }
+            $check=ContactCheck::record($verification??$facts->verification,$last,$now);
+            if ($check) { $p['facts']['verification']=$check; }
             // Drift is diagnostic; confirmed expiry and the billing anchor never follow observations.
             $p['drift']=$facts->owned!==true||$facts->providerAutoRenew!==false
                 || ($facts->expiry!==null&&$d->provider_expires_at!==null&&substr($facts->expiry->value,0,10)!==$d->provider_expires_at->format('Y-m-d'));

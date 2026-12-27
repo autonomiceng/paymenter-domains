@@ -63,8 +63,9 @@ final class ObservationReader implements ReadPort
     {
         $domain=$reply->value('domain','');
         if (!is_string($domain) || ($domain!=='' && strcasecmp($domain,$name)!==0)) { return null; }
-        $suspended=Driver::flag($reply->value('issuspended'))===true || $reply->value('verificationstatus')==='Suspended';
-        $required=match ($reply->value('verificationstatus')) {
+        $status=$reply->value('verificationstatus');
+        $suspended=Driver::flag($reply->value('issuspended'))===true || $status==='Suspended';
+        $required=match ($status) {
             'Verified'=>false, 'Unverified','Pending Suspension','Suspended'=>true, default=>null,
         };
         if ($required===null || $suspended && !$required) { return null; }
@@ -72,7 +73,10 @@ final class ObservationReader implements ReadPort
         $due=null;
         if ($required && !$suspended && is_string($raw) && preg_match('~^(\d{1,2})/(\d{1,2})/(\d{4})(?: \d{1,2}:\d{2}:\d{2} [AP]M)?$~D',$raw,$m)
             && checkdate((int)$m[1],(int)$m[2],(int)$m[3])) { $due=sprintf('%04d-%02d-%02d',$m[3],$m[1],$m[2]); }
-        return ['required'=>$required,'suspension'=>$suspended?'email':null,'due'=>$due,'email'=>$reply->value('emailaddress')?:null];
+        // Unverified is also the normal state of names with no outstanding request.
+        if ($status==='Unverified' && !$suspended && ($raw===null || $raw==='')) { $required=false; }
+        return ['required'=>$required,'suspension'=>$suspended?'email':null,'due'=>$due,'email'=>$reply->value('emailaddress')?:null,
+            'deadline_unknown'=>$required && !$suspended && $due===null];
     }
     private function get(ManagementRequest $r,RequestContext $c,R $command): ProtocolResult
     {

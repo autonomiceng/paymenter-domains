@@ -111,7 +111,9 @@ final class ObservationRecords
     public static function failPrimary(Domain $d, \DateTimeImmutable $now, string $code='read_failed', ?string $detail=null): void
     {
         $p=$d->observation??[];
-        unset($p['facts']['verification']);
+        if (isset($p['facts']['verification'])) {
+            $p['facts']['verification']=ContactCheck::stale($p['facts']['verification']);
+        }
         $p['record_failure']=['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'code'=>$code]+($detail!==null?['detail'=>$detail]:[]);
         if (!self::held($d)) { $p['record_hold']=[...$p['record_failure'],'reason'=>$code]; }
         $d->update(['observation'=>$p]);
