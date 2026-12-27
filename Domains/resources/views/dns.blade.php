@@ -37,7 +37,8 @@
 <dl class="domains-dns-servers">@foreach (array_filter(['Previous nameservers' => $moving['now'], $moving['free'] ? 'New nameservers, free' : 'New nameservers' => $moving['new']]) as $label => $names)<div><dt>{{ $label }}</dt><dd>@include('domains::management.nameserver-list', ['servers' => $names])</dd></div>@endforeach</dl>
 @endif
 </div>
-@if ($page->partial)<p class="domains-dns-none">We couldn’t check SRV records. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</p>@endif
+@if ($page->hostsUnread())<p class="domains-dns-none">{{ OwnerRecords::HOSTS_UNREAD }}</p>
+@elseif ($page->partial)<p class="domains-dns-none">We couldn’t check SRV records. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</p>@endif
 @if ($saved['ready'] ?? false)
 {{-- The same confirm step as the Nameservers editor on the domain page. --}}
 <form method="POST" action="{{ $here }}" data-confirm>

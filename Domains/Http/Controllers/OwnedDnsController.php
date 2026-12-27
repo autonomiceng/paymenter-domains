@@ -41,7 +41,7 @@ final readonly class OwnedDnsController
             !$page->editable||$page->unsupported()=>null,
             $page->failed!==null=>$page->failed,
             $entry!==null=>['key'=>$entry['key'],'row'=>$entry['row'],'delete'=>$request->boolean('delete')],
-            $request->boolean('add')&&!$page->full=>['key'=>null,'row'=>DnsRecord::blank('A')],
+            $request->boolean('add')&&!$page->full=>['key'=>null,'row'=>DnsRecord::blank($page->hostsUnread()?'SRV':'A')],
             default=>null,
         };
         return $this->page($request,$d,$page,$form,switch:!$form&&$request->boolean('switch')&&($page->saved['ready']??false)?'ask':null);

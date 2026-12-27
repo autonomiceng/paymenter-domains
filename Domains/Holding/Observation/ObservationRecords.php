@@ -95,7 +95,11 @@ final class ObservationRecords
         $at=$now->format(DATE_ATOM);
         foreach ($lists as $kind=>$family) {
             $family=RecordInventory::family($kind,$family,$d->registrar_key,$d->domain);
-            if ($family['state']!=='complete') { throw new \DomainException('Incomplete DNS list.'); }
+            if ($family['state']!=='complete') {
+                // An unread sibling cannot inherit an older editor's complete list.
+                $record['families'][$kind]=['state'=>'unknown','records'=>[],'at'=>$at,'sequence'=>$p['management_sequence']??0];
+                continue;
+            }
             if (isset($record['format'])) { $record['expected_families'][$kind]='supported'; }
             $record['families'][$kind]=[...$family,'at'=>$at,'sequence'=>$p['management_sequence']??0,'last_good'=>['at'=>$at,'records'=>$family['records']]];
         }

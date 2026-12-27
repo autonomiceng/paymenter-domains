@@ -165,7 +165,7 @@ final class DomainEditActions
         $saved=$m['saved']&&$d->registrar_key==='enom';
         $readOnly=static fn(Get $get)=>filled($get('unsupported'));
         if ($saved && $kind==='dns') {
-            $records->hidden($readOnly);
+            $records->hidden(fn(Get $get)=>!filled($get('preimage_digest')) || $readOnly($get));
             $fixed[] = Hidden::make('unsupported');
             $fixed[] = Text::make(fn(Get $get)=>$get('unsupported'))->visible($readOnly);
             $fixed[] = Checkbox::make('remove_unsupported')->label(OwnerRecords::REMOVE)->visible($readOnly)->accepted();
@@ -179,10 +179,19 @@ final class DomainEditActions
             try {
                 app(DomainObservation::class)->savedDns($d,CallConsumer::StaffManagement);
                 $lists=OwnerRecords::forDomain($d);
-                if (!isset($lists[$kind])) { throw new \DomainException; }
+                if (!isset($lists['dns']) && !isset($lists['srv'])) { throw new \DomainException; }
             } catch (\Throwable) {
                 Notification::make()->warning()->title(OwnerRecords::SAVED_UNAVAILABLE)->send();
                 $action->cancel();
+            }
+            if (!isset($lists['dns']) && $kind==='dns') {
+                $action->modalDescription(OwnerRecords::HOSTS_UNREAD)->modalSubmitAction(false);
+                $schema->fill([]);
+                return;
+            }
+            if (!isset($lists['srv'])) {
+                Notification::make()->warning()->title('We couldn’t read SRV records. Try again later.')->send();
+                if ($kind==='srv') { $action->cancel(); }
             }
             $all=$formRows($lists[$kind]);$unsupported=null;
             if (array_column($all,'unsupported')) {

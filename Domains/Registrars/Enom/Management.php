@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomPurchaseS
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Capabilities, Capability, Environment, RequestContext, Support,
 };
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, ReadFailure, ReadRefusal};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, ManagementCommand as M, ProtocolResult, ReadCommand as R, ResponseParser};
 final class Management extends ManagementProtocol
@@ -91,25 +91,23 @@ final class Management extends ManagementProtocol
         $this->owned($r,$c,$c->observationReply($r->name,R::Info->value));
         $out['glue']['records']=array_filter($knownGlue,fn($ip)=>$ip!=='');
         $lists=['dns'=>R::Hosts,'srv'=>R::Srv];
-        if ($r->action==='saved_dns') {
-            foreach ($lists as $kind=>$command) {
-                $out[$kind]=['state'=>'complete','records'=>ManagementRead::records($this->get($r,$c,$command),$kind,saved:true)];
-            }
-            return $out;
-        }
-        if (\Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns::delegation('enom',$r->payload()['nameservers']??[])===false) {
+        $saved=$r->action==='saved_dns';
+        if (!$saved && \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns::delegation('enom',$r->payload()['nameservers']??[])===false) {
             $out['not_applicable']=array_keys($lists);
             $lists=[];
         }
-        foreach ($lists+['ds'=>R::Ds] as $kind=>$command) {
+        foreach ($lists+($saved?[]:['ds'=>R::Ds]) as $kind=>$command) {
             try {
                 $v=$this->get($r,$c,$command);
-                $out[$kind]=['state'=>'complete','records'=>ManagementRead::records($v,$kind)];
+                $out[$kind]=['state'=>'complete','records'=>ManagementRead::records($v,$kind,saved:$saved)];
             } catch (\Throwable $error) {
+                // The two saved lists are independent. A refusal stops further calls but leaves a completed list usable.
+                if ($saved && $error instanceof ReadRefusal && $out['dns']['state']==='complete') { return $out; }
                 if ($error instanceof CaaRecords) { $out[$kind]['caa']=true; }
                 if (!ReadFailure::family($out,$kind,$error)) { return $out; }
             }
         }
+        if ($saved) { return $out; }
         $limit=max(0,min(13,$maxGlueReads,$c->budget->remaining()-$reservedReads));
         foreach (array_slice($knownGlue,0,$limit,true) as $host=>$prior) {
             try {

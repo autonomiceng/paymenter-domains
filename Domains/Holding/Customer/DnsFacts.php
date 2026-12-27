@@ -17,7 +17,8 @@ final class DnsFacts
     {
         return AccountPageReads::during(static function() use($owners,$d,$sent): ?DnsPage {
             $page=$owners->present($d);
-            return !isset($page->management['dns']['records'])||$page->redemption?null:DnsPage::of($page,self::of($d,$page,$sent));
+            $available=isset($page->management['dns']['records']) || ($page->management['dns']['saved']??false)&&isset($page->management['srv']['records']);
+            return $available&&!$page->redemption?DnsPage::of($page,self::of($d,$page,$sent)):null;
         });
     }
     /** left: what an unfinished or failed save still asks for (OwnerRecords::left). ending: how a failed one ended. sending, moving, saved: as DnsPage takes them. */

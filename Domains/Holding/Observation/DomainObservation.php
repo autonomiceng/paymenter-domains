@@ -123,6 +123,7 @@ final class DomainObservation
             new RequestBudget(3),$this->clock,AccountReadBudget::reading($this->budget),stopOnReadFailure:true,deferOnReservationLimit:true);
         $request=new ManagementRequest($binding,'saved-dns:'.$seed->id,$seed->domain,'saved_dns',[],$seed->provider_domain_id,domainId:(int)$seed->id);
         $lists=$port->discover($request,$ctx);
+        if ($lists['dns']['state']!=='complete' && $lists['srv']['state']!=='complete') { throw new ReadDeferred(self::UNAVAILABLE); }
         FreshTransaction::run(function()use($seed,$stamp,$binding,$port,$lists){
             $l=HoldingLocks::take($seed);$this->available($l);$this->bindings->requireReadableLocked($l['server'],$l['account']);
             $binding->requireMatch(AccountBindings::binding($l['account']));
