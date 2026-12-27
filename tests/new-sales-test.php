@@ -9,7 +9,7 @@ use App\Models\Server;
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount, WhatYouSell};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, TldResource};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, SalesSetup, StaffCatalogue, Writer};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{TldFacts, TldRegistrar};
@@ -131,6 +131,15 @@ Auth::setUser($staff);
 
 // The page: one confirmation for all of it.
 $page = static function () use ($staff, $here) { AccountPageReads::end(); return Livewire::actingAs($staff)->test(RegistrarAccount::class, ['account' => $here]); };
+// Even an account with no domains needs an import route. Preview stays separate from permission to confirm.
+$import=DomainResource::getUrl('adopt',['account'=>$here]);
+foreach ([false,true] as $allowed) {
+    AccountPageReads::end();
+    $viewer=staffUser($allowed?[Staff::VIEW,Staff::ADOPT_PREVIEW]:[Staff::VIEW]);
+    $html=Livewire::actingAs($viewer)->test(RegistrarAccount::class,['account'=>$here])->assertSuccessful()->html();
+    same($allowed,str_contains($html,'href="'.e($import).'"'),'Only a previewer can open this account’s import');
+}
+Auth::setUser($staff);
 $switch = setupAction('sales', $here);
 $page()->mountAction($switch)->assertActionMounted($switch)->callMountedAction(['stay' => true]);
 same([false, $pointed], [$account($here)->sales_enabled, $sellers()], 'Turn off alone leaves the TLDs here');

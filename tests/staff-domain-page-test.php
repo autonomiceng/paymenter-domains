@@ -49,8 +49,8 @@ same(array_keys(Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::
 // The panel path to a review stays open when confirmation is disabled.
 $full=[Staff::VIEW,Staff::ADOPT_PREVIEW,Staff::ADOPT,'admin.domains.manage','admin.services.update'];$importer=staffUser($full);
 config(['domains.adoption.enabled'=>false]);
-$list->assertActionHidden('adopt');
-Livewire::actingAs(staffUser([Staff::VIEW,Staff::ADOPT_PREVIEW]))->test(ListDomains::class)->assertActionVisible('adopt');
+$list->assertActionDoesNotExist('adopt');
+Livewire::actingAs(staffUser([Staff::VIEW,Staff::ADOPT_PREVIEW]))->test(ListDomains::class)->assertActionDoesNotExist('adopt');
 
 // Real database dispatch/reservation is needed: Bus::fake cannot prove unique-lock admission for two staff.
 $syncQueue=config('queue');$syncCache=config('cache.default');$secondSyncStaff=staffUser($full);$reservedSync=null;$syncJob=null;

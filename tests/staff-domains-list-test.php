@@ -81,7 +81,6 @@ foreach($missing as $i=>$id){$row=$records[$id];$sync=$i<4?'failed':null;
     same($sync,StaffDomainSync::sync($row),'Direct callers still lazily read the identity and stopped state');
     $decided=(fn(Domain $d):array=>$this->row($d))->call($listPage,$row);
     same([$sync,true,null],[$decided['sync'],$decided['note']['act'],$decided['note']['next']],'Missing accounts never falsely pause demo sync: a stopped read is stopped, staff act, no next check');
-    expect(str_starts_with((string)$columns['note']->record($row)->getState(),DomainDecisions::NO_ACCOUNT),'The Note leads with the missing account');
 }
 // A current renewal waiting for payment shares its invoice read across the list's Status and Note cells.
 $invoiceId=DB::table('invoices')->insertGetId(['user_id'=>$owner->id,'currency_code'=>'USD','status'=>'paid']);
@@ -101,4 +100,14 @@ DB::table('invoices')->where('id',$invoiceId)->update(['status'=>'pending']);
 [, $records]=$list();
 $inputs=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainInputs::for($records->values(),$accounts);
 same(null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::paidWaiting($inputs[$active->id]['renewal'],$accounts),'A later request reads changed payment state');
+$domain=$active->fresh();
+$observation=$domain->observation;
+$observation['facts']['verification']=['required'=>true,'due'=>'2027-01-04','suspension'=>null];
+$domain->update(['observation'=>$observation]);
+[, $records]=$list();
+$domain=$records[$active->id];
+$status=DomainDecisions::status($domain);
+same(['action_required',null,false],[$status['key'],$status['step'],$status['act']],'An unpaid renewal cannot take the contact step or create a staff task');
+$stopped=DomainDecisions::note($status,'failed');
+expect($stopped['act'] && str_starts_with($stopped['text'],$status['owner']),'The owner action stays first while a failed sync needs staff');
 echo "Staff Domains list: Auto-renew on every state, one demo-paused definition and a fixed query count passed.\n";$nativeSuccessful=true;

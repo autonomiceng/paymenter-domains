@@ -55,7 +55,10 @@ final class StaffDomainStatus
         $named = null;
         if (!$specific) {
             if ($alerts) { $top = self::topAlert($alerts, $departed); [$step, $request] = self::alert($top, $d); $act = true; $named = $top['code']; }
-            elseif ($renewal && in_array($state, ['active', 'expires_today', 'verify_email', 'suspended'], true)) { [$step, $request, $act] = self::renewal($renewal, $accounts, $release); }
+            elseif ($renewal && in_array($state, ['active', 'expires_today', ...DomainStatus::CONTACT], true)) {
+                [$step, $request, $act] = self::renewal($renewal, $accounts, $release);
+                if (isset($shared['owner']) && !$act) { $step = null; }
+            }
         }
         // A paid order can wait without a scheduled read. Another open alert still leads.
         $next = null;

@@ -247,7 +247,11 @@ class RegistrarAccount extends DetailPage
         }
         try { $domains = DomainResource::getUrl('index', ['filters' => ['server_id' => ['value' => (string) $s->id]]]); } catch (\Throwable) { $domains = null; }
         $count = Domain::where('server_id', $s->id)->count();
-        return [...$rows, [...self::fact('Domains', (string) $count), 'buttons' => $count === 0 ? [] : [self::named(Sheet::go('view_domains', 'View', $domains), 'View domains')]], ...$requests];
+        $buttons = $count === 0 ? [] : [self::named(Sheet::go('view_domains', 'View', $domains), 'View domains')];
+        if (Staff::can(Staff::ADOPT_PREVIEW)) {
+            $buttons[] = Sheet::go('adopt', 'Import domains', DomainResource::getUrl('adopt', ['account'=>$s->id]));
+        }
+        return [...$rows, [...self::fact('Domains', (string) $count), 'buttons' => $buttons], ...$requests];
     }
     private function balanceRows(Account $a): array
     {

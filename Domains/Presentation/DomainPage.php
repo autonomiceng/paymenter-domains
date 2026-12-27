@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ContactCheck;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
@@ -234,16 +235,21 @@ final class DomainPage
             // A row whose family label says Checking counts too, even when it already shows the values we sent at registration.
             || ($family['state'] ?? null) === 'unknown' && empty($family['limited']) && empty($have['family_only']) && (($family['initial_read_pending'] ?? false) || ($family['read_checking'] ?? false));
     }
-    public const VERIFY_BY = 'Verify email by';
+    public const VERIFY_BY = 'Verify before';
     /** The registrar's contact step for the owner, or for staff to pass on. The address is named only when it was read. A suspension for default contact details has its own step. */
     public static function verification(array $check, Reader $reader): ?string
     {
-        $suspension = $check['suspension'] ?? null; $email = $check['email'] ?? null; $steps = [];
-        if ($suspension === 'contacts') { $steps[] = 'update the domain’s contact details.'; }
-        if (($check['required'] ?? null) === true || $suspension === 'email') {
-            $steps[] = 'use the verification link '.($email ? "sent to $email." : 'in the registrar’s email.');
+        $state = ContactCheck::of($check);
+        if ($state === ContactCheck::Quiet) { return null; }
+        if ($state === ContactCheck::UpdateContacts) {
+            return $reader === Reader::Staff ? 'Ask the owner to update the domain’s contact details.' : 'Update the domain’s contact details.';
         }
-        return $steps ? implode(' ', array_map(static fn (string $step) => $reader === Reader::Staff ? 'Ask the domain owner to '.$step : ucfirst($step), $steps)) : null;
+        $sent = isset($check['email']) ? ' sent to '.$check['email'] : '';
+        if ($reader === Reader::Staff) {
+            $deadline = ($check['deadline_unknown'] ?? false) ? ' Deadline unknown.' : '';
+            return 'Ask the owner to follow the verification link'.$sent.'.'.$deadline;
+        }
+        return 'Look for the verification email'.$sent.' and follow the link. Check spam too.';
     }
     /** The slots under the title, including Status when a payment is processing. Each has a value or is missing with its cause, and may carry its state, its date, a note, a time in it, a link and Contact support. */
     public static function slots(OwnedDomain $d, ?DomainSummary $s, ?string $support, ?DomainSheet $sheet = null): array

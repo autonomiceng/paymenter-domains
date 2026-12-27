@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages;
 use Carbon\CarbonImmutable;
-use Filament\Actions\Action;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\{Admin\Resources\DomainResource, Registrars\Dispatch\Accounts, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{NavigationCount, Sheet, StaffTabs};
@@ -31,11 +30,6 @@ class ListDomains extends RecordListPage
     public function getBreadcrumbs(): array { return []; }
     public function getSubNavigation(): array { return StaffTabs::domains('All domains'); }
     protected function head(): Head { return Head::make('Domains', Reader::Staff); }
-    protected function actions(): array
-    {
-        return [Action::make('adopt')->label('Import domains')->url(DomainResource::getUrl('adopt'))
-            ->visible(fn (): bool => Staff::can(Staff::ADOPT_PREVIEW))];
-    }
     /** Each held registrar account says what its paid orders wait for, with its request. A section starts with its one
      * notice, so each account gets its own section. */
     protected function notices(): array
@@ -101,8 +95,8 @@ class ListDomains extends RecordListPage
             $suspected=self::suspected($record);
             if ($suspected===null) { return DomainDecisions::UNREADABLE; }
             if (!$suspected) {
-                $clause=\Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote::clause($state,$this->status($record)['request']??null); $next=$this->note($record)['next'];
-                return $next===null?$clause:new \Illuminate\Support\HtmlString(e($clause).'. '.view('domains::components.panel.fact',['fact'=>Fact::next($next,'Next check')])->render());
+                $next=$this->note($record)['next'];
+                return $next===null?$state:new \Illuminate\Support\HtmlString(e($state).'. '.view('domains::components.panel.fact',['fact'=>Fact::next($next,'Next check')])->render());
             }
             $cause=DomainDecisions::alertCause('departure_review',$record);$delayed=\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::attention($record,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp())['state']==='delayed';
             return new \Illuminate\Support\HtmlString(($delayed?Value::state(State::Delayed,Reader::Staff,'Check the departure. Expires '.(Fact::day($record->provider_expires_at)?->text??'unknown').'.'):Value::fact(Fact::entered($cause)))->toHtml());

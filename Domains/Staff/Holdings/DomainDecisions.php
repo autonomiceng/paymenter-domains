@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts,RequestRows};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts,ListNote,RequestRows};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -334,7 +334,7 @@ final class DomainDecisions
     { return implode(' ',array_map(StaffDomainStatus::sentence(...),array_filter([$status['reason'],$status['step']])))?:null; }
     /** The Note in the Domains list: the status line, or what a sync problem needs. $act: staff have a job here, so the note is amber.
      * 'next': when the automatic check this note waits on runs (a failed read's daily retry, or the request's registrar check), a time the list shows after it.
-     * The Registrar column is hidden by default, so a missing registrar account leads the note. $read: the domain's read state, else read here.
+     * An owner step leads even when staff have a separate task. $read: the domain's read state, else read here.
      * @return array{text:?string,act:bool,next:?int} */
     public static function note(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadState $read=null): array
     {
@@ -344,8 +344,10 @@ final class DomainDecisions
         $text=match(true) { $line!==null=>$sync==='failed'&&!str_contains($line,'Sync ')&&$retry===null?'Sync stopped. '.$line:$line,
             $retry!==null=>$retry->reason,$sync==='failed'=>'Sync stopped. '.StaffDomainSync::stoppedStep($d,' on the domain'),
             $sync==='paused'=>'Sync paused.',default=>null };
-        // The owner's contact step fills only a Note with nothing of its own, so it never takes a staff item's place, link or next check.
-        return ['text'=>$noAccount?trim(self::NO_ACCOUNT.' '.$text):$text??$status['owner']??null,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:$status['next']??null];
+        // Shorten only the staff step. Keep its request link, attention flag and next check.
+        $task=$noAccount?self::NO_ACCOUNT:$text;
+        $note=implode(' · ',array_filter([$status['owner']??null,ListNote::clause($task,$status['request']??null)]));
+        return ['text'=>$note?:null,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:$status['next']??null];
     }
     /** Whether the Note asks staff to act (note()'s act), without its words: the Needs attention filter and count read only this. */
     public static function act(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadState $read=null): bool
