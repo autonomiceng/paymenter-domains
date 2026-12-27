@@ -189,7 +189,8 @@ final class HoldingObservationWork
             if(!$job){return $result??($open?'idle':'read_deferred');}
             $code=$this->observe($job,$guard,$limit);
             $result??=$code;
-            if($code==='read_deferred'){break;}
+            // Let the next turn try another name after a failed read, rather than spending another timeout now.
+            if(in_array($code,['read_deferred','read_failed','read_deadline'],true)){break;}
         }
         return $result??'read_deferred';
     }
