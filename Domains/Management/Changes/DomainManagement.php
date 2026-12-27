@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, LiveReservations, WriteAcceptance, WriteFeatures,
+    AccountBindings, CallReservations, WriteAcceptance, WriteFeatures,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
@@ -59,7 +59,7 @@ final class DomainManagement
         if (!ManagementSequence::prepare($id, $this, $driver, $origin, $this->clock->now(), $seconds)) { return Operation::findOrFail($id); }
         try {
             $op = Operation::findOrFail($id);
-            return LiveReservations::forManagement($op, fn () => $driver->withinReservation($op, fn (int $refusals) =>
+            return CallReservations::forManagement($op, fn () => $driver->withinReservation($op, fn (int $refusals) =>
                 EntryDeadline::run($this->clock, fn ($deadline) => $this->runEntered($id, $driver, $origin, $deadline, $refusals), $seconds)));
         } catch (WriteHeld $e) {
             return $e->reason === 'write_acceptance_required' ? Operation::findOrFail($id) : throw $e;

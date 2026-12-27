@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueDiscoveryLimit,
 use Paymenter\Extensions\Servers\Domains\Holding\{History\RegistrarChanges, Retention\DepartureChecks};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, LiveReservations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, CallReservations};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer,Profiles,RegistrarRegistry};
@@ -59,7 +59,7 @@ final class DomainObservation
                     if ($dedicated!==null) { $capabilities=$port->observationCapabilities(); }
                     if (Profiles::of($binding->registrarKey)?->glueByHost) { $knownGlue=GlueRecords::known($seed,$knownGlue,$snapshot?->nameservers?->nameservers??[]); }
                     $r=new \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest($binding,'observation:'.$seed->id,$seed->domain,'discovery',[],$seed->provider_domain_id,domainId:(int)$seed->id);
-                    $records = LiveReservations::forConsumer($scheduled ? CallConsumer::Discovery : CallConsumer::Staff,
+                    $records = CallReservations::forConsumer($scheduled ? CallConsumer::Discovery : CallConsumer::Staff,
                         fn () => $port->discover($r, $ctx, $knownGlue));
                     // A family the current delegation does not use is not expected, so it never holds the domain.
                     foreach ($records['not_applicable']??[] as $kind) { if (isset($capabilities['families'][$kind])) { $capabilities['families'][$kind]='unsupported'; } }
@@ -137,9 +137,9 @@ final class DomainObservation
             $reader=$this->bindings->reader($binding->serverId);
             $consumer = $scheduled ? CallConsumer::Holding : CallConsumer::Staff;
             if ($attempt) {
-                $result=LiveReservations::forConsumer($consumer, fn () => $reader->reconcile($attempt,$ctx)); $result->requireAttempt($attempt); $facts=$result->result()->evidence();
+                $result=CallReservations::forConsumer($consumer, fn () => $reader->reconcile($attempt,$ctx)); $result->requireAttempt($attempt); $facts=$result->result()->evidence();
                 $snapshot=$facts->domain; $transfer=$facts->transfer;
-            } else { $result=LiveReservations::forConsumer($consumer, fn () => $reader->readDomain($seed->domain,$ctx)); $binding->requireMatch($result->binding); $snapshot=$result->evidence()->domain; }
+            } else { $result=CallReservations::forConsumer($consumer, fn () => $reader->readDomain($seed->domain,$ctx)); $binding->requireMatch($result->binding); $snapshot=$result->evidence()->domain; }
             if ($snapshot) { $binding->requireMatch($snapshot->binding); if ($snapshot->name!==$seed->domain) { throw new \DomainException(self::NAME_CHANGED); } }
             if ($this->clock->now()>=$ctx->deadline) { throw new \DomainException(self::DEADLINE_REACHED); }
             if (!$snapshot&&$transfer===TransferStatus::Unknown) { throw new \DomainException(self::UNAVAILABLE); }

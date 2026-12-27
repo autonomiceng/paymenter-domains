@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveReservations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, CallReservations};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ProfileContactOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\RequestAlerts;
@@ -84,7 +84,7 @@ trait ManagementReadback
         [$r, $stamp, $token] = $read;
         $ctx = new RequestContext($r->binding, RequestOrigin::Background, $deadline, new RequestBudget(10), $this->clock, Runtime::limiter());
         try {
-            return LiveReservations::forManagement($op, fn () => $this->finish($seed, $id, $driver, $driver->observe($r, $ctx), $token, $stamp),
+            return CallReservations::forManagement($op, fn () => $this->finish($seed, $id, $driver, $driver->observe($r, $ctx), $token, $stamp),
                 reviewed: $reviewed);
         }
         catch (\Throwable $error) {

@@ -10,8 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{LiveReservations,LocalAccountEnrollment};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{CallReservations,LocalAccountEnrollment};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 expect(is_file(dirname(__DIR__).'/Domains/Registrars/NameSilo/AdmittedTransport.php'),'NameSilo must provide a budgeted, one-send admitted transport');
 // Namespaced cURL functions make accidental sockets impossible while exercising the physical boundary.
@@ -57,7 +57,7 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\Accoun
 $transport=new AdmittedTransport($binding,static function(bool $write)use(&$key,&$writeChecks):array {$writeChecks[]=$write;return ['api_key'=>$key];});
 $exchange=$transport->exchange();$origin='https://www.namesilo.com/apibatch';
 $read=fn()=>$transport->sendWithin(Api\Environment::Live,Api\RequestContext::Background,Api\RegistrarRequest::balance(),$key,20000);
-$ledger=new LiveReservations(new NameSiloLiveReservationPolicy);
+$ledger=new CallReservations(new NameSiloLiveReservationPolicy);
 $used=fn()=>$ledger->usage($binding);
 $deny=static function(callable $work):void {
     $before=$GLOBALS['wire']['sends'];$refused=false;
@@ -190,7 +190,7 @@ same([\RuntimeException::class,'NameSilo transport outcome unresolved.',['catego
 resetWire();
 // Existing management discovery lists glue through the read path and pays for exactly one call.
 resetWire();$before=$used();$listed=false;
-try{$listed=$exchange($origin,'listRegisteredNameServers',['domain'=>'example.com'],20000)==='{}';}catch(LiveReservationLimit){}
+try{$listed=$exchange($origin,'listRegisteredNameServers',['domain'=>'example.com'],20000)==='{}';}catch(CallRefused){}
 expect($listed,'Existing glue inventory read reaches the admitted transport');
 same(['used'=>$before['used']+1,'spend_micros'=>$before['spend_micros']],$used(),'Glue list reserves one call and no spend');
 same(1,$GLOBALS['wire']['sends'],'Glue list sends once without a mutation grant');
@@ -213,7 +213,7 @@ foreach(['extra key'=>$ds+['ttl'=>3600],'case alias'=>array_diff_key($ds,['keyTa
     'lowercase digest'=>['digest'=>strtolower($ds['digest'])]+$ds,'short digest'=>['digest'=>'AB']+$ds,'string key tag'=>['keyTag'=>'123']+$ds,
     'non-canonical domain'=>['domain'=>'Example.com']+$ds] as $label=>$p) {
     $grant->run('management',$id++,function()use($grant,$p,$label):void {
-        $refused=false;try{$grant->reserve('dnsSecAddRecord',$p);}catch(LiveReservationLimit|\DomainException){$refused=true;}
+        $refused=false;try{$grant->reserve('dnsSecAddRecord',$p);}catch(CallRefused|\DomainException){$refused=true;}
         expect($refused,'DS '.$label.' refused before the grant');
     });
 }
@@ -248,9 +248,9 @@ $grant->run('management',50,function()use($grant,$exchange,$origin,$deny):void {
     expect($grant->unconsumed(50),'No remaining whole millisecond refuses before consuming a mutation grant');
 });
 // Cross midnight after timeout calculation but before the final reserved-day check and physical handoff.
-$clock->instant=new \DateTimeImmutable('2026-11-02T23:59:59.500000Z');$reservedDay=LiveReservations::day();$before=$used();
+$clock->instant=new \DateTimeImmutable('2026-11-02T23:59:59.500000Z');$reservedDay=CallReservations::day();$before=$used();
 resetWire(['secondSetopt'=>static function()use($clock):void {$clock->instant=new \DateTimeImmutable('2026-11-03T00:00:00Z');}]);
-$rolloverRefused=false;try{$read();}catch(LiveReservationLimit){$rolloverRefused=true;}
+$rolloverRefused=false;try{$read();}catch(CallRefused){$rolloverRefused=true;}
 expect($rolloverRefused,'Read must refuse a reserved-day rollover during final cURL setup');
 same(2,$GLOBALS['wire']['setopts'],'Rollover occurs in the second cURL option update');
 same(0,$GLOBALS['wire']['sends'],'Read crossing its reserved day performs zero physical sends');

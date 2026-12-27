@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use App\Models\Server;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, PriceSource};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, PriceSource};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost, Facts, PricedFeed};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, CatalogueShare, EnomLiveActivation, LiveReservations, LocalAccountEnrollment,
+    AccountBindings, CatalogueShare, EnomLiveActivation, CallReservations, LocalAccountEnrollment,
     NameSiloFeatureSettings,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
@@ -50,9 +50,9 @@ final class Offers
     public static function share(AccountBinding $binding, string $identity): \Closure
     {
         $share = $binding->registrarKey === 'namesilo' && $binding->environment === Environment::Test
-            ? static fn (\Closure $read) => LiveReservations::withCheckoutHeadroom($binding->registrarKey, $identity, $read, CatalogueShare::PERCENT, $binding->environment)
-            : static fn (\Closure $read) => LiveReservations::withCatalogueShare($binding->registrarKey, $identity, $read, $binding->environment);
-        return $binding->registrarKey === 'namesilo' ? static fn (\Closure $read) => LiveReservations::forConsumer(CallConsumer::Catalogue, fn () => $share($read)) : $share;
+            ? static fn (\Closure $read) => CallReservations::withCheckoutHeadroom($binding->registrarKey, $identity, $read, CatalogueShare::PERCENT, $binding->environment)
+            : static fn (\Closure $read) => CallReservations::withCatalogueShare($binding->registrarKey, $identity, $read, $binding->environment);
+        return $binding->registrarKey === 'namesilo' ? static fn (\Closure $read) => CallReservations::forConsumer(CallConsumer::Catalogue, fn () => $share($read)) : $share;
     }
 
     /** Catalogue reads still open to this account now, at most 25. `$revision` fences the current credentials
@@ -64,7 +64,7 @@ final class Offers
         $policy = self::reservations($binding);
         if ($binding->registrarKey === 'enom' && !Enom\Catalogue::readable($binding)) { return 0; }
         if ($binding->registrarKey === 'namesilo') { $policy->requireFeature($binding, 'catalogue'); }
-        $reservations = new LiveReservations($policy, $binding->environment);
+        $reservations = new CallReservations($policy, $binding->environment);
         if ($policy instanceof NameSilo\TestReservationPolicy) {
             $cap = $policy->limits($binding)['daily_call_cap'] ?? null;
             if (!is_int($cap) || $cap < 1 || $cap > 100000) { return 0; }
@@ -107,18 +107,18 @@ final class Offers
     /** Whether a read held to this percentage of the account's daily calls could send now; an unreadable count throws. */
     public static function headroomOpen(AccountBinding $binding, int $percent): bool
     {
-        return (new LiveReservations(self::reservations($binding), $binding->environment))->headroomOpen($binding, $percent);
+        return (new CallReservations(self::reservations($binding), $binding->environment))->headroomOpen($binding, $percent);
     }
 
     /** Runs one read with every send it makes held to this percentage of the account's daily calls. */
     public static function withHeadroom(AccountBinding $binding, int $percent, \Closure $read): mixed
     {
         $identity = Account::where('server_id', $binding->serverId)->sole()->stable_identity;
-        return LiveReservations::withCheckoutHeadroom($binding->registrarKey, $identity, $read, $percent, $binding->environment);
+        return CallReservations::withCheckoutHeadroom($binding->registrarKey, $identity, $read, $percent, $binding->environment);
     }
 
     /** The daily call and spend limits that reserve this account's sends. */
-    public static function reservations(AccountBinding $binding): \Paymenter\Extensions\Servers\Domains\Contracts\LiveReservationPolicy
+    public static function reservations(AccountBinding $binding): \Paymenter\Extensions\Servers\Domains\Contracts\CallReservationPolicy
     {
         if ($binding->registrarKey === 'enom') {
             return $binding->environment === Environment::Test ? new TestReservationPolicy : new Enom\EnomLiveReservationPolicy;

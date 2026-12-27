@@ -2,10 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Contracts\LiveReservationPolicy;
+use Paymenter\Extensions\Servers\Domains\Contracts\CallReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 /** OTE-only limits. Local TEST composition does not grant any Live authority. */
-final class TestReservationPolicy implements LiveReservationPolicy
+final class TestReservationPolicy implements CallReservationPolicy
 {
     public function limits(AccountBinding $binding): array
     {

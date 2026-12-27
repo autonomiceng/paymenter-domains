@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Req
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestWriteReservation};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, ReadDeferred, ReadFailed};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, ReadDeferred, ReadFailed};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarFactories};
 use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, DomainManagement, ManagementRequest, ManagementResult};
@@ -145,7 +145,7 @@ abstract class ManagementProtocol implements ObservationReader
         catch (ReadDeferred|\PDOException $e) { throw $e; }
         catch (EnomTestCallLimit $limit) { throw new EnomTestCallLimit($limit->reason); }
         // Refused at our daily cap before sending: the failure keeps that cause instead of reading as no reply.
-        catch (LiveReservationLimit $e) { throw $e->cause()===null ? new \RuntimeException(self::TRANSPORT_UNAVAILABLE) : new ReadFailed($e->cause()); }
+        catch (CallRefused $e) { throw $e->cause()===null ? new \RuntimeException(self::TRANSPORT_UNAVAILABLE) : new ReadFailed($e->cause()); }
         catch (\Throwable $e) {
             // The failure stays what its callers know, and carries the fixed kind of a call that got no answer (SendFailure) for the log.
             $kind = $e instanceof SendFailure ? $e : $e->getPrevious();

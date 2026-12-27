@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
 use Paymenter\Extensions\Servers\Domains\Presentation\AccountStatus;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, LiveReservations, RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, CallReservations, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers, Profiles};
@@ -244,7 +244,7 @@ final class RegistrarFacts
             try {
                 $binding = AccountBindings::binding($account);
                 $limit = Offers::reservations($binding)->limits($binding)['daily_call_cap'] ?? 0;
-                $used = LiveReservations::loginUsage($binding->registrarKey, $account->stable_identity, $binding->environment);
+                $used = CallReservations::loginUsage($binding->registrarKey, $account->stable_identity, $binding->environment);
                 $counts = ['used'=>$used, 'limit'=>$limit];
             } catch (\Throwable) { $counts = null; }
         } else {
@@ -268,7 +268,7 @@ final class RegistrarFacts
         try {
             $binding = AccountBindings::binding($account);
             $policy = Offers::reservations($binding);
-            $calls = (new LiveReservations($policy, $binding->environment))->dailyCalls($binding);
+            $calls = (new CallReservations($policy, $binding->environment))->dailyCalls($binding);
             foreach (['commands', 'consumers'] as $group) { arsort($calls[$group]); }
             return [...$calls, 'limit'=>$policy->limits($binding)['daily_call_cap']];
         } catch (\Exception) { return null; }

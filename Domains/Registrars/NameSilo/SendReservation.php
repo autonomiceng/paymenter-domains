@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations;
-use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\LiveReservationLimit,Dispatch\CallConsumer};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CallRefused,Dispatch\CallConsumer};
 /** Worker-local transport guard. Armed after fresh funded admission, before the engine seals the attempt. */
 final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Contracts\WriteReservation
 {
@@ -16,7 +16,7 @@ final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Con
     public function run(string $feature,int $operationId,\Closure $work): mixed
     {
         $contact=in_array($feature,['registration_contact','transfer_contact'],true);
-        if($this->scope!==null||$operationId<1||(!$contact&&!in_array($feature,['registration','transfer','renewal','management'],true))){throw new LiveReservationLimit;}
+        if($this->scope!==null||$operationId<1||(!$contact&&!in_array($feature,['registration','transfer','renewal','management'],true))){throw new CallRefused;}
         $policyFeature=$contact?'management':$feature;
         $this->policy->requireFeature($this->binding,$policyFeature);
         $this->scope=['feature'=>$feature,'policy'=>$policyFeature,'contact'=>$contact,'id'=>$operationId,'grant'=>null,'consumed'=>false];
@@ -31,13 +31,13 @@ final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Con
     {
         OperationClaims::outside();
         $s=$this->scope;
-        if(!$s||$s['grant']!==null||$s['consumed']){throw new LiveReservationLimit;}
+        if(!$s||$s['grant']!==null||$s['consumed']){throw new CallRefused;}
         $feature=AdmittedTransport::feature($command);
-        if($feature!==$s['policy']||($s['contact']&&$command!=='contactAdd')||in_array($command,['registerDomain','transferDomain','renewDomain'],true)&&($cost===null||$cost->currency!=='USD'||!preg_match('/[1-9]/',$cost->amount))){throw new LiveReservationLimit;}
+        if($feature!==$s['policy']||($s['contact']&&$command!=='contactAdd')||in_array($command,['registerDomain','transferDomain','renewDomain'],true)&&($cost===null||$cost->currency!=='USD'||!preg_match('/[1-9]/',$cost->amount))){throw new CallRefused;}
         AdmittedTransport::parameters($command,$parameters);
         $this->policy->requireFeature($this->binding,$feature);
         $digest = self::digest($parameters);
-        [$day, $return] = (new LiveReservations($this->policy, $this->binding->environment))->reserveCall($this->binding, $command, $cost, CallConsumer::operation($s['feature']));
+        [$day, $return] = (new CallReservations($this->policy, $this->binding->environment))->reserveCall($this->binding, $command, $cost, CallConsumer::operation($s['feature']));
         $this->scope['grant'] = [$command, $digest, $day];
         $this->scope['return'] = $return;
     }
@@ -46,11 +46,11 @@ final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Con
     public function consume(string $command,#[\SensitiveParameter] array $parameters,\Closure $prepareDeadline): void
     {
         $s=$this->scope;$g=$s['grant']??null;
-        if(!$g||$s['consumed']||$g!==[$command,self::digest($parameters),LiveReservations::day()]){throw new LiveReservationLimit;}
+        if(!$g||$s['consumed']||$g!==[$command,self::digest($parameters),CallReservations::day()]){throw new CallRefused;}
         $this->policy->requireFeature($this->binding,$s['policy']);
-        if ($this->acceptsSend !== null && !($this->acceptsSend)($s['feature'],$command)) { throw new LiveReservationLimit; }
+        if ($this->acceptsSend !== null && !($this->acceptsSend)($s['feature'],$command)) { throw new CallRefused; }
         $prepareDeadline();
-        if ($g[2] !== LiveReservations::day()) { throw new LiveReservationLimit; }
+        if ($g[2] !== CallReservations::day()) { throw new CallRefused; }
         $this->scope['consumed']=true;
     }
     public function unconsumed(int $operationId): bool

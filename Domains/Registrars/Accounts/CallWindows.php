@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
 
 use Carbon\Carbon;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused;
 
 /** First-use windows. A new UTC row carries forward each count until its own 24 hours end. */
 final readonly class CallWindows
@@ -24,7 +24,7 @@ final readonly class CallWindows
         $day = $row ? ($times[self::DAY] ?? null) : 0;
         $catalogue = $row ? ($times[self::CATALOGUE] ?? null) : 0;
         if (!is_int($day) || !is_int($catalogue) || ($row && ($day < 1 || ($row->catalogue_used && $catalogue < 1)))) {
-            throw new LiveReservationLimit;
+            throw new CallRefused;
         }
         return new self($day > $now ? (int)$row->used : 0, $catalogue > $now ? (int)$row->catalogue_used : 0,
             $day > $now ? $day : $now + 86400, $catalogue > $now ? $catalogue : 0);

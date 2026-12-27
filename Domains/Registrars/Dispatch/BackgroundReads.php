@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused;
 
 /** Scheduled holding refreshes and transfer checks stop at half of an account's daily calls, so checkout, staff Sync now
  * and renewals keep the rest. */
@@ -15,7 +15,7 @@ final class BackgroundReads
     public static function open(AccountBinding $binding): bool
     {
         try { return Offers::headroomOpen($binding, self::PERCENT); }
-        catch (LiveReservationLimit) { return true; }
+        catch (CallRefused) { return true; }
     }
 
     /** Runs one background read with every send it makes held to the share. */

@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDispatch, RuntimeWork};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{LiveActivation, LiveReservations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{LiveActivation, CallReservations};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule};
@@ -213,7 +213,7 @@ $order = Domain::where('domain', $name)->sole()->operations()->sole();
 App\Helpers\ExtensionHelper::addPayment($order->invoice_id, null, $order->amount);
 $cap = 'domains.enom_live.accounts.live-uid.daily_call_cap';
 $allowed = config($cap);
-config([$cap => (int) DB::table(EnomLiveCallSchema::TABLE)->where('day', LiveReservations::day())->value('used')]);
+config([$cap => (int) DB::table(EnomLiveCallSchema::TABLE)->where('day', CallReservations::day())->value('used')]);
 $run($order);
 config([$cap => $allowed]);
 $order->refresh();

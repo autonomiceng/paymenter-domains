@@ -41,7 +41,7 @@ named below; read them for exact types. History of how the model got here lives 
 | `domains_public_read_pool` | `window_at`, `lease_until`, `backoff_until` | | | |
 | `domains_events` | | `occurred_at` (UTC) | | |
 | `domains_native_intents`, `domains_user_deletions` | | `created_at` (app time zone) | | |
-| `domains_enom_live_calls` | | | | `day`: `string(10)` UTC `Y-m-d` (`LiveReservations::day`) |
+| `domains_enom_live_calls` | | | | `day`: `string(10)` UTC `Y-m-d` (`CallReservations::day`) |
 
 - UTC `dateTime`: attempt and evidence times are written by `OperationAttempts::at`, event times by `Audit`. They
   hold UTC wall time, so no session time zone converts them.
@@ -93,7 +93,7 @@ Steps, attempts and evidence reference their parent with restricting foreign key
 | `domains_read_budgets` (`Holding/Observation/ObservationSchema.php`) | Per-account read window, leases, next daily and manual read times, and the login pause: `login_refused` is what the registrar refused (`key`, or `address` with the IP address it named), null while the login works, and `login_refused_at` is the last refusal. The outage wait: `down_since` is the first call that got no reply with none answered since, null while the registrar answers, and `down_until` is when the next test call may go, 0 while nothing waits | `AccountReadBudget` |
 | `domains_observation_work` (same file) | Due holding reads per domain, generation and phase, with claim and lease | `HoldingObservationWork` |
 | `domains_runtime_turns` (`Operations/Work/RuntimeSchema.php`) | Resumable scan position per producer and server | `Operations/FairDueScan` |
-| `domains_enom_live_calls` (`Registrars/Enom/Accounts/EnomLiveCallSchema.php`) | Calls, catalogue calls and spend per registrar account and UTC day. The key hashes the registrar, environment and identity, except Enom Live, which hashes the identity alone. Enom TEST alone carries forward unexpired counts into the new day. Its two 24-hour expiries are Unix seconds in `call_counts` (`CallWindows`). | `LiveReservations` |
+| `domains_enom_live_calls` (`Registrars/Enom/Accounts/EnomLiveCallSchema.php`) | Calls, catalogue calls and spend per registrar account and UTC day. The key hashes the registrar, environment and identity, except Enom Live, which hashes the identity alone. Enom TEST alone carries forward unexpired counts into the new day. Its two 24-hour expiries are Unix seconds in `call_counts` (`CallWindows`). | `CallReservations` |
 | `domains_public_read_pool` (`Storefront/Search/PublicQuotaSchema.php`) | Public RDAP and DNS lookup quota per scope | `Storefront/Search/RdapQuota`, `PublicDnsQuota` |
 
 ### Alerts, audit and other records
@@ -122,7 +122,7 @@ encrypted column is re-encrypted.
 | `domains_operation_attempts.purchase_evidence` | Provider order and charge facts of a purchase | `PurchaseEvidence` through `OperationWriter` | `PurchaseEvidence`, reconciliation |
 | `domains_operation_evidence.evidence` | Evidence body | `OperationWriter` | `OperationAttempts::evidence` |
 | `domains_events.details` | Audit entry | `Audit` | `Audit`, staff activity |
-| `domains_accounts.stable_identity` | Provider account identity | `AccountBindings` | `AccountBindings`, `AcquisitionAuthority`, Enom live call limits (`ApiCallLimits`, `LiveReservations`) |
+| `domains_accounts.stable_identity` | Provider account identity | `AccountBindings` | `AccountBindings`, `AcquisitionAuthority`, Enom live call limits (`ApiCallLimits`, `CallReservations`) |
 | `domains_accounts.profile_index_key` | Random 32-byte key, hex, set once; the `updating` hook refuses any change | `Models/Account` `creating` hook | `ProfileContactOperations::fingerprint`, which hashes a provider contact profile ID with it into `domains_operations.profile_fingerprint`. Losing it breaks contact profile proof for the account |
 | `domains_dns_templates.reason` | Staff reason, encrypted | `DnsTemplateWrites` | Staff nameserver template pages |
 

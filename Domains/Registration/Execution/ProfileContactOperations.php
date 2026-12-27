@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, ReadDeferred, ReadRefusal};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, ReadDeferred, ReadRefusal};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Profiles};
@@ -81,7 +81,7 @@ final class ProfileContactOperations
         if($worker!==null||$state!=='ready'){return new WriteHeld('contact_profile_proof_required');}
         if(!Account::where('server_id',$this->binding->serverId)->first()?->processing_enabled){return new WriteHeld('processing');}
         // Local limits hold as rate limited, outside the quick requeue, so ContactStepRetries paces and bounds every retry.
-        if($e instanceof ReadDeferred||$e instanceof LiveReservationLimit||$e instanceof RequestDeadlineReached
+        if($e instanceof ReadDeferred||$e instanceof CallRefused||$e instanceof RequestDeadlineReached
             ||$e instanceof \RuntimeException&&$e->getMessage()===RequestBudget::EXHAUSTED){return new WriteHeld('write_rate_limited');}
         return new WriteHeld('contact_profile_proof_required');
     }

@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, LiveReservations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, CallReservations};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, RegistrarDown};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionOffers, CheckoutEligibility, EligibilityUnconfirmed,
@@ -386,7 +386,7 @@ class Storefront
         $started = $this->clock->now();
         return $this->admission(function () use ($driver, $deadline, $read, $started): array {
             $context = new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, Runtime::limiter(CallConsumer::Storefront));
-            return [LiveReservations::forConsumer(CallConsumer::Storefront, fn () => $read($context)), $context, $started, $this->clock->now()];
+            return [CallReservations::forConsumer(CallConsumer::Storefront, fn () => $read($context)), $context, $started, $this->clock->now()];
         });
     }
 

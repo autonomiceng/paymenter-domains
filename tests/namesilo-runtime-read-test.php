@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, LiveReservations, LocalAccountEnrollment,
+    AccountBindings, CallReservations, LocalAccountEnrollment,
 };
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -89,7 +89,7 @@ $deny(fn()=>$registry->registerBoundReader($binding,$factory));
 $reader=$bindings->reader($server->id);
 expect(!$reader instanceof AdmittedRegistrarDriver,'Reader factory exposes no writer');
 same([], $GLOBALS['runtimeWire']['calls'],'Creating a runtime reader performs no provider work');
-$usage=fn()=>(new LiveReservations(new NameSiloLiveReservationPolicy))->usage($binding);
+$usage=fn()=>(new CallReservations(new NameSiloLiveReservationPolicy))->usage($binding);
 $balance=$bindings->reader($server->id,true)->balance($context(RequestOrigin::Interactive));
 same('123.45',$balance->evidence()->balance?->amount,'Balance-only callers also use the admitted transport');
 same('/api/getAccountBalance',$GLOBALS['runtimeWire']['calls'][0][0],'Interactive reads use api');

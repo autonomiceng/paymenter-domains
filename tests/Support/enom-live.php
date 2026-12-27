@@ -104,19 +104,19 @@ $firstCheck=static fn(int $limit)=>config(['domains.enom_live.accounts.first-liv
 $counters=Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::TABLE;$counted=DB::table($counters)->pluck('account');
 $firstCheck(0);$typedRefusal(fn()=>EnomLiveCalls::read('first-live-uid',ReadCommand::Balance));
 $firstCheck(1);
-same(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations::day(),EnomLiveCalls::read('first-live-uid',ReadCommand::Balance),'The first check takes one call of the login’s daily limit');
+same(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations::day(),EnomLiveCalls::read('first-live-uid',ReadCommand::Balance),'The first check takes one call of the login’s daily limit');
 $typedRefusal(fn()=>EnomLiveCalls::read('first-live-uid',ReadCommand::Balance));config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 same(1,DB::table($counters)->whereNotIn('account',$counted)->delete(),'The first check leaves one counter, for its own login');
 // A listed login an account holds reads under its entry too.
-$heldCalls=static fn():int=>(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations(new Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomLiveReservationPolicy))->usage($binding)['used'];
+$heldCalls=static fn():int=>(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations(new Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomLiveReservationPolicy))->usage($binding)['used'];
 $heldBefore=$heldCalls();
-same(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations::day(),EnomLiveCalls::read('live-uid',ReadCommand::Balance),'A listed login reads under its entry');
+same(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations::day(),EnomLiveCalls::read('live-uid',ReadCommand::Balance),'A listed login reads under its entry');
 same($heldBefore+1,$heldCalls(),'That read takes one call of its daily limit');
 same($wireBefore,count($GLOBALS['enomWire']['forms']),'Physical guards send no fake requests');
 
 // The LIVE reservation is booked before the guard, but expires if UTC rolls after timeout configuration.
 $readTransport = Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter::transport();
-$usage = static fn () => (new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations(
+$usage = static fn () => (new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations(
     new Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomLiveReservationPolicy))->usage($binding)['used'];
 $used = $usage();
 $oldTime = $clock->at;

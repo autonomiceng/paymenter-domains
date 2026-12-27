@@ -6,8 +6,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, SendFailure};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveReservations, ProviderSendGuard};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, LiveReservationLimit, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, CallReservations, ProviderSendGuard};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, CallRefused, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{CurlTransport,DeadlineTransport,Environment,ReadNotSent,RegistrarRequest,RequestContext,ResponseParser,TransportResponse};
 /** Account-bound port. The installed binding factory supplies fresh, verified credentials on every call. */
 final class AdmittedTransport implements DeadlineTransport
@@ -26,7 +26,7 @@ final class AdmittedTransport implements DeadlineTransport
     {return $this->sendWithin($environment,$context,$request,$apiKey,25000);}
     public function sendWithin(Environment $environment,RequestContext $context,RegistrarRequest $request,#[\SensitiveParameter] string $apiKey,int $timeoutMs): TransportResponse
     {
-        if($environment!==$this->environment()){throw new LiveReservationLimit;}
+        if($environment!==$this->environment()){throw new CallRefused;}
         return $this->wire($environment->origin().'/'.$context->value,$request->command,$request->parameters(),$timeoutMs,$apiKey);
     }
     /** Inject only into genuine engine-bound protocols. Writes additionally need the pre-seal reservation scope. */
@@ -39,7 +39,7 @@ final class AdmittedTransport implements DeadlineTransport
             'registerDomain'=>'registration','transferDomain'=>'transfer','renewDomain'=>'renewal',
             'contactAdd','contactDomainAssociate','domainForward','changeNameServers','domainLock','domainUnlock','addPrivacy','removePrivacy','removeAutoRenewal','retrieveAuthCode',
             'addRegisteredNameServer','modifyRegisteredNameServer','deleteRegisteredNameServer','dnsAddRecord','dnsUpdateRecord','dnsDeleteRecord','dnsSecAddRecord','dnsSecDeleteRecord'=>'management',
-            default=>throw new LiveReservationLimit,
+            default=>throw new CallRefused,
         };
     }
     /** Refuse credential overrides, external funding and implicit auto-renew before reserving or creating a handle. */
@@ -48,7 +48,7 @@ final class AdmittedTransport implements DeadlineTransport
         self::feature($command);
         if ($command === 'listDomains') {
             $page = $parameters['page'] ?? null;
-            if (!is_int($page) || $page < 1 || $parameters !== RegistrarRequest::listDomains($page)->parameters()) { throw new LiveReservationLimit; }
+            if (!is_int($page) || $page < 1 || $parameters !== RegistrarRequest::listDomains($page)->parameters()) { throw new CallRefused; }
             return;
         }
         $dsWrite=in_array($command,['dnsSecAddRecord','dnsSecDeleteRecord'],true);
@@ -56,27 +56,27 @@ final class AdmittedTransport implements DeadlineTransport
             $keys=array_keys($parameters);sort($keys);
             $expected=$dsWrite?['domain','digest','keyTag','digestType','alg']:['domain'];sort($expected);
             if($keys!==$expected||!is_string($parameters['domain']??null)
-                ||CanonicalName::normalize($parameters['domain'])!==$parameters['domain']){throw new LiveReservationLimit;}
+                ||CanonicalName::normalize($parameters['domain'])!==$parameters['domain']){throw new CallRefused;}
             if($dsWrite){
                 $tuple=Ds::tuple(['key_tag'=>$parameters['keyTag'],'algorithm'=>$parameters['alg'],
                     'digest_type'=>$parameters['digestType'],'digest'=>$parameters['digest']]);
-                if([$parameters['keyTag'],$parameters['alg'],$parameters['digestType'],$parameters['digest']]!==array_values($tuple)){throw new LiveReservationLimit;}
+                if([$parameters['keyTag'],$parameters['alg'],$parameters['digestType'],$parameters['digest']]!==array_values($tuple)){throw new CallRefused;}
             }
         }
-        if(count($parameters)>64){throw new LiveReservationLimit;}
+        if(count($parameters)>64){throw new CallRefused;}
         foreach($parameters as $key=>$value){
             if(!is_string($key)||(!preg_match('/^[a-z][a-z0-9_]*$/D',$key)&&!($dsWrite&&in_array($key,['keyTag','digestType'],true)))
                 ||in_array($key,['key','version','type','payment_id','coupon','portfolio','retail_prices'],true)
-                ||(!is_string($value)&&!is_int($value))||strlen((string)$value)>4096){throw new LiveReservationLimit;}
+                ||(!is_string($value)&&!is_int($value))||strlen((string)$value)>4096){throw new CallRefused;}
         }
-        if(array_key_exists('auto_renew',$parameters)&&$parameters['auto_renew']!==0){throw new LiveReservationLimit;}
+        if(array_key_exists('auto_renew',$parameters)&&$parameters['auto_renew']!==0){throw new CallRefused;}
         if(in_array($command,['registerDomain','transferDomain','renewDomain'],true)){
             if(($parameters['auto_renew']??null)!==0||!is_string($parameters['domain']??null)
-                ||CanonicalName::normalize($parameters['domain'])!==$parameters['domain']){throw new LiveReservationLimit;}
-            if($command!=='transferDomain'&&(!is_int($parameters['years']??null)||$parameters['years']<1||$parameters['years']>10)){throw new LiveReservationLimit;}
-            if($command==='renewDomain'&&array_diff(array_keys($parameters),['domain','years','auto_renew'])){throw new LiveReservationLimit;}
-            if($command!=='renewDomain'&&!in_array($parameters['private']??null,[0,1],true)){throw new LiveReservationLimit;}
-            if($command==='transferDomain'&&array_key_exists('years',$parameters)){throw new LiveReservationLimit;}
+                ||CanonicalName::normalize($parameters['domain'])!==$parameters['domain']){throw new CallRefused;}
+            if($command!=='transferDomain'&&(!is_int($parameters['years']??null)||$parameters['years']<1||$parameters['years']>10)){throw new CallRefused;}
+            if($command==='renewDomain'&&array_diff(array_keys($parameters),['domain','years','auto_renew'])){throw new CallRefused;}
+            if($command!=='renewDomain'&&!in_array($parameters['private']??null,[0,1],true)){throw new CallRefused;}
+            if($command==='transferDomain'&&array_key_exists('years',$parameters)){throw new CallRefused;}
         }
     }
     private function wire(string $origin,string $command,#[\SensitiveParameter] array $parameters,int $timeoutMs,#[\SensitiveParameter] ?string $expectedKey=null): TransportResponse
@@ -87,12 +87,12 @@ final class AdmittedTransport implements DeadlineTransport
             OperationClaims::outside();$feature=self::feature($command);$write=$feature!=='catalogue';
             if($timeoutMs<1||$timeoutMs>25000||getenv('SSLKEYLOGFILE')||!function_exists('curl_init')
                 ||!in_array($origin,[$this->environment()->origin().'/api',$this->environment()->origin().'/apibatch'],true)
-                ||$write&&$origin!==$this->environment()->url($command,true)){throw new LiveReservationLimit;}
+                ||$write&&$origin!==$this->environment()->url($command,true)){throw new CallRefused;}
             self::parameters($command,$parameters);$this->policy->requireFeature($this->binding,$feature);
             // The factory must revalidate AccountBindings' encrypted credential digest and processing/site binding here.
             $credentials=($this->credentials->getValue())($write);$key=$credentials['api_key']??null;
             if(!is_string($key)||$key===''||strlen($key)>256||preg_match('/[\x00-\x20\x7f]/',$key)
-                ||$expectedKey!==null&&!hash_equals($key,$expectedKey)){throw new LiveReservationLimit;}
+                ||$expectedKey!==null&&!hash_equals($key,$expectedKey)){throw new CallRefused;}
             $body='';$handle=curl_init();if($handle===false){throw new \RuntimeException;}
             $options=[CURLOPT_URL=>$origin.'/'.$command.'?'.http_build_query(['version'=>1,'type'=>'json','key'=>$key]+$parameters,'','&',PHP_QUERY_RFC3986),
                 CURLOPT_HTTPGET=>true,CURLOPT_HTTPHEADER=>['Accept: application/json'],CURLOPT_FOLLOWLOCATION=>false,CURLOPT_MAXREDIRS=>0,
@@ -104,21 +104,21 @@ final class AdmittedTransport implements DeadlineTransport
                     if(strlen($chunk)>CurlTransport::BODY_LIMIT-strlen($body)){return 0;}$body.=$chunk;return strlen($chunk);
                 }];
             if(!curl_setopt_array($handle,$options)){throw new \RuntimeException;}
-            if (!$write) { [$day, $return] = (new LiveReservations($this->policy, $this->binding->environment))->reserveCall($this->binding, $command); }
+            if (!$write) { [$day, $return] = (new CallReservations($this->policy, $this->binding->environment))->reserveCall($this->binding, $command); }
             ProviderSendGuard::beforeSend('namesilo',$this->binding->environment->value,$command);
             $this->policy->requireFeature($this->binding,$feature);
             $prepareDeadline=static function()use($handle,$deadline,&$timeoutMs):void {
                 $now=app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'));
                 $midnight=$now->modify('+1 day')->setTime(0,0);
                 $dayMs=intdiv(($midnight->getTimestamp()-$now->getTimestamp())*1000000-(int)$now->format('u'),1000);
-                $timeoutMs=min($dayMs,intdiv($deadline-hrtime(true),1000000));if($timeoutMs<1){throw new LiveReservationLimit;}
+                $timeoutMs=min($dayMs,intdiv($deadline-hrtime(true),1000000));if($timeoutMs<1){throw new CallRefused;}
                 if(!curl_setopt_array($handle,[CURLOPT_CONNECTTIMEOUT_MS=>min(8000,$timeoutMs),CURLOPT_TIMEOUT_MS=>$timeoutMs])){throw new \RuntimeException;}
-                if(hrtime(true)>=$deadline){throw new LiveReservationLimit;}
+                if(hrtime(true)>=$deadline){throw new CallRefused;}
             };
             if($write){$this->reservation->consume($command,$parameters,$prepareDeadline);}
             else{
                 $prepareDeadline();
-                if($day!==LiveReservations::day()){throw new LiveReservationLimit;}
+                if($day!==CallReservations::day()){throw new CallRefused;}
             }
             $started = true; CurlExchange::$answered ??= false;
             $sent=curl_exec($handle);$status=(int)curl_getinfo($handle,CURLINFO_RESPONSE_CODE);
@@ -129,7 +129,7 @@ final class AdmittedTransport implements DeadlineTransport
             }
             app(AccountBindings::class)->loginRefused($this->binding,$credentials,ResponseParser::loginRefused($command,json_decode($body,true,24)),!$write);
             return new TransportResponse(200,$body);
-        }catch(LiveReservationLimit $limit){throw new LiveReservationLimit($limit->dailyCap);}
+        }catch(CallRefused $limit){throw new CallRefused($limit->dailyCap);}
         catch(ReadDeferred|\PDOException $error){throw $error;}
         catch(SendFailure $failure){
             // A purchase or renewal fails as its kind. Any other call stays the plain unresolved outcome its callers know, and carries the kind.
