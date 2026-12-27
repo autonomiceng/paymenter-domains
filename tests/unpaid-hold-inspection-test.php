@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/acquisition-retirement.php';
 
 use App\Models\{Credit, InvoiceTransaction};
-use Illuminate\Support\Facades\{Cache, DB, Log};
+use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;

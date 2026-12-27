@@ -1,22 +1,8 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Auth,Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
-use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer as TransferPolicy;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
-use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $transferGroup='preflight';
 require __DIR__.'/enom-transfer-cases-fixture.php';

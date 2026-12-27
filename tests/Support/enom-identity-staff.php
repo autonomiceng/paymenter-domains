@@ -2,7 +2,7 @@
 // Native staff identity witness, run in groups by tests/enom-identity-*-test.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use App\Models\Server;
-use Illuminate\Support\Facades\{Auth,DB,Log};
+use Illuminate\Support\Facades\{Auth,Log};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;

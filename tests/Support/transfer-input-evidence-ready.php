@@ -3,20 +3,8 @@
 declare(strict_types=1);
 require_once __DIR__.'/reserved-fixtures.php';
 require __DIR__.'/transfer-input-fixture.php';
-use App\Models\{Credit, InvoiceTransaction, Service};
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, PricingRule};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEligibility, ContactSetup, InvoiceBinding};
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
-use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
-use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
-use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
 $baseline=$new(placeholderComFixtureName('transfer-paid-baseline-placeholder.com'));$inputs->paymentAccepted($baseline->id);
 $paid=$baseline->fresh()->policy['paid_at'];
 // Model a retained payment whose transition was not captured by the installed native hooks.

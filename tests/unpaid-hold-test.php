@@ -19,7 +19,6 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{StaffSettingsReview, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\PendingOrder;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeServiceRefusal;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;

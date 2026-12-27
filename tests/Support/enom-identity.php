@@ -2,7 +2,6 @@
 // Synthetic installed identity evidence only; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api;
-use Paymenter\Extensions\Servers\Domains\Data\Environment;
 function curl_init(): object { return new \stdClass; }
 function curl_setopt_array($handle, array $options): bool { $GLOBALS['identityOptions']=$options; return true; }
 function curl_getinfo($handle, int $option): int { return 200; }

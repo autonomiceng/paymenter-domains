@@ -2,28 +2,12 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/runtime-acquisition-fixture.php';
-use Illuminate\Support\Facades\{Cache,DB,Queue};
-use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier,Clock};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,Capabilities,CostUnit,Disposition,DriverResult,Environment,Evidence,Money,QuoteEvidence,ResultReason,SendState};
+use Illuminate\Support\Facades\{Cache,Queue};
+use Paymenter\Extensions\Servers\Domains\Data\Action;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{RuntimeComposition, RuntimePorts};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance, WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEligibility, InvoiceBinding};
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
-    AcquisitionPort, AcquisitionPorts, RegistrationProfiles,
-};
-use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PriceCatalogue};
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Registration,Transfer,Management};
-use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Transfer;
 // Genuine paid native work alternates on one account with the same registered factory.
 $worker=new RuntimeWork($clock,$ports);$expected=[];
 foreach(['register','transfer','register','transfer'] as $i=>$action){

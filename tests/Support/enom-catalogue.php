@@ -16,7 +16,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 // Retired synchronous import/fill algorithm coverage lives in offer-feed-test.php and
 // offer-work-test.php. Active review/withdrawal/restore coverage: offer-staff-policy-test.php,
 // offer-restore-sales-test.php.
