@@ -7,8 +7,8 @@ require __DIR__.'/Support/namesilo-test-activation.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveReservations};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, CallReservations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused;
 function curl_init(): object {return new \stdClass;}
 function curl_setopt_array($h,array $options): bool {$GLOBALS['testRuntimeOptions']=array_replace($GLOBALS['testRuntimeOptions']??[],$options);return true;}
 function curl_getinfo($h,int $option): int {return 200;}
@@ -39,12 +39,12 @@ expect($bindings->adoptionReader($binding,$clock) instanceof \Paymenter\Extensio
 $reader=$bindings->reader($binding->serverId);
 $context=static fn()=>new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(5),$clock);
 same('123.45',$reader->balance($context())->evidence()->balance?->amount,'Installed TEST reader returns exact normalized funds');same(1,$GLOBALS['testRuntimeCalls'],'Built-in read factory reaches the admitted TEST wire');
-$ledger=new LiveReservations(new TestReservationPolicy,Environment::Test);
+$ledger=new CallReservations(new TestReservationPolicy,Environment::Test);
 same(1,$ledger->usage($binding)['used'],'TEST reads reserve their separate daily budget');
 same([],app(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\ImportInventory::class)->scan($binding->serverId),'Installed import reader accepts a complete empty list');
 same(2,$ledger->usage($binding)['used'],'Account list reserves one batch read');
 $refuses=static function(callable $work,string $type=\Throwable::class):void {try{$work();}catch(\Throwable $e){if($e instanceof $type){return;}throw $e;}throw new \RuntimeException('Expected refusal.');};
-$refuses(fn()=>(new LiveReservations(new TestReservationPolicy))->usage($binding));
+$refuses(fn()=>(new CallReservations(new TestReservationPolicy))->usage($binding));
 config(['domains.namesilo_account.environment'=>null]);
 expect(!$ports->accepted($account->fresh()),'Deployment withdrawal closes existing TEST composition');
 $before=$GLOBALS['testRuntimeCalls'];$reader->balance($context());same($before,$GLOBALS['testRuntimeCalls'],'Existing readers cannot bypass withdrawal');
@@ -61,7 +61,7 @@ $refuses(fn()=>$writes->run($review('processing'),['enabled'=>true,'confirmed'=>
 expect(!$account->fresh()->processing_enabled,'Orders cannot bypass the shared-worker prerequisite');
 config(['cache.default'=>'database']);
 expect($ports->accepted($account->fresh()),'Processing pause preserves the read and reconciliation runtime');
-$refuses(fn()=>(new AdmittedTransport($binding,static fn()=>['api_key'=>'synthetic-ote-key']))->exchange()('https://www.namesilo.com/apibatch','getAccountBalance',[],1000),LiveReservationLimit::class);
+$refuses(fn()=>(new AdmittedTransport($binding,static fn()=>['api_key'=>'synthetic-ote-key']))->exchange()('https://www.namesilo.com/apibatch','getAccountBalance',[],1000),CallRefused::class);
 same($before,$GLOBALS['testRuntimeCalls'],'A TEST handle cannot select a Live origin');
 $writes->run($review('configure'),['registrar'=>'namesilo','environment'=>Environment::Test->value,'credentials'=>['api_key'=>'synthetic-rotated-key']]);
 $reader->balance($context());same($before,$GLOBALS['testRuntimeCalls'],'Previously constructed readers refuse a credential rotation');

@@ -21,10 +21,10 @@ foreach(['enom','namesilo'] as $provider){
     $binding=$configure($provider==='enom'?'A1':'placeholder-lineage-key-one');$identity=Account::where('server_id',$server->id)->sole()->stable_identity;
     config(['domains.'.$provider.'_live.accounts'=>[$identity=>['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>3,'daily_spend_limit_usd'=>'1.00']]]);
     $policy=$provider==='enom'?new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomLiveReservationPolicy:new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\NameSiloLiveReservationPolicy;
-    (new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations($policy))->reserve($binding,new \Paymenter\Extensions\Servers\Domains\Data\Money('0.75','USD'));
+    (new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations($policy))->reserve($binding,new \Paymenter\Extensions\Servers\Domains\Data\Money('0.75','USD'));
     $rotated=$configure($provider==='enom'?'A2':'placeholder-lineage-key-two');
-    same(['used'=>1,'spend_micros'=>750000],(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations($policy))->usage($rotated),$provider.': a new key keeps the day\'s calls and spend');
-    $refused=false;try{(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations($policy))->reserve($rotated,new \Paymenter\Extensions\Servers\Domains\Data\Money('0.250001','USD'));}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit){$refused=true;}
+    same(['used'=>1,'spend_micros'=>750000],(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations($policy))->usage($rotated),$provider.': a new key keeps the day\'s calls and spend');
+    $refused=false;try{(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations($policy))->reserve($rotated,new \Paymenter\Extensions\Servers\Domains\Data\Money('0.250001','USD'));}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused){$refused=true;}
     same(true,$refused,$provider.': spend past the day\'s limit is refused after the rotation');
 }
 config($liveConfig);$wire->calls=[];app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class);

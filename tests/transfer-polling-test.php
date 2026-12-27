@@ -91,7 +91,7 @@ $outage=new class implements Paymenter\Extensions\Servers\Domains\Registrars\Nam
     public function send($e,$c,$r,string $k):Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\TransportResponse{throw new LogicException;}
     public function sendWithin($e,$c,$r,string $k,int $t):Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\TransportResponse{
         $this->calls++;
-        if ($this->capped) { throw new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit; }
+        if ($this->capped) { throw new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused; }
         throw new RuntimeException('Synthetic registrar outage');
     }
 };

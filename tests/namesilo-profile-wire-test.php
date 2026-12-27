@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{LiveReservations, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{CallReservations, WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
     DomainOperations, ProfileContactOperations, RegistrationProfiles,
 };
@@ -35,7 +35,7 @@ function curl_close($h):void {}
 $account=Account::where('server_id',$binding->serverId)->sole();
 config(['domains.namesilo_live.accounts'=>[$account->stable_identity=>[
     'fingerprint'=>$binding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'1000.00']]]);
-$ledger=new LiveReservations(new NameSiloLiveReservationPolicy);
+$ledger=new CallReservations(new NameSiloLiveReservationPolicy);
 foreach(['ok','lost','badread','readfail','drift'] as $mode){
     $op=$nsNew(placeholderComFixtureName('durable-wire-'.$mode.'-placeholder.com'));$GLOBALS['profilePhysical']=[];
     $registration->calls=[];$registration->mode=$mode==='badread'?'wrongcontact':'300';

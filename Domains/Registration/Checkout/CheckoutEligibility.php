@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Registrars\Dispatch\C
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveReservations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, CallReservations};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 /** Short-lived server-side read evidence. A receipt never replaces locked seller admission. */
@@ -76,7 +76,7 @@ class CheckoutEligibility
     public function observe(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch = null, CallConsumer $consumer = CallConsumer::Cart): string
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
-        $fresh = fn () => LiveReservations::forConsumer($consumer, fn () => $this->observeFresh($name, $selection, $identity, $batch, $consumer));
+        $fresh = fn () => CallReservations::forConsumer($consumer, fn () => $this->observeFresh($name, $selection, $identity, $batch, $consumer));
         if ($selection->action !== 'register') { return $fresh(); }
         $key = 'domains.checkout.refresh.'.hash('sha256', json_encode([$name, $identity, get_object_vars($selection)], JSON_THROW_ON_ERROR));
         $read = function () use ($key, $name, $selection, $identity, $batch, $fresh): string {

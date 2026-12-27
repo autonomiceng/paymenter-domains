@@ -29,7 +29,7 @@ PROVIDERS = ('Registrars/Enom/', 'Registrars/NameSilo/')
 # Dispatch files that build provider objects or classify their refusals. Other Dispatch files stay provider neutral.
 COMPOSITION = {'Registrars/Dispatch/Accounts.php', 'Registrars/Dispatch/Profiles.php', 'Registrars/Dispatch/Offers.php', 'Registrars/Dispatch/RegistrarFactories.php',
                'Registrars/Dispatch/RegistrarRegistry.php', 'Registrars/Dispatch/RenewalWriter.php'}
-SHARED_CONTRACT = {'Registrars\\Contract\\CanonicalName', 'Registrars\\Contract\\LiveReservationLimit',
+SHARED_CONTRACT = {'Registrars\\Contract\\CanonicalName', 'Registrars\\Contract\\CallRefused',
                    'Registrars\\Contract\\ReadFailed', 'Registrars\\Contract\\ReadRefusal', 'Registrars\\CurlExchange', 'Registrars\\CurlGroup'}
 
 ALLOWED = {}

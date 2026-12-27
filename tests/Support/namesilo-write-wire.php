@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,StepKey};
 // When a renewal or purchase seal commits, its unspent attempt must find the durable reservation; that attempt's full
 // token is kept for its one physical send, which uses it up. A retry's seal keeps its own token.
@@ -53,4 +53,4 @@ function nsWriteTransport($binding,$clock): AdmittedTransport {
     $GLOBALS['nsPhysical']=[];
     return $GLOBALS['nsTransport']=new AdmittedTransport($binding,static fn(bool $write)=>['api_key'=>'placeholder-api-key']);
 }
-function nsUsage($binding): array {return (new LiveReservations(new NameSiloLiveReservationPolicy))->usage($binding);}
+function nsUsage($binding): array {return (new CallReservations(new NameSiloLiveReservationPolicy))->usage($binding);}

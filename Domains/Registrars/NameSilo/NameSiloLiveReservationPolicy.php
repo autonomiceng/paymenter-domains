@@ -2,11 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Contracts\LiveReservationPolicy;
+use Paymenter\Extensions\Servers\Domains\Contracts\CallReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 /** Explicit deployment authority only. Feature acceptance and financial admission remain in the shared engines. */
-final class NameSiloLiveReservationPolicy implements LiveReservationPolicy
+final class NameSiloLiveReservationPolicy implements CallReservationPolicy
 {
     public function limits(AccountBinding $binding): array
     {

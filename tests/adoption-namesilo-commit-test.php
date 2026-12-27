@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, LiveReservations, LocalAccountEnrollment,
+    AccountBindings, CallReservations, LocalAccountEnrollment,
 };
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\Target;
@@ -123,7 +123,7 @@ $d=$commit->confirm($a->ticket(), $staff);
 same(['namesilo','adopted','active',null,'2027-11-02'],[$d->registrar_key,$d->provenance,$d->status,$d->provider_domain_id,$d->provider_expires_at->format('Y-m-d')],'Shared commit adopts NameSilo without a fabricated reference');
 same(2,$GLOBALS['importCalls'],'Commit reads again');same($ops,Operation::count(),'Import fabricates no purchase operation');same($before,scenarioMoney(),'import.done: No invoice, payment, charge or credit on import');
 same(null,$service->fresh()->expires_at,'Native expiry remains null');same('active',$service->fresh()->status,'Native service active');
-same(['used'=>2,'spend_micros'=>0],(new LiveReservations(new NameSiloLiveReservationPolicy))->usage($binding),'Both physical import reads accounted with no spend');
+same(['used'=>2,'spend_micros'=>0],(new CallReservations(new NameSiloLiveReservationPolicy))->usage($binding),'Both physical import reads accounted with no spend');
 same($a->evidence['settings'],$d->snapshot['holding']['settings'],'Commit retains observed flags/NS evidence');
 same($d->id,$commit->confirm($a->ticket(), $staff)->id,'Replay returns same adopted holding');same(2,$GLOBALS['importCalls'],'Confirm reads again; replay is local');
 // Even an enabled annual catalogue price is insufficient non-premium/domain renewal evidence.

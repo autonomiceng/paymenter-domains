@@ -14,12 +14,12 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Operations\{ExecutionRecord, OperationFailure, OperationRefused, WriteHeld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, LiveActivation, LiveReservations, LocalAccountEnrollment, RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, LiveActivation, CallReservations, LocalAccountEnrollment, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactStepRetries;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Environment, Money, Query, RequestBudget, RequestContext, RequestOrigin, SendState, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, ProfileAttempt};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
@@ -32,7 +32,7 @@ same([], $GLOBALS['liveCalls'],'Composition and readiness are local');
 same(['register'=>false,'transfer'=>false],$composition()['acquisition']->gates(),'Deployment flags alone cannot grant acquisition');
 expect(!$account->fresh()->processing_enabled,'Composition cannot enable processing');
 expect(!$reader instanceof \Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver,'Reader exposes no writer');
-$usage=fn()=>(new LiveReservations(new NameSiloLiveReservationPolicy))->usage($binding);
+$usage=fn()=>(new CallReservations(new NameSiloLiveReservationPolicy))->usage($binding);
 same('123.45',$bindings->reader($server->id,true)->balance($context())->evidence()->balance?->amount,'Balance-only entry uses admitted reader');
 same(true,$reader->readDomain('example.com',$context())->evidence()->domain?->owned,'Installed holding reads normalize ownership');
 $attempt=new AttemptEvidence($binding,new Query('example.com',Action::Transfer,1),'live-runtime-transfer',1,ExecutionRecord::RecordedNull,SendState::PossiblySent,$clock->now()->modify('-1 minute'),$clock->now());
@@ -116,7 +116,7 @@ $send=static function(string $feature,string $command,array $params,?Money $cost
         $unconsumed=$grant->run($feature,77,static function()use($grant,$sendTransport,$command,$params,$cost,&$refused):bool {
             $grant->reserve($command,$params,$cost);
             try {($sendTransport->exchange())('https://www.namesilo.com/apibatch',$command,$params,25000);}
-            catch (LiveReservationLimit) {$refused=true;}
+            catch (CallRefused) {$refused=true;}
             return $grant->unconsumed(77);
         });
     } finally {config(['domains.provider_send_guard'=>null]);}

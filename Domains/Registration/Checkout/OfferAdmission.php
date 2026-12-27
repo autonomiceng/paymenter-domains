@@ -76,7 +76,7 @@ final readonly class OfferAdmission
                     $context = new RequestContext($b,
                         RequestOrigin::Interactive, $deadline,
                         new RequestBudget(3), $clock, Runtime::limiter());
-                    $result = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations::forConsumer(
+                    $result = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations::forConsumer(
                         \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Cart,
                         fn () => $driver instanceof AcquisitionPriceReader ? $driver->acquisitionQuote($q, $context) : $driver->quote($q, $context));
                     $batch->remainingMilliseconds();

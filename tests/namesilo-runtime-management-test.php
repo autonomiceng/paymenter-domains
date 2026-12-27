@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{CorrectionWork, ManagementEvidence, ManagementProgress};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
 expect(method_exists(ManagementProtocol::class,'useReservation'),'Management needs its own pre-seal reservation scope');
 $transferEnvironment=Environment::Live;
 require __DIR__.'/Support/management-namesilo.php';require __DIR__.'/Support/namesilo-write-wire.php';$ms->live=true; // Live keeps every call on the batch route.
@@ -21,7 +21,7 @@ $physicalWrites=static fn()=>array_values(array_filter($GLOBALS['nsPhysical'],st
 $staff=commerceUser();
 $staff->update(['role_id'=>Role::create(['name'=>'Domain management','permissions'=>['admin.domains.manage']])->id]);
 $callCounts=static function () use (&$binding): array {
-    return (new LiveReservations(new NameSiloLiveReservationPolicy))->dailyCalls($binding)['consumers'];
+    return (new CallReservations(new NameSiloLiveReservationPolicy))->dailyCalls($binding)['consumers'];
 };
 foreach(['unlock','nameservers','email','unsent','lost','cap','off','paused','drift','interactive'] as $mode){
     [$d,,$original]=$holding('admitted-'.$mode);$ms->route='apibatch';$transport=nsWriteTransport($binding,$clock);

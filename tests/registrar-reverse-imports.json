@@ -54,6 +54,9 @@
  "Registrars/Accounts/BalanceReads.php": [
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
  ],
+ "Registrars/Accounts/CallReservations.php": [
+  "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
+ ],
  "Registrars/Accounts/EnomLiveActivation.php": [
   "Registrars\\Accounts\\NameSiloFeatureSettings",
   "Registrars\\Enom\\Accounts\\EnomLive",
@@ -64,9 +67,6 @@
   "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\Enom\\TestOrderHistory",
   "Registrars\\NameSilo\\TestOrderHistory"
- ],
- "Registrars/Accounts/LiveReservations.php": [
-  "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
  ],
  "Registrars/Accounts/LocalAccountEnrollment.php": [
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"

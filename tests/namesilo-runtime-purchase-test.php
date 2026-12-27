@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundProof, Refunds};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
 expect(method_exists(\Paymenter\Extensions\Servers\Domains\Contracts\RegistrationProtocol::class,'useReservation'),'Genuine acquisition protocol must bind a pre-seal reservation');
 (new Installation)->install();
 $installedFixture=true;$fixtureEnvironment=Environment::Live;
@@ -37,7 +37,7 @@ $account=Account::where('server_id',$binding->serverId)->sole();
 $settings=['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'1000.00'];
 $accountKey='domains.namesilo_live.accounts.'.$account->stable_identity;
 config([$accountKey=>$settings]);
-$ledger=new LiveReservations(new NameSiloLiveReservationPolicy);
+$ledger=new CallReservations(new NameSiloLiveReservationPolicy);
 $name = 'checkout-call-placeholder.com';
 $GLOBALS['purchaseReply'] = static fn ($command) => json_encode(['request'=>['operation'=>$command],
     'reply'=>['code'=>300, 'detail'=>'synthetic', 'available'=>[['domain'=>$name, 'price'=>'6.00', 'premium'=>0]]]], JSON_THROW_ON_ERROR);

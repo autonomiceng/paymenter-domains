@@ -2,9 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\LiveReservationLimit,Dispatch\CallConsumer};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CallRefused,Dispatch\CallConsumer};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,LiveReservationPolicy};
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,CallReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,Money};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadRefusal};
 
 /** Daily call and spend reservations for admitted registrar requests. */
-final class LiveReservations
+final class CallReservations
 {
     public const SHARE_USED='This daily read share is used.';
     private static array $checkoutHeadroom=[];
@@ -26,7 +26,7 @@ final class LiveReservations
         try { return $work(); }
         finally { self::$consumer = $prior; }
     }
-    public function __construct(private readonly LiveReservationPolicy $policy,private readonly Environment $environment=Environment::Live) {}
+    public function __construct(private readonly CallReservationPolicy $policy,private readonly Environment $environment=Environment::Live) {}
 
     public static function forManagement(Operation $op, \Closure $work, bool $reviewed = false): mixed
     {
@@ -45,7 +45,7 @@ final class LiveReservations
     }
     private function account(AccountBinding $binding): string
     {
-        if($binding->environment!==$this->environment||$this->environment===Environment::Test&&!in_array($binding->registrarKey,['enom','namesilo'],true)){throw new LiveReservationLimit;}
+        if($binding->environment!==$this->environment||$this->environment===Environment::Test&&!in_array($binding->registrarKey,['enom','namesilo'],true)){throw new CallRefused;}
         $account=Account::where('server_id',$binding->serverId)->sole();
         $binding->requireMatch(AccountBindings::binding($account));
         return self::key($binding->registrarKey,$account->stable_identity,$this->environment);
@@ -68,7 +68,7 @@ final class LiveReservations
     {return app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d');}
     private static function micros(string $amount): int
     {
-        if(!preg_match('/^(?:0|[1-9][0-9]{0,8})\.[0-9]{1,6}$/D',$amount)){throw new LiveReservationLimit;}
+        if(!preg_match('/^(?:0|[1-9][0-9]{0,8})\.[0-9]{1,6}$/D',$amount)){throw new CallRefused;}
         return (int)bcmul($amount,'1000000',0);
     }
     public function reserve(AccountBinding $binding, ?Money $cost = null): string
@@ -87,7 +87,7 @@ final class LiveReservations
     public function reserveCall(AccountBinding $binding, string $command, ?Money $cost = null, CallConsumer $consumer = CallConsumer::Other): array
     {
         [$day, $return] = $this->allocate($binding, $cost, $command, self::$consumer ?? $consumer);
-        if ($day !== self::day()) { $return(); throw new LiveReservationLimit; }
+        if ($day !== self::day()) { $return(); throw new CallRefused; }
         return [$day, $return];
     }
 
@@ -103,11 +103,11 @@ final class LiveReservations
         try {
             OperationClaims::outside();
             [$row,$key,$windowed]=$entry();$limit=$row['daily_call_cap']??0;$spend=$row['daily_spend_limit_usd']??'0.00';
-            if(!is_int($limit)||$limit<1||!is_string($spend)||$cost!==null&&$cost->currency!=='USD'){throw new LiveReservationLimit;}
+            if(!is_int($limit)||$limit<1||!is_string($spend)||$cost!==null&&$cost->currency!=='USD'){throw new CallRefused;}
             $ceiling=self::micros($spend);$amount=$cost?self::micros($cost->amount):0;
-            if($amount>$ceiling){throw new LiveReservationLimit;}
+            if($amount>$ceiling){throw new CallRefused;}
             $minute=$row['reserve_minute']??null;
-            if ($windowed !== ($minute instanceof \Closure) || ($windowed && $command !== null)) { throw new LiveReservationLimit; } // First-use windows never refund attempts.
+            if ($windowed !== ($minute instanceof \Closure) || ($windowed && $command !== null)) { throw new CallRefused; } // First-use windows never refund attempts.
             $day=$windowed ? CallWindows::day() : self::day();
             $catalogue=isset(self::$catalogue[$key])?CatalogueShare::limit($limit):null;
             if(isset(self::$checkoutHeadroom[$key])){$limit=CatalogueShare::limit($limit,self::$checkoutHeadroom[$key]);}
@@ -122,9 +122,9 @@ final class LiveReservations
                 if ($minute instanceof \Closure) {
                     // Lock today's row first, including on its first use. Only a successful reservation starts a window.
                     $row->update(self::windows($key, true)->counters($catalogue !== null));
-                    if ($query->update($values) !== 1) { throw new LiveReservationLimit($limit); }
+                    if ($query->update($values) !== 1) { throw new CallRefused($limit); }
                     $minute();
-                    if ($day !== CallWindows::day()) { throw new LiveReservationLimit; }
+                    if ($day !== CallWindows::day()) { throw new CallRefused; }
                 } else {
                     if ($query->update($values) !== 1) { return 0; }
                     self::countCall($row, $command, $consumer, 1);
@@ -135,10 +135,10 @@ final class LiveReservations
                 // A used-up narrower share waits for the next UTC day rather than failing its read; other refusals stay definite.
                 $capped=(int)$row->value('used') >= $limit;
                 if($capped&&isset(self::$checkoutHeadroom[$key])){throw new ReadDeferred(self::SHARE_USED);}
-                throw new LiveReservationLimit($capped?$limit:null);
+                throw new CallRefused($capped?$limit:null);
             }
             if ($command === null) {
-                if (!$windowed && $day !== self::day()) { throw new LiveReservationLimit; }
+                if (!$windowed && $day !== self::day()) { throw new CallRefused; }
                 return [$day];
             }
             return [$day, static function () use ($row, $command, $consumer, $catalogue, $amount): void {
@@ -150,7 +150,7 @@ final class LiveReservations
                 });
             }];
         }catch(ReadRefusal|\PDOException $error){throw $error;}
-        catch(\Throwable){throw new LiveReservationLimit;}
+        catch(\Throwable){throw new CallRefused;}
     }
     private static function countCall(\Illuminate\Database\Query\Builder $row, string $command, CallConsumer $consumer, int $change): void
     {
@@ -203,10 +203,10 @@ final class LiveReservations
         try {
             $limits=$this->policy->limits($binding);
             $limit=$limits['daily_call_cap']??null;
-            if(!is_int($limit)||$limit<1||$limit>100000){throw new LiveReservationLimit;}
+            if(!is_int($limit)||$limit<1||$limit>100000){throw new CallRefused;}
             $row=self::counts($this->account($binding), self::windowed($binding->registrarKey, $binding->environment));
             return max(0,min($limits['minute_left']??PHP_INT_MAX,$limit-(int)($row->used??0),CatalogueShare::limit($limit)-(int)($row->catalogue_used??0)));
-        }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new LiveReservationLimit;}
+        }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new CallRefused;}
     }
     /** Read-only advice: whether a withCheckoutHeadroom() scope of this share could reserve a call now. reserve() repeats it atomically. */
     public function headroomOpen(AccountBinding $binding,int $dailyPercent=50): bool
@@ -215,10 +215,10 @@ final class LiveReservations
             $limit=$this->policy->limits($binding)['daily_call_cap']??null;
             $windowed=self::windowed($binding->registrarKey, $binding->environment);
             if($windowed && $limit===0){return false;}
-            if(!is_int($limit)||$limit<1){throw new LiveReservationLimit;}
+            if(!is_int($limit)||$limit<1){throw new CallRefused;}
             $row=self::counts($this->account($binding), $windowed);
             return (int)($row->used??0)<CatalogueShare::limit($limit,$dailyPercent);
-        }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new LiveReservationLimit;}
+        }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new CallRefused;}
     }
     /** @return array{used:int,spend_micros:int} Current counters, with no write or new send authority. */
     public function usage(AccountBinding $binding): array
@@ -227,6 +227,6 @@ final class LiveReservations
             $this->policy->limits($binding);
             $row=self::counts($this->account($binding), self::windowed($binding->registrarKey, $binding->environment));
             return ['used'=>(int)($row->used??0),'spend_micros'=>(int)($row->spend_micros??0)];
-        }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new LiveReservationLimit;}
+        }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new CallRefused;}
     }
 }
