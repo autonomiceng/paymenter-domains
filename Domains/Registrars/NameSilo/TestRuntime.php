@@ -28,7 +28,7 @@ final class TestRuntime
         };
         return static function(AccountBinding $requested)use($binding,$bindings,$revision,$requireRuntime,$current):array {
             $binding->requireMatch($requested);$bindings->requireCredentialRevision($binding,$revision);
-            return WriteRuntime::ports($binding,$bindings,$revision,$requireRuntime,$current);
+            return WriteRuntime::ports($binding,$bindings,$revision,self::enabled($binding,'registration'),$requireRuntime,$current);
         };
     }
     public static function reader(AccountBinding $binding,Clock $clock): \Closure

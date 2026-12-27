@@ -43,9 +43,10 @@ final class LiveRuntime
             'management'=>$command!=='contactAdd'||$current($binding,'management'),
             default=>true,
         };
-        return static function(AccountBinding $requested)use($binding,$bindings,$revision,$requireRuntime,$current,$acceptsSend):array {
+        return static function(AccountBinding $requested)use($binding,$bindings,$revision,$evidence,$activation,$requireRuntime,$current,$acceptsSend):array {
             $binding->requireMatch($requested);$bindings->requireCredentialRevision($binding,$revision);$requireRuntime(false);
-            return WriteRuntime::ports($binding,$bindings,$revision,$requireRuntime,$current,$acceptsSend,static fn(AccountBinding $b):bool=>$current($b,'management'));
+            $registers=$evidence->enabled($binding,'registration')&&$activation->current($binding);
+            return WriteRuntime::ports($binding,$bindings,$revision,$registers,$requireRuntime,$current,$acceptsSend,static fn(AccountBinding $b):bool=>$current($b,'management'));
         };
     }
     /** Read-only recovery stays available with Orders paused or a withdrawn write receipt. */

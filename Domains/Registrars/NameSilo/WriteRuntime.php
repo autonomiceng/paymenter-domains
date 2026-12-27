@@ -14,10 +14,11 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 /** Assembles every NameSilo port that sends, for TestRuntime and LiveRuntime. They own the checks; a port added here reaches both. */
 final class WriteRuntime
 {
-    /** `$requireRuntime(bool $write)` throws the environment's own refusal before each send reads the key.
+    /** `$registers` is the environment's own answer to whether the account may take registrations as the ports are built.
+     * `$requireRuntime(bool $write)` throws the environment's own refusal before each send reads the key.
      * `$current(AccountBinding, ?string $feature)` says whether the account may still use a feature.
      * Live alone passes `$acceptsSend`, asked as a reserved write leaves, and `$manages`, asked before a domain change. */
-    public static function ports(AccountBinding $binding,AccountBindings $bindings,string $revision,\Closure $requireRuntime,\Closure $current,
+    public static function ports(AccountBinding $binding,AccountBindings $bindings,string $revision,bool $registers,\Closure $requireRuntime,\Closure $current,
         ?\Closure $acceptsSend=null,?\Closure $manages=null): array
     {
         $clock=app(Clock::class);$accounts=new Accounts($binding);
@@ -31,7 +32,7 @@ final class WriteRuntime
         $profileTransport=new AdmittedTransport($binding,$credentials,$acceptsSend);
         $profiles=new RegistrationProfiles($binding,
             new ProfileContactOperations($binding,new OperationClaims($bindings,$clock),$clock,$profileTransport->reservation,$profileTransport->exchange()));
-        $features=new WriteFeatures(registration:$current($binding,'registration'),transfer:$accounts->featureAccepted('transfer'),
+        $features=new WriteFeatures(registration:$registers,transfer:$accounts->featureAccepted('transfer'),
             renewal:$accounts->featureAccepted('renewal'),management:$accounts->featureAccepted('management'));
         $accepted=new WriteAcceptance($binding,true,true,25,$profiles,
             static fn(AccountBinding $b,bool $lock=false,?Query $query=null):bool=>$current($b,match($query?->action){
