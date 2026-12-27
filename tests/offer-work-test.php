@@ -8,6 +8,7 @@ require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/accounts.php';
 
 use Illuminate\Support\Facades\{DB, Schema};
+use Paymenter\Extensions\Servers\Domains\Tests\OfferFixture;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Edit, FeedObserved, Intent, OfferState, Projection, Query, Writer};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -140,12 +141,15 @@ same($factsBefore + 2, count($wire->calls), 'Concurrent cold requests coalesce t
 $worker->requestFacts($b, 'co.uk'); $worker->accountTurn($b->serverId);
 same($factsBefore + 2, count($wire->calls), 'Warm independent facts are reused');
 same('ready', $worker->status($b, 'co.uk')['state'], 'Lazy fact success is visible without granting sale authority');
+// The FakeClock moves a second for each saved ending, so a turn saves what fits in its minute.
+$paced = static function () use (&$paced, &$afterFeed, $clock): void { $clock->time = $clock->time->modify('+1 second'); $afterFeed = $paced; };
 // A buffered account feed must not delay a cold search until the whole account has drained.
-$clock->time = $clock->time->modify('+1 minute'); $wire->extra = 30;
+$clock->time = $clock->time->modify('+1 minute'); $wire->extra = 70; $afterFeed = $paced;
 $worker->requestFacts($b, 'org'); $worker->sync($b);
 $before = count($wire->calls); $worker->accountTurn($b->serverId);
 same(5, count($wire->calls) - $before, 'A large account still has one fixed-size feed read group');
-same(5, $worker->status($b)['remaining'], 'One account turn settles the three repeated endings and publishes 25 new ones');
+same(13, $worker->status($b)['remaining'], 'One turn saves 60 endings at one second each');
+same(73, $worker->status($b)['total'], 'The original list size survives each checkpoint');
 $wire->during = static function ($command) use ($worker, $b): void {
     if ($command === ReadCommand::TldInfo) { $worker->sync($b); }
 };
@@ -156,11 +160,11 @@ $before = count($wire->calls); $worker->accountTurn($b->serverId);
 same(5, count($wire->calls) - $before, 'Manual Sync during buffer drain starts one feed after the buffer empties');
 $worker->accountTurn($b->serverId);
 same(5, count($wire->calls) - $before, 'Manual Sync during buffer drain is consumed once');
-// Slow saves: the turn stops while it can still save its checkpoint inside its 300-second lease.
+// Slow saves: the turn stops after its minute, well inside its 300-second lease.
 $clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b);
 $slow = static function () use (&$slow, &$afterFeed, $clock): void { $clock->time = $clock->time->modify('+50 seconds'); $afterFeed = $slow; };
 $afterFeed = $slow; same('worked', $worker->accountTurn($b->serverId), 'A slow turn ends before its lease does'); $afterFeed = null;
-same(28, $worker->status($b)['remaining'], 'A slow turn saves the five endings it finished');
+same(71, $worker->status($b)['remaining'], 'A slow turn saves the two endings it finished');
 $worker->accountTurn($b->serverId); same(0, $worker->status($b)['remaining'], 'The next turn finishes the buffer');
 // Failed cold reads do not erase known facts, and repeated search hints cannot reset backoff.
 $worker->requestFacts($b, 'suffixaa'); $wire->fail = ReadCommand::TldInfo;
@@ -235,10 +239,10 @@ same($before, count($wire->calls), 'Unrequested discovered suffixes do not trigg
 // Simulate process loss after a durable feed buffer, then reconstruct the worker.
 $clock->time = $clock->time->modify('+61 seconds'); $wire->extra = 90;
 $q = DB::table('domains_accounts')->where('server_id', $b->serverId);
-$afterFeed = static function () use ($q, &$checkpoint): void { $checkpoint = (clone $q)->value('offer_work'); };
+$afterFeed = static function () use ($q, &$checkpoint, $paced): void { $checkpoint = (clone $q)->value('offer_work'); $paced(); };
 $worker->sync($b); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);
-same(35, $worker->status($b)['remaining'], 'A large feed saves the work beyond its bounded turn');
-$q->update(['offer_work' => $checkpoint]); // Process died after Writer commits but before the checkpoint save.
+same(33, $worker->status($b)['remaining'], 'A large feed saves the work beyond its bounded turn');
+$afterFeed = null; $q->update(['offer_work' => $checkpoint]); // Process died after Writer commits but before the checkpoint save.
 $published = static fn (): array => [...DB::table('domains_tlds')->orderBy('id')->get(), ...DB::table('domains_events')->orderBy('id')->get()];
 $beforeReplay = $published();
 $q->update(['offer_claim' => str_repeat('a', 32), 'offer_lease' => $clock->now()->getTimestamp() + 300]);
@@ -247,12 +251,11 @@ same(93, $worker->status($b)['remaining'], 'An unexpired crashed claim is not st
 $clock->time = $clock->time->modify('+301 seconds');
 $worker = new OfferWork($writer, $clock, new AccountReadBudget($clock, 25), $factory,
     static function () use (&$allowance): int { return $allowance; });
-$worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId); same(10, $worker->status($b)['remaining'], 'Restart passes the endings already published and publishes the next 25');
-same([], array_udiff($beforeReplay, $published(), static fn ($x, $y) => json_encode($x) <=> json_encode($y)), 'Replaying committed observations preserves revisions and audit');
 $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId); same(0, $worker->status($b)['remaining'], 'The restarted worker finishes its durable buffer');
+same([], array_udiff($beforeReplay, $published(), static fn ($x, $y) => json_encode($x) <=> json_encode($y)), 'Replaying committed observations preserves revisions and audit');
 $history = array_count_values(array_column(array_map(static fn ($e) => json_decode(Illuminate\Support\Facades\Crypt::decryptString($e->details), true),
     DB::table('domains_events')->where('subject_id', $b->serverId)->where('kind', 'catalogue_sync')->get()->all()), 'tld'));
-same(array_fill(0, 60, 1), array_map(static fn (int $i) => $history['suffix'.chr(97 + intdiv($i, 26)).chr(97 + $i % 26)] ?? 0, range(30, 89)), 'An interrupted feed publishes each new ending exactly once');
+same(array_fill(0, 20, 1), array_map(static fn (int $i) => $history['suffix'.chr(97 + intdiv($i, 26)).chr(97 + $i % 26)] ?? 0, range(70, 89)), 'An interrupted feed publishes each new ending exactly once');
 same($before, count($wire->calls), 'Crash recovery does not repeat a completed provider feed');
 
 // A later queue generation or an account rebind during reads exposes no new observations.
@@ -267,7 +270,7 @@ expect($oldRevision->matches($read()->revision), 'Superseded feed cannot apply o
 same($lastGood, $worker->status($b)['succeeded_at'], 'Superseded feed cannot acknowledge success');
 same(str_repeat('b',32), (clone $q)->value('offer_claim'), 'A stale worker cannot release its replacement claim');
 $q->update(['offer_claim' => null, 'offer_lease' => 0]);
-$worker->sync($b);
+$clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b);
 $wire->during = static function ($command) use ($b): void {
     if ($command === ReadCommand::Tlds) { DB::table('domains_accounts')->where('server_id', $b->serverId)->update(['account_fingerprint' => str_repeat('0', 64)]); }
 };
@@ -281,13 +284,13 @@ $q->update(['offer_work' => '{}', 'offer_claim' => null, 'offer_lease' => 0]);
 $clock->time = $clock->time->modify('+301 seconds'); $credential = 'synthetic-revision-one';
 $credentialPort = static function () use (&$credential): string { return $credential; };
 $worker = new OfferWork($writer, $clock, new AccountReadBudget($clock, 25), $factory, static fn () => 25, $credentialPort);
-$worker->sync($b); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);
-same(35, $worker->status($b)['remaining'], 'The first credential revision owns a durable feed buffer');
+$afterFeed = $paced; $worker->sync($b); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);
+same(93, $worker->status($b)['remaining'], 'The first credential revision owns a durable feed buffer');
 $credential = 'synthetic-revision-two'; $clock->time = $clock->time->modify('+61 seconds');
 $before = count($wire->calls); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);
 same(5, count($wire->calls) - $before, 'Rotation discards the old buffer and fetches current account evidence before publishing more offers');
-same(10, $worker->status($b)['remaining'], 'The replacement feed has its own complete bounded buffer');
-$worker->accountTurn($b->serverId);
+same(93, $worker->status($b)['remaining'], 'The replacement feed has its own complete bounded buffer');
+$worker->accountTurn($b->serverId); $afterFeed = null;
 $worker->accountTurn($b->serverId);
 same(0, $worker->status($b)['remaining'], 'The replacement buffer drains');
 $clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b);
@@ -347,6 +350,40 @@ same(true, $read()->available, 'Fresh facts reopen the offer using the committed
 $clock->time = $clock->time->modify('+31 days'); $before = count($wire->calls);
 $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);
 same(2, count($wire->calls) - $before, 'Sold-set facts expire independently and refresh automatically');
+
+// Publication and a repaired Sync run on the same minute schedule as the holding and facts guard.
+$fixtureClock->instant = $clock->now()->modify('+1 minute');
+[$scheduler,$listWire,$minute] = OfferFixture::scheduled($b,$fixtureClock,$fixturePorts->writer(),$bindings);
+$account = DB::table('domains_accounts')->where('server_id',$b->serverId);
+foreach (['first list'] as $task) {
+    [$today,$tenfold,$turns,$calls] = OfferFixture::BUDGETS[$task];
+    foreach ([$today,$tenfold] as $scale => $size) {
+        $listWire->calls = [];
+        // One list succeeds. An oversized response must be rejected before publishing changed prices.
+        $listWire->extra = OfferFixture::endings($size-4);
+        $goodPrice = $task === 'first list' ? '10.0010' : '11.5000';
+        $listWire->register = $scale ? '19.0000' : $goodPrice;
+        $now = $fixtureClock->now()->getTimestamp();
+        $repair = $task === 'Sync after repair';
+        $account->update(['offer_work'=>OfferState::json($repair ? ['tries'=>4,'feed_due'=>$now+21600] : []),
+            'offer_feed_tried_at'=>$repair ? $now-120 : null,'offer_feed_succeeded_at'=>null,
+            'offer_feed_failure'=>$repair ? 'read_failed' : null]);
+        $scheduler->sync($b, $repair ? RequestOrigin::Interactive : RequestOrigin::Background);
+        $remaining = static function () use ($scheduler,$b,$size,$scale,$listWire,$now): int {
+            $status = $scheduler->status($b);
+            if ($scale) {
+                return (int) (!$status['failure'] || $status['tried_at'] < $now || $status['succeeded_at'] || $status['remaining']);
+            }
+            $published = DB::table('domains_tlds')->where('server_id',$b->serverId)->whereNotNull('catalogue_published_revision')
+                ->whereIn('tld',['com','org','pro','co.uk', ...$listWire->extra])->count();
+            return max($size-$published, $status['remaining'], (int) ($status['state'] !== 'ready' || !$status['succeeded_at']));
+        };
+        OfferFixture::checkTurns($task,$size,$turns[$scale],$minute,$remaining);
+        same($calls,count($listWire->calls),"$task ($size) physical reads");
+        $price = DB::table('domains_prices')->where('server_id',$b->serverId)->where('tld','com')->where('action','register')->where('term',1);
+        same((float) $goodPrice, (float) $price->value('wholesale'), "The last good $task price survives oversized lists");
+    }
+}
 
 $nativeSuccessful = true;
 echo "Shared offer account generation checks passed.\n";

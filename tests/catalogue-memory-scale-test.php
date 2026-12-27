@@ -89,7 +89,7 @@ $measure = static function (callable $run): array {
 $mb = static fn (int $bytes): string => round($bytes / 1048576, 1).' MB';
 
 // domains:test-refresh and the runtime tick publish a price feed in account turns: the first buffers every ending's
-// costs, then each turn publishes 25 of them. Turns that held copies of the whole buffer ran out of 128 MB on the demo.
+// costs and saves them for up to a minute, and later turns save the rest. Turns that held copies of the whole buffer ran out of 128 MB on the demo.
 // The feed observes the seed's costs again, so every ending must still publish exactly what the seed does.
 $observe = static fn (string $source): array => array_map(static fn (Cost $c) => new Cost($c->action, $c->term, $c->enabled, $c->total, $c->sourceUnit, $source, $clock->instant, $clock->instant->modify('+1 day')), $costs);
 $feed = new class($b, ['net', ...$names]) implements PricedFeed {
@@ -114,21 +114,17 @@ expect($each <= 40, 'An ending whose prices repeat takes at most 40 queries; '.$
 expect($peak < $turnCeiling && $real < $turnCeiling, 'An unchanged feed turn stays under 16 MB; peak '.$peak.', allocated '.$real);
 same($before, $kept(), 'Repeated prices write no revision, publication or history');
 same([$now->modify('+1 day')->format('Y-m-d H:i:s')], DB::table('domains_prices')->where('server_id', $b->serverId)->distinct()->pluck('fresh_until')->all(), 'Repeated prices stay current for another day');
-// A new cost source changes every row without changing its price, so these turns publish.
+// A new cost source changes every row without changing its price, so this turn publishes every ending.
 $clock->instant = $now = $now->modify('+2 minutes'); $feed->costs = $observe('synthetic_two'); $worker->sync($b);
-foreach (['Feed read turn', 'Publication turn'] as $label) {
-    $queries = 0; [$result, $peak, $real, $ms] = $measure(static fn () => $worker->accountTurn($b->serverId)); $each = $queries / OfferWork::BATCH;
-    echo $label.' at '.($count + 1).' endings: '.round($each).' queries a published ending, peak '.$mb($peak).', allocated '.$mb($real).', '.$ms." ms\n";
-    expect($each < 120, $label.' publishes an ending of 21 changed costs in under 120 queries; '.$each);
-    same('worked', $result, $label.' works');
-    expect($peak < $turnCeiling && $real < $turnCeiling, $label.' stays under 16 MB at '.($count + 1).' endings; peak '.$peak.', allocated '.$real);
-}
-same($count + 1 - 2 * OfferWork::BATCH, $worker->status($b)['remaining'], 'Each turn publishes one batch of the buffered feed');
-// Later turns repeat the same work on the next batch; the two published batches stand for them, and the checks below
-// compare those endings and every untouched clone with the seed.
-$observedAt = DB::table('domains_prices')->where('server_id', $b->serverId)->where('action', 'register')->where('term', 10)->pluck('observed_at');
-$published = array_filter($observedAt->all(), static fn ($at) => (new DateTimeImmutable($at))->getTimestamp() === $now->getTimestamp());
-same([$count + 1, 2 * OfferWork::BATCH], [count($observedAt), count($published)], 'Two turns published two batches of the feed');
+$queries = 0; [$result, $peak, $real, $ms] = $measure(static fn () => $worker->accountTurn($b->serverId)); $done = $count + 1 - $worker->status($b)['remaining']; $each = $queries / $done;
+echo 'Publication turn at '.($count + 1).' endings: '.$done.' published, '.round($each).' queries each, peak '.$mb($peak).', allocated '.$mb($real).', '.$ms." ms\n";
+expect($each < 120, 'The turn publishes an ending of 21 changed costs in under 120 queries; '.$each);
+same('worked', $result, 'The publication turn works');
+expect($done > 4 * OfferWork::BATCH, 'One turn publishes many batches; '.$done);
+expect($peak < $turnCeiling && $real < $turnCeiling, 'A publication turn stays under 16 MB at '.($count + 1).' endings; peak '.$peak.', allocated '.$real);
+// A slow machine needs more turns than one, never more reads.
+for ($i = 0; $i < 10 && $worker->status($b)['remaining'] > 0; $i++) { $clock->instant = $now = $now->modify('+1 minute'); $worker->accountTurn($b->serverId); }
+same(0, $worker->status($b)['remaining'], 'The buffered feed is published');
 
 [$rows, $peak, $real, $ms] = $measure(static fn () => $offers->priceMatches());
 echo 'Price check at '.($count + 1).' endings: peak '.$mb($peak).', allocated '.$mb($real).', '.$ms." ms\n";

@@ -49,6 +49,7 @@ final class OfferFixture
         'holdings'   => [19, null, [3], 5],
         'sold facts' => [19, null, [1], 2],
         'both'       => [19, 190, [4,35], 7],
+        'first list' => [587, 5870, [1,1], 5],
     ];
 
     public static function endings(int $count): array
@@ -59,13 +60,13 @@ final class OfferFixture
     public static function checkTurns(string $task, int $size, int $limit, \Closure $minute, \Closure $remaining): void
     {
         gc_collect_cycles(); gc_mem_caches(); memory_reset_peak_usage();
-        $turns = 0;
+        $turns = 0; $start = hrtime(true);
         do {
             $minute(++$turns);
             $left = $remaining();
         } while ($left && $turns < $limit);
         $peak = memory_get_peak_usage(true);
-        printf("%s %d, scheduled turns %d, peak %.1f MiB\n",$task,$size,$turns,$peak/1048576);
+        printf("%s %d, scheduled turns %d, peak %.1f MiB, %.2f seconds\n",$task,$size,$turns,$peak/1048576,(hrtime(true)-$start)/1e9);
         expect($peak < 128*1048576,"$task ($size) fits a 128 MiB worker");
         same(0,$left,"$task ($size) unfinished after $limit minutes");
     }
@@ -76,7 +77,7 @@ final class OfferFixture
         app(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class)->boot();
         $event = collect(app(Schedule::class)->events())->sole(fn ($e) => $e->description === 'domains-runtime');
         $listWire = OfferFixture::enomWire();
-        $worker = new OfferWork($writer, $clock, new AccountReadBudget($clock, AccountReadBudget::SCHEDULED_LIMIT, AccountReadBudget::SCHEDULED_LIMIT),
+        $worker = new OfferWork($writer, $clock, new AccountReadBudget($clock, 40, 40),
             fn () => new OfferFeed(new Driver(new ReadAdapter($b, 'account-enom', 'fixture', $listWire), [])), fn () => 25);
         $scheduler = new OfferScheduler($worker, new HoldingObservationWork(
             new DomainObservation($readBindings,$clock,new AccountReadBudget($clock,48)), $clock), $clock, static fn () => null);

@@ -22,6 +22,10 @@ final class FeedTurn
     private const LEASE = 300;
     /** Seconds a draining turn leaves in its lease and in the tick to save its checkpoint. */
     private const SAVE = 60;
+    /** Seconds one turn may publish for, once for prices that changed here and once for prices that were read, so other accounts and jobs get their turn. */
+    private const PUBLISH = 60;
+    /** Seconds of publishing between two saves of the rows still to do. */
+    private const CHECKPOINT = 10;
     /** Seconds before a TLD whose saved prices couldn't be published is tried again. The next price read replaces its row. */
     private const RETRY = 600;
     public function __construct(private readonly Writer $writer, private readonly Clock $clock,
@@ -86,7 +90,7 @@ final class FeedTurn
         $work['facts'] = $job->factsRead = OfferState::decode(DB::table('domains_accounts')->where('server_id', $b->serverId)->value('offer_work'))['facts'] ?? [];
         $endings = self::dueFacts($work, $this->at());
         if (empty($work['pending']) && !empty($work['failed']) && $work['local_failed_at'] + self::RETRY <= $this->at()) {
-            $work['pending'] = array_values($work['failed']); $work['failed'] = [];
+            $work['pending'] = array_values($work['failed']); $work['failed'] = []; $work['total'] = count($work['pending']);
         }
         if (!empty($work['pending'])) {
             if ($endings) { $this->facts($writer, $b, $job, $endings, $work, $guard, $touched); }
@@ -122,11 +126,13 @@ final class FeedTurn
     {
         $this->queue->edit($b, function ($q, $row) use ($b, $job, &$work): void {
             $this->queue->current($b, $job); $stored = OfferState::decode($row->offer_work);
+            // The read gets a whole lease, however long this turn published before it.
+            $job->offer_lease = $this->at() + self::LEASE;
             // This feed satisfies hints received during earlier local work in the same turn.
             if (!empty($stored['feed_hint'])) { $work['origin'] = $stored['origin']; }
             $stored['feed_claim'] = $work['feed_claim'] = $job->offer_claim;
             unset($stored['feed_hint'], $work['feed_hint']);
-            $q->update(['offer_work' => OfferState::json($stored)]);
+            $q->update(['offer_work' => OfferState::json($stored), 'offer_lease' => $job->offer_lease]);
         });
     }
 
@@ -158,11 +164,13 @@ final class FeedTurn
             }
             if (count($byEnding) > 5000) { throw new \DomainException('Oversized offer feed.'); }
             $pending = [];
+            // What customers can buy, or staff priced, changes first.
+            $byEnding = array_replace(array_intersect_key(array_flip($this->first($b)), $byEnding), $byEnding);
             foreach ($byEnding as $tld => $costs) { $pending[] = OfferState::json(['tld' => $tld, 'costs' => array_values(array_map(OfferState::encodeCost(...), $costs))]); }
             // The bound is the stored list: each row string re-encoded inside it, plus brackets and commas.
             $stored = 1 + count($pending) + array_sum(array_map(static fn (string $row): int => strlen(OfferState::json($row)), $pending));
             if ($stored > 8 * 1024 * 1024) { throw new \DomainException('Oversized offer feed.'); }
-            $work['pending'] = $pending; $work['failed'] = []; $work['feed_due'] = $this->at() + 86400; $work['tries'] = 0;
+            $work['pending'] = $pending; $work['total'] = count($pending); $work['failed'] = []; $work['feed_due'] = $this->at() + 86400; $work['tries'] = 0;
             $work['origin'] = RequestOrigin::Background->value;
             // Provider success ends feed coalescing; later Sync requests need another feed.
             unset($work['feed_claim']);
@@ -258,18 +266,28 @@ final class FeedTurn
         } finally { $budget->finish(); }
     }
 
-    /** Only a publication counts towards the batch: an ending whose prices repeat moves just its ages. */
+    /** TLDs on sale or with their own price rule, in name order. @return list<string> */
+    private function first(AccountBinding $b): array
+    {
+        $own = Tld::where('server_id', $b->serverId)->where('account_fingerprint', $b->fingerprint)->whereNotNull('catalogue_intent')
+            ->get(['id', 'tld', 'catalogue_intent'])->filter(Pricing::hasOwn(...))->pluck('tld');
+        return DB::table('domains_sales_policies')->where('server_id', $b->serverId)
+            ->where(static fn ($q) => $q->where('register_enabled', true)->orWhere('transfer_enabled', true))->pluck('tld')->merge($own)->unique()->sort()->values()->all();
+    }
+
+    /** Publishes until the rows or this turn's time end, and saves what is left as it goes. */
     private function drain(Writer $writer, AccountBinding $b, object $job, array &$work, \Closure $guard, array &$touched): void
     {
-        $left = OfferWork::BATCH;
-        while ($left > 0 && !empty($work['pending']) && $job->offer_lease - $this->at() > self::SAVE && FairDueScan::room(self::SAVE)) {
+        $spent = $unsaved = $this->timer();
+        while (!empty($work['pending']) && $spent() < self::PUBLISH && $job->offer_lease - $this->at() > self::SAVE && FairDueScan::room(self::SAVE)) {
+            if ($unsaved() >= self::CHECKPOINT) { $this->queue->save($b, $job, ['offer_work' => $work]); $unsaved = $this->timer(); }
             $row = OfferState::decode($work['pending'][0]);
             $tld = $row['tld'];
             $command = new FeedObserved($b, $tld, array_map(OfferState::cost(...), $row['costs']));
             try { $before = $this->revision($b, $tld); $published = !$writer->apply($command, $before)->matches($before); }
             catch (\Throwable $error) {
                 // As in republish(): an obsolete claim stops the turn, one TLD's failure doesn't. Its row waits with its own read time.
-                $guard(); $left--;
+                $guard();
                 $work['failed'][$tld] = array_shift($work['pending']);
                 $work['local_failure'] = ReadFailure::code($error); $work['local_failed_at'] = $this->at();
                 (new RuntimeDiagnostics($this->clock))->attempt('publication', static fn () => throw $error,
@@ -281,7 +299,6 @@ final class FeedTurn
                 $work['facts'][$tld] = ['sold_only' => $work['facts'][$tld]['sold_only'] ?? false,
                     'succeeded_at' => $this->at(), 'due_at' => $facts->freshUntil->getTimestamp()];
             }
-            if ($published) { $left--; }
             // The writer already compared a repeated ending's plan prices, so later ones need no second check.
             if ($published || count($touched) < OfferWork::BATCH) { $touched[$tld] = true; }
             array_shift($work['pending']);
@@ -290,35 +307,50 @@ final class FeedTurn
 
     private function republish(Writer $writer, AccountBinding $b, \Closure $guard, array &$touched): void
     {
-        // TLDs the account sells go first, in their own rotation, so an account-wide change never leaves them waiting
-        // behind every unsold row. The other rows share what is left of the batch.
-        $sold = array_map(static fn (Tld $t) => $t->id, OfferState::soldBehind($b, OfferState::decode($this->queue->account($b)->catalogue_defaults)));
-        $scan = static function () use ($b, $sold): \Generator {
-            $left = OfferWork::BATCH;
-            foreach (FairDueScan::rows('publication_sold', $b->serverId, Tld::whereIn('id', $sold), $left) as $t) { $left--; yield $t; }
-            if ($left > 0) { yield from FairDueScan::rows('publication', $b->serverId, Tld::where('server_id', $b->serverId)->whereNotIn('id', $sold), $left); }
-        };
         // Shared pricing failures still stop the account; only an unreadable own rule is skipped.
         $fee = CardFee::read(); $default = (new PricingRules)->defaultRule(false, $fee);
-        foreach ($scan() as $t) {
-            $this->queue->offerBinding($b, $t);
-            if ($t->catalogue_published_revision === null && Pricing::hasOwn($t)) {
-                try { Pricing::rule($t, $default, $fee); }
-                catch (\DomainException|\InvalidArgumentException) { continue; }
+        $spent = $this->timer(); $seen = [];
+        // An idle account reads one batch. A change that reaches every TLD goes on batch by batch while it has something to publish and time.
+        do {
+            $published = 0;
+            foreach ($this->behind($b) as $t) {
+                if (isset($seen[$t->id])) { continue; }
+                if ($spent() >= self::PUBLISH || !FairDueScan::room(self::SAVE)) { return; }
+                $seen[$t->id] = true; $published += (int) $this->publish($writer, $b, $t, $default, $fee, $guard, $touched);
             }
-            ($this->soldFacts)($b, $t->tld);
-            $revision = $this->revision($b, $t->tld);
-            // A marker that can't be read is republished like a stale one.
-            try { $published = OfferState::equivalent(OfferState::decode($t->catalogue_published_revision), get_object_vars($revision)); }
-            catch (\JsonException|\TypeError) { $published = false; }
-            if ($t->catalogue_published_revision === null || !$published) {
-                try { $writer->apply(Edit::republish($b, $t->tld), $revision); $touched[$t->tld] = true; }
-                catch (\Throwable $error) {
-                    // An obsolete account claim still stops the turn; one failed projection cannot pin the scan.
-                    $guard();
-                    (new RuntimeDiagnostics($this->clock))->attempt('publication', static fn () => throw $error, (int) $t->id);
-                }
-            }
+        } while ($published && $spent() < self::PUBLISH);
+    }
+
+    /** One batch of rows whose published prices may be behind. TLDs the account sells go first, in their own rotation, so an account-wide
+     * change never leaves them waiting behind every unsold row. The other rows share what is left of the batch. */
+    private function behind(AccountBinding $b): \Generator
+    {
+        $sold = array_map(static fn (Tld $t) => $t->id, OfferState::soldBehind($b, OfferState::decode($this->queue->account($b)->catalogue_defaults)));
+        $left = OfferWork::BATCH;
+        foreach (FairDueScan::rows('publication_sold', $b->serverId, Tld::whereIn('id', $sold), $left) as $t) { $left--; yield $t; }
+        if ($left > 0) { yield from FairDueScan::rows('publication', $b->serverId, Tld::where('server_id', $b->serverId)->whereNotIn('id', $sold), $left); }
+    }
+
+    /** Publishes one TLD again when its published prices are behind. Returns whether it did. */
+    private function publish(Writer $writer, AccountBinding $b, Tld $t, array $default, array $fee, \Closure $guard, array &$touched): bool
+    {
+        $this->queue->offerBinding($b, $t);
+        if ($t->catalogue_published_revision === null && Pricing::hasOwn($t)) {
+            try { Pricing::rule($t, $default, $fee); }
+            catch (\DomainException|\InvalidArgumentException) { return false; }
+        }
+        ($this->soldFacts)($b, $t->tld);
+        $revision = $this->revision($b, $t->tld);
+        // A marker that can't be read is republished like a stale one.
+        try { $published = OfferState::equivalent(OfferState::decode($t->catalogue_published_revision), get_object_vars($revision)); }
+        catch (\JsonException|\TypeError) { $published = false; }
+        if ($t->catalogue_published_revision !== null && $published) { return false; }
+        try { $writer->apply(Edit::republish($b, $t->tld), $revision); $touched[$t->tld] = true; return true; }
+        catch (\Throwable $error) {
+            // An obsolete account claim still stops the turn; one failed projection cannot pin the scan.
+            $guard();
+            (new RuntimeDiagnostics($this->clock))->attempt('publication', static fn () => throw $error, (int) $t->id);
+            return false;
         }
     }
 
@@ -328,6 +360,9 @@ final class FeedTurn
         $a = $this->queue->account($b); $p = DB::table('domains_sales_policies')->where('tld', $tld)->first();
         return new Revision((int) ($t?->catalogue_revision ?? 0), OfferState::decode($a->catalogue_defaults)['_revision'] ?? 0, (int) ($p?->revision ?? 0));
     }
+    /** Seconds since now, by whichever clock moved further, as in FairDueScan::ring(). */
+    private function timer(): \Closure
+    { $at = $this->at(); $wall = hrtime(true); return fn (): float => max((hrtime(true) - $wall) / 1e9, $this->at() - $at); }
     private function backoff(int $tries): int { return [120, 600, 3600, 21600][min(3, $tries - 1)]; }
     private function at(): int { return $this->clock->now()->getTimestamp(); }
 }

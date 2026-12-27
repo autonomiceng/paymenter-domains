@@ -89,6 +89,9 @@ The account worker (`Catalogue/Feed/OfferWork`) owns queue start/generation, pol
 lease; `FeedReadBudget` uses its slots without counting again and releases the lease in `finish()`.
 Choose the provider's background restriction via `restricted()`; pass any additional limiter
 for per-wire policy. Keep the transport daily/spend reservations and account/key checks intact.
+After a price read the worker saves the whole list before publishing any price. It publishes
+sold endings and those with their own pricing first, for up to a minute, saving its progress
+every ten seconds. Later turns resume the saved list without a second registrar read.
 Each account turn reads due sale facts in order until the minute or the account allowance runs out.
 Reserve each ending's complete group before starting it. An ending that could not start stays due.
 Use a context budget of `priceReads()` and deadline no later than the group lease (calls * 25 + 5
