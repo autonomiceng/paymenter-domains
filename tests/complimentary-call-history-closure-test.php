@@ -18,8 +18,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerm
 $staff=commerceUser();$staff->update(['role_id'=>App\Models\Role::create(['name'=>'History closure','permissions'=>['admin.domains.fund','admin.domains.view','admin.domains.manage','admin.invoices.update','admin.domains.operations.credit']])->id]);
 ComplimentaryAccounts::set($user->id,$staff,true,'Synthetic history closure',$clock);$failures=[];
 foreach(['register','transfer']as$action){
-    $clock->instant=$now;Cache::flush();$op=$new(placeholderComFixtureName('comp-history-'.$action.'-placeholder.com'),false,true,$action);
     config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
+    $clock->instant=$now;Cache::flush();$op=$new(placeholderComFixtureName('comp-history-'.$action.'-placeholder.com'),false,true,$action);
     TestReservationPolicy::admit(Environment::Test,'account-enom','Check');
     config(['domains.enom_test_sends_per_day'=>TestReservationPolicy::usage('account-enom')['day']]);
     $preflight->during=static fn()=>TestReservationPolicy::admit(Environment::Test,'account-enom','Check');
