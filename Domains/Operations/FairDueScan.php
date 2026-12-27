@@ -20,7 +20,7 @@ final class FairDueScan
     public static function finished(): ?int
     { $at=self::query('operation',0)->value('finished_at');return $at===null?null:(int)$at; }
 
-    public static function ring(Clock $clock,array $producers): void
+    public static function ring(Clock $clock,array $producers,?\Closure $after=null): void
     {
         $start=$clock->now()->getTimestamp();$wall=hrtime(true);
         self::$remaining=static fn()=>780-max((hrtime(true)-$wall)/1e9,$clock->now()->getTimestamp()-$start);
@@ -37,7 +37,8 @@ final class FairDueScan
                 $last=($at+1)%$n;$run();
             }
             $next=($first+1)%$n; // A paired follow-up may resume an interrupted ring, but is not a fresh start.
-            self::advance('runtime',0,['after_id'=>$last],['after_id'=>($producers[$next]['resume_only']??false)?($next+1)%$n:$next]);
+            $finished=self::advance('runtime',0,['after_id'=>$last],['after_id'=>($producers[$next]['resume_only']??false)?($next+1)%$n:$next]);
+            if ($finished && $after) { $after(); }
         } finally {self::$remaining=null;}
     }
     public static function accounts(string $producer,int $limit,int|Clock $now=0,int $pace=0,int $reserve=0): \Generator

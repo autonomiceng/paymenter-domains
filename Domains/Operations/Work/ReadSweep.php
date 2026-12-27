@@ -6,6 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Work;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 
@@ -23,19 +24,26 @@ final class ReadSweep
         try { return $run(); } finally { self::$current = null; }
     }
 
-    /** Start counting at the first routine producer, whichever the ring reaches first. */
-    public static function deadline(): ?\DateTimeImmutable
+    /** Stop starting new groups after 30 seconds. An admitted group keeps its own request deadline. */
+    public static function room(): bool
     {
         $s = self::$current;
-        if (!$s) { return null; }
-        return $s->until ??= $s->clock->now()->modify('+30 seconds');
+        if (!$s) { return true; }
+        $s->until ??= $s->clock->now()->modify('+30 seconds');
+        return $s->clock->now() < $s->until;
     }
 
-    /** Leave a full wire timeout before starting another domain or catalogue group. */
-    public static function room(int $seconds = 25): bool
+    /** Record the next producer before starting one that might take the whole turn. */
+    public static function rotate(Clock $clock, \Closure $start): void
     {
-        $until = self::deadline();
-        return !$until || self::$current->clock->now()->modify("+$seconds seconds") < $until;
+        self::run($clock, static function () use ($start): void {
+            $next = (int) FairDueScan::position('read_sweep')->after_id;
+            foreach ([$next, 1-$next] as $index) {
+                if (!self::room() || !FairDueScan::room($index ? 255 : 250)) { break; }
+                FairDueScan::save('read_sweep', 0, ['after_id'=>1-$index]);
+                $start($index ? 'offer' : 'holding');
+            }
+        });
     }
 
     /** An enqueued check may run after this sweep. Keep its whole 25-read request inside the shared minute. */

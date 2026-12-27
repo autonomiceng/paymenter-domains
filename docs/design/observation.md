@@ -6,7 +6,9 @@ processing on.
 
 `ObservationWork` scans immutable accounts directly. Durable turns rotate even when
 an account has a backlog or fails. Each account turn discovers at most 25 holdings and
-claims the oldest due names one at a time. Both queues share a 30-second deadline across accounts. Each claim
+claims the oldest due names one at a time. After dispatch, billing and reminders,
+both queues share 30 seconds across accounts to start new groups. Each group keeps its own
+request timeout and saves its result. The last queue to start yields first place next turn. Each claim
 expires after 300 seconds. The two queues stop at 40 reads per account minute. That
 leaves eight background reads at Enom, or eight for search and twelve for checkout at
 NameSilo. When both queues are due, a holding turn gets up to 25 reads and sale facts

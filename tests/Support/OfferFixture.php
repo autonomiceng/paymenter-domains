@@ -85,8 +85,8 @@ final class OfferFixture
         $runtimePorts = new RuntimePorts;
         $runtimePorts->registerInitialManagedRecordObservations(fn ($kind) => $scheduler->tick(producer:$kind));
         $runtime = new RuntimeWork($clock,$runtimePorts);
-        $minute = static function () use ($event,$runtime,$clock): void {
-            $clock->instant = $clock->now()->modify('+1 minute');
+        $minute = static function (int $turn = 0, ?\DateTimeImmutable $at = null) use ($event,$runtime,$clock): void {
+            $clock->instant = $at ?? $clock->now()->modify('+1 minute');
             nativeFixtureClock($clock->instant);
             expect($event->isDue(app()),'The runtime is due each minute');
             Queue::fake();

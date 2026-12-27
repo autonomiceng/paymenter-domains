@@ -101,7 +101,7 @@ final class FeedTurn
         $due = ($work['feed_due'] ?? PHP_INT_MAX) <= $this->at();
         if ($endings && (!$due || ($work['last'] ?? '') === 'feed')) {
             $work['last'] = 'facts'; $this->facts($writer, $b, $job, $endings, $work, $guard, $touched);
-        } elseif ($due) {
+        } elseif ($due && ReadSweep::room()) {
             $this->beginFeed($b, $job, $work);
             $work['last'] = 'feed';
             // Durable buffer precedes per-offer writes; a crash can resume without rereading.
@@ -256,18 +256,15 @@ final class FeedTurn
     private function read(AccountBinding $b, RequestOrigin $origin, int $calls, \Closure $read, ?\Closure $current = null, ?int $limit = null): mixed
     {
         FeedQueue::outside();
-        if(!ReadSweep::room() || !FairDueScan::room(255)){throw new ReadDeferred('Runtime turn budget.');}
+        if(!FairDueScan::room(255)){throw new ReadDeferred('Runtime turn budget.');}
         if ($calls < 1 || $calls > 10) { throw new \DomainException('Invalid feed read count.'); }
         if (($this->allowance)($b, $origin) < $calls) { throw new ReadDeferred('Our catalogue read allowance is unavailable.'); }
         $limit ??= ReadSweep::ceiling($b, $this->clock->now());
         $budget = new FeedReadBudget($this->minute->restricted($limit), $b, $origin, $calls);
         try {
-            if(!ReadSweep::room() || !FairDueScan::room(255)){throw new ReadDeferred('Runtime turn budget.');}
-            return $read(new RequestContext($b, \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Catalogue, $origin, ReadSweep::deadline() ?? $this->clock->now()->modify('+'.($calls * 25 + 5).' seconds'),
+            if(!FairDueScan::room(255)){throw new ReadDeferred('Runtime turn budget.');}
+            return $read(new RequestContext($b, \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Catalogue, $origin, $this->clock->now()->modify('+'.($calls * 25 + 5).' seconds'),
                 new RequestBudget($calls), $this->clock, $budget, stopOnReadFailure: true, current: $current));
-        } catch (\Throwable $error) {
-            if (!ReadSweep::room(0)) { throw new ReadDeferred('Runtime turn budget.'); }
-            throw $error;
         } finally { $budget->finish(); }
     }
 
@@ -284,7 +281,7 @@ final class FeedTurn
     private function drain(Writer $writer, AccountBinding $b, object $job, array &$work, \Closure $guard, array &$touched): void
     {
         $spent = $unsaved = $this->timer();
-        while (!empty($work['pending']) && ReadSweep::room(0) && $spent() < self::PUBLISH && $job->offer_lease - $this->at() > self::SAVE && FairDueScan::room(self::SAVE)) {
+        while (!empty($work['pending']) && ReadSweep::room() && $spent() < self::PUBLISH && $job->offer_lease - $this->at() > self::SAVE && FairDueScan::room(self::SAVE)) {
             if ($unsaved() >= self::CHECKPOINT) { $this->queue->save($b, $job, ['offer_work' => $work]); $unsaved = $this->timer(); }
             $row = OfferState::decode($work['pending'][0]);
             $tld = $row['tld'];
@@ -320,7 +317,7 @@ final class FeedTurn
             $published = 0;
             foreach ($this->behind($b) as $t) {
                 if (isset($seen[$t->id])) { continue; }
-                if (!ReadSweep::room(0) || $spent() >= self::PUBLISH || !FairDueScan::room(self::SAVE)) { return; }
+                if (!ReadSweep::room() || $spent() >= self::PUBLISH || !FairDueScan::room(self::SAVE)) { return; }
                 $seen[$t->id] = true; $published += (int) $this->publish($writer, $b, $t, $default, $fee, $guard, $touched);
             }
         } while ($published && $spent() < self::PUBLISH);

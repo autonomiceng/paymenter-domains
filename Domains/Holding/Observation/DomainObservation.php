@@ -2,7 +2,6 @@
 // Enom444f31c shared refresh semantics; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
-use Paymenter\Extensions\Servers\Domains\Operations\Work\ReadSweep;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueDiscoveryLimit, GlueRecords, RecordInventory};
 use Paymenter\Extensions\Servers\Domains\Holding\{History\RegistrarChanges, Retention\DepartureChecks};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
@@ -40,8 +39,7 @@ final class DomainObservation
         }:null;
         if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(250)){throw new ReadDeferred('Runtime turn budget.');}
         $budget=$scheduled && $this->budget instanceof AccountReadBudget ? $this->budget->restricted($turnLimit) : $this->budget;
-        $until=$scheduled?ReadSweep::deadline():null;
-        $ctx=new RequestContext($binding,$scheduled?CallConsumer::Holding:CallConsumer::Staff,RequestOrigin::Background,$until??$this->clock->now()->modify('+250 seconds'),new RequestBudget(25),$this->clock,AccountReadBudget::reading($budget),stopOnReadFailure:true,readNameservers:true,current:$wireGuard,
+        $ctx=new RequestContext($binding,$scheduled?CallConsumer::Holding:CallConsumer::Staff,RequestOrigin::Background,$this->clock->now()->modify('+250 seconds'),new RequestBudget(25),$this->clock,AccountReadBudget::reading($budget),stopOnReadFailure:true,readNameservers:true,current:$wireGuard,
             deferOnReservationLimit:true, observationName:$recordEnabled && $seed->status==='active' && !$recordOverflow ? $seed->domain : null,
             retainDiscovery:$scheduled && $recordEnabled && RegistrarRegistry::retainsDiscovery($binding->registrarKey) ? ObservationRecords::weekly($seed, $this->clock->now()) : [],
             observationCredential:$scheduled && empty($seed->observation['discovery_due']['contacts']) ? $credential : null);
@@ -74,7 +72,6 @@ final class DomainObservation
                 catch (\Throwable $error) { $records=['glue'=>['state'=>'partial','records'=>$knownGlue]]; $recordFailed=true; $failureCode=ReadFailure::code($error); $failureDetail=ReadFailure::detail($error); }
             }
         }
-        if ($until && !ReadSweep::room(0)) { throw new ReadDeferred('Runtime turn budget.'); }
         $code=FreshTransaction::run(function () use ($seed,$binding,$stamp,$snapshot,$transfer,$records,$failed,$recordFailed,$deferred,$recordOverflow,$recordHeld,$recordEnabled,$readRecords,$failureCode,$failureDetail,$current,$credential,$capabilities,$failedFamily): string {
             $l=HoldingLocks::take($seed,beforeCatalogue:$current); $this->available($l); $this->bindings->requireReadableLocked($l['server'],$l['account']);
             $binding->requireMatch(AccountBindings::binding($l['account']));

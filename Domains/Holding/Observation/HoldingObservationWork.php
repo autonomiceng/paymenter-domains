@@ -217,7 +217,7 @@ final class HoldingObservationWork
             completion:function(string $code,?\Closure $credentials)use($job,$current,&$credential):string{return $this->finish($job,$code,$current,$credentials,$credential);},
             attempted:static function(?string $revision)use(&$credential):void{$credential=$revision;}, scheduled:true,turnLimit:$limit);}
         catch(ReadRefusal){$code='read_deferred';}
-        catch(\Throwable $error){$code=ReadSweep::room(0)?ReadFailure::code($error):'read_deferred';}
+        catch(\Throwable $error){$code=ReadFailure::code($error);}
         return $this->finish($job,$code,$current,credential:$credential);
     }
     private function discover(object $queue, \Closure $guard): void
