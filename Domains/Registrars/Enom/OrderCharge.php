@@ -65,7 +65,10 @@ final class OrderCharge
         }
         $processed = self::date($header['billdate'] ?? null, 'enom_order_bill_date',
             $captured, $zone ?? self::billZone($binding->environment));
-        return new OrderEvidence($binding, $query, new Money($amount, 'USD'), $id, $processed, Expiry::read($order));
+        $expiry = Expiry::read($order, $issue);
+        // A transfer order may name no new expiry, but one we can't read is not the same as none.
+        if ($query->action === Action::Transfer && in_array($issue, ['invalid', 'conflicting'], true)) { return null; }
+        return new OrderEvidence($binding, $query, new Money($amount, 'USD'), $id, $processed, $expiry);
     }
     /** Order amounts may carry one leading dollar sign; quote parsing stays strict. */
     private static function orderAmount(mixed $value): ?string

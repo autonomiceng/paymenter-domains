@@ -466,6 +466,7 @@ foreach([
     'order names no expiry'=>[$settled,['orderExpiry'=>'']],
     'order carries the code'=>[$settled,['orderExtra'=>'<DomainPassword>'.$code.'</DomainPassword>']],
     'order names another expiry'=>[$unmatched,['orderExpiry'=>'2027-01-01']],
+    'order names an unreadable expiry'=>[$unmatched,['orderExpiry'=>'13/45/2028 1:00:00 AM']],
     'billed before the send'=>[$unmatched,[],'-13 hours'],
     'two orders'=>[$charged,['orders'=>2,'twins'=>true]],
     'wrong cost'=>[$charged,['charge'=>'9.95']],
@@ -474,7 +475,10 @@ foreach([
 }
 $order=(new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ResponseParser)->parse(ReadCommand::Order,
     '<interface-response><Command>GetOrderDetail</Command><ErrCount>0</ErrCount><Done>true</Done><Order><OrderID>9001</OrderID><OrderDetail><Description>example.com</Description><DomainPassword>'.$code.'</DomainPassword></OrderDetail></Order></interface-response>');
-same(['description'=>'example.com'],$order->value('order.orderdetail'),'No reader is given the code an order carries');
+same(['description'=>'example.com','domainpassword'=>'withheld'],$order->value('order.orderdetail'),'Readers learn that an order carries a code, never the code');
+$scanBefore=static fn($acceptance)=>hash('sha256','history_scan_v1:open_validation_v2'.json_encode($acceptance,JSON_THROW_ON_ERROR));
+same([false,true],array_map(static function(string $kind)use($binding,$scanBefore){$a=new HistoryAcceptance($binding,'America/Los_Angeles',0,86400,$kind);
+    return \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryScan::revision($a)===$scanBefore($a);},['enom_transfer_v1','enom_registration_v1']),'A transfer search saved under the old dates starts again; others keep their progress');
 $carried=$unproved['order carries the code'];
 expect(!str_contains(json_encode([$logged,$carried->policy,$carried->acquisitionAttempt()->attempt(),$carried->acquisitionAttemptFacts()->purchaseEvidence]),$code),'The code is neither saved nor logged');
 // Staff name the order the checks could not settle on. A wrong number saves nothing, so it can be typed again.
@@ -489,6 +493,7 @@ foreach(['two orders'=>'7.00','wrong cost'=>'9.95'] as $case=>$charge){
         DB::table('domains_read_budgets')->delete();
         try{$settings->run($review($row->fresh()),$named($number),$clock->now());return null;}catch(DomainException $e){return $e->getMessage();}
     };
+    $observe->orderExpiry='13/45/2028 1:00:00 AM';expect($record('9001')!==null,'A named order with an unreadable expiry is refused: '.$case);unset($observe->orderExpiry);
     $wrong=$record('9002');
     same([true,null,true],[str_contains((string)$wrong,'9002'),$row->fresh()->acquisitionAttempt()->answer(),\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::eligible($row->fresh(),$clock->now())],'Another domain\'s order is refused and saves nothing: '.$case);
     same(null,$record('9001'),'The right order number is saved: '.$case);

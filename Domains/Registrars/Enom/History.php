@@ -315,9 +315,11 @@ final class History
         }
         if (isset($header['orderdate']) && !self::localClock($header['orderdate'])) { return false; }
         foreach (array_is_list($items) ? $items : [$items] as $item) {
-            $extra = ['detailstatusid', 'bundleid', 'bundleinstanceid', 'discount', 'bundledescription', 'bundlename'];
+            $extra = ['detailstatusid', 'domainpassword', 'bundleid', 'bundleinstanceid', 'discount', 'bundledescription', 'bundlename'];
             if (!is_array($item) || array_diff(array_keys($item), ['description', 'producttype', 'quantity', 'status', 'orderstatus', 'amountpaid', 'expirydatetime', 'currency', ...$extra])) { return false; }
             foreach ($item as $value) { if (!is_string($value) || strlen($value) > 512) { return false; } }
+            // A transfer order can carry the auth code it was sent with, which the parser withheld.
+            if (strtolower($item['producttype'] ?? '') === Action::Transfer->value) { unset($item['domainpassword']); }
             foreach ($extra as $key) {
                 if (isset($item[$key]) && (!is_string($item[$key]) || $item[$key] !== ($key === 'detailstatusid' ? '9' : ''))) { return false; }
             }

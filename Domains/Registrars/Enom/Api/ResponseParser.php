@@ -249,9 +249,9 @@ final class ResponseParser
         foreach ($node->childNodes as $child) {
             if ($child instanceof \DOMElement) {
                 $key = strtolower($child->tagName);
-                // An order's detail can carry the domain's auth code. No reader needs it, so it stops here.
-                if ($key === 'domainpassword') { continue; }
                 $value = $this->node($child, $depth + 1, $count, $limit);
+                // An order's detail can carry the domain's auth code. Readers learn only that one was there.
+                if ($key === 'domainpassword' && $value !== '') { $value = 'withheld'; }
                 if (array_key_exists($key, $data)) {
                     if (!is_array($data[$key]) || !array_is_list($data[$key])) { $data[$key] = [$data[$key]]; }
                     $data[$key][] = $value;
