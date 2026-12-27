@@ -4,12 +4,13 @@
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Cost;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Action, AttemptEvidence, CostUnit, Discrepancy, Disposition, DriverResult, Environment,
-    Evidence, ExpiryPrecision, Money, Query, QuoteEvidence, RenewalStatus, RequestBudget, RequestContext,
-    RequestOrigin, ResultReason, SendState,
+    Evidence, ExpiryPrecision, Money, Query, QuoteEvidence, RenewalStatus,
+    ResultReason, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord, PersistedExecution};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand, ResponseParser, Transport, Environment as EnomEnvironment};
@@ -17,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Driver, OrderCharge, P
 $clock = new class implements Clock { public DateTimeImmutable $at; public function now(): DateTimeImmutable { return $this->at; } };
 $clock->at = new DateTimeImmutable('2026-10-18T12:00:00Z');
 $binding = new AccountBinding('enom', 1, Environment::Test, 'offline');
-$context = fn (int $budget = 8) => new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+1 hour'), new RequestBudget($budget), $clock);
+$context = fn (int $budget = 8) => requestContext($binding, CallConsumer::Staff, $clock, 3600, $budget);
 $wire = new class implements Transport {
     public array $data = []; public array $calls = []; public bool $fail = false; public bool $reject = false; public ?ReadCommand $failCommand = null; public ?ReadCommand $rejectCommand = null;
     public function send(EnomEnvironment $environment, ReadCommand $command, #[\SensitiveParameter] array $parameters,

@@ -2,6 +2,7 @@
 // Synthetic, socket-free provider evidence. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,ExpiryPrecision};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client,Driver,NameSiloAdoptionReader};
@@ -71,8 +72,7 @@ same('unproven',\Paymenter\Extensions\Servers\Domains\Data\Adoption\Review::rene
 echo "NameSilo import normalizes owned state, nullable reference and date precision without writes.\n";
 
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\ImportInventory;
-use Paymenter\Extensions\Servers\Domains\Data\{RequestContext as Context, RequestOrigin, RequestBudget};
-$inventory = fn () => ImportInventory::collect($reader, new Context($binding, RequestOrigin::Background, $clock->now()->modify('+90 seconds'), new RequestBudget(3), $clock));
+$inventory = fn () => ImportInventory::collect($reader, requestContext($binding, CallConsumer::Discovery, $clock, 90, 3));
 $wire->reply = ['code'=>300,'detail'=>'success','domains'=>null,'pager'=>['page'=>1,'pageSize'=>100,'total'=>0]];
 same([], $inventory(), 'Explicit empty account');
 same([WireEnvironment::Sandbox,RequestContext::Background,'listDomains',['skipExpired'=>1,'page'=>1,'pageSize'=>100],25000],end($wire->calls),'One bounded batch list read');

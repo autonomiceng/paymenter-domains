@@ -3,8 +3,9 @@
 declare(strict_types=1);
 $fixtureRegistrars=['enom'];
 require __DIR__.'/Support/observation-records.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    DomainSnapshot, RequestBudget, RequestContext, RequestOrigin, TransferStatus,
+    DomainSnapshot, TransferStatus,
 };
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
@@ -16,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
 [$d,$driver,$original]=$holding(placeholderComFixtureName('ns15-enom-placeholder.com'));
 $b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id)->sole());
 $ns15=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader($b,$exchange);
-$ctx=fn()=>new RequestContext($b,RequestOrigin::Background,$clock->now()->modify('+250 seconds'),new RequestBudget(25),$clock,stopOnReadFailure:true);
+$ctx=fn()=>requestContext($b, CallConsumer::Staff, $clock, stopOnReadFailure:true);
 $request=new ManagementRequest($b,'ns15-enom',$d->domain,'discovery',[],$d->provider_domain_id,domainId:$d->id);
 $state->contacts=['registrant'=>['FirstName'=>'Synthetic']];
 $discovered=$ns15->discover($request,$ctx());
@@ -68,7 +69,7 @@ $state->fault='';
 // No connection, a refused account and a used up budget would fail every other read the same way.
 $ends=static function(\Closure $srv,int $calls=25)use($b,$exchange,$clock,$request):array {
     $asked=[];$reader=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader($b,static function($origin,$command,$p,$timeout)use($exchange,$srv,&$asked){$asked[]=$command;return $command==='GetDomainSRVHosts'?$srv($origin,$command,$p,$timeout):$exchange($origin,$command,$p,$timeout);});
-    $out=$reader->discover($request,new RequestContext($b,RequestOrigin::Background,$clock->now()->modify('+250 seconds'),new RequestBudget($calls),$clock,stopOnReadFailure:true));
+    $out=$reader->discover($request,requestContext($b, CallConsumer::Staff, $clock, calls: $calls, stopOnReadFailure:true));
     return [end($asked),$out['failed_family'],$out['dns']['state'],$out['ds']['state']];
 };
 same(['GetDomainSRVHosts','srv','complete','unknown'],$ends(static fn()=>throw new RuntimeException('Synthetic lost connection')),'No connection ends the read');

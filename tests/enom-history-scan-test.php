@@ -3,10 +3,11 @@
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 require __DIR__.'/Support/enom-history.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Action, AttemptEvidence, DateEvidence, DomainSnapshot, Environment, Evidence, ExpiryPrecision,
-    Money, Query, RequestBudget, RequestContext, RequestOrigin, SendState,
+    Money, Query, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
@@ -60,7 +61,7 @@ $attempt = fn (?HistoryScan $scan, int $generation = 1) => new AttemptEvidence($
 // The renewal driver's domain reads leave 21 of the 25 reads in a turn.
 $turn = function (?Evidence $previous, int $budget = 21, int $generation = 1) use ($history, $attempt, $clock, $binding, $wire): array {
     $wire->requests = []; $scan = $previous ? HistoryScan::load(json_decode(json_encode($previous->historyScan->saved()), true)) : null;
-    $facts = $history->inspect($attempt($scan, $generation), new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+250 seconds'), new RequestBudget($budget), $clock));
+    $facts = $history->inspect($attempt($scan, $generation), requestContext($binding, CallConsumer::Staff, $clock, calls: $budget));
     return [$facts, count($wire->requests)];
 };
 $complete = function (Evidence $facts) use ($attempt, $binding, $clock): ?array {
@@ -124,7 +125,7 @@ $raceWire = new class($wire, $raceClock, $deadline) implements Transport {
     }
 };
 $wire->requests = [];
-$raceContext = new RequestContext($binding, RequestOrigin::Background, $deadline, new RequestBudget(21), $raceClock);
+$raceContext = requestContext($binding, CallConsumer::Staff, $raceClock, $deadline, 21);
 $race = (new History(new ReadAdapter($binding, 'offline', 'token', $raceWire)))->inspect($attempt(null), $raceContext);
 same([false, true, 1, ['read_budget'=>1]], [$race->historyComplete, $race->historyScan->progressed,
     $race->historyScan->state['resolved'], $race->historyScan->state['refusals']], 'A refused deadline claim retains the validated outcome as incomplete progress');
@@ -142,7 +143,7 @@ $lateWire = new class($wire, $raceClock, $deadline) implements Transport {
         return $reply;
     }
 };
-$lateContext = new RequestContext($binding, RequestOrigin::Background, $deadline, new RequestBudget(40), $raceClock);
+$lateContext = requestContext($binding, CallConsumer::Staff, $raceClock, $deadline, 40);
 $references = [];
 $lateContext->observe(static function ($candidate) use (&$references): void { $references[] = $candidate->providerReference; });
 $late = (new History(new ReadAdapter($binding, 'offline', 'token', $lateWire)))->inspect($attempt(null), $lateContext);

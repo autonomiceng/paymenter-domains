@@ -8,6 +8,7 @@ require_once __DIR__.'/Support/notification-fixture.php';
 use App\Models\{Credit,InvoiceTransaction};
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\{EnomAnswerAction, OperationActions};
@@ -15,7 +16,6 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\CataloguePreview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestNotice, StaffOperationReview, StaffReviewHistory};
@@ -419,7 +419,7 @@ $step = new StepKey('register', 1);
 // The installed reader allows the same sealed-attempt read while its history gate stays closed.
 $driver=$readBindings->reader($lost->server_id);
 $reader=new CataloguePreview($driver, allowsReconciliation: true);
-$context=new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+250 seconds'),new RequestBudget(25),$clock);
+$context=requestContext($binding, CallConsumer::Staff, $clock);
 same(true,$reader->reconcile(ReconciliationEvidence::attempt($lost,$lost->domain->fresh(),$binding),$context)->result()->evidence()->domain?->owned,'Installed reader reads a sealed lost attempt through a paid-changes hold');
 // Once the read limit stops new reads, the earlier read of this attempt still lets staff record the answer.
 $policy=$lost->fresh()->policy;$policy['reconciliation']['polls']=OperationReconciliation::POLL_LIMIT;$lost->fresh()->update(['policy'=>$policy]);$observation->fault='';$observation->calls=[];

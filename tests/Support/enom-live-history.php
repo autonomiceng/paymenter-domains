@@ -2,10 +2,11 @@
 // Redacted synthetic Enom Live history: fictional names and IDs in the observed Nov 14 2026 list and detail shapes. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/enom-history.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Action, AttemptEvidence, DateEvidence, DomainSnapshot, Environment, Evidence, ExpiryPrecision,
-    Money, Query, RequestBudget, RequestContext, RequestOrigin, SendState,
+    Money, Query, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
@@ -46,7 +47,7 @@ $liveAttempt = function (DateTimeImmutable $at, ?AccountBinding $b = null, ?stri
     return new AttemptEvidence(...$args, ...$named);
 };
 $liveRead = function (?DateTimeImmutable $at = null, ?string $zone = null) use ($liveHistory, $liveAttempt, $liveStart, $live, $liveClock): Evidence {
-    return $liveHistory->inspect($liveAttempt($at ?? $liveStart, null, $zone), new RequestContext($live, RequestOrigin::Background, $liveClock->now()->modify('+250 seconds'), new RequestBudget(25), $liveClock));
+    return $liveHistory->inspect($liveAttempt($at ?? $liveStart, null, $zone), requestContext($live, CallConsumer::Staff, $liveClock));
 };
 $liveDone = fn (Evidence $f) => ReconciliationEvidence::completion($liveAttempt($liveStart), new Evidence(domain: new DomainSnapshot($live, 'live-renew-placeholder.com', true,
     $f->candidates[0]->afterExpiry ?? null, false, providerReference: '77'), candidates: $f->candidates, historyComplete: $f->historyComplete), $liveClock->now());

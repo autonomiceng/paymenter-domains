@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, AttemptEvidence, Query, SendState};
 use Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\RegistrarRequest;
@@ -41,9 +42,7 @@ $correlate('registration');
 $driver = new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Driver($reader, ['renew'], $clock);
 $attempt = new AttemptEvidence($binding, new Query($wire->domain, Action::Register, 1), 'contract-registration', 1,
     ExecutionRecord::Recorded, SendState::Sent, $started, new DateTimeImmutable('now', new DateTimeZone('UTC')));
-$historyContext = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,
-    \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background, $clock->now()->modify('+240 seconds'),
-    new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(8), $clock);
+$historyContext = requestContext($binding, CallConsumer::Staff, $clock, 240, 8);
 $evidence = $driver->reconcile($attempt, $historyContext)->result()->evidence();
 $wire->check('production_history_complete_without_acceptance', $evidence->historyComplete);
 $wire->check('production_charge_candidate_count', count($evidence->candidates));

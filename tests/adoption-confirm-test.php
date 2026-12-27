@@ -8,6 +8,7 @@ require __DIR__.'/Support/adoption-confirm.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 require_once __DIR__.'/Support/observation-work.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{RenewalFunding, RenewalReservation};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch;
@@ -141,8 +142,7 @@ $descriptor = new \Paymenter\Extensions\Servers\Domains\Operations\AdmittedOpera
     new \Paymenter\Extensions\Servers\Domains\Data\Query($d->domain, \Paymenter\Extensions\Servers\Domains\Data\Action::Renew, 1),
     $op->operation_key, 'synthetic-claim', $d->authority_generation, 'synthetic-funding', str_repeat('a', 64), new Money('8.00', 'USD'),
     new \Paymenter\Extensions\Servers\Domains\Data\DateEvidence($d->provider_expires_at->format('Y-m-d'), \Paymenter\Extensions\Servers\Domains\Data\ExpiryPrecision::Date, 'renewal_base'));
-$ctx = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding, \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,
-    $clock->now()->modify('+60 seconds'), new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1), $clock);
+$ctx = requestContext($binding, CallConsumer::Staff, $clock, 60, 1);
 $grantMap = (new ReflectionProperty($engine, 'grants'))->getValue($engine);
 $grantMap[$descriptor] = ['context' => $ctx, 'stamp' => $l['stamp'], 'id' => $op->id,
     'revision' => $op->fresh()->transition_revision, 'mode' => 'ordinary', 'writer' => $writer,

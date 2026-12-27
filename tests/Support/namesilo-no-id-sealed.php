@@ -4,8 +4,9 @@
 // The wire fake keeps its per-read lock and request guards for every test that reads through it.
 declare(strict_types=1);
 require __DIR__.'/operation-fixture.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Environment, Evidence, RegistrationEvidence, RequestBudget, RequestContext, RequestOrigin, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Environment, Evidence, RegistrationEvidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
@@ -19,7 +20,7 @@ $op = Domain::where('domain', 'native-history-placeholder.com')->sole()->operati
 Illuminate\Support\Facades\DB::table('invoices')->where('id', $op->invoice_id)->update(['status' => 'paid']);
 App\Models\InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => $op->amount, 'fee' => '0.00', 'status' => 'succeeded']);
 [$claimed, $domain, $binding] = $claims->claim($op->id);
-$ctx = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+300 seconds'), new RequestBudget(10), $clock);
+$ctx = requestContext($binding, CallConsumer::Staff, $clock, 300, 10);
 $preflight->cost = '8.95';
 $sealed = $claims->seal($claimed, $preflight->inspect($claimed, $domain, $ctx), $clock->now());
 $claims->finish($sealed, new DriverResult($binding, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged,

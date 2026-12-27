@@ -5,12 +5,13 @@ require __DIR__.'/bootstrap.php';
 require __DIR__.'/Support/FakeRegistrar.php';
 require __DIR__.'/Support/FakeWriter.php';
 
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\{RegistrarDriver, AdmittedRegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Action, AttemptEvidence, Capabilities, Capability, CostUnit, DateEvidence, Discrepancy,
     Disposition, DomainSnapshot, DriverResult, Environment, Evidence, ExpiryPrecision, Money, OrderEvidence,
-    PrivacyMode, Query, QuoteEvidence, ReconciliationResult, RejectionBasis, RenewalStatus, RequestBudget,
-    RequestContext, RequestOrigin, ResultReason, SendState, Support,
+    PrivacyMode, Query, QuoteEvidence, ReconciliationResult, RejectionBasis, RenewalStatus,
+    RequestOrigin, ResultReason, SendState, Support,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, DispatchSeal, ExecutionRecord};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
@@ -193,22 +194,21 @@ foreach (['enom' => PrivacyMode::Paid, 'namesilo' => PrivacyMode::Free] as $regi
         new Evidence(domain: $snapshot), rejectionBasis: RejectionBasis::DefinitelyUnsent);
     same(true, $unsentWithPriorDomain->evidence()->domain->owned, 'Prior ownership lost on local refusal');
 
-    $makeContext = fn (int $limit = 20) => new RequestContext($account, RequestOrigin::Background, $now->modify('+10 seconds'), new RequestBudget($limit), new FakeClock($now));
+    $makeContext = fn (int $limit = 20) => requestContext($account, CallConsumer::Staff, new FakeClock($now), 10, $limit);
     $fake = new FakeRegistrar($account, $capabilities, $fallback);
     $context = $makeContext(2);
     $fake->readDomain('example.com', $context); $fake->quote($query, $context);
     refuses(fn () => $fake->balance($context), 'Budget permitted extra request');
     same(2, count($fake->calls), 'Budget refusal never reaches fake wire');
-    $expired = new RequestContext($account, RequestOrigin::Interactive, $now, new RequestBudget(1), new FakeClock($now));
+    $expired = requestContext($account, CallConsumer::Staff, new FakeClock($now), $now, 1, origin: RequestOrigin::Interactive);
     refuses(fn () => $fake->balance($expired), 'Deadline boundary escaped');
     same(1, $expired->budget->remaining(), 'Deadline refusal consumed budget');
-    $cross = new RequestContext(new AccountBinding($registrar, 12, Environment::Test, 'synthetic-account'), RequestOrigin::Background,
-        $now->modify('+1 hour'), new RequestBudget(1), new FakeClock($now));
+    $cross = requestContext(new AccountBinding($registrar, 12, Environment::Test, 'synthetic-account'), CallConsumer::Staff, new FakeClock($now), 3600, 1);
     refuses(fn () => $fake->balance($cross), 'Wrong binding sent a request');
     same(1, $cross->budget->remaining(), 'Binding refusal consumed budget');
 
     $clock = new FakeClock($now);
-    $moving = new RequestContext($account, RequestOrigin::Background, $now->modify('+1 second'), new RequestBudget(2), $clock);
+    $moving = requestContext($account, CallConsumer::Staff, $clock, $now->modify('+1 second'), 2);
     $fake->balance($moving); $clock->instant = $now->modify('+1 second');
     refuses(fn () => $fake->balance($moving), 'Stale driver clock escaped context deadline');
     same(1, $moving->budget->remaining(), 'Elapsed deadline consumed budget');
@@ -294,7 +294,7 @@ $clock = new class implements \Paymenter\Extensions\Servers\Domains\Contracts\Cl
     public function now(): DateTimeImmutable { return new DateTimeImmutable('2020-01-01T00:00:00Z'); }
 };
 foreach ([['+2 seconds', 2000], ['+1000 microseconds', 1]] as [$offset, $milliseconds]) {
-    $context = new RequestContext($account, RequestOrigin::Background, $clock->now()->modify($offset), new RequestBudget(1), $clock);
+    $context = requestContext($account, CallConsumer::Staff, $clock, $clock->now()->modify($offset), 1);
     same($milliseconds, $context->claimRead($account), 'Remaining deadline returned using injected clock');
     same(0, $context->budget->remaining(), 'Admitted read consumes exactly once');
 }

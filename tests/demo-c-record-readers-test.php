@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Illuminate\Support\Facades { final class DB { public static function transactionLevel(): int { return 0; } } }
 namespace {
 require __DIR__.'/bootstrap.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
 use Paymenter\Extensions\Servers\Domains\Management\Records\RecordInventory;
 foreach (['enom','namesilo'] as $registrar) {
@@ -60,7 +61,7 @@ foreach (['enom','namesilo'] as $registrar) {
 echo "NS15 provider inventory/CAA regressions passed.\n";
 
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin,
+    AccountBinding, Environment,
 };
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 $clock=new class implements Clock { public function now(): DateTimeImmutable { return new DateTimeImmutable('2026-11-04T12:00:00+00:00'); } };
@@ -104,7 +105,7 @@ foreach (['enom','namesilo'] as $registrar) {
         catch (DomainException $e) { same('Observation reader is read-only.',$e->getMessage(),'Observation reader refuses its inherited write command'); }
         same([],$calls,'Refused observation write makes no wire request');
     }
-    $ctx=fn($budget=25)=>new RequestContext($b,RequestOrigin::Background,$clock->now()->modify('+250 seconds'),new RequestBudget($budget),$clock,stopOnReadFailure:true);
+    $ctx=fn($budget=25)=>requestContext($b, CallConsumer::Staff, $clock, calls: $budget, stopOnReadFailure:true);
     $request=new ManagementRequest($b,'ns15-read',$registrar==='enom'?'example.com':'example.com','discovery',[],$registrar==='enom'?'456':null);
     $out=$reader->discover($request,$ctx());
     foreach (['nameservers','contacts','flags'] as $kind) { same('complete',$out['settings'][$kind]['state'],'Read helpers discover '.$registrar.' '.$kind); }

@@ -3,7 +3,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Disposition, Environment, ExpiryPrecision, Query, RequestBudget, RequestContext, RequestOrigin, SendState, Support};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Disposition, Environment, ExpiryPrecision, Query, SendState, Support};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, ResponseParser, Transport, Environment as EnomEnvironment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Driver, Expiry, ReadAdapter};
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
@@ -24,7 +25,7 @@ $wire = new class implements Transport {
         return ($this->reject || $this->rejectCommand === $command) ? str_replace('<ErrCount>0', '<ErrCount>1', $result) : $result;
     }
 };
-$context = fn (int $budget = 20) => new RequestContext($binding, RequestOrigin::Background, new DateTimeImmutable('+1 hour'), new RequestBudget($budget));
+$context = fn (int $budget = 20) => requestContext($binding, CallConsumer::Staff, null, 3600, $budget);
 $registry = new RegistrarRegistry;
 $verifier = new class implements AccountVerifier {
     public function verify(Environment $environment, #[\SensitiveParameter] array $credentials): string { return $credentials['uid']; }
@@ -210,7 +211,7 @@ same(false, $driver->availability(new Query('example.com', Action::Transfer, 1),
 $wire->payloads['Check'] = '<Domains><Domain><Name>example.com</Name><RRPCode>211</RRPCode><IsPremium>1</IsPremium><IsPlatinum>0</IsPlatinum><IsEAP>0</IsEAP><Properties><Transferable>true</Transferable></Properties></Domain></Domains>';
 same(true, $driver->availability(new Query('example.com', Action::Transfer, 1), $context())->evidence()->premium, 'Premium transfer is flagged');
 $before = count($wire->calls);
-try { $driver->balance(new RequestContext(new AccountBinding('enom', 2, Environment::Test, 'other'), RequestOrigin::Background, new DateTimeImmutable('+1 hour'), new RequestBudget(1))); throw new LogicException('Expected binding refusal'); } catch (InvalidArgumentException) {}
+try { $driver->balance(requestContext(new AccountBinding('enom', 2, Environment::Test, 'other'), CallConsumer::Staff, null, 3600, 1)); throw new LogicException('Expected binding refusal'); } catch (InvalidArgumentException) {}
 same($before, count($wire->calls), 'Wrong binding never dispatched');
 foreach (['' => 'missing', '<DomainInfo><RegistryExpDate></RegistryExpDate></DomainInfo>' => 'missing',
     '<RegistryExpDate>bad</RegistryExpDate>' => 'invalid',

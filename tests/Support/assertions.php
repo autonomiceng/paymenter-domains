@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. The two test assertions, shared by the source-tree and installed runners.
 declare(strict_types=1);
+require_once __DIR__.'/request-context.php';
 
 function expect(bool $condition, string $message): void
 {

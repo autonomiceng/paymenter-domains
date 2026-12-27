@@ -3,7 +3,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, ResponseParser, RegistrationCommand, Transport, Environment as EnomEnvironment};
 ini_set('zend.exception_ignore_args', '0');
@@ -168,16 +169,15 @@ foreach ([[new AccountBinding('namesilo', 1, Environment::Test, 'synthetic-uid')
     }
 }
 $client = new ReadAdapter($binding, 'synthetic-uid', 'synthetic-token', $transport);
-$context = fn (int $limit = 10, ?AccountBinding $account = null, string $date = '+1 hour') => new RequestContext(
-    $account ?? $binding, RequestOrigin::Background, new DateTimeImmutable($date), new RequestBudget($limit));
+$context = fn (int $limit = 10, ?AccountBinding $account = null, string $date = '+1 hour') => requestContext($account ?? $binding, CallConsumer::Staff, null, new DateTimeImmutable($date), $limit);
 $clock = new class implements \Paymenter\Extensions\Servers\Domains\Contracts\Clock {
     public function now(): DateTimeImmutable { return new DateTimeImmutable('2020-01-01T00:00:00Z'); }
 };
-$fixed = new RequestContext($binding, RequestOrigin::Interactive, new DateTimeImmutable('2020-01-01T00:00:02Z'), new RequestBudget(1), $clock);
+$fixed = requestContext($binding, CallConsumer::Staff, $clock, new DateTimeImmutable('2020-01-01T00:00:02Z'), 1, origin: RequestOrigin::Interactive);
 $reply = $client->read(ReadCommand::Balance, [], $fixed);
 same('success', $reply->status, 'Injected clock governs eligibility and transport deadline');
 same(2000, $transport->timeout, 'Timeout derived from the same engine-selected clock');
-$expired = new RequestContext($binding, RequestOrigin::Interactive, $clock->now(), new RequestBudget(1), $clock);
+$expired = requestContext($binding, CallConsumer::Staff, $clock, $clock->now(), 1, origin: RequestOrigin::Interactive);
 try { $client->read(ReadCommand::Balance, [], $expired); throw new LogicException('Expected clock refusal'); } catch (RuntimeException) {}
 same(1, $expired->budget->remaining(), 'Expired injected deadline preserves budget');
 $reply = $client->read(ReadCommand::Balance, [], $context());

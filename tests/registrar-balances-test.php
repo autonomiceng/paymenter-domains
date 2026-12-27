@@ -10,6 +10,7 @@ require_once __DIR__.'/Support/renewal-attempts.php';
 require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/staff-alerts.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment as EnomEnvironment;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalAllocation, RenewalReservation};
@@ -94,7 +95,7 @@ same('7.99',$row($a)->amount,'Failure retains last value');same('read_failed',$r
 $failedFacts=RegistrarBalances::facts($a,$clock->now());same('Missing',$failedFacts['status'],'A failed check is Missing');same(RegistrarBalances::FAILED,$failedFacts['cause'],'Missing balance names its cause');same(null,$failedFacts['balance'],'A failed check hides the old amount');same(\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead,$failedFacts['missing'],'An attempted, failed check reads Couldn\'t read');
 $failed=new DriverResult($binding,Disposition::Unknown,SendState::PossiblySent,ResultReason::Unverified);
 $failedReader=new FakeRegistrar($binding,new Capabilities($binding,[]),$failed);
-$context=new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),new RequestBudget(1),$clock);
+$context=requestContext($binding, CallConsumer::Staff, $clock, 25, 1, origin: RequestOrigin::Interactive);
 expect(BalanceReads::read($failedReader,$context,'preflight')===$failed,'Recording preserves the exact failed driver result for existing guards');
 same(['balance'],$failedReader->calls,'Failed balance result is read exactly once');same('7.99',$row($a)->amount,'Failed provider result retains the last balance');
 foreach ([new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred('Synthetic deferred'),
@@ -114,7 +115,7 @@ foreach ([new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDefe
         public function confirmRenewalExpiry(string $name, RequestContext $context): bool { return false; }
     public function reconcile(\Paymenter\Extensions\Servers\Domains\Data\AttemptEvidence $a,RequestContext $c, StatusRead $mode = StatusRead::Full):\Paymenter\Extensions\Servers\Domains\Data\ReconciliationResult{throw new LogicException('Unused');}
     };
-    $context=new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),new RequestBudget(1),$clock);
+    $context=requestContext($binding, CallConsumer::Staff, $clock, 25, 1, origin: RequestOrigin::Interactive);
     try{BalanceReads::read($throwing,$context,'preflight');throw new LogicException('Expected exact balance exception');}
     catch(Throwable $caught){expect($caught===$failure,'Balance exception identity is preserved');}
     same(1,$throwing->calls,'Throwing balance is called exactly once');
@@ -129,8 +130,7 @@ BalanceReads::record($binding,new Money('7.99','USD'),$clock->now(),'manual');
 foreach(['budget','deadline','binding'] as $refusal){
     $budget=new RequestBudget(1);$budget->consume();
     $localReader=$refusal==='binding'?new FakeRegistrar($other,new Capabilities($other,[]),new DriverResult($other,Disposition::Unknown,SendState::PossiblySent,ResultReason::Unverified)):$failedReader;
-    $c=new RequestContext($binding,RequestOrigin::Interactive,
-        $clock->now()->modify($refusal==='deadline'?'-1 second':'+25 seconds'),$refusal==='budget'?$budget:new RequestBudget(1),$clock);
+    $c=requestContext($binding, CallConsumer::Staff, $clock, $clock->now()->modify($refusal==='deadline'?'-1 second':'+25 seconds'), $refusal==='budget'?$budget:new RequestBudget(1), origin: RequestOrigin::Interactive);
     $before=(array)$row($a);
     $refused=false;try{BalanceReads::read($localReader,$c,'preflight');}catch(RuntimeException|DomainException|Paymenter\Extensions\Servers\Domains\Data\AccountBindingMismatch){$refused=true;}
     expect($refused,'Local '.$refusal.' refusal expected');
@@ -142,7 +142,7 @@ $noWire=new class implements Paymenter\Extensions\Servers\Domains\Registrars\Eno
 };
 $readDriver=new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(new Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($binding,'account-enom','synthetic-token',$noWire),['com']);
 foreach(['budget','deadline'] as $refusal){
-    $c=new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify($refusal==='deadline'?'-1 second':'+25 seconds'),new RequestBudget($refusal==='budget'?0:1),$clock);
+    $c=requestContext($binding, CallConsumer::Staff, $clock, $clock->now()->modify($refusal==='deadline'?'-1 second':'+25 seconds'), $refusal==='budget'?0:1, origin: RequestOrigin::Interactive);
     $before=(array)$row($a);same(Disposition::Unknown,BalanceReads::read($readDriver,$c,'preflight')->disposition,'Local driver refusal returns an unknown result');
     same($before,(array)$row($a),'Returned local '.$refusal.' refusal retains successful balance');
 }
@@ -151,14 +151,14 @@ $stopped=new class implements \Paymenter\Extensions\Servers\Domains\Contracts\Re
     public function release(AccountBinding $binding,RequestOrigin $origin,string $token):void{}
 };
 $before=(array)$row($a);$thrown=null;
-try{BalanceReads::read($readDriver,new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),new RequestBudget(1),$clock,$stopped),'preflight');}catch(PDOException $error){$thrown=$error;}
+try{BalanceReads::read($readDriver,requestContext($binding, CallConsumer::Staff, $clock, 25, 1, origin: RequestOrigin::Interactive, limiter: $stopped),'preflight');}catch(PDOException $error){$thrown=$error;}
 expect($thrown!==null,'A database error leaves the balance read');same($before,(array)$row($a),'A database error never marks the saved balance unread');
 same(0,$noWire->calls,'Returned local refusals make no physical requests');
-BalanceReads::read($readDriver,new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),new RequestBudget(1),$clock),'preflight');
+BalanceReads::read($readDriver,requestContext($binding, CallConsumer::Staff, $clock, 25, 1, origin: RequestOrigin::Interactive),'preflight');
 same(1,$noWire->calls,'Transport failure consumes exactly one physical read');same('read_failed',$row($a)->last_error_code,'Consumed transport failure invalidates balance');
 BalanceReads::record($binding,new Money('7.99','USD'),$clock->now(),'manual');
 $claimed=new RequestBudget(1);$thrown=null;
-try{BalanceReads::read($readDriver,new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),$claimed,$clock,stopOnReadFailure:true),'renewal');}
+try{BalanceReads::read($readDriver,requestContext($binding, CallConsumer::Staff, $clock, 25, $claimed, origin: RequestOrigin::Interactive, stopOnReadFailure:true),'renewal');}
 catch(DomainException $e){$thrown=$e;}
 expect($thrown!==null&&$thrown->getMessage()==='Registrar read failed.','Consumed read exception propagates through balance recording');
 same(0,$claimed->remaining(),'Throwing balance consumed one read');
@@ -166,7 +166,7 @@ same('read_failed',$row($a)->last_error_code,'Consumed exception invalidates a s
 same('renewal',$row($a)->source,'Consumed exception records its attempted source');same('7.99',$row($a)->amount,'Consumed exception retains the last known amount');
 BalanceReads::record($binding,new Money('7.99','USD'),$clock->now(),'manual');
 same(null,$row($a)->last_error_code,'Returned failure control begins with a successful balance');
-BalanceReads::read($failedReader,new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),new RequestBudget(1),$clock),'preflight');
+BalanceReads::read($failedReader,requestContext($binding, CallConsumer::Staff, $clock, 25, 1, origin: RequestOrigin::Interactive),'preflight');
 same('read_failed',$row($a)->last_error_code,'A newly consumed failed read still invalidates balance');
 // Paid privacy reaches balance only after two successful reads; earlier budget use is not a balance read.
 $managementCalls=[];$managementFailure='';
@@ -184,7 +184,7 @@ $management=new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management(
 $privacy=new \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest($binding,'synthetic-balance','privacy.example','privacy_purchase',[],providerId:'456');
 foreach(['budget','cap','throw','malformed','success'] as $mode){
     BalanceReads::record($binding,new Money('7.99','USD'),$clock->now(),'manual');$before=(array)$row($a);$managementCalls=[];$managementFailure=$mode;
-    $refused=false;try{$management->prepare($privacy,new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),new RequestBudget($mode==='budget'?2:3),$clock));}catch(RuntimeException|DomainException){$refused=true;}
+    $refused=false;try{$management->prepare($privacy,requestContext($binding, CallConsumer::Staff, $clock, 25, $mode==='budget'?2:3, origin: RequestOrigin::Interactive));}catch(RuntimeException|DomainException){$refused=true;}
     same($mode!=='success',$refused,'Management balance refusal matches the physical read result');
     same($mode==='budget'?['GetDomainInfo','GetWPPSInfo']:['GetDomainInfo','GetWPPSInfo','GetBalance'],$managementCalls,'Privacy reaches the intended balance boundary');
     if(in_array($mode,['budget','cap'],true)){same($before,(array)$row($a),'Management local '.$mode.' refusal retains successful balance');}

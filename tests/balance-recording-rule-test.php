@@ -4,10 +4,11 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/accounts.php';
 require __DIR__.'/Support/FakeRegistrar.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, StatusRead};
 use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceReads;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AttemptEvidence,Disposition,DriverResult,Evidence,Money,Query,RequestBudget,RequestContext,RequestOrigin,ResultReason,SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AttemptEvidence,Disposition,DriverResult,Evidence,Money,Query,RequestContext,RequestOrigin,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
@@ -17,7 +18,7 @@ $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindin
 $other=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',2)->sole());
 $clock=new FakeClock(new DateTimeImmutable('2026-10-18T12:00:00Z'));
 $row=static fn($b)=>(array)fixtureBalance((int) $b->serverId);
-$context=static fn($b)=>new RequestContext($b,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),new RequestBudget(1),$clock);
+$context=static fn($b)=>requestContext($b, CallConsumer::Staff, $clock, 25, 1, origin: RequestOrigin::Interactive);
 BalanceReads::record($other,new Money('77.00','USD'),$clock->now(),'manual');$otherBefore=$row($other);
 foreach([
     ['accepted without a new request',false,new Money('8.25','USD'),null,true],

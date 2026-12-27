@@ -7,6 +7,7 @@ require_once __DIR__.'/Support/stored-waits.php';
 $unpaidNativeOrders=true;require __DIR__.'/Support/runtime-native-holdings.php';$nativeSuccessful=false;require __DIR__.'/Support/reminder-mail.php';require __DIR__.'/Support/FakeWriter.php';
 require_once __DIR__.'/Support/offline-acquisition.php';
 use Illuminate\Support\Facades\{DB,Mail,Queue};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Operations\DispatchReadiness;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
@@ -24,7 +25,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Data\{
     Capabilities, Capability, DateEvidence, Disposition, DomainSnapshot, DriverResult, Evidence, ExpiryPrecision,
-    Money, OrderEvidence, RegistrationEvidence, RequestBudget, RequestContext, RequestOrigin, ResultReason,
+    Money, OrderEvidence, RegistrationEvidence, RequestContext, RequestOrigin, ResultReason,
     SendState, Support,
 };
 use Paymenter\Extensions\Servers\Domains\Contracts\{OperationPreflight,AccountVerifier};
@@ -104,7 +105,7 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     $bindings->setProcessing($a->server_id,false);if($b->registrarKey==='enom'){app(RuntimeWork::class)->operation($op->id);same(['state'=>'held','safe_code'=>'processing'],$op->fresh()->only(['state','safe_code']),'Paused processing never executes paid queued acquisition');}
     else{checkedWait(StoredWait::paidUnclaimed($op),fn()=>app(RuntimeWork::class)->operation($op->id),fn()=>$writer->calls,'Paused processing never executes paid queued acquisition');}
     same([],$writer->calls,'Paused worker sends no purchase');$bindings->setProcessing($a->server_id,true,static fn()=>null);if($b->registrarKey==='enom'){same('processing',$op->fresh()->safe_code,'Enabled TEST runtime records its orders-off hold');expect($claims->readmitOrdersOff($op->id),'Unattempted orders-off hold returns through locked native funding proof');}
-    $claimResult=$claims->claim($op->id);expect($claimResult!==null,'Installed claim available: '.$op->fresh()->state.' / '.$op->fresh()->safe_code);[$claimed,$domain]=$claimResult;$ctx=new RequestContext($b,RequestOrigin::Background,$now->modify('+300 seconds'),new RequestBudget(10),$clock);
+    $claimResult=$claims->claim($op->id);expect($claimResult!==null,'Installed claim available: '.$op->fresh()->state.' / '.$op->fresh()->safe_code);[$claimed,$domain]=$claimResult;$ctx=requestContext($b, CallConsumer::Staff, $clock, $now->modify('+300 seconds'), 10);
     $sealed=$claims->seal($claimed,$preflight->inspect($claimed,$domain,$ctx),$clock->now());expect($sealed!==null,'Installed acquisition seals with real native funding');
     $claims->finish($sealed,new DriverResult($b,$b->registrarKey==='enom'?Disposition::Unknown:Disposition::Accepted,SendState::Sent,$b->registrarKey==='enom'?ResultReason::Unresolved:ResultReason::Acknowledged,new Evidence(registration:new RegistrationEvidence($query,'9001',$b->registrarKey==='enom'?null:$expiry,null,[]))));
     $originalAttempt=$op->fresh()->acquisitionAttempt()?->attempt();

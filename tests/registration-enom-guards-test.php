@@ -3,14 +3,13 @@
 declare(strict_types=1);
 require __DIR__.'/Support/registration-enom.php';
 require_once __DIR__.'/Support/fixture-cases.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationTransport;
 use Paymenter\Extensions\Servers\Domains\Data\Action;
 use Paymenter\Extensions\Servers\Domains\Data\DriverResult;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Data\Query;
-use Paymenter\Extensions\Servers\Domains\Data\RequestBudget;
 use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
-use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
@@ -24,7 +23,7 @@ $cases['composition'] = static function () use (&$makeEngine, &$binding, &$excha
         protected function sendRegistration(AdmittedOperation $o, RequestContext $c, array $p, string $s, int $t): DriverResult { throw new LogicException; }
     };
     $forged = new AdmittedOperation($binding, new Query(reservedFixtureName('forged.example.com'), Action::Register, 1), 'forged', 'claim', 1, 'funding', str_repeat('a', 64), new Money('1.00', 'USD'));
-    $ctx = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+25 seconds'), new RequestBudget(10), $clock);
+    $ctx = requestContext($binding, CallConsumer::Registration, $clock, 25, 10);
     $before = $registration->calls; commerceReject(fn () => $attacker->attack($protocol, $forged, $ctx)); same($before, $registration->calls, 'Sibling forged descriptor has zero wire calls');
     // Gate identity is mandatory before claim, not just equal gate values.
     $makeEngine($binding, $exchange); $op = $new('composition.example.com');

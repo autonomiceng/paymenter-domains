@@ -4,6 +4,7 @@ declare(strict_types=1);
 $fixtureEnding = 'example.com';
 require __DIR__.'/Support/reconciliation-fixture.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, StepKey};
 use Paymenter\Extensions\Servers\Domains\Data\{
     DateEvidence, Disposition, DriverResult, Evidence, ExpiryPrecision, RegistrationEvidence, ResultReason,
@@ -63,9 +64,7 @@ foreach (['no-acceptance', 'window', 'zero', 'multiple'] as $fault) {
     $money = $nativeMoney(); $calls = [$preflight->calls, $writer->calls];
     if (in_array($fault, ['zero', 'multiple'], true)) {
         $observation->fault = 'history-'.$fault;
-        $context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,
-            \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background, $clock->now()->modify('+250 seconds'),
-            new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock);
+        $context = requestContext($binding, CallConsumer::Staff, $clock);
         $facts = $readBindings->reader($binding->serverId)->reconcile($attempt, $context)->result()->evidence();
         same([true, $fault === 'zero' ? 0 : 2], [$facts->historyComplete, count($facts->candidates)], 'Negative has complete empty or competing history: '.$fault);
         $observation->calls = [];

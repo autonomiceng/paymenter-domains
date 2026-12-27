@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
@@ -9,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\FeedRun;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Action, Environment, Query, RequestBudget, RequestContext, RequestOrigin,
+    AccountBinding, Action, Environment, Query,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Driver as EnomDriver, OfferFeed as EnomFeed};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter as EnomClient;
@@ -22,8 +23,7 @@ $clock = new class implements Clock {
     public function __construct() { $this->at = new DateTimeImmutable('2026-11-02T20:00:00Z'); }
     public function now(): DateTimeImmutable { return $this->at; }
 };
-$context = static fn (AccountBinding $binding, int $calls = 5) => new RequestContext($binding, RequestOrigin::Background,
-    $clock->now()->modify('+130 seconds'), new RequestBudget($calls), $clock);
+$context = static fn (AccountBinding $binding, int $calls = 5) => requestContext($binding, CallConsumer::Staff, $clock, 130, $calls);
 $refuses = static function (callable $work): void {
     try { $work(); } catch (DomainException|InvalidArgumentException|RuntimeException $e) { return; }
     throw new LogicException('Expected feed refusal.');

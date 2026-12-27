@@ -2,9 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace OteContract;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Action, AttemptEvidence, Money, Query, RequestBudget, RequestContext, RequestOrigin, SendState,
+    AccountBinding, Action, AttemptEvidence, Money, Query, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
@@ -104,8 +105,7 @@ final class PurchaseAttempt
                 ExecutionRecord::Recorded, SendState::PossiblySent, $start, $clock->now(),
                 expectedCharge: new Money($data['authorized_amount'], 'USD'), seal: DispatchSeal::Sealed);
             $offset = $wire->receipt['request_count'];
-            $context = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+240 seconds'),
-                new RequestBudget($wire->remaining()), $clock);
+            $context = requestContext($binding, CallConsumer::Staff, $clock, 240, $wire->remaining());
             $facts = (new Driver($client, ['register'], $clock))->reconcile($attempt, $context)->result()->evidence();
             $reads = array_slice($wire->receipt['requests'], $offset);
             $healthy = count($reads) >= 2; $info = null;

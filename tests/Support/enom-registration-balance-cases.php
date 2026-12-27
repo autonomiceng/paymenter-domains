@@ -4,6 +4,7 @@ declare(strict_types=1);
 use App\Models\Currency;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
@@ -16,8 +17,7 @@ $unpaidOp=Domain::where('domain','unpaid-test-placeholder.com')->sole()->operati
 $op=Domain::where('domain','paid-test-placeholder.com')->first()?->operations()->sole();
 config(['domains.enom_test_sends_per_day'=>0]);same('Our test send limit is 0, so no Enom test requests are sent.',TestReservationPolicy::facts('test-uid'),'Zero limit wording is accurate');$beforeCalls=count($GLOBALS['enomWire']['forms']);$beforeUsed=enomTestSendCount();
 $balanceBeforeRefusal=fixtureBalance((int) $server->id);
-$capRead=static fn()=>new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),
-    new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1),$clock,Runtime::limiter());
+$capRead=static fn()=>requestContext($binding, CallConsumer::Registration, $clock, 25, 1, origin: RequestOrigin::Interactive, limiter: Runtime::limiter());
 try{\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceReads::read($reader,$capRead(),'manual');throw new LogicException('Zero cap must refuse');}catch(EnomSendRefused){}
 same((array)$balanceBeforeRefusal,(array)fixtureBalance((int) $server->id),'A local cap refusal preserves reviewed USD balance evidence');
 same($beforeUsed,enomTestSendCount(),'Zero cap does not increment');same($beforeCalls,count($GLOBALS['enomWire']['forms']),'Zero cap refuses before transport send');

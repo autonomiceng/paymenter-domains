@@ -2,9 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use OteContract\GuardedTransport;
-use Paymenter\Extensions\Servers\Domains\Data\{
-    RequestBudget, RequestContext, RequestOrigin,
-};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
@@ -125,7 +123,7 @@ if (!$registered) {
 // Raw probes take the route the driver would, so OTE's batch refusals do not fail them.
 $raw = static fn ($command, $parameters) => $wire->raw(\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Sandbox->url($command, true), $command, $parameters);
 $reader = new Client($binding, (string) getenv('NAMESILO_SANDBOX_API_KEY'), $wire);
-$context = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+900 seconds'), new RequestBudget(40), $clock);
+$context = requestContext($binding, CallConsumer::Registration, $clock, 900, 40);
 $get = static function (RegistrarRequest $request) use ($reader, $context, $wire) {
     try { return $reader->read($request, $context); }
     catch (Throwable) { $wire->mismatch($request->command, 'production_parser_not_success'); return null; }

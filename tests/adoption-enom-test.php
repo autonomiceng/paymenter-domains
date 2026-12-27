@@ -3,7 +3,8 @@
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 require __DIR__.'/Support/adoption-wire.php';
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestContext, RequestBudget, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{AdoptionReadCommand, AdoptionTransport, ManagementCommand, ReadCommand, RegistrationCommand, Environment as EnomEnvironment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomAdoptionReader;
@@ -97,7 +98,7 @@ $clock = new AdoptionClock; $wire = new AdoptionWire; $wire->during = function (
 (new EnomAdoptionReader($binding, 'synthetic-uid', 'synthetic-secret', $wire, $clock))->read('example.com', 'com');
 same(1, count($wire->calls), 'Expired deadline stops before second wire');
 $clock = new AdoptionClock; $wire = new AdoptionWire; $client = new ReadAdapter($binding, 'synthetic-uid', 'synthetic-secret', new AdoptionTransport($wire));
-$context = new RequestContext($binding, RequestOrigin::Interactive, $clock->now()->modify('+90 seconds'), new RequestBudget(6), $clock);
+$context = requestContext($binding, CallConsumer::Staff, $clock, 90, 6, origin: RequestOrigin::Interactive);
 for ($i = 0; $i < 7; $i++) { try { $client->read(ReadCommand::Info, ['SLD' => 'example', 'TLD' => 'com'], $context); } catch (RuntimeException) {} }
 same(6, count($wire->calls), 'Seventh request is refused before wire');
 expect(!str_contains(json_encode($facts), 'synthetic-secret'), 'Normalized facts contain no credentials');
@@ -106,7 +107,7 @@ echo "Closed adoption read scenarios passed\n";
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\ImportInventory;
 $wire = new AdoptionWire;
 $reader = new EnomAdoptionReader($binding, 'synthetic-uid', 'synthetic-secret', $wire, $clock);
-$inventory = fn () => ImportInventory::collect($reader, new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+90 seconds'), new RequestBudget(3), $clock));
+$inventory = fn () => ImportInventory::collect($reader, requestContext($binding, CallConsumer::Staff, $clock, 90, 3));
 $wire->during = static function () use ($wire): void {
     $start = end($wire->calls)[1]['Start'];
     $end = min(101, $start + 99); $next = $end === 101 ? 0 : 101; $rows = '';

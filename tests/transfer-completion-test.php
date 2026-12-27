@@ -7,6 +7,7 @@ require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 require_once __DIR__.'/Support/attempt-phase.php';
 require __DIR__.'/Support/transfer-completion-enom-fixture.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
@@ -39,9 +40,7 @@ foreach ([new Error('DNS admission error'), new TypeError('DNS admission type er
     $observe->calls = [];
     $limiter = new WireLimit(10);
     $limiter->onAcquire = static function () use ($limiter, $error): void { if ($limiter->calls === 10) { throw $error; } };
-    $context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,
-        \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background, $clock->now()->modify('+250 seconds'),
-        new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock, $limiter);
+    $context = requestContext($binding, CallConsumer::Staff, $clock, limiter: $limiter);
     $money = $nativeMoney(); $writes = $state->calls; $caught = null;
     try { $readBindings->reader($binding->serverId)->reconcile($attempt, $context); } catch (Throwable $failure) { $caught = $failure; }
     expect($caught === $error, 'Transfer propagates exact DNS admission programmer exception: '.$error::class);
@@ -53,9 +52,7 @@ $attempt = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\Recon
 foreach (['refused', 'refused-strict', 'transport', 'malformed', 'duplicate', 'shape'] as $fault) {
     $observe->fault = 'dns-'.$fault; $observe->calls = [];
     $limiter = new WireLimit(10);
-    $context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,
-        \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background, $clock->now()->modify('+250 seconds'),
-        new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock, $limiter, stopOnReadFailure: $fault === 'refused-strict');
+    $context = requestContext($binding, CallConsumer::Staff, $clock, limiter: $limiter, stopOnReadFailure: $fault === 'refused-strict');
     $money = $nativeMoney(); $writes = $state->calls;
     $facts = $readBindings->reader($binding->serverId)->reconcile($attempt, $context)->result()->evidence();
     $proof = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::completion($attempt, $facts, $clock->now());
@@ -73,9 +70,7 @@ foreach (['budget', 'deadline'] as $fault) {
     if ($fault === 'deadline') {
         $limiter->onAcquire = static function () use ($limiter, $clock, $deadline): void { if ($limiter->calls === 10) { $clock->instant = $deadline; } };
     }
-    $context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,
-        \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background, $deadline,
-        new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget($fault === 'budget' ? 9 : 25), $clock, $limiter);
+    $context = requestContext($binding, CallConsumer::Staff, $clock, $deadline, $fault === 'budget' ? 9 : 25, limiter: $limiter);
     $facts = $readBindings->reader($binding->serverId)->reconcile($attempt, $context)->result()->evidence();
     $clock->instant = $instant;
     expect(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::completion($attempt, $facts, $clock->now()) !== null, 'Transfer retains proof after expected local '.$fault.' exhaustion');
@@ -90,9 +85,7 @@ foreach (['cap', 'deferred', 'observed'] as $fault) {
     $observe->fault = 'dns-'.$fault;
     $attempt = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::attempt($op, $op->domain, $binding);
     $limiter = new WireLimit($fault === 'deferred' ? 9 : 10);
-    $context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,
-        \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background, $clock->now()->modify('+250 seconds'),
-        new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock, $limiter);
+    $context = requestContext($binding, CallConsumer::Staff, $clock, limiter: $limiter);
     $facts = $readBindings->reader($binding->serverId)->reconcile($attempt, $context)->result()->evidence();
     $proof = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::completion($attempt, $facts, $clock->now());
     expect($proof !== null, 'Optional transfer DNS '.$fault.' retains completion proof');
@@ -137,17 +130,14 @@ foreach (['cap', 'deferred', 'observed'] as $fault) {
 $op = $prepare(placeholderComFixtureName('dns-unproven-transfer-placeholder.com'));
 $observe->fault = 'charge';
 $attempt = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::attempt($op, $op->domain, $binding);
-$context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding, \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,
-    $clock->now()->modify('+250 seconds'), new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock);
+$context = requestContext($binding, CallConsumer::Staff, $clock);
 $facts = $readBindings->reader($binding->serverId)->reconcile($attempt, $context)->result()->evidence();
 same(null, \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::completion($attempt, $facts, $clock->now()), 'Missing charge cannot prove completion');
 same(null, $facts->domain->nameservers, 'Unproven completion never enriches DNS');
 expect(!in_array('GetDNS', $observe->calls, true), 'Missing financial proof never reads DNS');
 $op = $prepare(placeholderComFixtureName('dns-preproof-transfer-placeholder.com'));
 $attempt = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::attempt($op, $op->domain, $binding); $limiter = new WireLimit(8);
-$context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,
-    \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background, $clock->now()->modify('+250 seconds'),
-    new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock, $limiter);
+$context = requestContext($binding, CallConsumer::Staff, $clock, limiter: $limiter);
 try { $readBindings->reader($binding->serverId)->reconcile($attempt, $context); throw new LogicException('Pre-proof refusal was swallowed'); }
 catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) {}
 same([array_slice($proofCommands, 0, 8), 9, 8], [$observe->calls, $limiter->calls, $limiter->released], 'Pre-proof transfer refusal still escapes before order/DNS');

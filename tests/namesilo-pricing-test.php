@@ -4,9 +4,10 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Action, Environment, Query, RequestBudget, RequestContext, RequestOrigin,
+    AccountBinding, Action, Environment, Query,
 };
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -54,7 +55,7 @@ same($expectedBinding->fingerprint, $account->account_fingerprint, 'Rotation ret
 same($expectedBinding->fingerprint, $rotated->fingerprint, 'Rotation retains verified NameSilo binding fingerprint');
 $binding->requireMatch($rotated); same(false, $account->processing_enabled, 'Rotation keeps stable account and processing off');
 $query=new Query('example.com',Action::Register,1);
-$context=static fn()=>new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+1 minute'),new RequestBudget(1),$clock);
+$context=static fn()=>requestContext($binding, CallConsumer::Staff, $clock, 60, 1);
 $feed=new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\OfferFeed($driver);
 $commands=iterator_to_array((static function()use($feed,$context){yield from $feed->prices($context());})());
 same(1,count($commands),'One account price row becomes one normalized command');$first=$commands[0];

@@ -5,12 +5,13 @@ require __DIR__.'/Support/write-fixture.php';
 require_once __DIR__.'/Support/staff-panel.php';
 use App\Models\Service;
 use Illuminate\Support\Facades\Auth;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{Action, Money, Query, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, Money, Query};
 $off = new WriteFeatures;
 foreach ([Action::Register, Action::Transfer, Action::Renew] as $action) { commerceReject(fn () => $off->requireEnabled($action)); }
 commerceReject(fn () => $off->requireManagement());
@@ -48,7 +49,7 @@ same($op->payload, $call['payload'], 'Only locked frozen payload reaches wire po
 same('6.00', $call['op']->authorizedCost->amount, 'The sealed cost matches the fresh registrar quote');
 commerceReject(fn () => $bridge->register($call['op'], $call['context']));
 commerceReject(fn () => $bridge->register(clone $call['op'], $call['context']));
-commerceReject(fn () => $bridge->register($call['op'], new RequestContext($enomBinding, RequestOrigin::Background, $call['context']->deadline, new RequestBudget(1), $clock)));
+commerceReject(fn () => $bridge->register($call['op'], requestContext($enomBinding, CallConsumer::Staff, $clock, $call['context']->deadline, 1)));
 $forged = new AdmittedOperation($enomBinding, new Query('forged-placeholder.com', Action::Register, 1), 'forged', 'claim', 1, 'funding', str_repeat('a', 64), new Money('1.00', 'USD'));
 commerceReject(fn () => $bridge->register($forged, $call['context']));
 // Holding the transport itself is insufficient: its final entry consumes a live engine grant.

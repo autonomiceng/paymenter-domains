@@ -3,10 +3,11 @@
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 require __DIR__.'/Support/enom-history.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Action, AttemptEvidence, DateEvidence, DomainSnapshot, Environment, Evidence, ExpiryPrecision,
-    OrderEvidence, Query, RequestBudget, RequestContext, RequestOrigin, SendState,
+    OrderEvidence, Query, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
@@ -71,13 +72,13 @@ $wire = new class implements Transport {
 };
 $history = new History(new ReadAdapter($binding, 'offline', 'token', $wire));
 $domain = fn ($expiry) => new DomainSnapshot($binding, 'example.com', true, new DateEvidence($expiry, ExpiryPrecision::Date, 'synthetic'), false, providerReference: '456');
-$read = function () use ($history, $attempt, $clock, $binding) { return $history->inspect($attempt, new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+250 seconds'), new RequestBudget(25), $clock)); };
+$read = function () use ($history, $attempt, $clock, $binding) { return $history->inspect($attempt, requestContext($binding, CallConsumer::Staff, $clock)); };
 $before = $wire->calls;
-$limited = $history->inspect($attempt, new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+250 seconds'), new RequestBudget(1), $clock));
+$limited = $history->inspect($attempt, requestContext($binding, CallConsumer::Staff, $clock, calls: 1));
 same(false, $limited->historyComplete, 'Insufficient remaining detail budget cannot certify completeness');
 same(1, $wire->calls - $before, 'Refuse oversized detail list before wasting remaining provider reads');
 foreach ([4=>false, 5=>true] as $budget=>$accepted) {
-    $facts = $history->inspect($attempt, new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+250 seconds'), new RequestBudget($budget), $clock));
+    $facts = $history->inspect($attempt, requestContext($binding, CallConsumer::Staff, $clock, calls: $budget));
     same($accepted, $facts->historyComplete, 'Page and detail reads share the exact remaining budget');
 }
 foreach ([1, 26, 9999] as $startPosition) { ReadCommand::Orders->validate(['BeginDate'=>'10/18/2026', 'EndDate'=>'10/20/2026', 'Start'=>$startPosition]); }

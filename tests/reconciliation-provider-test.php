@@ -2,9 +2,10 @@
 // Synthetic history contracts, never live provider acceptance; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Action, AttemptEvidence, Environment, Query, RequestBudget, RequestContext, RequestOrigin,
+    AccountBinding, Action, AttemptEvidence, Environment, Query,
     SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord};
@@ -32,7 +33,7 @@ $policy = fn (int $lag = 0, int $retention = 86400) => new HistoryAcceptance($bi
 $attempt = fn ($accepted = null) => new AttemptEvidence($binding, new Query('example.com', Action::Register, 1), 'original', 1,
     ExecutionRecord::RecordedNull, SendState::PossiblySent, $start, $start->modify('+300 seconds'), seal: DispatchSeal::Sealed, historyAcceptance: $accepted);
 $read = function ($accepted = null, int $budget = 25) use ($attempt, $driver, $binding, $clock) {
-    $a = $attempt($accepted); $ctx = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+250 seconds'), new RequestBudget($budget), $clock);
+    $a = $attempt($accepted); $ctx = requestContext($binding, CallConsumer::Staff, $clock, calls: $budget);
     return [$a, $driver->reconcile($a, $ctx)->result()->evidence()];
 };
 $complete = fn ($pair) => ReconciliationEvidence::completion($pair[0], $pair[1], $clock->now());

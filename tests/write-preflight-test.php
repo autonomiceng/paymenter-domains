@@ -4,8 +4,9 @@ declare(strict_types=1);
 require __DIR__.'/Support/write-fixture.php';
 
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, Query, QuoteEvidence, RejectionBasis, RequestBudget, RequestContext, RequestOrigin, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, Query, QuoteEvidence, RejectionBasis, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance, WriteFeatures};
@@ -38,7 +39,7 @@ $registry->register('enom', ['token'], $verifier, static function (AccountBindin
 $freshBindings = new AccountBindings($registry); $features = new WriteFeatures(registration: true);
 $acceptance = new WriteAcceptance($enomBinding, true, true, 25,catalogue: $GLOBALS['caps']??null);
 $fresh = new RegistrationPreflight($freshBindings, $features, $acceptance);
-$ctx = static fn () => new RequestContext($enomBinding, RequestOrigin::Background, $clock->now()->modify('+60 seconds'), new RequestBudget(4), $clock);
+$ctx = static fn () => requestContext($enomBinding, CallConsumer::Staff, $clock, 60, 4);
 // Each refusal keeps its own cause, so staff are sent to the fix that works; a failed read also names which check failed.
 $reads = ['currency' => ['step' => 'balance', 'cause' => 'not_usd'], 'balance' => ['step' => 'balance', 'cause' => 'incomplete'],
     'available' => ['step' => 'availability', 'cause' => 'incomplete'], 'premium' => ['step' => 'availability', 'cause' => 'incomplete'],

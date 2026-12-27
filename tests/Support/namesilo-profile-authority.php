@@ -1,7 +1,8 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Exact authority refusals, with offline failures.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBindingMismatch, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
+use Paymenter\Extensions\Servers\Domains\Data\AccountBindingMismatch;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ProfileAuthorityMismatch;
 $probeOp = $nsNew(placeholderComFixtureName('profile-diagnostic-errors-placeholder.com')); [$claimed] = $claims->claim($probeOp->id);
 $tables = ['domains_operations', 'domains_domains', 'domains_accounts', 'invoices']; $rows = [];
@@ -26,7 +27,7 @@ foreach (['claim', 'evidence', 'binding', 'contacts', 'acquisition', 'funding', 
     }
     $probe = offlineRegistrationProfiles($portBinding, $probeClaims, $clock,
         static function () use (&$calls): never { $calls++; throw new LogicException('Unexpected provider call'); });
-    $ctx = new RequestContext($portBinding, RequestOrigin::Background, $clock->now()->modify('+25 seconds'), new RequestBudget(3), $clock);
+    $ctx = requestContext($portBinding, CallConsumer::Registration, $clock, 25, 3);
     $caught = null;
     try { $probe->prepare($snapshot, $ctx); } catch (Throwable $error) { $caught = $error; }
     expect($caught !== null, 'Authority probe refuses: '.$case);

@@ -6,9 +6,10 @@ $fixtureEnvironment = \Paymenter\Extensions\Servers\Domains\Data\Environment::Li
 config(['app.url'=>'https://billing.example.com']);
 require __DIR__.'/Support/reconciliation-fixture.php';
 use App\Models\Server;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Action, AttemptEvidence, Disposition, Environment, Query, RequestBudget, RequestContext,
-    RequestOrigin, SendState,
+    AccountBinding, Action, AttemptEvidence, Disposition, Environment, Query,
+    SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord, PersistedExecution};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
@@ -26,14 +27,14 @@ same([null, ExecutionRecord::Recorded, '9001'], [$attempt->billZone, $attempt->e
 $driver = new Driver(new ReadAdapter($binding, 'account-enom', 'token', $wire), ['com']);
 $sample = function (string $bill) use ($driver, $attempt, $observation, $binding, $clock): ?array {
     $observation->billDate = $bill; $observation->calls = [];
-    $facts = $driver->orderCharge($attempt, $attempt->executionFacts, new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+250 seconds'), new RequestBudget(25), $clock))->evidence();
+    $facts = $driver->orderCharge($attempt, $attempt->executionFacts, requestContext($binding, CallConsumer::Staff, $clock))->evidence();
     same([ReadCommand::Order], $observation->calls, 'Calibration reads only the reply\'s own order detail');
     return $facts->billZoneSample;
 };
 same(['zone'=>'America/Denver', 'order'=>'9001'], $sample('10/18/2026 6:00:01 AM'), 'A bill date inside the window only as Mountain samples Mountain');
 same(['zone'=>'America/Los_Angeles', 'order'=>'9001'], $sample('10/18/2026 5:00:01 AM'), 'A bill date inside the window only as Pacific samples Pacific');
 same(null, $sample('10/18/2026 7:30:00 AM'), 'A bill date outside the window in both zones is no sample');
-$result = $driver->orderCharge($attempt, $attempt->executionFacts, new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+250 seconds'), new RequestBudget(25), $clock));
+$result = $driver->orderCharge($attempt, $attempt->executionFacts, requestContext($binding, CallConsumer::Staff, $clock));
 $summary = json_encode($result).print_r($result, true).var_export((array) $result, true);
 expect(!str_contains($summary, '9001'), 'The sampled order stays out of summaries');
 // A lost reply has no order of its own; TEST is never sampled.

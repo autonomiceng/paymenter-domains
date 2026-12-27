@@ -6,11 +6,12 @@ namespace Paymenter\Extensions\Servers\Domains\Tests;
 use App\Models\User;
 use Illuminate\Support\Facades\{Auth, DB};
 use Illuminate\Support\Sleep;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, OfferScheduler, OfferState, SalesSetup, SalesSetupDraft, StaffCatalogue, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AvailabilityList, Clock, RegistrarDriver};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Disposition, RequestBudget, RequestContext, RequestOrigin, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Disposition, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy, Tld};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -169,8 +170,7 @@ final class TestSetup
         $names = array_combine($endings, array_map(static fn (string $ending): string => self::PROBE_LABEL.'.'.$ending, $endings));
         $clock = app(Clock::class);
         for ($wait = 0; ; ++$wait) {
-            $context = new RequestContext($driver->binding(), RequestOrigin::Background, $clock->now()->modify('+'.self::PROBE_SECONDS.' seconds'),
-                new RequestBudget(1), $clock, Runtime::limiter());
+            $context = requestContext($driver->binding(), CallConsumer::Staff, $clock, self::PROBE_SECONDS, 1, limiter: Runtime::limiter());
             try { $results = $driver->availabilityList(array_values($names), $context); break; }
             catch (ReadDeferred) {
                 if ($wait === self::BUDGET_WAITS) {

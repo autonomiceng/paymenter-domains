@@ -4,8 +4,9 @@ declare(strict_types=1);
 require __DIR__.'/Support/observation-records-ready.php';
 require_once __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Cache,DB};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin,
+    AccountBinding, Environment,
 };
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -33,7 +34,7 @@ $glueWire=static function($origin,$command,$parameters,$timeout)use(&$glueReply,
  return json_encode(['request'=>['operation'=>$command],'reply'=>$reply],JSON_THROW_ON_ERROR);
 };
 $glueReader=new NameSiloObservationReader($glueBinding,$glueWire);
-$glueContext=fn()=>new RequestContext($glueBinding,RequestOrigin::Background,$clock->now()->modify('+250 seconds'),new RequestBudget(25),$clock,stopOnReadFailure:true);
+$glueContext=fn()=>requestContext($glueBinding, CallConsumer::Staff, $clock, stopOnReadFailure:true);
 $glueRequest=new ManagementRequest($glueBinding,'empty-glue','example.com','discovery',[]);
 $knownGlue=['ns1.example.com'=>'8.8.8.8'];
 $emptyGlue=$glueReader->discover($glueRequest,$glueContext(),$knownGlue);
@@ -98,12 +99,12 @@ $state->fault='';$clearRecords();
 $state->glue=[];$clock->instant=$clock->now()->modify('+61 seconds');$observer->run($d->id,readRecords:true);same([],OwnerRecords::forDomain($d->fresh())['glue'],'Exact missing-host proof removes local history');
 // Driver refresh is bounded and retains known hosts beyond its per-run child read cap.
 $known=[];foreach(range(1,14)as$i){$known['ns'.$i.'.discovery-placeholder.com']='8.8.8.8';}$state->glue=$known;$state->calls=[];
-$b=$driver->capabilities()->binding;$ctx=new RequestContext($b,RequestOrigin::Background,$clock->now()->modify('+250 seconds'),new RequestBudget(25),$clock);
+$b=$driver->capabilities()->binding;$ctx=requestContext($b, CallConsumer::Staff, $clock);
 $partial=$driver->discover(new ManagementRequest($b,'bounded-glue','discovery-placeholder.com','discovery',[],'456'),$ctx,$known);
 same(13,count(array_filter($state->calls,fn($r)=>$r[0]==='CheckNSStatus')),'At most13 known child hosts refreshed');
 same(14,count($partial['glue']['records']),'Unchecked hosts retained explicitly partial');
 same(array_slice(array_keys($known),0,13),$partial['glue']['checked']??[],'Discovery identifies every successful host check before rotation');
-$state->calls=[];$ctx=new RequestContext($b,RequestOrigin::Background,$clock->now()->modify('+250 seconds'),new RequestBudget(25),$clock);$driver->discover(new ManagementRequest($b,'rotated-glue','discovery-placeholder.com','discovery',[],'456'),$ctx,$partial['glue']['records']);
+$state->calls=[];$ctx=requestContext($b, CallConsumer::Staff, $clock);$driver->discover(new ManagementRequest($b,'rotated-glue','discovery-placeholder.com','discovery',[],'456'),$ctx,$partial['glue']['records']);
 expect(in_array(['CheckNSStatus',['CheckNSName'=>'ns14.discovery-placeholder.com']],$state->calls,true),'Next turn rotates to previously unchecked child host');
 // Scheduled holding reads refresh records as well as core facts under the shared budget.
 require_once __DIR__.'/Support/observation-work.php';

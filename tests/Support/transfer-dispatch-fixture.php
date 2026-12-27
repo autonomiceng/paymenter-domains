@@ -7,6 +7,7 @@ require __DIR__.'/transfer-fixture.php';
 require_once __DIR__.'/money-receipt.php';
 require_once __DIR__.'/stored-waits.php';
 
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 $assertTransferDispatch = static function (int $i) use ($state,$newTransfer,$makeTransfer,&$engine,$refunds,$user,&$bridge,&$binding,$clock): void {
     foreach (['ok','301','302','lost','malformed'] as $mode) {
@@ -23,7 +24,7 @@ $assertTransferDispatch = static function (int $i) use ($state,$newTransfer,$mak
         commerceReject(fn()=>RefundProof::requireUnsent($r,$r->domain)); commerceReject(fn()=>$refunds->refundHeld($user,$r->id,'staff_review'));
         commerceReject(fn()=>operationWrite($r->fresh(),['payload'=>[...$r->payload,'epp'=>null]]));
         commerceReject(fn()=>$bridge->transferIn(new \Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation($binding,$state->query,$op->operation_key,($r->acquisitionAttempt()?->attempt() ?? [])['claim_key'],1,'operation:'.$r->id.':seal',\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::payloadDigest($r),new Paymenter\Extensions\Servers\Domains\Data\Money('7.00','USD')),
-            new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,$clock->now()->modify('+25 seconds'),new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1),$clock)));
+            requestContext($binding, CallConsumer::Staff, $clock, 25, 1)));
     }
     // The registry's date from either fresh read is kept: the read right before the send can fail.
     $state->mode='ok';$state->reads=0;$state->calls=[];$op=$newTransfer(placeholderComFixtureName('second-read-lost-'.$i.'-placeholder.com'),$i);$makeTransfer($i);
