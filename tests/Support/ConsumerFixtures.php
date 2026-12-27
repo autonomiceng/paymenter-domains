@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Tests;
 
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use App\Models\{Category, InvoiceItem, Product, Server, Service, User};
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -12,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Registry;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, Edit, Facts, FactsObserved, FeedObserved, Intent, Pricing, Query, OfferState};
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, CostUnit, Environment, Money, NameserverEvidence, Query as OrderQuery, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, CostUnit, Environment, Money, NameserverEvidence, Query as OrderQuery, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
@@ -106,7 +107,7 @@ final class ConsumerFixtures
         $reader = $credentials === null ? app(AccountBindings::class)->reader($serverId)
             : app(RegistrarRegistry::class)->reader($expected, $credentials);
         $clock = app(Clock::class);
-        $context = new RequestContext($expected, RequestOrigin::Interactive, $clock->now()->modify('+30 seconds'), new RequestBudget(5), $clock);
+        $context = requestContext($expected, CallConsumer::Staff, $clock, 30, 5, origin: RequestOrigin::Interactive);
         $answer = $reader->availability(new OrderQuery($name, Action::Register, 1), $context);
         return ['matched'=>$reader->binding()->matches($binding), 'available'=>$answer->evidence()->available];
     }
@@ -134,7 +135,7 @@ final class ConsumerFixtures
         $prior = Carbon::getTestNow();
         Carbon::setTestNow(Carbon::instance($at));
         try {
-            for ($i = 1; $i <= $count; $i++) { TestReservationPolicy::admit(Environment::Test, $login, 'GetBalance'); }
+            for ($i = 1; $i <= $count; $i++) { TestReservationPolicy::admit(Environment::Test, $login, 'GetBalance', CallConsumer::Staff); }
         } catch (EnomSendRefused $refusal) {
             throw new \DomainException('The send limit refused send '.$i.' of '.$count.' ('.$refusal->reason.'). Pass a login and stay under '
                 .TestReservationPolicy::PER_DAY.' and '.TestReservationPolicy::PER_MINUTE.', or raise them.');

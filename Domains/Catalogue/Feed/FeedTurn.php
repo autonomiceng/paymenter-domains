@@ -222,7 +222,7 @@ final class FeedTurn
         $budget = new FeedReadBudget($this->minute, $b, $origin, $calls);
         try {
             if(!FairDueScan::room(255)){throw new ReadDeferred('Runtime turn budget.');}
-            return $read(new RequestContext($b, $origin, $this->clock->now()->modify('+'.($calls * 25 + 5).' seconds'),
+            return $read(new RequestContext($b, \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Catalogue, $origin, $this->clock->now()->modify('+'.($calls * 25 + 5).' seconds'),
                 new RequestBudget($calls), $this->clock, $budget, stopOnReadFailure: true, current: $current));
         } finally { $budget->finish(); }
     }

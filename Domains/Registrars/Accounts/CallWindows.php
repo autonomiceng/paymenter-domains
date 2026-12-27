@@ -27,6 +27,7 @@ final readonly class CallWindows
         return new self($day > $now ? (int)$row->used : 0, $day > $now ? $day : $now + 86400);
     }
 
+    /** 'catalogue_until' is read by the version before daily shares, so a shop can go back to it. Remove it once none can. */
     public function counters(): array
-    { return ['used'=>$this->used, 'call_counts'=>json_encode([self::DAY=>$this->dayUntil], JSON_THROW_ON_ERROR)]; }
+    { return ['used'=>$this->used, 'call_counts'=>json_encode([self::DAY=>$this->dayUntil, 'catalogue_until'=>$this->dayUntil], JSON_THROW_ON_ERROR)]; }
 }

@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\CallReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 
 /** Our Enom TEST safety limits apply to a login, including its first credential check. */
 final class TestReservationPolicy implements CallReservationPolicy
@@ -40,16 +41,17 @@ final class TestReservationPolicy implements CallReservationPolicy
     }
 
     /** Check at the physical send. Nothing after admission can refund this attempt. */
-    public static function admit(Environment $environment,string $uid,string $command): void
+    public static function admit(Environment $environment,string $uid,string $command,CallConsumer $consumer): void
     {
         if ($environment!==Environment::Test) { return; }
         try {
             $limits=self::forLogin($uid);
             if (!$limits['daily_call_cap'] || !preg_match('/^[A-Za-z_]{1,32}$/D',$command)) { throw new EnomSendRefused; }
             if ($limits['minute_left']<1) { throw new EnomSendRefused('over_limit'); }
-            CallReservations::reserveLogin('enom',$uid,$limits,$environment);
+            CallReservations::reserveLogin('enom',$uid,$limits,$consumer,$environment);
         } catch (EnomSendRefused $error) { EnomPurchaseSend::refuse($error->reason); }
         catch (CallRefused $error) { EnomPurchaseSend::refuse($error->dailyCap===null?'unreadable':'over_limit'); }
+        catch (ReadDeferred $error) { throw $error; }
         catch (\Throwable) { EnomPurchaseSend::refuse('unreadable'); }
     }
 

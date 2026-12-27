@@ -3,12 +3,12 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, CallReservations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ProfileContactOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\RequestAlerts;
@@ -29,6 +29,15 @@ trait ManagementReadback
     {
         return in_array($op->action,['privacy_enable','privacy_disable'],true)
             || $op->action==='contacts' && in_array($op->payload['role']??null,['registrant','all'],true);
+    }
+    /** Who a change is for: the purchase it corrects, the customer who asked, or staff. */
+    private static function consumer(Operation $op, bool $reviewed = false): CallConsumer
+    {
+        if ($reviewed) { return CallConsumer::StaffManagement; }
+        $corrects = $op->policy['management']['correction'] ?? null;
+        $action = $corrects === null ? null : Operation::where('domain_id', $op->domain_id)->where('operation_key', $corrects)->value('action');
+        if ($action !== null) { return CallConsumer::operation($action); }
+        return ($op->policy['management']['reason'] ?? null) === 'owner_request' ? CallConsumer::CustomerManagement : CallConsumer::StaffManagement;
     }
     /** Explicit read-only reconciliation. Never calls prepare or perform, and cannot retry a write/email. */
     public function reconcile(int $id, ManagementProtocol $driver): Operation
@@ -82,10 +91,9 @@ trait ManagementReadback
             return Operation::findOrFail($id);
         }
         [$r, $stamp, $token] = $read;
-        $ctx = new RequestContext($r->binding, RequestOrigin::Background, $deadline, new RequestBudget(10), $this->clock, Runtime::limiter());
+        $ctx = new RequestContext($r->binding, self::consumer($op, $reviewed), RequestOrigin::Background, $deadline, new RequestBudget(10), $this->clock, Runtime::limiter());
         try {
-            return CallReservations::forManagement($op, fn () => $this->finish($seed, $id, $driver, $driver->observe($r, $ctx), $token, $stamp),
-                reviewed: $reviewed);
+            return $this->finish($seed, $id, $driver, $driver->observe($r, $ctx), $token, $stamp);
         }
         catch (\Throwable $error) {
             FreshTransaction::run(function () use ($id, $token): void {

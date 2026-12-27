@@ -33,6 +33,7 @@ same([], $GLOBALS['liveCalls'],'Composition and readiness are local');
 same(['register'=>false,'transfer'=>false],$composition()['acquisition']->gates(),'Deployment flags alone cannot grant acquisition');
 expect(!$account->fresh()->processing_enabled,'Composition cannot enable processing');
 expect(!$reader instanceof \Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver,'Reader exposes no writer');
+callsAs(\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Staff);
 $usage=fn()=>(new CallReservations(new NameSiloLiveReservationPolicy))->usage($binding);
 same('123.45',$bindings->reader($server->id,true)->balance($context())->evidence()->balance?->amount,'Balance-only entry uses admitted reader');
 same(true,$reader->readDomain('example.com',$context())->evidence()->domain?->owned,'Installed holding reads normalize ownership');

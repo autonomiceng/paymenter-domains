@@ -6,6 +6,7 @@ require_once __DIR__.'/reserved-fixtures.php';
 require_once dirname(__DIR__).'/bootstrap.php';
 $transferEnvironment??=Paymenter\Extensions\Servers\Domains\Data\Environment::Live; // All transports remain synthetic.
 require __DIR__.'/transfer-fixture.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
@@ -22,7 +23,7 @@ $wire=new class($observe) implements Transport {
         if($s->beforeSend){$hook=$s->beforeSend;$s->beforeSend=null;$hook();}
         if ($s->countSends) {
             \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::admit(
-                Environment::from($e->value), $uid, $command->value);
+                Environment::from($e->value), $uid, $command->value, CallConsumer::Staff);
         }
         $s->calls[]=$command->value;
         if ($s->fault === 'down') { throw new RuntimeException('Synthetic outage'); }

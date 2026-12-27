@@ -2,6 +2,7 @@
 // Adapted from Enom 444f31c Services/DomainOperations.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, LoginRefused, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, WriteHeld};
@@ -121,10 +122,11 @@ final class DomainOperations
             && (in_array($route->state, OperationEvent::CLAIMABLE, true)
                 || AcquisitionRetryProof::localRecovery($route, $this->clock->now()) && !ContactProfileHold::savedForRecovery($route));
         if($guardBeforeClaim){
-            try{$this->writer->guardAccount($this->clock,$entry->modify('+'.(RunOperation::EXECUTION_SECONDS-RunOperation::FINISH_SECONDS).' seconds'));}
+            try{$this->writer->guardAccount(CallConsumer::operation($route->action),$this->clock,$entry->modify('+'.(RunOperation::EXECUTION_SECONDS-RunOperation::FINISH_SECONDS).' seconds'));}
             catch(ReadDeferred){return $route->fresh();}
             catch(WriteHeld $held){return $this->claims->holdUnclaimed($id,$held->reason);}
         }
+        $consumer = CallConsumer::operation($route->action);
         $claim = $this->claims->claim($id,$testPurchase!==null?$entry:null);
         if (!$claim) { return Operation::findOrFail($id); }
         [$op, $domain, $binding] = $claim;
@@ -133,9 +135,9 @@ final class DomainOperations
             if($testPurchase!==null){$binding->requireMatch($testPurchase);}
             $deadline = $entry->modify('+'.(RunOperation::EXECUTION_SECONDS - RunOperation::FINISH_SECONDS).' seconds');
             if (!$guardBeforeClaim && !$balanceRetry && $this->writer instanceof RegistrationBridge && $op->contactRecheckSince() !== null) {
-                $this->writer->guardAccount($this->clock, $deadline);
+                $this->writer->guardAccount($consumer, $this->clock, $deadline);
             }
-            $context = new RequestContext($binding, RequestOrigin::Background, $deadline, new RequestBudget($op->action === 'transfer' ? 12 : RunOperation::REQUEST_LIMIT), $this->clock, Runtime::limiter());
+            $context = new RequestContext($binding, $consumer, RequestOrigin::Background, $deadline, new RequestBudget($op->action === 'transfer' ? 12 : RunOperation::REQUEST_LIMIT), $this->clock, Runtime::limiter());
             $purchasePreflight = $this->preflight instanceof RegistrationPreflight || $this->preflight instanceof TransferPreflight;
             $ready = $purchasePreflight
                 ? $this->preflight->inspectFunds($op, $domain, $context)
@@ -147,8 +149,8 @@ final class DomainOperations
                 $ready = $this->preflight->inspect($op, $domain, $context, $ready);
             }
             // A balance retry stops cheaply before account/profile reads. The account guard still precedes every seal.
-            if($balanceRetry&&$this->writer instanceof RegistrationBridge){$this->writer->guardAccount($this->clock,$deadline);}
-            if($testPurchase!==null){EnomPurchaseSend::assertPurchaseCurrent($binding);EnomPurchaseSend::reservePurchase($binding,$ready->cost);}
+            if($balanceRetry&&$this->writer instanceof RegistrationBridge){$this->writer->guardAccount($consumer,$this->clock,$deadline);}
+            if($testPurchase!==null){EnomPurchaseSend::assertPurchaseCurrent($binding);EnomPurchaseSend::reservePurchase($binding,$consumer,$ready->cost);}
             if ($context->budget->remaining() < 1) { throw new \DomainException('No dispatch request budget remains.'); }
             // Each physical call has its own 25-second cap. Sealing must not spend that call's time.
             $now = $this->clock->now();
@@ -161,7 +163,7 @@ final class DomainOperations
             if (!$window->fits($now)) { throw new WriteHeld($window->blockedReason($now)); }
             $dispatchDeadline = min($deadline, $ready->validUntil, $window->effectiveEnd(), $cutoff ?? $deadline);
             if ($dispatchDeadline < $requestUntil) { return $this->interrupted($op, $binding, $result, 'pre_send_interrupted'); }
-            $context = new RequestContext($binding, RequestOrigin::Background, $dispatchDeadline, $context->budget, $this->clock, Runtime::limiter());
+            $context = new RequestContext($binding, $consumer, RequestOrigin::Background, $dispatchDeadline, $context->budget, $this->clock, Runtime::limiter());
             return $context->withReservedWire(function()use(&$op,$ready,$context,$binding,&$result,$entry):Operation {
             if($this->writer instanceof RegistrationBridge){$this->writer->reservePurchase($op,$ready);}
             $sealed = $this->claims->seal($op, $ready, $entry, $this->preflight instanceof SealPreflight ? $this->preflight : null,

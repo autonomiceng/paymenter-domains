@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/native-app.php';
 require_once __DIR__.'/Support/renewal-attempts.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Illuminate\Support\Facades\{Cache,Queue};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,CostUnit};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Cost,FeedObserved,Query};
@@ -66,7 +67,7 @@ for($cycle=0;$cycle<2;$cycle++){
         $stop=['queued','renewal_rate_limited',null,0,false];same([...array_fill(0,8,[...$stop,ObligationAlerts::CLEAR]),[...$stop,ObligationAlerts::ACTIVE]],$stops,'Every try over the spend limit stays queued and paced, and the ninth alerts staff');
         same(92700,$clock->now()->getTimestamp()-$first->getTimestamp(),'Staff are alerted 25 hours and 45 minutes after the first stop');expect(!in_array('renewDomain',$GLOBALS['nsPhysical'],true),'No refused physical purchase');config([$GLOBALS['nsAccountKey']=>$row]);
         // Yesterday's calls are used up just before the seal.
-        $clock->instant=$today->modify('-1 day');$observeTerms();(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations(new NameSiloLiveReservationPolicy))->reserve($binding);config([$GLOBALS['nsAccountKey']=>['daily_call_cap'=>nsUsage($binding)['used']]+$row]);$limited=$engine->run($op->id,$writer);config([$GLOBALS['nsAccountKey']=>$row]);
+        $clock->instant=$today->modify('-1 day');$observeTerms();(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations(new NameSiloLiveReservationPolicy))->reserve($binding, CallConsumer::Staff);config([$GLOBALS['nsAccountKey']=>['daily_call_cap'=>nsUsage($binding)['used']]+$row]);$limited=$engine->run($op->id,$writer);config([$GLOBALS['nsAccountKey']=>$row]);
         same(['queued','renewal_rate_limited',null,false],[$limited->state,$limited->safe_code,renewalAttempt($limited),RenewalRetries::readDue($limited,$clock->now())],'A renewal stopped by our limit waits in the queue');
         $clock->instant=$today;$observeTerms();Cache::flush();same(true,RenewalRetries::readDue($limited,$today),'It is tried again after the limit resets');
         // The site list no longer names the account.

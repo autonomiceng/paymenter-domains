@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Contracts\ReadLimiter, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Disposition,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers, ReadShare, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, CallConsumer, Offers, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 final readonly class RegistrarBalances
 {
@@ -50,25 +50,25 @@ final readonly class RegistrarBalances
         try{$reader=RegistrarRegistry::settings($binding)->balanceReader($this->bindings,$test?null:$account);}
         catch(\Throwable){BalanceReads::record($binding,null,$this->clock->now(),$source,'configuration_unavailable');return 'configuration_unavailable';}
         if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(25)){return 'rate_limited';}
-        $c=new RequestContext($binding,$origin,$this->clock->now()->modify('+25 seconds'),new RequestBudget(1),$this->clock,$test?AccountReadBudget::reading($this->limiter):($source==='daily'?AccountReadBudget::loginCheck($this->limiter):$this->limiter));
+        $c=new RequestContext($binding,$source==='manual'?CallConsumer::Staff:CallConsumer::Balance,$origin,$this->clock->now()->modify('+25 seconds'),new RequestBudget(1),$this->clock,$test?AccountReadBudget::reading($this->limiter):($source==='daily'?AccountReadBudget::loginCheck($this->limiter):$this->limiter));
         $remaining=$c->budget->remaining();
         try{
             // Reserve the same per-login wire limiter used by the existing driver reads.
-            $r=$c->withReservedWire(fn () => CallReservations::forConsumer($source === 'manual' ? \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Staff : \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Balance, fn () => BalanceReads::read($reader,$c,$source)));
+            $r=$c->withReservedWire(fn () => BalanceReads::read($reader,$c,$source));
             if(!$r->evidence()->balance||$r->disposition!==Disposition::Accepted){return 'read_failed';}
             AccountReadBudget::saveLoginRefused($binding,null);return 'refreshed';
         }catch(\Throwable $e){if($e instanceof EnomSendRefused){return 'test_call_refused';}if($e instanceof LoginRefused){return 'read_failed';}if($e instanceof RegistrarDown){return 'not_answering';}if($e instanceof ReadDeferred){return 'rate_limited';}BalanceReads::recordRead($binding,$c,$remaining,$source,error:$e);return 'read_failed';}
     }
-    /** The bell once a day while search still works, when four fifths of its share of the account's calls are used. */
+    /** One bell a day, when four fifths of search's share of the account's calls are used, or later when search has already stopped. */
     private static function searchStopping(AccountBinding $binding): void
     {
         try{
-            $policy=Offers::reservations($binding);$share=ReadShare::Visitors->of($policy->limits($binding)['daily_call_cap']);
-            $used=$share-(new CallReservations($policy,$binding->environment))->left($binding,ReadShare::Visitors);
-        }catch(\Throwable){return;} // Calls & limits shows a limit that can't be read.
+            $policy=Offers::reservations($binding);$share=CallConsumer::Storefront->limit($policy->limits($binding)['daily_call_cap']);
+            $used=(new CallReservations($policy,$binding->environment))->usage($binding)['used'];
+        }catch(\PDOException $e){throw $e;}catch(\Throwable){return;} // Calls & limits shows a limit that can't be read.
         if($share<1||$used*5<$share*4){return;}
-        StaffAlert::send('Domain search is close to its limit',(\App\Models\Server::whereKey($binding->serverId)->value('name')?:'Registrar account').' has used '.number_format($used)
-            .' calls today. At '.number_format($share).' domain search stops for the day, so orders keep the rest.','filament.admin.pages.registrar-account',Staff::VIEW,
+        StaffAlert::send($used<$share?'Domain search near limit':'Domain search paused',(\App\Models\Server::whereKey($binding->serverId)->value('name')?:'Registrar account').' used '.number_format($used)
+            .' calls today. At '.number_format($share).', search pauses for the day to reserve calls for orders.','filament.admin.pages.registrar-account',Staff::VIEW,
             'search:'.$binding->serverId.':'.CallReservations::day(),['account'=>$binding->serverId]);
     }
     /** The bell for a registrar that has not answered for an hour, once for each wait. Without $since the wait is over, and it marks the bell read. */

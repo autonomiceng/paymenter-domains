@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
@@ -22,7 +23,7 @@ try{(new StaffOperations($clock))->run($staff,$domain->id,$op->id,'release',$off
 same('held',$op->fresh()->state,'Deployment off retains cap hold');config(['domains.enom_identity.environment'=>'test']);$ticket=StaffOperationReview::ticket($staff->id,$domain->id,$op->id,'release',StaffOperationReview::stamp($op->fresh(),$domain),$clock);
 (new StaffOperations($clock))->run($staff,$domain->id,$op->id,'release',$ticket,'Reviewed unsent renewal and restored TEST call capacity');same('queued',$op->fresh()->state,'Audited release makes unsent cap retryable');
 // The limit is reached between two reads and is never raised: only its 24 hours end.
-Cache::flush();while($recentSends()<30){TestReservationPolicy::admit(\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,'test-uid','GetBalance');}
+Cache::flush();while($recentSends()<30){TestReservationPolicy::admit(\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,'test-uid','GetBalance', CallConsumer::Staff);}
 config(['domains.enom_test_sends_per_day'=>$recentSends()+11]);same(['queued','renewal_rate_limited',false,0],$try(),'A renewal stopped by our limit goes back in the queue');same(11,count($GLOBALS['enomWire']['forms']),'The refused twelfth read is not sent');
 $revision=$op->fresh()->transition_revision;$try();same($revision,$op->fresh()->transition_revision,'It waits for its next try');
 $clock->at=$clock->at->modify('+25 hours');Carbon\Carbon::setTestNow(Carbon\Carbon::now()->addHours(25));Cache::flush();

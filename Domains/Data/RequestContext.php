@@ -4,17 +4,23 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Data;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{PurchaseReadFact, ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 
 final class RequestContext
 {
     public const DEADLINE_REACHED = 'Registrar request deadline reached.';
     public const READ_FAILED = 'Registrar read failed.';
-    public function __construct(public readonly AccountBinding $binding, public readonly RequestOrigin $origin,
+    /** $consumer: who these calls are for. Every wire and reservation of this context is counted under it. */
+    public function __construct(public readonly AccountBinding $binding, private CallConsumer $consumer, public readonly RequestOrigin $origin,
         public readonly \DateTimeImmutable $deadline, public readonly RequestBudget $budget, private readonly Clock $clock = new SystemClock, private readonly ?\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter $limiter = null, private readonly bool $stopOnReadFailure = false, public readonly bool $readNameservers = false, private readonly ?\Closure $current = null,
         public readonly bool $deferOnReservationLimit = false, private readonly ?string $observationName = null,
         public readonly array $retainDiscovery = [], public readonly ?string $observationCredential = null) {}
+
+    /** The context's later calls are for someone else. */
+    public function readsFor(CallConsumer $consumer): void { $this->consumer = $consumer; }
 
     /** Parsed primary replies for record discovery in this account-bound observation only. */
     private array $observationReplies = [];
@@ -104,7 +110,7 @@ final class RequestContext
     {
         if($this->reserved){throw new \LogicException('Nested wire reservation.');}
         $this->leaseUntil=$this->clock->now()->modify('+30 seconds');$this->token=$this->limiter?->acquire($this->binding,$this->origin);$this->reserved=true;
-        try{return $work();}finally{if($this->reserved&&$this->token!==null){$this->limiter->release($this->binding,$this->origin,$this->token);}$this->reserved=false;$this->token=null;$this->leaseUntil=null;}
+        try{return CallReservations::forConsumer($this->consumer,$work);}finally{if($this->reserved&&$this->token!==null){$this->limiter->release($this->binding,$this->origin,$this->token);}$this->reserved=false;$this->token=null;$this->leaseUntil=null;}
     }
     public function requireReservedCapacity(): void
     {if(!$this->reserved||$this->leaseUntil<$this->clock->now()->modify('+25 seconds')){throw new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred('Reservation headroom exhausted.');}}
@@ -127,7 +133,7 @@ final class RequestContext
             if($this->current){($this->current)();}
             // A refusal or database error inside the wire comes before sending, so it is not an exchange; any other failure may have reached the registrar.
             $this->exchanges++;
-            try { return $wire($remaining); }
+            try { return CallReservations::forConsumer($this->consumer, static fn () => $wire($remaining)); }
             catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused $answered) { throw $answered; }
             catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal|\PDOException $refused) { $this->exchanges--; throw $refused; }
         }

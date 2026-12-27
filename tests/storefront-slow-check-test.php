@@ -7,10 +7,12 @@ require __DIR__.'/Support/storefront.php';
 require __DIR__.'/Support/storefront-catalogue.php';
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
+use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, CallReservations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 require dirname(__DIR__).'/Domains/routes/web.php';
 extract(commerceFixture(true));
@@ -39,7 +41,8 @@ $registry->registerBoundReader($b, static function ($binding, $credentials) use 
                 ? Paymenter\Extensions\Servers\Domains\Data\ResultReason::Acknowledged : Paymenter\Extensions\Servers\Domains\Data\ResultReason::Unresolved,
             new Paymenter\Extensions\Servers\Domains\Data\Evidence(premium: false, available: true)));
     $driver->beforeRead = static function ($method, $ctx) use (&$seconds, &$wire, $clock) {
-        $ctx->withinClaimedWire($ctx->binding, static function () use (&$seconds, &$wire, $clock) {
+        $ctx->withinClaimedWire($ctx->binding, static function () use (&$seconds, &$wire, $clock, $ctx) {
+            if ($wire['book'] ?? false) { (new CallReservations(new TestReservationPolicy, Environment::Test))->reserve($ctx->binding, CallReservations::consumer()); }
             if (++$wire['sent'] === $wire['fail']) { throw new RuntimeException('Synthetic transport failure.'); }
             if (Fiber::getCurrent()) { $wire['most'] = max($wire['most'], ++$wire['flying']); Fiber::suspend(); $wire['flying']--; }
             $clock->instant = $clock->instant->modify('+'.(is_array($seconds) ? array_shift($seconds) : $seconds).' seconds');
@@ -108,6 +111,12 @@ foreach (['net' => 1, 'org' => 2] as $ending => $index) {
     $order = Request::create('/domains/order', 'POST', ['domain' => 'example.'.$ending, '_request_key' => $key]); $order->setLaravelSession(app('request')->session());
     same($key, FormKeys::verify($order, 'order:example.'.$ending), 'The Add button of .'.$ending.' carries a key the session accepts');
 }
+// Each wire of a group takes its call from search's share as it starts, so the group stops exactly at the share.
+config([TestReservationPolicy::PER_DAY => 20]); Illuminate\Support\Facades\Cache::flush();
+$clock->instant = $clock->instant->modify('+61 seconds'); $wire = ['sent' => 0, 'flying' => 0, 'most' => 0, 'fail' => 0, 'book' => true];
+$rows = $search(array_map(static fn ($name) => ['domain' => 'share-'.$name['domain']] + $name, $names));
+same([[...array_fill(0, 8, 'available'), ...array_fill(0, 4, 'busy')], 8], [array_column($rows, 'status'), $wire['sent']], 'Twelve names, but only the 8 calls of the share are sent');
+config([TestReservationPolicy::PER_DAY => 500]); $wire['book'] = false;
 // Another search group holding the account makes this search busy with today's words. A request that died with its
 // lease held frees the account when its short lease ends.
 $held = $budget->reserve($b, Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive, 0, $clock->now()->modify('+25 seconds'));

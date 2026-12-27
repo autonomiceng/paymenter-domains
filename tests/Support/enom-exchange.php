@@ -43,7 +43,7 @@ $exchange=static function($w,$role):Closure {
     return static function($url,$command,#[SensitiveParameter] array $parameters,$timeoutMs)use($binding,$inner):string {
         if($command!=='Purchase'||$binding->environment!==Environment::Test||\Illuminate\Support\Facades\DB::transactionLevel()!==0){return $inner($url,$command,$parameters,$timeoutMs);}
         try{return \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::withPurchase($binding,function()use($binding,$inner,$url,$command,$parameters,$timeoutMs):string {
-                \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::reservePurchase($binding);
+                \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::reservePurchase($binding,\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Registration);
                 return $inner($url,$command,$parameters,$timeoutMs);
             });}catch(\Throwable){throw new RuntimeException('Registrar exchange failed.');}
     };
@@ -74,6 +74,7 @@ foreach([['uid'=>'CONTACT-SENTINEL'],['PW'=>'CONTACT-SENTINEL'],['command'=>'Pur
     $deny(fn()=>$exchange($wire,'registration')($origin,'Purchase',$bad,1000),'parameters');
 }
 foreach(['0','synthetic-keylog'] as $value){putenv('SSLKEYLOGFILE='.$value);$deny(fn()=>$exchange($wire,'registration')($origin,'Purchase',[],1000),'TLS keylog');putenv('SSLKEYLOGFILE');}
+callsAs(\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Staff);
 foreach([Environment::Test] as $environment){
     $b=new AccountBinding('enom',1,$environment,'synthetic-uid');$f=$make($b,$credentials);$w=(new ReflectionFunction($f))->getStaticVariables()['wire'];
     $url=$environment===Environment::Test?$origin:'https://reseller.enom.com/interface.asp';resetWire();

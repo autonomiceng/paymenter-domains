@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, InventorySource};
 use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, ExpiryPrecision, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 
 /** One complete account or no list. Inventory dates only order the queue. */
 final readonly class ImportInventory
@@ -33,11 +34,11 @@ final readonly class ImportInventory
         try { $this->bindings->requireAdoptionSource($binding->registrarKey); }
         catch (\DomainException|\InvalidArgumentException) { throw new \BadMethodCallException; }
         $budget = new AccountReadBudget($this->clock, AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT);
-        $context = new RequestContext($binding, RequestOrigin::Background, $this->clock->now()->modify('+90 seconds'),
+        $context = new RequestContext($binding, CallConsumer::Discovery, RequestOrigin::Background, $this->clock->now()->modify('+90 seconds'),
             new RequestBudget(100), $this->clock, $budget, stopOnReadFailure: true);
         $reader = $this->bindings->adoptionReader($binding, $this->clock);
         if (!$reader instanceof InventorySource) { throw new \BadMethodCallException; }
-        $names = \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\ReadShare::Background->run($binding, fn () => self::collect($reader, $context));
+        $names = self::collect($reader, $context);
         $this->bindings->adoptionReader($binding, $this->clock);
         if ($this->clock->now() >= $context->deadline) { throw new \DomainException('Domain list timed out.'); }
         return $names;

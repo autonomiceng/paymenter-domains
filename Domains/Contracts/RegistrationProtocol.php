@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestBudget, Re
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, DispatchReadiness, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer, RegistrarFactories, RegistrarRegistry};
 /** Explicitly injected bounded protocol port; no default network sender or installed composition. */
 abstract class RegistrationProtocol extends RegistrationTransport
 {
@@ -30,10 +30,10 @@ abstract class RegistrationProtocol extends RegistrationTransport
     { throw new \DomainException('Purchase reservation mapping unavailable.'); }
     protected function __construct(protected readonly AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange)
     { $this->exchange = new \SensitiveParameterValue($exchange); }
-    final public function guardAccount(AccountBinding $binding, Clock $clock, \DateTimeImmutable $deadline): void
+    final public function guardAccount(AccountBinding $binding, CallConsumer $consumer, Clock $clock, \DateTimeImmutable $deadline): void
     {
         RegistrarRegistry::settings($this->binding)->guardPurchase(
-            static fn () => new RequestContext($binding, RequestOrigin::Background, $deadline, new RequestBudget(1), $clock, Runtime::limiter()));
+            static fn () => new RequestContext($binding, $consumer, RequestOrigin::Background, $deadline, new RequestBudget(1), $clock, Runtime::limiter()));
     }
     final public function bindsTo(AccountBinding $binding): bool { return $this->binding->matches($binding); }
     final protected function request(AdmittedOperation $op, RequestContext $ctx, string $origin, string $command,

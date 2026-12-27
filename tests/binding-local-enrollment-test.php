@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Native binding coverage.
 declare(strict_types=1);
 require __DIR__.'/Support/binding-local.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
@@ -21,10 +22,10 @@ foreach(['enom','namesilo'] as $provider){
     $binding=$configure($provider==='enom'?'A1':'placeholder-lineage-key-one');$identity=Account::where('server_id',$server->id)->sole()->stable_identity;
     config(['domains.'.$provider.'_live.accounts'=>[$identity=>['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>3,'daily_spend_limit_usd'=>'1.00']]]);
     $policy=$provider==='enom'?new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomLiveReservationPolicy:new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\NameSiloLiveReservationPolicy;
-    (new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations($policy))->reserve($binding,new \Paymenter\Extensions\Servers\Domains\Data\Money('0.75','USD'));
+    (new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations($policy))->reserve($binding, CallConsumer::Staff, new \Paymenter\Extensions\Servers\Domains\Data\Money('0.75','USD'));
     $rotated=$configure($provider==='enom'?'A2':'placeholder-lineage-key-two');
     same(['used'=>1,'spend_micros'=>750000],(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations($policy))->usage($rotated),$provider.': a new key keeps the day\'s calls and spend');
-    $refused=false;try{(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations($policy))->reserve($rotated,new \Paymenter\Extensions\Servers\Domains\Data\Money('0.250001','USD'));}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused){$refused=true;}
+    $refused=false;try{(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations($policy))->reserve($rotated, CallConsumer::Staff, new \Paymenter\Extensions\Servers\Domains\Data\Money('0.250001','USD'));}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused){$refused=true;}
     same(true,$refused,$provider.': spend past the day\'s limit is refused after the rotation');
 }
 config($liveConfig);$wire->calls=[];app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class);
@@ -93,9 +94,7 @@ foreach (Server::findOrFail(10)->settings()->get() as $setting) {
 $facts = json_decode(Server::findOrFail(10)->settings()->where('key', LocalAccountEnrollment::KEY)->sole()->value, true, 8, JSON_THROW_ON_ERROR);
 same(false, $facts['provider_confirmed_account'], 'Authentication makes no provider identity assertion');
 $guardClock = new \Paymenter\Extensions\Servers\Domains\Support\SystemClock;
-$guardContext = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($localBinding,
-    \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive, $guardClock->now()->modify('+10 seconds'),
-    new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1), $guardClock);
+$guardContext = requestContext($localBinding, CallConsumer::Staff, $guardClock, 10, 1, origin: \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive);
 Accounts::checkNameSiloAccount($localBinding, $guardContext);
 same(1, $guardContext->budget->remaining(), 'Local Live account guard reads nothing');
 $local->setProcessing(10, true, syntheticActivation());

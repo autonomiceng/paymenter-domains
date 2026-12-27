@@ -18,9 +18,9 @@ final class RegistrationBridge implements AdmittedRegistrarDriver, WriteGate
         private readonly WriteAcceptance $accepted, private readonly \Closure $engine,
         #[\SensitiveParameter] RegistrationProtocol $transport)
     { $this->transport = new \SensitiveParameterValue($transport); }
-    final public function guardAccount(\Paymenter\Extensions\Servers\Domains\Contracts\Clock $clock,\DateTimeImmutable $deadline): void
+    final public function guardAccount(\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer $consumer,\Paymenter\Extensions\Servers\Domains\Contracts\Clock $clock,\DateTimeImmutable $deadline): void
     {
-        $this->transport->getValue()->guardAccount($this->binding, $clock, $deadline);
+        $this->transport->getValue()->guardAccount($this->binding, $consumer, $clock, $deadline);
     }
     final public function withinReservation(Operation $op,\Closure $work): mixed
     { return $this->transport->getValue()->withinReservation($op,$work); }

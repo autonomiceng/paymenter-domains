@@ -2,6 +2,7 @@
 // Enom d1392a8 managed renewal execution; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{FundsWaits, RenewalFunding, RenewalReservation};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts;
@@ -64,7 +65,7 @@ final class RenewalExecution
             RenewalRedemption::save($seed, $capture, $first->status, $this->clock->now());
             if ($first->code !== RenewalCode::Admitted) { throw new RenewalRefused($first->code); }
             [$binding] = $this->authority->capture($capture);
-            $guardContext=new RequestContext($binding,RequestOrigin::Background,min($deadline,$first->validUntil),new RequestBudget(1),$this->clock,Runtime::limiter());
+            $guardContext=new RequestContext($binding,CallConsumer::Renewal,RequestOrigin::Background,min($deadline,$first->validUntil),new RequestBudget(1),$this->clock,Runtime::limiter());
             $writer->guardAccount($guardContext);
             // First-use pinning changes retained settings; capture the financial stamp afterwards.
             [$binding, $name, $stamp] = $this->authority->capture($capture);
@@ -72,7 +73,7 @@ final class RenewalExecution
             if ($ready->code !== RenewalCode::Admitted || !$ready->cost || !$ready->validUntil) { throw new RenewalRefused($ready->code); }
             $until = min($deadline, $first->validUntil, $ready->validUntil);
             if (($frozen = LateRenewalQuote::deadline(Operation::findOrFail($id))) !== null) { $until = min($until, $frozen); }
-            $reservedContext=new RequestContext($binding,RequestOrigin::Background,$until,new RequestBudget(1),$this->clock,Runtime::limiter());
+            $reservedContext=new RequestContext($binding,CallConsumer::Renewal,RequestOrigin::Background,$until,new RequestBudget(1),$this->clock,Runtime::limiter());
             return $writer->withinReservation(Operation::findOrFail($id),fn()=>$reservedContext->withReservedWire(function()use($seed,$id,$binding,$name,$stamp,$ready,$until,$writer,$admissionClaim,$reservedContext) {
             EnomWriteSend::reserve($binding,'renewal',$ready->cost);
             $writer->reservePurchase($name,(int)Operation::findOrFail($id)->term,$ready->cost);

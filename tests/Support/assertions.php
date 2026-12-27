@@ -16,6 +16,10 @@ function same(mixed $expected, mixed $actual, string $message): void
     }
 }
 
+/** Names the caller of every registrar call this script makes itself. The product's own paths name theirs and win. */
+function callsAs(\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer $consumer): void
+{ (new ReflectionProperty(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations::class, 'consumers'))->setValue(null, [$consumer]); }
+
 /** A value as JSON with its type where JSON hides it, capped so a large row cannot flood the log; never throws. */
 function shown(mixed $value): string
 {

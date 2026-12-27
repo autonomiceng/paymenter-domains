@@ -211,15 +211,15 @@ if($phase==='server-delete'){
     file_put_contents($receipt.'.enom-sales-fixture',json_encode(['staff'=>$staff->id,'server'=>$server->id,'user'=>$user->id,'tld'=>$tld->id,'at'=>$clock->now()->format(DATE_ATOM)],JSON_THROW_ON_ERROR));
 }elseif(in_array($phase,['enom-test-cap-seed','enom-test-cap-refuse','enom-test-cap-refuse-reinstall'],true)){
     $limit=Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::class;
-    $environment=Paymenter\Extensions\Servers\Domains\Data\Environment::Test;$uid='retained-test-cap-uid';
+    $environment=Paymenter\Extensions\Servers\Domains\Data\Environment::Test;$uid='retained-test-cap-uid';$consumer=Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Staff;
     config([$limit::PER_DAY=>1,$limit::PER_MINUTE=>100000]);
     if($phase==='enom-test-cap-seed'){
-        $limit::admit($environment,$uid,'GetBalance');
+        $limit::admit($environment,$uid,'GetBalance',$consumer);
         same(1,$limit::usage($uid)['day'],'First process fills the login window');
         file_put_contents($receipt,json_encode(retained(),JSON_THROW_ON_ERROR));
     }else{
         same(1,$limit::usage($uid)['day'],'New process sees the existing exhausted window');
-        try{$limit::admit($environment,strtoupper($uid),'GetBalance');throw new LogicException('Fresh process admitted above the cap');}
+        try{$limit::admit($environment,strtoupper($uid),'GetBalance',$consumer);throw new LogicException('Fresh process admitted above the cap');}
         catch(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused $error){same('over_limit',$error->reason,'Fresh process refuses within the exhausted window');}
     }
 }elseif($phase==='held'){

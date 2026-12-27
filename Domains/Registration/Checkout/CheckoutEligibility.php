@@ -3,13 +3,13 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 
-use Illuminate\Support\Facades\{Auth,Cache,DB};
+use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
-use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Registrars\Contract\ReadDeferred, Registrars\Dispatch\CallConsumer, Registrars\Dispatch\ReadShare};
+use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Registrars\Dispatch\CallConsumer};
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, CallReservations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 /** Short-lived server-side read evidence. A receipt never replaces locked seller admission. */
@@ -76,7 +76,7 @@ class CheckoutEligibility
     public function observe(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch = null, CallConsumer $consumer = CallConsumer::Cart): string
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
-        $fresh = fn () => CallReservations::forConsumer($consumer, fn () => $this->observeFresh($name, $selection, $identity, $batch, $consumer));
+        $fresh = fn () => $this->observeFresh($name, $selection, $identity, $batch, $consumer);
         if ($selection->action !== 'register') { return $fresh(); }
         $key = 'domains.checkout.refresh.'.hash('sha256', json_encode([$name, $identity, get_object_vars($selection)], JSON_THROW_ON_ERROR));
         $read = function () use ($key, $name, $selection, $identity, $batch, $fresh): string {
@@ -107,19 +107,16 @@ class CheckoutEligibility
         $this->catalogue()->validate($selection, name: $name);
         $driver = $this->bindings->reader($selection->serverId);
         if ($driver->binding()->fingerprint !== $selection->fingerprint) { throw new \DomainException(self::ACCOUNT_CHANGED); }
-        // A visitor's cart is an anonymous read like search; a signed-in customer's may become an order.
-        $share = $consumer === CallConsumer::Storefront || Auth::guest() ? ReadShare::Visitors : ReadShare::Carts;
-        if (!$share->open($driver->binding())) { throw new ReadDeferred(CallReservations::SHARE_USED); }
-        $started = $this->clock->now();
+        $started = $this->clock->now(); $caller = $consumer === CallConsumer::Cart ? CallConsumer::shopper() : $consumer;
         $transfer = null;
         $terms = [];
         if ($selection->action === 'transfer') {
             $deadline = $started->modify('+'.min(25000, $batch?->remainingMilliseconds() ?? 25000).' milliseconds');
             $transfer = ($this->transfers ?? throw new \DomainException(self::TRANSFERS_UNCONFIGURED))->check($name, $selection, $driver,
-                new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(3), $this->clock, Runtime::limiter($consumer)));
+                new RequestContext($driver->binding(), $caller, RequestOrigin::Interactive, $deadline, new RequestBudget(3), $this->clock, Runtime::limiter($consumer)));
             $batch?->remainingMilliseconds();
         } else {
-            $terms = RegistrationAvailability::check($name, $selection, $driver, $this->clock, $started, $batch);
+            $terms = RegistrationAvailability::check($name, $selection, $driver, $caller, $this->clock, $started, $batch);
         }
         $this->catalogue()->validate($selection, name: $name);
         $token = bin2hex(random_bytes(32));

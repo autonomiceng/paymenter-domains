@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/native-app.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,CredentialAuthenticator,RegistrationProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,Money};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
@@ -66,6 +66,7 @@ app()->instance(AccountBindings::class,$testBindings);
 config(['domains.namesilo_account.environment'=>'test']);
 $claims=new OperationClaims($testBindings,$clock,$caps);$field=static fn(object $object,string $class,string $name)=>(new \ReflectionProperty($class,$name))->getValue($object);
 $ports=TestRuntime::factory($binding)($binding);
+callsAs(\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Registration);
 $restoreFundedOrders=nativeFixtureCheckpoint();
 foreach($orders as [$route,$mode,$id]){
     $restoreFundedOrders();

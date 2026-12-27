@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, CatalogueActivation, Context, Cost, OfferState, Pricing, Query, Retail, Revision};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule, RetailLine};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\CallConsumer};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AcquisitionPriceReader, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{
@@ -73,12 +73,10 @@ final readonly class OfferAdmission
                     $q = new OrderQuery($name,
                         Action::from($cost->action), $cost->term);
                     $deadline = $clock->now()->modify('+'.min(10000, $batch->remainingMilliseconds()).' milliseconds');
-                    $context = new RequestContext($b,
+                    $context = new RequestContext($b, $this->ports->issuedInvoice ? CallConsumer::Cart : CallConsumer::shopper(),
                         RequestOrigin::Interactive, $deadline,
                         new RequestBudget(3), $clock, Runtime::limiter());
-                    $result = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations::forConsumer(
-                        \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Cart,
-                        fn () => $driver instanceof AcquisitionPriceReader ? $driver->acquisitionQuote($q, $context) : $driver->quote($q, $context));
+                    $result = $driver instanceof AcquisitionPriceReader ? $driver->acquisitionQuote($q, $context) : $driver->quote($q, $context);
                     $batch->remainingMilliseconds();
                     $fresh = Cost::advisory($result, $b, $q, $ending, $clock->now());
                     if ($clock->now() >= $deadline) { throw new CheckoutRefreshTimeout; }

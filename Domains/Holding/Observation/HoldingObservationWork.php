@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, ReadShare};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, CallConsumer};
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -179,7 +179,7 @@ final class HoldingObservationWork
         if(!FairDueScan::room(250)){return 'read_deferred';}
         // Background refreshes leave the account's checkout share and read again once the UTC day turns. Public registry
         // checks make no registrar call, so they still run.
-        $open=ReadShare::Background->open($b);
+        $open=CallConsumer::Holding->open($b);
         $job=$this->claim($queue,$guard,registryOnly:!$open); if(!$job){return $open?'idle':'read_deferred';}
         $current=function()use($guard,$job):void {
             $guard((int)$job->server_id);
@@ -197,9 +197,9 @@ final class HoldingObservationWork
             $job->safe_code='departure_recheck';
         }
         $credential=null;
-        try{return ReadShare::Background->run($b,function()use($job,$current,&$credential):string{return $this->observer->run((int)$job->domain_id,(int)$job->generation,$job->account_fingerprint,readRecords:true,current:$current,
+        try{return $this->observer->run((int)$job->domain_id,(int)$job->generation,$job->account_fingerprint,readRecords:true,current:$current,
             completion:function(string $code,?\Closure $credentials)use($job,$current,&$credential):string{return $this->finish($job,$code,$current,$credentials,$credential);},
-            attempted:static function(?string $revision)use(&$credential):void{$credential=$revision;}, scheduled:true);});}
+            attempted:static function(?string $revision)use(&$credential):void{$credential=$revision;}, scheduled:true);}
         catch(ReadRefusal){$code='read_deferred';}
         catch(\Throwable $error){$code=ReadFailure::code($error);}
         return $this->finish($job,$code,$current,credential:$credential);

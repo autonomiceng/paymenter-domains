@@ -2,6 +2,7 @@
 // Enom d1392a8 renewal completion; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyDecisions, MoneyLockContext, MoneyOutcome, MoneyRequest};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
@@ -43,7 +44,7 @@ final readonly class RenewalCompletion
         if (!$capture) { return Operation::findOrFail($id); }
         [$attempt, $stamp,$financialRead,$saved] = $capture; $proof = null; $matchedCharge = null; $covered = false; $autoRenewConfirmed = false; $autoRenewUnconfirmed = $needsOff = Profiles::of($attempt->binding->registrarKey)?->settlesWithAutoRenewOff === true; $scan = null; $sample = null;
         try {
-            $ctx = $check->context = new RequestContext($attempt->binding, RequestOrigin::Background, $deadline, new RequestBudget(25), $this->clock, Runtime::limiter(), deferOnReservationLimit: true);
+            $ctx = $check->context = new RequestContext($attempt->binding, CallConsumer::Renewal, RequestOrigin::Background, $deadline, new RequestBudget(25), $this->clock, Runtime::limiter(), deferOnReservationLimit: true);
             $ctx->observe($saved->saw(...));
             $result = $this->bindings->reader($attempt->binding->serverId)->reconcile($attempt, $ctx); $result->requireAttempt($attempt);
             $facts = $result->result()->evidence(); $sample = $facts->billZoneSample;

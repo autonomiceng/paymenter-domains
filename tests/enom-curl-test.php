@@ -23,6 +23,7 @@ function resetCurl(array $overrides = []): void
 {
     $GLOBALS['enomCurl'] = $overrides + ['calls' => 0, 'inits' => 0, 'closed' => 0, 'options' => [], 'chunks' => ['xml'], 'timeout' => false, 'configFail' => false, 'status' => 200,'nanoseconds'=>0];
 }
+callsAs(\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Staff);
 $transport = ReadAdapter::transport();
 // A Live login the site's list doesn't name can only read its balance.
 foreach ([[Environment::Test, ReadCommand::Info, ['SLD' => 'example', 'TLD' => 'com']], [Environment::Live, ReadCommand::Balance, []]] as [$environment, $command, $parameters]) {
