@@ -179,8 +179,8 @@ final class TestConfigure extends TestCommand
     }
 }
 
-/** Enrolls a NameSilo OTE key through the reviewed sandbox enrollment. Running it again with the same key changes
- * nothing; a different key refuses, because sandbox enrollment cannot be changed. */
+/** Connects a NameSilo OTE key through the reviewed account writer, or through the balance-only sandbox enrollment where
+ * the site still turns that on. Running it again with the same key changes nothing; a different key refuses. */
 final class TestEnroll extends TestCommand
 {
     protected $signature = 'domains:test-enroll {server : Domains server id} {--staff= : Email of the staff user the review records}
@@ -219,6 +219,15 @@ final class TestEnroll extends TestCommand
         if ($account) {
             TestConfigure::requireSame($server, $account, 'namesilo', $input, $bindings);
             $this->line('NameSilo OTE account already enrolled with this key. Nothing changed.');
+            return self::SUCCESS;
+        }
+        if ($bindings->hasRegistrar('namesilo') && app(RegistrarRegistry::class)->localEnrollment('namesilo')) {
+            $this->step = 'connecting the NameSilo OTE key';
+            $review = new StaffSettingsReview((int) $staff->id, $id, null, 'configure',
+                StaffSettingsReview::ticket((int) $staff->id, $id, null, 'configure', StaffSettingsReview::stamp($id, null)),
+                'Connect the NameSilo OTE account from the console');
+            $bindings->configure($id, 'namesilo', Environment::Test, $input, $review);
+            $this->line('NameSilo TEST account verified and saved. Orders are off.');
             return self::SUCCESS;
         }
         $this->step = 'enrolling the NameSilo OTE key';

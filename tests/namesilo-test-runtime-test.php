@@ -39,6 +39,26 @@ expect($bindings->adoptionReader($binding,$clock) instanceof \Paymenter\Extensio
 $reader=$bindings->reader($binding->serverId);
 $context=static fn()=>new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(5),$clock);
 same('123.45',$reader->balance($context())->evidence()->balance?->amount,'Installed TEST reader returns exact normalized funds');same(1,$GLOBALS['testRuntimeCalls'],'Built-in read factory reaches the admitted TEST wire');
+// The demo setup command connects a fresh server the same reviewed way, with one read of the key.
+config(['domains.enom_identity.environment'=>'test']);
+$fresh=\App\Models\Server::create(['name'=>'Synthetic console account','type'=>'server','extension'=>'Domains','enabled'=>true]);
+$console=(require __DIR__.'/Support/demo-console.php')();
+$enroll=static function(string $key) use ($fresh,$staff,$console): array {
+    $command=$console->find('domains:test-enroll');
+    $input=new \Symfony\Component\Console\Input\ArrayInput(['server'=>(string)$fresh->id,'--staff'=>$staff->email]);
+    $stream=fopen('php://memory','r+');fwrite($stream,json_encode(['api_key'=>$key]));rewind($stream);$input->setStream($stream);
+    $output=new \Symfony\Component\Console\Output\BufferedOutput;$before=$GLOBALS['enrollmentCalls'];$exit=$command->run($input,$output);
+    $text=$output->fetch();expect(!str_contains($text,$key),'The setup command never prints the key');
+    return [$exit,$GLOBALS['enrollmentCalls']-$before,$text];
+};
+[$exit,$reads,$text]=$enroll('wrong-key');same([1,1],[$exit,$reads],'A refused key costs one read');
+expect(str_contains($text,'Registrar refused the key')&&!\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$fresh->id)->exists(),'A refused key is named and saves nothing');
+same([0,1],array_slice($enroll('synthetic-console-key'),0,2),'A fresh server connects with one read');
+$connected=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$fresh->id)->sole();
+same([true,true,false],[\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LocalAccountEnrollment::enrolled($connected),$bindings->configurationAvailable($fresh->id),$connected->processing_enabled],'The account is connected directly with Registrar requests off');
+same([0,0],array_slice($enroll('synthetic-console-key'),0,2),'The same key again sends nothing');
+same([1,0],array_slice($enroll('synthetic-other-key'),0,2),'A different key refuses before any read');
+config(['domains.enom_identity.environment'=>null]);
 $ledger=new CallReservations(new TestReservationPolicy,Environment::Test);
 same(1,$ledger->usage($binding)['used'],'TEST reads reserve their separate daily budget');
 same([],app(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\ImportInventory::class)->scan($binding->serverId),'Installed import reader accepts a complete empty list');
