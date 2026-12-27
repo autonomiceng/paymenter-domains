@@ -19,8 +19,7 @@ final class OfferPorts
     { if ($fenced && $this->current) { ($this->current)($binding->serverId); } return $this->bindings->offerCredentialRevision($binding); }
     public function worker(Writer $writer): OfferWork
     {
-        // The price list and facts share the account minute with holding refreshes and searches, even for manual Sync.
-        return new OfferWork($writer, $this->clock, new AccountReadBudget($this->clock, 25, 25), $this->feed(...),
+        return new OfferWork($writer, $this->clock, new AccountReadBudget($this->clock, AccountReadBudget::SCHEDULED_LIMIT, AccountReadBudget::SCHEDULED_LIMIT), $this->feed(...),
             $this->allowance(...), $this->revision(...), $this->generation, $this->current);
     }
     public function feed(AccountBinding $binding): PricedFeed

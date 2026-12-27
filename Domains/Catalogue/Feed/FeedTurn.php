@@ -8,6 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 
 use Illuminate\Support\Facades\{DB, Log};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, RequestBudget, RequestContext, RequestOrigin};
@@ -82,7 +84,7 @@ final class FeedTurn
         $this->republish($writer, $b, $guard, $touched);
         // Republication may have queued facts for newly selected endings.
         $work['facts'] = $job->factsRead = OfferState::decode(DB::table('domains_accounts')->where('server_id', $b->serverId)->value('offer_work'))['facts'] ?? [];
-        $endings = $this->dueFacts($work);
+        $endings = self::dueFacts($work, $this->at());
         if (empty($work['pending']) && !empty($work['failed']) && $work['local_failed_at'] + self::RETRY <= $this->at()) {
             $work['pending'] = array_values($work['failed']); $work['failed'] = [];
         }
@@ -177,15 +179,18 @@ final class FeedTurn
 
     private function facts(Writer $writer, AccountBinding $b, object $job, array $endings, array &$work, \Closure $guard, array &$touched): void
     {
-        $until = $this->at() + 60;
+        $now = $this->clock->now();
+        $waiting = HoldingObservationWork::due($b->serverId, $b->fingerprint, $now->getTimestamp())->exists();
+        $limit = AccountReadBudget::turnLimit($b, CallConsumer::Catalogue, $now, $waiting);
+        $until = $now->getTimestamp() + 60;
         foreach ($endings as $tld) {
             if ($this->at() >= $until || !FairDueScan::room(255)) { break; }
-            if (!$this->readFacts($writer, $b, $job, $tld, $work, $guard, $touched)) { break; }
+            if (!$this->readFacts($writer, $b, $job, $tld, $work, $guard, $touched, $limit)) { break; }
         }
     }
 
     /** False means no more groups can start this turn. An ending that could not start stays due. */
-    private function readFacts(Writer $writer, AccountBinding $b, object $job, string $tld, array &$work, \Closure $guard, array &$touched): bool
+    private function readFacts(Writer $writer, AccountBinding $b, object $job, string $tld, array &$work, \Closure $guard, array &$touched, int $limit): bool
     {
         $guard(); $state = $work['facts'][$tld];
         if (!empty($state['sold_only']) && !$this->queue->sold($b, $tld)) { unset($work['facts'][$tld]); $work['facts_removed'][] = $tld; return true; }
@@ -198,7 +203,7 @@ final class FeedTurn
             if ($job->offer_lease - $this->at() <= self::SAVE + $calls * 25 + 5) { return false; }
             $command = $this->read($b, RequestOrigin::Background, $calls, function ($context) use ($feed, $tld, &$state) {
                 $state['tried_at'] = $this->at(); return $feed->facts($tld, $context);
-            }, $guard);
+            }, $guard, $limit);
             $guard(); $b->requireMatch($command->binding());
             if ($command->tld() !== $tld) { throw new \DomainException('Facts ending changed.'); }
             $writer->apply($command, $this->revision($b, $tld)); $touched[$tld] = true;
@@ -218,10 +223,19 @@ final class FeedTurn
         return true;
     }
 
-    /** Take one snapshot of due work, oldest first and then alphabetically. */
-    private function dueFacts(array $work): array
+    public static function readsDue(Account $account, int $now): bool
     {
-        $due = []; $now = $this->at();
+        if ($account->offer_lease > $now) { return false; }
+        try { $work = OfferState::decode($account->offer_work); }
+        catch (\JsonException) { return false; }
+        return (empty($work['pending']) && ($work['feed_due'] ?? PHP_INT_MAX) <= $now)
+            || self::dueFacts($work, $now) !== [];
+    }
+
+    /** Take one snapshot of due work, oldest first and then alphabetically. */
+    private static function dueFacts(array $work, int $now): array
+    {
+        $due = [];
         foreach ($work['facts'] ?? [] as $tld => $state) {
             if (empty($state['unsupported']) && $state['due_at'] <= $now) { $due[$tld] = $state['due_at']; }
         }
@@ -230,13 +244,13 @@ final class FeedTurn
         return array_keys($due);
     }
 
-    private function read(AccountBinding $b, RequestOrigin $origin, int $calls, \Closure $read, ?\Closure $current = null): mixed
+    private function read(AccountBinding $b, RequestOrigin $origin, int $calls, \Closure $read, ?\Closure $current = null, int $limit = AccountReadBudget::SCHEDULED_LIMIT): mixed
     {
         FeedQueue::outside();
         if(!FairDueScan::room(255)){throw new ReadDeferred('Runtime turn budget.');}
         if ($calls < 1 || $calls > 10) { throw new \DomainException('Invalid feed read count.'); }
         if (($this->allowance)($b, $origin) < $calls) { throw new ReadDeferred('Our catalogue read allowance is unavailable.'); }
-        $budget = new FeedReadBudget($this->minute, $b, $origin, $calls);
+        $budget = new FeedReadBudget($this->minute->restricted($limit), $b, $origin, $calls);
         try {
             if(!FairDueScan::room(255)){throw new ReadDeferred('Runtime turn budget.');}
             return $read(new RequestContext($b, \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Catalogue, $origin, $this->clock->now()->modify('+'.($calls * 25 + 5).' seconds'),

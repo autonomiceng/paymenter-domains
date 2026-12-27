@@ -77,8 +77,9 @@ same(1, $feed->accounts[$b->serverId], 'Backoff survives repeated scheduler star
 // Count scheduled minutes to the last saved result. One registrar, all work due together.
 //                   today, 10x, allowed turns, physical reads per item
 $budgets = [
-    'holdings'   => [19, 190, [3,24], 5],
-    'sold facts' => [19, 190, [2,16], 2],
+    'holdings'   => [19, null, [3], 5],
+    'sold facts' => [19, null, [1], 2],
+    'both'       => [19, 190, [4,35], 7],
 ];
 DB::table('domains_accounts')->whereIn('server_id',$earlier)->delete();
 enomTestSite();
@@ -86,7 +87,7 @@ app(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class)->
 $event = collect(app(Schedule::class)->events())->sole(fn ($e) => $e->description === 'domains-runtime');
 $account = DB::table('domains_accounts')->where('server_id', $b->serverId);
 $listWire = OfferFixture::enomWire();
-$worker = new OfferWork($ports->writer(), $clock, $budget,
+$worker = new OfferWork($ports->writer(), $clock, new AccountReadBudget($clock),
     fn () => new OfferFeed(new Driver(new ReadAdapter($b, 'account-enom', 'fixture', $listWire), [])), fn () => 25);
 $observation->followRequest = true;
 $scheduler = new OfferScheduler($worker, new HoldingObservationWork(
@@ -117,10 +118,16 @@ $domains = Domain::where('server_id',$b->serverId);
 $names = array_map(static fn ($i) => 'syn'.chr(97+intdiv($i,676)).chr(97+intdiv($i,26)%26).chr(97+$i%26),range(0,189));
 foreach ($budgets as $task => [$today,$tenfold,$turns,$calls]) {
     foreach ([$today,$tenfold] as $scale => $size) {
+        if ($size === null) continue;
         $clock->instant = $clock->now()->modify('+1 minute');
         $observation->calls = $listWire->calls = [];
         $start = hrtime(true);
-        if ($task === 'holdings') {
+        $holdings = $task === 'holdings' || $task === 'both';
+        $facts = $task === 'sold facts' || $task === 'both';
+        FairDueScan::save('holding',$b->serverId,['due_at'=>$holdings ? 0 : 1]);
+        FairDueScan::save('offer',$b->serverId,['due_at'=>$task === 'holdings' ? 1 : 0]);
+        $account->update(['offer_work'=>OfferState::json(['feed_due'=>$clock->now()->getTimestamp()+86400])]);
+        if ($holdings) {
             for ($i = $domains->count(); $i < $size; $i++) {
                 $name = placeholderComFixtureName("refresh-placeholder-$i.com");
                 $service = DB::table('services')->insertGetId($serviceRow);
@@ -134,11 +141,11 @@ foreach ($budgets as $task => [$today,$tenfold,$turns,$calls]) {
                 $copy->save();
             }
             $jobs->delete();
-            $remaining = fn () => $size - (clone $jobs)->where('safe_code','refreshed')->count();
-            $expected = $size * $calls;
-        } elseif ($task === 'sold facts') {
-            FairDueScan::save('holding',$b->serverId,['due_at'=>1]);
-            FairDueScan::save('offer',$b->serverId,['due_at'=>0]);
+            if ($task === 'both') {
+                foreach ((clone $domains)->get() as $domain) HoldingObservationWork::queueInitial($domain,$clock->now());
+            }
+        }
+        if ($facts) {
             $endings = ['com', ...array_slice($names,0,$size-1)];
             $prototype = Tld::where('server_id',$b->serverId)->where('tld','com')->sole();
             $policy = SalesPolicy::where('tld','com')->sole();
@@ -158,15 +165,18 @@ foreach ($budgets as $task => [$today,$tenfold,$turns,$calls]) {
             }
             $sold = DB::table('domains_tlds')->where('server_id',$b->serverId)->whereIn('tld',$endings);
             $sold->update(['catalogue_facts'=>null]);
-            $account->update(['offer_work'=>OfferState::json(['feed_due'=>$clock->now()->getTimestamp()+86400])]);
             foreach ($endings as $name) $scheduler->requestFacts($b,$name);
-            $remaining = fn () => (clone $sold)->whereNull('catalogue_facts')->count();
-            $expected = $size * $calls;
         }
+        $remaining = fn () => ($holdings ? $size - (clone $jobs)->where('safe_code','refreshed')->count() : 0)
+            + ($facts ? (clone $sold)->whereNull('catalogue_facts')->count() : 0);
+        $expected = $size * $calls;
         gc_collect_cycles(); gc_mem_caches(); memory_reset_peak_usage();
         for ($turn = 1; $turn <= $turns[$scale]; $turn++) {
             $minute();
-            if ($task === 'holdings' && $turn === 1) {
+            if ($task === 'both' && $turn === 1) {
+                expect(count($observation->calls) >= 5 && count($listWire->calls) >= 2, 'Both due queues make progress in the first minute');
+            }
+            if ($turn === 1) {
                 $search = (new AccountReadBudget($clock))->forSearch();
                 $token = $search->reserve($b,RequestOrigin::Interactive,8);
                 $search->release($b,RequestOrigin::Interactive,$token);
@@ -176,7 +186,7 @@ foreach ($budgets as $task => [$today,$tenfold,$turns,$calls]) {
         printf("%s %d, %d minutes, peak %.1f MiB, %.2fs\n",$task,$size,$turn,memory_get_peak_usage(true)/1048576,(hrtime(true)-$start)/1e9);
         expect(memory_get_peak_usage(true) < 128*1048576,"$task ($size) fits a 128 MiB worker");
         same(0,$remaining(),"$task ($size) unfinished after {$turns[$scale]} minutes");
-        same($expected,count($task === 'holdings' ? $observation->calls : $listWire->calls),"$task ($size) physical reads");
+        same($expected,count($observation->calls) + count($listWire->calls),"$task ($size) physical reads");
     }
 }
 $nativeSuccessful = true;
