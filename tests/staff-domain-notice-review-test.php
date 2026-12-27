@@ -10,7 +10,6 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices, StaffDomainSync};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();

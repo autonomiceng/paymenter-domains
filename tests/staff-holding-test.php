@@ -14,7 +14,6 @@ use Paymenter\Extensions\Servers\Domains\Admin\Actions\HoldingActions;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingLocks, NativeCancellation, NativeIntentSchema};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 app()->instance(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding::class,$invoiceBinding);
 NativeIntentSchema::install();NativeIdentity::boot();NativeCancellation::boot();
 View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');

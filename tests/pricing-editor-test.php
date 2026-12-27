@@ -16,7 +16,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRules;
 use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue;
-use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;

@@ -3,11 +3,11 @@
 declare(strict_types=1);
 require __DIR__.'/Support/doh-environment.php';
 require __DIR__.'/Support/dns-template.php';
-use Illuminate\Support\Facades\{Auth,DB,Route};
+use Illuminate\Support\Facades\{Auth,Route};
 use Livewire\Livewire;
 use Filament\Facades\Filament;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\{DnsResolver,DomainSettings,RegistrarAccount,RegistrarBalances,RegistrarSetup,WhatYouSell};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource,RoutingProfileResource,TldResource};
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\{DnsResolver,DomainSettings,RegistrarSetup,WhatYouSell};
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\{RoutingProfileResource,TldResource};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Writes;
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';extract(dnsFixture());staffPanel();$panel=Filament::getCurrentPanel();

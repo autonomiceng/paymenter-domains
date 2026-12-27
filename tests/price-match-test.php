@@ -5,7 +5,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 use Illuminate\Support\Facades\{Cache, DB, Log};
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit, FactsObserved, FeedObserved, OfferState, Query};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit, OfferState, Query};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers;

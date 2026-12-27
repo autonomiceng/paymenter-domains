@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/reminders.php';
-use Illuminate\Support\Facades\{DB,Mail};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
 [$d,$invoice,$op]=$make(placeholderComFixtureName('retention-reminder-placeholder.com'));$enable();

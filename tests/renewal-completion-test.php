@@ -7,8 +7,6 @@ require __DIR__.'/Support/renewal-execution.php';
 require_once __DIR__.'/Support/attempt-phase.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 // A bad value in a Domains > Settings dialog is named under its field; the dialog stays open with what was typed.
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
-use Illuminate\Support\Facades\{Auth,DB};
+use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;

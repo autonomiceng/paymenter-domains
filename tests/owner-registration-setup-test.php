@@ -4,13 +4,9 @@
 declare(strict_types=1);
 require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/owner-actions.php';
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{DB, Cache};
-use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
-use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerActionController};
-use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
 foreach([0,1]as$i){
     $newTransfer('owner-register-route-'.$i.'-placeholder.com',$i,false,false); // choose the account through native seller policy
     $registerName=placeholderComFixtureName('owner-register-'.$i.'-placeholder.com');

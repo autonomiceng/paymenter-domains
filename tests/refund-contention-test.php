@@ -5,14 +5,14 @@ require __DIR__.'/Support/operation-fixture.php';
 
 use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role};
 use Illuminate\Database\{DeadlockException, QueryException};
-use Illuminate\Support\Facades\{Cache, DB};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
 use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyOutcome, MoneyRequest, MoneyScope, MoneyScopeChanged};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingLocks, NativeIntentSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIntentSchema;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
 

@@ -2,7 +2,7 @@
 // Enom444f31c reminders scenarios plus neutral/fair safety regressions. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/reminders.php';
-use App\Models\{NotificationTemplate,ServiceCancellation};
+use App\Models\NotificationTemplate;
 use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Price;

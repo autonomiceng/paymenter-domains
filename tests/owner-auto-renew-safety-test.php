@@ -2,16 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Native owner renewal preference scenarios.
 declare(strict_types=1);
 require __DIR__.'/Support/owner-auto-renew.php';
-use App\Helpers\ExtensionHelper;
 use App\Models\{Invoice,ServiceCancellation};
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Auth,Cache,DB};
+use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerAutoRenewController};
-use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Models\{Operation};
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
-use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{OwnerAutoRenew, RenewalStop};
 // Hard stops retain their current authority and hide the switch, including when owner Off is also set.
 foreach(['staff','cancellation'] as $stop){

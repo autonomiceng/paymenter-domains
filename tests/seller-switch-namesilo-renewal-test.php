@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, Price, SalesPolicy};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, SalesPolicy};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingLocks, NativeDomainGuard};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck;
@@ -21,7 +21,6 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory as Inventory;
 require __DIR__.'/Support/money-receipt.php';
 class NameSiloRenewalGateway extends MoneyReceiptGateway
 {

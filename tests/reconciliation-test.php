@@ -5,14 +5,12 @@ $fixtureEnding = 'example.com';
 require __DIR__.'/Support/reconciliation-fixture.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 use Paymenter\Extensions\Servers\Domains\Data\{
-    DateEvidence, Disposition, DriverResult, Evidence, ExpiryPrecision, RegistrationEvidence, ResultReason,
-    SendState,
+    Disposition, Evidence,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as EnomEnvironment, ReadCommand, Transport};
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 // A sealed unknown attempt is otherwise eligible; current native funding must refuse before any read.
 foreach (['pending', 'paid'] as $invoiceStatus) {
     [$op, $binding] = $prepare(reservedFixtureName('initially-unfunded-'.$invoiceStatus.'.example.com'), 'null');

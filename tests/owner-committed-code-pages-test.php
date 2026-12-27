@@ -4,12 +4,8 @@
 declare(strict_types=1);
 require __DIR__.'/Support/owner-actions.php';
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{DB, Cache};
-use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
-use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerActionController};
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 // An unpaid transfer explains payment before the first code is saved, beside the open form.
 $controller=new OwnedDomainController($owners);
 foreach ([false,true] as $paid) {
