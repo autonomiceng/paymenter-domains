@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,Registrar
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 (static function()use($a,$binding,$bindings,$clock,$staff,$server,$accountConfig):void {
     Auth::setUser($staff);
@@ -40,15 +41,17 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
     }
     same(1,count($GLOBALS['enomWire']['forms']),'Page loads and refreshes read the database only');
     $clock->at=$clock->at->modify('+61 seconds');
-    $lease=app(AccountReadBudget::class)->acquire($binding,RequestOrigin::Interactive);
-    try{same('rate_limited',$balances->refresh($server->id),'Manual Live read obeys the shared account lease');}
-    finally{app(AccountReadBudget::class)->release($binding,RequestOrigin::Interactive,$lease);}
+    $budget=app(AccountReadBudget::class);
+    $whileFull=static function(RequestOrigin $origin,\Closure $read)use($budget,$binding):void {
+        $leases=[];try{while(true){$leases[]=$budget->acquire($binding,$origin);}}catch(ReadDeferred){}
+        try{$read();}finally{foreach($leases as $lease){$budget->release($binding,$origin,$lease);}}
+    };
+    $whileFull(RequestOrigin::Interactive,static fn()=>same('rate_limited',$balances->refresh($server->id),'A manual Live read waits while every place is taken'));
     same(1,count($GLOBALS['enomWire']['forms']),'Busy account adds no provider read');
     // Daily deferral retries in a minute without replacing the retained good balance.
     $clock->at=$clock->at->modify('+61 seconds');
     DB::table('domains_read_budgets')->where('server_id',$server->id)->update(['daily_due_at'=>0]);
-    $lease=app(AccountReadBudget::class)->acquire($binding,RequestOrigin::Interactive);
-    try{$balances->daily($a->fresh());}finally{app(AccountReadBudget::class)->release($binding,RequestOrigin::Interactive,$lease);}
+    $whileFull(RequestOrigin::Background,static fn()=>$balances->daily($a->fresh()));
     same($clock->now()->getTimestamp()+60,(int)DB::table('domains_read_budgets')->where('server_id',$server->id)->value('daily_due_at'),'Deferred Live schedule retries next minute');
     same(null,$balance()->last_error_code,'Deferred read retains successful balance');
     $clock->at=$clock->at->modify('+61 seconds');$balances->daily($a->fresh());

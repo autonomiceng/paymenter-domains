@@ -84,6 +84,7 @@
     "Domains/Operations/Work/RuntimeWork.php": ["tests/test_installed_package_enom_exchange.py", "tests/test_installed_package_enom_management.py"],
     "Domains/Holding/Identity/HoldingLocks.php": ["tests/renewal-worker-contention-test.php", "tests/renewal-lost-reply-proof-test.php"],
     "Domains/Registrars/NameSilo/CredentialAuthenticator.php": ["tests/binding-local-enrollment-test.php"],
+    "Domains/Registrars/Accounts/AccountReadBudget.php": ["tests/test_installed_package_enom_exchange.py", "tests/test_installed_package_enom_live.py"],
     "Domains/Registrars/Enom/RuntimeFactory.php": ["tests/test_installed_package_enom_exchange.py"],
     "Domains/Renewal/Execution/RenewalProof.php": [
       "tests/renewal-order-unproven-test.php",

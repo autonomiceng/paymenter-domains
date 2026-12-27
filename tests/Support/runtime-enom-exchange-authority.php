@@ -9,8 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 // Before-send capacity refusal must not consume credentials or create a financial seal.
 $clock->at=$clock->at->modify('+61 seconds');Cache::flush();$op=$new(placeholderComFixtureName('capacity-held-placeholder.com'));resetWire(['reply'=>$reply]);
-$token=$limiter->acquire($binding,RequestOrigin::Interactive);$worker->operation($op->id);same(0,count($GLOBALS['enomWire']['forms']),'Occupied read slot refuses write');
-same('absent',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Physical refusal precedes seal');$limiter->release($binding,RequestOrigin::Interactive,$token);
+$token=$limiter->acquire($binding,RequestOrigin::Background);$worker->operation($op->id);same(0,count($GLOBALS['enomWire']['forms']),'A write waits while the one background place is taken');
+same('absent',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Physical refusal precedes seal');$limiter->release($binding,RequestOrigin::Background,$token);
 // Processing paused before worker entry refuses before dispatch.
 $clock->at=$clock->at->modify('+61 seconds');Cache::flush();$op=$new(placeholderComFixtureName('rotation-before-wire-placeholder.com'));resetWire(['reply'=>$reply]);
 $state->query=OperationClaims::query($op,$op->domain);$auth->setProcessing($binding->serverId,false);$worker->operation($op->id);same(0,count($GLOBALS['enomWire']['forms']),'Processing off sends nothing');

@@ -381,7 +381,7 @@ class Storefront
 
     /**
      * One read inside one search deadline. A refusal here is local admission only: no request reached the registrar.
-     * Background reads give way to a waiting search, so keep asking for the same single slot for a few seconds.
+     * Background reads give way to a waiting search, so keep asking for a free place for a few seconds.
      */
     private function admitted(RegistrarDriver $driver, \DateTimeImmutable $deadline, \Closure $read): ?array
     {
