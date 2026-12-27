@@ -2,7 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Synthetic native record-reader witness.
 declare(strict_types=1);
 require __DIR__.'/Support/management-namesilo.php';
-use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot,RequestBudget,RequestContext,RequestOrigin,TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
+use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot,RequestOrigin,TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection,ObservationRecords};
 // NS15 native encrypted round-trip, owner projection and sequence planning with opaque CAA/SRV siblings.
 [$d,$driver,$original]=$holding('ns15');$ms->route='apibatch';
@@ -24,7 +25,7 @@ $nsExchange=static function($origin,$cmd,$p,$timeout)use($managementExchange,&$d
  return $managementExchange($origin,$cmd,$p,$timeout);
 };
 $ns15=new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ObservationReader($binding,$nsExchange,records:true);
-$ctx=fn($origin=RequestOrigin::Background)=>new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,$origin,$clock->now()->modify('+250 seconds'),new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25),$clock,stopOnReadFailure:true);
+$ctx=fn($origin=RequestOrigin::Background)=>requestContext($binding, CallConsumer::Staff, $clock, origin: $origin, stopOnReadFailure:true);
 $request=new \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest($binding,'ns15-ns',$d->domain,'discovery',[],domainId:$d->id);
 $ms->ids=array_fill_keys(['registrant','administrative','technical','billing'],'900001');
 $ms->profiles['900001']=['first_name'=>'Synthetic','last_name'=>'Person','company'=>'','address'=>'1 Example Street','address2'=>'','city'=>'Portland','state'=>'OR','zip'=>'97201','country'=>'US','email'=>'synthetic@example.com','phone'=>'+1.5035550123'];
@@ -106,7 +107,7 @@ foreach ([
 // Editing the owner at the registrar can leave every profile ID unchanged.
 $retain=ObservationRecords::weekly($d->fresh(),$clock->now());
 $other=new \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest($binding,'other',$d->domain,'discovery',[],domainId:$d->id+1);
-$shared=fn(array $keep)=>new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+250 seconds'),new RequestBudget(25),$clock,retainDiscovery:$keep,observationCredential:'fixture');
+$shared=fn(array $keep)=>requestContext($binding, CallConsumer::Staff, $clock, retainDiscovery:$keep, observationCredential:'fixture');
 $ms->info=['status'=>'Active','email_verification_required'=>'No'];
 $ns15->discover($other,$shared([]));
 $ms->info=['status'=>'Suspended (no email verification)','email_verification_required'=>'Yes'];

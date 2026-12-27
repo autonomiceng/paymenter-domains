@@ -6,9 +6,7 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/transfer-dispatch-fixture.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Data\RequestBudget;
-use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
-use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
@@ -243,7 +241,7 @@ $cases['ceiling'] = static function () use (&$i, &$registrar, &$case, &$quote, &
                 'missing' => $saved['estimated'] = null, 'currency' => $saved['currency'] = 'EUR',
                 'unit' => $saved['unit'] = 'year', 'invalid' => $saved['estimated'] = 'invalid',
             }; $op->cost = $saved; }
-            $ctx = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+60 seconds'), new RequestBudget(12), $clock);
+            $ctx = requestContext($binding, CallConsumer::Staff, $clock, 60, 12);
             try { $fresh->inspect($op, $op->domain, $ctx); throw new LogicException('Invalid frozen transfer authority accepted: '.$fault); }
             catch (WriteHeld $held) { same($fault === 'total' ? 'registrar_price_increased' : 'registrar_price_missing', $held->reason, 'Registration refusal reused: '.$fault); }
         }

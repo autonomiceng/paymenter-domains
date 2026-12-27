@@ -2,9 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-registration-base.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationTransport;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    Action, DriverResult, Money, Query, RequestBudget, RequestContext, RequestOrigin,
+    Action, DriverResult, Money, Query, RequestContext,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch;
@@ -23,7 +24,7 @@ $attacker = new class extends RegistrationTransport {
     protected function sendRegistration(AdmittedOperation $o, RequestContext $c, array $p, string $s, int $t): DriverResult { throw new LogicException; }
 };
 $forged = new AdmittedOperation($binding, new Query('forged-placeholder.com', Action::Register, 1), 'forged', 'claim', 1, 'funding', str_repeat('a', 64), new Money('1.00', 'USD'));
-$ctx = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+25 seconds'), new RequestBudget(10), $clock);
+$ctx = requestContext($binding, CallConsumer::Registration, $clock, 25, 10);
 $before = $registration->calls; commerceReject(fn () => $attacker->attack($protocol, $forged, $ctx)); same($before, $registration->calls, 'NameSilo sibling guard makes zero calls');
 foreach (['different', 'missing', 'closure', 'account', 'registrar'] as $mode) {
     $features = new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures(registration: true); $makeEngine($binding, $exchange, $features);

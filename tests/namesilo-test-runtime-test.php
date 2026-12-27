@@ -4,8 +4,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/Support/namesilo-test-activation.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, CallReservations};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused;
@@ -37,7 +38,7 @@ same(null,$GLOBALS['testRuntimeCalls']??null,'Local activation and composition n
 $bindings=app(AccountBindings::class);$clock=app(Clock::class);
 expect($bindings->adoptionReader($binding,$clock) instanceof \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\NameSiloAdoptionReader,'NameSilo import reader is registered');
 $reader=$bindings->reader($binding->serverId);
-$context=static fn()=>new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(5),$clock);
+$context=static fn()=>requestContext($binding, CallConsumer::Staff, $clock, 120, 5);
 same('123.45',$reader->balance($context())->evidence()->balance?->amount,'Installed TEST reader returns exact normalized funds');same(1,$GLOBALS['testRuntimeCalls'],'Built-in read factory reaches the admitted TEST wire');
 // The demo setup command connects a fresh server the same reviewed way, with one read of the key.
 config(['domains.enom_identity.environment'=>'test']);

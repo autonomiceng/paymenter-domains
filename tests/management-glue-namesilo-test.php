@@ -4,7 +4,8 @@
 declare(strict_types=1);
 require __DIR__.'/Support/management-namesilo.php';
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, Support};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
+use Paymenter\Extensions\Servers\Domains\Data\{RequestOrigin, Support};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementRequest, OwnerFormValidation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
@@ -12,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\{OwnerRecordInput, O
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 [$d,$driver]=$holding('glue'); $host='ns1.'.$d->domain;
 same(Support::Supported,$driver->capabilities()->get('glue')->support,'NameSilo glue supported');
-$context=fn()=>new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+250 seconds'),new RequestBudget(25),$clock);
+$context=fn()=>requestContext($binding, CallConsumer::Staff, $clock, origin: RequestOrigin::Interactive);
 // Recorded 2026-12-22: NameSilo leaves out the name of a host with several addresses, alone or beside another host. Staff read that cause.
 foreach ([[],['ns2'=>['9.9.9.9']]] as $others) {
     $ms->glue=$others+['ns1'=>['8.8.8.8','1.1.1.1']];

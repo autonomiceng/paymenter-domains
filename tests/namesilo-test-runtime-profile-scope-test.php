@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/native-app.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,CredentialAuthenticator,RegistrationProtocol};
-use Paymenter\Extensions\Servers\Domains\Data\{Environment,Money,RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{Environment,Money};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, ProfileAttempt};
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
@@ -98,7 +99,7 @@ foreach($orders as [$route,$mode,$id]){
         $mapping=$op->action==='transfer'?Api\PurchaseMapping::transfer($op->domain->domain,'SyntheticOnly',false,'123',['ns1.example.net','ns2.example.net'])
             :Api\PurchaseMapping::register($op->domain->domain,1,false,'123',['ns1.example.net','ns2.example.net']);
         $purchaseGrant->reserve($mapping->command,$mapping->parameters(),new Money('6.00','USD'));
-        $ctx=new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(25),$clock);
+        $ctx=requestContext($binding, CallConsumer::Staff, $clock, 120);
         try{$profiles->prepare($op,$ctx);}catch(WriteHeld $error){$held=$error->reason;}
         // A failed contact read is a failed registrar check that retries, not a contact problem.
         same(match($mode){'ok'=>null,'readfail'=>'registrar_read_failed',default=>'contact_profile_proof_required'},$held,'Only verified '.$op->action.' contacts leave preparation without a hold: '.$mode);
@@ -113,6 +114,6 @@ config(['domains.provider_send_guard'=>null]);
 same("Not sent: couldn't confirm the order's contact at NameSilo. The customer's details passed our checks.",
     \Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('contact_profile_proof_required'),'The hold covers refusal before creation and unresolved creation or readback');
 $GLOBALS['profileReply']=static fn($command)=>json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>300,'detail'=>'success','balance'=>'123.45']],JSON_THROW_ON_ERROR);
-$everyQueryFails(static fn()=>TestRuntime::reader($binding,$clock)($binding)->balance(new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(10),$clock)));
+$everyQueryFails(static fn()=>TestRuntime::reader($binding,$clock)($binding)->balance(requestContext($binding, CallConsumer::Staff, $clock, 120, 10)));
 echo "Installed NameSilo TEST orders prepare contacts with independent physical send grants.\n";
 $nativeSuccessful=true;

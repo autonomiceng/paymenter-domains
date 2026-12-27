@@ -4,7 +4,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-no-id-sealed.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
-use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
@@ -40,7 +40,7 @@ same(['among 12 other orders' => $settled, 'among 25 other orders' => $settled,
 $restore = nativeFixtureCheckpoint(); $listed = $others(39); $wire->historyAction = 'renewal';
 $wire->others = array_map(static fn ($row) => [null, $row[1]], array_slice($listed, 0, 20, true)) + array_slice($listed, 20, null, true);
 $wire->commands = [];
-$context = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+300 seconds'), new RequestBudget(25), $clock);
+$context = requestContext($binding, CallConsumer::Staff, $clock, 300);
 $facts = (new AccountBindings($registry))->reader($binding->serverId)
     ->reconcile(ReconciliationEvidence::attempt($op->fresh(), $op->fresh()->domain, $binding), $context)->result()->evidence();
 same([true, false, 'getDomainInfo', 25, 1], [$facts->domain?->owned, $facts->historyComplete, end($wire->commands), count($wire->commands), $context->failedExchanges()],

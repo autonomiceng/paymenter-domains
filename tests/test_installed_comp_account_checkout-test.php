@@ -10,6 +10,7 @@ require __DIR__.'/Support/native-commerce.php';
 require_once __DIR__.'/Support/money-receipt.php';
 use App\Models\{Invoice,Role};
 use Illuminate\Support\Facades\{DB,Event,Queue};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
@@ -77,7 +78,7 @@ $registry->register('enom',['token'],new class implements \Paymenter\Extensions\
 $features=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures(registration:true);
 $accepted=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance($binding,true,true,25,catalogue:$caps);
 $preflight=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($registry),$features,$accepted);
-$context=new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,$clock->now()->modify('+300 seconds'),new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(10),$clock);
+$context=requestContext($binding, CallConsumer::Staff, $clock, 300, 10);
 $ready=$preflight->inspect($claimed,$held,$context);$sealed=$claims->seal($claimed,$ready,$clock->now(),$preflight);
 expect($sealed!==null,'Complimentary registration seals through existing registrar safeguards');same('complimentary',$sealed->acquisitionAttempt()->sealFunding()['basis'],'The invoice did not supply a second payment basis');
 same([true,false,$staff->id],[$op->fresh()->policy['account_complimentary']['enabled'],ComplimentaryAccounts::current($user->id)['enabled'], $op->fresh()->policy['account_complimentary']['actor']], 'Issued grant keeps the original authorization after switch-off');

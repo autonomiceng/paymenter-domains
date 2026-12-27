@@ -1,9 +1,10 @@
 <?php
 // Synthetic port exchanges only. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin, Support,
+    AccountBinding, Environment, RequestOrigin, Support,
 };
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecordInput;
@@ -37,7 +38,7 @@ $exchange=static function($origin,$cmd,$p,$timeout)use($state):string {
     return json_encode(['request'=>['operation'=>$cmd], 'reply'=>$reply], JSON_THROW_ON_ERROR);
 };
 $reject=static function(callable $f):void { try { $f(); } catch (DomainException|InvalidArgumentException) { return; } throw new RuntimeException('Expected DS refusal'); };
-$context=static fn($b=null)=>new RequestContext($b??$binding, RequestOrigin::Interactive, $clock->now()->modify('+1 minute'), new RequestBudget(10), $clock);
+$context=static fn($b=null)=>requestContext($b??$binding, CallConsumer::Staff, $clock, 60, 10, origin: RequestOrigin::Interactive);
 $driver=new Management($binding,$exchange);
 same(Support::Supported,$driver->capabilities()->get('ds')->support,'NameSilo takes DS changes');
 $request=new ManagementRequest($binding,'ds-request','child.example','ds_add',['ds'=>$row]);

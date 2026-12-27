@@ -10,8 +10,9 @@ $fixtureRegistrars = ['enom'];
 require __DIR__.'/Support/renewal-execution.php';
 use App\Models\{InvoiceTransaction, ServiceCancellation};
 use Illuminate\Support\Facades\{Cache, DB};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    Action, DateEvidence, ExpiryPrecision, Money, Query, RequestBudget, RequestContext, RequestOrigin,
+    Action, DateEvidence, ExpiryPrecision, Money, Query,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
@@ -148,7 +149,7 @@ foreach (['unpaid', 'cancelled', 'paused', 'cost', 'unknown', 'disabled', 'autho
 }
 [$op, $d, $b] = $makeRenewal(placeholderComFixtureName('safety-forged-placeholder.com')); [$engine, $writer] = $compose($b);
 $descriptor = new AdmittedOperation($b, new Query($d->domain, Action::Renew, 1), $op->operation_key, 'fake', 1, 'fake', str_repeat('a',64), new Money('8.00','USD'), new DateEvidence('2027-10-18',ExpiryPrecision::Date,'synthetic'));
-$ctx = new RequestContext($b, RequestOrigin::Background, $clock->now()->modify('+120 seconds'), new RequestBudget(1), $clock);
+$ctx = requestContext($b, CallConsumer::Staff, $clock, 120, 1);
 commerceReject(fn () => $writer->renew($descriptor, $ctx)); commerceReject(fn () => $writer->renew(clone $descriptor, $ctx));
 foreach (['term', 'wrong_term', 'order_expiry', 'charge', 'owner', 'id', 'second_owner', 'second_id', 'drift', 'auto_drift', 'expiry_race'] as $case) {
     [$op, $d, $b] = $pending();

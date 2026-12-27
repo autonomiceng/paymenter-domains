@@ -3,8 +3,9 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/accounts.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, Query, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, Query};
 use Paymenter\Extensions\Servers\Domains\Models\{Price, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
@@ -14,7 +15,7 @@ FoundationSchema::install();\Paymenter\Extensions\Servers\Domains\Catalogue\Publ
 Tld::create(tldColumns([...$account, 'tld' => 'com', 'enabled' => false, 'renew_enabled' => true]));
 $clock = new class implements Clock { public function now(): DateTimeImmutable { return new DateTimeImmutable('2026-10-18T12:00:00Z'); } };
 $binding = new AccountBinding('enom', 1, Environment::Test, 'offline');
-$context = fn () => new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+1 hour'), new RequestBudget(5), $clock);
+$context = fn () => requestContext($binding, CallConsumer::Staff, $clock, 3600, 5);
 $wire = new class implements Transport {
     public array $priceParameters = [];
     public string $price = '8.9550'; public bool $enabled = true; public bool $fail = false;

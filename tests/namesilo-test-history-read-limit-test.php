@@ -3,8 +3,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/operation-fixture.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Data\{Discrepancy, Disposition, DriverResult, Environment, Evidence, RegistrationEvidence, RequestBudget, RequestContext, RequestOrigin, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{Discrepancy, Disposition, DriverResult, Environment, Evidence, RegistrationEvidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
@@ -20,7 +21,7 @@ Illuminate\Support\Facades\DB::table('invoices')->where('id', $op->invoice_id)->
 App\Models\InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => $op->amount, 'fee' => '0.00', 'status' => 'succeeded']);
 [$claimed, $domain, $binding] = $claims->claim($op->id);
 same(Environment::Test, $binding->environment, 'Fixture account is a TEST NameSilo account');
-$ctx = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+300 seconds'), new RequestBudget(10), $clock);
+$ctx = requestContext($binding, CallConsumer::Staff, $clock, 300, 10);
 $preflight->cost = '8.95';
 $sealed = $claims->seal($claimed, $preflight->inspect($claimed, $domain, $ctx), $clock->now());
 // NameSilo accepted the order; the follow-up read showed its default nameservers. The reply has no order number.

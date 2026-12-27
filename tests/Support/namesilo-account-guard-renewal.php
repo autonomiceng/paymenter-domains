@@ -1,9 +1,8 @@
 <?php
 // Reuses the genuine funded renewal and staff release; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-$writer->guardAccount(new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,
-    Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,$clock->now()->modify('+25 seconds'),
-    new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(0),$clock));
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
+$writer->guardAccount(requestContext($binding, CallConsumer::Staff, $clock, 25, 0));
 $releaseGuard=static function()use($staff,$renewal,$clock,$user):void {
     $fresh=$renewal->fresh();if($fresh->state!=='held'){return;}
     Illuminate\Support\Facades\Auth::login($staff);
@@ -31,9 +30,7 @@ foreach(['domains_credentials','domains_verified_credentials',\Paymenter\Extensi
     try{
         same(false,$bindings->configurationAvailable($binding->serverId),'Corrupt local configuration is unavailable: '.$key);
         try{
-            $writer->guardAccount(new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,
-                Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,$clock->now()->modify('+25 seconds'),
-                new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(0),$clock));
+            $writer->guardAccount(requestContext($binding, CallConsumer::Staff, $clock, 25, 0));
             expect(false,'Corrupt local configuration must refuse the account guard');
         }catch(\Paymenter\Extensions\Servers\Domains\Operations\WriteHeld $error){same('namesilo_account_guard',$error->reason,'Local configuration refuses through the typed account guard');}
         $held=$runGuard($key);

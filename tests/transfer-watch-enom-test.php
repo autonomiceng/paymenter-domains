@@ -6,6 +6,7 @@ $transferEnvironment = Paymenter\Extensions\Servers\Domains\Data\Environment::Te
 $fixtureRetainedTransfer = true;
 require __DIR__.'/Support/transfer-completion-enom-fixture.php';
 require_once __DIR__.'/Support/fixture-cases.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
@@ -204,8 +205,7 @@ $cases['overdue'] = static function () use (&$clock, &$registry, &$verifier, &$b
     $wireDeadline = TransferPolling::readUntil($op->fresh());
     $clock->instant = new DateTimeImmutable('@'.($wireDeadline - 1));
     $attempt = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::attempt($op, $op->domain, $binding);
-    $context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding, RequestOrigin::Background,
-        new DateTimeImmutable('@'.$wireDeadline), new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock);
+    $context = requestContext($binding, CallConsumer::Staff, $clock, new DateTimeImmutable('@'.$wireDeadline));
     $readBindings->reader($op->server_id)->reconcile($attempt, $context, mode: \Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead::Overdue);
     $clock->instant = new DateTimeImmutable('@'.($reservedAt + 86400));
     $restart = new OperationReconciliation($claims, $readBindings, $clock);

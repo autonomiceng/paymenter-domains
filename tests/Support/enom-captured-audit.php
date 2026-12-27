@@ -1,8 +1,9 @@
 <?php
 // Synthetic captured replies exercise the public normalizers, not just XML parsing.
 declare(strict_types=1);
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, Query, RenewalStatus, RequestBudget, RequestContext, RequestOrigin, Support};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, Query, RenewalStatus, Support};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, ResponseParser, Transport, Environment as EnomEnvironment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{AccountVerifier, Driver, ManagementRead, ReadAdapter};
 
@@ -28,7 +29,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{AccountVerifier, Drive
         { return $this->fixtures[$command->name] ?? throw new LogicException('Uncaptured command requested.'); }
     };
     $driver = new Driver(new ReadAdapter($binding, 'synthetic-uid', 'synthetic-token', $wire), ['com']);
-    $context = fn () => new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+1 hour'), new RequestBudget(20), $clock);
+    $context = fn () => requestContext($binding, CallConsumer::Staff, $clock, 3600, 20);
     $domain = $driver->readDomain('example.com', $context())->evidence()->domain;
     same(true, $domain?->owned, 'Captured attributed owner text authenticated');
     same('456', $domain?->providerReference, 'Captured attributed domain ID retained');

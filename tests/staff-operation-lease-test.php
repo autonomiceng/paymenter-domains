@@ -6,13 +6,13 @@ require __DIR__.'/Support/staff-operation-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Filament\Notifications\Notification;
 use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance;
-use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 
 $message='This request is being sent. Try again in a few minutes.';
@@ -29,7 +29,7 @@ foreach(['before_seal','before_send'] as $phase){
         [$claimed,$domain,$binding]=$claims->claim($op->id);
         DB::table('domains_observation_work')->insert(['server_id'=>$op->server_id,'account_fingerprint'=>$op->account_fingerprint,
             'domain_id'=>$op->domain_id,'generation'=>$op->authority_generation,'due_at'=>0,'tries'=>5,'safe_code'=>'read_unavailable']);
-        $context=new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+300 seconds'),new RequestBudget(10),$clock);
+        $context=requestContext($binding, CallConsumer::Staff, $clock, 300, 10);
         $ready=$preflight->inspect($claimed,$domain,$context);
         $sealed=$phase==='before_send'?$claims->seal($claimed,$ready,$clock->now()):null;
         $before=$op->fresh()->getRawOriginal();$reads=count($observation->calls);$caught=false;

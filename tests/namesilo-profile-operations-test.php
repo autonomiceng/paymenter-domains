@@ -4,7 +4,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-registration-fixture.php';
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
@@ -31,7 +31,7 @@ $makeProfiles=static function()use($binding,$claims,$clock,$grants,$profileExcha
     $ops=new ProfileContactOperations($binding,$claims,$clock,$grants,$profileExchange);
     return new RegistrationProfiles($binding,$ops);
 };
-$context=static fn()=>new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+240 seconds'),new RequestBudget(12),$clock);
+$context=static fn()=>requestContext($binding, CallConsumer::Registration, $clock, 240, 12);
 $claim=static function(string $name)use($nsNew,$claims):Operation {
     $op=$nsNew(placeholderComFixtureName($name));$op->update(['payload'=>['nameservers'=>['ns1.provider.example','ns2.provider.example']]+$op->payload+['privacy'=>false]]);
     return $claims->claim($op->id)[0];

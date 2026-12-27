@@ -3,7 +3,8 @@
 declare(strict_types=1);
 require __DIR__.'/runtime-enom-exchange-fixture.php';
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
+use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
@@ -16,7 +17,7 @@ foreach(['register','transfer','register'] as $i=>$action){
     $duplicate=[];$GLOBALS['enomWire']['during']=static function(array $form)use(&$duplicate,$op,$worker,$binding,$clock,$limiter){
         if($duplicate!==[]||!in_array($form['Command']??null,['Purchase','TP_CreateOrder'],true)){return;}
         $held=$op->fresh();$sealed=$held->acquisitionAttemptFacts();$duplicate[]=null;$worker->operation($op->id);$after=$op->fresh();$kept=$after->acquisitionAttemptFacts();
-        $context=new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+20 seconds'),new RequestBudget(1),$clock,$limiter);
+        $context=requestContext($binding, CallConsumer::Staff, $clock, 20, 1, origin: RequestOrigin::Interactive, limiter: $limiter);
         $entered=false;$shared=false;
         try{$context->withinRead($binding,static function()use(&$entered){$entered=true;});}
         catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred){$shared=true;}

@@ -8,6 +8,7 @@ require_once __DIR__.'/Support/fixture-cases.php';
 use App\Models\InvoiceTransaction;
 use App\Models\Service;
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\Capabilities;
 use Paymenter\Extensions\Servers\Domains\Data\DateEvidence;
@@ -20,9 +21,6 @@ use Paymenter\Extensions\Servers\Domains\Data\ExpiryPrecision;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Data\OrderEvidence;
 use Paymenter\Extensions\Servers\Domains\Data\RegistrationEvidence;
-use Paymenter\Extensions\Servers\Domains\Data\RequestBudget;
-use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
-use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Data\TransferStatus;
@@ -75,7 +73,7 @@ $cases['review'] = static function () use (&$failures, &$check, &$assert, &$e, &
 
         // Exercise original claim, seal and finish; only synthetic ports run.
         $claim=$claims->claim($op->id);expect($claim!==null,'Paid '.$action.' claims: '.$op->fresh()->safe_code);[$claimed,$domain,$binding]=$claim;
-        $context=new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+300 seconds'),new RequestBudget(10),$clock);
+        $context=requestContext($binding, CallConsumer::Staff, $clock, 300, 10);
         $r=$preflight->inspect($claimed,$domain,$context);
         $ready=new DispatchReadiness($r->binding,$r->query,$r->capabilities,$r->cost,$r->eligible,$r->premium,$r->observedAt,$r->validUntil,$r->payloadDigest,
             $action==='transfer'?['base_expiry'=>'2027-10-18','privacy'=>false]:null);

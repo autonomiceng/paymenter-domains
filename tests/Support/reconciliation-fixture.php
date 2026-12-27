@@ -7,10 +7,11 @@ $reuseOperationCatalogue = true;
 require_once __DIR__.'/operation-fixture.php';
 // Batch and multi-year orders here exceed the new account limit; they test reconciliation, not that hold.
 commerceEstablishedOwner($user, $clock->now());
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{
     DateEvidence, Disposition, DriverResult, Environment, Evidence, ExpiryPrecision,
-    RegistrationEvidence, RequestBudget, RequestContext, RequestOrigin, ResultReason, SendState,
+    RegistrationEvidence, ResultReason, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -90,7 +91,7 @@ $prepare = static function (string $name, string $mode = 'accepted', ?\Paymenter
     }
     [$claimed, $domain, $binding] = $claims->claim($op->id);
     if ($mode === 'preseal') { $clock->instant = $clock->now()->modify('+60 seconds'); }
-    $ctx = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+300 seconds'), new RequestBudget(10), $clock);
+    $ctx = requestContext($binding, CallConsumer::Staff, $clock, 300, 10);
     $sealed = $claims->seal($claimed, $preflight->inspect($claimed, $domain, $ctx), $clock->now()); expect($sealed !== null, 'Original attempt sealed');
     if ($mode === 'late') { $clock->instant = $clock->now()->modify('+361 seconds'); }
     if (!in_array($mode, ['absent', 'preseal'], true)) {

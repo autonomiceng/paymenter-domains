@@ -1,9 +1,10 @@
 <?php
 // Fresh active-catalogue checkout data from installed ZIP classes; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Cost,Edit,Facts,FactsObserved,FeedObserved,Intent,Query,Revision,CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator;
-use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin,SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{Environment,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, ProfileAttempt};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -146,7 +147,7 @@ function installedFreshRetention(AccountBindings $bindings, NativeCatalogue $nat
         return json_encode(['request'=>['operation'=>$command], 'reply'=>['code'=>300, ...$reply]], JSON_THROW_ON_ERROR);
     };
     $profiles = offlineRegistrationProfiles($binding, $claims, $clock, $exchange);
-    $profiles->prepare($claim[0], new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+25 seconds'), new RequestBudget(3), $clock));
+    $profiles->prepare($claim[0], requestContext($binding, CallConsumer::Staff, $clock, 25, 3));
     same(['contactAdd','contactList'], $calls, 'Verified contact requires creation and exact readback');
     same('verified', ProfileAttempt::load($op->id)->state(), 'Verified contact has a durable operation');
     $bindings->setProcessing($binding->serverId, false);

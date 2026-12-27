@@ -2,9 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace OteContract;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Action, AttemptEvidence, Money, Query, RequestBudget, RequestContext, RequestOrigin, SendState,
+    AccountBinding, Action, AttemptEvidence, Money, Query, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
@@ -16,8 +17,7 @@ final class RenewalProbe
     public static function run(GuardedTransport $wire, Client $client, AccountBinding $binding, Clock $clock): void
     {
         if ($wire->remaining() < ($wire->continuationExpiry === null ? 25 : 8)) { $wire->check('renew_probe', 'skipped_budget'); return; }
-        $context = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+900 seconds'),
-            new RequestBudget($wire->remaining()), $clock);
+        $context = requestContext($binding, CallConsumer::Staff, $clock, 900, $wire->remaining());
         $info = $client->read(RegistrarRequest::domainInfo($wire->domain), $context);
         $expiry = Shapes::strictDate($info->value('expires'));
         if ($info->outcome !== Outcome::Success || $info->value('status') !== 'Active' || $info->value('auto_renew') !== 'No'
@@ -77,8 +77,7 @@ final class RenewalProbe
                 expectedExpiry: new \Paymenter\Extensions\Servers\Domains\Data\DateEvidence($expiry->modify('+1 year')->format('Y-m-d'),
                     \Paymenter\Extensions\Servers\Domains\Data\ExpiryPrecision::Date, 'ote_pre_renewal_readback'));
             $offset = $wire->receipt['request_count'];
-            $context = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+600 seconds'),
-                new RequestBudget($wire->remaining()), $clock);
+            $context = requestContext($binding, CallConsumer::Staff, $clock, 600, $wire->remaining());
             $facts = (new Driver($client, ['renew'], $clock))->reconcile($attempt, $context)->result()->evidence();
             $reads = array_slice($wire->receipt['requests'], $offset);
             $healthy = count($reads) >= 2 && count($reads) <= 22;

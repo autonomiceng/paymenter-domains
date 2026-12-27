@@ -3,8 +3,9 @@
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 require __DIR__.'/Support/FakeRegistrar.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Action, AttemptEvidence, Environment, Query, RequestBudget, RequestContext, RequestOrigin,
+    AccountBinding, Action, AttemptEvidence, Environment, Query,
     SendState, TransferStatus,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord};
@@ -74,14 +75,14 @@ foreach ($official as $status) {
     same($expected,Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\TransferState::read($status),
         'NameSilo mapping: '.$status);
     foreach ([$status, strtolower($status), ' '.$status, $status.' ', $status.' extra'] as $variant) {
-        $state->status=$variant; $ctx=new RequestContext($b,RequestOrigin::Background,$now->modify('+250 seconds'),new RequestBudget(10),new Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now));
+        $state->status=$variant; $ctx=requestContext($b, CallConsumer::Staff, new Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now), calls: 10);
         $facts=$driver->reconcile($a,$ctx)->result()->evidence();
         same($variant===$status?$expected:TransferStatus::Unknown,$facts->transfer,'Exact NameSilo vocabulary only');
         same($variant==='Domain is Private',$facts->transferPrivacyBlocked,'Only the exact privacy blocker carries the privacy instruction');
     }
 }
 foreach (['Completed','Failed','Cancelled','Active','',null,0,[],false] as $status) {
-    $state->status=$status; $ctx=new RequestContext($b,RequestOrigin::Background,$now->modify('+250 seconds'),new RequestBudget(10),new Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now));
+    $state->status=$status; $ctx=requestContext($b, CallConsumer::Staff, new Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now), calls: 10);
     same(TransferStatus::Unknown,$driver->reconcile($a,$ctx)->result()->evidence()->transfer,'No invented NameSilo terminal vocabulary');
 }
 echo "Transfer status vocabulary and contradictory evidence refusals passed.\n";

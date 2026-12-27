@@ -4,7 +4,8 @@ declare(strict_types=1);
 $fixtureTransferRegistrars=['namesilo'];
 require __DIR__.'/Support/management-namesilo.php';
 require_once __DIR__.'/Support/fixture-cases.php';
-use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
+use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
 // Each authority fault starts from the one prepared NameSilo fixture with its own completed holding:
 // lifecycle drift, background route and bounded context, then owner, read and size faults before seal.
@@ -17,8 +18,8 @@ $cases['background']=static function()use($holding,$submit,$management,$ms,$cloc
     [$d,$driver]=$holding('background'); $ms->route='apibatch'; $op=$submit($d,$driver,'auto_renew_off');
     same('succeeded',$management->run($op->id,$driver,RequestOrigin::Background)->state,'Background batch route');
     $r=new ManagementRequest($binding,'probe',$d->domain,'lock',['locked'=>true]);
-    foreach ([new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('-1 second'),new RequestBudget(10),$clock),
-        new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+1 minute'),new RequestBudget(0),$clock)] as $ctx) {
+    foreach ([requestContext($binding, CallConsumer::Staff, $clock, -1, 10, origin: RequestOrigin::Interactive),
+        requestContext($binding, CallConsumer::Staff, $clock, 60, 0, origin: RequestOrigin::Interactive)] as $ctx) {
         $count=count($ms->calls); try { $driver->prepare($r,$ctx); throw new LogicException('Unbounded read'); } catch (RuntimeException) {}
         same($count,count($ms->calls),'Expired or exhausted context performs no I/O');
     }

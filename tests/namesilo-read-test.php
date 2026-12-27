@@ -4,11 +4,12 @@ declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 ini_set('zend.exception_ignore_args', '0');
 
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Cost;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock, AdmittedRegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Action, AttemptEvidence, CostUnit, Disposition, DriverResult, Environment, Evidence,
-    ExpiryPrecision, Money, Query, QuoteEvidence, RenewalStatus, RequestBudget, RequestContext, RequestOrigin,
+    ExpiryPrecision, Money, Query, QuoteEvidence, RenewalStatus, RequestContext, RequestOrigin,
     ResultReason, SendState, Support,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord;
@@ -50,7 +51,7 @@ $registry->register('namesilo', ['key'], $verifier, fn (AccountBinding $binding,
 $driver = $registry->reader($binding, ['key' => 'synthetic-private-key']);
 expect(!$driver instanceof AdmittedRegistrarDriver, 'Reader never exposes writes');
 $context = static fn (int $budget = 10, int $milliseconds = 30000, RequestOrigin $origin = RequestOrigin::Background): RequestContext =>
-    new RequestContext($binding, $origin, $clock->now()->modify('+'.$milliseconds.' milliseconds'), new RequestBudget($budget), $clock);
+    requestContext($binding, CallConsumer::Staff, $clock, $clock->now()->modify('+'.$milliseconds.' milliseconds'), $budget, origin: $origin);
 $query = new Query('example.com', Action::Register, 1);
 $reject = static function (callable $call): void {
     try { $call(); } catch (DomainException|InvalidArgumentException|LogicException|TypeError) { return; }
@@ -67,8 +68,7 @@ $wire->blocked = true;
 same(SendState::DefinitelyUnsent, $driver->balance($context())->sendState, 'A local refusal cannot extend an outage retry');
 $wire->blocked = false;
 $before = count($wire->calls);
-$wrong = new RequestContext(new AccountBinding('namesilo', 14, Environment::Test, 'other'), RequestOrigin::Background,
-    $clock->now()->modify('+1 minute'), new RequestBudget(2), $clock);
+$wrong = requestContext(new AccountBinding('namesilo', 14, Environment::Test, 'other'), CallConsumer::Staff, $clock, 60, 2);
 $reject(fn () => $driver->balance($wrong)); same(2, $wrong->budget->remaining(), 'Wrong binding consumes no token');
 same($before, count($wire->calls), 'Refused context never dispatched');
 $wire->fixtures['checkRegisterAvailability']['reply'] = ['code' => 300, 'detail' => 'synthetic', 'available' => [['domain' => 'example.com', 'price' => '12.34', 'duration' => 1]]];

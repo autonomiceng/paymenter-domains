@@ -4,8 +4,9 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/namesilo-no-id-registered.php';
 use Illuminate\Support\Facades\{Cache, DB};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    Action, Disposition, Query, RenewalStatus, RequestBudget, RequestContext, RequestOrigin, ResultReason, SendState,
+    Action, Disposition, Query, RenewalStatus, ResultReason, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingAnchor, HoldingLocks};
@@ -144,7 +145,7 @@ foreach (['500.00', '8.94', '8.950000'] as $amount) {
 Cache::flush();
 same(RenewalCode::Anchor, $admission->check($request('fabricated'))->code, 'No-ID request cannot fabricate a domain ID');
 $reader = $renewBindings->reader($binding->serverId);
-$ctx = static fn (int $budget) => new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+30 seconds'), new RequestBudget($budget), $clock);
+$ctx = static fn (int $budget) => requestContext($binding, CallConsumer::Staff, $clock, 30, $budget);
 $query = new Query($holding->domain, Action::Renew, 1);
 foreach ([0, 1] as $budget) {
     $assessment = $reader->renewalAssessment($query, $ctx($budget));

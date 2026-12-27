@@ -5,6 +5,7 @@ require_once __DIR__.'/Support/operation-row.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/operation-fixture.php';
 use Illuminate\Support\Facades\{Crypt, DB};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations, OperationWriter};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
@@ -66,9 +67,7 @@ foreach ([false, true] as $seal) {
     $op = $new($seal ? 'contacts-sealed-recovery-placeholder.com' : 'contacts-claimed-recovery-placeholder.com');
     [$claimed, $domain, $binding] = $claims->claim($op->id);
     if ($seal) {
-        $context = new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,
-            Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background, $clock->now()->modify('+300 seconds'),
-            new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(10), $clock);
+        $context = requestContext($binding, CallConsumer::Staff, $clock, 300, 10);
         $claims->seal($claimed, $preflight->inspect($claimed, $domain, $context), $clock->now());
     }
     $inject($op, ['state' => 'held', 'safe_code' => 'contact_details_required']);

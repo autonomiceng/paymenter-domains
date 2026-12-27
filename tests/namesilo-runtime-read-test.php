@@ -4,12 +4,13 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/native-app.php';
 require_once __DIR__.'/Support/FakeRegistrar.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Action, AttemptEvidence, Environment, Query, RequestBudget, RequestContext, RequestOrigin,
+    AccountBinding, Action, AttemptEvidence, Environment, Query, RequestOrigin,
     SendState, TransferStatus,
 };
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
@@ -68,7 +69,7 @@ $GLOBALS['runtimeWire']=['calls'=>[],'options'=>[],'fail'=>false,'fixtures'=>[
     'getDomainInfo'=>['reply'=>['code'=>300,'detail'=>'success','created'=>'2026-01-01','expires'=>'2027-01-01','status'=>'Active','locked'=>'Yes','private'=>'No','auto_renew'=>'No',
         'nameservers'=>[['nameserver'=>'ns1.example.net','position'=>1],['nameserver'=>'ns2.example.net','position'=>2]],'contact_ids'=>['registrant'=>'123','administrative'=>'123','technical'=>'123','billing'=>'123']]],
 ]];
-$context=static fn(RequestOrigin $origin=RequestOrigin::Background,int $budget=10)=>new RequestContext($binding,$origin,$clock->now()->modify('+240 seconds'),new RequestBudget($budget),$clock,stopOnReadFailure:true);
+$context=static fn(RequestOrigin $origin=RequestOrigin::Background,int $budget=10)=>requestContext($binding, CallConsumer::Staff, $clock, 240, $budget, origin: $origin, stopOnReadFailure:true);
 $deny=static function(callable $work):void {
     $before=count($GLOBALS['runtimeWire']['calls']);$refused=false;
     try{$work();}catch(\Throwable $e){$refused=true;expect(!str_contains($e->getMessage().$e->getTraceAsString(),'placeholder-runtime-key'),'Refusal redacts key');same(null,$e->getPrevious(),'No unsafe chained error');}
@@ -140,7 +141,7 @@ $deny(fn()=>$reader->balance($context()));same($beforeUsage,$usage(),'Cap refusa
 config(['domains.namesilo_live.accounts.'.$identity.'.daily_call_cap'=>100]);
 // NameSilo answers a refused key with its own code. After one such reply every read stops before it is sent, except one balance read a day.
 $balanceReply=$GLOBALS['runtimeWire']['fixtures']['getAccountBalance']['reply'];$GLOBALS['runtimeWire']['fixtures']['getAccountBalance']['reply']=['code'=>110,'detail'=>'Invalid API Key'];
-$limited=static fn()=>new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+240 seconds'),new RequestBudget(10),$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock),stopOnReadFailure:true);
+$limited=static fn()=>requestContext($binding, CallConsumer::Staff, $clock, 240, 10, limiter: new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock), stopOnReadFailure:true);
 $sent=static function(callable $work):int {$before=count($GLOBALS['runtimeWire']['calls']);try{$work();}catch(\Throwable){}return count($GLOBALS['runtimeWire']['calls'])-$before;};
 same([1,0,0],[$sent(fn()=>$reader->balance($limited())),$sent(fn()=>$reader->balance($limited())),$sent(fn()=>$reader->readDomain('example.com',$limited()))],'A refused key stops the next reads');
 $clock->instant=$clock->instant->modify('+1 day');

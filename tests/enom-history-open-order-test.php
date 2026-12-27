@@ -1,6 +1,7 @@
 <?php
 // Unfinished or canceled Enom orders block a history scan only when they could be the attempt; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 require __DIR__.'/bootstrap.php';
 require __DIR__.'/Support/enom-live-history.php';
 $liveWire->paging = 'kept';
@@ -28,8 +29,7 @@ $scanRead = function ($previous = null) use ($liveAttempt, $liveStart, $liveHist
     $args['historyScan'] = $previous?->historyScan;
     $liveWire->requests = [];
     return $liveHistory->inspect(new \Paymenter\Extensions\Servers\Domains\Data\AttemptEvidence(...$args),
-        new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($live, \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,
-            $liveClock->now()->modify('+250 seconds'), new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $liveClock));
+        requestContext($live, CallConsumer::Staff, $liveClock));
 };
 $first = $scanRead();
 same([false, true, 20], [$first->historyComplete, $first->historyScan->progressed, $first->historyScan->state['resolved']], 'Twenty unrelated open orders save continuation progress');

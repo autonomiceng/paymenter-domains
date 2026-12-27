@@ -2,7 +2,7 @@
 // Frozen .us choices and recovery; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{ContactSetup, RegistryInputs};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{AcquisitionSetup, ContactRecovery, SetupValidation};
@@ -31,7 +31,7 @@ $private=clone $nexusOp;$private->payload=array_replace($payload,['privacy'=>tru
 expect(!AcquisitionSetup::ready($private),'Privacy remains forbidden for .us');
 try { AcquisitionSetup::validate($domain,$private,$payload['nameservers'],true); expect(false,'Private nexus must fail owner setup'); }
 catch (SetupValidation $error) { same(['privacy'],$error->fields,'Privacy refusal identifies the owner setting'); }
-$nexusContext=new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(10),$clock);
+$nexusContext=requestContext($binding, CallConsumer::Staff, $clock, 120, 10);
 $beforeCalls=$registration->calls;
 try { $fresh->inspect($private,$domain,$nexusContext); expect(false,'Private nexus must fail preflight'); }
 catch (WriteHeld $error) { same('order_not_supported',$error->reason,'A privacy choice the registry refuses holds as at every registrar'); }

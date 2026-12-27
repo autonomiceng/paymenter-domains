@@ -7,9 +7,10 @@ require __DIR__.'/Support/WireLimit.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    Disposition, Evidence, RequestContext,
+    Disposition, Evidence,
     Support,
 };
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
@@ -42,7 +43,7 @@ foreach ($recoveryCases as $phase) {
     $live = $duplicate->acquisitionAttemptFacts();
     same([$claimed->acquisitionWorker->attemptId, true, false], [$live?->token->attemptId, $live?->claiming($clock->now()), $live?->sealed()], 'The duplicate leaves the original claim live and unsealed');
     same($nativeBeforeDuplicate, nativeFinancialSnapshot($op), 'Active duplicate worker preserves native/financial state');
-    if ($seal) { $ready = $preflight->inspect($claimed, $domain, new RequestContext($binding, Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background, $now->modify('+300 seconds'), new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(10), $clock)); $claims->seal($claimed, $ready, $clock->now()); }
+    if ($seal) { $ready = $preflight->inspect($claimed, $domain, requestContext($binding, CallConsumer::Staff, $clock, $now->modify('+300 seconds'), 10)); $claims->seal($claimed, $ready, $clock->now()); }
     $clock->instant = $clock->instant->modify('+361 seconds');
     if ($seal) {
         $result = $assertNoSend($op, 'uncertain');

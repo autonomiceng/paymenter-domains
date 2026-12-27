@@ -6,8 +6,9 @@ ini_set('display_errors', '0'); ini_set('log_errors', '0'); ini_set('zend.except
 require_once dirname(__DIR__).'/bootstrap.php';
 require __DIR__.'/PurchaseAttempt.php'; require __DIR__.'/RenewalProbe.php'; require __DIR__.'/RenewalContinuation.php'; require __DIR__.'/ProfileDiagnostics.php'; require __DIR__.'/Shapes.php'; require __DIR__.'/ParserDiagnostics.php'; require __DIR__.'/GuardedTransport.php';
 use OteContract\GuardedTransport;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin,
+    AccountBinding, Environment, RequestOrigin,
 };
 use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client;
@@ -31,7 +32,7 @@ try {
         $binding = new AccountBinding('namesilo', 1, Environment::Test, 'contract-local-fixture');
         $clock = new SystemClock;
         $client = new Client($binding, (string) getenv('NAMESILO_SANDBOX_API_KEY'), $wire);
-        $ctx = new RequestContext($binding, RequestOrigin::Interactive, $clock->now()->modify('+900 seconds'), new RequestBudget((int) $limit), $clock);
+        $ctx = requestContext($binding, CallConsumer::Staff, $clock, 900, (int) $limit, origin: RequestOrigin::Interactive);
         $read = static function (RegistrarRequest $request) use ($client, $ctx, $wire): RegistrarResult {
             try { $result = $client->read($request, $ctx); }
             catch (Throwable) { $result = new RegistrarResult(Outcome::Unknown); }

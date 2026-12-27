@@ -6,9 +6,10 @@ require_once __DIR__.'/reserved-fixtures.php';
 require __DIR__.'/commerce.php';require __DIR__.'/native-commerce.php';require __DIR__.'/staff-panel.php';
 use App\Models\{Currency,Server};
 use Illuminate\Support\Facades\{DB,Queue};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    Action, Environment, Money, Query, RequestBudget, RequestContext, RequestOrigin,
+    Action, Environment, Money, Query,
 };
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, WriteHeld};
@@ -105,7 +106,7 @@ $profiles=offlineRegistrationProfiles($binding,app(OperationClaims::class),app(P
 $protocol=new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Registration($binding,$profiles,$exchange);
 $writer=new \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationBridge($binding,$features,new WriteAcceptance($binding,catalogue: $GLOBALS['caps']??null),static fn()=>throw new RuntimeException('Default features must precede engine resolution'),$protocol);
 $admitted=new AdmittedOperation($binding,new Query($queuedName,Action::Register,1),'operation','claim',1,'funding',str_repeat('a',64),new Money('6.00','USD'));
-try{$writer->register($admitted,new RequestContext($binding,RequestOrigin::Background,new DateTimeImmutable('+10 seconds'),new RequestBudget(1)));expect(false,'Default registration must refuse');}
+try{$writer->register($admitted,requestContext($binding, CallConsumer::Registration, null, 10, 1));expect(false,'Default registration must refuse');}
 catch(WriteHeld $held){same('write_disabled',$held->reason,'Default registration feature explicitly disabled');}
 foreach([Action::Transfer,Action::Renew] as $action){try{$features->requireEnabled($action);expect(false,'Independent feature disabled');}catch(WriteHeld $held){same('write_disabled',$held->reason,'Independent default-off feature');}}
 (new WriteFeatures(registration:true))->requireEnabled(Action::Register);
