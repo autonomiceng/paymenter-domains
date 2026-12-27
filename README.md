@@ -19,11 +19,10 @@ python3 scripts/build.py --verify dist/paymenter-domains-*.zip
    Start with no Domains data from another package. Pause legacy Enom processing.
    In the admin panel open **Extensions → Available Extensions → Ready to Install / Upload → Upload Extension**.
    Upload the ZIP as built. Paymenter puts it in `extensions/Servers/Domains/` and runs the install hook.
-2. [Check the installed schema](docs/release-runbook.md#verify-an-upload). In **Extensions → Servers**, create
-   the first server with a name and **Server** set to **Domains**. Paymenter loads the extension through this
-   record. A fresh installation has no connected registrar account and sells nothing.
+2. [Check the installed schema](docs/release-runbook.md#verify-an-upload). A fresh installation has no connected
+   registrar account and sells nothing.
 3. Rebuild any route cache and restart PHP and queue workers. Check that **Domains → Settings → Registrars**
-   shows the server. Leave registrar requests off until the site is ready.
+   shows the **Domains** account. Leave registrar requests off until the site is ready.
 
 For an upgrade, upload the new ZIP through the same page and keep the existing servers. Follow the
 [upgrade and removal steps](docs/release-runbook.md#upgrade-or-remove) before replacing any files.
@@ -34,7 +33,7 @@ Uninstall retains domain and billing records.
 1. Before boot, set `domains.enom_identity.environment` or `domains.namesilo_account.environment` to `test` or
    `live` in the site configuration. Then rebuild the configuration cache, if the site keeps one, and restart PHP and
    queue workers.
-2. In **Domains → Settings → Registrars**, open the server and connect its credentials.
+2. In **Domains → Settings → Registrars**, open **Domains** and connect its credentials.
    Add another account there for a second registrar.
 3. In **Domains → TLDs & pricing**, sync prices, tick the TLDs to sell and use **Set up sales** to set their terms and
    the registrar for new orders. If the list is empty, turn off its **For sale** filter.

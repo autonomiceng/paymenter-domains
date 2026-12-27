@@ -2,11 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Attributes\ExtensionMeta;
 use App\Classes\Extension\Server;
 use App\Models\Service;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\{Auth, Cache};
 use Paymenter\Extensions\Servers\Domains\Installation\Installer;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
@@ -22,13 +21,15 @@ class Domains extends Server
         Installer::requireCompatible();
         if ($checkOnly) { return; }
         Runtime::register(); Installer::installFresh(); \Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::ensure();
+        // Paymenter loads a server extension only through a server record, so the first one comes with the installation.
+        Cache::lock('domains-first-server', 60)->block(5, static fn () => \App\Models\Server::firstOrCreate(['extension' => 'Domains'], ['name' => 'Domains', 'type' => 'server', 'enabled' => true]));
     }
     public function upgraded($oldVersion = null): void { $this->installed(); }
     public function uninstalled(): void {} // Retain all ownership, billing and operation evidence.
     public function getConfig($values = []): array
     {
         Runtime::register();app(Installation\Runtime\NativeServerGuard::class)->boot();
-        return [['name'=>SettingsInventory::SETUP_NOTE,'type'=>'placeholder','label'=>'Connect accounts and choose TLDs in Domains → Settings → Registrars. Staff who can edit servers can see saved credentials.']];
+        return [['name'=>'registrar_accounts','type'=>'placeholder','label'=>'Connect them in Domains → Settings → Registrars.']]; // Paymenter makes the heading from the name.
     }
     public function getProductConfig($values = []): array { return []; }
     public function getCheckoutConfig($product, $values = [], $settings = []): array

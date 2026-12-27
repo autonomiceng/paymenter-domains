@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use App\Models\Invoice;
+use App\Models\Server;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -49,7 +50,10 @@ $cases['install'] = static function () use (&$user, &$invoice, &$categoryId, &$p
     same($before, serialize([$user->fresh()->getAttributes(), $invoice->fresh()->getAttributes(), (array) DB::table('products')->where('id',$productId)->sole()]), 'Unrelated ownership, money and hosting stock are unchanged');
     same($payload, DB::table('jobs')->where('id',$job)->value('payload'), 'Unrelated hosting work is unchanged');
     $receipt = CatalogueActivation::routeState();
+    $server = Server::where('extension','Domains')->sole(); same(1, (int) $server->enabled, 'Installing adds the server Paymenter loads the extension through');
+    $server->update(['name'=>'Our registrar','enabled'=>false]); $kept = $server->fresh()->getAttributes();
     $entry->installed(); $entry->upgraded('0.1.0');
+    same($kept, Server::where('extension','Domains')->sole()->getAttributes(), 'Installing again or upgrading keeps the existing server and adds none');
     same($receipt, CatalogueActivation::routeState(), 'Repeat lifecycle calls preserve the committed receipt');
     $unowned = (new ReflectionClass(\Paymenter\Extensions\Servers\Domains\Installation\Installer::class))->newInstanceWithoutConstructor();
     $refused = false;

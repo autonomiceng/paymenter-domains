@@ -111,6 +111,8 @@ if($phase==='server-delete'){
         same((int)getenv('PACKAGE_MIGRATIONS'),count(glob(base_path('extensions/Servers/Domains/database/migrations/*.php'))),'Installed migration inventory');
         foreach(glob(base_path('extensions/Servers/Domains/database/migrations/*.php')) as $migration){same(1,DB::table('migrations')->where('migration',basename($migration,'.php'))->count(),'Native install ran each extension migration once');}
         same(0,Account::count(),'Fresh package creates no activated accounts');
+        // Later phases bring their own server and fake registrars, so Paymenter must not load Domains before them.
+        same(1,DB::table('extensions')->where('extension','Domains')->delete(),'Native install adds one server');
         same('active',Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::routeState()['state'],'Fresh native installation activates the offer catalogue');
         echo "Native upload/extract/Install branch passed.\n";
     }elseif($phase==='reinstall'){

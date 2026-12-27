@@ -70,6 +70,7 @@ final class SettingsInventory
         self::TRANSFER_LOCKS => ['owner'=>'TransferPrecheck', 'type'=>'json', 'default'=>['creation'=>60, 'previous'=>60]],
     ];
     public const SERVER = [
+        // Saved by servers made before 'registrar_accounts' replaced this note.
         self::SETUP_NOTE => ['owner'=>'Domains', 'type'=>'placeholder', 'default'=>null, 'fresh'=>true],
         self::STAFF_AUDIT => ['owner'=>'StaffSettingsReview', 'type'=>'json', 'default'=>null, 'fresh'=>true],
         self::CREDENTIALS => ['owner'=>'AccountBindings', 'type'=>'encrypted-json', 'default'=>null],
