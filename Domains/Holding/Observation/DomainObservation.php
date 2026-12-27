@@ -123,7 +123,7 @@ final class DomainObservation
     {
         OperationClaims::outside();
         [$binding,$stamp,,$seed,,,$enabled]=$this->lockedAuthority($d,true,null);
-        if (!$enabled || $seed->status!=='active' || $seed->registrar_key!=='enom' || RegistrationDns::registrarDns($seed)!==false
+        if (!$enabled || $seed->status!=='active' || !Profiles::of($seed->registrar_key)?->readsSavedDnsOnEdit || RegistrationDns::registrarDns($seed)!==false
             || !($port=$this->records?->forDomain($seed))) { throw new ReadDeferred(self::UNAVAILABLE); }
         $ctx=new RequestContext($binding,$consumer,RequestOrigin::Interactive,$this->clock->now()->modify('+15 seconds'),
             new RequestBudget(3),$this->clock,AccountReadBudget::reading($this->budget),stopOnReadFailure:true,deferOnReservationLimit:true);

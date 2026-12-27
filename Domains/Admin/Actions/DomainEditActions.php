@@ -66,9 +66,10 @@ final class DomainEditActions
             $rows['WHOIS privacy']=[self::edit($d,$toggle,self::lockLabel($private),$private?'Turn off WHOIS privacy?':'Turn on WHOIS privacy?',[],fn(array $data)=>[],$private?'The customer’s contact details may become public.':null,submit:self::lockLabel($private))];
         }
         $records=[];$saved=$m['dns']['saved']??false;
+        $readOnOpen=$saved && Profiles::of($d->registrar_key)?->readsSavedDnsOnEdit;
         foreach (['dns','srv'] as $kind) {
-            if (empty($m[$kind]['blocked']) && isset($m[$kind]['actions'][$kind]) && (isset($m[$kind]['records']) || $saved&&$d->registrar_key==='enom')) {
-                $records[]=self::records($d,$kind,$records?'Edit SRV':'Edit',$m[$kind]+['saved'=>$saved]);
+            if (empty($m[$kind]['blocked']) && isset($m[$kind]['actions'][$kind]) && (isset($m[$kind]['records']) || $readOnOpen)) {
+                $records[]=self::records($d,$kind,$records?'Edit SRV':'Edit',$m[$kind]+['saved'=>$saved],$readOnOpen);
             }
         }
         // One button on the row: SRV records open from inside its dialog.
@@ -134,7 +135,7 @@ final class DomainEditActions
         if (is_string($fill['phone']??null)) { $fill['phone']=ContactDetails::readablePhone($fill['phone'],is_string($saved['country']??null)?$saved['country']:''); }
         return $fill;
     }
-    private static function records(Domain $d, string $kind, string $label, array $m): Action
+    private static function records(Domain $d, string $kind, string $label, array $m, bool $readOnOpen): Action
     {
         // The same fields, words and checks as the customer's page (DnsRecord); each type shows its own.
         $types=$kind==='srv'?['SRV']:array_values(array_diff($m['types'],(Profiles::of($d->registrar_key)?->separateSrv??true)?['SRV']:[]));
@@ -162,9 +163,8 @@ final class DomainEditActions
             ->modalHeading(fn(array $arguments,Repeater $component)=>DnsPage::question($saved($arguments,$component),$d->domain))
             ->modalDescription(fn(array $arguments,Repeater $component)=>DnsPage::value($saved($arguments,$component))[0])->modalSubmitActionLabel('Delete'));
         $fixed=array_map(fn($r)=>Text::make($r['name'].' CAA '.DnsPage::value(DnsRecord::row($r))[0]),$m['fixed']??[]);
-        $saved=$m['saved']&&$d->registrar_key==='enom';
         $readOnly=static fn(Get $get)=>filled($get('unsupported'));
-        if ($saved && $kind==='dns') {
+        if ($readOnOpen && $kind==='dns') {
             $records->hidden(fn(Get $get)=>!filled($get('preimage_digest')) || $readOnly($get));
             $fixed[] = Hidden::make('unsupported');
             $fixed[] = Text::make(fn(Get $get)=>$get('unsupported'))->visible($readOnly);
@@ -174,7 +174,7 @@ final class DomainEditActions
             fn(array $data)=>['records'=>array_map(fn(array $row)=>array_map(fn($value)=>(string)($value??''),$row),array_values($data['records']??[])),
                 'remove_unsupported'=>!empty($data['remove_unsupported'])?'1':'0','preimage_digest'=>$data['preimage_digest']],
             ($m['saved']?OwnerRecords::SAVED_EFFECT:ManagementForms::RECORDS_RISK).' Saving replaces the list.',['records'=>$rows],modal:'5xl',bound:['preimage_digest'=>$m['digest']??null])->modalFooterActionsAlignment(Alignment::End);
-        if (!$saved) { return $action; }
+        if (!$readOnOpen) { return $action; }
         return $action->mountUsing(function(Schema $schema,Action $action)use($d,$kind,$formRows){
             try {
                 app(DomainObservation::class)->savedDns($d,CallConsumer::StaffManagement);

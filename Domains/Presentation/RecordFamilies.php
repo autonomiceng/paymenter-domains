@@ -33,9 +33,16 @@ final class RecordFamilies
     {
         $management=$page->management;$had=[];
         // While others answer, the registrar's list is only saved. Its line on the DNS records row keeps the page, whether that page can edit, and the count, which the nameserver editor repeats before a switch. An unread SRV list leaves no count.
-        $idle=($management['dns']['saved']??false)&&(isset($management['dns']['records'])||$facts['registrar_key']==='enom'&&isset($management['dns']['actions']['dns']))?['url'=>$management['dns']['url'],'edit'=>empty($management['dns']['blocked'])&&isset($management['dns']['actions']['dns']),'count'=>!isset($management['dns']['records'])||self::srvUnread($facts['registrar_key'],$management['srv']['records']??null)?null
-            :count($management['dns']['records'])+count($management['dns']['fixed'])+count($management['srv']['records']??[])]:null;
-        if ($management['dns']['saved']??false) { unset($management['dns'],$management['srv']); }
+        $idle=null;$dns=$management['dns']??[];
+        if ($dns['saved']??false) {
+            $canOpen=isset($dns['actions']['dns']);
+            if (isset($dns['records']) || $canOpen && Profiles::of($facts['registrar_key'])?->readsSavedDnsOnEdit) {
+                $count=!isset($dns['records']) || self::srvUnread($facts['registrar_key'],$management['srv']['records']??null)
+                    ? null : count($dns['records'])+count($dns['fixed'])+count($management['srv']['records']??[]);
+                $idle=['url'=>$dns['url'],'edit'=>empty($dns['blocked'])&&$canOpen,'count'=>$count];
+            }
+            unset($management['dns'],$management['srv']);
+        }
         foreach($facts['rows'] as $family){$key=$family['kind'];
             $section=$management[$key]??['label'=>$family['label'],'actions'=>[],'url'=>null,'family_only'=>true];
             $section['family']=$family;$had[$key]=$section['actions'];

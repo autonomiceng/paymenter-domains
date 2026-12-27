@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DnsFacts,OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation,HoldingObservationWork};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer,Profiles};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement,ManagementForms,OwnerFormValidation,OwnerPorts};
@@ -25,7 +25,7 @@ final readonly class OwnedDnsController
     public function show(Request $request,int $domain)
     {
         $d=$this->owners->owned($request->user(),$domain);
-        if ($d->registrar_key==='enom' && RegistrationDns::registrarDns($d)===false
+        if (Profiles::of($d->registrar_key)?->readsSavedDnsOnEdit && RegistrationDns::registrarDns($d)===false
             && isset($this->owners->present($d)->management['dns']['actions']['dns'])) {
             try { app(DomainObservation::class)->savedDns($d,CallConsumer::CustomerManagement); }
             catch (\Throwable $error) {

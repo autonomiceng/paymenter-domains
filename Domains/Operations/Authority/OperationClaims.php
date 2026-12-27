@@ -540,7 +540,8 @@ final class OperationClaims
             $now = $this->clock->now();
             if (!$sealed && AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $worker) !== AcquisitionAuthority::FUNDS_PROCEED) { return $op; }
             // Live reserves calls and spend before sealing. Keep the original funding for a fresh preflight.
-            $limit = !$sealed && $op->funding_basis === 'paid_invoice' && $op->registrar_key === 'enom' && $account->environment === 'live'
+            $limit = !$sealed && $op->funding_basis === 'paid_invoice' && $account->environment === 'live'
+                && Profiles::of($op->registrar_key)?->reportsDailyPurchaseLimits
                 ? BalanceRetries::DAILY_LIMITS[$cause] ?? null : null;
             $retry = $limit !== null || ($continuation->lane === AcquisitionLane::BalancePurchase && $cause !== 'above_spend_limit');
             return $this->refuseTestCapacity($op, $worker->token, $now, $retry, $cause, $limit);
