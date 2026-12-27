@@ -105,7 +105,8 @@ final class RuntimeFactory
                 $day=$reserved??\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::prepareSend($this->binding,$purchase);
                 \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\ProviderSendGuard::beforeSend('enom',$this->binding->environment->value,$named->value);
                 // Counted before the last deadline check, so DB time cannot stretch the deadline.
-                \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::admit($this->binding->environment,$uid,$named->value);
+                \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::admit($this->binding->environment,$uid,$named->value,
+                    \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations::consumer());
                 if ($purchase && $this->binding->environment === Environment::Live
                     && !($role === 'transfer' ? (new Accounts($this->binding))->featureAccepted('transfer') : EnomSales::sellable($this->binding))) {
                     throw new EnomSendRefused;
@@ -139,7 +140,7 @@ final class RuntimeFactory
                 throw new EnomSendRefused($error->reason, $error->dailyCap);
             } catch (\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error) {
                 throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure($error->category,$error->timeoutMs);
-            } catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused|\PDOException $error) { throw $error; } catch (\Throwable) {
+            } catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal|\PDOException $error) { throw $error; } catch (\Throwable) {
                 // Discard cURL/raw-response/credential-bearing exceptions, including their causes.
                 throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure('other',max(1,min(25000,$timeoutMs)));
             } finally {

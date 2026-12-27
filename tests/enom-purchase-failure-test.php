@@ -7,6 +7,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom {
 namespace {
 require __DIR__.'/Support/registration-fixture.php';
 require __DIR__.'/Support/enom-wire.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, Money};
@@ -75,7 +76,7 @@ same(1,$purchaseForms(),'Exactly one Purchase across the refusal and the retry')
 $clock->instant=$clock->now()->modify('+61 seconds');Cache::flush();
 $sent=$new(placeholderComFixtureName('limit-after-send-placeholder.com'));
 resetWire(['reply'=>$accepts,'during'=>static function(array $form)use($sends):void {
-    if($form['Command']==='Purchase'){config(['domains.enom_test_sends_per_day'=>$sends()]);TestReservationPolicy::admit(Environment::Test,'account-enom','GetOrderDetail');}
+    if($form['Command']==='Purchase'){config(['domains.enom_test_sends_per_day'=>$sends()]);TestReservationPolicy::admit(Environment::Test,'account-enom','GetOrderDetail', CallConsumer::Staff);}
 }]);
 $result=$runRegistration($sent)->fresh();
 same([1,'possibly_sent'],[$purchaseForms(),($result->acquisitionAttempt()?->attempt() ?? [])['send_state']??null],'A cap error after the Purchase left keeps it possibly sent');

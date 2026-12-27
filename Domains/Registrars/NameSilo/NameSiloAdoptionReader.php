@@ -28,7 +28,7 @@ final readonly class NameSiloAdoptionReader implements InventorySource
     {
         Query::requireName($name);CanonicalName::parse($name,[$suffix]);
         $start=$this->clock->now();
-        $context=new RequestContext($this->binding(),RequestOrigin::Interactive,$start->modify('+90 seconds'),new RequestBudget(1),$this->clock,$this->limiter);
+        $context=new RequestContext($this->binding(),\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Staff,RequestOrigin::Interactive,$start->modify('+90 seconds'),new RequestBudget(1),$this->clock,$this->limiter);
         $failure=fn(string $reason)=>AdoptionReadback::refused($this->binding(),$reason);
         try {
             $reply=$this->driver->readDomain($name,$context);$domain=$reply->evidence()->domain;

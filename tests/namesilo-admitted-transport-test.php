@@ -54,6 +54,7 @@ foreach(['domains_credentials'=>json_encode($saved),LocalAccountEnrollment::KEY=
 config(['domains.namesilo_account.environment'=>'live']);
 $registry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories::bootstrap($registry);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($registry));syntheticApproval($account);
+callsAs(\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Staff);
 $transport=new AdmittedTransport($binding,static function(bool $write)use(&$key,&$writeChecks):array {$writeChecks[]=$write;return ['api_key'=>$key];});
 $exchange=$transport->exchange();$origin='https://www.namesilo.com/apibatch';
 $read=fn()=>$transport->sendWithin(Api\Environment::Live,Api\RequestContext::Background,Api\RegistrarRequest::balance(),$key,20000);

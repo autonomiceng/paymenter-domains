@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, CallConsumer};
 /**
  * The single-request Purchase scope and the typed "refused before sending" path.
  * TestReservationPolicy counts TEST sends; EnomLiveCalls reserves LIVE days.
@@ -44,17 +45,17 @@ final class EnomPurchaseSend
     public static function purchaseUnconsumed(string $fingerprint, ?int $operationId=null): bool
     { return self::$purchase!==null&&self::$purchase->fingerprint===$fingerprint&&($operationId===null||self::$purchase->operationId===$operationId)&&self::$purchase->reservedDay!==null&&!self::$purchase->consumed; }
     /** Arm the Purchase immediately before sealing the paid operation. LIVE also reserves its call and spend. */
-    public static function reservePurchase(AccountBinding $binding,?\Paymenter\Extensions\Servers\Domains\Data\Money $cost=null): void
+    public static function reservePurchase(AccountBinding $binding,CallConsumer $consumer,?\Paymenter\Extensions\Servers\Domains\Data\Money $cost=null): void
     {
         self::assertPurchaseCurrent($binding);
         if (self::$purchase->reservedDay!==null) { throw new EnomSendRefused; }
-        $day=$binding->environment===Environment::Live?EnomLiveCalls::reserve($binding,$cost??throw new EnomSendRefused):'';
+        $day=$binding->environment===Environment::Live?EnomLiveCalls::reserve($binding,$consumer,$cost??throw new EnomSendRefused):'';
         self::assertReservedDay($day);
         self::$purchase->reservedDay=$day;
     }
     public static function prepareSend(AccountBinding $binding, bool $purchase): string
     {
-        if (!$purchase) { return $binding->environment===Environment::Live?EnomLiveCalls::reserve($binding):''; }
+        if (!$purchase) { return $binding->environment===Environment::Live?EnomLiveCalls::reserve($binding,CallReservations::consumer()):''; }
         if (self::$purchase===null || self::$purchase->fingerprint!==$binding->fingerprint || self::$purchase->consumed
             || self::$purchase->reservedDay===null || !self::current(self::$purchase->reservedDay)) {
             throw new EnomSendRefused;

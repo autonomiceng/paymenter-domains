@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/operation-fixture.php';require __DIR__.'/Support/staff-panel.php';staffPanel();app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Illuminate\Support\Facades\{Cache,Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationSchema};
@@ -20,9 +21,9 @@ ComplimentaryAccounts::set($user->id,$staff,true,'Synthetic history closure',$cl
 foreach(['register','transfer']as$action){
     config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
     $clock->instant=$now;Cache::flush();$op=$new(placeholderComFixtureName('comp-history-'.$action.'-placeholder.com'),false,true,$action);
-    TestReservationPolicy::admit(Environment::Test,'account-enom','Check');
+    TestReservationPolicy::admit(Environment::Test,'account-enom','Check', CallConsumer::Staff);
     config(['domains.enom_test_sends_per_day'=>TestReservationPolicy::usage('account-enom')['day']]);
-    $preflight->during=static fn()=>TestReservationPolicy::admit(Environment::Test,'account-enom','Check');
+    $preflight->during=static fn()=>TestReservationPolicy::admit(Environment::Test,'account-enom','Check', CallConsumer::Staff);
     $held=$engine->execute($op->id);$preflight->during=null;
     same('held',$held->state,'Real Enom counter refusal holds the claimed '.$action);expect(isset($held->acquisitionAttempt()?->history()['test_call_refusals'][0]),'Engine retains real call refusal history');
     fixtureAcquisitionFundsWait($held, $now);

@@ -6,6 +6,7 @@ require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/operation-fixture.php';
 fixtureTestTransfers($tlds[0]->server_id);
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use App\Helpers\ExtensionHelper;
 use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role, Service};
 use Illuminate\Http\Request;
@@ -158,7 +159,7 @@ same([], $inputFailures, 'Complimentary receipt authority: '.json_encode($inputF
 // Exercise the real TEST counter, staff release and price approval against returned zero receipts.
 
 config(['domains.enom_test_sends_per_day' => 1000, 'domains.enom_test_sends_per_minute' => 100000]);
-TestReservationPolicy::admit(Environment::Test, 'account-enom', 'Check');
+TestReservationPolicy::admit(Environment::Test, 'account-enom', 'Check', CallConsumer::Staff);
 $spent = TestReservationPolicy::usage('account-enom')['day'];
 $retryFailures = [];
 foreach (['release', 'funds deadline', 'price'] as $case) {
@@ -168,7 +169,7 @@ foreach (['release', 'funds deadline', 'price'] as $case) {
     config(['domains.enom_test_sends_per_day' => $price ? 1000 : $spent]);
     $preflight->during = $price
         ? static fn ($op) => ComplimentaryCosts::require($op, new Money('8.01', 'USD'), '8.00')
-        : static fn () => TestReservationPolicy::admit(Environment::Test, 'account-enom', 'Check');
+        : static fn () => TestReservationPolicy::admit(Environment::Test, 'account-enom', 'Check', CallConsumer::Staff);
     $held = $engine->execute($op->id);
     same($price ? 'registrar_price_increased' : 'enom_test_call_cap', $held->safe_code, 'The original preflight holds before purchase');
     $before = $credit();

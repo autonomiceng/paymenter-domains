@@ -6,7 +6,7 @@ require __DIR__.'/native-app.php';
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Projection, Writer};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\{CredentialFeed, OfferPorts};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferPorts;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, A
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCallSchema, TestReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\OfferTransport;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
 
@@ -39,7 +40,7 @@ same(0, $ports->allowance($binding, RequestOrigin::Background), 'A site outside 
 try { $ports->feed($binding); throw new LogicException('Feed constructed outside Test mode'); } catch (DomainException) {}
 config(['domains.enom_identity.environment'=>'test']);
 same(25, $ports->allowance($binding, RequestOrigin::Background), 'Our catalogue allowance also reserves minute headroom');
-TestReservationPolicy::admit(Environment::Test, 'OFFER-FIXTURE', 'GetBalance');
+TestReservationPolicy::admit(Environment::Test, 'OFFER-FIXTURE', 'GetBalance', CallConsumer::Staff);
 same(25, $ports->allowance($binding, RequestOrigin::Interactive), 'Manual sync shares catalogue headroom instead of consuming checkout capacity');
 $revision = $ports->revision($binding);
 same(5, $ports->feed($binding)->priceReads(), 'The real Enom factory composes the bounded five-read feed without sending');
@@ -82,7 +83,7 @@ config([TestReservationPolicy::PER_DAY => 1000, TestReservationPolicy::PER_MINUT
 $normalMinute = new AccountReadBudget($clock);
 $lease = $normalMinute->reserve($binding, RequestOrigin::Interactive, 25);
 $normalMinute->release($binding, RequestOrigin::Interactive, $lease);
-for ($i=0; $i<25; ++$i) { TestReservationPolicy::admit(Environment::Test, 'offer-fixture', 'GetBalance'); }
+for ($i=0; $i<25; ++$i) { TestReservationPolicy::admit(Environment::Test, 'offer-fixture', 'GetBalance', CallConsumer::Staff); }
 $attempts = 0;
 config(['domains.provider_send_guard' => static function () use (&$attempts): never {
     $attempts++; throw new RuntimeException('Synthetic no-send boundary');
@@ -105,12 +106,9 @@ $reset = static function (int $day, int $older): void {
     config([TestReservationPolicy::PER_DAY => $day, TestReservationPolicy::PER_MINUTE => 100000]);
     DB::table(EnomLiveCallSchema::TABLE)->update(['used'=>$older]);
 };
-// The real feed's read scope, driven without a provider send.
-$scope = (new ReflectionProperty(CredentialFeed::class, 'scope'))->getValue($ports->feed($binding));
-$sends = static function (int $count, bool $catalogue) use ($scope): int {
-    $admit = static fn () => TestReservationPolicy::admit(Environment::Test, 'offer-fixture', 'GetTLDList');
+$sends = static function (int $count, bool $catalogue): int {
     for ($sent = 0; $sent < $count; $sent++) {
-        try { $catalogue ? $scope($admit) : $admit(); } catch (EnomSendRefused) { return $sent; }
+        try { TestReservationPolicy::admit(Environment::Test, 'offer-fixture', 'GetTLDList', $catalogue ? CallConsumer::Catalogue : CallConsumer::Staff); } catch (EnomSendRefused|ReadDeferred) { return $sent; }
     }
     return $sent;
 };

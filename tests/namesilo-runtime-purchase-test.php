@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/native-app.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
+require_once __DIR__.'/Support/staff-panel.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use App\Models\{Credit,Role};
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
@@ -13,7 +14,10 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundProof, Refunds};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings,CallReservations,HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview,StaffOperations};
 expect(method_exists(\Paymenter\Extensions\Servers\Domains\Contracts\RegistrationProtocol::class,'useReservation'),'Genuine acquisition protocol must bind a pre-seal reservation');
 (new Installation)->install();
 $installedFixture=true;$fixtureEnvironment=Environment::Live;
@@ -46,8 +50,8 @@ $checkoutRegistry = clone $registry;
 $checkoutRegistry->registerBoundReader($binding, static fn () => new Driver(new Client($binding, 'placeholder-api-key', $checkoutTransport)));
 $checkout = activeFixtureEligibility(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($checkoutRegistry), $clock, $offers);
 $checkout->observe($name, $offers->selection('com', 'register', 1), ['cart'=>1]);
-same(['used'=>1, 'commands'=>['checkRegisterAvailability'=>1], 'consumers'=>['Cart and checkout'=>1]],
-    $ledger->dailyCalls($binding), 'A fresh cart registration check is counted under checkout');
+same(['used'=>1, 'commands'=>['checkRegisterAvailability'=>1], 'consumers'=>['Storefront'=>1]],
+    $ledger->dailyCalls($binding), 'A visitor’s cart check is counted with search');
 $prepare=static function(string $mode)use($binding,$makeEngine,$exchange,$registration,$clock,&$protocol,&$engine,$accountKey,$settings,&$profiles,&$acceptance,$freshBindings,$claims,$bindingFor): void {
     $registration->mode=$mode==='success'?'stillon':'300';$registration->calls=[];
     $GLOBALS['physical']=[];config([$accountKey=>$settings,'domains.provider_send_guard'=>null]);
@@ -139,10 +143,27 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
         expect((($result->acquisitionAttempt()?->attempt() ?? [])['seal']??'absent')==='absent','Refusal precedes seal');
     }
     same($before['spend_micros']+$writes*6000000,$after['spend_micros'],'Each physical purchase retains its exact funded reservation');
-    $physical=$GLOBALS['physical'];$spent=$after['spend_micros'];
+    // Not $physical: at the top level that is the counter itself.
+    $sentBefore=$GLOBALS['physical'];$spent=$after['spend_micros'];
     $engine->execute($result->id);
-    same($physical,$GLOBALS['physical'],'Retained operation cannot repeat a physical send');same($spent,$ledger->usage($binding)['spend_micros'],'Retry cannot reserve the purchase twice');
+    same($sentBefore,$GLOBALS['physical'],'Retained operation cannot repeat a physical send');same($spent,$ledger->usage($binding)['spend_micros'],'Retry cannot reserve the purchase twice');
     config(['domains.provider_send_guard'=>null]);
+    if($mode==='timeout'){
+        // Staff check it from the page once the order history can list it: no worker is involved, and the read still says who it is for.
+        config([$accountKey.'.evidence'=>['fingerprint'=>$binding->fingerprint,'site'=>'https://billing.example.com','confirmed_on'=>'2026-10-10','reference'=>'Synthetic reply 1',
+            'sha256'=>str_repeat('a',64),'currency'=>'USD','complete_history'=>true,'portal_controls'=>array_fill_keys(['reject_invalid_contacts','restore_disabled','auto_replenishment_disabled'],true),
+            'history'=>['registration'=>['timezone'=>'America/Los_Angeles','lag'=>600,'retention'=>86400]]]]);
+        HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',600,86400,'namesilo_registration_v1'));
+        $clock->instant=$clock->now()->modify('+119 minutes');
+        app()->instance(OperationReconciliation::class,new OperationReconciliation($claims,new AccountBindings($checkoutRegistry),$clock));
+        $GLOBALS['purchaseReply']=static fn($command,$p)=>$exchange('https://ote.namesilo.com/apibatch',$command,$p,25000);
+        $staff=staffUser(['admin.domains.view','admin.domains.operations.recheck']);$op->refresh();
+        $calls=static fn():int=>$ledger->dailyCalls($binding)['consumers']['Registration']??0;$counted=$calls();
+        (new StaffOperations($clock))->run($staff,$op->domain_id,$op->id,'recheck',
+            StaffOperationReview::ticket($staff->id,$op->domain_id,$op->id,'recheck',StaffOperationReview::stamp($op,$op->domain),$clock),'Check the purchase');
+        $reads=count($GLOBALS['physical'])-count($sentBefore);
+        expect($reads>0,'Check status reaches the registrar');same($reads,$calls()-$counted,'Its reads count as the registration’s');
+    }
 }
 // A part payment never authorizes collecting the rest once selling is off, at any registrar.
 $cart=commerceCart($user);commerceAdd($cart,$nsProduct,$partName=placeholderComFixtureName('ns-part-paid-placeholder.com'));commerceCheckout($user,$cart);

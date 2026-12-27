@@ -13,5 +13,5 @@ function requestContext(AccountBinding $binding, CallConsumer $consumer, ?Clock 
     $clock ??= new SystemClock;
     if (is_int($until)) { $until = $clock->now()->modify(sprintf('%+d seconds', $until)); }
     if (is_int($calls)) { $calls = new RequestBudget($calls); }
-    return new RequestContext($binding, $origin, $until, $calls, $clock, ...$options);
+    return new RequestContext($binding, $consumer, $origin, $until, $calls, $clock, ...$options);
 }

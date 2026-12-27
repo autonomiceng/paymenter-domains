@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, CallConsumer, RegistrarRegistry};
 
 use App\Models\Server;
 use Illuminate\Support\Facades\{DB,Schema};
@@ -157,7 +157,8 @@ final class AccountBindings
             $clock = app(Clock::class);
             $reader = \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ReadRuntime::factory($binding, $clock,
                 static fn (): array => $credentials, static fn (): string => 'new-key', static fn (): bool => true)($binding);
-            $result = $reader->readDomain($name, new RequestContext($binding, RequestOrigin::Interactive, $clock->now()->modify('+10 seconds'), new RequestBudget(1), $clock));
+            $result = $reader->readDomain($name,
+                new RequestContext($binding, CallConsumer::Staff, RequestOrigin::Interactive, $clock->now()->modify('+10 seconds'), new RequestBudget(1), $clock));
         } catch (\PDOException $error) { throw $error; } catch (\Exception) { throw new \DomainException(self::KEY_UNANSWERED); }
         if ($result->disposition === Disposition::Accepted && $result->evidence()->domain?->owned) { return true; }
         throw new \DomainException($result->reason === ResultReason::Unverified ? self::KEY_ELSEWHERE : self::KEY_UNANSWERED);

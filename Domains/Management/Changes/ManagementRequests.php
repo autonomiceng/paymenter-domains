@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{EntryDeadline, RuntimeIneligible, RuntimeReason};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\CallConsumer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
@@ -143,7 +143,9 @@ trait ManagementRequests
             if ($existing) { return [null, null, $existing]; }
             $r=new ManagementRequest($binding,'manage:'.$seed->id.':'.$nonce,$seed->domain,$action,$input,$seed->provider_domain_id,domainId:(int)$seed->id,
                 sequence:$confirmed?['confirmed'=>$confirmed]:null);
-            try { $plan=$driver->plan($r,new RequestContext($binding,RequestOrigin::Interactive,$deadline,new RequestBudget(10),$this->clock,Runtime::limiter())); }
+            $consumer=(int)$actor->id===(int)$seed->user_id?CallConsumer::CustomerManagement:CallConsumer::StaffManagement;
+            $context=new RequestContext($binding,$consumer,RequestOrigin::Interactive,$deadline,new RequestBudget(10),$this->clock,Runtime::limiter());
+            try { $plan=$driver->plan($r,$context); }
             // The plan only reads. A read the registrar did not answer (SendFailure), or answered with a reply nobody could read, sent nothing and passes by itself: the form asks for another try, and the log keeps the kind.
             catch (\RuntimeException $error) {
                 if (!$error->getPrevious() instanceof SendFailure && $error->getMessage()!==ManagementProtocol::RESPONSE_UNAVAILABLE) { throw $error; }

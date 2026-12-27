@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, CallReservations, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers, Profiles, ReadShare};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, CallConsumer, Offers, Profiles};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
@@ -236,8 +236,8 @@ final class RegistrarFacts
             $u=Offers::enomTestUsage($account);
             if ($u===null||$u['day_limit']===null||$u['minute_limit']===null||$u['day']===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>Offers::enomTestFacts($account),'help'=>null]; }
             $full=$u['day']>=$u['day_limit']||$u['minute']>=$u['minute_limit'];
-            $off=$u['day_limit']===0||$u['minute_limit']===0;$stopped=$full?null:self::searchStopped($u['day'],$u['day_limit']);
-            return ['value'=>number_format($u['day']).' of '.number_format($u['day_limit']),'tone'=>$off?'danger':($stopped===null?null:'warning'),'state'=>$full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null,'sub'=>$off?Offers::enomTestFacts($account):($full?'Limit reached. Try again later.':$stopped??'Current 24-hour window'),
+            $off=$u['day_limit']===0||$u['minute_limit']===0;$search=$full?null:self::searchPaused($u['day'],$u['day_limit']);
+            return ['value'=>number_format($u['day']).' of '.number_format($u['day_limit']).($search===null?'':' used'),'tone'=>$off?'danger':null,'state'=>$search!==null?\Paymenter\Extensions\Servers\Domains\Presentation\State::SearchPaused:($full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null),'sub'=>$off?Offers::enomTestFacts($account):($full?'Limit reached. Try again later.':$search??'Current 24-hour window'),
                 'help'=>'We also limit this login to '.$u['minute_limit'].' calls per minute. Failed calls count.'];
         }
         if ($profile->editableCallLimits) {
@@ -259,14 +259,14 @@ final class RegistrarFacts
             return ['value'=>null, 'tone'=>'danger', 'state'=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Failed, 'sub'=>self::LIMIT_UNSET, 'help'=>$help];
         }
         $full = $counts['used'] >= $counts['limit'];
-        $stopped = $full ? null : self::searchStopped($counts['used'], $counts['limit']);
-        return ['value'=>number_format($counts['used']).' of '.number_format($counts['limit']), 'tone'=>$stopped === null ? null : 'warning',
-            'state'=>$full ? \Paymenter\Extensions\Servers\Domains\Presentation\State::Paused : null,
-            'sub'=>($full ? 'Limit reached. ' : ($stopped === null ? '' : $stopped.' ')).'Resets at midnight UTC', 'help'=>$help];
+        $search = $full ? null : self::searchPaused($counts['used'], $counts['limit']);
+        return ['value'=>number_format($counts['used']).' of '.number_format($counts['limit']).($search === null ? '' : ' used'), 'tone'=>null,
+            'state'=>$full ? \Paymenter\Extensions\Servers\Domains\Presentation\State::Paused : ($search === null ? null : \Paymenter\Extensions\Servers\Domains\Presentation\State::SearchPaused),
+            'sub'=>($full ? 'Limit reached. ' : ($search === null ? '' : $search.' ')).'Resets at midnight UTC', 'help'=>$help];
     }
-    /** Why customers can't search although calls are left (ReadShare). */
-    private static function searchStopped(int $used, int $limit): ?string
-    { return $used < ($share = ReadShare::Visitors->of($limit)) ? null : 'Domain search stopped at '.number_format($share).' so orders keep the rest.'; }
+    /** Why customers can't search although calls are left (CallConsumer). */
+    private static function searchPaused(int $used, int $limit): ?string
+    { return $used < ($share = CallConsumer::Storefront->limit($limit)) ? null : 'Search limit '.number_format($share).'.'; }
     public static function nameSiloCalls(Account $account): ?array
     {
         try {

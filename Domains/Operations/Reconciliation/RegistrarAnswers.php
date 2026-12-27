@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
-use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts, Dispatch\Profiles};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts, Dispatch\CallConsumer, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
@@ -194,12 +194,11 @@ final class RegistrarAnswers
         $name = $attempt->query->name; $binding = $attempt->binding;
         $ctx = null; $info = null; $expiryAnswered = false; $finishedInTime = false;
         try {
-            $ctx = new RequestContext($binding, RequestOrigin::Interactive, $deadline, new RequestBudget(4), $clock, Runtime::limiter(), true);
+            $ctx = new RequestContext($binding, CallConsumer::Staff, RequestOrigin::Interactive, $deadline, new RequestBudget(4), $clock, Runtime::limiter(), true);
             $ctx->observe($proof->saw(...));
             $reader = app(AccountBindings::class)->reader($binding->serverId);
             $reader->readRenewalDomain($name, $ctx);
-            $info = $ctx->highestExpiry();
-            $expiryAnswered = $reader->confirmRenewalExpiry($name, $ctx);
+            $info = $ctx->highestExpiry(); $expiryAnswered = $reader->confirmRenewalExpiry($name, $ctx);
             $finishedInTime = $clock->now() < $deadline;
         } catch (\PDOException $error) { throw $error; }
         catch (\Throwable) { /* An earlier positive reply still rules out a return. */ }

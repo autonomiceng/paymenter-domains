@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CallRefused,Dispatch\CallConsumer,Dispatch\ReadShare};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CallRefused,Dispatch\CallConsumer};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,CallReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,Money};
@@ -15,27 +15,21 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, Read
 final class CallReservations
 {
     public const SHARE_USED='This daily read share is used.';
-    /** @var array<string,ReadShare> */
-    private static array $shares=[];
-    private static ?CallConsumer $consumer = null;
+    /** @var array<int,CallConsumer> The reads of one search run in fibers side by side, so each fiber keeps its own. */
+    private static array $consumers = [];
 
+    /** Only RequestContext opens this scope, and the login check, which has no context yet. */
     public static function forConsumer(CallConsumer $consumer, \Closure $work): mixed
     {
-        $prior = self::$consumer;
-        self::$consumer = $consumer;
+        $fiber = self::fiber(); $prior = self::$consumers[$fiber] ?? null;
+        self::$consumers[$fiber] = $consumer;
         try { return $work(); }
-        finally { self::$consumer = $prior; }
+        finally { if ($prior === null) { unset(self::$consumers[$fiber]); } else { self::$consumers[$fiber] = $prior; } }
     }
+    private static function fiber(): int { return ($fiber = \Fiber::getCurrent()) === null ? 0 : spl_object_id($fiber); }
+    /** Who the call about to be sent is for. */
+    public static function consumer(): CallConsumer { return self::$consumers[self::fiber()] ?? throw new CallRefused; }
     public function __construct(private readonly CallReservationPolicy $policy,private readonly Environment $environment=Environment::Live) {}
-
-    public static function forManagement(Operation $op, \Closure $work, bool $reviewed = false): mixed
-    {
-        // RuntimePorts already attributes corrections to their purchase.
-        $attributed = self::$consumer !== null && self::$consumer !== CallConsumer::Other;
-        if ($op->registrar_key !== 'namesilo' || (!$reviewed && $attributed)) { return $work(); }
-        $owner = !$reviewed && ($op->policy['management']['reason'] ?? null) === 'owner_request';
-        return self::forConsumer($owner ? CallConsumer::CustomerManagement : CallConsumer::StaffManagement, $work);
-    }
 
     private static function key(string $provider,#[\SensitiveParameter] string $identity,Environment $environment=Environment::Live): string
     {
@@ -50,13 +44,6 @@ final class CallReservations
         $binding->requireMatch(AccountBindings::binding($account));
         return self::key($binding->registrarKey,$account->stable_identity,$this->environment);
     }
-    /** Hold this account's sends to a daily share. A nested scope can only narrow it, and restores the outer one on every exit. */
-    public static function withShare(ReadShare $share,string $provider,#[\SensitiveParameter] string $identity,\Closure $read,Environment $environment=Environment::Live): mixed
-    {
-        $account=self::key($provider,$identity,$environment);$prior=self::$shares[$account]??null;
-        self::$shares[$account]=$prior!==null&&$prior->value<$share->value?$prior:$share;
-        try{return $read();}finally{if($prior===null){unset(self::$shares[$account]);}else{self::$shares[$account]=$prior;}}
-    }
     public static function day(): string
     {return app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d');}
     private static function micros(string $amount): int
@@ -64,34 +51,35 @@ final class CallReservations
         if(!preg_match('/^(?:0|[1-9][0-9]{0,8})\.[0-9]{1,6}$/D',$amount)){throw new CallRefused;}
         return (int)bcmul($amount,'1000000',0);
     }
-    public function reserve(AccountBinding $binding, ?Money $cost = null): string
+    public function reserve(AccountBinding $binding, CallConsumer $consumer, ?Money $cost = null): string
     {
-        return $this->allocate($binding, $cost)[0];
+        return $this->allocate($binding, $consumer, $cost)[0];
     }
 
     /** The first check of a login no account holds yet: one call under the limits its site entry sets, on the counter
      * its account will use. */
-    public static function reserveLogin(string $provider, #[\SensitiveParameter] string $identity, array $limits, Environment $environment = Environment::Live): string
+    public static function reserveLogin(string $provider, #[\SensitiveParameter] string $identity, array $limits, CallConsumer $consumer, Environment $environment = Environment::Live): string
     {
-        return self::take(static fn (): array => [$limits, self::key($provider, $identity, $environment), self::windowed($provider, $environment)], null)[0];
+        return self::take($consumer, static fn (): array => [$limits, self::key($provider, $identity, $environment), self::windowed($provider, $environment)], null)[0];
     }
 
     /** The return callback owns only this unsent call's usage, including its original day's spend and share. */
-    public function reserveCall(AccountBinding $binding, string $command, ?Money $cost = null, CallConsumer $consumer = CallConsumer::Other): array
+    public function reserveCall(AccountBinding $binding, string $command, CallConsumer $consumer, ?Money $cost = null): array
     {
-        [$day, $return] = $this->allocate($binding, $cost, $command, self::$consumer ?? $consumer);
+        [$day, $return] = $this->allocate($binding, $consumer, $cost, $command);
         if ($day !== self::day()) { $return(); throw new CallRefused; }
         return [$day, $return];
     }
 
-    private function allocate(AccountBinding $binding, ?Money $cost, ?string $command = null, CallConsumer $consumer = CallConsumer::Other): array
+    private function allocate(AccountBinding $binding, CallConsumer $consumer, ?Money $cost, ?string $command = null): array
     {
-        return self::take(fn (): array => [$this->policy->limits($binding), $this->account($binding),
-            self::windowed($binding->registrarKey, $binding->environment)], $cost, $command, $consumer);
+        return self::take($consumer, fn (): array => [$this->policy->limits($binding), $this->account($binding),
+            self::windowed($binding->registrarKey, $binding->environment)], $cost, $command);
     }
 
-    /** One conditional update takes the call from the limits and the counter $entry names: [limits, counter key, first-use windows]. */
-    private static function take(\Closure $entry, ?Money $cost, ?string $command = null, CallConsumer $consumer = CallConsumer::Other): array
+    /** One conditional update takes the call from the limits and the counter $entry names: [limits, counter key, first-use windows].
+     * The consumer's share of the day is held here and nowhere else, so no path to a registrar can pass it. */
+    private static function take(CallConsumer $consumer, \Closure $entry, ?Money $cost, ?string $command = null): array
     {
         try {
             OperationClaims::outside();
@@ -102,18 +90,18 @@ final class CallReservations
             $minute=$row['reserve_minute']??null;
             if ($windowed !== ($minute instanceof \Closure) || ($windowed && $command !== null)) { throw new CallRefused; } // First-use windows never refund attempts.
             $day=$windowed ? CallWindows::day() : self::day();
-            $share=self::$shares[$key]??null;$limit=$share?->of($limit)??$limit;
+            $share=$consumer->limit($limit);$limit=$share??$limit;
             DB::table(EnomLiveCallSchema::TABLE)->insertOrIgnore(['account'=>$key,'day'=>$day,'used'=>0,'spend_micros'=>0]);
             $row = DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>$key, 'day'=>$day]);
             $query = (clone $row)->where('used','<',$limit)->where('spend_micros','<=',$ceiling-$amount);
             $values=['used'=>DB::raw('used + 1'),'spend_micros'=>DB::raw('spend_micros + '.$amount)];
             $updated = !$windowed && $command === null ? $query->update($values) : DB::transaction(static function () use (
-                $row, $key, $query, $values, $minute, $day, $command, $consumer, $limit
+                $row, $key, $query, $values, $minute, $day, $command, $consumer, $limit, $share
             ): int {
                 if ($minute instanceof \Closure) {
                     // Lock today's row first, including on its first use. Only a successful reservation starts a window.
                     $row->update(self::windows($key, true)->counters());
-                    if ($query->update($values) !== 1) { throw new CallRefused($limit); }
+                    if ($query->update($values) !== 1) { throw $share === null ? new CallRefused($limit) : new ReadDeferred(self::SHARE_USED); }
                     $minute();
                     if ($day !== CallWindows::day()) { throw new CallRefused; }
                 } else {
@@ -186,8 +174,8 @@ final class CallReservations
         return ['used'=>(int)($row->used ?? 0), ...self::callCounts($row->call_counts ?? null)];
     }
 
-    /** Read-only advice: the calls this share has left today. withShare() enforces it again in the one conditional SQL update. */
-    public function left(AccountBinding $binding,ReadShare $share): int
+    /** Read-only advice: the calls this consumer has left today. take() decides. */
+    public function left(AccountBinding $binding,CallConsumer $consumer): int
     {
         try {
             $limit=$this->policy->limits($binding)['daily_call_cap']??null;
@@ -195,7 +183,7 @@ final class CallReservations
             if($windowed && $limit===0){return 0;}
             if(!is_int($limit)||$limit<1){throw new CallRefused;}
             $row=self::counts($this->account($binding), $windowed);
-            return max(0,$share->of($limit)-(int)($row->used??0));
+            return max(0,($consumer->limit($limit)??$limit)-(int)($row->used??0));
         }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new CallRefused;}
     }
     /** @return array{used:int,spend_micros:int} Current counters, with no write or new send authority. */

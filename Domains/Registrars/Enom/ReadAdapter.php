@@ -4,9 +4,9 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestContext};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\DomainNotInAccount;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{DomainNotInAccount, ReadRefusal};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Client, CurlTransport, Environment as WireEnvironment, ProtocolResult, ReadCommand, Transport};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, ProviderSendGuard};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, CallReservations, ProviderSendGuard};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomSendRefused, EnomPurchaseSend};
 
@@ -35,7 +35,7 @@ final class ReadAdapter
                 return $this->client->read($command, $parameters, min(Client::MAX_TIMEOUT_MS, $remaining));
             } catch (EnomSendRefused $refusal) {
                 throw new EnomSendRefused($refusal->reason, $refusal->dailyCap);
-            } catch (\PDOException $error) { throw $error; } catch (\Throwable) {
+            } catch (ReadRefusal|\PDOException $error) { throw $error; } catch (\Throwable) {
                 $context->exchangeFailed();
                 return new ProtocolResult('unknown', 'transport');
             }
@@ -50,9 +50,10 @@ final class ReadAdapter
     {
         return new CurlTransport(static function (WireEnvironment $environment, ReadCommand $command, #[\SensitiveParameter] string $uid): \Closure {
             try {
-                $day = $environment === WireEnvironment::Live ? EnomLiveCalls::read($uid, $command) : '';
+                $consumer = CallReservations::consumer();
+                $day = $environment === WireEnvironment::Live ? EnomLiveCalls::read($uid, $command, $consumer) : '';
                 ProviderSendGuard::beforeSend('enom', $environment->value, $command->value);
-                TestReservationPolicy::admit(Environment::from($environment->value), $uid, $command->value);
+                TestReservationPolicy::admit(Environment::from($environment->value), $uid, $command->value, $consumer);
             } catch (EnomSendRefused $refusal) {
                 throw new EnomSendRefused($refusal->reason, $refusal->dailyCap);
             }

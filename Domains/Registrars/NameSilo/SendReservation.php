@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
-use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CallRefused,Dispatch\CallConsumer};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused;
 /** Worker-local transport guard. Armed after fresh funded admission, before the engine seals the attempt. */
 final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Contracts\WriteReservation
 {
@@ -37,7 +37,7 @@ final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Con
         AdmittedTransport::parameters($command,$parameters);
         $this->policy->requireFeature($this->binding,$feature);
         $digest = self::digest($parameters);
-        [$day, $return] = (new CallReservations($this->policy, $this->binding->environment))->reserveCall($this->binding, $command, $cost, CallConsumer::operation($s['feature']));
+        [$day, $return] = (new CallReservations($this->policy, $this->binding->environment))->reserveCall($this->binding, $command, CallReservations::consumer(), $cost);
         $this->scope['grant'] = [$command, $digest, $day];
         $this->scope['return'] = $return;
     }

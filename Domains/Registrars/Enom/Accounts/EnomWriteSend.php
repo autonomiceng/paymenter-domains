@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
 /** Worker-local scope for exactly one named mutation, armed before the durable seal. */
 final class EnomWriteSend
 {
@@ -25,7 +26,7 @@ final class EnomWriteSend
         if(self::$scope===null){return;}
         self::requireScope($b,$action);
         if(self::$scope->day!==null){throw new EnomSendRefused;}
-        self::$scope->day=$b->environment===Environment::Live?EnomLiveCalls::reserve($b,$cost):'';
+        self::$scope->day=$b->environment===Environment::Live?EnomLiveCalls::reserve($b,CallReservations::consumer(),$cost):'';
         EnomPurchaseSend::assertReservedDay(self::$scope->day);
     }
     private static function requireScope(AccountBinding $b,string $action): void

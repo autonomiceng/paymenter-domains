@@ -39,13 +39,6 @@ final class Offers
         return new NameSilo\OfferFeed(new NameSilo\Driver(new NameSilo\Client($binding, $credentials['api_key'], $transport), clock: $clock));
     }
 
-    /** The scope that holds one catalogue read group to the price share of this account's calls. */
-    public static function share(AccountBinding $binding): \Closure
-    {
-        $share = static fn (\Closure $read) => ReadShare::Prices->run($binding, $read);
-        return $binding->registrarKey === 'namesilo' ? static fn (\Closure $read) => CallReservations::forConsumer(CallConsumer::Catalogue, fn () => $share($read)) : $share;
-    }
-
     /** Catalogue reads still open to this account now, at most 25. `$revision` fences the current credentials
      * and may throw; the caller turns any failure into zero. */
     public static function allowance(AccountBinding $binding, \Closure $revision): int
@@ -55,7 +48,7 @@ final class Offers
         $policy = self::reservations($binding);
         if ($binding->registrarKey === 'enom' && !Enom\Catalogue::readable($binding)) { return 0; }
         if ($binding->registrarKey === 'namesilo') { $policy->requireFeature($binding, 'catalogue'); }
-        return min(25, max(0, $policy->limits($binding)['minute_left'] ?? 25), (new CallReservations($policy, $binding->environment))->left($binding, ReadShare::Prices));
+        return min(25, max(0, $policy->limits($binding)['minute_left'] ?? 25), (new CallReservations($policy, $binding->environment))->left($binding, CallConsumer::Catalogue));
     }
 
     /** Whether this deployment reads the catalogue for the account at all; capacity is separate. A refused

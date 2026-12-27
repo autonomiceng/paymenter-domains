@@ -63,7 +63,7 @@ final class EnomAdoptionReader implements InventorySource
         CanonicalName::requireCanonical($name); $nameParts = CanonicalName::parse($name, [$suffix]);
         $parts = ['SLD' => $nameParts['sld'], 'TLD' => $nameParts['tld']];
         $start = $this->clock->now();
-        $context = new RequestContext($this->binding, RequestOrigin::Interactive, $start->modify('+90 seconds'), new RequestBudget(6), $this->clock, $this->limiter);
+        $context = new RequestContext($this->binding, \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Staff, RequestOrigin::Interactive, $start->modify('+90 seconds'), new RequestBudget(6), $this->clock, $this->limiter);
         $failure = fn (string $code) => AdoptionReadback::refused($this->binding, $code);
         try {
             $info = $this->client->read(Command::Info->protocol(), $parts, $context);

@@ -31,10 +31,10 @@ final class OfferPorts
             if (!hash_equals($revision, $this->revision($binding))) { throw new \DomainException('Offer credentials changed.'); }
         };
         return new CredentialFeed(Offers::feed($this->bindings, $binding, $revision, $credentials, $current, $this->clock),
-            $current, Offers::share($binding));
+            $current);
     }
 
-    /** What ReadShare::Prices has left, enforced again atomically by each transport send. The minute lease reserves the whole group once. These are our runaway guards, not registrar limits. */
+    /** What price reads have left today, enforced by each call's own reservation. The minute lease reserves the whole group once. These are our runaway guards, not registrar limits. */
     public function allowance(AccountBinding $binding, RequestOrigin $origin): int
     {
         OperationClaims::outside();

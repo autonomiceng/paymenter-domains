@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Illuminate\Support\Facades\{Cache,Queue};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Environment, RequestOrigin,
 };
@@ -18,12 +19,12 @@ config(['domains.enom_test_sends_per_day'=>500]);$beforeCalls=count($GLOBALS['en
 try{EnomPurchaseSend::prepareSend($binding,true);throw new LogicException('Purchase requires an armed worker scope');}catch(EnomSendRefused){}
 try{EnomPurchaseSend::withPurchase(new AccountBinding('enom',$binding->serverId,Environment::Live,'live-uid'),fn()=>null);throw new LogicException('Purchase scope is TEST-only');}catch(EnomSendRefused){}
 $otherBinding=new AccountBinding('enom',$binding->serverId,Environment::Test,'another-test-uid');
-try{EnomPurchaseSend::withPurchase($binding,function()use($binding,$otherBinding):void{EnomPurchaseSend::reservePurchase($binding);EnomPurchaseSend::prepareSend($otherBinding,true);});throw new LogicException('Purchase scope binds the fingerprint');}catch(EnomSendRefused){}
+try{EnomPurchaseSend::withPurchase($binding,function()use($binding,$otherBinding):void{EnomPurchaseSend::reservePurchase($binding,CallConsumer::Registration);EnomPurchaseSend::prepareSend($otherBinding,true);});throw new LogicException('Purchase scope binds the fingerprint');}catch(EnomSendRefused){}
 EnomPurchaseSend::withPurchase($binding,function()use($binding):void{
     try{EnomPurchaseSend::prepareSend($binding,true);throw new LogicException('An unarmed Purchase scope cannot send');}catch(EnomSendRefused){}
     expect(!EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint),'An unarmed scope proves nothing unsent');
-    EnomPurchaseSend::reservePurchase($binding);
-    try{EnomPurchaseSend::reservePurchase($binding);throw new LogicException('A Purchase scope is armed once');}catch(EnomSendRefused){}
+    EnomPurchaseSend::reservePurchase($binding,CallConsumer::Registration);
+    try{EnomPurchaseSend::reservePurchase($binding,CallConsumer::Registration);throw new LogicException('A Purchase scope is armed once');}catch(EnomSendRefused){}
     $day=EnomPurchaseSend::prepareSend($binding,true);same('',$day,'An armed TEST Purchase has no UTC day');
     EnomPurchaseSend::authorizeSend($binding,true,$day);
     expect(!EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint),'A Purchase handed to cURL is never proven unsent');
@@ -32,7 +33,7 @@ EnomPurchaseSend::withPurchase($binding,function()use($binding):void{
     expect(!EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint),'Consumed stays sticky after a later refusal');
 });
 EnomPurchaseSend::withPurchase($binding,function()use($binding,$op):void{
-    EnomPurchaseSend::reservePurchase($binding);
+    EnomPurchaseSend::reservePurchase($binding,CallConsumer::Registration);
     expect(EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint,(int)$op->id),'Unsent Purchase proof matches its operation scope');
     expect(!EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint,(int)$op->id+1),'Unsent Purchase proof rejects a different operation');
 },(int)$op->id);
@@ -83,7 +84,7 @@ Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::clas
 same($before,count($GLOBALS['enomWire']['forms']),'Runtime scheduler queues released TEST write without provider traffic');
 $rolloverStart=$clock->at;$rolloverUsed=enomTestSendCount();
 EnomPurchaseSend::withPurchase($binding,function()use($binding,$clock):void{
-    EnomPurchaseSend::reservePurchase($binding);$clock->at=$clock->at->modify('+1 day');
+    EnomPurchaseSend::reservePurchase($binding,CallConsumer::Registration);$clock->at=$clock->at->modify('+1 day');
     same('',EnomPurchaseSend::prepareSend($binding,true),'An armed TEST Purchase has no UTC day to cross');
     expect(EnomPurchaseSend::purchaseUnconsumed($binding->fingerprint),'A day change alone does not consume the Purchase');
 });
@@ -92,8 +93,7 @@ Cache::flush();$deadlineUsed=enomTestSendCount();$slowCounter=false;
 \Illuminate\Support\Facades\Event::listen(\Illuminate\Cache\Events\RetrievingKey::class,static function($event)use(&$slowCounter):void {
     if(!$slowCounter&&str_starts_with($event->key,'domains.enom_test.')){$slowCounter=true;$GLOBALS['enomWire']['nanoseconds']+=26000000000;}
 });
-$deadlineContext=new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,RequestOrigin::Interactive,
-    $clock->now()->modify('+25 seconds'),new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1),$clock,Runtime::limiter());
+$deadlineContext=requestContext($binding, CallConsumer::Registration, $clock, 25, 1, origin: RequestOrigin::Interactive, limiter: Runtime::limiter());
 $before=count($GLOBALS['enomWire']['forms']);$reader->balance($deadlineContext);
 same($before,count($GLOBALS['enomWire']['forms']),'Send limit latency past the deadline refuses before read send');
 same($deadlineUsed+1,enomTestSendCount(),'Deadline-expired read attempt stays counted');

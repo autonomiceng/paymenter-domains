@@ -3,6 +3,7 @@
 // a try, a domain's own refresh or the balance read tests it, and each request finishes once after it answers. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use App\Models\Notification;
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork,HoldingReadRetry};
@@ -58,11 +59,11 @@ same([true,AccountReadBudget::down($server->id)['until']],[$page()['paused']??fa
 DB::table('domains_observation_work')->update(['due_at'=>$clock->now()->getTimestamp()-3600,'lease_until'=>0]);$late=$reads();
 same([['read_deferred',0],$late,false],[$read(),$reads(),HoldingReadRetry::status($held['lock']->fresh(),$clock->now())['read_overdue']],'A due domain read waits without a try');
 // Staff check the unanswered lock change. It costs neither the ticket nor a counted read.
-$lock=$requests['lock'];
-$check=static function()use($staff,$lock,$clock,&$doing):array {
-    $ticket=StaffOperationReview::ticket($staff->id,$lock->domain_id,$lock->id,'recheck',StaffOperationReview::stamp($lock->fresh(),$lock->domain->fresh()),$clock);
-    $doing='lock';$before=count($GLOBALS['enomWire']['forms']);$stopped=false;Auth::setUser($staff);
-    try{(new StaffOperations($clock))->run($staff,$lock->domain_id,$lock->id,'recheck',$ticket,'Check the lock change');}catch(RegistrarDown){$stopped=true;}
+$check=static function(string $kind='lock')use($staff,$requests,$clock,&$doing):array {
+    $op=$requests[$kind];
+    $ticket=StaffOperationReview::ticket($staff->id,$op->domain_id,$op->id,'recheck',StaffOperationReview::stamp($op->fresh(),$op->domain->fresh()),$clock);
+    $doing=$kind;$before=count($GLOBALS['enomWire']['forms']);$stopped=false;Auth::setUser($staff);
+    try{(new StaffOperations($clock))->run($staff,$op->domain_id,$op->id,'recheck',$ticket,'Check the '.$kind);}catch(RegistrarDown){$stopped=true;}
     return [$stopped,count($GLOBALS['enomWire']['forms'])>$before];
 };
 same([true,false],$check(),'Check status stops before anything is sent');
@@ -87,17 +88,19 @@ same(['GetDomainInfo'],array_column(array_slice($GLOBALS['enomWire']['forms'],$b
 $dead=$none;$at('+11 minutes');DB::table('domains_observation_work')->update(['lease_until'=>0]);
 expect($read()[1]>0,'The next test goes out ten minutes later');
 same([false,'Active'],[$down(),$status()],'A reply ends the wait');
-$calls=[];for($turn=0;$turn<5&&!in_array('Extend',$calls,true);$turn++){$at('+16 minutes');$calls=[...$calls,...$sent('renewal')];}
+$lost='Extend';$calls=[];for($turn=0;$turn<5&&!in_array('Extend',$calls,true);$turn++){$at('+16 minutes');$calls=[...$calls,...$sent('renewal')];}
 expect(in_array('Extend',$calls,true),'The renewal in its last days goes out after recovery: '.json_encode($calls).' '.$state('renewal'));
 // The half hour is over: the other domain is read too, and nobody was rung or written to. This fixture's
 // registrar has no DNS records to give, so what a domain read saves is no part of this test.
 expect($read()[1]>0,'Each domain is read again within minutes');
 same([$bellsBefore,$toldBefore],[$bells(),$told()],'An outage under an hour rings no bell and tells the customer nothing');
 same([false,true],$check(),'The check goes out once the registrar answers');
+$at('+61 seconds');same(['uncertain',[false,true]],[$requests['renewal']->fresh()->state,$check('renewal')],'Check status asks about a renewal without an answer: '.$state('renewal'));
 // The held order comes back by itself and is sent once. The fixture's order history is dated for another clock, so what
 // each request reads after its send is no part of this test.
 $GLOBALS['testRegisteredName']=$requests['registration']->domain->domain;
-for($turn=0;$turn<5&&!in_array('Purchase',$calls,true);$turn++){$at('+16 minutes');$calls=[...$calls,...$sent('registration')];}
+$lost='Purchase';for($turn=0;$turn<5&&!in_array('Purchase',$calls,true);$turn++){$at('+16 minutes');$calls=[...$calls,...$sent('registration')];}
+$at('+61 seconds');same(['uncertain',[false,true]],[$requests['registration']->fresh()->state,$check('registration')],'Check status asks about a registration without an answer: '.$state('registration'));
 unset($GLOBALS['testRegisteredName']);
 $all=array_count_values(array_column($GLOBALS['enomWire']['forms'],'Command'));
 same([1,1,1],[$all['Extend']??0,$all['Purchase']??0,$all['SetRegLock']??0],'Each request is sent once, and the unanswered lock change is never sent again');
@@ -126,12 +129,17 @@ same([1,false,$bellsBefore],[$daily(),$down(),$bells()],'A reply to the balance 
 $used=static function(int $calls)use($server):array {
     DB::table('domains_enom_live_calls')->update(['used'=>$calls]);
     $row=RegistrarFacts::calls(Account::where('server_id',$server->id)->sole());
-    return [$row['value'],$row['tone']];
+    return [$row['value'],$row['state']?->label(),$row['sub']];
 };
 config(['domains.enom_test_sends_per_day'=>100,'domains.enom_test_sends_per_minute'=>1000]);
-\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::admit(\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,Account::where('server_id',$server->id)->sole()->stable_identity,'Check');
-$used(31);$daily();same($bellsBefore,$bells(),'No bell under four fifths of the search share');
-same(['32 of 100',null],$used(32),'Search still works');$daily();$daily();same($bellsBefore+1,$bells(),'One bell before search stops');
-same(['40 of 100','warning'],$used(40),'The account page marks a stopped search');
+$check=static fn()=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::admit(\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,Account::where('server_id',$server->id)->sole()->stable_identity,'Check', CallConsumer::Staff);
+$check();$used(31);$daily();same($bellsBefore,$bells(),'No bell under four fifths of the search share');
+same(['32 of 100',null,'Current 24-hour window'],$used(32),'Search still works');$daily();$daily();same($bellsBefore+1,$bells(),'One bell before search stops');
+same(['41 of 100 used','Domain search paused','Search limit 40.'],$used(41),'The account page says that search has stopped');
+$daily();same($bellsBefore+1,$bells(),'The same day rings once');
+// A busy hour can pass both points between two turns: the bell then says that search has stopped, with the real count.
+$at('+1 day');$check();$used(41);$daily();
+$bell=\App\Models\Notification::latest('id')->first();
+same(['Domain search paused',true],[$bell->title,str_ends_with($bell->body,' used 41 calls today. At 40, search pauses for the day to reserve calls for orders.')],'A stopped search is not called near its limit');
 echo "Registrar down: two failed calls start one wait, nothing is spent while it lasts, and every request is sent once.\n";
 $nativeSuccessful=true;

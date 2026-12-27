@@ -289,7 +289,7 @@ final class StorefrontController extends Controller
     /**
      * How many names fit, in page order. $sends has the registrar request each goes out in, and each request counts once, null not at all;
      * transfer checks count apart. Leave room for the native cart's ten adds even after a full minute of searches.
-     * The day's limit covers both, so one visitor can't use up the search share of a registrar's day (ReadShare).
+     * The day's limit covers both, so one visitor can't use up the search share of a registrar's day (CallConsumer).
      */
     private function limit(Request $request, array $sends = [0], bool $order = false, string $of = 'search'): int|\Illuminate\Http\JsonResponse
     {

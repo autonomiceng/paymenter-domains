@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/stored-waits.php';
 require_once __DIR__.'/enom-history.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use App\Models\Currency;
 use Illuminate\Support\Facades\{Cache,DB,Queue};
 use Livewire\Livewire;
@@ -33,15 +34,14 @@ $catalogueUsed=enomTestSendCount();same(2,$catalogueUsed,'Only real configure an
 expect(!str_contains(TestReservationPolicy::facts('test-uid'),'Limit reached'),'Facts report sends left below the configured limit');
 config(['domains.enom_test_sends_per_day'=>$catalogueUsed]);expect(str_contains(TestReservationPolicy::facts('test-uid'),'Limit reached. Try again later.'),'Facts report the reached limit');config(['domains.enom_test_sends_per_day'=>1000]);
 same('Our send check stopped this Enom request before sending: send limit, setting, counter or UTC day change.',(new EnomSendRefused)->getMessage(),'Internal refusal names the send limit');
-TestReservationPolicy::admit(Environment::Live,'test-uid','GetBalance');same($catalogueUsed,enomTestSendCount(),'Live requests do not use the TEST limit');
+TestReservationPolicy::admit(Environment::Live,'test-uid','GetBalance', CallConsumer::Staff);same($catalogueUsed,enomTestSendCount(),'Live requests do not use the TEST limit');
 $reader=$bindings->reader($server->id,true);$generalReader=$bindings->reader($server->id);
-$readContext=new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive,
-    $clock->now()->modify('+25 seconds'),new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(4),$clock,\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::limiter());
+$readContext=requestContext($binding, CallConsumer::Registration, $clock, 25, 4, origin: Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive, limiter: \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::limiter());
 $historyNow=$clock->now();$history=new HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'enom_registration_v1');
 $historyAttempt=new AttemptEvidence($binding,new Query('history-only-placeholder.com',Action::Register,1),'history-only',1,ExecutionRecord::RecordedNull,SendState::PossiblySent,
     $historyNow->modify('-60 seconds'),$historyNow->modify('-1 second'),seal:DispatchSeal::Sealed,historyAcceptance:$history);
 expect($history->covers($historyAttempt,$historyNow),'Regression fixture carries valid pre-existing Enom history acceptance');$beforeHistory=count($GLOBALS['enomWire']['forms']);
-$historyContext=new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(20),$clock,\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::limiter());
+$historyContext=requestContext($binding, CallConsumer::Registration, $clock, 25, 20, origin: RequestOrigin::Interactive, limiter: \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::limiter());
 // Accepted registration history opens read-only recovery; an empty XML list cannot establish a purchase.
 $GLOBALS['enomWire']['reply']=static fn(array $p):string=>$p['Command']==='GetOrderList'
     ?enomHistoryEnvelope('<OrderList/>')

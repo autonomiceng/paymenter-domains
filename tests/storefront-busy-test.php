@@ -5,6 +5,7 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/storefront.php';
 require_once __DIR__.'/Support/native-commerce.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
@@ -30,10 +31,10 @@ app()->instance(Runtime::class, new Runtime);
 app()->instance(ReadLimiter::class, $budget);
 $b = AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $tlds[0]->server_id)->sole());
 // The synthetic driver uses the real limiter before its single synthetic exchange.
-$wire = 0;
+$wire = 0; $calls = null;
 $registry = (new ReflectionProperty($bindings, 'registry'))->getValue($bindings);
 // AccountBindings obtains a fresh reader per check; its factory wraps the real lease boundary.
-$registry->registerBoundReader($b, static function ($binding, $credentials) use (&$wire) {
+$registry->registerBoundReader($b, static function ($binding, $credentials) use (&$wire, &$calls) {
     $driver = new Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar($binding,
         new Paymenter\Extensions\Servers\Domains\Data\Capabilities($binding, []),
         new Paymenter\Extensions\Servers\Domains\Data\DriverResult($binding,
@@ -41,8 +42,8 @@ $registry->registerBoundReader($b, static function ($binding, $credentials) use 
             Paymenter\Extensions\Servers\Domains\Data\SendState::Sent,
             Paymenter\Extensions\Servers\Domains\Data\ResultReason::Acknowledged,
             new Paymenter\Extensions\Servers\Domains\Data\Evidence(premium: false, available: true)));
-    $driver->beforeRead = static function ($method, $ctx) use (&$wire) {
-        $ctx->withinClaimedWire($ctx->binding, static function () use (&$wire) { $wire++; });
+    $driver->beforeRead = static function ($method, $ctx) use (&$wire, &$calls) {
+        $ctx->withinClaimedWire($ctx->binding, static function () use (&$wire, &$calls, $ctx) { $calls?->reserve($ctx->binding, CallReservations::consumer()); $wire++; });
     };
     return $driver;
 });
@@ -115,7 +116,7 @@ expect($drained(), 'Releasing the offer claim allows activation');
 $clock->instant = $clock->instant->modify('+61 seconds'); $store->waits = 0; $wire = 0;
 config([TestReservationPolicy::PER_DAY => 10]);
 $calls = new CallReservations(new TestReservationPolicy, Environment::Test);
-for ($i = 0; $i < 4; $i++) { $calls->reserve($b); }
+for ($i = 0; $i < 4; $i++) { $calls->reserve($b, CallConsumer::Staff); }
 same(['busy', 0, 0], [$store->check('share-placeholder.com')['status'], $wire, $store->waits], 'A used-up search share is busy without a send or a wait');
 $selection = $offers->selection('com', 'register', 1);
 $observe = static fn (): string => $eligibility->observe('share-placeholder.com', $selection, ['share-test']);
@@ -123,7 +124,7 @@ $refused = false; try { $observe(); } catch (\Paymenter\Extensions\Servers\Domai
 same([true, 0], [$refused, $wire], 'A cart without a customer stops with search');
 Illuminate\Support\Facades\Auth::login(commerceUser()); $observe();
 same(1, $wire, 'A signed-in customer can still order');
-for ($i = 0; $i < 4; $i++) { $calls->reserve($b); }
+for ($i = 0; $i < 4; $i++) { $calls->reserve($b, CallConsumer::Staff); }
 $refused = false; try { $eligibility->observe('other-share-placeholder.com', $selection, ['share-test']); } catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) { $refused = true; }
 same([true, 1], [$refused, $wire], 'Carts leave the last calls to paid orders and renewals');
 $nativeSuccessful = true; echo "Storefront busy-slot recovery and plain retry results passed.\n";

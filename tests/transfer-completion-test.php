@@ -439,7 +439,7 @@ $followUp=static fn($r)=>TransferPolling::schedule($r,$clock->now()->getTimestam
 checkedAttempt(['done',null,true],fn()=>$reconcile->run($op->id),fn($r)=>[$r->policy['reconciliation']['final_check']??null,$followUp($r)['stop_reason'],$followUp($r)['next_read_at']!==null],
     'A pending final check after a failed read keeps the second-week follow-up read');
 $observe->fault='';$observe->unowned=false;$observe->orders=1;$observe->calls=[];unset($observe->charge,$observe->billDate);
-// Our transfer polling allowance yields before exhausting the live account's shared daily guard.
+// A sent transfer is paid work: its checks go on when background reads have stopped for the day.
 \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::install();
 $liveAccount=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$binding->serverId)->sole();$uid=$liveAccount->stable_identity;
 config(['domains.enom_identity.environment'=>'live',
@@ -447,7 +447,6 @@ config(['domains.enom_identity.environment'=>'live',
 $day=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomPurchaseSend::day();
 DB::table(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::TABLE)->updateOrInsert(['account'=>hash('sha256',$uid),'day'=>$day],['used'=>60,'spend_micros'=>0]);
 $pollBudget=new \Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferReadBudget($clock);
-try{$pollBudget->acquire($binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);expect(false,'Transfer must leave daily headroom');}
-catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred){}
-same($day,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls::reserve($binding),'Other paid/read work retains the shared daily allowance');
+expect(!CallConsumer::Holding->open($binding)&&$pollBudget->acquire($binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background)!=='','A transfer check may use the calls kept for paid work');
+same($day,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls::reserve($binding, CallConsumer::Transfer),'Other paid/read work retains the shared daily allowance');
 echo "Transfer unique-charge completion, native funding races, terminal refusal and renewal anchors passed.\n"; $nativeSuccessful=true;

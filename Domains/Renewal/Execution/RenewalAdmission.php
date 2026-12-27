@@ -2,6 +2,7 @@
 // Adapted from Enom 444f31c RenewalAdmission.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
     Action, Disposition, ExpiryPrecision, Query, RenewalStatus, RequestBudget, RequestContext, RequestOrigin,
@@ -42,7 +43,7 @@ final readonly class RenewalAdmission
             if ($reserve) { $this->accepted->reserve($binding); } else { $this->accepted->requireCurrent($binding); }
             $reader = $this->bindings->boundReader($binding);
             $started = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
-            $context = new RequestContext($binding, RequestOrigin::Background, min($finishCap, $started->modify('+'.self::READ_SECONDS.' seconds')), new RequestBudget(self::MAX_READS), $this->clock, Runtime::limiter());
+            $context = new RequestContext($binding, CallConsumer::Renewal, RequestOrigin::Background, min($finishCap, $started->modify('+'.self::READ_SECONDS.' seconds')), new RequestBudget(self::MAX_READS), $this->clock, Runtime::limiter());
             $query = new Query($name, Action::Renew, $request->years);
             $assessment = $reader->renewalAssessment($query, $context); $binding->requireMatch($assessment->binding);
             $facts = $assessment->evidence(); $status = $facts->renewal;

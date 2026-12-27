@@ -69,6 +69,8 @@ enum State: string implements HasLabel
     case ActionRequired = 'action_required';
     #[Entry([State::Paused, State::NotConnected], 'A registrar account that sends no changes until staff turn orders back on.', 'DESIGN.md Panels seed list, Nov 12, 2026.')]
     case OrdersPaused = 'orders_paused';
+    #[Entry([State::Paused, State::NeedsReview], 'Visitors can\'t search because search used its part of the account\'s calls today. Paused stops every call.', 'Replaces Needs review on API calls, Dec 27, 2026.')]
+    case SearchPaused = 'search_paused';
     #[Entry([State::Expired, State::ActionRequired], 'The domain expires on today\'s date. Expired is past it.', 'DESIGN.md Panels seed list, Nov 12, 2026.')]
     case ExpiresToday = 'expires_today';
     #[Entry([State::NeedsReview], 'Registrar funds are below what renewals need, so staff add funds.', 'DESIGN.md Panels seed list, Nov 12, 2026.')]
@@ -106,7 +108,7 @@ enum State: string implements HasLabel
             self::Paused => 'Paused', self::Stopped => 'Stopped', self::Cancelled => 'Cancelled', self::TransferredAway => 'Transferred away', self::Deleted => 'Deleted', self::NotRecognized => 'Not recognized', self::Unpaid => 'Unpaid',
             self::Checking => 'Checking', self::Queued => 'Queued', self::Running => 'Running', self::PendingRegistration => 'Pending registration',
             self::PendingTransfer => 'Pending transfer', self::UnderReview => 'Under review',
-            self::NotSet => 'Not set', self::NeedsReview => 'Needs review', self::ActionRequired => 'Action required', self::OrdersPaused => 'Requests off',
+            self::NotSet => 'Not set', self::NeedsReview => 'Needs review', self::ActionRequired => 'Action required', self::OrdersPaused => 'Requests off', self::SearchPaused => 'Domain search paused',
             self::ExpiresToday => 'Expires today', self::LowBalance => 'Low balance', self::BelowCost => 'Below cost', self::Delayed => 'Delayed', self::OutOfDate => 'Out of date',
             self::CouldntRead => 'Couldn\'t read', self::Failed => 'Failed', self::Suspended => 'Suspended', self::ConnectionFailed => 'Connection failed', self::Expired => 'Expired', self::Redemption => 'Redemption', self::Ending => 'Ending',
         };
@@ -124,7 +126,7 @@ enum State: string implements HasLabel
             self::Ok, self::Active, self::Completed, self::Paid, self::ForSale => Tone::Ok,
             self::NotReadYet, self::NotIssuedYet, self::NotForSale, self::NotSelling, self::NotSupported, self::NotConnected, self::Paused, self::Stopped, self::Cancelled, self::TransferredAway, self::Deleted, self::NotRecognized => Tone::Off,
             self::Checking, self::Queued, self::Running, self::PendingRegistration, self::PendingTransfer, self::Ending => Tone::Progress,
-            self::NotSet, self::NeedsReview, self::ActionRequired, self::OrdersPaused, self::ExpiresToday, self::LowBalance, self::BelowCost, self::Delayed, self::OutOfDate => Tone::Attention,
+            self::NotSet, self::NeedsReview, self::ActionRequired, self::OrdersPaused, self::SearchPaused, self::ExpiresToday, self::LowBalance, self::BelowCost, self::Delayed, self::OutOfDate => Tone::Attention,
             self::CouldntRead, self::Failed, self::Suspended, self::ConnectionFailed, self::Expired, self::Redemption => Tone::Failed,
         };
     }
