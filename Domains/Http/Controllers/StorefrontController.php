@@ -111,7 +111,7 @@ final class StorefrontController extends Controller
         $answers = []; $reads = []; $mode = $this->storefront->testMode();
         foreach ($rows as $index => $row) {
             // Names past the search limit are refused in page order, each as a lone search would be.
-            if ($index >= $admitted) { $answers[$index] = [['status' => 'error', 'message' => self::TOO_MANY], 429]; continue; }
+            if ($index >= $admitted) { $answers[$index] = [['status' => 'error', 'message' => $this->refusal($request)], 429]; continue; }
             if (($name = $asked[$index]) === null) { $answers[$index] = [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; continue; }
             // Only the owner gets the domain link. Other customers get the usual reserved-name answer.
             if (($own = $this->owned($request, $name)) !== null) { $answers[$index] = [$this->inAccount($name, $own, $transfer, $mode), 200]; continue; }
@@ -222,7 +222,7 @@ final class StorefrontController extends Controller
         abort_unless(is_string($input) && strlen($input) <= 253, 422);
         FormKeys::verify($request, 'order:'.$input);
         if (!is_int($this->limit($request, order: true))) {
-            return $this->refused($request, $input, self::TOO_MANY);
+            return $this->refused($request, $input, $this->refusal($request, order: true));
         }
         FormKeys::consume($request, 'order:'.$input);
         $replace = null;
@@ -293,26 +293,36 @@ final class StorefrontController extends Controller
      */
     private function limit(Request $request, array $sends = [0], bool $order = false, string $of = 'search'): int|\Illuminate\Http\JsonResponse
     {
-        $user = $request->user();
-        $ip = (string) $request->ip();
-        // One IPv6 visitor holds a whole /64 of addresses.
-        $who = $user ? '.user:'.$user->id : '.ip:'.hash('sha256', str_contains($ip, ':') ? IpUtils::anonymize($ip, 0) : $ip);
-        $adds = $order ? 10 : 0;
         $left = []; $counted = []; $admitted = 0;
-        foreach ($windows = ['domains.'.$of.$who => [($user ? 60 : 48) + $adds, 60], 'domains.day'.$who => [self::DAY + $adds, 86400]] as $key => [$max]) {
-            $left[$key] = $max - RateLimiter::attempts($key);
-        }
+        foreach ($windows = $this->windows($request, $of, $order) as $key => [$max]) { $left[$key] = $max - RateLimiter::attempts($key); }
         foreach ($sends as $send) {
             if ($send !== null && !isset($counted[$send]) && count($counted) >= min($left)) { break; }
             if ($send !== null) { $counted[$send] = true; }
             $admitted++;
         }
         if ($admitted === 0) {
-            return response()->json(['status' => 'error', 'message' => self::TOO_MANY], 429)
-                ->header('Retry-After', (string) RateLimiter::availableIn(array_search(min($left), $left, true)));
+            $used = array_keys(array_filter($left, static fn (int $calls): bool => $calls < 1));
+            return response()->json(['status' => 'error', 'message' => $this->refusal($request, $order)], 429)
+                ->header('Retry-After', (string) max(array_map(RateLimiter::availableIn(...), $used)));
         }
         if ($counted) { foreach ($windows as $key => [, $seconds]) { RateLimiter::increment($key, $seconds, count($counted)); } }
         return $admitted;
+    }
+    /** What a visitor over a limit reads: the day's end or the minute's. */
+    private function refusal(Request $request, bool $order = false): string
+    {
+        [$key, [$max]] = [array_key_last($windows = $this->windows($request, 'search', $order)), end($windows)];
+        return RateLimiter::tooManyAttempts($key, $max) ? Storefront::TODAY : self::TOO_MANY;
+    }
+    /** @return array<string, array{int, int}> the visitor's limits by counter: requests and seconds, the minute's first */
+    private function windows(Request $request, string $of, bool $order = false): array
+    {
+        $user = $request->user();
+        $ip = (string) $request->ip();
+        // One IPv6 visitor holds a whole /64 of addresses.
+        $who = $user ? '.user:'.$user->id : '.ip:'.hash('sha256', str_contains($ip, ':') ? IpUtils::anonymize($ip, 0) : $ip);
+        $adds = $order ? 10 : 0;
+        return ['domains.'.$of.$who => [($user ? 60 : 48) + $adds, 60], 'domains.day'.$who => [self::DAY + $adds, 86400]];
     }
     /** The TLD a search starts on: .com when it is on sale, otherwise the first A to Z. */
     public static function defaultEnding(array $names): ?string

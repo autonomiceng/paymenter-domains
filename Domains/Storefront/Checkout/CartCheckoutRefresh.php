@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     CheckoutRefreshTimeout, EligibilityUnconfirmed, RegistryInputs,
 };
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 
 /** Scoped to the native Cart, before its transaction. No native replacement or global request hook. */
 final class CartCheckoutRefresh
@@ -240,7 +241,8 @@ final class CartCheckoutRefresh
         // The cart's own notice, so the reason stays above the lines; Checkout runs this check again before any payment.
         $names = self::domainNames();
         if ($e instanceof CheckoutRefreshTimeout || $e instanceof ReadDeferred) {
-            $text = 'We could not get the price for '.($names ? implode(', ', $names) : 'your domain').'. Try again shortly. You can also remove '
+            $text = ($e instanceof ReadDeferred && $e->today() ? Storefront::TODAY
+                : 'We could not get the price for '.($names ? implode(', ', $names) : 'your domain').'. Try again shortly.').' You can also remove '
                 .(count($names) > 1 ? 'them' : 'it').' from your cart.';
             CartNotice::set($component, CartNotice::MISSING_PRICE, $text, CartNotice::MISSING_PRICE.'. '.$text, 'error', $names);
             return;

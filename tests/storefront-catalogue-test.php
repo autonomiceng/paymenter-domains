@@ -27,6 +27,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Driver;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 $cases = [];
 // One search request; a NameSilo seller answers its names in one list call.
@@ -94,10 +95,11 @@ $cases['search-list'] = static function () use (&$store, &$offers, &$native, &$b
         $request = Request::create('/domains/check', 'POST', ['names' => [$names[1]]], server: ['REMOTE_ADDR' => $ip]);
         $request->setLaravelSession($session); $request->request->set('_request_key', FormKeys::issue($request, 'search'));
         $store->forgetAnswer('example.net'); $response = $controller->check($request);
-        return [$response->getStatusCode(), (int) $response->headers->get('Retry-After') > 3600];
+        return [$response->getStatusCode(), (int) $response->headers->get('Retry-After') > 3600, $response->getData(true)['message'] ?? null];
     };
-    Illuminate\Support\Facades\RateLimiter::increment($day('2001:db8:1:2::'), 86400, 800);
-    same([[429, true], [429, true], [200, false]], array_map($from, ['2001:db8:1:2::9', '2001:db8:1:2:ffff::1', '2001:db8:1:3::9']),
+    // With the minute used up too, the answer names the day: it ends last.
+    Illuminate\Support\Facades\RateLimiter::increment($day('2001:db8:1:2::'), 86400, 800); Illuminate\Support\Facades\RateLimiter::increment(str_replace('.day.', '.search.', $day('2001:db8:1:2::')), 60, 48);
+    same([[429, true, Storefront::TODAY], [429, true, Storefront::TODAY], [200, false, null]], array_map($from, ['2001:db8:1:2::9', '2001:db8:1:2:ffff::1', '2001:db8:1:3::9']),
         'One network shares its day; the next network still searches');
     // A second search within five minutes asks no registrar and spends none of the visitor's searches.
     $rows = $search($names); $wire->calls = [];

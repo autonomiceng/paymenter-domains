@@ -84,6 +84,7 @@ DB::table(EnomLiveCallSchema::TABLE)->insert(['account'=>hash('sha256',"namesilo
 $restored=$account('namesilo','restored-local-account');$restoredCalls=new CallReservations($policy);
 same(['used'=>3,'spend_micros'=>900000],$restoredCalls->usage($restored),'A new local binding retains prior usage by stable identity');
 $restoredCalls->reserve($restored, CallConsumer::Staff, new Money('0.10','USD'));$refuses(fn()=>$restoredCalls->reserve($restored, CallConsumer::Staff));
+same([4,5534023222112865484],[CallConsumer::Holding->limit(7),CallConsumer::Holding->limit(PHP_INT_MAX)],'A share is exact for any limit');
 // Each kind of read stops at its own point of one day's calls, for either provider, and orders keep the rest.
 $sharePolicy=new class implements CallReservationPolicy {
     public function limits(AccountBinding $binding):array {return ['daily_call_cap'=>100,'daily_spend_limit_usd'=>'1.00'];}

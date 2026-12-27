@@ -4,7 +4,9 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/commerce.php';require __DIR__.'/Support/native-commerce.php';require __DIR__.'/Support/offer-commerce.php';
 use App\Models\Order;
 use Illuminate\Support\Facades\Log;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutRefreshTimeout, EligibilityUnconfirmed};
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartCheckoutRefresh, CartNotice};
 extract(offerCommerceFixture());$user=commerceUser();$cart=commerceCart($user);
@@ -101,10 +103,11 @@ same(CartCheckoutRefresh::UNCHECKED_TITLE,$notice['title']??null,'An unexpected 
 expect(!str_contains(json_encode($notice),$privateDetail),'The notice withholds internal error detail');
 $offersRecovery($notice);
 
-foreach ([new CheckoutRefreshTimeout,new ReadDeferred] as $removeDomain=>$error) {
+foreach ([new CheckoutRefreshTimeout,new ReadDeferred(CallReservations::SHARE_USED)] as $removeDomain=>$error) {
     $baseline(null);$admission->failure=$error;$show($restored=new App\Livewire\Cart);
     $notice=CartNotice::get($restored);
     same(['risen-price-placeholder.com'],$notice['names'],'A deferred check names the domain');
+    same((bool)$removeDomain,str_contains($notice['text'],Storefront::TODAY),'Only a used-up day sends the customer to tomorrow');
     $offersRecovery($notice);
     $dehydrate($restored,$context);
     same('',$context->memo['domains_quote'],'A deferred check withholds the quote');

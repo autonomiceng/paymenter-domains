@@ -22,6 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, Rea
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeServiceRefusal, NativeUserDeletion};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 
 /** One batch in native Order Creating, after all native user/coupon/product locks. */
 class CartAdmission
@@ -50,7 +51,7 @@ class CartAdmission
         foreach ([\App\Events\CartItem\Creating::class, \App\Events\CartItem\Updating::class] as $event) {
             Event::listen($event, function ($e): void {
                 try { $this->prepare($e->cartItem); }
-                catch (ReadDeferred) { throw new \App\Exceptions\DisplayException(self::READS_BUSY); }
+                catch (ReadDeferred $deferred) { throw new \App\Exceptions\DisplayException($deferred->today() ? Storefront::TODAY : self::READS_BUSY); }
                 catch (\DomainException|\InvalidArgumentException $error) {
                     if (!(Livewire::current() instanceof \App\Livewire\Products\Checkout)) { throw $error; }
                     throw new \App\Exceptions\DisplayException('Your domain offer changed or expired. Search again for a current offer.');

@@ -119,6 +119,8 @@ same(5, $ports->allowance($binding, RequestOrigin::Interactive), 'The allowance 
 same(5, $sends(6, true), 'Price reads stop at their share');
 same([0, 50], [$ports->allowance($binding, RequestOrigin::Interactive), $sends(51, false)], 'Other work still goes after the price share is used, up to our cap');
 same(100, TestReservationPolicy::usage('offer-fixture')['day'], 'Refused sends are not counted');
+$ends = json_decode(DB::table(EnomLiveCallSchema::TABLE)->latest('day')->value('call_counts'), true);
+same([true, $ends['day_until']], [$ends['day_until'] > 0, $ends['catalogue_until']], 'The version before daily shares can still read the counter');
 // A login's 24 hours start on the first send.
 $at = static function (string $time) use ($clock): void {
     $clock->at = $time;

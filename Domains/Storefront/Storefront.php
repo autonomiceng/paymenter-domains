@@ -512,6 +512,8 @@ class Storefront
                 : 'We couldn’t get an answer from the registrar for this name. Retry in a minute.'];
     }
 
+    /** The visitor's or the shop's checks of the day are used up. */
+    public const TODAY = 'We’ve reached today’s limit for domain checks. Try again tomorrow.';
     /** One search request may read for this long in all (its route lock covers it). Enom TEST sometimes needs more than 10 seconds to answer a Check. */
     public const SEARCH_SECONDS = 20;
     /** Admission waits for one search: up to 25 short waits and 4 seconds, leaving the rest of the search deadline for the read. */

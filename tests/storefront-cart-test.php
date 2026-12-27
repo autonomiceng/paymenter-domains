@@ -132,6 +132,10 @@ $cases['handoff'] = static function () use (&$registry, &$environment, &$credent
     resetWire(['reply' => $reply]); $session->forget('domains_notice'); $order($name);
     same('We couldn’t recheck this name just now. Wait a minute, then try again.', $session->get('domains_notice'), 'A busy read budget says to wait a minute, then try again');
     same([0, []], [$cart->items()->count(), $GLOBALS['enomWire']['forms']], 'A busy read budget adds nothing and sends no read');
+    // A used-up share of the day ends tomorrow, not in a minute.
+    $fillReadBudget(0); $perDay = config('domains.enom_test_sends_per_day'); config(['domains.enom_test_sends_per_day' => 1]); $order($name);
+    same([Storefront::TODAY, 0, []], [$session->get('domains_notice'), $cart->items()->count(), $GLOBALS['enomWire']['forms']], 'Adding to the cart names the day when today’s calls are used');
+    config(['domains.enom_test_sends_per_day' => $perDay]);
     $fillReadBudget(48);
     resetWire(['reply' => $reply]); [$response] = $order($name, searches: 60);
     same(route('cart'), $response->getTargetUrl(), 'Add can recheck after both customer and registrar search quotas are full');
