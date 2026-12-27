@@ -21,6 +21,8 @@ final class RenewalRetries
 {
     /** Registrar retries after the first sealed attempt. */
     public const LIMIT = 3;
+    /** The failed try that alerts staff, 25 hours 45 minutes after the first: our daily limits have reset by then, so waiting alone did not help. */
+    public const ALERT_TRY = 9;
     /** The registrar could not be read, or our own limit stopped us before sending: the renewal is tried again on the balance schedule.
      * In the last 3 days it can be sent every try stays 15 minutes apart, and no wait runs past the start or the end of
      * those days. Null once it can no longer be sent. */

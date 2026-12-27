@@ -1,7 +1,6 @@
 <?php
 // Installed live deployment, socket-free cURL; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 require __DIR__.'/enom-wire.php';require_once __DIR__.'/staff-tlds.php';require_once __DIR__.'/native-commerce.php';
 use App\Models\{Currency,Server};
 use Illuminate\Support\Facades\{Auth,Cache,DB,Queue};
@@ -342,17 +341,19 @@ $renewReply=static function(array $p)use($state,$clock):string {
         default=>throw new LogicException('Unexpected live renewal command '.$p['Command']),
     };return '<interface-response><Command>'.$p['Command'].'</Command><ErrCount>0</ErrCount><Done>true</Done>'.$body.'</interface-response>';
 };
-$release=static function()use($renew,$clock):void {DB::transaction(static function()use($renew,$clock):void {$l=Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($renew->domain()->firstOrFail());HeldRelease::release($l['operations']->firstWhere('id',$renew->id),$l,$clock)->requireApplied();});};
 resetWire(['reply'=>$renewReply]);Cache::flush();
-config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_spend_limit_usd'=>'5.00']]]);Cache::flush();$worker->operation($renew->id);same('held',$renew->fresh()->state,'Renewal spend limit holds unsent intent');expect(!in_array('Extend',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Renewal spend limit sends no Extend');expect(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($renew->fresh())->unsealed(),'Renewal spend refusal precedes seal');config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);$release();
-config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_spend_limit_usd'=>null]]]);Cache::flush();$worker->operation($renew->id);same('queued',$renew->fresh()->state,'A paid renewal waits for a readable spend limit, with nothing for staff to release');
-// The day's requests run out and the limit is never raised: only the next UTC day lets the renewal go.
+// First the day's requests run out, then the next day's spend. Neither limit is raised: only the next UTC day lets the renewal go.
+$limited=static fn():array=>[$renew->fresh()->state,$renew->fresh()->safe_code,\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($renew->fresh())->unsealed(),count(array_filter($GLOBALS['enomWire']['forms'],fn($p)=>$p['Command']==='Extend'))];
+$nextDay=static function()use($clock):void {$clock->at=$clock->at->modify('+1 day');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());Cache::flush();};
 $usedToday=static fn():int=>(int)DB::table($liveTable)->where('day',EnomPurchaseSend::day())->value('used');
 while($usedToday()<20){EnomLiveCalls::reserve($binding);}
 config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_call_cap'=>20]]]);resetWire(['reply'=>$renewReply]);Cache::flush();$worker->operation($renew->id);
-same(['queued','renewal_rate_limited',true],[$renew->fresh()->state,$renew->fresh()->safe_code,\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($renew->fresh())->unsealed()],'A Live renewal stopped by our limit goes back in the queue, unsealed');
+same(['queued','renewal_rate_limited',true,0],$limited(),'A Live renewal stopped by our limit goes back in the queue, unsealed');
 $revision=$renew->fresh()->transition_revision;$worker->operation($renew->id);same($revision,$renew->fresh()->transition_revision,'It waits for its next try');same([],$GLOBALS['enomWire']['forms'],'Nothing is sent once the limit is reached');
-$clock->at=$clock->at->modify('+1 day');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());Cache::flush();$worker->operation($renew->id);
+$nextDay();config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_call_cap'=>20,'daily_spend_limit_usd'=>null]]]);Cache::flush();$worker->operation($renew->id);same('queued',$renew->fresh()->state,'A paid renewal waits for a readable spend limit, with nothing for staff to release');
+config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_call_cap'=>20]]]);EnomLiveCalls::reserve($binding,new Paymenter\Extensions\Servers\Domains\Data\Money('95.00','USD'));Cache::flush();$worker->operation($renew->id);
+same(['queued','renewal_rate_limited',true,0],$limited(),'A Live renewal over the rest of the day’s spend limit goes back in the queue, unsealed');$revision=$renew->fresh()->transition_revision;$worker->operation($renew->id);same($revision,$renew->fresh()->transition_revision,'It waits for its next try after the spend limit too');
+$nextDay();$worker->operation($renew->id);
 same('pending',$renew->fresh()->state,'Live renewal acknowledged');same(1,count(array_filter($GLOBALS['enomWire']['forms'],fn($p)=>$p['Command']==='Extend')),'One live Extend');
 same(10000000,(int)DB::table($liveTable)->where('day',EnomPurchaseSend::day())->value('spend_micros'),'Renewal reserves exact admitted USD cost on its UTC day');
 $state->after=true;$state->bill=(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($renew->fresh())->sentAt())->setTimezone(new DateTimeZone('America/Los_Angeles'))->format('n/j/Y g:i:s A');

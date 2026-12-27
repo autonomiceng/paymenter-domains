@@ -169,7 +169,7 @@ final class RenewalExecution
             $l = $locks->facts();
             // A read keeps no error, so a refusal it met is taken from the send check itself.
             $stopped=$error instanceof EnomSendRefused?$error->reason:(EnomPurchaseSend::refusedSince($refusals)?EnomPurchaseSend::refusalReason():null);
-            $limit=$stopped==='over_limit'||$error instanceof CallRefused&&$error->dailyCap!==null;
+            $limit=in_array($stopped,['over_limit','over_spend'],true)||$error instanceof CallRefused&&($error->dailyCap!==null||$error->spend);
             $reason = $limit||$error instanceof ReadDeferred ? RenewalCode::Rate : ($error instanceof RenewalRefused ? $error->reason : RenewalCode::Changed);
             $retry = in_array($reason, [RenewalCode::Rate, RenewalCode::Reads, RenewalCode::Balance, RenewalCode::Changed, RenewalCode::Acceptance], true);
             $cap=$stopped!==null&&!$limit&&(new Accounts(AccountBindings::binding($l['account'])))->featureEnabled('renewal');
