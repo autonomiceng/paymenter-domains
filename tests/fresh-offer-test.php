@@ -52,6 +52,7 @@ $cases['install'] = static function () use (&$user, &$invoice, &$categoryId, &$p
     $receipt = CatalogueActivation::routeState();
     $server = Server::where('extension','Domains')->sole(); same(1, (int) $server->enabled, 'Installing adds the server Paymenter loads the extension through');
     $server->update(['name'=>'Our registrar','enabled'=>false]); $kept = $server->fresh()->getAttributes();
+    $refused = false; try { $server->delete(); } catch (DomainException) { $refused = true; } expect($refused, 'A Domains server cannot be deleted, even before an account is connected');
     $entry->installed(); $entry->upgraded('0.1.0');
     same($kept, Server::where('extension','Domains')->sole()->getAttributes(), 'Installing again or upgrading keeps the existing server and adds none');
     same($receipt, CatalogueActivation::routeState(), 'Repeat lifecycle calls preserve the committed receipt');

@@ -25,7 +25,8 @@ history to force a match.
   Upload the new ZIP over the installed package, keeping the server records. [Verify the upload](#verify-an-upload)
   and check retained domains, invoices and outstanding requests. Follow the [cutover checks](#qualification-and-installed-candidate)
   before restarting workers. For schema changes, check the [baseline and upgrade rules](#stored-schema-changes-before-production)
-  before starting.
+  before starting. If **Domains → Settings → Registrars** is missing afterwards, run
+  `php artisan app:extension:upgrade server Domains` from the Paymenter application directory. It adds the missing server.
 - **Unused installation.** After a backup and drain, when nothing depends on the extension, remove
   `extensions/Servers/Domains/` from the deployment, rebuild any route cache and restart PHP and queue workers.
   Keep the database, its server records and the keys. Upload the same ZIP to reinstall against retained history.
