@@ -57,8 +57,10 @@ $wire=new class($observe) implements Transport {
                 :(in_array($s->fault,['charge','reject_owned'],true)?'':'<Order><OrderID>'.$id.'</OrderID><Result>true</Result><OrderBillAmount>$'.$charge.'</OrderBillAmount><BillDate>'.($s->billDate??'10/18/2026 '.($s->fault==='late'?'5:10:00':'5:00:01').' AM').'</BillDate><OrderDetail>'.$item.'</OrderDetail>'.($s->fault==='duplicate'?'<OrderDetail>'.$item.'</OrderDetail>':'').'</Order>'),
             default=>throw new LogicException('Unexpected observation command'),
         };
-        if ($s->fault === 'rounded') {
-            $data = str_replace($expiry, $expiry.($command === ReadCommand::Order ? 'T11:59:59Z' : 'T12:00:00Z'), $data);
+        if (in_array($s->fault, ['rounded-info', 'rounded-expiry'], true)) {
+            $early = $s->fault === 'rounded-info' ? ReadCommand::Info : ReadCommand::Expiry;
+            $at = $command === $early ? '2027-12-31T23:59:59Z' : '2028-01-01T00:00:00Z';
+            $data = str_replace($expiry, $command === ReadCommand::Order ? '2028-01-01T00:00:01Z' : $at, $data);
         }
         if ($s->fault === 'wrong-day' && $command === ReadCommand::Order) { $data = str_replace($expiry, '2028-01-02', $data); }
         return '<interface-response><Command>'.$command->value.'</Command><ErrCount>0</ErrCount><Done>true</Done>'.$data.'</interface-response>';

@@ -141,7 +141,12 @@ $context = requestContext($binding, CallConsumer::Staff, $clock, limiter: $limit
 try { $readBindings->reader($binding->serverId)->reconcile($attempt, $context); throw new LogicException('Pre-proof refusal was swallowed'); }
 catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) {}
 same([array_slice($proofCommands, 0, 8), 9, 8], [$observe->calls, $limiter->calls, $limiter->released], 'Pre-proof transfer refusal still escapes before order/DNS');
-$op=$prepare(placeholderComFixtureName('full-transfer-placeholder.com'));$observe->fault='rounded';$r=$reconcile->run($op->id);
+$op = $prepare(placeholderComFixtureName('rounded-transfer-placeholder.com'));
+$observe->fault = 'rounded-info';
+same('succeeded', $reconcile->run($op->id)->state, 'The dedicated expiry proves the exact year when Info rounds a second earlier');
+$op = $prepare(placeholderComFixtureName('full-transfer-placeholder.com'));
+$observe->fault = 'rounded-expiry';
+$r = $reconcile->run($op->id);
 expect(isset($op->payload['epp']) && !array_key_exists('epp', $r->fresh()->payload), 'Confirmed completion clears the saved transfer code');
 same($op->acquisitionAttempt()->digest(), $r->acquisitionAttempt()->digest(), 'Completion keeps the original request fingerprint');
 same($op->acquisitionAttemptFacts()->requestDigest, $r->acquisitionAttemptFacts()->requestDigest, 'Completion keeps the sealed digest');

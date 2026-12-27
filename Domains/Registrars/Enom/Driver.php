@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
+use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Capabilities, Capability, CostUnit, Discrepancy, Disposition, DomainSnapshot,
     DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, Query, QuoteEvidence, ReconciliationResult, RenewalStatus, TransferStatus, RejectionBasis, RequestContext, ResultReason, SendState, Support};
@@ -201,7 +202,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
     public function confirmRenewalExpiry(string $name, RequestContext $context): bool
     { return $this->expiry($name, $context)->status === 'success'; }
 
-    public function expiry(string $name, #[\SensitiveParameter] RequestContext $context): ReadResult
+    public function expiry(string $name, #[\SensitiveParameter] RequestContext $context, ?string $termDay = null): ReadResult
     {
         [, $parts, $domain] = $this->identity($name, $context);
         if ($domain?->owned !== true) { return $this->result(null); }
@@ -211,6 +212,11 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
         // Keep even a conflicting observation above to prevent another send. Only agreement proves completion.
         if (!Expiry::same($domain->expiry, $expiry)) { return $this->result(null); }
         $verified = $domain->expiry->precision === ExpiryPrecision::Instant ? $domain->expiry : $expiry;
+        // Rounding can straddle UTC midnight. Use an observed instant on the exact term day, never an adjacent day as a substitute.
+        if ($expiry->precision === ExpiryPrecision::Instant && substr($verified->value, 0, 10) !== $termDay
+            && substr($expiry->value, 0, 10) === $termDay) {
+            $verified = $expiry;
+        }
         return $this->result(['name' => $name, 'owned' => true, 'provider_reference' => $domain->providerReference, 'expiry' => $verified]);
     }
     public function contacts(string $name, #[\SensitiveParameter] RequestContext $context): ReadResult
@@ -350,7 +356,10 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
         }
         if ($domain?->owned === true) {
             // The expiry read can fail or lag after the info read showed a renewed date; the context keeps that date.
-            $expiry = $this->expiry($attempt->query->name, $context)->facts();
+            $termDay = $attempt->beforeExpiry
+                ? TermSupport::extend(new \DateTimeImmutable($attempt->beforeExpiry->value), $attempt->query->years)->format('Y-m-d')
+                : null;
+            $expiry = $this->expiry($attempt->query->name, $context, $termDay)->facts();
             $domain = new DomainSnapshot($this->binding(), $attempt->query->name, true,
                 ($expiry['provider_reference'] ?? null) === $domain->providerReference ? ($expiry['expiry'] ?? null) : null,
                 $domain->providerAutoRenew, $domain->privacy, $domain->locked, $domain->providerReference,
