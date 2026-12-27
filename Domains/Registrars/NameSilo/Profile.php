@@ -25,7 +25,7 @@ final class Profile
     {
         return new RegistrarProfile(
             name: self::NAME, dnsName: 'NameSilo DNSOwl', registryName: 'namesilo', authCodeTo: 'admin',
-            credentialLabels: ['api_key'=>'NameSilo API key'],
+            credentialLabels: ['api_key'=>'NameSilo API key'], editableCallLimits: false,
             probeWarning: 'For NameSilo, a successful balance read confirms the key works. It does not confirm who owns the account. Registrar requests and sales stay unchanged.',
             connectionWarning: 'Checks the key with one balance read, then saves it. This does not confirm who owns the account.',
             contactLimits: array_combine(ContactDetails::FIELDS,[32,32,64,128,128,64,64,16,4,128,32]),

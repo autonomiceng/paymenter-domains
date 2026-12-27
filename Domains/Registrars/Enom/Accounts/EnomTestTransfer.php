@@ -11,8 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
  * enabled() and accepted() gate new work; Live captured attempts reconcile under catalogue authority. */
 final class EnomTestTransfer
 {
-    public static function enabled(AccountBinding $b): bool { return (new Accounts($b))->purchaseEnabled('transfer'); }
-    public static function accepted(AccountBinding $b): bool { return (new Accounts($b))->purchaseAccepted('transfer'); }
+    public static function enabled(AccountBinding $b): bool { return (new Accounts($b))->featureEnabled('transfer'); }
+    public static function accepted(AccountBinding $b): bool { return (new Accounts($b))->featureAccepted('transfer'); }
     /** TLDs with Transfers on in TLDs & pricing, once the account may take transfers. A catalogue that can't be read throws. @return list<string> */
     public static function endings(int $serverId): array
     {

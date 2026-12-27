@@ -16,7 +16,7 @@ final class Profile
     {
         return new RegistrarProfile(
             name: self::NAME, dnsName: 'Enom DNS', registryName: 'enom', authCodeTo: 'registrant',
-            credentialLabels: ['uid'=>'Enom user ID','token'=>'Enom API token'],
+            credentialLabels: ['uid'=>'Enom user ID','token'=>'Enom API token'], editableCallLimits: true,
             contactLimits: array_fill_keys(ContactDetails::FIELDS, ContactDetails::FIELD_LIMIT),
             stateRequired: false, stateCodeCountries: [], localPhoneCountries: [], usFields: ['category'=>'us_nexus','purpose'=>'us_purpose','country'=>'global_cc_us'], describesRegistryFields: true, profileFirst: false, reservesSends: false, pricesImports: true, testTransfersWaitForFunds: true,
             maxNameservers: Registration::MAX_NAMESERVERS, nameservers: array_map(static fn(int $i) => 'dns'.$i.self::DNS_SUFFIX, range(1,5)),

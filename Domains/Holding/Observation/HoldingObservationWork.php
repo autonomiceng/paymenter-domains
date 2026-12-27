@@ -4,19 +4,16 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\BackgroundReads;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, BackgroundReads};
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomTestManagement, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
@@ -70,9 +67,7 @@ final class HoldingObservationWork
     {
         if(!$account||!$account->processing_enabled||$account->account_fingerprint!==$d->account_fingerprint||!$serverOn()){return null;}
         try {
-            $binding=AccountBindings::binding($account);
-            if((TestCatalogue::testDeployment($binding)||EnomLive::deployment($binding))
-                &&!EnomTestManagement::accepted($binding)){return null;}
+            if (!(new Accounts(AccountBindings::binding($account)))->recordDiscoveryAccepted()) { return null; }
         } catch (\Exception) { return null; }
         $job=$current();
         if ($job===null||$job->safe_code==='records_disabled') { return null; }
@@ -180,7 +175,7 @@ final class HoldingObservationWork
         $account=Account::where('server_id',$queue->server_id)->firstOrFail();
         if($account->account_fingerprint!==$queue->account_fingerprint){throw new \DomainException(self::QUEUE_BINDING_CHANGED);}
         $b=AccountBindings::binding($account);
-        if(!EnomTestManagement::accepted($b)&&(EnomTestRegistration::enabled($b)||EnomTestRenewal::enabled($b)||EnomTestTransfer::enabled($b))){return 'read_deferred';}
+        if((new Accounts($b))->deferObservation()){return 'read_deferred';}
         $this->discover($queue,$guard); if($catalogue){$catalogue();}
         if(!FairDueScan::room(250)){return 'read_deferred';}
         // Background refreshes leave the account's checkout share and read again once the UTC day turns. Public registry

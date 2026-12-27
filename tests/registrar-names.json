@@ -1,9 +1,6 @@
 {
- "Admin/Actions/SettingsActions.php": 1,
- "Admin/Pages/RegistrarAccount.php": 1,
  "Data/AccountBinding.php": 1,
  "Models/Account.php": 1,
  "Staff/Requests/Labels.php": 1,
- "Staff/Settings/RegistrarFacts.php": 2,
  "Support/DemoData.php": 3
 }

@@ -11,6 +11,7 @@ final readonly class RegistrarProfile
     public const COMMON_DS = ['algorithm'=>[3,5,7,8,10,12,13,14], 'digest_type'=>[1,2]];
 
     /** @param array<string,string> $credentialLabels Staff label for each API credential field.
+     * @param bool $editableCallLimits Staff can edit the call limits for a login. Otherwise the account shows a breakdown of calls.
      * @param array<string,int> $contactLimits
      * @param array{algorithm:list<int>,digest_type:list<int>} $dsTypes
      * @param list<string> $basicFamilies Record families returned without extended reads.
@@ -28,7 +29,7 @@ final readonly class RegistrarProfile
      * @param ?array $testRenewalHistory Order history values staff may accept from a held TEST renewal. Synthetic, never measured, so never Live.
      */
     public function __construct(
-        public string $name, public string $dnsName, public string $registryName, public string $authCodeTo, public array $credentialLabels,
+        public string $name, public string $dnsName, public string $registryName, public string $authCodeTo, public array $credentialLabels, public bool $editableCallLimits,
         public array $contactLimits, public bool $stateRequired, public array $stateCodeCountries, public array $localPhoneCountries,
         public int $maxNameservers, public array $nameservers, public ?string $dnsSuffix,
         public bool $implicitNameservers, public bool $resetToDefault, public bool $transferCustomNameservers,

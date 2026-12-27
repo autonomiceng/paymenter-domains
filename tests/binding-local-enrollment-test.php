@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
 use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LocalAccountEnrollment};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
@@ -59,7 +59,7 @@ same([[WireEnvironment::Live, WireContext::Interactive, 'getAccountBalance', [],
 foreach ([Environment::Live, Environment::Test] as $bootEnvironment) {
     config(['domains.namesilo_account.environment' => $bootEnvironment->value]);
     $bootRegistry = new RegistrarRegistry;
-    LocalAccountEnrollment::bootstrap($bootRegistry, $wire);
+    RegistrarFactories::bootstrapNameSilo($bootRegistry, $wire);
     $before = count($wire->calls); $authenticated = false;
     try { $bootRegistry->authenticate('namesilo', $bootEnvironment, ['api_key' => 'placeholder-bootstrap-key']); $authenticated = true; }
     catch (DomainException) { /* Report missing bootstrap transport/composition through the assertion below. */ }

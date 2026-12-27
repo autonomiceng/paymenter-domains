@@ -7,7 +7,7 @@ The shared preview depends on `Contracts/AdoptionSource`, selected through the r
 explicit import factory. `AccountBindings` rechecks the binding, current credentials and
 site before construction and after the unlocked read. A general reader or balance-only
 composition cannot supply import authority. Enom and NameSilo each have one
-(`RegistrarFactories::enomAdoption` and `nameSiloAdoption`).
+(`RegistrarFactories::enomAdoption` and `bootstrapNameSilo`).
 
 `Data/Adoption/AdoptionReadback` carries the exact name/account, nullable opaque reference,
 expiry with precision/provenance, explicit auto-renew/ordinary/hold/redemption facts

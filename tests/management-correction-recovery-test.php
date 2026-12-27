@@ -4,7 +4,7 @@ declare(strict_types=1);
 $fixtureRegistrars=['enom'];
 require __DIR__.'/Support/management.php';
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{EnomTestManagement, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{CorrectionWork, DomainManagement};
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 
@@ -15,7 +15,7 @@ $management=new DomainManagement($bindings,$clock,new WriteFeatures(management:t
 $state->renew=true;$original->update(['policy'=>[...$original->policy,'reconciliation'=>[...($original->policy['reconciliation']??[]),'observed_corrections'=>['auto_renew']]]]);
 $b=$driver->capabilities()->binding;
 $driver=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($b,$exchange,testManagement:true);
-expect(EnomTestManagement::accepted($b),'A Test account on a Test site sends corrections with nothing saved for them');
+expect($driver->acceptsChanges($b),'A Test account on a Test site sends corrections with nothing saved for them');
 $before=$nativeMoney();
 commerceReject(fn()=>$management->request($user,$d->id,'auto_renew_off',[],hash('sha256','manual-before-correction'),$driver));
 commerceReject(fn()=>$management->request($user,$d->id,'auto_renew_off',[],hash('sha256','forged-before-correction'),$driver,correction:'missing-original'));

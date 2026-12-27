@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, Quer
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{IdentityRefused, LocalAccountEnrollment, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\IdentityRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestRegistration, EnomTestTransfer, EnomTestWriteReservation};
 /** Account-bound registrar composition; local enrollment authenticates a key without claiming provider identity.
@@ -87,13 +87,13 @@ final class RegistrarFactories
     /** Deployment opt-in. No default environment and no spending or scheduler port registration. */
     public static function bootstrap(RegistrarRegistry $registry): bool
     {
-        $sandbox=LocalAccountEnrollment::bootstrap($registry) || NameSiloSandbox::bootstrap($registry);
-        $environment = \Paymenter\Extensions\Servers\Domains\Data\Environment::tryFrom((string)config('domains.enom_identity.environment', ''));
-        if (!$environment) { return $sandbox; }
+        $nameSilo=self::bootstrapNameSilo($registry) || NameSiloSandbox::bootstrap($registry);
+        $environment = Environment::tryFrom((string)config('domains.enom_identity.environment', ''));
+        if (!$environment) { return $nameSilo; }
         $registry->register('enom', RegistrarRegistry::CREDENTIAL_KEYS['enom'], new Enom\AccountVerifier($environment),
             static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\CataloguePreview {
                 if ($binding->environment !== $environment) { throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED); }
-                if (!TestCatalogue::enabled($binding)) { throw new \DomainException(self::TEST_CATALOGUE_OFF); }
+                if (!Enom\Catalogue::readable($binding)) { throw new \DomainException(self::TEST_CATALOGUE_OFF); }
                 $endings = self::endings($binding);
                 $driver=new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), $endings);
                 return new Enom\CataloguePreview($driver, EnomTestRegistration::runtimeEnabled($binding));
@@ -119,12 +119,29 @@ final class RegistrarFactories
             return new Enom\EnomAdoptionReader($binding, $credentials['uid'], $credentials['token'], Enom\ReadAdapter::transport(), $clock, Runtime::limiter());
         };
     }
-    /** NameSilo import reads through the deployment's admitted read runtime, with the same clock and read limiter as Enom's.
-     * @param \Closure(AccountBinding, Clock): \Closure $runtime */
-    public static function nameSiloAdoption(\Closure $runtime): \Closure
+    /** Local enrollment shares one admitted read runtime between domain and import reads. */
+    public static function bootstrapNameSilo(RegistrarRegistry $registry, ?NameSilo\Api\DeadlineTransport $transport = null): bool
     {
-        return static fn(AccountBinding $binding, #[\SensitiveParameter] array $credentials, Clock $clock): NameSilo\NameSiloAdoptionReader =>
-            NameSilo\NameSiloAdoptionReader::factory($runtime($binding, $clock), Runtime::limiter())($binding, $credentials, $clock);
+        $environment = Environment::tryFrom((string) config('domains.namesilo_account.environment', ''));
+        if (!$environment) { return false; }
+        if (NameSiloSandbox::enabled()) { throw new \DomainException('Choose one NameSilo enrollment composition.'); }
+        $runtime = static function(AccountBinding $binding, Clock $clock) use ($environment): \Closure {
+            if($binding->environment!==$environment){throw new \DomainException('Credential environment changed.');}
+            return $environment===Environment::Test?NameSilo\TestRuntime::reader($binding,$clock):NameSilo\LiveRuntime::reader($binding,$clock);
+        };
+        $registry->register('namesilo', RegistrarRegistry::CREDENTIAL_KEYS['namesilo'], new NameSilo\AccountVerifier,
+            static fn(AccountBinding $binding): NameSilo\Driver => $runtime($binding, app(Clock::class))($binding),
+            static function (AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): NameSilo\Driver {
+                if ($binding->environment !== $environment) { throw new \DomainException('Credential environment changed.'); }
+                if($environment===Environment::Live){
+                    return (NameSilo\LiveRuntime::reader($binding,app(Clock::class)))($binding);
+                }
+                return new NameSilo\Driver(new NameSilo\Client($binding, $credentials['api_key']), []);
+            }, false,
+            adoptionReaderFactory: static fn(AccountBinding $binding, #[\SensitiveParameter] array $credentials, Clock $clock): NameSilo\NameSiloAdoptionReader =>
+                NameSilo\NameSiloAdoptionReader::factory($runtime($binding, $clock), Runtime::limiter())($binding, $credentials, $clock),
+            authenticator: new NameSilo\CredentialAuthenticator($environment, $transport), readerEnvironment: $environment);
+        return true;
     }
     /** Enom uses these suffixes for read/reconciliation parsing. Sending has separate fresh-fact gates. */
     private static function endings(AccountBinding $b): array

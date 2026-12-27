@@ -11,17 +11,19 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, EnomLiveActivation, EnomTestManagement, TestCatalogue, WriteAcceptance, WriteFeatures,
+    AccountBindings, EnomLiveActivation, WriteAcceptance, WriteFeatures,
 };
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Catalogue;
 /** Built-in deployment policy. Staff owns catalogue acceptance and processing. */
 final class EnomTestRegistration
 {
     public static function enabled(AccountBinding $binding): bool
-    { return EnomLive::enabled($binding,'registration') || TestCatalogue::testDeployment($binding); }
+    { return EnomLive::enabled($binding,'registration') || Catalogue::testDeployment($binding); }
     public static function runtimeEnabled(AccountBinding $binding): bool
     {
         return $binding->registrarKey === 'enom' && (self::enabled($binding) || EnomTestRenewal::enabled($binding)
-            || EnomTestManagement::enabled($binding) || EnomTestTransfer::enabled($binding) || self::recoveryEnabled($binding));
+            || (new Accounts($binding))->featureEnabled('management') || EnomTestTransfer::enabled($binding) || self::recoveryEnabled($binding));
     }
     /** New sales need the selected Live acceptance; enabled() also serves retained-attempt reads. */
     public static function sellable(AccountBinding $binding): bool
@@ -29,7 +31,7 @@ final class EnomTestRegistration
     /** Catalogue authority can observe a retained sealed attempt after every write opt-in is removed. */
     public static function recoveryEnabled(AccountBinding $binding): bool
     {
-        if(!TestCatalogue::enabled($binding)){return false;}
+        if(!Catalogue::readable($binding)){return false;}
         $open=Operation::where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)->whereIn('state',OperationEvent::UNCONFIRMED);
         // Renewals and purchases read seals from the ledger.
         if(OperationAttempts::sealedMany((clone $open)->where('action','renew')->pluck('id')->all(),StepKey::renew())!==[]){return true;}
@@ -79,9 +81,14 @@ final class EnomTestRegistration
         $protocolAcceptance=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::registrationAcceptance($binding);
         if(!$protocolAcceptance['batch_route']||$protocolAcceptance['interval_seconds']<25){throw new \DomainException('TEST registration acceptance evidence is unavailable.');}
         $protocolProbe=static fn(AccountBinding $current,bool $lock,?\Paymenter\Extensions\Servers\Domains\Data\Query $query=null):bool=>$binding->matches($current)&&self::protocolEvidence($current,$protocolAcceptance)&&($query?->action!==\Paymenter\Extensions\Servers\Domains\Data\Action::Transfer||EnomTestTransfer::accepted($current));
-        return app(AccountBindings::class)->enomRuntimeFactory($binding,app(Clock::class),new WriteFeatures(registration:self::sellable($binding),transfer:EnomTestTransfer::enabled($binding),renewal:EnomTestRenewal::enabled($binding),management:EnomTestManagement::enabled($binding)),
+        $features = new WriteFeatures(
+            registration: self::sellable($binding), transfer: EnomTestTransfer::enabled($binding),
+            renewal: EnomTestRenewal::enabled($binding), management: (new Accounts($binding))->featureEnabled('management'),
+        );
+        return app(AccountBindings::class)->enomRuntimeFactory($binding, app(Clock::class), $features,
             new WriteAcceptance($binding,true,$protocolAcceptance['batch_route'],$protocolAcceptance['interval_seconds'],null,$protocolProbe),
-            EnomTestRenewal::enabled($binding)?EnomTestRenewal::acceptance($binding):new RenewalAcceptance($binding),app(TransferPrecheck::class),EnomTestManagement::enabled($binding),true);
+            $features->renewal ? EnomTestRenewal::acceptance($binding) : new RenewalAcceptance($binding),
+            app(TransferPrecheck::class), $features->management, true);
     }
     private static function protocolEvidence(AccountBinding $binding,array $protocol): bool
     {

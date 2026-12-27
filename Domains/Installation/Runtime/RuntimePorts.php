@@ -6,16 +6,13 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{CorrectionWork, DomainManagement};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeCandidates, RuntimeDispatch};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, EnomTestManagement, LiveReservations, TestCatalogue,
-};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveReservations};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\AcquisitionPorts;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol, ObservationReader};
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RenewalWriter};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarFactories, RenewalWriter};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalCompletion, RenewalExecution};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 /** Deployment-owned, account-bound executors. Absent acceptance is a hard refusal, never a sender fallback. */
 final class RuntimePorts
 {
@@ -51,7 +48,10 @@ final class RuntimePorts
     private function ready(Account $account): ?array
     { try { return $this->composition($account); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return null; } }
     public function recordDiscoveryAccepted(Account $account): bool
-    { return $this->accepted($account)&&(isset($this->factories[$account->account_fingerprint])||(!TestCatalogue::testDeployment(AccountBindings::binding($account))&&!EnomLive::deployment(AccountBindings::binding($account)))||EnomTestManagement::accepted(AccountBindings::binding($account))); }
+    {
+        return $this->accepted($account) && (isset($this->factories[$account->account_fingerprint])
+            || (new Accounts(AccountBindings::binding($account)))->recordDiscoveryAccepted());
+    }
     private function boundComposition(AccountBinding $expected): array
     {
         $binding = AccountBindings::binding(Account::pageOrFail($expected->serverId));

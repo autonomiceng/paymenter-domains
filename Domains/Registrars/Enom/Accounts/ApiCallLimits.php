@@ -9,22 +9,6 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 /** Our runaway guard. Staff caps live on the one account row for each environment and login. */
 final class ApiCallLimits
 {
-    public static function usage(\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $binding): ?array
-    {
-        try {
-            $account = Account::where('server_id', $binding->serverId)->sole();
-            if (EnomLive::deployment($binding)) {
-                $cap = EnomLive::account($binding)['daily_call_cap'] ?? 0;
-                $used = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations::loginUsage('enom', $account->stable_identity, Environment::Live);
-                return ['used' => $used, 'limit' => is_int($cap) && $cap > 0 ? $cap : 0];
-            }
-            if (($uid = TestReservationPolicy::login($account)) === null) { return null; }
-            $usage = TestReservationPolicy::usage($uid);
-            if ($usage['day'] === null || $usage['day_limit'] === null || $usage['minute_limit'] === null) { return null; }
-            return ['used' => $usage['day'], 'limit' => $usage['minute_limit'] === 0 ? 0 : $usage['day_limit']];
-        } catch (\Exception) { return null; }
-    }
-
     // Matches the existing TEST physical guard's upper bound. Staff cannot turn either guard off or remove its ceiling.
     public const MAX=100000;
     private static function query(Environment $environment,string $uid): \Illuminate\Database\Query\Builder

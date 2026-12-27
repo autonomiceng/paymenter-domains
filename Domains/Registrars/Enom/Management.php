@@ -4,29 +4,39 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementRequest, ManagementResult, ManagementStopped};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementDeferred, ManagementRequest, ManagementResult, ManagementStopped};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueRecords, OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{BalanceReads, EnomTestManagement};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceReads;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestWriteReservation};
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Capabilities, Capability, RequestContext, Support,
+    AccountBinding, Capabilities, Capability, Environment, RequestContext, Support,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, ReadFailure};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, ManagementCommand as M, ProtocolResult, ReadCommand as R, ResponseParser};
 final class Management extends ManagementProtocol
 {
     public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange, private readonly bool $testManagement = false)
     { parent::__construct($binding, $exchange); }
     protected function changeAccepted(AccountBinding $current): bool
-    { return !$this->testManagement || EnomTestManagement::accepted($current); }
+    { return !$this->testManagement || (new Accounts($current))->featureAccepted('management'); }
     protected function checkChange(AccountBinding $current, string $action, bool $correction): void
-    { if ($this->testManagement) { EnomTestManagement::requireAction($current, $action, $correction); } }
+    {
+        if (!$this->testManagement) { return; }
+        $message = ($current->environment === Environment::Live ? 'Live' : 'TEST').' management acceptance required.';
+        if (!$this->changeAccepted($current)) { throw new ManagementDeferred($message); }
+        // The engine validates the original acquisition's funding, ownership and frozen correction link.
+        if (!in_array($action, ['nameservers','lock','privacy_enable','privacy_disable','contacts','forwarding',
+            'auth_code_email','dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'], true)
+            && !($correction && $action === 'auto_renew_off')) {
+            throw new \DomainException($message);
+        }
+    }
     protected function withinProviderReservation(Operation $op, \Closure $work): mixed
     {
         $enter = fn() => $work(EnomTestCalls::refusalGeneration());
-        if (!$this->testManagement || !EnomTestManagement::enabled($this->binding)) { return $enter(); }
+        if (!$this->testManagement || !(new Accounts($this->binding))->featureEnabled('management')) { return $enter(); }
         if (!$this->matchesOperation($op)) { throw new WriteHeld('write_acceptance_required'); }
         return EnomTestWriteReservation::run($this->binding, 'management', (int)$op->id, $enter);
     }

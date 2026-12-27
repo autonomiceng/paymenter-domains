@@ -376,8 +376,8 @@ final class TestReadiness extends TestCommand
         $nameSilo = $binding->registrarKey === 'namesilo';
         $check('registration', Offers::salesFeature($binding, 'register', true),
             'turn on TEST registration and the '.($nameSilo ? 'NameSilo' : 'Enom').' catalogue in the site config');
-        $check('renewal_review', $settings->purchaseAccepted('renewal'), 'run domains:test-prepare');
-        $check('management_review', $settings->managementAccepted(), 'run domains:test-prepare');
+        $check('renewal_review', $settings->featureAccepted('renewal'), 'run domains:test-prepare');
+        $check('management_review', $settings->featureAccepted('management'), 'run domains:test-prepare');
         $check('owner_renewals', SiteRules::on('early_renewal'), 'run domains:test-rules');
         $refresh = $nameSilo ? 'sync NameSilo prices in the staff panel' : 'run domains:test-refresh';
         // Prices from a good read are applied over several turns. The saved ones still sell until they expire.

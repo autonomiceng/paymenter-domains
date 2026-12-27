@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Api\ReadCommand as Eno
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Profile as NameSiloProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, EnomLiveActivation, EnomTestManagement, LocalAccountEnrollment, TestCatalogue,
+    AccountBindings, EnomLiveActivation, LocalAccountEnrollment,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomLive, EnomTestRegistration, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
@@ -69,20 +69,20 @@ final readonly class Accounts
     public function lateRenewalAvailable(): bool
     {
         return $this->binding->registrarKey === 'enom' ? EnomLateRenewal::available($this->binding)
-            : RegistrarRegistry::lateRenewal($this->binding->registrarKey) && $this->purchaseAccepted('renewal');
+            : RegistrarRegistry::lateRenewal($this->binding->registrarKey) && $this->featureAccepted('renewal');
     }
 
-    public function purchaseEnabled(string $feature): bool
+    public function featureEnabled(string $feature): bool
     {
         $b = $this->binding;
-        return EnomLiveActivation::featureEnabled($b, $feature) || TestCatalogue::testDeployment($b);
+        return EnomLiveActivation::featureEnabled($b, $feature) || Offers::enomTestDeployment($b);
     }
 
-    /** Whether the account may send this purchase: the site composes it and, on Live, its approval stands. A Live transfer also needs its dated answer. */
-    public function purchaseAccepted(string $feature): bool
+    /** Whether the account may use this feature: the site composes it and, on Live, its approval stands. A Live transfer also needs its dated answer. */
+    public function featureAccepted(string $feature): bool
     {
         $b = $this->binding;
-        return $this->purchaseEnabled($feature) && ($b->environment !== Environment::Live || EnomLiveActivation::accepts($b, $feature));
+        return $this->featureEnabled($feature) && ($b->environment !== Environment::Live || EnomLiveActivation::accepts($b, $feature));
     }
 
     /** Whether renewal invoices go out by themselves for this account: Registrar requests are on and nothing holds them. */
@@ -94,11 +94,22 @@ final readonly class Accounts
     public static function holdsRenewalInvoices(AccountBinding $binding): bool
     {
         $site = config($binding->registrarKey === 'enom' ? 'domains.enom_identity.environment' : 'domains.namesilo_account.environment');
-        return Environment::tryFrom((string) $site) !== null && !(new self($binding))->purchaseAccepted('renewal');
+        return Environment::tryFrom((string) $site) !== null && !(new self($binding))->featureAccepted('renewal');
     }
 
-    public function managementAccepted(): bool
-    { return EnomTestManagement::accepted($this->binding); }
+    /** Built-in Enom discovery needs management acceptance. Other runtimes supply their own reader. */
+    public function recordDiscoveryAccepted(): bool
+    {
+        return (!Offers::enomTestDeployment($this->binding) && !EnomLive::deployment($this->binding))
+            || $this->featureAccepted('management');
+    }
+
+    /** A runtime with purchases enabled waits for management before refreshing holdings. */
+    public function deferObservation(): bool
+    {
+        return !$this->featureAccepted('management') && (EnomTestRegistration::enabled($this->binding)
+            || $this->featureEnabled('renewal') || $this->featureEnabled('transfer'));
+    }
 
     public function balanceReader(AccountBindings $bindings, ?Account $refresh = null): RegistrarDriver
     {
