@@ -192,7 +192,9 @@ final class OfferState
         $actions = self::soldActions($tld, $defaults, $policy);
         if (!$actions) { return []; }
         $intent = self::intent($tld, $defaults);
-        return [$actions, in_array('register', $actions, true) ? ($intent->longest ?? $intent->defaultLongest) : null,
+        // The cost ceiling also tests registration terms when only transfers are on sale.
+        $terms = in_array('register', $actions, true) || $intent->maxAnnualCost !== null;
+        return [$actions, $terms ? ($intent->longest ?? $intent->defaultLongest) : null,
             PricingRule::wholesale($intent->maxAnnualCost)];
     }
 

@@ -53,4 +53,18 @@ $before = $rev()->offer;
 $worker->accountTurn($binding->serverId);
 same([$before + 1, $unchanged[1]], [$rev()->offer, $netRev()->offer], 'Only the ending newly put on sale publishes');
 expect($onSale(), 'Once republished, the wider default sells it');
+// A transfer-only seller still checks the annual cost of every allowed registration term.
+$ports->apply(Edit::seller($binding, 'com', ['transfer']), $rev());
+$ports->apply(Edit::override($binding, 'com', new Intent(sell: true, transfers: true)), $rev());
+$clock->instant = $now = $now->modify('+1 second');
+$ports->apply(new FeedObserved($binding, 'com', [
+    new Cost('register', 3, true, '60.0000', CostUnit::TermTotal, 'synthetic', $now, $now->modify('+1 day')),
+]), $rev());
+$limit = static fn (int $years) => new Intent(defaultLongest: $years, defaultTransfers: true, maxAnnualCost: PricingRule::wholesale('10'));
+$ports->apply(Edit::defaults($binding, 'com', $limit(3)), $rev());
+$worker->accountTurn($binding->serverId);
+commerceReject(static fn () => $storefront->offer('com', 'transfer', 1));
+$ports->apply(Edit::defaults($binding, 'com', $limit(1)), $rev());
+$worker->accountTurn($binding->serverId);
+expect($storefront->offer('com', 'transfer', 1) !== null, 'Removing the costly three-year term reopens the transfer');
 $nativeSuccessful = true;
