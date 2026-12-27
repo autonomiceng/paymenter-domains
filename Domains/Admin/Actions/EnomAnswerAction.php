@@ -24,7 +24,7 @@ final class EnomAnswerAction
     public static function label(Operation $op): string
     { return 'Resolve with '.PaidUncertainty::registrar($op).' support'; }
     public static function button(Operation $op): string
-    { return $op->action !== 'transfer' ? 'Record answer' : (Answers::unprovedTransfer($op, PurchaseFinalAnswer::attempt($op)) ? 'Record order number' : self::label($op)); }
+    { return $op->action !== 'transfer' ? 'Record answer' : (Answers::unprovedTransfer($op) ? 'Record order number' : self::label($op)); }
     /** The page passes its settings review stamp and the renewal attempt it already read. */
     public static function make(Operation $op,string $stamp,?RenewalAttempt $renewal=null,?string $identity=null): Action
     {

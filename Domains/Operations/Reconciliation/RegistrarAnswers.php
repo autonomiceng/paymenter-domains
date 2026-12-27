@@ -112,12 +112,15 @@ final class RegistrarAnswers
     }
 
     /** A transfer Enom shows completed under its own number, whose order the checks could not prove. Staff can then name the order. */
-    public static function unprovedTransfer(Operation $op, ?AttemptFacts $facts): bool
+    public static function unprovedTransfer(Operation $op): bool
     {
-        $attempt = $op->acquisitionAttempt();
-        return $facts && $attempt?->facts->token == $facts->token && PurchaseFinalAnswer::transferCompleted($op, $facts)
-            && in_array($op->state, OperationEvent::UNCONFIRMED, true) && Operations::worker($op) === null
-            && $op->provider_order_id === null && $attempt->answer() === null && $attempt->reconciliation() === null;
+        if ($op->action !== 'transfer' || !in_array($op->state, OperationEvent::UNCONFIRMED, true) || $op->provider_order_id !== null
+            || Operations::worker($op) !== null) { return false; }
+        try {
+            $facts = PurchaseFinalAnswer::attempt($op, DB::transactionLevel() > 0); $attempt = $op->acquisitionAttempt();
+            return $facts && $attempt?->facts->token == $facts->token && PurchaseFinalAnswer::transferCompleted($op, $facts)
+                && $attempt->answer() === null && $attempt->reconciliation() === null;
+        } catch (DecryptException|\JsonException|\DomainException) { return false; }
     }
 
     public static function capturedReference(Operation $op): ?string
@@ -134,10 +137,7 @@ final class RegistrarAnswers
     {
         if (!Accounts::known($op->registrar_key)) { return false; }
         try {
-            if ($op->action === 'transfer') {
-                return TransferRejections::eligible($op, $money)
-                    || self::unprovedTransfer($op, PurchaseFinalAnswer::attempt($op, DB::transactionLevel() > 0));
-            }
+            if ($op->action === 'transfer') { return TransferRejections::eligible($op, $money) || self::unprovedTransfer($op); }
             if ($op->action === 'register') {
                 if (self::correction($op, money: $money)) { return true; }
                 $facts = PurchaseFinalAnswer::attempt($op, DB::transactionLevel() > 0);
@@ -227,7 +227,7 @@ final class RegistrarAnswers
     {
         if ((!$facts && $op->action !== 'renew') || !self::readable($op)) { return []; }
         $transfer = $op->action === 'transfer';
-        $results = $correction || ($transfer && !self::unprovedTransfer($op, $facts)) ? [] : ['accepted'=>['confirmed'=>$transfer ? 'you completed this transfer' : 'you processed this request',
+        $results = $correction || ($transfer && !self::unprovedTransfer($op)) ? [] : ['accepted'=>['confirmed'=>$transfer ? 'you completed this transfer' : 'you processed this request',
             'order_reference'=>'order number', ...(Profiles::of($op->registrar_key)?->replyNamesOrder === false ? ['processed_at'=>'processing time with its UTC offset'] : []), 'evidence'=>'']];
         if ($results && ($match = $op->provider_order_id ?? self::capturedReference($op)) !== null) { $results['accepted']['match'] = $match; }
         if ($op->action === 'renew') {

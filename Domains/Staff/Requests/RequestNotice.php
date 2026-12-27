@@ -102,7 +102,7 @@ final class RequestNotice
     /** A transfer the registrar shows completed or rejected, or an answer to confirm against the latest details. */
     private static function registrarAnswer(Operation $op): ?array
     {
-        if ($op->action==='transfer' && RegistrarAnswers::unprovedTransfer($op,PurchaseFinalAnswer::attempt($op))) {
+        if (RegistrarAnswers::unprovedTransfer($op)) {
             $who=PaidUncertainty::registrar($op);
             return ['title'=>$who.' shows this transfer completed, but its order could not be matched. Check its status again, or record the order number from '.$who.'’s order list.',
                 'tone'=>'warning','action'=>RequestOffers::statusAction($op),
