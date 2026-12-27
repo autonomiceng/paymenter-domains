@@ -7,8 +7,9 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,Query};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimeComposition;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, LiveActivation, NameSiloFeatureSettings, WriteAcceptance, WriteFeatures,
+    AccountBindings, LiveActivation, WriteAcceptance, WriteFeatures,
 };
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ProfileContactOperations, RegistrationProfiles};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
@@ -66,8 +67,8 @@ final class LiveRuntime
             $profiles=new RegistrationProfiles($binding,
                 new ProfileContactOperations($binding,new OperationClaims($bindings,$clock),$clock,$profileTransport->reservation,$profileTransport->exchange()));
             $features=new WriteFeatures(registration:$evidence->enabled($binding,'registration')&&$activation->current($binding),
-                transfer:NameSiloFeatureSettings::accepted($binding,'transfer'),renewal:NameSiloFeatureSettings::accepted($binding,'renewal'),
-                management:NameSiloFeatureSettings::accepted($binding,'management'));
+                transfer:(new Accounts($binding))->featureAccepted('transfer'),renewal:(new Accounts($binding))->featureAccepted('renewal'),
+                management:(new Accounts($binding))->featureAccepted('management'));
             $check=static fn(AccountBinding $b,bool $lock=false,?Query $query=null):bool=>$current($b,match($query?->action){
                 null=>null,Action::Register=>'registration',Action::Transfer=>'transfer',Action::Renew=>'renewal',
             });

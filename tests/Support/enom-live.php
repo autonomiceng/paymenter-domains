@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, ReadCommand};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomTestCalls, EnomTestCallLimit};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $clock=new class implements Clock {
@@ -171,7 +171,7 @@ $write('probe');
 require_once __DIR__.'/installed-offer-evidence.php';
 $tld=installedOfferEvidence($binding,$clock);
 $write('acceptance',['sell'=>['terms'=>['com'=>['longest'=>1,'transfer'=>false]]]]);
-expect(!EnomTestRenewal::accepted($binding),'Before requests are approved a Live account takes no renewals');
+expect(!(new Accounts($binding))->featureAccepted('renewal'),'Before requests are approved a Live account takes no renewals');
 saveDefaultRule(['mode'=>'markup_percent','markup'=>'30.00','round_up'=>'none']);
 $listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$before=count($GLOBALS['enomWire']['forms']);
 $offerPorts=new \Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferPorts($bindings,$clock);

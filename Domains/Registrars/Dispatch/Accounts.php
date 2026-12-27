@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Profile as NameSilo
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, EnomLiveActivation, LocalAccountEnrollment,
 };
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomLive, EnomTestRegistration, EnomTestTransfer};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomLive, EnomTestRegistration};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 
 final readonly class Accounts
@@ -126,7 +126,7 @@ final readonly class Accounts
     {
         return $this->binding->registrarKey === 'enom'
             && (($action === null || $action === Action::Register) && EnomTestRegistration::enabled($this->binding)
-                || ($action === null || $action === Action::Transfer) && EnomTestTransfer::enabled($this->binding));
+                || ($action === null || $action === Action::Transfer) && $this->featureEnabled('transfer'));
     }
 
     public function guardPurchase(\Closure $context): void

@@ -3,16 +3,16 @@
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $renewalGroup='policy';
 $renewalCases=['success', 'calendar'];
 require __DIR__.'/enom-renewal-holders.php';
 Auth::setUser($staff);
-foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$env]);expect(!EnomTestRenewal::enabled($binding),'Live and unset cannot compose TEST renewal');}
-config(['domains.enom_identity.environment'=>'test']);expect(EnomTestRenewal::enabled($binding),'A Test site composes TEST renewal');
-expect(!EnomTestRenewal::enabled(new Paymenter\Extensions\Servers\Domains\Data\AccountBinding('enom',$binding->serverId,Paymenter\Extensions\Servers\Domains\Data\Environment::Live,'test-uid')),'Live fingerprint refused');
-expect(EnomTestRenewal::accepted($binding),'On a Test site the account takes renewals with nothing saved for them');
+foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$env]);expect(!(new Accounts($binding))->featureEnabled('renewal'),'Live and unset cannot compose TEST renewal');}
+config(['domains.enom_identity.environment'=>'test']);expect((new Accounts($binding))->featureEnabled('renewal'),'A Test site composes TEST renewal');
+expect(!(new Accounts(new Paymenter\Extensions\Servers\Domains\Data\AccountBinding('enom',$binding->serverId,Paymenter\Extensions\Servers\Domains\Data\Environment::Live,'test-uid')))->featureEnabled('renewal'),'Live fingerprint refused');
+expect((new Accounts($binding))->featureAccepted('renewal'),'On a Test site the account takes renewals with nothing saved for them');
 fixtureRules($server, ['early_renewal'=>false]);
 try{$billing->invoice($holders['success']->id,$user);throw new LogicException('Manual gate stays off');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible){}
 fixtureRules($server, ['early_renewal'=>true]);

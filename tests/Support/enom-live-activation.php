@@ -11,7 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal,EnomTestTransfer};
 $on=['enabled'=>true,'confirmed'=>true];$off=['enabled'=>false,'confirmed'=>true];
 $beforeWire=count($GLOBALS['enomWire']['forms']);
 $sends=static fn():bool=>Account::where('server_id',$server->id)->sole()->processing_enabled;
@@ -70,7 +69,7 @@ same(60,HistoryAcceptances::load($binding,Action::Register)->lagSeconds,'Turning
 // Changes and renewals follow the switch. Transfers stay off without their own dated answer.
 expect((new Accounts($binding))->featureAccepted('management'),'With Registrar requests on, changes are sent with nothing else asked');
 $account=static fn()=>Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole();
-same([true,true,false],[EnomTestRenewal::accepted($binding),Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::billsRenewals($account()),EnomTestTransfer::accepted($binding)],
+same([true,true,false],[(new Accounts($binding))->featureAccepted('renewal'),Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::billsRenewals($account()),(new Accounts($binding))->featureAccepted('transfer')],
     'Renewals and their invoices turn on with requests, transfers stay off');
 same(60,HistoryAcceptances::load($binding,Action::Renew)->lagSeconds,'Turning on saves the renewal history rule from the dated answer');
 same(0,$server->settings()->whereIn('key',['domains_enom_live_renewal','domains_billing_enabled'])->count(),'Nothing else is saved for renewals');
@@ -96,7 +95,7 @@ $refused('A stopped worker');
 \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>$clock->now()->getTimestamp()]);
 $refused('A dialog opened before the last change',static fn()=>$settings->run($stale,$on));
 AccountReadBudget::saveLoginRefused($binding,LoginRefused::KEY);
-$write('processing',$on);expect($sends()&&EnomTestRenewal::accepted($binding)&&(new Accounts($binding))->featureAccepted('management'),'Off and on again keeps the other switches');
+$write('processing',$on);expect($sends()&&(new Accounts($binding))->featureAccepted('renewal')&&(new Accounts($binding))->featureAccepted('management'),'Off and on again keeps the other switches');
 same(null,AccountReadBudget::loginRefused((int)$server->id),'The balance read that passed while turning on ends the pause of a refused login, so reads go on');
 // Turning requests on invalidated the old publication.
 $write('publish',[],$tld->id);

@@ -7,8 +7,9 @@ use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimeComposition;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, NameSiloFeatureSettings, WriteAcceptance, WriteFeatures,
+    AccountBindings, WriteAcceptance, WriteFeatures,
 };
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ProfileContactOperations, RegistrationProfiles};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
@@ -41,14 +42,14 @@ final class TestRuntime
             $profileTransport=new AdmittedTransport($binding,$credentials);
             $profiles=new RegistrationProfiles($binding,
                 new ProfileContactOperations($binding,new OperationClaims($bindings,$clock),$clock,$profileTransport->reservation,$profileTransport->exchange()));
-            $features=new WriteFeatures(registration:self::enabled($binding,'registration'),transfer:NameSiloFeatureSettings::accepted($binding,'transfer'),
-                renewal:NameSiloFeatureSettings::accepted($binding,'renewal'),management:NameSiloFeatureSettings::accepted($binding,'management'));
+            $features=new WriteFeatures(registration:self::enabled($binding,'registration'),transfer:(new Accounts($binding))->featureAccepted('transfer'),
+                renewal:(new Accounts($binding))->featureAccepted('renewal'),management:(new Accounts($binding))->featureAccepted('management'));
             $check=static function(AccountBinding $current)use($binding,$bindings,$revision):bool {
                 try {$binding->requireMatch($current);$bindings->requireCredentialRevision($binding,$revision);return self::enabled($current);}
                 catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
             };
             $accepted=new WriteAcceptance($binding,true,true,25,$profiles,$check);
-            $renewal=new RenewalAcceptance($binding,true,true,25,localCheck:static fn($b)=>$check($b)&&NameSiloFeatureSettings::accepted($b,'renewal'));
+            $renewal=new RenewalAcceptance($binding,true,true,25,localCheck:static fn($b)=>$check($b)&&(new Accounts($b))->featureAccepted('renewal'));
             $registration=new Registration($binding,$profiles,$exchange);$registration->useReservation($transport->reservation);
             $transfer=new Transfer($binding,$profiles,$exchange);$transfer->useReservation($transport->reservation);
             $management=new Management($binding,$exchange);$management->useReservation($transport->reservation);

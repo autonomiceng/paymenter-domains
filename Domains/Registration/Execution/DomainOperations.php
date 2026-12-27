@@ -23,7 +23,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\{TransferNameservers, TransferPreflight};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls, EnomTestRegistration, EnomTestTransfer};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls, EnomTestRegistration};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 /** Runs one acquisition request. Completion and refund policy live elsewhere. */
@@ -100,7 +101,7 @@ final class DomainOperations
                 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$route->server_id)->first();
                 if(!$account) { return $this->claims->holdUnclaimed($id,'write_acceptance_required'); }
                 $binding = AccountBindings::binding($account);
-                if(!($route->action==='transfer'?EnomTestTransfer::accepted($binding):EnomTestRegistration::sellable($binding))) { return $this->claims->holdUnclaimed($id,'write_acceptance_required'); }
+                if(!($route->action==='transfer'?(new Accounts($binding))->featureAccepted('transfer'):EnomTestRegistration::sellable($binding))) { return $this->claims->holdUnclaimed($id,'write_acceptance_required'); }
                 if(($reason=EnomTestRegistration::localHoldReason($binding,$route))!==null){return $this->claims->holdUnclaimed($id,$reason);}
                 return EnomTestCalls::withPurchase($binding,fn()=> $this->executeClaimed($id,$entry,$binding),(int)$route->id,$route->action==='transfer'?'transfer':'registration');
             } catch (EnomTestCallLimit) { if(BalanceRetries::active($route)){return $this->claims->holdUnclaimed($id,'write_rate_limited');} return $this->claims->holdUnclaimed($id,$route->action==='transfer'?'enom_test_transfer_call_cap':'enom_test_call_cap'); }

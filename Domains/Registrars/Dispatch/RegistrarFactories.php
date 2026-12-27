@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\IdentityRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestRegistration, EnomTestTransfer, EnomTestWriteReservation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestRegistration, EnomTestWriteReservation};
 /** Account-bound registrar composition; local enrollment authenticates a key without claiming provider identity.
  * Enom continues to require its positive provider identity verifier.
  */
@@ -78,7 +78,7 @@ final class RegistrarFactories
 
     /** A renewal runs inside the registrar's worker-local send scope, where it keeps one. */
     public static function withinRenewalScope(?AccountBinding $binding, int $id, \Closure $work): mixed
-    { return $binding?->registrarKey === 'enom' && Enom\Accounts\EnomTestRenewal::enabled($binding) ? EnomTestWriteReservation::run($binding, 'renewal', $id, $work) : $work(); }
+    { return $binding?->registrarKey === 'enom' && (new Accounts($binding))->featureEnabled('renewal') ? EnomTestWriteReservation::run($binding, 'renewal', $id, $work) : $work(); }
 
     /** Whether the registrar's own local check holds this order now. The binding is read only where such a check exists. */
     public static function locallyHeld(\Paymenter\Extensions\Servers\Domains\Models\Operation $op, \Closure $binding): bool
@@ -103,7 +103,7 @@ final class RegistrarFactories
                 return new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), []);
             }, true,
             static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\Driver {
-                if ($binding->environment !== $environment || !(EnomTestRegistration::enabled($binding)||EnomTestTransfer::enabled($binding))) {
+                if ($binding->environment !== $environment || !(EnomTestRegistration::enabled($binding)||(new Accounts($binding))->featureEnabled('transfer'))) {
                     throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED);
                 }
                 $endings=self::endings($binding);

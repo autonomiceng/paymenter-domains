@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, SendFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment,ManagementCommand,ReadCommand,RegistrationCommand,ResponseParser};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
@@ -29,7 +29,7 @@ final class RuntimeFactory
         #[\SensitiveParameter] \Closure $credentials, bool $managementAccepted=false, bool $testManagement=false): \Closure
     {
         if ($binding->registrarKey!=='enom') { throw new \InvalidArgumentException('Enom runtime binding required.'); }
-        $wire=new self($binding,$credentials,EnomTestTransfer::enabled($binding));
+        $wire=new self($binding,$credentials,(new Accounts($binding))->featureEnabled('transfer'));
         return static fn()=>RuntimeComposition::make($binding,$bindings,$clock,$features,$accepted,$renewalAccepted,$precheck,
             new Registration($binding,$wire->exchange('registration')),new Transfer($binding,$wire->exchange('transfer')),
             $wire->exchange('renewal'),new Management($binding,$wire->exchange('management'),$testManagement),$managementAccepted,
@@ -72,7 +72,7 @@ final class RuntimeFactory
                 }
                 $named=$this->command($role,$command);
                 if($this->binding->environment===Environment::Live
-                    &&(!\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::enabled($this->binding,$named instanceof ReadCommand?'catalogue':$role)||$role==='transfer'&&!EnomTestTransfer::accepted($this->binding))){throw new EnomTestCallLimit;}
+                    &&(!\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::enabled($this->binding,$named instanceof ReadCommand?'catalogue':$role)||$role==='transfer'&&!(new Accounts($this->binding))->featureAccepted('transfer'))){throw new EnomTestCallLimit;}
                 self::parameters($parameters);
                 // Called only after the protocol's live grant / physical limiter / deadline checks.
                 $credentials=($this->credentials->getValue())(!($named instanceof ReadCommand));
@@ -110,7 +110,7 @@ final class RuntimeFactory
                 // Counted before the last deadline check, so DB time cannot stretch the deadline.
                 \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::admit($this->binding->environment,$uid,$named->value);
                 if ($purchase && $this->binding->environment === Environment::Live
-                    && !($role === 'transfer' ? EnomTestTransfer::accepted($this->binding) : EnomTestRegistration::sellable($this->binding))) {
+                    && !($role === 'transfer' ? (new Accounts($this->binding))->featureAccepted('transfer') : EnomTestRegistration::sellable($this->binding))) {
                     throw new EnomTestCallLimit;
                 }
                 $timeoutMs=intdiv($deadline-hrtime(true),1000000);

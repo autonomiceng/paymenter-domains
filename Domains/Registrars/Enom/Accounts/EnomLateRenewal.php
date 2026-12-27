@@ -3,14 +3,14 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,LateRenewal};
 /** The site rule allows late renewal; the account's own proof decides. Live requires dated provider evidence in the deployment, never prefilled lifecycle settings. */
 final class EnomLateRenewal
 {
     public const CONTRACT='enom_grace_v1';
     public static function available(AccountBinding $b): bool
     {
-        if(!EnomTestRenewal::accepted($b)){return false;}
+        if(!(new Accounts($b))->featureAccepted('renewal')){return false;}
         if($b->environment===Environment::Test){return true;}
         try{
             $e=EnomLive::account($b)['late_renewal_evidence']??null;

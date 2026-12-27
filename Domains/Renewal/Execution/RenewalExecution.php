@@ -28,7 +28,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RenewalUnsent, RenewalWriter};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls, EnomTestWriteReservation};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{LateRenewalQuote, RenewalCycles, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
@@ -169,7 +169,7 @@ final class RenewalExecution
             $l = $locks->facts();
             $reason = $error instanceof RenewalRefused ? $error->reason : ($error instanceof ReadDeferred?RenewalCode::Rate:RenewalCode::Changed);
             $retry = in_array($reason, [RenewalCode::Rate, RenewalCode::Reads, RenewalCode::Balance, RenewalCode::Changed, RenewalCode::Acceptance], true);
-            $cap=EnomTestRenewal::enabled(AccountBindings::binding($l['account']))&&($error instanceof EnomTestCallLimit||EnomTestCalls::refusedSince($refusals));
+            $cap=(new Accounts(AccountBindings::binding($l['account'])))->featureEnabled('renewal')&&($error instanceof EnomTestCallLimit||EnomTestCalls::refusedSince($refusals));
             $guard=$error instanceof WriteHeld&&$error->reason==='namesilo_account_guard';
             if($reason===RenewalCode::Balance&&($until=($ready??$first)->renewalUntil)!==null){
                 FundsWaits::startRenewalWait($op, $until);

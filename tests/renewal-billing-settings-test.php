@@ -9,7 +9,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting;
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
@@ -130,7 +129,7 @@ $shown=function()use($enom,$binding,$switcher):array {
     Auth::setUser($switcher);$account=Account::where('server_id',$enom->id)->sole();
     $rows=array_column(AccountChecklist::setup($account,['label'=>'Active','reason'=>null]),'value','label');
     $domain=(new Domain)->forceFill(['server_id'=>$enom->id,'registrar_key'=>'enom','billing_managed'=>true]);
-    return [EnomTestRenewal::accepted($binding),Accounts::billsRenewals($account),DomainDecisions::accountRenewalsOff($domain),$rows[AccountChecklist::REQUESTS],isset($rows['Renewals'])];
+    return [(new Accounts($binding))->featureAccepted('renewal'),Accounts::billsRenewals($account),DomainDecisions::accountRenewalsOff($domain),$rows[AccountChecklist::REQUESTS],isset($rows['Renewals'])];
 };
 $on=(bool)Account::where('server_id',$enom->id)->sole()->processing_enabled;
 if(!$on){$page()->callMountedAction();}

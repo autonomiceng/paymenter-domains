@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer as TransferPolicy;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
@@ -18,14 +18,14 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $nativeSuccessful=false;expect(app()->bound(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck::class),'Deployment composes transfer precheck before native cart boot');config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
 $clock->at=new DateTimeImmutable($resumeTransfer['at']??'2026-10-22T00:10:00Z');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 if($transferGroup==='arrival'){
-foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$env]);expect(!TransferPolicy::enabled($binding),'TEST transfer refuses live/unset');}
+foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$env]);expect(!(new Accounts($binding))->featureEnabled('transfer'),'TEST transfer refuses live/unset');}
 config(['domains.enom_identity.environment'=>'test']);
-expect(!TransferPolicy::enabled(new \Paymenter\Extensions\Servers\Domains\Data\AccountBinding('enom',999,Environment::Live,'test-uid')),'Transfer requires verified TEST binding');
+expect(!(new Accounts(new \Paymenter\Extensions\Servers\Domains\Data\AccountBinding('enom',999,Environment::Live,'test-uid')))->featureEnabled('transfer'),'Transfer requires verified TEST binding');
 
 $runtimeFactory=EnomTestRegistration::factory($binding);DB::enableQueryLog();DB::flushQueryLog();$composed=$runtimeFactory();same([],DB::getQueryLog(),'Returned transfer runtime factory remains pure');DB::disableQueryLog();same(['register'=>true,'transfer'=>true],$composed['acquisition']->gates(),'A Test site composes both purchases');
 $setupForms=$GLOBALS['enomWire']['forms'];$accountHtml=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])->assertDontSee('TEST-SECRET-TOKEN')->html();
 same(['Registrar requests','New sales'],array_keys(panelSwitches($accountHtml)),'The account page has two switches');same($setupForms,$GLOBALS['enomWire']['forms'],'Staff account page zero provider calls');app('request')->setLaravelSession($session);
-expect(TransferPolicy::accepted($binding),'On a Test site, requests on are all a transfer needs');
+expect((new Accounts($binding))->featureAccepted('transfer'),'On a Test site, requests on are all a transfer needs');
 $write('publish',[],$tld->id);$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class)->product($tld,'transfer');expect($transferProduct!==null,'Current active transfer publication follows real account review');
 }else{$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class)->product($tld,'transfer');}
 $transferState=(object)['name'=>'','bill'=>'','pending'=>true,'charge'=>true];require __DIR__.'/enom-transfer-wire.php';

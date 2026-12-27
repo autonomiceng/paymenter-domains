@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 
 $transferEnvironment ??= 'test';
@@ -108,7 +108,7 @@ if ($live) {
     config(['domains.enom_live.accounts.live-uid.evidence'=>$evidence,'domains.support_url'=>'https://support.example.com']);
     \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>$clock->now()->getTimestamp()]);
     if ($withTransfer) {
-        expect(!EnomTestTransfer::accepted($binding)&&!$a->fresh()->processing_enabled,'A connected Live account sends nothing until staff turn requests on');
+        expect(!(new Accounts($binding))->featureAccepted('transfer')&&!$a->fresh()->processing_enabled,'A connected Live account sends nothing until staff turn requests on');
         // The switch is the approval and starts transfers; renewals keep their own switch.
         $activate = static function () use ($write,$server): void { if (!Account::where('server_id',$server->id)->sole()->processing_enabled) { $write('processing',['enabled'=>true,'confirmed'=>true]); } };
     }

@@ -22,8 +22,9 @@ final class EnomTestRegistration
     { return EnomLive::enabled($binding,'registration') || Catalogue::testDeployment($binding); }
     public static function runtimeEnabled(AccountBinding $binding): bool
     {
-        return $binding->registrarKey === 'enom' && (self::enabled($binding) || EnomTestRenewal::enabled($binding)
-            || (new Accounts($binding))->featureEnabled('management') || EnomTestTransfer::enabled($binding) || self::recoveryEnabled($binding));
+        $accounts = new Accounts($binding);
+        return $binding->registrarKey === 'enom' && (self::enabled($binding) || $accounts->featureEnabled('renewal')
+            || $accounts->featureEnabled('management') || $accounts->featureEnabled('transfer') || self::recoveryEnabled($binding));
     }
     /** New sales need the selected Live acceptance; enabled() also serves retained-attempt reads. */
     public static function sellable(AccountBinding $binding): bool
@@ -52,7 +53,7 @@ final class EnomTestRegistration
     /** Local predicates are checked before the worker claim; provider availability still uses the normal preflight. */
     public static function localHoldReason(AccountBinding $binding, Operation $op): ?string
     {
-        if(!in_array($op->action,['register','transfer'],true)||$op->registrar_key!=='enom'||!($op->action==='transfer'?EnomTestTransfer::accepted($binding):self::enabled($binding))){return $op->action==='transfer'?'enom_test_transfer_setup_required':'enom_test_setup_required';}
+        if(!in_array($op->action,['register','transfer'],true)||$op->registrar_key!=='enom'||!($op->action==='transfer'?(new Accounts($binding))->featureAccepted('transfer'):self::enabled($binding))){return $op->action==='transfer'?'enom_test_transfer_setup_required':'enom_test_setup_required';}
         if($op->action==='register'&&!self::sellable($binding)){return 'write_acceptance_required';}
         $protocol=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::registrationAcceptance($binding);
         if(!$protocol['batch_route']||$protocol['interval_seconds']<25||!self::protocolEvidence($binding,$protocol)){return 'write_acceptance_required';}
@@ -80,15 +81,22 @@ final class EnomTestRegistration
         // Acceptance uses this environment's endpoint and the shared worker request interval.
         $protocolAcceptance=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::registrationAcceptance($binding);
         if(!$protocolAcceptance['batch_route']||$protocolAcceptance['interval_seconds']<25){throw new \DomainException('TEST registration acceptance evidence is unavailable.');}
-        $protocolProbe=static fn(AccountBinding $current,bool $lock,?\Paymenter\Extensions\Servers\Domains\Data\Query $query=null):bool=>$binding->matches($current)&&self::protocolEvidence($current,$protocolAcceptance)&&($query?->action!==\Paymenter\Extensions\Servers\Domains\Data\Action::Transfer||EnomTestTransfer::accepted($current));
+        $protocolProbe=static fn(AccountBinding $current,bool $lock,?\Paymenter\Extensions\Servers\Domains\Data\Query $query=null):bool=>$binding->matches($current)&&self::protocolEvidence($current,$protocolAcceptance)&&($query?->action!==\Paymenter\Extensions\Servers\Domains\Data\Action::Transfer||(new Accounts($current))->featureAccepted('transfer'));
+        $accounts = new Accounts($binding);
         $features = new WriteFeatures(
-            registration: self::sellable($binding), transfer: EnomTestTransfer::enabled($binding),
-            renewal: EnomTestRenewal::enabled($binding), management: (new Accounts($binding))->featureEnabled('management'),
+            registration: self::sellable($binding), transfer: $accounts->featureEnabled('transfer'),
+            renewal: $accounts->featureEnabled('renewal'), management: $accounts->featureEnabled('management'),
         );
         return app(AccountBindings::class)->enomRuntimeFactory($binding, app(Clock::class), $features,
             new WriteAcceptance($binding,true,$protocolAcceptance['batch_route'],$protocolAcceptance['interval_seconds'],null,$protocolProbe),
-            $features->renewal ? EnomTestRenewal::acceptance($binding) : new RenewalAcceptance($binding),
+            $features->renewal ? self::renewalAcceptance($binding) : new RenewalAcceptance($binding),
             app(TransferPrecheck::class), $features->management, true);
+    }
+    /** A renewal checks its account again at every send. Catalogue renewal-safe acceptance remains mandatory. */
+    public static function renewalAcceptance(AccountBinding $binding): RenewalAcceptance
+    {
+        return new RenewalAcceptance($binding,true,true,\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::REQUEST_SECONDS,
+            localCheck:static fn(AccountBinding $current):bool=>$binding->matches($current)&&(new Accounts($current))->featureAccepted('renewal'));
     }
     private static function protocolEvidence(AccountBinding $binding,array $protocol): bool
     {

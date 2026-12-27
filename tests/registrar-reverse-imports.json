@@ -72,7 +72,6 @@
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
  "Registrars/Accounts/NameSiloFeatureSettings.php": [
-  "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\NameSilo\\ActivationEvidence",
   "Registrars\\NameSilo\\TestRuntime"
  ],
@@ -92,8 +91,7 @@
  "Registration/Execution/DomainOperations.php": [
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
   "Registrars\\Enom\\Accounts\\EnomTestCalls",
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
+  "Registrars\\Enom\\Accounts\\EnomTestRegistration"
  ],
  "Registration/Execution/ProfileContactOperations.php": [
   "Registrars\\NameSilo\\Api\\Environment"
@@ -108,7 +106,6 @@
  "Renewal/Execution/RenewalExecution.php": [
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
   "Registrars\\Enom\\Accounts\\EnomTestCalls",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestWriteReservation"
  ],
  "Staff/Settings/AccountChecklist.php": [
