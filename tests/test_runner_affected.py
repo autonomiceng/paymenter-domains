@@ -55,6 +55,12 @@ class AffectedTests(unittest.TestCase):
         self.assertEqual(self.pick('Domains/Support/Billing.php'),
                          (['tests/other-0-test.php', 'tests/billing-test.php'], 2, []))
 
+    def test_direct_fixture_import_brings_its_explicit_tests_before_the_cap(self):
+        target = 'tests/other-1-test.php'
+        spec = {**MAP, 'explicit': {'tests/Support/fixture-*.php': [target]}}
+        picked, _, direct = affected.select(['Domains/Admin/FixtureViewDomain.php'], spec, self.tests, self.tests, 1)
+        self.assertEqual(([target], [target]), (picked, direct))
+
     def test_view_domain_picks_the_record_editor_through_its_fixture_after_direct_tests(self):
         files = ['Domains/Admin/FixtureViewDomain.php']
         direct = 'tests/fixture-staff-domain-test.php'
