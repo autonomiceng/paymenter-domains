@@ -15,6 +15,12 @@ final readonly class AttemptEvidence
     public function transferNumberLost(): bool
     { return $this->query->action === Action::Transfer && $this->transferReference === null && $this->grantConsumedAt !== null; }
     public function withTransferReference(string $reference): self { return new self(...[...get_object_vars($this), 'transferReference' => $reference]); }
+    /** This attempt with the order number staff found for it. */
+    public function withStaffOrder(string $reference): self
+    {
+        return new self(...[...get_object_vars($this), 'execution' => ExecutionRecord::StaffAnswer, 'sendState' => SendState::Sent, 'providerReference' => $reference,
+            'executionFacts' => new PersistedExecution($this->binding, $this->query, $this->operationKey, Disposition::Accepted, SendState::Sent, $reference)]);
+    }
     /** An order may follow its reply only as far as the registrar's order list dates it late, within the accepted listing lag. */
     public function latestOrder(?OrderHistory $history, ?\DateTimeImmutable $observed, int $settledLag = 0): \DateTimeImmutable
     {

@@ -19,7 +19,6 @@ $row=static fn(int $afterSend,string $id='7001',string $login='Account-Enom',?st
 $show=static function(array $rows,?int $count=null)use($observe,$enomTime,$clock,$now):void {
     $observe->list=static fn():string=>implode('',$rows).'<ordercount>'.($count??count($rows)).'</ordercount><RequestDateTime>'.$enomTime($clock->now()->getTimestamp()-$now->getTimestamp()).'</RequestDateTime>';
 };
-$observe->charge='7.00';
 $number=static fn($op)=>$op->fresh()->acquisitionAttempt()->reply()['evidence']['evidence']['transferReference']??null;
 // An order whose reply will be lost, ready to send. $atSeal runs once it is sealed and before it leaves.
 $ready=static function(string $name)use($enomTime,$newTransfer,$makeTransfer,&$binding,$clock,$now,$state,$observe){

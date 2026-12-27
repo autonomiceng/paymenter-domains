@@ -78,7 +78,7 @@ final readonly class PurchaseEvidence
             if (!$captured && $date?->precision === ExpiryPrecision::Instant && !$fits) { return $this; }
             $bound = !$fact->ambiguous && $ref !== null && $fits && ($captured
                 ? $ref === $attempt->providerReference && $attempt->executionFacts !== null
-                : $date->precision === ExpiryPrecision::Instant && $attempt->historyAcceptance?->covers($attempt, $at));
+                : $attempt->historyAcceptance?->covers($attempt, $at));
             if (!$bound || ($order !== null && $order['reference'] !== $ref)) {
                 return $this->conflict && ($ref === null || $ref === ($order['reference'] ?? null)) ? $this : new self($this->revision + 1, $order, $open, $ownership, true, $completed);
             }

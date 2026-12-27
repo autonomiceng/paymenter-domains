@@ -153,7 +153,7 @@ final readonly class RenewalAuthority
             if ($op->action === 'transfer' && (($p['transfer_status'] ?? null) !== 'completed' || ($p['base_expiry'] ?? null) !== $attempt->beforeExpiry?->value
                 || !ReconciliationEvidence::yearAdded($attempt, $p['expiry'], $p['processed_at'] ?? '', $p['charge']['amount'] ?? ''))) { return false; }
             $precision = ExpiryPrecision::from($p['processed_precision'] ?? 'instant');
-            if ($precision === ExpiryPrecision::Local && !in_array($p['source'],['captured_order','staff_answer'],true)) { return false; }
+            if ($precision === ExpiryPrecision::Local && $op->action !== 'transfer' && !in_array($p['source'],['captured_order','staff_answer'],true)) { return false; }
             $processed = new DateEvidence($p['processed_at'] ?? '', $precision, $p['processed_source'] ?? 'retained_order',
                 $p['processed_timezone'] ?? ($precision === ExpiryPrecision::Instant ? (new \DateTimeImmutable($p['processed_at']))->getTimezone()->getName() : null));
             if (($p['window_start'] ?? null) !== $attempt->windowStart->format(DATE_ATOM)

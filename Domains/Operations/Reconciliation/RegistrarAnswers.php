@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
-use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts, Dispatch\CallConsumer, Dispatch\Profiles};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Contract\ReadRefusal, Dispatch\Accounts, Dispatch\CallConsumer, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
@@ -111,6 +111,15 @@ final class RegistrarAnswers
             .($op->state === 'rejected' ? 'ask your site admin to review this closed request.' : 'check its status instead of recording a rejection.');
     }
 
+    /** A transfer Enom shows completed under its own number, whose order the checks could not prove. Staff can then name the order. */
+    public static function unprovedTransfer(Operation $op, ?AttemptFacts $facts): bool
+    {
+        $attempt = $op->acquisitionAttempt();
+        return $facts && $attempt?->facts->token == $facts->token && PurchaseFinalAnswer::transferCompleted($op, $facts)
+            && in_array($op->state, OperationEvent::UNCONFIRMED, true) && Operations::worker($op) === null
+            && $op->provider_order_id === null && $attempt->answer() === null && $attempt->reconciliation() === null;
+    }
+
     public static function capturedReference(Operation $op): ?string
     {
         if (!Profiles::of($op->registrar_key)?->replyNamesOrder || $op->action !== 'register' || !self::readable($op)) { return null; }
@@ -125,7 +134,10 @@ final class RegistrarAnswers
     {
         if (!Accounts::known($op->registrar_key)) { return false; }
         try {
-            if ($op->action === 'transfer') { return TransferRejections::eligible($op, $money); }
+            if ($op->action === 'transfer') {
+                return TransferRejections::eligible($op, $money)
+                    || self::unprovedTransfer($op, PurchaseFinalAnswer::attempt($op, DB::transactionLevel() > 0));
+            }
             if ($op->action === 'register') {
                 if (self::correction($op, money: $money)) { return true; }
                 $facts = PurchaseFinalAnswer::attempt($op, DB::transactionLevel() > 0);
@@ -215,7 +227,7 @@ final class RegistrarAnswers
     {
         if ((!$facts && $op->action !== 'renew') || !self::readable($op)) { return []; }
         $transfer = $op->action === 'transfer';
-        $results = $transfer || $correction ? [] : ['accepted'=>['confirmed'=>'you processed this request',
+        $results = $correction || ($transfer && !self::unprovedTransfer($op, $facts)) ? [] : ['accepted'=>['confirmed'=>$transfer ? 'you completed this transfer' : 'you processed this request',
             'order_reference'=>'order number', ...(Profiles::of($op->registrar_key)?->replyNamesOrder === false ? ['processed_at'=>'processing time with its UTC offset'] : []), 'evidence'=>'']];
         if ($results && ($match = $op->provider_order_id ?? self::capturedReference($op)) !== null) { $results['accepted']['match'] = $match; }
         if ($op->action === 'renew') {
@@ -248,7 +260,9 @@ final class RegistrarAnswers
         $chosen=Operation::findOrFail((int)($input['operation_id']??0));$seed=$chosen->domain()->firstOrFail();
         $id = ($input['outcome'] ?? null) === 'not_processed' && $chosen->action === 'renew'
             ? self::recordRenewalRefund($seed, $review, $input, $now)
-            : self::saveAnswer($seed, $review, $input, $now);
+            : (($input['outcome'] ?? null) === 'accepted' && $chosen->action === 'transfer'
+                ? self::recordTransferOrder($seed, $review, $input, $now)
+                : self::saveAnswer($seed, $review, $input, $now));
         if (($chosen->action === 'renew' || $chosen->funding_basis === 'complimentary')
             && in_array($input['outcome'] ?? null, ['not_processed', 'transfer_rejected'], true)) {
             app(Refunds::class)->creditRejected($id);
@@ -280,6 +294,22 @@ final class RegistrarAnswers
         } finally {
             if (!isset($id)) { $proof->release(); }
         }
+    }
+
+    /** An answer is saved once, so a mistyped number must be refused here: the registrar's own records have to prove it first. */
+    private static function recordTransferOrder(Domain $seed, StaffSettingsReview $review, array $input, \DateTimeImmutable $now): int
+    {
+        $clock = app(Clock::class);
+        $attempt = FreshTransaction::run(static fn () => self::reviewedAnswer($seed, $review, $input, $now, admitting: true)[2])
+            ->withStaffOrder($reference = trim((string) $input['order_reference']));
+        $context = new RequestContext($attempt->binding, CallConsumer::Staff, RequestOrigin::Interactive,
+            $clock->now()->modify('+30 seconds'), new RequestBudget(12), $clock, Runtime::limiter());
+        try { $facts = app(AccountBindings::class)->reader($attempt->binding->serverId)->reconcile($attempt, $context)->result()->evidence(); }
+        catch (ReadRefusal) { throw new \DomainException('We can’t read '.Accounts::displayName($attempt->binding->registrarKey).' right now. Try again in a minute.'); }
+        if (ReconciliationEvidence::completion($attempt, $facts, $clock->now()) === null) {
+            throw new \DomainException(Accounts::displayName($attempt->binding->registrarKey).' doesn’t show order '.$reference.' as this finished transfer. Check the number and try again.');
+        }
+        return self::saveAnswer($seed, $review, $input, $now);
     }
 
     /** Validate the staff request under the holding locks both before the read and at the final decision. */
@@ -322,7 +352,7 @@ final class RegistrarAnswers
         }
         $case=trim((string)($input['case_reference']??''))===''?null:ManagementPayload::text($input['case_reference'],128);
         $evidence=ManagementPayload::text($input['evidence']??null,2000);
-        if (($input['confirmed']??false)!==true || ($op->action==='transfer' ? !isset($required[TransferRejections::FINAL]) : !$required)
+        if (($input['confirmed']??false)!==true || ($op->action==='transfer' && $outcome!=='accepted' ? !isset($required[TransferRejections::FINAL]) : !$required)
             ||(isset($required['order_reference'])?!preg_match('/^[1-9][0-9]{0,19}$/D',$reference):$reference!=='')){
             throw new \DomainException('Record the registrar’s final answer for this account and attempt.');}
         if($op->provider_order_id!==null&&!$credit&&$reference!==$op->provider_order_id){throw new \DomainException('Registrar order number differs from the saved result.');}
@@ -335,7 +365,7 @@ final class RegistrarAnswers
             if(new \DateTimeImmutable($date->value)<$attempt->windowStart||new \DateTimeImmutable($date->value)>$attempt->windowEnd){throw new \DomainException('The order processing time differs from this attempt.');}
             $answer['processed_at']=$date->value;
         }
-        if($op->action==='transfer'){$answer=[...$answer,...TransferRejections::evidence($op,$l,$input,$required,$money)];}
+        if($outcome==='transfer_rejected'){$answer=[...$answer,...TransferRejections::evidence($op,$l,$input,$required,$money)];}
         if($outcome==='not_processed'){
             if(!self::canRecordNegativeAnswer($l['staff'])){throw new \DomainException('Refund permission required.');}
             if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireSent($op,$l);}
@@ -349,7 +379,7 @@ final class RegistrarAnswers
         return FreshTransaction::run(function () use ($seed, $review, $input, $now, $read): int {
             [$op, $d, $attempt, $answer, $facts, $prior, $now] = self::reviewedAnswer($seed, $review, $input, $now);
             $outcome = $answer['outcome']; $case = $answer['case_reference'];
-            $transfer = $op->action === 'transfer'; $credit = isset($answer['unproven_order']);
+            $transfer = $outcome === 'transfer_rejected'; $credit = isset($answer['unproven_order']);
             if ($outcome === 'not_processed' && $op->action === 'renew') {
                 if (self::renewalProof($op, $d)) { throw new \DomainException(self::POSITIVE_PROOF); }
                 if (!$read?->allowsAnswer($op, $attempt->binding)) { throw new \DomainException(self::READ_UNRESOLVED); }
@@ -376,6 +406,8 @@ final class RegistrarAnswers
             $policy = $op->action === 'renew' ? [...$op->policy, 'enom_answer' => $answer] : ($op->policy ?? []);
             if($transfer){$policy['reconciliation']['staff_alert']=false;$policy['reconciliation']['reason']=TransferRejections::CODE;}
             if($outcome==='accepted'){$policy['renewal_polls']=0;$policy['reconciliation']['polls']=0;}
+            // The next worker round settles the transfer on the order staff named.
+            if($outcome==='accepted'&&$op->action==='transfer'){$policy['reconciliation']['manual_check']=true;$policy['reconciliation']['next_at']=0;}
             if (($op->action === 'renew' || $op->funding_basis === 'complimentary') && ($transfer || $outcome === 'not_processed')
                 && ($prior === null || $op->closeAuthority(true) === null)) {
                 $reason = $transfer ? TransferRejections::CODE : self::NOT_PROCESSED;

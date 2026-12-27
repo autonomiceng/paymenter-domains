@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Paymenter\Extensions\Servers\Domains\Admin\{Actions\AcquisitionPaymentReview, Actions\HistoryRecovery, Support\ListNote};
-use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Data\ResultReason, Management\Changes\ManagementEvidence, Models\Operation, Money\Complimentary\ComplimentaryCosts, Money\MoneyDisplay, Presentation\RequestStatus};
+use Paymenter\Extensions\Servers\Domains\{Data\ResultReason, Management\Changes\ManagementEvidence, Models\Operation, Money\Complimentary\ComplimentaryCosts, Money\MoneyDisplay, Presentation\RequestStatus};
 use Paymenter\Extensions\Servers\Domains\Operations\{Authority\AcquisitionRetryProof, Authority\PurchaseFinalAnswer, Work\BalanceRetries, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{CapturedChargeReview, RegistrarAnswers, RegistrarCheck, SavedCheck, SavedReconciliation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{NewAccountLimits, UnpaidAcquisitionProof};
@@ -102,10 +102,14 @@ final class RequestNotice
     /** A transfer the registrar shows completed or rejected, or an answer to confirm against the latest details. */
     private static function registrarAnswer(Operation $op): ?array
     {
-        if ($op->action==='transfer' && ($op->state==='rejected' || RegistrarAnswers::eligible($op,app(Clock::class)->now()))
-            && ($completed=RegistrarAnswers::completedTransfer($op,PurchaseFinalAnswer::attempt($op)))!==null) {
-            return ['title'=>$completed,'tone'=>'warning',...($op->state==='rejected'?[]:['action'=>RequestOffers::statusAction($op),
-                'fallback'=>'Enom shows this transfer completed, so ask domain staff to check its status.'])];
+        if ($op->action==='transfer' && RegistrarAnswers::unprovedTransfer($op,PurchaseFinalAnswer::attempt($op))) {
+            $who=PaidUncertainty::registrar($op);
+            return ['title'=>$who.' shows this transfer completed, but its order could not be matched. Check its status again, or record the order number from '.$who.'’s order list.',
+                'tone'=>'warning','action'=>RequestOffers::statusAction($op),
+                'fallback'=>$who.' shows this transfer completed, so ask domain staff to check its status or record its order number.'];
+        }
+        if ($op->action==='transfer' && $op->state==='rejected' && ($completed=RegistrarAnswers::completedTransfer($op,PurchaseFinalAnswer::attempt($op)))!==null) {
+            return ['title'=>$completed,'tone'=>'warning'];
         }
         $correction=RegistrarAnswers::correction($op);
         if ($op->action==='transfer' && ($correction || $op->safe_code==='transfer_provider_rejected' && $op->state==='rejected'

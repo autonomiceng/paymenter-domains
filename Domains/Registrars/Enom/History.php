@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Data\{
     Action, AttemptEvidence, Evidence, ExpiryPrecision, RequestContext, RequestDeadlineReached, SendState,
 };
-use Paymenter\Extensions\Servers\Domains\Operations\DispatchSeal;
+use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, Reconciliation\ReconciliationEvidence};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, HistoryScan};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, ProtocolResult};
 /** Accepted, counted Enom history only. No partial scan can establish uniqueness. A dense day continues on later scheduled
@@ -26,7 +26,9 @@ final class History
         // possible UTC offset; never use it as precise charge evidence or invent absent domain/product fields.
         $utc = new \DateTimeZone('UTC');
         $begin = $attempt->windowStart->setTimezone($utc)->modify('-12 hours')->setTime(0, 0);
-        $end = $attempt->windowEnd->setTimezone($utc)->modify('+14 hours')->setTime(0, 0)->modify('+1 day');
+        // A transfer's order is dated anywhere from its send until now.
+        $transfer = $attempt->query->action === Action::Transfer;
+        $end = ($transfer ? $context->now() : $attempt->windowEnd)->setTimezone($utc)->modify('+14 hours')->setTime(0, 0)->modify('+1 day');
         $parameters = ['BeginDate'=>$begin->format('m/d/Y'), 'EndDate'=>$end->format('m/d/Y')];
         $key = HistoryScan::key($attempt); $saved = $attempt->historyScan?->key === $key ? $attempt->historyScan->state : [];
         $priorRefusals = self::counts($saved['refusals'] ?? null);
@@ -175,12 +177,21 @@ final class History
     {
         $id = $row['orderid'];
         $order = $this->client->read(ReadCommand::Order, ['OrderID'=>$id], $context);
-        if ($row['open'] && self::otherDomain($attempt, $order, $row)) { return ['n', null]; }
+        $transfer = $attempt->query->action === Action::Transfer;
+        // A transfer's scan spans days, so another domain's order counts as unrelated whatever became of it.
+        if (($row['open'] || $transfer) && self::otherDomain($attempt, $order, $row)) { return ['n', null]; }
         if ($order->status !== 'success') { return ['detail_unavailable', null]; }
         if (!self::supported($order, $row['open']) || $order->value('order.orderid') !== $id) { return ['detail_unsupported', null]; }
         if (isset($row['orderdate']) && $order->value('order.orderdate') !== null
             && self::localClock($order->value('order.orderdate')) != self::localClock($row['orderdate'])) { return ['order_date_changed', null]; }
         if (!$row['open'] && OrderCharge::unrelated($attempt, $order)) { return ['n', null]; }
+        if ($transfer) {
+            $reading = OrderCharge::fromHistory($attempt->binding, $order, open: $row['open'], local: true);
+            if (!$reading?->processedAt) { return ['order_unreadable', null]; }
+            $ours = $reading->query->matches($attempt->query)
+                && ReconciliationEvidence::processedWithin($attempt, $reading->processedAt, $id, $context->now());
+            return [$row['open'] ? 'order_open' : ($ours ? 'c' : 'n'), $ours ? $reading : null];
+        }
         // Every bill zone reading must be a valid instant (named-zone DST; ambiguous or missing local times refuse). A validated
         // different action/term, or a bill time outside the send window in every reading, cannot be this original send. An order
         // that fits only in an unmeasured zone is neither: it keeps the scan unresolved and is never saved.
@@ -304,7 +315,7 @@ final class History
         }
         if (isset($header['orderdate']) && !self::localClock($header['orderdate'])) { return false; }
         foreach (array_is_list($items) ? $items : [$items] as $item) {
-            $extra = ['detailstatusid', 'domainpassword', 'bundleid', 'bundleinstanceid', 'discount', 'bundledescription', 'bundlename'];
+            $extra = ['detailstatusid', 'bundleid', 'bundleinstanceid', 'discount', 'bundledescription', 'bundlename'];
             if (!is_array($item) || array_diff(array_keys($item), ['description', 'producttype', 'quantity', 'status', 'orderstatus', 'amountpaid', 'expirydatetime', 'currency', ...$extra])) { return false; }
             foreach ($item as $value) { if (!is_string($value) || strlen($value) > 512) { return false; } }
             foreach ($extra as $key) {

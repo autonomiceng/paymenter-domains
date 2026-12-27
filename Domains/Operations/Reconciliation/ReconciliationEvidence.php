@@ -58,7 +58,7 @@ final class ReconciliationEvidence
                 $execution = new PersistedExecution($binding, $query, $op->operation_key, $disposition, $send, $ref, $mode);
             }
         }
-        if(($answer['outcome']??null)==='accepted'&&$op->action!=='transfer'&&!$execution?->capturedUnknown()){
+        if(($answer['outcome']??null)==='accepted'&&!$execution?->capturedUnknown()){
             if($ref!==null&&$ref!==$answer['order_reference']){throw new \DomainException('Support answer conflicts with original order.');}
             $ref=$answer['order_reference'];$record=ExecutionRecord::StaffAnswer;
             $execution=new PersistedExecution($binding,$query,$op->operation_key,Disposition::Accepted,SendState::Sent,$ref,$mode);
@@ -137,14 +137,17 @@ final class ReconciliationEvidence
         return $attempt->expiryUnread && $attempt->expectedCharge?->currency === 'USD'
             && WriteMoney::compare($charge, $attempt->expectedCharge->amount) === 0 && $expiry >= $ends($processedAt);
     }
-    /** Local = UTC + offset: some offset in [-12h, +14h] must fit the sealed window. An instant may follow it only as latestOrder allows. */
+    /** Local = UTC + offset: some offset in [-12h, +14h] must fit the sealed window. An instant may follow it only as latestOrder allows.
+     * A registrar's own rule comes first. */
     public static function processedWithin(AttemptEvidence $attempt, DateEvidence $date, ?string $reference, ?\DateTimeImmutable $observed = null, int $settledLag = 0): bool
     {
+        $history = Profiles::of($attempt->binding->registrarKey)?->history;
+        if (($placed = $history?->dates($attempt, $date, $observed)) !== null) { return $placed; }
         $zone = new \DateTimeZone('UTC');
         $start = $attempt->windowStart->setTimezone($zone); $end = $attempt->windowEnd->setTimezone($zone);
         if ($date->precision === ExpiryPrecision::Instant) {
             $instant = new \DateTimeImmutable($date->value);
-            return $instant >= $start && $instant <= $attempt->latestOrder(Profiles::of($attempt->binding->registrarKey)?->history, $observed, $settledLag);
+            return $instant >= $start && $instant <= $attempt->latestOrder($history, $observed, $settledLag);
         }
         if ($date->precision !== ExpiryPrecision::Local || $date->source !== 'enom_order_bill_date' || !$attempt->executionFacts
             || $attempt->providerReference === null || $reference !== $attempt->providerReference) { return false; }
