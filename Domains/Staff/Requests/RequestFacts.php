@@ -428,9 +428,10 @@ final class RequestFacts
         }
         // Orders off held this and they are on now, so that is no longer the reason.
         $ordersBack=$op->state==='held'&&$op->safe_code==='processing'&&$on;
-        $owes=RequestOffers::customerOwes($op,$release['invoices']??null);
+        // Lists pass their Orders snapshot and preload each invoice's status. A page reads it now.
+        $owes=RequestOffers::customerOwes($op,$release['invoices']??($accounts!==null&&$op->relationLoaded('invoice')?[(int)$op->invoice_id=>$op->invoice?->status]:null));
         if (!$account || $owes!==null) { return $ordersBack?($owes==='payment'?'Not sent. Customer has not paid the invoice.':'Not sent. Customer has not added the auth code.'):null; }
-        if ($ordersBack && AcquisitionRetryProof::ordersOffReturns($op)) { return self::RETRY; }
+        if ($ordersBack && AcquisitionRetryProof::ordersOffReturns($op,static fn():array=>HeldRelease::readFacts($op))) { return self::RETRY; }
         // Orders off stops all queued work (RuntimeWork), for any request and whether or not it could send once they are on.
         $stopped=$op->state==='queued'&&!$on?self::NOT_SENT:($ordersBack?'Not sent. This hold can’t be released. Cancel and refund it.':null);
         if(ManagementEvidence::retryable($op)){return $stopped??self::RETRY;}

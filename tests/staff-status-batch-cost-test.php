@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use Illuminate\Support\Facades\{Auth, DB, Schema};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\NavigationCount;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry, ObservationRecords};
@@ -17,6 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, OperationEvent, Operations, OperationWriter, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainQueries, StaffDomainInputs, StaffDomainSync};
 
 $instant=new DateTimeImmutable(NATIVE_FIXTURE_INSTANT);
@@ -228,5 +230,29 @@ same(1,$opened->times,'A model opens a saved field once however often it is read
 $read->observation=['probe'=>'changed']; same('changed',$read->observation['probe'],'A changed field reads its new value');
 $saved('elsewhere'); same('elsewhere',$read->refresh()->observation['probe'],'A refreshed field reads what another writer saved');
 same(3,$opened->times,'Each new text is opened once');
+// Registrar requests: unsent orders at two sizes, half of them tried before. Each still reads its holding for the release check, and nothing else.
+$orders=static function(string $group, string $action, string $state, ?string $code, int $times) use ($domain,$retried,$paid): void {
+    for ($i=0;$i<$times;$i++) {
+        $op=$domain($group,'registration_pending','register','queued')->latestAcquisition; $op->forceFill(['action'=>$action])->saveQuietly(); $op=$op->fresh();
+        if ($i%2===0) { $retried($op,1); }
+        $paid($op); DB::table('domains_operations')->where('id',$op->id)->update(['state'=>$state,'safe_code'=>$code]);
+    }
+};
+$requestList=static function(string $group) use ($count,$viewer): array {
+    $page=Livewire::actingAs($viewer)->test(ListOperations::class);
+    [$queries]=$count(static fn()=>$page->update(updates:['tableSearch'=>'batch-'.$group.'-','tableRecordsPerPage'=>100])->assertSuccessful());
+    $column=$page->instance()->getTable()->getColumns()['note']; $notes=[];
+    foreach ($page->instance()->getTableRecords() as $op) { $notes[$op->id]=$column->record($op)->getState(); }
+    return [$queries,$notes];
+};
+Account::query()->update(['processing_enabled'=>false]); $off=OperationQueries::ordersOffAccounts();
+foreach (['queued'=>['register','queued',null,4],'stopped'=>['register','held','processing',4],'nocode'=>['transfer','held','processing',0],'funds'=>['register','held','registrar_balance_insufficient',0]] as $group=>[$action,$state,$code,$holding]) {
+    $orders($group,$action,$state,$code,2); [$few]=$requestList($group);
+    $orders($group,$action,$state,$code,6); [$many,$notes]=$requestList($group);
+    same(8,count($notes),'Fixture: the list draws every '.$group.' order');
+    expect($many-$few<=6*$holding,'Six more '.$group.' orders read at most '.$holding.' queries each: '.json_encode([$few,$many]));
+    $own=[]; foreach (array_keys($notes) as $id) { $op=Operation::findOrFail($id); $own[$id]=RequestFacts::reason($op,OperationQueries::ordersOff($op,$off),accounts:$off); }
+    same($own,$notes,'The list says what each '.$group.' order\'s own read says');
+}
 echo "Staff status batch: a fixed query count per 200 domains, the same words as each domain's own read.\n";
 $nativeSuccessful=true;

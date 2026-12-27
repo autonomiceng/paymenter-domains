@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** One staff request page's reads, made once: the request's registrar account, and its release facts and offer.
  * The container holds one instance per HTTP request and per queued job (a scoped binding), and the request page names the
  * record it shows. Only reads for that record object are kept, so jobs, lists, fresh copies and direct calls read now. An entry
@@ -31,7 +32,7 @@ final class RequestReads
         return self::once('account',$op,static function() use ($op): array {
             $account=Account::page((int)$op->server_id);
             if ($account?->registrar_key!==$op->registrar_key||$account?->account_fingerprint!==$op->account_fingerprint) { $account=null; }
-            $name=\App\Models\Server::whereKey($op->server_id)->value('name');
+            $name=AccountPageReads::get(self::class.'.server',(int)$op->server_id,static fn()=>\App\Models\Server::whereKey($op->server_id)->value('name'));
             if (!$name) { return ['value'=>null,'sub'=>'Registrar account not found. Check Registrars.','account'=>null]; }
             return ['value'=>$name,'sub'=>implode(', ',array_filter([Accounts::displayName($op->registrar_key),['test'=>'Test','live'=>'Live'][$account?->environment]??null])) ?: null,'account'=>$account];
         });
