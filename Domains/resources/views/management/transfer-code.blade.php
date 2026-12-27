@@ -5,7 +5,8 @@
 <form method="POST" action="{{ $domain->actions['codeSave'] }}" autocomplete="off" class="domains-owner-form">
 @include('domains::partials.form-key', ['action' => 'code'])
 <label for="transfer-code-input" class="domains-label">Auth code</label>
-<input id="transfer-code-input" name="transfer_code" class="domains-input" type="password" required maxlength="512" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="transfer-code-hint{{ $errors->has('transfer_code') ? ' transfer-code-error' : '' }}" @if ($errors->has('transfer_code')) aria-invalid="true" @endif>
+<div class="domains-secret" x-data="{ shown: false }"><input id="transfer-code-input" name="transfer_code" class="domains-input" type="password" x-bind:type="shown ? 'text' : 'password'" required maxlength="512" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" aria-describedby="transfer-code-hint{{ $errors->has('transfer_code') ? ' transfer-code-error' : '' }}" @if ($errors->has('transfer_code')) aria-invalid="true" @endif>
+<button type="button" aria-label="Show auth code" aria-controls="transfer-code-input" x-bind:aria-pressed="shown.toString()" x-on:click="shown = !shown"><span x-show="!shown"><x-ri-eye-line class="domains-i" aria-hidden="true" /></span><span x-cloak x-show="shown"><x-ri-eye-off-line class="domains-i" aria-hidden="true" /></span></button></div>
 <p id="transfer-code-hint" class="domains-hint">Paste it exactly as given. Codes are case-sensitive.</p>
 @error('transfer_code')<p id="transfer-code-error" class="domains-error" role="alert">{{ $message }}</p>@enderror
 <button type="submit" class="domains-btn domains-btn--primary">Save</button></form>

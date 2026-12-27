@@ -380,7 +380,7 @@ final class SettingsActions
         $fields[]=Select::make('environment')->label('Account type')->options(['test'=>'Test','live'=>'Live'])->default(fn()=>Account::where('server_id',$server)->value('environment')??'test')->required();
         foreach(RegistrarRegistry::CREDENTIAL_KEYS as $registrar=>$keys){
             $labels=Profiles::of($registrar)->credentialLabels;
-            foreach($keys as $key){$fields[]=TextInput::make($key)->label($labels[$key])->password()->autocomplete('new-password')->maxLength(RegistrarRegistry::CREDENTIAL_MAX)->visible(fn($get)=>$get('registrar')===$registrar)->required();}
+            foreach($keys as $key){$fields[]=TextInput::make($key)->label($labels[$key])->password()->revealable()->autocomplete('one-time-code')->maxLength(RegistrarRegistry::CREDENTIAL_MAX)->visible(fn($get)=>$get('registrar')===$registrar)->required();}
         }
         return $fields;
     }
