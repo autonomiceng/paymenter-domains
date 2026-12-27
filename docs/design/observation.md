@@ -42,12 +42,16 @@ section facts in durable domain readback sequence (including equal-clock/reverse
 requests) and merge known glue hosts; unknown/missing sections are never invented.
 
 `AccountReadBudget` is an optional per-wire RequestContext port used by both read clients
-and named management reads. Durable account-locked admission shares a local 60-wire/minute
-ceiling across origins. NameSilo support additionally caps `/api`
-at one active request and one-second start spacing, `/apibatch` at two active requests.
-Enom publishes no rate, so its searches and background reads share one active slot. One storefront
-search is the exception: its lease holds that slot until shortly after the search deadline
-while up to six full Checks run at once, each charged to the minute as it starts. Each wire
+and named management reads. Admission is locked on the account. NameSilo publishes its pace: 60
+wires a minute across origins, `/api` with one active request and one-second start spacing,
+`/apibatch` with two active requests.
+Enom publishes no rate. Shoppers and staff there get the account's Calls per minute (600 by default)
+and one place for each 75 of them, at least two; search gets four fifths of both, so cart and checkout
+keep the rest. Background reads have one place and a count of their own, 48 a minute or 25 for prices,
+kept as notes beside the leases. They run one at a time because the outage wait counts failed ones in
+a row. They pause for two seconds when a search finds every place taken. One storefront search is one
+place: its lease lasts until shortly after the search deadline while up to six full Checks run at
+once, each charged to the minute as it starts. Each wire
 uses its remaining deadline and at most 25seconds; 30-second leases retain crashed slots.
 Failure releases concurrency but consumes quota. No waiting, network retries or quota refunds.
 

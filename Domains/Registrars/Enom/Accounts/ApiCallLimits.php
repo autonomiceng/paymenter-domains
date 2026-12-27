@@ -11,6 +11,8 @@ final class ApiCallLimits
 {
     // Matches the existing TEST physical guard's upper bound. Staff cannot turn either guard off or remove its ceiling.
     public const MAX=100000;
+    /** Enom publishes no rate, so this is ours: 40 new searches of 14 names a minute, well above a busy shop. The day's limit still holds. */
+    public const PER_MINUTE=600;
     private static function query(Environment $environment,string $uid): \Illuminate\Database\Query\Builder
     {
         return DB::table('domains_accounts')->where('identity_fingerprint',Account::identity('enom',$environment->value,strtolower($uid)))
@@ -21,17 +23,19 @@ final class ApiCallLimits
     {
         $test=$environment===Environment::Test;
         $day=$test?config(TestReservationPolicy::PER_DAY,1000):(config('domains.enom_live.accounts',[])[$uid]['daily_call_cap']??0);
-        $minute=$test?config(TestReservationPolicy::PER_MINUTE,60):null;
+        $minute=$test?config(TestReservationPolicy::PER_MINUTE,self::PER_MINUTE):self::PER_MINUTE;
         $defaults=['day'=>is_int($day)&&$day>=0&&(!$test||$day<=self::MAX)?$day:null,
-            'minute'=>$test&&is_int($minute)&&$minute>=0&&$minute<=self::MAX?$minute:null];
+            'minute'=>is_int($minute)&&$minute>=0&&$minute<=self::MAX?$minute:null];
         if($uid===''){return $defaults;}
         try{
             $saved=self::query($environment,$uid)->value('call_limits');
             if($saved===null){return $defaults;}
             $saved=json_decode($saved,true,4,JSON_THROW_ON_ERROR);
-            if(!is_array($saved)||array_diff(array_keys($saved),$test?['day','minute']:['day'])){throw new \DomainException;}
-            foreach($test?['day','minute']:['day'] as $key){if(!is_int($saved[$key]??null)||$saved[$key]<1||$saved[$key]>self::MAX){throw new \DomainException;}}
-            return ['day'=>$saved['day'],'minute'=>$test?$saved['minute']:null];
+            if(!is_array($saved)||array_diff(array_keys($saved),['day','minute'])){throw new \DomainException;}
+            // A Live login saved before it had a minute limit keeps the default one.
+            if(!$test){$saved+=['minute'=>$minute];}
+            foreach(['day','minute'] as $key){if(!is_int($saved[$key]??null)||$saved[$key]<1||$saved[$key]>self::MAX){throw new \DomainException;}}
+            return ['day'=>$saved['day'],'minute'=>$saved['minute']];
         }catch(\PDOException $error){throw $error;}catch(\Throwable){return ['day'=>null,'minute'=>null];}
     }
     public static function forAccount(Account $a): ?array
@@ -53,11 +57,12 @@ final class ApiCallLimits
             if($r->action!=='call_limits'||$r->tldId!==null){throw new \DomainException('Account call limit review required.');}
             $a=Account::where('server_id',$r->serverId)->sole();
             if($a->registrar_key!=='enom'){throw new \DomainException('Enom account required.');}
-            $environment=Environment::from($a->environment);$uid=(string)$a->stable_identity;
+            $uid=(string)$a->stable_identity;
             if($uid===''){throw new \DomainException('Fix the API connection first.');}
-            $value=['day'=>self::number($data['day']??null)];
-            if($environment===Environment::Test){$value['minute']=self::number($data['minute']??null);}
-            if(self::forAccount($a)===['day'=>$value['day'],'minute'=>$value['minute']??null]){throw new \DomainException('Call limits unchanged.');}
+            $value=['day'=>self::number($data['day']??null),'minute'=>self::number($data['minute']??null)];
+            if(self::forAccount($a)===$value){throw new \DomainException('Call limits unchanged.');}
+            // The version before a Live minute limit refuses a saved one, so the default is not saved and a shop can go back.
+            if($a->environment==='live'&&$value['minute']===self::PER_MINUTE){unset($value['minute']);}
             DB::table('domains_accounts')->where('id',$a->id)->update(['call_limits'=>json_encode($value,JSON_THROW_ON_ERROR)]);
         });
     }

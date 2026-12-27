@@ -6,7 +6,6 @@ use App\Models\Order;
 use Illuminate\Support\Facades\Log;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
-use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutRefreshTimeout, EligibilityUnconfirmed};
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartCheckoutRefresh, CartNotice};
 extract(offerCommerceFixture());$user=commerceUser();$cart=commerceCart($user);
@@ -107,7 +106,7 @@ foreach ([new CheckoutRefreshTimeout,new ReadDeferred(CallReservations::SHARE_US
     $baseline(null);$admission->failure=$error;$show($restored=new App\Livewire\Cart);
     $notice=CartNotice::get($restored);
     same(['risen-price-placeholder.com'],$notice['names'],'A deferred check names the domain');
-    same((bool)$removeDomain,str_contains($notice['text'],Storefront::TODAY),'Only a used-up day sends the customer to tomorrow');
+    same((bool)$removeDomain,str_starts_with($notice['text'],rtrim(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::LIMIT_REACHED,'.')),'Only a used-up day asks for more than a short wait');
     $offersRecovery($notice);
     $dehydrate($restored,$context);
     same('',$context->memo['domains_quote'],'A deferred check withholds the quote');

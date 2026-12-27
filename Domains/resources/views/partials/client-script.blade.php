@@ -289,6 +289,10 @@
         const unchecked = () => [...list.querySelectorAll('[data-domains-result]')].filter(row => ['error', 'busy'].includes(row.dataset.state));
         const expiredNote = 'This page expired. Reload to try again.';
         let suggestionsExpired = false;
+        // Set once the visitor's checks of the day are used up: asking again can't help, so nothing offers it.
+        let ended = '';
+        // One registrar account's used-up day ends its own names only (data-ended holds the message). The others can still be asked.
+        const retryable = () => ended ? [] : unchecked().filter(row => !row.dataset.ended);
         // The cards under the large one: the first names to buy in the list's order, in full rows only. Registered ones share a line below.
         const grid = list.querySelector('[data-register-cards]');
         const fit = () => {
@@ -300,18 +304,18 @@
             const shown = cards.length < columns ? cards.length : cards.length - cards.length % columns;
             rows.forEach(row => { row.hidden = !cards.slice(0, shown).includes(row); });
             grid.hidden = !shown;
-            // The line lists the names that can transfer here. With none it only says that names are registered.
-            const taken = rows.filter(row => row.dataset.state === 'taken'), linked = taken.filter(row => row.querySelector('[data-registered-link]'));
-            const named = linked.length ? linked : taken;
+            // The line offers the transfer of registered names, once every name has its answer.
+            const linked = rows.filter(row => row.querySelector('[data-registered-link]'));
             const line = list.querySelector('[data-registered]');
-            line.hidden = !named.length;
-            if (named.length < 2) { line.replaceChildren(...(named[0]?.querySelector('[data-registered-one]').cloneNode(true).childNodes ?? [])); return; }
+            line.hidden = !linked.length || [...list.querySelectorAll('[data-domains-result]')].some(row => ['idle', 'busy', 'error'].includes(row.dataset.state));
+            if (linked.length < 2) { line.replaceChildren(...(linked[0]?.querySelector('[data-registered-one]').cloneNode(true).childNodes ?? [])); return; }
             line.replaceChildren(list.querySelector('[data-registered-several]').content.cloneNode(true));
-            if (!linked.length) line.querySelector('[data-registered-yours]').remove();
             linked.forEach((row, index) => {
-                const comma = document.createElement('span'); comma.className = 'domains-registered__comma'; comma.textContent = ',';
-                const between = index === 0 ? [] : index === linked.length - 1 ? [' or '] : [comma, ' '];
-                line.querySelector('.domains-registered__list').append(...between, row.querySelector('[data-registered-link]').cloneNode(true));
+                const name = document.createElement('span'), comma = document.createElement('span');
+                name.className = 'domains-nowrap'; name.append(row.querySelector('[data-registered-link]').cloneNode(true));
+                comma.className = 'domains-registered__comma'; comma.textContent = ',';
+                if (index < linked.length - 2) name.append(comma);
+                line.querySelector('.domains-registered__list').append(index === 0 ? '' : index === linked.length - 1 ? ' or ' : ' ', name);
             });
         };
         const summary = () => {
@@ -331,19 +335,32 @@
             const pending = unchecked();
             const count = pending.length;
             const reason = pending[0]?.querySelector('.domains-result__note')?.textContent.trim() || 'Try again in a moment.';
-            const notice = suggestionsExpired ? expiredNote : 'Couldn’t check ' + count + (count === 1 ? ' name.' : ' names.');
+            const left = retryable().length;
+            const limit = ended || (left ? '' : pending[0]?.dataset.ended ?? '');
+            const notice = suggestionsExpired ? expiredNote : limit ? limit : 'Couldn’t check ' + count + (count === 1 ? ' name.' : ' names.');
             const inCart = states.filter(state => state === 'in_cart').length;
             if (failed) {
-                // The typed row has its own Retry. Show the group action only when a suggestion also needs it.
-                failed.hidden = !pending.some(row => row.hidden);
+                // The typed row says what is wrong and its Retry asks for every name. This line does when it can't.
+                const typed = pending.find(row => row.dataset.registerTile === undefined);
+                failed.hidden = !count || Boolean(typed && !(typed.dataset.ended && left));
                 failed.querySelector('[data-register-failed-count]').textContent = failed.hidden ? '' : notice;
-                failed.querySelector('[data-register-retry]').hidden = suggestionsExpired;
+                failed.querySelector('[data-register-retry]').hidden = suggestionsExpired || !left;
             }
             if (live) live.textContent = (available ? available + ' of ' + (states.length - count) + ' names are available.'
                 + (inCart ? ' ' + inCart + (inCart === 1 ? ' is' : ' are') + ' in your cart.' : '')
                 : count ? '' : states.includes('in_cart') ? 'Already in your cart. Try a different name, or go to your cart.'
                 : none.dataset.registerNone + ' Try a different name.')
-                + (count && (!failed || failed.hidden) ? (available ? ' ' : '') + notice + ' ' + reason : '');
+                + (count && (!failed || failed.hidden) ? (available ? ' ' : '') + (limit || notice + ' ' + reason) : '');
+        };
+        // Said while the page asks again by itself.
+        const still = rows => {
+            const count = rows.length + (rows.length === 1 ? ' name' : ' names');
+            if (failed) {
+                failed.hidden = !rows.some(row => row.dataset.registerTile !== undefined);
+                failed.querySelector('[data-register-failed-count]').textContent = failed.hidden ? '' : 'Still checking ' + count + '…';
+                failed.querySelector('[data-register-retry]').hidden = true;
+            }
+            if (live && (!failed || failed.hidden)) live.textContent = 'Still checking ' + count + '.';
         };
         const fail = (row, note) => {
             row.dataset.state = 'error';
@@ -353,27 +370,35 @@
             badge.className = list.dataset.mode === 'transfer' ? 'domains-result-label' : 'domains-badge domains-status domains-tone-err'; badge.textContent = 'Couldn’t check'; status.append(badge);
             row.querySelector('.domains-result__price').replaceChildren();
             const message = row.querySelector('.domains-result__note'); message.textContent = note;
-            if (list.dataset.supportUrl && !/expired|Too many/.test(note)) {
+            if (list.dataset.supportUrl && !/expired|Too many|the limit/.test(note)) {
                 const support = document.createElement('a'); support.className = 'domains-a';
                 support.href = list.dataset.supportUrl; support.textContent = 'Contact support'; message.append(' ', support);
             }
             const actions = row.querySelector('.domains-result__action'); actions.replaceChildren();
+            if (ended || note === expiredNote) return; // Asking again can't help.
             const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Retry'; retry.ariaLabel = 'Retry ' + row.dataset.domain;
             retry.className = 'domains-btn domains-btn--secondary'; retry.dataset.domainsRetry = ''; actions.append(retry);
         };
         const show = (row, data) => {
             const tile = row.dataset.registerTile !== undefined;
-            if (tile && !['available', 'taken', 'in_cart'].includes(data.status)) { row.dataset.state = data.status; return; }
+            if (tile && !['available', 'taken', 'in_cart'].includes(data.status)) {
+                row.dataset.state = data.status;
+                if (data.ended) row.dataset.ended = data.message;
+                return;
+            }
             const template = document.createElement('template'); template.innerHTML = data.html.trim();
             const next = template.content.firstElementChild;
             if (registration && !tile && data.status === 'in_cart') list.querySelector('.domains-asked')?.remove(); // The offer was taken, so what it stood in for no longer matters.
             if (registration && !tile && data.status === 'in_cart') next.querySelector('.domains-result__name').replaceWith(row.querySelector('.domains-result__name'));
             // The name offered for a registered one leaves the grid for the card, under the line that answers the typed name.
             if (data.offer) { row.remove(); list.querySelector('[data-register-found]').append(next); } else row.replaceWith(next);
+            if (data.ended) next.dataset.ended = data.message;
         };
-        const tooMany = 'Too many searches. Wait a minute, then retry.';
+        // Seconds before the page asks again by itself. A name nobody was asked about gets every turn, together about a minute,
+        // so a full minute's limit has passed. A failed answer gets one.
+        const again = [3, 10, 30];
         // One request checks every given row; each row then shows its own answer.
-        const check = async (rows, quiet = false) => {
+        const check = async (rows, quiet = false, turn = 0) => {
             rows = rows.filter(row => !row.dataset.busy);
             if (!rows.length) return;
             rows.forEach(row => {
@@ -387,7 +412,7 @@
             });
             let note = list.dataset.mode === 'transfer' ? 'We couldn’t check this transfer right now. Try again in a few minutes.'
                 : 'We couldn’t check this name right now. Retry in a minute.';
-            let answers = [];
+            let answers = [], refused = null;
             try {
                 const response = await fetch(list.dataset.domainsResults, {method: 'POST', credentials: 'same-origin',
                     headers: {'Content-Type': 'application/json', 'Accept': 'application/json',
@@ -397,26 +422,35 @@
                         ...(list.dataset.instead ? {instead: 1} : {}),
                         names: rows.map(row => ({domain: row.dataset.domain, ...(row.dataset.term ? {term: row.dataset.term} : {}),
                             ...(row.dataset.registerTile !== undefined ? {tile: 1} : {})}))})});
-                if (response.status === 429) note = tooMany;
                 if (response.status === 419) {
                     note = expiredNote;
                     if (rows.some(row => row.dataset.registerTile !== undefined)) suggestionsExpired = true;
                 }
-                if (response.ok) answers = (await response.json()).rows || [];
+                if (response.ok) answers = (await response.json()).rows || []; else if (response.status === 429) refused = await response.json();
             } catch {}
+            const waiting = [];
             rows.forEach((row, index) => {
                 // A name past the search limit is refused on its own row; the names before it keep their answers.
-                if (answers[index]?.html) show(row, answers[index]); else fail(row, answers[index]?.message === tooMany ? tooMany : note);
-                delete row.dataset.busy; row.removeAttribute('aria-busy');
+                const answer = refused || answers[index];
+                if (answer?.ended && !answer.html) ended = answer.message; // The visitor's own limit, not an account's.
+                delete row.dataset.busy;
+                if (!answer?.ended && note !== expiredNote && (!answer?.html || ['busy', 'error'].includes(answer.status)) && turn < (answer?.status === 'busy' ? again.length : 1)) { waiting.push(row); return; }
+                if (answer?.html) show(row, answer); else fail(row, answer?.status === 'busy' || answer?.ended ? answer.message : note);
+                row.removeAttribute('aria-busy');
             });
             fit();
             summary();
+            if (!waiting.length) return;
+            still(waiting);
+            setTimeout(() => check(waiting, true, turn + 1), again[turn] * 1000);
         };
         list.addEventListener('click', e => {
-            if (e.target.closest('[data-domains-retry]')) check([e.target.closest('[data-domains-result]')]);
+            // One Retry asks for every suggestion too. A transfer has one row, whatever its state.
+            const retried = e.target.closest('[data-domains-retry]')?.closest('[data-domains-result]');
+            if (retried) check(registration ? retryable() : [retried]);
             if (suggestionsExpired || !e.target.closest('[data-register-retry]')) return;
             failed.hidden = true;
-            check(unchecked());
+            check(retryable());
         });
         // The cart can have changed since this page was drawn, so a page the browser kept starts over on Back, at the same place.
         if (registration) addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
@@ -467,7 +501,7 @@
             });
         }
         if (grid) { fit(); new ResizeObserver(fit).observe(grid); }
-        // One human-origin request for the whole search; no automatic retry.
+        // One request for the whole search. It asks again only for the names without an answer.
         check([...list.querySelectorAll('[data-state="idle"]')]);
     });
 })();

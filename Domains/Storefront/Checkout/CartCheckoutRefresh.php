@@ -241,9 +241,10 @@ final class CartCheckoutRefresh
         // The cart's own notice, so the reason stays above the lines; Checkout runs this check again before any payment.
         $names = self::domainNames();
         if ($e instanceof CheckoutRefreshTimeout || $e instanceof ReadDeferred) {
-            $text = ($e instanceof ReadDeferred && $e->today() ? Storefront::TODAY
-                : 'We could not get the price for '.($names ? implode(', ', $names) : 'your domain').'. Try again shortly.').' You can also remove '
-                .(count($names) > 1 ? 'them' : 'it').' from your cart.';
+            $text = $e instanceof ReadDeferred && $e->today()
+                ? rtrim(Storefront::LIMIT_REACHED, '.').' or remove '.(count($names) > 1 ? 'these domains' : 'this domain').' from your cart.'
+                : 'We could not get the price for '.($names ? implode(', ', $names) : 'your domain').'. Try again shortly. You can also remove '
+                    .(count($names) > 1 ? 'them' : 'it').' from your cart.';
             CartNotice::set($component, CartNotice::MISSING_PRICE, $text, CartNotice::MISSING_PRICE.'. '.$text, 'error', $names);
             return;
         }

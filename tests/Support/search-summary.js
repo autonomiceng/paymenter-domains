@@ -10,6 +10,7 @@ const element = tag => ({tag, children: [], dataset: {},
     replaceChildren(...children) { this.children = children; },
     append(...children) { this.children.push(...children); }});
 // Text assignment removes old nodes; replacement and appended strings contribute to the same text.
+const today = 'Synthetic limit message';
 const probe = element('p'); const anchor = element('a'); anchor.textContent = 'link';
 probe.textContent = 'Start'; probe.append(' ', anchor); assert.equal(probe.textContent, 'Start link');
 probe.replaceChildren(anchor, '!'); assert.equal(probe.textContent, 'link!');
@@ -23,9 +24,10 @@ const makeRow = state => {
         querySelector(selector) { if (!parts.has(selector)) parts.set(selector, element()); return parts.get(selector); },
     };
 };
-async function run(states, {failure, instead = false} = {}) {
+// $answers: what each request returns for its rows, one list a request. Without it every request gets the states.
+async function run(states, {failure, instead = false, answers = [states]} = {}) {
     const live = {dataset: {}, textContent: ''};
-    const pending = [...states];
+    const waits = [], said = [];
     const rows = states.map(() => makeRow('idle'));
     rows.forEach((row, index) => { row.replaceWith = next => { rows[index] = next; }; });
     const list = {
@@ -51,12 +53,21 @@ async function run(states, {failure, instead = false} = {}) {
         return {ok: ![503, 429, 419].includes(failure), status: typeof failure === 'number' ? failure : 200,
             json: async () => {
                 if (failure === 'malformed') throw new SyntaxError('Synthetic JSON failure');
-                return {rows: failure === 'missing html' ? [{}] : pending.splice(0).map(html => ({html}))};
+                if (failure === 429) return {status: 'busy', message: 'Too many searches. Wait a minute, then retry.'};
+                if (failure === 'day') return {rows: [{status: 'busy', html: 'busy', ended: true, message: today}]};
+                // One registrar account is out of calls, the other is only busy.
+                if (failure === 'one account') return {rows: bodies.length === 1 ? [{status: 'busy', html: 'busy', ended: true, message: today}, {status: 'busy', html: 'busy'}] : [{status: 'available', html: 'available'}]};
+                if (failure === 'visitor') return {rows: [{status: 'error', ended: true, message: today}]};
+                return {rows: failure === 'missing html' ? [{}] : answers[Math.min(bodies.length, answers.length) - 1].map(html => ({html, status: html}))};
             }};
     };
-    vm.runInNewContext(script, {document, addEventListener() {}, fetch, window: {}, navigator: {}, console});
+    const timers = [];
+    vm.runInNewContext(script, {document, addEventListener() {}, fetch, window: {}, navigator: {}, console,
+        setTimeout: (work, wait) => { waits.push(wait / 1000); timers.push(work); }});
     await new Promise(resolve => setImmediate(resolve));
-    return {text: live.textContent, rows, bodies};
+    // The page's own waits pass at once; what it says while it waits is kept.
+    while (timers.length) { said.push(live.textContent); timers.shift()(); await new Promise(resolve => setImmediate(resolve)); }
+    return {text: live.textContent, rows, bodies, waits, said};
 }
 async function announce(states) { return (await run(states)).text; }
 (async () => {
@@ -81,9 +92,28 @@ async function announce(states) { return (await run(states)).text; }
         assert.equal(support.length, [429, 419].includes(failure) ? 0 : 1, 'Support is suppressed only for pacing and expired sessions');
         if (support.length) assert.equal(support[0].href, 'https://support.example.test/help');
         const retry = row.querySelector('.domains-result__action').children[0];
+        if (failure === 419) { assert.equal(retry, undefined, 'Only a reload helps an expired page'); continue; }
         assert.equal(retry.textContent, 'Retry'); assert.equal(retry.type, 'button');
         assert.ok(Object.hasOwn(retry.dataset, 'domainsRetry'));
     }
+    // A visitor first sees that the page is still checking. It asks again only for the names without an answer.
+    const busy = await run(['available', 'busy', 'busy'], {answers: [['available', 'busy', 'busy'], ['busy', 'taken'], ['available']]});
+    assert.deepEqual(busy.waits, [3, 10]); assert.deepEqual(busy.bodies.map(body => body.names.length), [3, 2, 1]);
+    assert.deepEqual(busy.said.map(text => text.match(/\d+/)?.[0]), ['2', '1'], 'It says how many names are left');
+    assert.deepEqual(busy.rows.map(row => row.dataset.state), ['available', 'available', 'taken'], 'Every name has its answer in the end');
+    const full = await run(['available', 'busy'], {answers: [['available', 'busy'], ['busy']]});
+    assert.deepEqual(full.waits, [3, 10, 30], 'A busy account is asked for most of a minute');
+    assert.deepEqual(full.rows.map(row => row.dataset.state), ['available', 'busy'], 'Only then it gives up');
+    assert.deepEqual((await run(['error'])).waits, [3], 'A failed answer is asked once more');
+    assert.deepEqual((await run(['idle'], {failure: 429})).waits, [3, 10, 30], 'A visitor’s own minute passes the same way');
+    const ended = await run(['idle'], {failure: 'day'});
+    assert.deepEqual(ended.waits, [], 'Nothing is asked again today'); assert.equal(ended.text, today);
+    const mixed = await run(['idle', 'idle'], {failure: 'one account'});
+    assert.deepEqual([mixed.waits, mixed.bodies.map(body => body.names.length), mixed.rows.map(row => row.dataset.state)], [[3], [2, 1], ['busy', 'available']],
+        'An account out of calls ends its own name only');
+    assert.ok(mixed.text.endsWith(today), 'Then its limit is all that is left to say');
+    const visitor = await run(['idle'], {failure: 'visitor'});
+    assert.deepEqual([visitor.waits, visitor.text], [[], today], 'A visitor out of checks ends the page');
     const search = await run(['available', 'taken', 'available']);
     assert.equal(search.bodies.length, 1, 'One request checks every name of a search');
     assert.deepEqual(search.bodies[0].names.map(row => row.domain), ['example.com', 'example.com', 'example.com']);
@@ -94,5 +124,5 @@ async function announce(states) { return (await run(states)).text; }
         assert.equal(Object.hasOwn(bodies[0], 'instead'), instead, 'Only alternative-name mode sends instead');
         if (instead) assert.equal(bodies[0].instead, 1);
     }
-    console.log('Search summary, failed fetches and alternative-name bodies: 13 cases passed.');
+    console.log('Search summary, failed fetches and alternative-name bodies: 20 cases passed.');
 })().catch(error => { console.error(error.message); process.exit(1); });

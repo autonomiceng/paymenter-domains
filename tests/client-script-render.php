@@ -55,6 +55,7 @@ $answers['taken:example.org'] = ['status' => 'available', 'offer' => true, 'html
 $answers['taken:taken.test'] = ['status' => 'taken', 'html' => view('domains::partials.result', ['result' => $gone, 'tile' => true])->render()];
 $transfer = storefrontData();
 $checked = [...$transfer['results'][1], 'domain' => 'example.com', 'sld' => 'example', 'transferPage' => true, 'price' => '$11.00', 'cents' => 1100];
+$answers['transfer-unsure:example.com'] = ['status' => 'transfer_unconfirmed', 'html' => view('domains::partials.result', ['result' => [...$checked, 'status' => 'transfer_unconfirmed']])->render()];
 $answers['transfer:example.com'] = ['status' => $checked['status'], 'html' => view('domains::partials.result', ['result' => $checked])->render()];
 writeRenderArtifact($out.'/registration-results.json', json_encode($answers, JSON_THROW_ON_ERROR));
 $ended = new DomainSummary('ended.example', null, 'managed', 'domain.registration.unknown', [], [], null, null, null, null,

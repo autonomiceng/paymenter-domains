@@ -159,7 +159,7 @@ same('read_no_evidence',DB::table('domains_observation_work')->where('id',$job->
 expect(ObservationWork::stopped($d->fresh()),'Specific failure cause remains stopped');$calls=count($observation->calls);
 $clock->instant=$clock->now()->modify('+1 day');$work->tick(2);same($calls,count($observation->calls),'Failed read has no automatic retries');
 $observation->fault='';$work->resume($job->id,'staff_read_resume');
-DB::table('domains_read_budgets')->where('server_id',$d->server_id)->update(['used'=>60,'window_at'=>$clock->now()->getTimestamp()*1000000]);
+DB::table('domains_read_budgets')->where('server_id',$d->server_id)->update(['window_at'=>$clock->now()->getTimestamp()*1000000,'leases'=>json_encode(['background_reads'=>['route'=>'background_reads','until'=>($clock->now()->getTimestamp()+60)*1000000,'calls'=>60]])]);
 same('read_deferred',$work->tick(2)[$d->server_id]['holding'],'Local quota refusal is retryable');same(0,DB::table('domains_observation_work')->where('id',$job->id)->value('tries'),'Local denial spends no failure try');
 $clock->instant=$clock->now()->modify('+60 seconds');$work->tick(2);expect(count($observation->calls)>$calls,'Quota reset permits read without another resume');
 expect(isset($d->fresh()->observation['resumptions'][0]),'Resume audit retained');same($before,$original->fresh()->getAttributes(),'Refresh/restart/resume preserves operation bytes');

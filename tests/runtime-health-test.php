@@ -21,7 +21,8 @@ $clock=new class implements Clock {
 $budget=new AccountReadBudget($clock,48);
 foreach([RequestOrigin::Interactive,RequestOrigin::Background] as $index=>$origin){
     $lease=$budget->acquire($binding,$origin);$budget->release($binding,$origin,$lease);
-    same($index+1,(int)DB::table('domains_read_budgets')->where('server_id',$server)->value('used'),'Real limiter shares usage across interactive and background requests');
+    $row=DB::table('domains_read_budgets')->where('server_id',$server)->first();
+    same([1,$index],[(int)$row->used,json_decode($row->leases,true)[AccountReadBudget::BACKGROUND]['calls']??0],'Shoppers and background work each have their own count');
 }
 // Broken retained identity must not stop other account turns or independent producers.
 $badAccount = \Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $tlds[0]->server_id)->sole();

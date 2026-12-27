@@ -8,19 +8,46 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, RegistrarDown};
-use Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange;
-/** Local 60-wire/minute ceiling, shared across origins. Vendor limits are additional, never inferred. */
+use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, Dispatch\RegistrarRegistry};
+/**
+ * Our own ceiling on an account's reads, by the minute and at once. NameSilo publishes its pace, so its searches and
+ * background reads share 60 a minute. Enom publishes none: shoppers and staff get the account's Calls per minute, and
+ * background reads go one at a time beside them with their own small count, so neither uses up the other's.
+ */
 final class AccountReadBudget implements ReadLimiter
 {
-    /** Search and background work stop at 48 shared reads, leaving 12 of 60 for cart and checkout rechecks. */
+    /** Background work stops at 48 reads a minute. At NameSilo search does too, leaving 12 of 60 for cart and checkout rechecks. */
     public const SEARCH_AND_BACKGROUND_LIMIT = 48;
+    /** The part of an account's reads that search may use. Cart and checkout have the rest. */
+    private const SEARCH_PERCENT = 80;
+    /** Reads a minute for each shopper served at the same moment: 8 at 600. One search is one of them, and sends up to six checks together. */
+    private const PER_PLACE = 75;
     public const BINDING_CHANGED='Read budget binding changed.';
     public const UNAVAILABLE='Account read budget unavailable.';
-    public function __construct(private readonly Clock $clock, private readonly int $backgroundLimit=60, private readonly int $interactiveLimit=60, private readonly bool $loginCheck=false, private readonly bool $read=false) {if($backgroundLimit<1||$backgroundLimit>60||$interactiveLimit<1||$interactiveLimit>60){throw new \InvalidArgumentException;}}
+    public function __construct(private readonly Clock $clock, private readonly int $backgroundLimit=60, private readonly ?int $interactiveLimit=null, private readonly bool $loginCheck=false, private readonly bool $read=false, private readonly bool $search=false)
+    { if ($backgroundLimit < 1 || $backgroundLimit > 60 || $interactiveLimit !== null && ($interactiveLimit < 1 || $interactiveLimit > 60)) { throw new \InvalidArgumentException; } }
     /** A narrower background consumer shares usage and leases without double counting. */
     public function restricted(int $limit): self { return new self($this->clock,min($limit,$this->backgroundLimit),$this->interactiveLimit); }
     public function forSearch(): self
-    { return new self($this->clock, $this->backgroundLimit, min(self::SEARCH_AND_BACKGROUND_LIMIT, $this->interactiveLimit)); }
+    { return new self($this->clock, $this->backgroundLimit, $this->interactiveLimit, search: true); }
+    /** The reads a minute and at once that this budget gives shoppers and staff. @return array{int,int} */
+    private function interactive(Account $account): array
+    {
+        $limits = RegistrarRegistry::callLimits($account);
+        // A limit of 0 or one that can't be read stops at the send guard, which names it.
+        $minute = ($limits['minute'] ?? 0) ?: 60; $once = $limits === null ? 1 : max(2, intdiv($minute, self::PER_PLACE));
+        if ($this->search) { [$minute, $once] = [intdiv($minute * self::SEARCH_PERCENT, 100), max(1, intdiv($once * self::SEARCH_PERCENT, 100))]; }
+        return [min($minute, $this->interactiveLimit ?? $minute), $once];
+    }
+    /** This minute's reads counted against Calls per minute, so without background ones, and when search was last refused for the minute in the past day. @return array{used:int,reached:?array{at:int,limit:int}} */
+    public static function minute(int $server): array
+    {
+        $row = DB::table('domains_read_budgets')->where('server_id', $server)->first(['window_at', 'used', 'leases']);
+        $now = self::micros(app(Clock::class)->now()); $notes = $row ? json_decode($row->leases, true, 8, JSON_THROW_ON_ERROR) : [];
+        $reached = $notes[self::REACHED] ?? null;
+        return ['used' => $row && $now - (int) $row->window_at < 60000000 ? (int) $row->used : 0,
+            'reached' => $reached !== null && $reached['until'] > $now ? ['at' => intdiv($reached['until'], 1000000) - 86400, 'limit' => $reached['limit']] : null];
+    }
     /** Test connection and the daily balance read: the only calls sent while the saved login is refused. */
     public static function loginCheck(?ReadLimiter $limiter): ?ReadLimiter
     { return $limiter instanceof self ? new self($limiter->clock, $limiter->backgroundLimit, $limiter->interactiveLimit, true) : $limiter; }
@@ -79,19 +106,23 @@ final class AccountReadBudget implements ReadLimiter
             // Lease outlives the adapter's fixed25s timeout. Crashed senders cannot free a live slot early.
             $leases=array_filter($leases,static fn($l)=>$l['until']>$now);
             $shared = $binding->registrarKey !== 'namesilo';
-            $route = $shared ? 'enom' : $origin->value;
+            $route = $origin->value;
             $active=count(array_filter($leases,static fn($l)=>$l['route']===$route));
-            $cap=!$shared && !$interactive ? 2 : 1;
+            [$minute, $once] = $this->interactive($a);
+            $cap = $interactive ? $once : ($shared ? 1 : 2);
             $window=$row?(int)$row->window_at:$now; $used=$row?(int)$row->used:0;
-            if ($now-$window>=60000000) { $window=$now; $used=0; }
-            // Enom searches and background reads share one slot. A search that found it busy leaves a short marker,
-            // and background reads give way until it expires, so the search gets the next free slot.
+            if ($now-$window>=60000000) { $window=$now; $used=0; unset($leases[self::BACKGROUND]); }
+            // At Enom background reads have their own count, so neither side uses up the other's minute. The price sync counts there
+            // also when staff start it.
+            $own = $shared && (!$interactive || $this->interactiveLimit !== null); $count = $own ? $leases[self::BACKGROUND]['calls'] ?? 0 : $used;
+            // A search that found every place taken leaves a short marker, and background reads give way until it expires.
             $waiting=isset($leases[self::WAITING]);
-            // A group charges later, but must not hold the slot when even its first read cannot start.
-            if ($active >= $cap || $used + max(1, $calls) > ($interactive ? $this->interactiveLimit : $this->backgroundLimit)
+            // A group charges later, but must not hold a place when even its first read cannot start.
+            if ($active >= $cap || $count + max(1, $calls) > ($interactive ? $minute : $this->backgroundLimit)
                 || (!$interactive && $shared && $waiting)) {
-                if ($interactive && $shared && $active>=$cap && $row) {
-                    $leases[self::WAITING]=['route'=>self::WAITING,'until'=>$now+self::WAIT_MICROS];
+                if ($interactive && $shared && $row) {
+                    if ($active >= $cap) { $leases[self::WAITING]=['route'=>self::WAITING,'until'=>$now+self::WAIT_MICROS]; }
+                    elseif ($this->search) { $leases[self::REACHED]=self::reached($now,$a); }
                     (clone $q)->where('server_id',$binding->serverId)->update(['leases'=>json_encode($leases,JSON_THROW_ON_ERROR)]);
                 }
                 return null;
@@ -101,7 +132,8 @@ final class AccountReadBudget implements ReadLimiter
                 throw new ReadDeferred(self::UNAVAILABLE, (int)$row->next_api_at-$now);
             }
             $token=bin2hex(random_bytes(16)); $leases[$token]=['route'=>$route,'until'=>$until?self::micros($until):$now+max(30000000,$calls*25000000+5000000)];
-            $values=['account_fingerprint'=>$binding->fingerprint,'window_at'=>$window,'used'=>$used+$calls,'leases'=>json_encode($leases,JSON_THROW_ON_ERROR),
+            if ($own) { $leases[self::BACKGROUND]=['route'=>self::BACKGROUND,'until'=>$window+60000000,'calls'=>$count+$calls]; }
+            $values=['account_fingerprint'=>$binding->fingerprint,'window_at'=>$window,'used'=>$own?$used:$used+$calls,'leases'=>json_encode($leases,JSON_THROW_ON_ERROR),
                 'next_api_at'=>!$shared && $interactive?$now+1000000:($row->next_api_at??0),'down_until'=>$test];
             $q->updateOrInsert(['server_id'=>$binding->serverId],$values); CurlExchange::$answered = null; return $token;
         };
@@ -137,10 +169,18 @@ final class AccountReadBudget implements ReadLimiter
         DB::table('domains_read_budgets')->where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
             ->where('daily_due_at',$claimedUntil)->update(['daily_due_at'=>$now+60]);
     }
-    /** Lease key of a waiting Enom search. It never counts as a lease of its own. */
+    /** Lease key of a waiting Enom search. It holds no place. */
     public const WAITING='search_waiting';
     /** Longer than one search admission pause, shorter than a background retry. */
     private const WAIT_MICROS=2000000;
+    /** Lease key of Enom's background reads in this minute. It ends with the minute and holds no place. */
+    public const BACKGROUND='background_reads';
+    /** Lease key of the last search the minute's limit refused. Staff see it on the account's page for a day. */
+    private const REACHED='minute_reached';
+    /** The lease keys that hold no place. */
+    public const NOTES=[self::WAITING=>true,self::BACKGROUND=>true,self::REACHED=>true];
+    private static function reached(int $now, Account $a): array
+    { return ['route'=>self::REACHED,'until'=>$now+86400000000,'limit'=>RegistrarRegistry::callLimits($a)['minute']??0]; }
     public function release(AccountBinding $binding, RequestOrigin $origin, string $token): void
     {
         OperationClaims::outside();
@@ -174,8 +214,12 @@ final class AccountReadBudget implements ReadLimiter
             if ((int) $row->down_until > 0) { throw new RegistrarDown; }
             $now=self::micros($this->clock->now()); $window=(int)$row->window_at; $used=(int)$row->used;
             if ($now-$window>=60000000) { $window=$now; $used=0; }
-            $lease=json_decode($row->leases,true,8,JSON_THROW_ON_ERROR)[$token]??null;
-            if (($lease['until']??0)<=$now || $used>=$this->interactiveLimit) { return false; }
+            $leases=json_decode($row->leases,true,8,JSON_THROW_ON_ERROR);
+            if (($leases[$token]['until']??0)<=$now) { return false; }
+            if ($used>=$this->interactive($a)[0]) {
+                if ($binding->registrarKey!=='namesilo') { $q->update(['leases'=>json_encode([self::REACHED=>self::reached($now,$a)]+$leases,JSON_THROW_ON_ERROR)]); }
+                return false;
+            }
             $q->update(['window_at'=>$window,'used'=>$used+1]); return true;
         });
         if (!$charged) { throw new ReadDeferred(self::UNAVAILABLE); }

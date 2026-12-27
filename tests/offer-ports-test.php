@@ -81,8 +81,12 @@ same(0, $ports->allowance($binding, RequestOrigin::Background), 'Unreadable loca
 // The factory's worker must reserve our cumulative minute cap for manual Sync as well as daily work.
 config([TestReservationPolicy::PER_DAY => 1000, TestReservationPolicy::PER_MINUTE => 60]);
 $normalMinute = new AccountReadBudget($clock);
-$lease = $normalMinute->reserve($binding, RequestOrigin::Interactive, 25);
-$normalMinute->release($binding, RequestOrigin::Interactive, $lease);
+$lease = $normalMinute->reserve($binding, RequestOrigin::Background, 25);
+$normalMinute->release($binding, RequestOrigin::Background, $lease);
+$minute = static function () use ($binding): array {
+    $row = DB::table('domains_read_budgets')->where('server_id', $binding->serverId)->first();
+    return [(int) $row->used, json_decode($row->leases, true)[AccountReadBudget::BACKGROUND]['calls']];
+};
 for ($i=0; $i<25; ++$i) { TestReservationPolicy::admit(Environment::Test, 'offer-fixture', 'GetBalance', CallConsumer::Staff); }
 $attempts = 0;
 config(['domains.provider_send_guard' => static function () use (&$attempts): never {
@@ -93,13 +97,13 @@ $writer = new Writer(new Projection(new NativeCatalogue()), $clock,
 $worker = $ports->worker($writer);
 foreach ([RequestOrigin::Background, RequestOrigin::Interactive] as $origin) {
     $worker->sync($binding, $origin); $worker->accountTurn($binding->serverId);
-    same(25, (int) DB::table('domains_read_budgets')->where('server_id', $binding->serverId)->value('used'), 'Catalogue '.$origin->value.' cannot reserve beyond our 25-read account minute ceiling');
+    same([0, 25], $minute(), 'Catalogue '.$origin->value.' cannot reserve beyond our 25-read account minute ceiling');
     same(null, $worker->status($binding)['tried_at'], 'Exhausted catalogue minute defers before any feed attempt');
 }
 same(0, $attempts, 'Minute admission refuses both origins before reaching the no-send wire guard');
 $lease = $normalMinute->reserve($binding, RequestOrigin::Interactive, 1);
 $normalMinute->release($binding, RequestOrigin::Interactive, $lease);
-same(26, (int) DB::table('domains_read_budgets')->where('server_id', $binding->serverId)->value('used'), 'Ordinary interactive checkout retains its normal allowance above the catalogue ceiling');
+same([1, 25], $minute(), 'Ordinary interactive checkout retains its normal allowance above the catalogue ceiling');
 config(['domains.provider_send_guard' => null]);
 // Price reads stop at their share of all the day's calls; the whole day still stops at our cap.
 $reset = static function (int $day, int $older): void {

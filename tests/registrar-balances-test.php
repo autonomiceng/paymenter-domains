@@ -349,9 +349,10 @@ Livewire::actingAs($denied)->test(RegistrarSetup::class)->assertForbidden();Live
 Auth::login($staff);same('refreshed',$balances->refresh($a->server_id),'Permitted manual read');same('manual',$row($a)->source,'Manual source');
 same('rate_limited',$balances->refresh($a->server_id),'60-second refresh cooldown');same(1,$readState->calls,'Cooldown adds no provider read');
 $clock->instant=$clock->now()->modify('+60 seconds');same('refreshed',$balances->refresh($a->server_id),'Exact60-second boundary permits refresh');
-$lease=$limiter->acquire($binding,RequestOrigin::Interactive);$calls=$readState->calls;$balances->daily($a);same($calls+1,$readState->calls,'Daily resolves one reader');
+$leases=[];try{while(true){$leases[]=$limiter->acquire($binding,RequestOrigin::Interactive);}}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred){} // Every place is taken.
+$calls=$readState->calls;$balances->daily($a);same($calls+1,$readState->calls,'Daily resolves one reader');
 same(null,$row($a)->last_error_code,'Local quota refusal preserves last successful read');same('manual',$row($a)->source,'Deferral records no provider result');
-same($clock->now()->getTimestamp()+60,(int)$pace()->value('daily_due_at'),'Deferred daily read retries after one minute');$limiter->release($binding,RequestOrigin::Interactive,$lease);
+same($clock->now()->getTimestamp()+60,(int)$pace()->value('daily_due_at'),'Deferred daily read retries after one minute');foreach($leases as $lease){$limiter->release($binding,RequestOrigin::Interactive,$lease);}
 $calls=$readState->calls;$balances->daily($a);same($calls,$readState->calls,'Deferred daily read avoids immediate retries');
 $clock->instant=$clock->now()->modify('+60 seconds');$balances->daily($a);same('daily',$row($a)->source,'Daily source');same(null,$row($a)->last_error_code,'Daily read success');
 $calls=$readState->calls;$balances->daily($a);same($calls,$readState->calls,'Successful daily read not retried within24 hours');

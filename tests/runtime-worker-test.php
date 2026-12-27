@@ -166,6 +166,7 @@ expect(DB::table('domains_obligation_alerts')->where('domain_id',$orphan->id)->w
 $clock->instant=$now->modify('+2 hours');$b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$tlds[0]->server_id)->sole());$limiter=app(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class);
 for($n=0;$n<48;$n++){$token=$limiter->acquire($b,RequestOrigin::Background);$limiter->release($b,RequestOrigin::Background,$token);}
 try{$limiter->acquire($b,RequestOrigin::Background);expect(false,'Background headroom enforced');}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred){}
+config([\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::PER_MINUTE=>12]);
 for($n=0;$n<12;$n++){$token=$limiter->acquire($b,RequestOrigin::Interactive);$limiter->release($b,RequestOrigin::Interactive,$token);}
 try{$limiter->acquire($b,RequestOrigin::Interactive);expect(false,'Shared ceiling enforced');}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred){}
 // The existing domain cursor cancels both manual and scheduled debts, even when renewal is Off.

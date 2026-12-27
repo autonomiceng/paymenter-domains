@@ -12,13 +12,13 @@ use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Price};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
-use Paymenter\Extensions\Servers\Domains\Presentation\AccountStatus;
+use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus, StaffTime};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, CallReservations, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, CallConsumer, Offers, Profiles};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, CallConsumer, Offers, Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
@@ -235,10 +235,10 @@ final class RegistrarFacts
         if ($profile->editableCallLimits && $account->environment !== 'live') {
             $u=Offers::enomTestUsage($account);
             if ($u===null||$u['day_limit']===null||$u['minute_limit']===null||$u['day']===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>Offers::enomTestFacts($account),'help'=>null]; }
-            $full=$u['day']>=$u['day_limit']||$u['minute']>=$u['minute_limit'];
+            $full=$u['day']>=$u['day_limit'];
             $off=$u['day_limit']===0||$u['minute_limit']===0;$search=$full?null:self::searchPaused($u['day'],$u['day_limit']);
             return ['value'=>number_format($u['day']).' of '.number_format($u['day_limit']).($search===null?'':' used'),'tone'=>$off?'danger':null,'state'=>$search!==null?\Paymenter\Extensions\Servers\Domains\Presentation\State::SearchPaused:($full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null),'sub'=>$off?Offers::enomTestFacts($account):($full?'Limit reached. Try again later.':$search??'Current 24-hour window'),
-                'help'=>'We also limit this login to '.$u['minute_limit'].' calls per minute. Failed calls count.'];
+                'help'=>'Failed calls count.'];
         }
         if ($profile->editableCallLimits) {
             try {
@@ -263,6 +263,18 @@ final class RegistrarFacts
         return ['value'=>number_format($counts['used']).' of '.number_format($counts['limit']).($search === null ? '' : ' used'), 'tone'=>null,
             'state'=>$full ? \Paymenter\Extensions\Servers\Domains\Presentation\State::Paused : ($search === null ? null : \Paymenter\Extensions\Servers\Domains\Presentation\State::SearchPaused),
             'sub'=>($full ? 'Limit reached. ' : ($search === null ? '' : $search.' ')).'Resets at midnight UTC', 'help'=>$help];
+    }
+    /** This minute's use of Calls per minute, and when a full minute last made visitors wait for search. Null where staff can't set it.
+     * @return ?array{value:string,waited:?HtmlString} */
+    public static function minute(Account $account): ?array
+    {
+        $limit = RegistrarRegistry::callLimits($account)['minute'] ?? null;
+        if (!$limit) { return null; }
+        $minute = AccountReadBudget::minute((int) $account->server_id);
+        // A limit raised since then has answered it.
+        $reached = $minute['reached'] !== null && $minute['reached']['limit'] >= $limit ? $minute['reached']['at'] : null;
+        return ['value' => number_format($minute['used']).' of '.number_format($limit),
+            'waited' => $reached === null ? null : self::warn('Visitors waited for search results · '.StaffTime::at($reached))];
     }
     /** Why customers can't search although calls are left (CallConsumer). */
     private static function searchPaused(int $used, int $limit): ?string

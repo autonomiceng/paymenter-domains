@@ -269,7 +269,13 @@ class RegistrarAccount extends DetailPage
         // An unlisted Live account has no limits to read, and Site setup says so.
         if ($calls['value'] === RegistrarFacts::CALLS_UNREAD && AccountChecklist::unlisted($a)) { $calls['sub'] = null; }
         $row = [...self::fact('API calls', $calls['value'], $calls['sub'], $calls['help']), 'tone' => $calls['tone'], 'state' => $calls['state']];
-        if (Profiles::of($a->registrar_key)?->editableCallLimits) { return [[...$row, 'edit' => true, 'buttons' => [$this->setup('call_limits')]]]; }
+        if (Profiles::of($a->registrar_key)?->editableCallLimits) {
+            $minute = RegistrarFacts::minute($a);
+            // One dialog holds both limits. This row opens it at Calls per minute.
+            $edit = SettingsActions::setup($this->account, $this->reviewStamp, 'call_limits', 'minute'); $waited = $minute['waited'] ?? null;
+            return [[...$row, 'edit' => true, 'buttons' => [$this->setup('call_limits')]], ...($minute === null ? [] : [[...self::fact('Calls this minute', $minute['value'], $waited),
+                'edit' => $waited === null, 'buttons' => [$waited === null ? $edit : Sheet::button($edit->label('Raise limit'))]]])];
+        }
         return [[...$row, 'buttons' => [self::short(Action::make('api_calls')->label('View calls')->modalWidth('md')
             ->modalHeading('API calls, today (UTC)')
             ->modalContent(function () {

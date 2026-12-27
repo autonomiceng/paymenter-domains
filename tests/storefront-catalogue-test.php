@@ -86,7 +86,7 @@ $cases['search-list'] = static function () use (&$store, &$offers, &$native, &$b
         return [array_column($rows, 'status'), count($wire->calls), Illuminate\Support\Facades\RateLimiter::attempts($limit)];
     };
     same([array_fill(0, 4, 'available'), 1, 48], $after(46), 'Room for two requests checks all four names');
-    same([['available', 'error', 'error', 'error'], 0, 48], $after(47),
+    same([['available', 'busy', 'busy', 'busy'], 0, 48], $after(47),
         'Room for one request checks the first name and refuses the rest, unread');
     Illuminate\Support\Facades\RateLimiter::clear($limit);
     // A day's limit stops a visitor who keeps to the minute's, whichever address of their IPv6 network they use.
@@ -99,7 +99,7 @@ $cases['search-list'] = static function () use (&$store, &$offers, &$native, &$b
     };
     // With the minute used up too, the answer names the day: it ends last.
     Illuminate\Support\Facades\RateLimiter::increment($day('2001:db8:1:2::'), 86400, 800); Illuminate\Support\Facades\RateLimiter::increment(str_replace('.day.', '.search.', $day('2001:db8:1:2::')), 60, 48);
-    same([[429, true, Storefront::TODAY], [429, true, Storefront::TODAY], [200, false, null]], array_map($from, ['2001:db8:1:2::9', '2001:db8:1:2:ffff::1', '2001:db8:1:3::9']),
+    same([[429, true, Storefront::LIMIT_REACHED], [429, true, Storefront::LIMIT_REACHED], [200, false, null]], array_map($from, ['2001:db8:1:2::9', '2001:db8:1:2:ffff::1', '2001:db8:1:3::9']),
         'One network shares its day; the next network still searches');
     // A second search within five minutes asks no registrar and spends none of the visitor's searches.
     $rows = $search($names); $wire->calls = [];

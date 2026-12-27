@@ -51,7 +51,7 @@ class CartAdmission
         foreach ([\App\Events\CartItem\Creating::class, \App\Events\CartItem\Updating::class] as $event) {
             Event::listen($event, function ($e): void {
                 try { $this->prepare($e->cartItem); }
-                catch (ReadDeferred $deferred) { throw new \App\Exceptions\DisplayException($deferred->today() ? Storefront::TODAY : self::READS_BUSY); }
+                catch (ReadDeferred $deferred) { throw new \App\Exceptions\DisplayException($deferred->today() ? Storefront::LIMIT_REACHED : self::READS_BUSY); }
                 catch (\DomainException|\InvalidArgumentException $error) {
                     if (!(Livewire::current() instanceof \App\Livewire\Products\Checkout)) { throw $error; }
                     throw new \App\Exceptions\DisplayException('Your domain offer changed or expired. Search again for a current offer.');

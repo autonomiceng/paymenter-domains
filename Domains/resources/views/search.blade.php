@@ -54,17 +54,15 @@
                     @endif
                     @if (count($results) > 1)
                         @php($cards = \Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings::CARDS)
+                        <div role="status"><p class="domains-register-failed domains-small" data-register-failed hidden><span data-register-failed-count></span>
+                            <button type="button" class="domains-btn domains-btn--secondary" data-register-retry>Retry</button></p></div>
                         <ul class="domains-register-tiles" aria-label="Other TLDs" data-register-cards="{{ $cards }}">
                             @foreach (array_slice($results, 1) as $result)
                                 @include('domains::partials.result', ['tile' => true, 'spare' => $loop->index >= $cards])
                             @endforeach
                         </ul>
                         <p class="domains-registered" data-registered hidden></p>
-                        <template data-registered-several>Some names are already registered.<span data-registered-yours> Is one yours? <span class="domains-registered__list">Transfer </span></span></template>
-                    @endif
-                    @if (count($results) > 1)
-                        <div role="status"><p class="domains-register-failed domains-small" data-register-failed hidden><span data-register-failed-count></span>
-                            <button type="button" class="domains-btn domains-btn--secondary" data-register-retry>Retry</button></p></div>
+                        <template data-registered-several>Already own one of these? <span class="domains-registered__list">Transfer </span></template>
                     @endif
                 </div>
                 @php($checked = collect($results)->where('domain', '!=', $replace['name'] ?? null)->map(fn ($row) => '.'.$row['tld']))

@@ -86,7 +86,7 @@ const localUrl = path => new URL(path, localOrigin).href;
             [searchSubmission('example.net'), 'changed'],
         ]);
         const refusals = [];
-        let retryCount = 0, suggestionFailures = 0, expired = false;
+        let retryCount = 0, suggestionFailures = 0, expired = false, unsure = false;
         const failures = {}, inCart = new Set(), adds = [];
         let answerAdd = null;
         const dnsTypes = JSON.parse(readFileSync(join(fixture, 'dns-types.json'))), dnsPosts = [];
@@ -141,8 +141,9 @@ const localUrl = path => new URL(path, localOrigin).href;
             if (expired && names.some(row => row.domain === 'retry.test')) return route.fulfill({status: 419});
             return route.fulfill({json: {rows: names.map(({domain, tile}) => {
                 if (failures[domain] > 0 && failures[domain]--) return {status: 'error', message: 'Couldn’t check this name.'};
-                if (domain === 'example.net' && !tile && retryCount++ === 0) return {status: 'error', message: 'Couldn’t check this name.'};
-                if (domain === 'retry.test' && suggestionFailures++ === 0) return {status: 'error', message: 'Couldn’t check this name.'};
+                if (domain === 'example.net' && !tile && retryCount++ < 2) return {status: 'error', message: 'Couldn’t check this name.'};
+                if (domain === 'retry.test' && suggestionFailures++ < 4) return {status: 'error', message: 'Couldn’t check this name.'};
+                if (mode === 'transfer' && unsure) { unsure = false; return answers['transfer-unsure:' + domain]; }
                 if (inCart.has(domain)) return answers['cart:' + domain];
                 if (names.some(row => row.domain === 'taken.test')) return answers['taken:' + domain];
                 const answer = answers[(mode === 'transfer' ? 'transfer:' : replace === '41' ? 'replace:' : tile ? 'tile:' : '') + domain];
@@ -166,6 +167,10 @@ const localUrl = path => new URL(path, localOrigin).href;
             const posted = new URLSearchParams((await submitted).postData());
             return [posted.get('domain'), posted.get('term'), posted.get('quoted_total')];
         };
+        // The page asks once more by itself before it offers Retry, which then asks for every name without an answer.
+        await page.locator('[data-register-failed]').waitFor();
+        assert.equal(await page.locator('[data-register-results]').getByRole('button', {name: 'Retry'}).count(), 0, 'No Retry while the page asks by itself');
+        await page.getByRole('button', {name: 'Retry example.net'}).waitFor();
         const retried = page.waitForRequest(request => asks(request, 'example.net', false));
         await page.getByRole('button', {name: 'Retry example.net'}).click();
         await retried;
@@ -191,14 +196,15 @@ const localUrl = path => new URL(path, localOrigin).href;
         await page.waitForFunction(() => !document.querySelector('[data-register-tile][data-state="idle"]'));
         assert.deepEqual(await shownTiles(), ['example.org'], 'Only a name to buy has a card');
         assert.equal(await page.getByRole('button', {name: 'example.example'}).count(), 0, 'A registered name can’t be added');
-        const transferLink = new URL(await page.locator('[data-registered]').getByRole('link').getAttribute('href'));
-        assert.deepEqual([transferLink.pathname, ...transferLink.searchParams.values()], ['/domains/transfer', 'example', 'example'], 'A registered name leads to its transfer');
+        assert.ok(await page.locator('[data-registered]').isHidden(), 'The transfer line waits until every name has its answer');
         // A failed check is not a taken name: the page offers Retry, which checks the same name again.
         const recheck = page.waitForRequest(request => asks(request, 'retry.test', true));
         await page.locator('[data-register-failed]').getByRole('button', {name: 'Retry', exact: true}).click();
         await recheck;
         await tiles.getByRole('button', {name: 'Add to cart, retry.test'}).waitFor();
         assert.deepEqual(await shownTiles(), ['example.org', 'retry.test'], 'A retried suggestion takes its place once available');
+        const transferLink = new URL(await page.locator('[data-registered]').getByRole('link').getAttribute('href'));
+        assert.deepEqual([transferLink.pathname, ...transferLink.searchParams.values()], ['/domains/transfer', 'example', 'example'], 'A registered name leads to its transfer');
         await tiles.getByRole('combobox', {name: 'Years for example.org'}).selectOption('3');
         submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
         await tiles.getByRole('button', {name: 'Add to cart, example.org'}).click();
@@ -312,12 +318,14 @@ const localUrl = path => new URL(path, localOrigin).href;
 
         expired = true;
         await page.goto(localUrl('/'));
-        const failedSuggestions = page.locator('[data-register-failed]');
-        await failedSuggestions.waitFor();
-        assert.match(await failedSuggestions.innerText(), /expired.*Reload/);
-        assert.equal(await failedSuggestions.getByRole('button', {name: 'Retry'}).count(), 0);
+        await page.locator('[data-register-found] [data-state="error"]').waitFor();
+        assert.equal(await page.locator('[data-register-results]').getByRole('button', {name: 'Retry'}).count(), 0);
+        assert.ok(await page.locator('[data-register-failed]').isHidden(), 'The page says it once');
+        unsure = true;
         await page.goto(localUrl('/transfer'));
         const transfer = page.getByRole('button', {name: 'Transfer example.com to us'});
+        // A transfer nobody could confirm is asked again by its own Retry.
+        await page.getByRole('button', {name: 'Retry example.com'}).click();
         await transfer.waitFor();
         await name.fill('example.net');
         assert.equal(await transfer.isVisible(), false, 'An edited name cannot submit the previous transfer');
