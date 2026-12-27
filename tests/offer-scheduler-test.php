@@ -8,14 +8,8 @@ $earlier = []; for ($i = 0; $i < 8; $i++) { $earlier[] = \App\Models\Server::wit
 $installedFixture = true;
 require __DIR__.'/Support/management.php';
 use App\Models\{Server, Service};
-use Illuminate\Console\Scheduling\Schedule;
-use Illuminate\Support\Facades\Queue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
-use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
-use Paymenter\Extensions\Servers\Domains\Jobs\RunRuntime;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld, SalesPolicy};
-use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Driver, ReadAdapter, OfferFeed};
 use Paymenter\Extensions\Servers\Domains\Tests\OfferFixture;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{FactsObserved, OfferScheduler, PricedFeed, Projection, CatalogueActivation, Writer};
@@ -74,54 +68,24 @@ $reads = count($observation->calls); $scheduler->tick(32);
 same($reads, count($observation->calls), 'Durable due times prevent a duplicate holder read');
 same(1, $feed->accounts[$b->serverId], 'Backoff survives repeated scheduler starts while other accounts get turns');
 
-// Count scheduled minutes to the last saved result. One registrar, all work due together.
-//                   today, 10x, allowed turns, physical reads per item
-$budgets = [
-    'holdings'   => [19, null, [3], 5],
-    'sold facts' => [19, null, [1], 2],
-    'both'       => [19, 190, [4,35], 7],
-];
+// The mixed case measures both queues to completion. Small isolated runs check that each can use all 40 reads.
 DB::table('domains_accounts')->whereIn('server_id',$earlier)->delete();
 enomTestSite();
-app(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class)->boot();
-$event = collect(app(Schedule::class)->events())->sole(fn ($e) => $e->description === 'domains-runtime');
-$account = DB::table('domains_accounts')->where('server_id', $b->serverId);
-$listWire = OfferFixture::enomWire();
-$worker = new OfferWork($ports->writer(), $clock, new AccountReadBudget($clock),
-    fn () => new OfferFeed(new Driver(new ReadAdapter($b, 'account-enom', 'fixture', $listWire), [])), fn () => 25);
 $observation->followRequest = true;
-$scheduler = new OfferScheduler($worker, new HoldingObservationWork(
-    new DomainObservation($readBindings,$clock,new AccountReadBudget($clock,48)), $clock), $clock, static fn () => null);
-$runtimePorts = new RuntimePorts;
-$runtimePorts->registerInitialManagedRecordObservations(fn ($kind) => $scheduler->tick(producer:$kind));
-$runtime = new RuntimeWork($clock,$runtimePorts);
-$minute = static function () use ($event,$runtime,$clock): void {
-    $clock->instant = $clock->now()->modify('+1 minute');
-    nativeFixtureClock($clock->instant);
-    expect($event->isDue(app()),'The runtime is due each minute');
-    Queue::fake();
-    $event->run(app());
-    $job = Queue::pushed(RunRuntime::class)->sole();
-    $job->handle($runtime);
-    app(\Illuminate\Bus\UniqueLock::class)->release($job);
-};
-// Each scenario starts with just one queue due. Avoid billing and notifying the same fixtures every minute.
-foreach (['domain','reminder','price_sync','offer'] as $producer) {
-    FairDueScan::save($producer,$b->serverId,['due_at'=>$clock->now()->getTimestamp()+86400]);
-}
+[$scheduler,$listWire,$minute] = OfferFixture::scheduled($b,$clock,$ports->writer(),$readBindings);
+$account = DB::table('domains_accounts')->where('server_id', $b->serverId);
 $seed = Service::findOrFail($d->service_id);
 $serviceRow = $seed->getRawOriginal();
 $property = $seed->properties()->where('key','domain')->sole()->getRawOriginal();
 unset($serviceRow['id'],$property['id']);
 $jobs = DB::table('domains_observation_work')->where('server_id',$b->serverId);
 $domains = Domain::where('server_id',$b->serverId);
-$names = array_map(static fn ($i) => 'syn'.chr(97+intdiv($i,676)).chr(97+intdiv($i,26)%26).chr(97+$i%26),range(0,189));
-foreach ($budgets as $task => [$today,$tenfold,$turns,$calls]) {
+foreach (['holdings','sold facts','both'] as $task) {
+    [$today,$tenfold,$turns,$calls] = OfferFixture::BUDGETS[$task];
     foreach ([$today,$tenfold] as $scale => $size) {
         if ($size === null) continue;
         $clock->instant = $clock->now()->modify('+1 minute');
         $observation->calls = $listWire->calls = [];
-        $start = hrtime(true);
         $holdings = $task === 'holdings' || $task === 'both';
         $facts = $task === 'sold facts' || $task === 'both';
         FairDueScan::save('holding',$b->serverId,['due_at'=>$holdings ? 0 : 1]);
@@ -146,7 +110,7 @@ foreach ($budgets as $task => [$today,$tenfold,$turns,$calls]) {
             }
         }
         if ($facts) {
-            $endings = ['com', ...array_slice($names,0,$size-1)];
+            $endings = ['com', ...OfferFixture::endings($size-1)];
             $prototype = Tld::where('server_id',$b->serverId)->where('tld','com')->sole();
             $policy = SalesPolicy::where('tld','com')->sole();
             foreach ($endings as $name) {
@@ -169,24 +133,26 @@ foreach ($budgets as $task => [$today,$tenfold,$turns,$calls]) {
         }
         $remaining = fn () => ($holdings ? $size - (clone $jobs)->where('safe_code','refreshed')->count() : 0)
             + ($facts ? (clone $sold)->whereNull('catalogue_facts')->count() : 0);
-        $expected = $size * $calls;
-        gc_collect_cycles(); gc_mem_caches(); memory_reset_peak_usage();
-        for ($turn = 1; $turn <= $turns[$scale]; $turn++) {
+        $tick = static function (int $turn) use ($minute,$task,$observation,$listWire,$clock,$b): void {
             $minute();
             if ($task === 'both' && $turn === 1) {
                 expect(count($observation->calls) >= 5 && count($listWire->calls) >= 2, 'Both due queues make progress in the first minute');
             }
             if ($turn === 1) {
+                same(0, AccountReadBudget::minute($b->serverId)['used'], 'Enom background reads use none of the shopper minute');
+                $other = new AccountReadBudget($clock, 48);
+                $token = $other->reserve($b, RequestOrigin::Background, 8);
+                $other->release($b, RequestOrigin::Background, $token);
                 $search = (new AccountReadBudget($clock))->forSearch();
                 $token = $search->reserve($b,RequestOrigin::Interactive,8);
                 $search->release($b,RequestOrigin::Interactive,$token);
+                $checkout = new AccountReadBudget($clock);
+                $token = $checkout->reserve($b,RequestOrigin::Interactive,12);
+                $checkout->release($b,RequestOrigin::Interactive,$token);
             }
-            if (!$remaining()) break;
-        }
-        printf("%s %d, %d minutes, peak %.1f MiB, %.2fs\n",$task,$size,$turn,memory_get_peak_usage(true)/1048576,(hrtime(true)-$start)/1e9);
-        expect(memory_get_peak_usage(true) < 128*1048576,"$task ($size) fits a 128 MiB worker");
-        same(0,$remaining(),"$task ($size) unfinished after {$turns[$scale]} minutes");
-        same($expected,count($observation->calls) + count($listWire->calls),"$task ($size) physical reads");
+        };
+        OfferFixture::checkTurns($task,$size,$turns[$scale],$tick,$remaining);
+        same($size * $calls,count($observation->calls) + count($listWire->calls),"$task ($size) physical reads");
     }
 }
 $nativeSuccessful = true;

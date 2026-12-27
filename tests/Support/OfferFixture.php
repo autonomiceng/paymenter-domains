@@ -4,6 +4,17 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Tests;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferScheduler, Writer};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, HoldingObservationWork};
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Queue;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Jobs\RunRuntime;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Driver, ReadAdapter, OfferFeed};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost,Intent,OfferState};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,CostUnit};
 use Paymenter\Extensions\Servers\Domains\Models\{Price,Tld};
@@ -32,6 +43,63 @@ final class OfferFixture
             }
         });
     }
+    // Count scheduled minutes to the last saved result. Both queues run together at 10x.
+    //                   today, 10x, allowed turns, physical reads per name or price list
+    public const BUDGETS = [
+        'holdings'   => [19, null, [3], 5],
+        'sold facts' => [19, null, [1], 2],
+        'both'       => [19, 190, [4,35], 7],
+    ];
+
+    public static function endings(int $count): array
+    {
+        return array_map(static fn ($i) => 'syn'.chr(97+intdiv($i,676)).chr(97+intdiv($i,26)%26).chr(97+$i%26), range(0,$count-1));
+    }
+
+    public static function checkTurns(string $task, int $size, int $limit, \Closure $minute, \Closure $remaining): void
+    {
+        gc_collect_cycles(); gc_mem_caches(); memory_reset_peak_usage();
+        $turns = 0;
+        do {
+            $minute(++$turns);
+            $left = $remaining();
+        } while ($left && $turns < $limit);
+        $peak = memory_get_peak_usage(true);
+        printf("%s %d, scheduled turns %d, peak %.1f MiB\n",$task,$size,$turns,$peak/1048576);
+        expect($peak < 128*1048576,"$task ($size) fits a 128 MiB worker");
+        same(0,$left,"$task ($size) unfinished after $limit minutes");
+    }
+
+    /** Use the installed schedule, the queued handler and synthetic registrar ports in both guard fixtures. */
+    public static function scheduled(AccountBinding $b, FakeClock $clock, Writer $writer, AccountBindings $readBindings): array
+    {
+        app(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class)->boot();
+        $event = collect(app(Schedule::class)->events())->sole(fn ($e) => $e->description === 'domains-runtime');
+        $listWire = OfferFixture::enomWire();
+        $worker = new OfferWork($writer, $clock, new AccountReadBudget($clock, AccountReadBudget::SCHEDULED_LIMIT, AccountReadBudget::SCHEDULED_LIMIT),
+            fn () => new OfferFeed(new Driver(new ReadAdapter($b, 'account-enom', 'fixture', $listWire), [])), fn () => 25);
+        $scheduler = new OfferScheduler($worker, new HoldingObservationWork(
+            new DomainObservation($readBindings,$clock,new AccountReadBudget($clock,48)), $clock), $clock, static fn () => null);
+        $runtimePorts = new RuntimePorts;
+        $runtimePorts->registerInitialManagedRecordObservations(fn ($kind) => $scheduler->tick(producer:$kind));
+        $runtime = new RuntimeWork($clock,$runtimePorts);
+        $minute = static function () use ($event,$runtime,$clock): void {
+            $clock->instant = $clock->now()->modify('+1 minute');
+            nativeFixtureClock($clock->instant);
+            expect($event->isDue(app()),'The runtime is due each minute');
+            Queue::fake();
+            $event->run(app());
+            $job = Queue::pushed(RunRuntime::class)->sole();
+            $job->handle($runtime);
+            app(\Illuminate\Bus\UniqueLock::class)->release($job);
+        };
+        // Avoid billing and notifying the same fixtures every minute. Each scenario enables its own queues.
+        foreach (['domain','reminder','price_sync'] as $producer) {
+            FairDueScan::save($producer,$b->serverId,['due_at'=>$clock->now()->getTimestamp()+86400]);
+        }
+        return [$scheduler,$listWire,$minute];
+    }
+
     public static function enomWire(): Transport
     {
         return new class implements Transport {

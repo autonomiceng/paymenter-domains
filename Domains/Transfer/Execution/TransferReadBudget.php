@@ -12,7 +12,7 @@ final class TransferReadBudget implements ReadLimiter
     private readonly ?ReadLimiter $runtime;
     public function __construct(Clock $clock,?ReadLimiter $runtime=null)
     {
-        // Transfer checks share the account minute with searches and ordinary holding refreshes.
+        // Transfer checks share the background minute with ordinary holding refreshes.
         $this->minute=$runtime instanceof AccountReadBudget?$runtime->restricted(25):new AccountReadBudget($clock,25);
         // The standard runtime limiter uses the same ledger. Other deployment guards must still run.
         $this->runtime=$runtime instanceof AccountReadBudget?null:$runtime;

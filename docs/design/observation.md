@@ -51,7 +51,7 @@ wires a minute across origins, `/api` with one active request and one-second sta
 `/apibatch` with two active requests.
 Enom publishes no rate. Shoppers and staff there get the account's Calls per minute (600 by default)
 and one place for each 75 of them, at least two; search gets four fifths of both, so cart and checkout
-keep the rest. Background reads have one place and a count of their own, 48 a minute or 25 for prices,
+keep the rest. Background reads have one place and a count of their own, 48 a minute,
 kept as notes beside the leases. They run one at a time because the outage wait counts failed ones in
 a row. They pause for two seconds when a search finds every place taken. One storefront search is one
 place: its lease lasts until shortly after the search deadline while up to six full Checks run at
