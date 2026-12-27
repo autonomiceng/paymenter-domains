@@ -77,7 +77,7 @@ $cases['overdue'] = static function () use (&$clock, &$registry, &$verifier, &$b
     same(false, $notice::for($op, $now)['contact'] ?? true, 'A pending transfer with a scheduled check needs no support request');
     same(true, $notice::for($op, TransferPolling::cutoff($op))['contact'] ?? true, 'When automatic checks expire, support is available');
     $budget = new AccountReadBudget($clock);
-    for ($i=0; $i<25; $i++) {
+    for ($i=0; $i<AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT; $i++) {
         $token = $budget->acquire($binding, RequestOrigin::Background);
         $budget->release($binding, RequestOrigin::Background, $token);
     }
@@ -104,7 +104,7 @@ $cases['overdue'] = static function () use (&$clock, &$registry, &$verifier, &$b
     $observe->fault = ''; $observe->unowned = false; $observe->orders = 1;
     $sent = $state->calls;
     // One status wire fits, but the remaining evidence cannot fit this account minute.
-    for ($i=0; $i<24; $i++) {
+    for ($i=0; $i<AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT-1; $i++) {
         $token = $budget->acquire($binding, RequestOrigin::Background);
         $budget->release($binding, RequestOrigin::Background, $token);
     }
@@ -231,7 +231,7 @@ $cases['daily'] = static function () use (&$clock, &$cohort, &$i, &$op, &$prepar
     // First-poll contention must retain the one-read path; a full twenty-order scan cannot fit six reads.
     $op=$prepare(placeholderComFixtureName('first-deferred-watch-placeholder.com'));$observe->fault='pending';$observe->unowned=true;$observe->orders=20;$observe->countSends=true;
     $budget=new AccountReadBudget($clock);$before=Limit::usage('account-enom')['day'];
-    for($i=0;$i<25;$i++){$token=$budget->acquire($binding,RequestOrigin::Background);$budget->release($binding,RequestOrigin::Background,$token);}
+    for($i=0;$i<AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT;$i++){$token=$budget->acquire($binding,RequestOrigin::Background);$budget->release($binding,RequestOrigin::Background,$token);}
     $r=$reconcile->run($op->id);same([],$observe->calls,'First capacity refusal makes no provider read');
     same(0,$r->policy['reconciliation']['polls'],'First refusal has no completed pending check');
     $clock->instant=$clock->now()->modify('+61 seconds');

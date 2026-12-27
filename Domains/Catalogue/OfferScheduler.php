@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\ReadSweep;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
@@ -26,17 +27,23 @@ final class OfferScheduler
     { $this->holdings->resume($id, $reason, $review, $this->current); }
     public function tick(int $accounts = 8, ?string $producer = null): array
     {
+        return ReadSweep::run($this->clock, fn () => $this->sweep($accounts, $producer));
+    }
+    private function sweep(int $accounts, ?string $producer): array
+    {
         OperationClaims::outside(); ($this->current)();
         if ($accounts < 1 || $accounts > 32) { throw new \InvalidArgumentException('Invalid account batch.'); }
         $out = [];
         foreach (['holding'=>250,'offer'=>255] as $kind=>$reserve) {
             if ($producer !== null && $kind !== $producer) { continue; }
+            if (!ReadSweep::room()) { break; }
             foreach (FairDueScan::accounts($kind,$accounts,reserve:$reserve) as $a) {
                 try { $out[$a->server_id][$kind] = $kind==='holding' ? $this->holdings->turn($a,$this->current) : $this->offers->accountTurn((int)$a->server_id); }
                 catch (\Throwable $e) {
                     if($kind==='offer'){(new RuntimeDiagnostics($this->clock))->attempt('publication', static fn()=>throw $e,(int)$a->server_id);}
                     $out[$a->server_id][$kind]=ReadFailure::code($e);
                 }
+                if (!ReadSweep::room()) { break; }
             }
         }
         return $out;

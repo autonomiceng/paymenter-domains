@@ -92,11 +92,11 @@ lease; `FeedReadBudget` uses its slots without counting again and releases the l
 Choose the provider's background restriction via `restricted()`; pass any additional limiter
 for per-wire policy. Keep the transport daily/spend reservations and account/key checks intact.
 After a price read the worker saves the whole list before publishing any price. It publishes
-sold endings and those with their own pricing first, for up to a minute, saving its progress
+sold endings and those with their own pricing first, within the shared sweep deadline, saving its progress
 every ten seconds. Later turns resume the saved list without a second registrar read.
 A selling default changes publication only where it changes the actions, registration term
 or cost limit of a selected offer. An unreadable or missing prior revision still needs publication.
-Each account turn reads due sale facts in order until the minute or the account allowance runs out.
+Each account turn reads due sale facts in order until the sweep deadline or the account allowance runs out.
 Reserve each ending's complete group before starting it. An ending that could not start stays due.
 Use a context budget of `priceReads()` and deadline no later than the group lease (calls * 25 + 5
 seconds, minimum 30). Always call `finish()` in `finally`; failed/unused attempts stay charged.

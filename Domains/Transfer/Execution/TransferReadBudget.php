@@ -5,15 +5,15 @@ namespace Paymenter\Extensions\Servers\Domains\Transfer\Execution;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
-/** A full pass fits 25 reads, below our background/60-total minute guards. A sent transfer is paid work, so only the whole day's limit stops its checks. */
+/** A pass keeps its 25-read request budget and may use the whole background minute. A sent transfer is paid work, so only the whole day's limit stops its checks. */
 final class TransferReadBudget implements ReadLimiter
 {
     private readonly AccountReadBudget $minute;
     private readonly ?ReadLimiter $runtime;
     public function __construct(Clock $clock,?ReadLimiter $runtime=null)
     {
-        // Transfer checks share the background minute with ordinary holding refreshes.
-        $this->minute=$runtime instanceof AccountReadBudget?$runtime->restricted(25):new AccountReadBudget($clock,25);
+        $limit = AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT;
+        $this->minute=$runtime instanceof AccountReadBudget?$runtime->restricted($limit):new AccountReadBudget($clock,$limit);
         // The standard runtime limiter uses the same ledger. Other deployment guards must still run.
         $this->runtime=$runtime instanceof AccountReadBudget?null:$runtime;
     }

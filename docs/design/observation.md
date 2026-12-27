@@ -6,13 +6,14 @@ processing on.
 
 `ObservationWork` scans immutable accounts directly. Durable turns rotate even when
 an account has a backlog or fails. Each account turn discovers at most 25 holdings and
-claims due names one at a time while the minute has time and read capacity. Each claim
+claims the oldest due names one at a time. Both queues share a 30-second deadline across accounts. Each claim
 expires after 300 seconds. The two queues stop at 40 reads per account minute. That
 leaves eight background reads at Enom, or eight for search and twelve for checkout at
 NameSilo. When both queues are due, a holding turn gets up to 25 reads and sale facts
-get 15. Either can use all 40 when the other queue is empty. A failed read or timeout
-ends the holding sweep. A first retry yields to other due names for one minute, so
-one unresponsive domain cannot start every sweep. New worker instances retain
+get 15. Either can use all 40 when the other queue is empty. When a sent request
+needs a check, routine work stops at 23 to leave a full 25-read check in the 48.
+A failed read or timeout ends that holding turn. After each backoff the retry
+follows healthy names in order of due time. New worker instances retain
 cursors, due dates, attempts and leases. Holdings use their original account regardless
 of current seller. Spending pauses do not prevent otherwise authorized account reads.
 

@@ -158,6 +158,23 @@ foreach (['holdings','sold facts','both'] as $task) {
 // One domain never answers. Its retry must not take the next minute away from the other two.
 $ids = (clone $jobs)->orderBy('id')->limit(3)->pluck('domain_id');
 $names = (clone $domains)->whereIn('id',$ids)->pluck('domain','id');
+FairDueScan::save('holding',$b->serverId,['due_at'=>0]);
+// Five successful five-second calls leave too little time for another domain or the other queue.
+$observation->during = $slow = static function () use (&$slow,$observation,$clock): void {
+    $observation->during = $slow;
+    $clock->instant = $clock->now()->modify('+5 seconds');
+};
+$waiting = (clone $jobs)->whereIn('domain_id',$ids->slice(1));
+$waiting->update(['due_at'=>$clock->now()->getTimestamp()]);
+$account->update(['offer_work'=>OfferState::json(['facts'=>['com'=>['due_at'=>0]]])]);
+$observation->calls = $listWire->calls = [];
+FairDueScan::save('runtime',0,['after_id'=>0]);
+$minute();
+same([5,0], [count($observation->calls),count($listWire->calls)], 'One slow success uses this sweep across both queues');
+$observation->during = null;
+$minute();
+same([10,2], [count($observation->calls),count($listWire->calls)], 'Next minute the waiting domain and facts both run');
+
 (clone $jobs)->whereIn('domain_id',$ids)->update(['due_at'=>$clock->now()->getTimestamp()]);
 FairDueScan::save('holding',$b->serverId,['due_at'=>0]);
 $asked = [];
@@ -174,5 +191,14 @@ $asked = [];
 $minute();
 same([$names[$ids[1]],$names[$ids[2]]],array_slice($asked,0,2),'The next minute starts with the waiting domains');
 same(2,(clone $jobs)->whereIn('domain_id',$ids->slice(1))->where('safe_code','refreshed')->where('due_at','>',$clock->now()->getTimestamp())->count(),'Both waiting domains finish');
+$bad = (clone $jobs)->where('domain_id',$ids[0]);
+same(2, (int) (clone $bad)->value('tries'), 'The failed name retries after the healthy ones');
+$minute();
+same(2, (int) (clone $bad)->value('tries'), 'The second failure waits two minutes');
+$waiting->update(['due_at'=>$clock->now()->getTimestamp()]);
+$asked = [];
+$minute();
+same([$names[$ids[1]],$names[$ids[2]],$names[$ids[0]]],$asked,'Later retries also wait behind healthy domains');
+
 $nativeSuccessful = true;
 echo "Shared holding/offer scheduler checks passed.\n";
