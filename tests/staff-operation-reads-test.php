@@ -318,6 +318,7 @@ $renewPage=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$rea
     ->assertActionHidden('resume_reads')->assertActionVisible('recheck')->assertSee('Status checks restarted');
 same(0,$readRenew->fresh()->policy['renewal_polls'],'Renewal read budget explicitly resumed');
 same($before,[renewalRecord($readRenew),MoneyFacts::evidence($readRenew->fresh()),$readRenew->domain->fresh()->reservation_name],'Renewal resume preserves financial/send evidence');
+$state->expiry = $state->after;
 $renewPage->callAction('recheck')->assertNotified('Registrar checked')->assertSee('Completed')->assertDontSee('More')->assertDontSee('has not confirmed');
 same('succeeded',$readRenew->fresh()->state,'Renewal readback completes original attempt');
 commerceReject(fn()=>$run($readRenew->fresh(),'disposition'));

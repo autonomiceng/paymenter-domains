@@ -22,6 +22,7 @@ class RenewalAdmissionGateway extends MoneyReceiptGateway
 class_alias(RenewalAdmissionGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 $g = Gateway::create(['name'=>'Synthetic', 'extension'=>'AeStripe', 'type'=>'gateway', 'enabled'=>true]);
 $a = BillingAgreement::create(['user_id'=>$user->id, 'gateway_id'=>$g->id, 'name'=>'Synthetic', 'external_reference'=>'synthetic']);
+$originalExpiry = $state->expiry;
 $results = [];
 foreach ([false, true] as $auto) {
     [$original, $binding] = $prepare($auto?'funded-auto-placeholder.com':'funded-manual-placeholder.com');
@@ -34,12 +35,14 @@ foreach ([false, true] as $auto) {
     if (!$auto) { ExtensionHelper::addPayment($invoice, null, $op->amount); }
     same('paid', $invoice->fresh()->status, 'Either collection route funds native invoice');
     $state->name = $d->domain; $state->price = '8.00';
+    $state->expiry = $originalExpiry;
     $clock->instant = new DateTimeImmutable('2027-10-18T11:59:00Z');
     Illuminate\Support\Facades\Cache::flush();
     $result = $runRenewal($op, $binding); $results[] = [$result->state, $result->funding_basis, renewalAttempt($result)?->funded($result)];
     same('pending', $result->state, 'Same ordinary renewal admission and synthetic registrar acknowledgment');
     [$engine, $writer, $completion] = $compose($binding);
     $state->charge = '8.00';
+    $state->expiry = $state->after;
     same('succeeded', $completion->run($op->id)->state, 'domain.renewal: Paid renewal completes through existing reconciliation');
     $clock->instant = new DateTimeImmutable('2028-09-27T12:00:00Z');
     $next = $billing->invoice($d->id);

@@ -28,11 +28,14 @@ $state->name=$d->domain;$state->price='8.00';$state->charge='8.00';
 $clock->instant=new DateTimeImmutable('2027-10-18T11:59:00Z');Cache::flush();
 same('pending',$runRenewal($op,$binding)->state,'Paid manual renewal executes with owner Off');
 [$engine,$writer,$completion]=$compose($binding);
+$originalExpiry = $state->expiry;
+$state->expiry = $state->after;
 same('succeeded',$completion->run($op->id)->state,'Manual renewal completes');
 same(false,$d->fresh()->renewal_policy['owner_auto_renew'],'Payment does not turn auto-renew on');
 $clock->instant=new DateTimeImmutable('2028-09-27T12:00:00Z');same(null,$billing->invoice($d->id),'Off persists across cycles');
 $save($d,true);$next=$billing->invoice($d->id);expect($next->id!==$invoice->id,'On inside next billing window issues next debt');
 same($next->id,$billing->invoice($d->id)->id,'Scheduled retry reuses next debt');
+$state->expiry = $originalExpiry;
 // Turning Auto-renew off beside an open renewal invoice. Each case runs alone, so one failure hides no other.
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);app()->instance(DomainBilling::class,$billing);
 $daily=static function($domain)use($clock):void{
@@ -77,6 +80,7 @@ foreach([
         ExtensionHelper::addPayment($invoice,null,$op->amount,'0.00','owner-off-paid-later');$daily($d);
         $state->name=$d->domain;$clock->instant=new DateTimeImmutable('2027-10-18T11:59:00Z');Cache::flush();
         same('pending',$runRenewal($op,$binding)->state,'The paid renewal is sent while Off');
+        $state->expiry = $state->after;
         same(['succeeded','paid',false],[$compose($binding)[2]->run($op->id)->state,$invoice->fresh()->status,$ownerOn($d)],'domain.renewal-off: The domain renews and stays Off');
     },
     'fails later'=>static function()use($billed,$daily,$ownerOn,$save,$open,$renewals):void {
