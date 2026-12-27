@@ -2,16 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Native local binding fixture.
 declare(strict_types=1);
 require __DIR__.'/binding.php';
-use App\Models\Server;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Disposition, DriverResult, Environment, ResultReason, SendState};
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
-use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LocalAccountEnrollment};
+use Paymenter\Extensions\Servers\Domains\Data\Environment;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 
 // Local enrollment needs the real native settings encryption, review locks and retained lineage.
 // A unit fixture cannot establish their atomic behavior together.

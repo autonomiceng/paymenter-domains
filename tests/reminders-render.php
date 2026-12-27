@@ -9,7 +9,6 @@ use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,RegistrarSetup};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 $out=$argv[1]??'';expect(is_dir($out)&&is_writable($out),'Output directory required');$strings=[];

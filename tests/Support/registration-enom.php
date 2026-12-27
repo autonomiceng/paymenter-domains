@@ -10,13 +10,6 @@ $createOperation = $new;
 $new = static function (string $name, bool $paid = true, bool $setup = true, string $action = 'register', int $term = 1) use ($createOperation) {
     return $createOperation(reservedFixtureName($name), $paid, $setup, $action, $term);
 };
-use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationTransport;
-use Paymenter\Extensions\Servers\Domains\Data\{
-    Action, DriverResult, Money, NameserverEvidence, Query, RequestBudget, RequestContext, RequestOrigin,
-};
-use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
 // The current nameservers the customer and staff domain pages show.
 $ownerNameservers = static fn ($result): ?array => \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::storedNameservers($result->domain->fresh());
 $binding = $bindingFor(0);

@@ -3,17 +3,15 @@
 declare(strict_types=1);
 require __DIR__.'/operation-fixture.php';
 require __DIR__.'/staff-panel.php';
-use App\Models\{Service,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionActions;
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{
-    DomainReservations, HoldingLocks, NativeCancellation, NativeIntentSchema,
+    HoldingLocks, NativeCancellation, NativeIntentSchema,
 };
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
 app()->instance(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding::class,$invoiceBinding);
 NativeIntentSchema::install();ReminderSchema::install();NativeIdentity::boot();NativeCancellation::boot();
 $retirement=new AcquisitionRetirement($clock);app()->instance(AcquisitionRetirement::class,$retirement);app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);

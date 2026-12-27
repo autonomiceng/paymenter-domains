@@ -9,16 +9,8 @@ PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Bui
 use App\Models\{User,Service};
 use Illuminate\Support\Facades\{Artisan,DB,Event,Queue,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEligibility, InvoiceBinding};
-use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeDomainGuard, UserDeletionSchema};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{
-    HolderPricing, NativeCatalogue, PriceCatalogue, PricingRules,
-};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeIdentity, NativeUserDeletion};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Tests\{FakeClock,FakeRegistrar};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\UserDeletionSchema;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeUserDeletion;
 $root=getenv('USERDEL_BARRIERS');expect(is_dir($root),'Private barriers required');
 $phase=getenv('USERDEL_PHASE');$case=getenv('USERDEL_CASE');$prefix=(string)getenv('SCHEMA_PREFIX');
 $signal=static fn(string $name)=>file_put_contents($root.'/'.$case.'-'.$name,'ready');

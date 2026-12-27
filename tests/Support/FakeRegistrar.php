@@ -9,7 +9,6 @@ use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Action, AttemptEvidence, Capabilities, DriverResult, Query, ReconciliationResult, RequestContext,
 };
-use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 
 final class FakeRegistrar implements RegistrarDriver
 {

@@ -2,8 +2,7 @@
 // Nameserver template staff pages over synthetic registration settings.
 declare(strict_types=1);
 require __DIR__.'/dns-template.php';require __DIR__.'/storefront.php';
-use Illuminate\Support\Facades\{Auth,Crypt,DB,Route};
-use Livewire\Livewire;
+use Illuminate\Support\Facades\{Auth,DB,Route};
 use Filament\Facades\Filament;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;

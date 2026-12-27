@@ -10,7 +10,6 @@ use Filament\Schemas\Components\{Component, Html, Section};
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Support\Facades\{DB, Schema as Tables};
 use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;

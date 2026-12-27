@@ -5,8 +5,8 @@ require_once __DIR__.'/stored-waits.php';
 require_once __DIR__.'/reserved-fixtures.php';
 require_once __DIR__.'/paired-driver.php';
 use App\Models\{Invoice, Order, Service};
-use Illuminate\Support\Facades\{DB, Event};
-use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, SalesPolicy};
+use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 

@@ -65,6 +65,8 @@ python3 scripts/test.py --only tests/test_installed_package_fresh.py tests/test_
 `tests/affected.json` drives the choice:
 
 - A changed test, and tests that reach a changed file within `depth` hops, are picked.
+  After the usual picks and any widening, remaining slots go to tests that import a helper in
+  `tests/Support/` that imports the changed file under `Domains/`.
 - `explicit` adds tests no file reference finds. `core` files and files that reach a quarter of all tests widen the
   pick. `every_change` tests run for any change but a docs-only one. `no_tests` files reach no test.
 - `nightly` tests run only with `--all` or when that test file changed. A test belongs there when its failure is real

@@ -292,8 +292,42 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual([(kind, argv[-1]) for kind, argv in commands if kind != 'lint'], expected)
         lint = [[str(ROOT/'scripts/php-test'), '-l', str(path.relative_to(ROOT))]
                 for area in ['Domains', 'tests'] for path in sorted((ROOT/area).rglob('*.php'))]
+        test_files = [argv[-1] for argv in lint if argv[-1].startswith('tests/')]
+        lint.append([str(ROOT/'scripts/php-test'), 'tests/unused-imports.php', *test_files])
         self.assertEqual([argv for kind, argv in commands if kind == 'lint'], lint)
         self.assertIsNone(run.call_args.kwargs['only'])
+
+    def test_lint_reports_unused_class_aliases_in_their_namespace(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/'example.php'
+            path.write_text(r"""<?php
+namespace First {
+    use Example\{Annotation, Marker, Embedded, Quoted, Later, Path as Prefix,
+        Missing as Stale, function helper, const FLAG};
+    use function Example\{one, two};
+    /** @param Annotation $arg */
+    #[Marker]
+    function fixture($arg) {
+        $source = <<<'CODE'
+Embedded::class
+CODE;
+        return function () use ($source) { return ['Quoted', Prefix\Leaf::class]; };
+    }
+    class Sample { use Feature; const NAMESPACE = 1; function run(Later $value) {} }
+}
+namespace Second {
+    use Example\Marker;
+    new Stale();
+}
+""")
+            result = subprocess.run([ROOT/'scripts/php-test', ROOT/'tests/unused-imports.php', path],
+                                    text=True, capture_output=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            errors = result.stderr.splitlines()
+            self.assertEqual(len(errors), 2, result.stderr)
+            for error, (line, alias) in zip(errors, [(4, 'Stale'), (17, 'Marker')]):
+                self.assertIn(f'{path}:{line}:', error)
+                self.assertIn(alias, error)
 
     def test_hygiene_and_physical_file_limit(self):
         paths = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode().split('\0')

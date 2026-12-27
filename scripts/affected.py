@@ -6,7 +6,8 @@ mention (followed `depth` hops, from tests/affected.json), or is listed under `e
 tests run on top of the cap for any change but a docs-only one, `no_tests` files included. A core file, or a
 shared file that reaches more than a quarter of all tests within two hops, widens the slice: every test of
 the suite for a core file, every test within two hops for a shared one. Widened slices are capped, keeping
-the narrow slice first and then the nearest hops; the scheduled full run covers the rest. `nightly` tests
+the narrow slice first and then the nearest hops. Remaining slots can go to tests importing a helper in
+`tests/Support/` that imports the changed Domains file. The scheduled full run covers the rest. `nightly` tests
 run in that full run (`--all`), and for a change only when that very test file changed or an `explicit`
 entry names it for a changed file.
 """
@@ -204,11 +205,22 @@ def explicit(path, spec):
     return sorted(t for glob, listed in spec['explicit'].items() if fnmatch(path, glob) for t in listed)
 
 
+def through_support(index, path, tests):
+    """Follow two import edges through a test helper, ignoring plain file mentions."""
+    importers, _ = index.users(path)
+    found = set()
+    for helper in importers:
+        if helper.startswith('tests/Support/') and helper not in tests:
+            callers, _ = index.users(helper)
+            found.update(callers & tests)
+    return sorted(found)
+
+
 def pick(files, spec, all_tests, suite_tests):
     """Return (ranked suite tests, how many of them are affected rather than widened, notes)."""
     index = Index(spec['scan'])
     depth = spec.get('depth', 3)
-    direct, near, wide, notes = [], [], [], []
+    direct, near, wide, support, notes = [], [], [], [], []
     for path in files:
         if not reaches_tests(path, spec):
             continue
@@ -226,10 +238,13 @@ def pick(files, spec, all_tests, suite_tests):
         elif len(within) > WIDE_SHARE * len(all_tests):
             notes.append(f'{path}: shared ({len(within)} of {len(all_tests)} tests within {WIDE_DEPTH} hops); widened')
             wide.append([t for hop in hops[:WIDE_DEPTH] for t in sorted(hop)])
+        if path.startswith('Domains/'):
+            support.append(through_support(index, path, all_tests))
     ranked = dict.fromkeys(t for t in direct if t in suite_tests)
     interleave(near, suite_tests, ranked)
     affected = len(ranked)
     interleave(wide, suite_tests, ranked)
+    interleave(support, suite_tests, ranked)
     return list(ranked), affected, notes
 
 

@@ -749,8 +749,9 @@ def main(*, launch=False):
         batch = 32 if env.get('DOMAINS_TEST_CGROUP') else 1
         commands = [('lint', [php, '-l', *php_files[index:index+batch]])
                     for index in range(0, len(php_files), batch)]
-        # The runner suite already includes this exact scan.
-        if 'lint' in selected and 'runner' not in selected:
+        if test_files := [path for path in php_files if path.startswith('tests/')]:
+            commands.append(('lint', [php, 'tests/unused-imports.php', *test_files]))
+        if 'lint' in selected and 'runner' not in selected:  # The runner suite includes this scan.
             commands.append(('lint', [php, 'tests/php83-compatibility-test.php']))
         for kind, paths in suites.items():
             if kind in selected:

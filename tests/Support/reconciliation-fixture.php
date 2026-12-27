@@ -9,12 +9,11 @@ require_once __DIR__.'/operation-fixture.php';
 commerceEstablishedOwner($user, $clock->now());
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, DateEvidence, Disposition, DriverResult, Environment, Evidence, ExpiryPrecision,
+    DateEvidence, Disposition, DriverResult, Environment, Evidence, ExpiryPrecision,
     RegistrationEvidence, RequestBudget, RequestContext, RequestOrigin, ResultReason, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver;
