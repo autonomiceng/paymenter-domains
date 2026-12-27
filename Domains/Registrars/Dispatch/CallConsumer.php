@@ -56,7 +56,7 @@ enum CallConsumer: string
     }
 
     /** The calls of the day at which this consumer stops, or null when only the whole limit stops it. */
-    public function limit(int $daily): ?int { return ($share = $this->share()) === null ? null : intdiv($daily * $share, 100); }
+    public function limit(int $daily): ?int { return ($share = $this->share()) === null ? null : intdiv($daily, 100) * $share + intdiv($daily % 100 * $share, 100); }
 
     /** Whether to start this work now. Only advice: the reservation of each call decides. An unreadable count lets the work start. */
     public function open(AccountBinding $binding): bool

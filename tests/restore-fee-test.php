@@ -151,4 +151,13 @@ Livewire::actingAs($limiter)->test(RegistrarAccount::class, ['account' => $first
     ->mountAction(Filament\Actions\Testing\TestAction::make('call_limits_'.$first)->schemaComponent(true, 'content'))
     ->setActionData(['day' => '2000', 'minute' => '61', 'reason' => 'Adjust synthetic call limits'])->callMountedAction()->assertHasNoActionErrors();
 same(['day' => 2000, 'minute' => 61], Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits::forAccount(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $first)->sole()), 'registrar.call-limit: Set how many calls we make to a registrar in a minute and a day.');
+// After a full minute made visitors wait, the button of the minute's row opens the same form at Calls per minute.
+$page = static fn () => Livewire::actingAs($limiter)->test(RegistrarAccount::class, ['account' => $first])->assertSuccessful();
+$account = Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $first)->sole();
+DB::table('domains_read_budgets')->updateOrInsert(['server_id' => $first], ['account_fingerprint' => $account->account_fingerprint, 'window_at' => 0, 'used' => 0,
+    'leases' => json_encode(['minute_reached' => ['route' => 'minute_reached', 'until' => (now()->getTimestamp() + 3600) * 1000000, 'limit' => 61]])]);
+expect(Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::minute($account)['waited'] !== null, 'The account page knows that visitors waited');
+$raised = $page()->mountAction(Filament\Actions\Testing\TestAction::make('call_limits_'.$first)->schemaComponent('sheet.api.row-calls-this-minute.row-calls-this-minute-actions', 'content'));
+$field = $raised->instance()->getSchema($raised->instance()->getMountedActionSchemaName())->getComponentByStatePath('minute');
+expect($field->isAutofocused(), 'The minute row opens the form at its own field');
 $nativeSuccessful = true; echo "Restore fees follow the registrar's price, the account's cost and Default pricing.\n";

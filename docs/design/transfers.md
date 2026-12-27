@@ -85,10 +85,14 @@ source pending header/detail pairs (including draft 5/detail 100) remain pending
 Contradictory, missing, multi-domain, wrong-ID and unknown states remain unresolved.
 TransferOrderID never becomes billing OrderID. An independently accepted encrypted
 `domains_history_acceptance_transfer` contract (`*_transfer_v1`) must prove complete
-USD history, timezone, lag and retention. Exactly one charged original domain/action/
-year order inside the original send window, account ownership and full added-year
-expiry (calendar clamp) are required together. Enom order expiry must corroborate
-owned readback. Completion atomically records actual charge, native active/null
+USD history, lag and retention. Exactly one successful order for this domain, action and
+year, account ownership and full added-year expiry (calendar clamp) are required together.
+Enom may bill at the send or when the transfer finishes days later, in a local time whose
+zone is not known, so its order may be dated anywhere from the send until the read (-12h/+14h)
+and must cost exactly what we authorized. An expiry on the order must agree with owned
+readback; an order without one still counts. The auth code an order can carry is dropped by
+the reply parser. When no single order qualifies, staff record its number from Enom's order
+list; it is saved only once Enom's own records prove it. Completion atomically records actual charge, native active/null
 expiry, confirmed revision and the transfer billing anchor consumed by renewal billing and admission. Original
 ordinary acquisition proof remains available after later renewal anchors advance;
 NameSilo renewal Cost remains closed if that proof or matching actual cost is absent.

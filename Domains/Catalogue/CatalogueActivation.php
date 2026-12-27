@@ -77,8 +77,8 @@ final class CatalogueActivation
         }
         DB::table('domains_read_budgets')->lockForUpdate()->orderBy('id')->chunk(250, static function ($rows): void {
             foreach ($rows as $row) {
-                // A waiting search marker is not a reservation.
-                if (array_diff_key(json_decode($row->leases, true, 32, JSON_THROW_ON_ERROR), [\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget::WAITING => true]) !== []) {
+                // A waiting search marker and the minute's background count are not reservations.
+                if (array_diff_key(json_decode($row->leases, true, 32, JSON_THROW_ON_ERROR), \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget::NOTES) !== []) {
                     throw new \DomainException('Catalogue activation requires released read reservations.');
                 }
             }

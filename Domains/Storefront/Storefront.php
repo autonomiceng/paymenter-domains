@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, CallReservations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, RegistrarDown};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionOffers, CheckoutEligibility, EligibilityUnconfirmed,
@@ -229,7 +229,7 @@ class Storefront
         foreach ($groups as $serverId => $group) {
             try {
                 foreach ($this->read($serverId, $group, $deadline) as $key => $answer) {
-                    try { $results[$key] = $answer instanceof \Throwable ? throw $answer : $this->project($group[$key], $transferOnly, $answer, $answers); }
+                    try { $results[$key] = $answer instanceof \Throwable && !$answer instanceof ReadDeferred ? throw $answer : $this->project($group[$key], $transferOnly, $answer, $answers); }
                     catch (\Throwable $error) { $results[$key] = $error; }
                 }
             } catch (\Throwable $error) { $results += array_fill_keys(array_keys($group), $error); }
@@ -325,7 +325,8 @@ class Storefront
             'selection' => reset($offers)['selection']]];
     }
 
-    /** One seller account's answers by key, each yielded as its read returns: [result, context, started, answered], null when busy, or a \Throwable. */
+    /** One seller account's answers by key, each yielded as its read returns: [result, context, started, answered], null when busy, a ReadDeferred when
+     * search has used its share of the day, or another \Throwable. */
     private function read(int $serverId, array $group, \DateTimeImmutable $deadline): \Generator
     {
         $driver = $this->bindings->reader($serverId);
@@ -361,16 +362,17 @@ class Storefront
     private function group(RegistrarDriver $driver, AccountReadBudget $budget, array $group, array $names, \DateTimeImmutable $deadline): \Generator
     {
         $binding = $driver->binding();
-        $token = $this->admission($binding, static fn () => $budget->reserve($binding, RequestOrigin::Interactive, 0, $deadline->modify('+5 seconds')));
-        if ($token === null) { yield from array_fill_keys(array_keys($names), null); return; }
+        try { $token = $this->admission($binding, static fn () => $budget->reserve($binding, RequestOrigin::Interactive, 0, $deadline->modify('+5 seconds'))); }
+        catch (ReadDeferred $today) { $token = null; }
+        if ($token === null) { yield from array_fill_keys(array_keys($names), $today ?? null); return; }
         $limiter = $budget->group($token); $reads = [];
         foreach ($names as $key => $name) {
             $query = new Query($name, Action::Register, (int) array_key_first($group[$key]['offers']));
-            $reads[$key] = function () use ($driver, $binding, $query, $deadline, $limiter): ?array {
+            $reads[$key] = function () use ($driver, $binding, $query, $deadline, $limiter): array|ReadDeferred|null {
                 $started = $this->clock->now();
                 $context = new RequestContext($binding, CallConsumer::Storefront, RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, $limiter);
                 try { return [$driver->availability($query, $context), $context, $started, $this->clock->now()]; }
-                catch (ReadDeferred) { return null; }
+                catch (ReadDeferred $deferred) { return $deferred->today() ? $deferred : null; }
             };
         }
         try { yield from CurlGroup::run($reads, self::GROUP_WIDTH); }
@@ -379,7 +381,7 @@ class Storefront
 
     /**
      * One read inside one search deadline. A refusal here is local admission only: no request reached the registrar.
-     * Background reads give way to a waiting search, so keep asking for the same single slot for a few seconds.
+     * Background reads give way to a waiting search, so keep asking for a free place for a few seconds.
      */
     private function admitted(RegistrarDriver $driver, \DateTimeImmutable $deadline, \Closure $read): ?array
     {
@@ -390,24 +392,24 @@ class Storefront
         });
     }
 
-    /** $admit's result, asked again while the account's read slot is busy; null when it stays busy or search has used its share of the day. */
+    /** $admit's result, asked again while the account is busy; null when it stays busy. A used share of the day is thrown: waiting can't help. */
     private function admission(AccountBinding $binding, \Closure $admit): mixed
     {
         $admitUntil = $this->clock->now()->modify('+'.self::ADMISSION_SECONDS.' seconds');
         for ($wait = 0; ; $wait++) {
             try { return $admit(); }
             catch (RegistrarDown) { return null; } // The registrar is not answering: busy at once, with no wait for a slot.
-            catch (ReadDeferred $deferred) { if ($deferred->getMessage() === CallReservations::SHARE_USED) { return null; } }
+            catch (ReadDeferred $deferred) { if ($deferred->today()) { throw $deferred; } }
             if ($wait >= self::ADMISSION_WAITS) { return null; }
             $this->waitForRead();
             if ($this->clock->now() >= $admitUntil) { return null; }
         }
     }
 
-    private function project(array $row, bool $transferOnly, ?array $answer, ?SearchAnswers $answers): array|\Closure
+    private function project(array $row, bool $transferOnly, array|ReadDeferred|null $answer, ?SearchAnswers $answers): array|\Closure
     {
         $base = $row['base'];
-        if ($answer === null) { return [...$base, 'status' => 'busy']; }
+        if (!is_array($answer)) { return $this->busy($base, $answer); }
         [$r, $context, $started, $answered] = $answer; // A late answer is judged when its read returned.
         $context->binding->requireMatch($r->binding);
         $this->catalogue()?->validate($row['selection']);
@@ -457,8 +459,8 @@ class Storefront
                 $answers?->keepTransferable($account, $name, true);
             }
             return [...$base, 'status' => 'transferable', 'price' => $transfer['price'], 'cents' => TermFacts::of([$transfer])->totals[1], 'renew' => $transfer['renew'], 'term' => 1];
-        } catch (ReadDeferred) {
-            return $registrationTaken ? $base : [...$base, 'status' => 'busy'];
+        } catch (ReadDeferred $deferred) {
+            return $registrationTaken ? $base : $this->busy($base, $deferred);
         } catch (\Throwable $error) {
             if ($error instanceof TransferRestriction) { $answers?->keepTransferable($account, $name, false); }
             if ($transferOnly) {
@@ -503,6 +505,10 @@ class Storefront
             'support' => !$known || in_array($reason, ['local_unavailable', 'ending', TransferPrecheck::ENDING_REFUSED, 'transfer_maximum_term', 'premium', 'premium_name'], true)];
     }
 
+    /** A name nobody was asked about. The page asks again by itself, except once the day's checks are used up. */
+    private function busy(array $base, ?ReadDeferred $deferred): array
+    { return [...$base, 'status' => 'busy', ...($deferred?->today() ? ['today' => true, 'message' => self::LIMIT_REACHED] : [])]; }
+
     /** A failed registrar check always says why and what to do next. */
     /** $answered: the registrar replied in time but left out whether the name is premium or free. */
     private function unchecked(array $base, bool $answered = false): array
@@ -512,6 +518,8 @@ class Storefront
                 : 'We couldn’t get an answer from the registrar for this name. Retry in a minute.'];
     }
 
+    /** The visitor's or the shop's checks of the day are used up. */
+    public const LIMIT_REACHED = 'We’ve reached the limit for domain checks. Try again later.';
     /** One search request may read for this long in all (its route lock covers it). Enom TEST sometimes needs more than 10 seconds to answer a Check. */
     public const SEARCH_SECONDS = 20;
     /** Admission waits for one search: up to 25 short waits and 4 seconds, leaving the rest of the search deadline for the read. */

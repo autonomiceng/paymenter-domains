@@ -124,7 +124,7 @@ foreach (['enom' => PrivacyMode::Paid, 'namesilo' => PrivacyMode::Free] as $regi
     // Each order history answers every question, with the facts that make the registrars differ.
     $history = Profiles::of($registrar)->history; $enom = $registrar === 'enom';
     $sealed = static fn (Action $action, ?string $reference = null, ?bool $private = null): AttemptEvidence => new AttemptEvidence($account, new Query('example.com', $action, 1),
-        'synthetic-operation', 1, ExecutionRecord::Absent, SendState::PossiblySent, $now, $now->modify('+1 minute'), providerReference: $reference, expectedPrivacy: $private);
+        'synthetic-operation', 1, ExecutionRecord::Absent, SendState::PossiblySent, $now, $now->modify('+1 minute'), providerReference: $reference, expectedPrivacy: $private, expectedCharge: new Money('10.00', 'USD'));
     $order = static fn (?DateEvidence $after): OrderEvidence => new OrderEvidence($account, new Query('example.com', Action::Renew, 1), new Money('10.00', 'USD'), '1001', null, $after);
     $arrived = new DomainSnapshot($account, 'example.com', true, $expiry, false, true, active: true);
     same([$enom ? 0 : 120, 0, 0], [$history->listedWithin($sealed(Action::Renew)), $history->listedWithin($sealed(Action::Renew, '1001')),

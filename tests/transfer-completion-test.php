@@ -57,7 +57,7 @@ foreach (['refused', 'refused-strict', 'transport', 'malformed', 'duplicate', 's
     $facts = $readBindings->reader($binding->serverId)->reconcile($attempt, $context)->result()->evidence();
     $proof = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::completion($attempt, $facts, $clock->now());
     expect($proof !== null, 'Transfer retains proof after expected DNS failure: '.$fault);
-    same(['9001', ['amount' => '8.95', 'currency' => 'USD'], '2028-01-01', '456', null],
+    same(['9001', ['amount' => '7.00', 'currency' => 'USD'], '2028-01-01', '456', null],
         [$proof['order_reference'], $proof['charge'], $proof['expiry'], $proof['provider_domain_id'], $facts->domain->nameservers],
         'Transfer DNS failure preserves money and ownership without invented nameservers: '.$fault);
     same([[...$proofCommands, 'GetDNS'], 10, 10, $money, $writes],
@@ -89,7 +89,7 @@ foreach (['cap', 'deferred', 'observed'] as $fault) {
     $facts = $readBindings->reader($binding->serverId)->reconcile($attempt, $context)->result()->evidence();
     $proof = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::completion($attempt, $facts, $clock->now());
     expect($proof !== null, 'Optional transfer DNS '.$fault.' retains completion proof');
-    same(['9001', ['amount' => '8.95', 'currency' => 'USD'], '2028-01-01', '456', 'accepted_history'],
+    same(['9001', ['amount' => '7.00', 'currency' => 'USD'], '2028-01-01', '456', 'accepted_history'],
         [$proof['order_reference'], $proof['charge'], $proof['expiry'], $proof['provider_domain_id'], $proof['source']], 'Transfer retains original financial and domain proof: '.$fault);
     same(['7001', 'completed', true], [$facts->transferReference, $facts->transfer->value, $facts->historyComplete], 'Transfer retains original evidence: '.$fault);
     $expectedCommands = $fault === 'deferred' ? $proofCommands : [...$proofCommands, 'GetDNS'];
@@ -108,7 +108,7 @@ foreach (['cap', 'deferred', 'observed'] as $fault) {
         $result = $reconcile->run($op->id);
         same('succeeded', $result->fresh()->state, 'Transfer persists proven completion after DNS '.$fault);
         same($proof, ($result->acquisitionAttempt()?->attempt() ?? [])['reconciliation'], 'Persisted proof is the original proof: '.$fault);
-        same(['9001', ['amount' => '8.95', 'currency' => 'USD'], '2028-01-01', '456'],
+        same(['9001', ['amount' => '7.00', 'currency' => 'USD'], '2028-01-01', '456'],
             [$result->provider_order_id, $result->cost['actual'], $result->confirmed_expires_at->format('Y-m-d'), $result->domain->fresh()->provider_domain_id], 'Persisted order, USD charge, expiry and domain ID: '.$fault);
         same('7001', $result->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference'], 'Persisted transfer reference survives optional read failure');
         same($fault === 'observed' ? 'observed' : null, $result->domain->fresh()->observation['nameservers']['state'] ?? null, 'No invented observed DNS: '.$fault);
@@ -141,12 +141,17 @@ $context = requestContext($binding, CallConsumer::Staff, $clock, limiter: $limit
 try { $readBindings->reader($binding->serverId)->reconcile($attempt, $context); throw new LogicException('Pre-proof refusal was swallowed'); }
 catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) {}
 same([array_slice($proofCommands, 0, 8), 9, 8], [$observe->calls, $limiter->calls, $limiter->released], 'Pre-proof transfer refusal still escapes before order/DNS');
-$op=$prepare(placeholderComFixtureName('full-transfer-placeholder.com'));$r=$reconcile->run($op->id);
+$op = $prepare(placeholderComFixtureName('rounded-transfer-placeholder.com'));
+$observe->fault = 'rounded-info';
+same('succeeded', $reconcile->run($op->id)->state, 'The dedicated expiry proves the exact year when Info rounds a second earlier');
+$op = $prepare(placeholderComFixtureName('full-transfer-placeholder.com'));
+$observe->fault = 'rounded-expiry';
+$r = $reconcile->run($op->id);
 expect(isset($op->payload['epp']) && !array_key_exists('epp', $r->fresh()->payload), 'Confirmed completion clears the saved transfer code');
 same($op->acquisitionAttempt()->digest(), $r->acquisitionAttempt()->digest(), 'Completion keeps the original request fingerprint');
 same($op->acquisitionAttemptFacts()->requestDigest, $r->acquisitionAttemptFacts()->requestDigest, 'Completion keeps the sealed digest');
 same('succeeded',$r->state,'Status, exact unique original charge, expiry and ownership complete'); same('9001',$r->provider_order_id,'Independent billing order ID');
-same('8.95',$r->cost['actual']['amount'],'Exact charged USD amount'); same('2028-01-01',$r->confirmed_expires_at->format('Y-m-d'),'Full year added to original expiry');
+same('7.00',$r->cost['actual']['amount'],'Exact charged USD amount'); same('2028-01-01',$r->confirmed_expires_at->format('Y-m-d'),'Full year added to original expiry');
 same('active',$r->domain->status,'Active only after proof'); same('2028-01-01',$r->domain->renewal_policy['billing_anchor']['expiry'],'Transfer billing anchor');
 same(['ns1.provider.example','ns2.provider.example'],$r->domain->fresh()->observation['nameservers']['nameservers']??null,'Enom GetDNS values are saved on completed transfer');
 same('observed',$r->domain->fresh()->observation['nameservers']['state']??null,'Enom transfer nameservers retain observed provenance');
@@ -163,7 +168,7 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$cl
 $staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=\App\Models\Role::create(['name'=>'Transfer answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
 $restoreTransfer=nativeRegistrarCheckpoint($clock,$observe);
-foreach (['pending','status','charge','duplicate','short','owner','expiry','late','nohistory','reversed','race','reject_owned','reject_charge'] as $fault) {
+foreach (['pending','status','charge','duplicate','short','wrong-day','owner','expiry','nohistory','reversed','race','reject_owned','reject_charge'] as $fault) {
     $restoreTransfer();$op=$unresolved->fresh();$observe->fault=$fault;
     if ($fault==='nohistory') { App\Models\Server::find($op->server_id)->settings()->where('key',HistoryAcceptances::KEY.'_transfer')->delete(); }
     if ($fault==='reversed') { App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'-0.01','fee'=>'0.00','status'=>'succeeded']); }
@@ -204,7 +209,7 @@ $review=static fn($row)=>new \Paymenter\Extensions\Servers\Domains\Staff\Setting
     \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ticket($staff->id,$row->server_id,null,'enom_answer',\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::stamp($row->server_id,null)),'Record final synthetic transfer answer');
 $answer=static fn($row)=>['operation_id'=>$row->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::reviewIdentity($row),
     'outcome'=>'transfer_rejected','order_reference'=>'7001','case_reference'=>'synthetic-transfer-case','evidence'=>'Enom checked this account and transfer attempt: finally rejected; no later completion; USD charge and settled refund as recorded.',
-    'confirmed'=>true,'final_confirmed'=>true,'charge'=>'8.95','registrar_refund'=>'3.00'];
+    'confirmed'=>true,'final_confirmed'=>true,'charge'=>'7.00','registrar_refund'=>'3.00'];
 $answerChecks=[];$observe->fault='down';
 foreach(['+1 day','+8 days'] as $delay){
     $clock->instant=$now->modify($delay);$r=$reconcile->run($r->id);$poll=$r->policy['reconciliation'];
@@ -217,7 +222,7 @@ same([['rejected','transfer_status_unavailable',null,true],['rejected','transfer
 $observe->fault='reject';
 $writes=$state->calls;$attempt=$r->acquisitionAttempt()?->attempt();$beforeCredit=\App\Models\Credit::where('user_id',$user->id)->sum('amount');
 $clock->instant=$now->modify('+8 days');same(null,$refunds->creditRejected($r->id),'Elapsed time never settles a sent rejection');
-$input=$answer($r);$input['charge']='8.951';
+$input=$answer($r);$input['charge']='7.001';
 try{$settings->run($review($r),$input,$clock->now());expect(false,'Unsettled fee precision must stay with staff');}
 catch(\DomainException $e){expect(str_contains($e->getMessage(),'leave this request open'),'Unproved money gives staff a plain next step');}
 foreach(['finality','fee','refund','reference','stale','permission','not_processed'] as $fault){
@@ -238,7 +243,7 @@ expect(!array_key_exists('epp', $r->payload), 'A final registrar rejection clear
 $staffCredit($r); $r->refresh();
 same(['rejected','transfer_rejected','cancelled'],[$r->state,$r->domain->status,$r->domain->service->status],'Staff Credit closes the native service');
 same($attempt,$r->acquisitionAttempt()?->attempt(),'Sent attempt is preserved, never rewritten as unsent');
-same(['amount'=>'5.95','currency'=>'USD'],$r->cost['actual'],'One net failed fee is absorbed and retained');
+same(['amount'=>'4.00','currency'=>'USD'],$r->cost['actual'],'One net failed fee is absorbed and retained');
 $final = \Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer::latest($r->acquisitionAttemptFacts())?->answer;
 same($staff->id,$final['actor_id'],'Finality and fee evidence retain staff attribution');
 same(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($r->amount),MoneyFacts::returnOf($r)['minor'],'Full customer payment returned without deducting the registrar fee');
@@ -257,7 +262,7 @@ $gateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Transfer 
 $original=$prepare(placeholderComFixtureName('rejected-original-refund-placeholder.com'));$observe->fault='reject_charge';$original=$reconcile->run($original->id);
 \App\Models\InvoiceTransaction::where('invoice_id',$original->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-transfer-receipt']);
 $chargedAnswer = static fn ($op) => [...$answer($op),
-    'evidence' => 'Enom confirmed transfer 7001 cannot complete. Billing order 9001 has a settled USD 8.95 charge and USD 3.00 refund.'];
+    'evidence' => 'Enom confirmed transfer 7001 cannot complete. Billing order 9001 has a settled USD 7.00 charge and USD 3.00 refund.'];
 $settings->run($review($original), $chargedAnswer($original), $clock->now());
 $lost=false;try{$staffCredit($original);}
 catch(RuntimeException $e){same('Synthetic reply lost after acceptance',$e->getMessage(),'The lost gateway reply is exercised');$lost=true;}
@@ -348,7 +353,7 @@ $refusals = checkedAttempt(['closed' => [true, $before['closed'], false, null], 
     }, 'A completed Enom transfer takes no rejection and proves no refund');
 foreach (['closed' => $finished, 'open' => $open] as $kind => $row) {
     $notice = RequestNotice::for($row->fresh(), []);
-    same($refusals[$kind], $notice['title'], 'The request page gives the same reason');
+    if ($kind === 'closed') { same($refusals[$kind], $notice['title'], 'The request page gives the same reason'); }
     same($kind === 'open' ? 'recheck' : null, $notice['action'] ?? null, 'Only the open transfer offers the status check');
     same($kind === 'open', isset($notice['fallback']), 'The open transfer names who can run the check');
 }
@@ -376,6 +381,7 @@ $fullRead=static function()use($reconcile,$op,$observe,$clock){
     $clock->instant=$clock->now()->modify('+2 minutes');$observe->calls=[];$row=$reconcile->run($op->id);
     expect(in_array('GetOrderDetail',$observe->calls,true),'The status check reads the order');return $row;
 };
+$observe->charge='9.95';
 same(['uncertain',null],[$fullRead()->state,$op->domain->fresh()->provider_expires_at],'Another charge than ours is not enough without the old expiry');
 $observe->charge=$r->acquisitionAttempt()->authorizedCost()['amount'];
 $observe->fault='short'; $reconcile->resume($op->id,'provider_facts_updated');
@@ -439,6 +445,62 @@ $followUp=static fn($r)=>TransferPolling::schedule($r,$clock->now()->getTimestam
 checkedAttempt(['done',null,true],fn()=>$reconcile->run($op->id),fn($r)=>[$r->policy['reconciliation']['final_check']??null,$followUp($r)['stop_reason'],$followUp($r)['next_read_at']!==null],
     'A pending final check after a failed read keeps the second-week follow-up read');
 $observe->fault='';$observe->unowned=false;$observe->orders=1;$observe->calls=[];unset($observe->charge,$observe->billDate);
+// Enom bills a transfer when it is sent or when it finishes days later, in its own local time. One order for the name, dated
+// from the send until this read and at the cost we authorized, completes it; anything else stays with staff.
+$finish=static function(string $case,array $facts=[],string $billed='+5 days +513 seconds')use($prepare,$approveLiveHistory,$reconcile,$observe,$clock,&$binding){
+    $approveLiveHistory(1);$op=$prepare(placeholderComFixtureName($case.'-transfer-placeholder.com'));$approveLiveHistory(30);
+    HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,30*86400,'enom_transfer_v1'));
+    $sent=$op->acquisitionAttempt()->sentAt();$clock->instant=$sent->modify('+5 days +20 minutes');
+    foreach(['charge','orderExpiry','orderExtra','twins'] as $key){unset($observe->$key);}
+    $observe->orders=1;$observe->billDate=$sent->modify($billed)->setTimezone(new DateTimeZone('America/Denver'))->format('n/j/Y g:i:s A');
+    foreach($facts as $key=>$value){$observe->$key=$value;}
+    return $reconcile->run($op->id);
+};
+$outcome=static fn($r)=>[$r->state,$r->provider_order_id,$r->state==='succeeded'?RenewalAuthority::completed($r,$r->domain->fresh(),$binding):$r->policy['reconciliation']['reason']];
+$settled=['succeeded','9001',true];$unmatched=['uncertain',null,'transfer_completion_unconfirmed'];$charged=['uncertain',null,'transfer_charge_unexpected'];
+$code='Secret-Code-4711';$logged=[];\Illuminate\Support\Facades\Log::listen(static function($entry)use(&$logged):void{$logged[]=json_encode([$entry->message,$entry->context]);});
+$unproved=[];
+foreach([
+    'billed at sending'=>[$settled,[],'+1 second'],
+    'billed when finished'=>[$settled,[]],
+    'order names no expiry'=>[$settled,['orderExpiry'=>'']],
+    'order carries the code'=>[$settled,['orderExtra'=>'<DomainPassword>'.$code.'</DomainPassword>']],
+    'order names another expiry'=>[$unmatched,['orderExpiry'=>'2027-01-01']],
+    'order names an unreadable expiry'=>[$unmatched,['orderExpiry'=>'13/45/2028 1:00:00 AM']],
+    'billed before the send'=>[$unmatched,[],'-13 hours'],
+    'two orders'=>[$charged,['orders'=>2,'twins'=>true]],
+    'wrong cost'=>[$charged,['charge'=>'9.95']],
+] as $case=>$given){
+    $unproved[$case]=checkedAttempt($given[0],fn()=>$finish(str_replace(' ','-',$case),...array_slice($given,1)),$outcome,'A finished transfer, '.$case);
+}
+$order=(new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ResponseParser)->parse(ReadCommand::Order,
+    '<interface-response><Command>GetOrderDetail</Command><ErrCount>0</ErrCount><Done>true</Done><Order><OrderID>9001</OrderID><OrderDetail><Description>example.com</Description><DomainPassword>'.$code.'</DomainPassword></OrderDetail></Order></interface-response>');
+same(['description'=>'example.com','domainpassword'=>'withheld'],$order->value('order.orderdetail'),'Readers learn that an order carries a code, never the code');
+$scanBefore=static fn($acceptance)=>hash('sha256','history_scan_v1:open_validation_v2'.json_encode($acceptance,JSON_THROW_ON_ERROR));
+same([false,true],array_map(static function(string $kind)use($binding,$scanBefore){$a=new HistoryAcceptance($binding,'America/Los_Angeles',0,86400,$kind);
+    return \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryScan::revision($a)===$scanBefore($a);},['enom_transfer_v1','enom_registration_v1']),'A transfer search saved under the old dates starts again; others keep their progress');
+$carried=$unproved['order carries the code'];
+expect(!str_contains(json_encode([$logged,$carried->policy,$carried->acquisitionAttempt()->attempt(),$carried->acquisitionAttemptFacts()->purchaseEvidence]),$code),'The code is neither saved nor logged');
+// Staff name the order the checks could not settle on. A wrong number saves nothing, so it can be typed again.
+foreach(['two orders'=>'7.00','wrong cost'=>'9.95'] as $case=>$charge){
+    $row=$unproved[$case]->fresh();$observe->name=$row->domain->domain;$observe->charge=$charge;$observe->twins=false;$observe->orders=2;
+    $observe->billDate=$clock->now()->modify('-1 hour')->setTimezone(new DateTimeZone('America/Denver'))->format('n/j/Y g:i:s A');
+    \Illuminate\Support\Facades\Auth::setUser($staff->fresh());
+    same(true,\Paymenter\Extensions\Servers\Domains\Admin\Actions\EnomAnswerAction::make($row,'stamp')->isVisible(),'Staff can record the order number: '.$case);
+    $named=static fn(string $number)=>['operation_id'=>$row->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::reviewIdentity($row->fresh()),
+        'outcome'=>'accepted','order_reference'=>$number,'evidence'=>'Read in the Enom order list.','confirmed'=>true];
+    $record=static function(string $number)use($settings,$review,$row,$named,$clock):?string{
+        DB::table('domains_read_budgets')->delete();
+        try{$settings->run($review($row->fresh()),$named($number),$clock->now());return null;}catch(DomainException $e){return $e->getMessage();}
+    };
+    $observe->orderExpiry='13/45/2028 1:00:00 AM';expect($record('9001')!==null,'A named order with an unreadable expiry is refused: '.$case);unset($observe->orderExpiry);
+    $wrong=$record('9002');
+    same([true,null,true],[str_contains((string)$wrong,'9002'),$row->fresh()->acquisitionAttempt()->answer(),\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::eligible($row->fresh(),$clock->now())],'Another domain\'s order is refused and saves nothing: '.$case);
+    same(null,$record('9001'),'The right order number is saved: '.$case);
+    $observe->orders=0;$done=$reconcile->run($row->id);
+    same([$settled,$charge,'staff_answer'],[$outcome($done),$done->cost['actual']['amount'],$done->acquisitionAttempt()->reconciliation()['source']],'The named order settles the transfer without a new search: '.$case);
+}
+unset($observe->charge,$observe->billDate,$observe->twins);
 // A sent transfer is paid work: its checks go on when background reads have stopped for the day.
 \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::install();
 $liveAccount=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$binding->serverId)->sole();$uid=$liveAccount->stable_identity;

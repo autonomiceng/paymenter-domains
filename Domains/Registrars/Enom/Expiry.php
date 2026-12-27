@@ -8,11 +8,27 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ProtocolResult;
 
 final class Expiry
 {
+    /** Enom can round the same expiry differently across replies. Allow one minute, never a missing term. */
+    public static function same(?DateEvidence $a, ?DateEvidence $b): bool
+    {
+        if (!$a || !$b || $a->precision === ExpiryPrecision::Local || $b->precision === ExpiryPrecision::Local) { return false; }
+        if ($a->precision === ExpiryPrecision::Instant && $b->precision === ExpiryPrecision::Instant) {
+            return abs((new \DateTimeImmutable($a->value))->getTimestamp() - (new \DateTimeImmutable($b->value))->getTimestamp()) <= 60;
+        }
+        return self::pacificDay($a) === self::pacificDay($b);
+    }
+
+    private static function pacificDay(DateEvidence $expiry): string
+    {
+        if ($expiry->precision === ExpiryPrecision::Date) { return $expiry->value; }
+        return (new \DateTimeImmutable($expiry->value))->setTimezone(new \DateTimeZone('America/Los_Angeles'))->format('Y-m-d');
+    }
+
     public static function read(ProtocolResult $reply, ?string &$issue = null): ?DateEvidence
     {
         $issue = 'missing';
         if ($reply->status !== 'success') { return null; }
-        $confirmed = null; $missing = new \stdClass;
+        $confirmed = null; $seen = []; $missing = new \stdClass;
         foreach (['registryexpdate', 'domaininfo.registryexpdate', 'expirationdate', 'getdomaininfo.status.expiration',
             'expiration', 'order.orderdetail.expirydatetime'] as $path) {
             $value = $reply->value($path, $missing);
@@ -26,13 +42,14 @@ final class Expiry
             }
             if ($value === '') { return null; }
             if (!is_string($value) || ($date = self::date($value, $zone)) === null) { $issue = 'invalid'; return null; }
-            if ($confirmed !== null) {
-                if (substr($confirmed->value, 0, 10) !== substr($date->value, 0, 10)) { $issue = 'conflicting'; return null; }
-                if ($confirmed->value !== $date->value || $confirmed->precision !== $date->precision) {
-                    $date = new DateEvidence(substr($date->value, 0, 10), ExpiryPrecision::Date, 'enom_expiry');
-                }
+            // Compare each pair so a date-only field cannot hide disagreeing instants.
+            foreach ($seen as $prior) {
+                if (!self::same($prior, $date)) { $issue = 'conflicting'; return null; }
             }
-            $confirmed = $date;
+            $seen[] = $date;
+            if (!$confirmed || $confirmed->precision === ExpiryPrecision::Date || $path === 'getdomaininfo.status.expiration') {
+                $confirmed = $date;
+            }
         }
         if ($confirmed !== null) { $issue = null; }
         return $confirmed;
@@ -44,16 +61,13 @@ final class Expiry
             if ($extend->value($path) !== null) { return null; }
         }
         $expiry = Expiry::read($extend);
-        if (!$expiry || !$authenticated) { return null; }
-        if ($expiry->precision === ExpiryPrecision::Instant) {
-            return $authenticated->precision === ExpiryPrecision::Instant && $expiry->value === $authenticated->value ? $authenticated : null;
-        }
+        if ($authenticated?->precision !== ExpiryPrecision::Instant || !self::same($expiry, $authenticated)) { return null; }
+        if ($expiry->precision === ExpiryPrecision::Instant) { return $authenticated; }
         $raw = $extend->value('expiration');
-        if ($authenticated->precision !== ExpiryPrecision::Instant || !is_string($raw) || !preg_match('/^\d{1,2}\/\d{1,2}\/\d{4}$/D', $raw)) { return null; }
+        if (!is_string($raw) || !preg_match('/^\d{1,2}\/\d{1,2}\/\d{4}$/D', $raw)) { return null; }
         $authenticatedRaw = $authenticatedInfo->value('getdomaininfo.status.expiration');
         if (!is_string($authenticatedRaw) || !preg_match('/[T ]\d{1,2}:\d{2}/', $authenticatedRaw)) { return null; }
-        $local = (new \DateTimeImmutable($authenticated->value))->setTimezone(new \DateTimeZone('America/Los_Angeles'));
-        return $expiry->value === $local->format('Y-m-d') ? $authenticated : null;
+        return $authenticated;
     }
     private static function date(string $input, \DateTimeZone $zone): ?DateEvidence
     {

@@ -34,9 +34,9 @@ $wire=new class($observe) implements Transport {
             return '<interface-response><Command>GetDNS</Command><ErrCount>1</ErrCount><Done>true</Done><errors><Err1>DNS read refused</Err1></errors></interface-response>';
         }
         $expiry=$s->fault==='short'?'2027-01-01':'2028-01-01'; $owner=$s->unowned||in_array($s->fault,['owner','reject','reject_charge'],true)?'other-account':'account-enom';
-        $id=$p['OrderID']??'9001';$charge=$s->charge??'8.95';
-        $item='<Description>'.$s->name.'</Description><ProductType>Transfer</ProductType><Quantity>1</Quantity><Status>Successful</Status><OrderStatus>Closed</OrderStatus><AmountPaid>'.$charge.'</AmountPaid><ExpiryDateTime>'.$expiry.'</ExpiryDateTime>';
-        if($id!=='9001'){$item=str_replace($s->name,'unrelated-'.$s->name,$item);}
+        $id=$p['OrderID']??'9001';$charge=$s->charge??'7.00';
+        $item='<Description>'.$s->name.'</Description><ProductType>Transfer</ProductType><Quantity>1</Quantity><Status>Successful</Status><OrderStatus>Closed</OrderStatus><AmountPaid>'.$charge.'</AmountPaid><ExpiryDateTime>'.($s->orderExpiry??$expiry).'</ExpiryDateTime>'.($s->orderExtra??'');
+        if($id!=='9001'&&!($s->twins??false)){$item=str_replace($s->name,'unrelated-'.$s->name,$item);}
         [$label,$tld]=explode('.',$s->name,2); $header=str_starts_with($s->fault,'reject')?'2':($s->fault==='pending'?'5':'3'); $detail=str_starts_with($s->fault,'reject')?'32':($s->fault==='pending'?'100':'5');
         $data=match($command){
             ReadCommand::Info=>'<GetDomainInfo><DomainName DomainNameID="456">'.$s->name.'</DomainName><Status><Belongs-To>'.$owner.'</Belongs-To><Expiration>'.$expiry.'</Expiration></Status></GetDomainInfo>',
@@ -57,6 +57,12 @@ $wire=new class($observe) implements Transport {
                 :(in_array($s->fault,['charge','reject_owned'],true)?'':'<Order><OrderID>'.$id.'</OrderID><Result>true</Result><OrderBillAmount>$'.$charge.'</OrderBillAmount><BillDate>'.($s->billDate??'10/18/2026 '.($s->fault==='late'?'5:10:00':'5:00:01').' AM').'</BillDate><OrderDetail>'.$item.'</OrderDetail>'.($s->fault==='duplicate'?'<OrderDetail>'.$item.'</OrderDetail>':'').'</Order>'),
             default=>throw new LogicException('Unexpected observation command'),
         };
+        if (in_array($s->fault, ['rounded-info', 'rounded-expiry'], true)) {
+            $early = $s->fault === 'rounded-info' ? ReadCommand::Info : ReadCommand::Expiry;
+            $at = $command === $early ? '2027-12-31T23:59:59Z' : '2028-01-01T00:00:00Z';
+            $data = str_replace($expiry, $command === ReadCommand::Order ? '2028-01-01T00:00:01Z' : $at, $data);
+        }
+        if ($s->fault === 'wrong-day' && $command === ReadCommand::Order) { $data = str_replace($expiry, '2028-01-02', $data); }
         return '<interface-response><Command>'.$command->value.'</Command><ErrCount>0</ErrCount><Done>true</Done>'.$data.'</interface-response>';
     }
 };

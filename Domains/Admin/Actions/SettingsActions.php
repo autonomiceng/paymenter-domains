@@ -172,20 +172,20 @@ final class SettingsActions
             ->visible(fn($get)=>$own($get)&&$get('mode')==='fixed');}
         return $fields;
     }
-    /** One account setup action, keyed by its name (e.g. "processing"). */
-    public static function setup(int $server,string $stamp,string $name): Action
-    { return self::make($server,null,$stamp,true,[$name])[0]; }
+    /** One account setup action, keyed by its name (e.g. "processing"). $at names the field its dialog opens at, when it isn't the first. */
+    public static function setup(int $server,string $stamp,string $name,?string $at=null): Action
+    { return self::make($server,null,$stamp,true,[$name],$at)[0]; }
     /** Default pricing and the card fee, shared by every account. Its stamp reads every account, so it is taken when the dialog opens. */
     public static function defaultPricing(): Action
     { return self::make(Review::ALL_ACCOUNTS,null,fn()=>Review::stamp(Review::ALL_ACCOUNTS,null),true,['default_pricing'])[0]; }
-    public static function make(int $server,?int $tld,string|\Closure $stamp,bool $setup=false,?array $only=null): array
+    public static function make(int $server,?int $tld,string|\Closure $stamp,bool $setup=false,?array $only=null,?string $at=null): array
     {
         $out=[];$names=$setup?['configure','probe','call_limits','processing','sales','default_pricing']:['override','tld_settings','seller'];
         if($only!==null){$names=array_values(array_intersect($names,$only));}
         $target=fn()=>\App\Models\Server::find($server)?->name ?? 'Server #'.$server;
         foreach($names as $id){
             $name=$id;$switch=in_array($id,['processing','sales'],true);$on=fn()=>self::switchOn($server,$name);
-            $fields=[Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,$tld,$name,value($stamp)))];
+            $fields=[Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,$tld,$name,$switch?Review::stamp($server,$tld):value($stamp)))];
             if(in_array($name,['default_pricing','override'],true)){array_push($fields,...self::pricingFields($name,$server,$tld,$stamp));}
             if($name==='tld_settings'){array_push($fields,...self::termFields($server,$tld));}
             $sellerSubmit=true;$submitLabel='Confirm';$cancelLabel=null;$submitAction=null;
@@ -194,7 +194,7 @@ final class SettingsActions
                 array_push($fields,...$sellerFields);
             }
             if($name==='configure'){array_push($fields,...self::connectionFields($server));}
-            if($name==='call_limits'){array_push($fields,...self::callLimitFields($server));}
+            if($name==='call_limits'){array_push($fields,...self::callLimitFields($server,$at));}
             if(!in_array($name,Review::NO_REASON,true)){$fields[]=FieldRules::reason()->visible($sellerSubmit);}
             if(($help=self::details($name))!==null){(collect($fields)->last(fn($f)=>$f instanceof Checkbox&&in_array($f->getName(),['verified','confirmed'],true))
                 ??collect($fields)->first(fn($f)=>$f instanceof Select||$f instanceof Textarea))?->hintAction(HelpHint::make($help));}
@@ -384,8 +384,8 @@ final class SettingsActions
         }
         return $fields;
     }
-    /** The account's saved call limits; the per-minute limit applies to test accounts only. */
-    private static function callLimitFields(int $server): array
+    /** The account's saved call limits. */
+    private static function callLimitFields(int $server,?string $at): array
     {
         $fields=[];
         $account=Account::where('server_id',$server)->firstOrFail();
@@ -395,8 +395,9 @@ final class SettingsActions
         $fields[]=TextInput::make('day')->label('Daily call limit')->default($limits['day']??null)->required()->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
             ->dehydrateStateUsing(static fn($state):int=>(int)$state)
             ->helperText($test?'Counts sends in this 24-hour window.':'Resets at midnight UTC.');
-        $fields[]=TextInput::make('minute')->label('Calls per minute')->default($limits['minute']??null)->visible($test)->required($test)->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
-            ->dehydrateStateUsing(static fn($state):int=>(int)$state);
+        $fields[]=TextInput::make('minute')->label('Calls per minute')->default($limits['minute']??null)->required()->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
+            ->dehydrateStateUsing(static fn($state):int=>(int)$state)->hintAction(HelpHint::make('Higher lets more visitors search at once.'))
+            ->autofocus($at==='minute');
         return $fields;
     }
     /** The toast title after a save. A Default pricing save that left some TLDs unpublished says so, beside its warning colour. */

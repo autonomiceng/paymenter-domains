@@ -27,6 +27,7 @@ $offline=static fn()=>throw new RuntimeException('No provider calls');$runtime=n
 $runtime->register($binding->fingerprint,static fn()=>RuntimeComposition::make($binding,$bindings,$clock,new WriteFeatures,new WriteAcceptance($binding),
     new RenewalAcceptance($binding),new TransferPrecheck(new Rdap($offline)),new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Registration($binding,$offline),
     new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Transfer($binding,$offline),$offline,new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($binding,$offline)));
+$runtime->registerInitialManagedRecordObservations(Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::initialManagedRecordObservations(...));
 app()->instance(RuntimePorts::class,$runtime);
 config(['cache.default'=>'database','session.driver'=>'database','queue.default'=>'database',
     'queue.connections.database.driver'=>'database','queue.connections.database.retry_after'=>900]);
@@ -101,13 +102,29 @@ same($before,$price(),'Resuming Orders keeps .com for sale');
 same(null,$result,'Resuming Orders leaves nothing to republish');
 same('Active',$staff(fn()=>RegistrarFacts::status($server,$account()))['label'],'After resuming, the account reads Active again');
 
+// Turning requests off or on changes the account alone. A default saved after the dialog opened, and the prices published
+// after it, never refuse it. A changed login still does.
+$worker=new Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork($ports->writer(),$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock,25),
+    static fn()=>throw new LogicException('Republication must not resolve a provider.'),static fn()=>throw new LogicException('Republication must not request provider allowance.'));
+$off=$review('processing');$sales=$review('sales');
+$commands->run($review('acceptance'),['sell'=>['rule'=>['mode'=>'except','max_cost'=>null,'years'=>2,'transfers'=>true]]]);
+$worker->accountTurn($binding->serverId);
+same($before,$price(),'.com stays on sale after the default is published');
+tldRefusal(fn()=>$writes->run($sales,['enabled'=>false,'confirmed'=>true],$now),Review::CHANGED);
+$writes->run($off,['enabled'=>false,'confirmed'=>true],$now);
+expect(!$account()->processing_enabled,'A default saved since the dialog opened does not refuse the switch');
+$on=$review('processing');DB::table('settings')->insert(['key'=>'domains_other','value'=>'x','type'=>'string','settingable_type'=>$server->getMorphClass(),'settingable_id'=>$server->id]);
+tldRefusal(fn()=>$writes->run($on,['enabled'=>true,'confirmed'=>true],$now),Review::CHANGED);
+DB::table('settings')->where('key','domains_other')->delete();
+$writes->run($on,['enabled'=>true,'confirmed'=>true],$now);
+// Every copy publishes the new default before the next save counts what is left.
+for($i=0;$i<4;$i++){$worker->accountTurn($binding->serverId);}
+
 // A freshness change publishes what one save can. The background turn takes the sold TLD left over before any
 // unsold row, so it is published after one turn.
 $result=$writes->run(fixtureRuleReview($actor,'price_freshness'),['hours'=>96],$now);
 same(['failed'=>[],'pending'=>false,'left'=>1],$result,'A freshness change leaves the sold TLD past the limit for the background turn');
 commerceReject(fn()=>$lastPrice());
-$worker=new Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork($ports->writer(),$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock,25),
-    static fn()=>throw new LogicException('Republication must not resolve a provider.'),static fn()=>throw new LogicException('Republication must not request provider allowance.'));
 $worker->accountTurn($binding->serverId);
 same($before,$lastPrice(),'One background turn publishes the sold TLD before the unsold rows ahead of it');
 $nativeSuccessful=true;

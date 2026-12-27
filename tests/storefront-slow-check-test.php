@@ -117,19 +117,47 @@ $clock->instant = $clock->instant->modify('+61 seconds'); $wire = ['sent' => 0, 
 $rows = $search(array_map(static fn ($name) => ['domain' => 'share-'.$name['domain']] + $name, $names));
 same([[...array_fill(0, 8, 'available'), ...array_fill(0, 4, 'busy')], 8], [array_column($rows, 'status'), $wire['sent']], 'Twelve names, but only the 8 calls of the share are sent');
 config([TestReservationPolicy::PER_DAY => 500]); $wire['book'] = false;
-// Another search group holding the account makes this search busy with today's words. A request that died with its
-// lease held frees the account when its short lease ends.
-$held = $budget->reserve($b, Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive, 0, $clock->now()->modify('+25 seconds'));
+same([Storefront::LIMIT_REACHED, true], [$rows[11]['message'] ?? null, $rows[11]['ended'] ?? null], 'The rest say that today’s checks are used up, so the page doesn’t ask again');
+// Six searches at once are the account's most; the next one waits, then reads busy. Requests that died with their
+// leases held free their places when the short leases end.
+for ($i = 0; $i < 6; $i++) { $budget->forSearch()->reserve($b, Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive, 0, $clock->now()->modify('+25 seconds')); }
 Illuminate\Support\Facades\Cache::flush(); $wire['sent'] = 0; $rows = $search([['domain' => 'example.com'], ['domain' => 'example.net', 'tile' => 1]]);
-same(['busy', 'busy'], array_column($rows, 'status'), 'A second search group on the account waits, then reads busy');
-expect(str_contains($rows[0]['html'], 'Try again in a moment'), 'The busy row gives the next step'); same(0, $wire['sent'], 'No wire while the account is held');
+same(['busy', 'busy'], array_column($rows, 'status'), 'A seventh search waits, then reads busy');
+expect(!isset($rows[0]['ended']) && str_contains($rows[0]['html'], 'data-domains-retry'), 'The busy row can be asked again'); same(0, $wire['sent'], 'No wire while the account is held');
 $clock->instant = $clock->instant->modify('+26 seconds');
-same(['available', 'available'], array_column($search([['domain' => 'example.com'], ['domain' => 'example.net', 'tile' => 1]]), 'status'), 'The lapsed lease frees the account');
+same(['available', 'available'], array_column($search([['domain' => 'example.com'], ['domain' => 'example.net', 'tile' => 1]]), 'status'), 'The lapsed leases free the account');
 // One search read remains. The second grouped Check and a lone Check must leave the rest for checkout.
-Illuminate\Support\Facades\DB::table('domains_read_budgets')->where('server_id', $b->serverId)->update(['used' => 47]);
+Illuminate\Support\Facades\DB::table('domains_read_budgets')->where('server_id', $b->serverId)->update(['used' => 479]);
 $wire['sent'] = 0;
 $rows = $search(array_slice($names, 0, 2));
 same(['available', 'busy'], array_column($rows, 'status'), 'Only the first grouped Check fits before the checkout reserve');
 same('busy', $store->check('single-placeholder.com')['status'], 'A lone Check also respects the reserve');
-same([1, 48], [$wire['sent'], $used()], 'The refused searches spend no calls');
+same([1, 480], [$wire['sent'], $used()], 'The refused searches spend no calls');
+// A busy minute: 30 visitors each search a new name with 14 endings while background reads take every turn they can get.
+// All 30 get every answer, and the background reads neither wait for them nor take from them.
+[$interactive, $background] = [Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive, Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background];
+Illuminate\Support\Facades\DB::table('domains_read_budgets')->where('server_id', $b->serverId)->update(['leases' => '[]']);
+$clock->instant = $clock->instant->modify('+61 seconds'); $wire['sent'] = 0; $counts = []; $turns = 0;
+$visit = static function (int $visitor) use ($controller): array {
+    $names = array_map(static fn ($i) => ['domain' => 'visitor-'.$visitor.'-'.$i.'.'.['com', 'net', 'org'][$i % 3]] + ($i ? ['tile' => 1] : []), range(0, 13));
+    $r = Request::create('/domains/check', 'POST', ['names' => $names], server: ['REMOTE_ADDR' => '192.0.2.'.$visitor]); $r->setLaravelSession(app('request')->session());
+    $r->request->set('_request_key', FormKeys::issue($r, 'search')); return array_count_values(array_column($controller->check($r)->getData(true)['rows'], 'status'));
+};
+for ($visitor = 1; $visitor <= 30; $visitor++) {
+    try { $lease = $budget->acquire($b, $background); $turns++; } catch (Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) { $lease = null; }
+    $counts[] = $visit($visitor); if ($lease) { $budget->release($b, $background, $lease); }
+}
+same([array_fill(0, 30, ['available' => 14]), 420, 420, 30], [$counts, $wire['sent'], $used(), $turns], 'Thirty visitors in one minute get every answer beside background reads');
+// Past the account's own limit search says so, staff see when that happened, and cart and checkout keep their part.
+for ($visitor = 31; $visitor <= 34; $visitor++) { $visit($visitor); }
+same([null, 476], [AccountReadBudget::minute($b->serverId)['reached'], $used()], 'Nobody waited yet');
+same(['available' => 4, 'busy' => 10], $visit(35), 'The next visitor gets the last answers of the minute');
+same([['at' => $clock->now()->getTimestamp(), 'limit' => 600], 480], [AccountReadBudget::minute($b->serverId)['reached'], AccountReadBudget::minute($b->serverId)['used']], 'Staff see that visitors waited, and the minute without background reads, which have their own count');
+$account = static fn () => Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $b->serverId)->sole();
+$waited = static fn (): bool => Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::minute($account())['waited'] !== null;
+expect($waited(), 'The account page says so');
+config([TestReservationPolicy::PER_MINUTE => 900]); expect(!$waited(), 'A raised limit answers it'); config([TestReservationPolicy::PER_MINUTE => 600]);
+$budget->release($b, $interactive, $budget->acquire($b, $interactive)); same(481, $used(), 'A cart still gets its read');
+$clock->instant = $clock->instant->modify('+61 seconds');
+same(['available' => 14], $visit(35), 'The same visitor gets every answer in the next minute');
 $nativeSuccessful = true; echo "Storefront slow registrar Check passed.\n";

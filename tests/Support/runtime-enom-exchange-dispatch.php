@@ -26,7 +26,7 @@ foreach(['register','transfer','register'] as $i=>$action){
     $worker->operation($op->id);
     same(1,count($duplicate),'The duplicate worker runs once, during the sealed send');
     same($duplicate[0][0]??'expected values',$duplicate[0][1]??'hook did not finish','Duplicate worker cannot steal live seal');
-    same([true,false],$duplicate[0][2]??null,'Interactive reader shares physical slot with background write');
+    same([false,true],$duplicate[0][2]??null,'A staff read goes beside a background write');
     $monetaryForms = array_filter($GLOBALS['enomWire']['forms'], static fn($form) => in_array($form['Command'] ?? null, ['Purchase', 'TP_CreateOrder', 'Extend'], true));
     same(1,count($monetaryForms),'One authenticated monetary send: '.json_encode([
         'state'=>$op->fresh()->state,'safe_code'=>$op->fresh()->safe_code,'attempt'=>$op->fresh()->acquisitionAttempt()?->attempt(),

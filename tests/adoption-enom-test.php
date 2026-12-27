@@ -63,7 +63,7 @@ foreach ([
     ['GetDomainInfo', 'example.com', 'other-placeholder.com', 'identity_unconfirmed'],
     ['GetDomainExp', '10/19/2027', '10/20/2027', 'expiry_disagrees'],
     ['GetExtendInfo', '10/19/2027', '10/20/2027', 'expiry_disagrees'],
-    ['GetDomainExp', '10/19/2027 11:14:00 PM', '10/19/2027', 'expiry_disagrees'],
+    ['GetDomainExp', '10/19/2027 11:14:00 PM', '10/20/2027', 'expiry_disagrees'],
     ['GetRenew', 'false', 'true', 'auto_renew_on'],
     ['GetRenew', 'false', 'unknown', 'auto_renew_unknown'],
     ['GetExtendInfo', '<RegistrarHold>false', '<RegistrarHold>true', 'state_unconfirmed'],
@@ -72,6 +72,12 @@ foreach ([
     $fake = new AdoptionWire; $fake->payloads[$command] = str_replace($from, $to, $fake->payloads[$command]);
     same($reason, (new EnomAdoptionReader($binding, 'synthetic-uid', 'synthetic-secret', $fake, $clock))->read('example.com', 'com')->facts()['refusal'], $reason.' refused');
     same($command === 'GetDomainInfo' ? 1 : 4, count($fake->calls), 'Exact failure read count without retry');
+}
+foreach (['10/19/2027 11:13:59 PM', '10/19/2027'] as $corroboration) {
+    $fake = new AdoptionWire;
+    $fake->payloads['GetDomainExp'] = '<ExpirationDate>'.$corroboration.'</ExpirationDate>';
+    $verified = (new EnomAdoptionReader($binding, 'synthetic-uid', 'synthetic-secret', $fake, $clock))->read('example.com', 'com')->facts();
+    same($facts['expiry']->value, $verified['expiry']?->value, 'Import keeps the authenticated instant across rounding and a Pacific date');
 }
 foreach (['10/19/2025' => 'expired', '10/19/2037' => 'state_unconfirmed'] as $day => $reason) {
     $fake = new AdoptionWire;

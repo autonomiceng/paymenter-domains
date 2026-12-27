@@ -119,14 +119,14 @@ same($service->id,$preview->get('rows')[$enom]['example.com']['service'],'Previe
 $preview->call('choose',$enom,'example.com')->set('reason','Verified customer')->call('check')->assertSet('review.code','ready')->call('confirm')->assertForbidden();
 same(0, Domain::count(), 'Preview cannot confirm');
 config(['domains.adoption.enabled'=>true]);
-$used = DB::table('domains_read_budgets')->where('server_id',$enom)->value('used');
+$used = static fn(): int => json_decode((string) DB::table('domains_read_budgets')->where('server_id', $enom)->value('leases'), true)[AccountReadBudget::BACKGROUND]['calls'] ?? 0; $listed = $used();
 $page = $draw($staff)->call('scan');
 $before = [count($wire->calls), $otherWire->calls];
 $page->call('scan')->assertSuccessful()->assertDontSee($owner->email)->assertDontSee('PRIVATE');
 same([$before[0], $before[1]+1], [count($wire->calls), $otherWire->calls], 'Second load reads only NameSilo');
 expect(isset($page->get('accounts')[$ns]['error']), 'One account down');
 same($service->id, $page->get('rows')[$enom]['example.com']['service'], 'import.list: Matching service on the other account is usable');
-same($used+1, DB::table('domains_read_budgets')->where('server_id',$enom)->value('used'), 'List charged to account read budget');
+same($listed+1, $used(), 'List charged to the background reads');
 $otherWire->down = false; $calls = count($wire->calls);
 $page->call('scan',$ns);
 same($calls, count($wire->calls), 'Retry only the failed account');
@@ -147,13 +147,14 @@ same([false,false,true,true], [isset($moved[$enom]['example.com']),isset($cancel
     isset($moved[$ns]['example.com']['problem']),isset($conflict[$ns]['example.com']['problem'])],
     'Moved and cancelled services still block conflicts without offering local checks');
 $usage = DB::table('domains_read_budgets')->where('server_id',$enom);
-$usage->update(['used'=>AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT]);
+$micros = app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp()*1000000;
+$usage->update(['window_at'=>$micros,'leases'=>json_encode([AccountReadBudget::BACKGROUND=>['route'=>AccountReadBudget::BACKGROUND,'until'=>$micros+60000000,'calls'=>60]])]);
 $page->call('mountAction','refreshList')->assertSet('rows',[])->call('scan')->call('scan');
 same($calls, count($wire->calls), 'Listing leaves checkout capacity untouched');
 expect(isset($page->get('rows')[$ns]['garden.com']), 'Refresh continues after the first account fails');
 expect(isset($page->get('accounts')[$enom]['error']), 'Exhausted budget does not look empty');
 same($service->id,$page->get('rows')[$enom]['example.com']['service'],'Can check an existing service without a list');
-$usage->update(['used'=>1]);
+$usage->update(['used'=>1,'leases'=>'[]']);
 same([], AdoptDomain::customerOptions($owner->email), 'No user access finds nothing by email');
 same([], AdoptDomain::customerOptions($owner->first_name), 'No user access finds nothing by name');
 same([$owner->id => 'Customer #'.$owner->id], AdoptDomain::customerOptions((string) $owner->id), 'ID lookup hides details');

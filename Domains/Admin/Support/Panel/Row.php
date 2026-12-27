@@ -38,7 +38,7 @@ class Row extends Component implements HasEmbeddedView
         $row->configure();
         return $row->key('row-'.self::slug($label));
     }
-    /** A notice at the top of its section: a state and its sentence, then at most one action. $key names it, so
+    /** A notice at the top of its section: a state and its sentence, then at most two actions. $key names it, so
      * the rows it blocks can point to it. */
     public static function notice(string $key, Value $state, ?Action $action = null): static
     {
@@ -46,18 +46,18 @@ class Row extends Component implements HasEmbeddedView
         return static::makeNotice($key, $state, $action);
     }
     /** The page head already names the state, so this notice leads with its reason. */
-    public static function noticeText(string $key, Value $reason, ?Action $action = null): static
+    public static function noticeText(string $key, Value $reason, ?Action ...$actions): static
     {
         if ($reason->kind !== 'fact') { throw new \InvalidArgumentException('A text notice needs its reason.'); }
-        return static::makeNotice($key, $reason, $action);
+        return static::makeNotice($key, $reason, ...$actions);
     }
-    private static function makeNotice(string $key, Value $value, ?Action $action): static
+    private static function makeNotice(string $key, Value $value, ?Action ...$actions): static
     {
         $row = app(static::class, ['rowLabel' => '', 'rowValue' => $value]);
         $row->configure();
         $row->kind = 'notice';
         $row->key('notice-'.self::slug($key));
-        return $action === null ? $row : $row->actions($action);
+        return $row->actions(...array_values(array_filter($actions)));
     }
     /** The "?" after the label's last word: what the row means, at most a few sentences. Never the only copy of a step. */
     public function help(string $text): static { $this->help = trim($text) === '' ? null : $text; return $this; }
@@ -67,7 +67,6 @@ class Row extends Component implements HasEmbeddedView
     public function actions(Action ...$actions): static
     {
         if (count($actions) > self::MAX_ACTIONS) { throw new \InvalidArgumentException('A row has at most '.self::MAX_ACTIONS.' actions.'); }
-        if ($this->kind === 'notice' && count($actions) > 1) { throw new \InvalidArgumentException('A notice has at most one action.'); }
         // One look for every row button, outlined and small in its own colour, so no caller's button stands out. Links keep theirs.
         $this->controls = array_map(static fn (Action $action): Action => $action->isButton() ? $action->outlined()->size(\Filament\Support\Enums\Size::Small) : $action, array_values($actions));
         $this->holdBlocked();

@@ -393,19 +393,19 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
     $wire();
     if (str_starts_with($case, 'deferred-')) {
         $limiter = Runtime::limiter();
-        $readSlot = null;
-        // An interactive read takes the slot once the released order's new claim commits.
-        $atClaim = AttemptPhase::arm($order->id, new StepKey('register', 1), 'claim', static function () use ($limiter, $binding, &$readSlot): void {
-            $readSlot = $limiter->acquire($binding, RequestOrigin::Interactive);
+        $readSlots = [];
+        // Interactive reads take every place once the released order's new claim commits.
+        $atClaim = AttemptPhase::arm($order->id, new StepKey('register', 1), 'claim', static function () use ($limiter, $binding, &$readSlots): void {
+            try { while (true) { $readSlots[] = $limiter->acquire($binding, RequestOrigin::Interactive); } } catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) {}
         });
         try {
             $run($order);
-            $claimed = $atClaim->fired('An interactive read takes the slot after the released order\'s new claim');
+            $claimed = $atClaim->fired('Interactive reads take every place after the released order\'s new claim');
             $order->refresh();
             same(['queued', 'write_rate_limited', 0, true, get_object_vars($claimed)], [$order->state, $order->safe_code, $purchases(),
                 $order->acquisitionAttemptFacts()->released, get_object_vars($order->acquisitionAttemptFacts()->token)], 'Read deferral retires that claim before any purchase');
         } finally {
-            if ($readSlot !== null) { $limiter->release($binding, RequestOrigin::Interactive, $readSlot); }
+            foreach ($readSlots as $readSlot) { $limiter->release($binding, RequestOrigin::Interactive, $readSlot); }
         }
     } else {
         $pauseOrders = true;

@@ -35,11 +35,10 @@
         'taken' => ['Already registered', 'off'], 'transfer_refused' => ['Can’t transfer', $result['refusalTone'] ?? 'off'],
         'transfer_wait' => ['Wait to transfer', $result['refusalTone'] ?? 'warn'], 'transfer_unconfirmed' => ['Couldn’t check', 'off'],
         'premium' => ['Premium name', 'off'], 'held' => ['Not available', 'off'],
-        'busy' => [$registration ? 'Try again in a moment' : '', 'warn'],
         'idle' => ['Checking', 'off'], 'in_cart' => ['In your cart', 'ok'], 'in_account' => ['In your account', 'ok'], default => ['Couldn’t check', $registration ? 'err' : 'warn'],
     };
     $statusClass = 'domains-badge domains-status domains-tone-'.$tone;
-    if (!$registration && in_array($state, ['error', 'transfer_unconfirmed'], true)) { $statusClass = 'domains-result-label'; }
+    if (!$registration && in_array($state, ['error', 'busy', 'transfer_unconfirmed'], true)) { $statusClass = 'domains-result-label'; }
     if ($state === 'idle') { $statusClass = 'domains-checking'; }
 @endphp
 <li class="domains-result" data-domains-result data-domain="{{ $result['domain'] }}" data-state="{{ $state }}" @if ($result['locked'] ?? false) data-locked @endif @if ($state === 'idle' && isset($result['term'])) data-term="{{ $result['term'] }}" @endif>
@@ -54,7 +53,7 @@
             @endif
         </div>
         <div class="domains-result__status">@if ($label !== '')<span class="{{ $statusClass }}">{{ $label }}</span>@endif</div>
-        <p class="domains-result__note domains-small domains-muted">{{ $result['message'] ?? match (true) { $state === 'premium' => 'Not sold here', $state === 'busy' && !$registration => 'Couldn’t check whether this domain can be transferred. Try again shortly.', default => '' } }}@if ($result['register'] ?? false) <a class="domains-a" href="{{ route('domains.domains.search', ['name' => $result['domain']]) }}">Register this domain</a>@endif@if ($state === 'taken' && isset($result['transfer'])) @include('domains::storefront.yours')@endif
+        <p class="domains-result__note domains-small domains-muted">{{ $result['message'] ?? match (true) { $state === 'premium' => 'Not sold here', $state === 'busy' => $registration ? 'Domain search is busy. Try again in a few minutes.' : 'Couldn’t check whether this domain can be transferred. Try again shortly.', default => '' } }}@if ($result['register'] ?? false) <a class="domains-a" href="{{ route('domains.domains.search', ['name' => $result['domain']]) }}">Register this domain</a>@endif@if ($state === 'taken' && isset($result['transfer'])) @include('domains::storefront.yours')@endif
 @if ($result['support'] ?? false)@php($support = \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl())@if ($support) <a class="domains-a" href="{{ $support }}">Contact support</a>@endif @endif</p>
     </div>
     <div class="domains-result__buy">
@@ -82,7 +81,7 @@
                 <a class="domains-btn domains-btn--primary" href="{{ route('cart') }}">Go to cart</a>
                 {{-- A host theme may offer what goes with the domain here, such as its hosting plans. --}}
                 @if (view()->exists('components.domain-in-cart'))<x-dynamic-component component="domain-in-cart" :domain="$result['domain']" />@endif
-            @elseif (in_array($state, ['error', 'busy', 'transfer_unconfirmed'], true))
+            @elseif (in_array($state, ['error', 'busy', 'transfer_unconfirmed'], true) && !($result['today'] ?? false))
                 <button type="button" class="domains-btn domains-btn--secondary" data-domains-retry aria-label="Retry {{ $result['domain'] }}">Retry</button>
             @endif
         </div>

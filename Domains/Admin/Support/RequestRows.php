@@ -21,13 +21,13 @@ final class RequestRows
     }
     /** The head owns the state. A scheduled check may need only its date and the check button.
      * @param ?array{string,int} $due */
-    public static function notice(string|Htmlable|null $line, ?array $due, ?Action $action): Row
+    public static function notice(string|Htmlable|null $line, ?array $due, ?Action ...$actions): Row
     {
         [$label,$at]=$due??[null,null];
         $when=$at===null?null:Fact::next($at,$label);
         // A time stands beside its label; "due now" is part of the line.
         $value=$line===null?Value::fact($when):Value::fact(Fact::entered(self::sentence($line)),$when?->instant?$label:$when?->text,$when?->instant?Fact::date($at,Reader::Staff):null);
-        return Row::noticeText('request',$value,$action);
+        return Row::noticeText('request',$value,...$actions);
     }
     /** A text fact with its line, or the state its cause gives when it has no value. */
     public static function text(?string $value, ?string $sub = null, ?string $cause = null): Value

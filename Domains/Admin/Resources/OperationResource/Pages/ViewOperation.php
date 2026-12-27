@@ -155,11 +155,14 @@ class ViewOperation extends RecordDetailPage
         if ($answers && !$delayed && (($notice['primary']??null)==='enom_answer' || !$lead)) {
             $answers=false; $check=$lead; $lead=Sheet::button($answer);
         }
+        // Two ways out of one problem stand together on its notice.
+        $beside=null;
+        if ($notice['beside']??false) { $beside=$check; $check=null; }
         // Unreadable facts render their warning without another invoice lookup.
         $invoiceUrl=!($facts['unreadable']??false)&&isset($facts['invoice'])&&$op->invoice_id?Facts::invoiceUrl((int)$op->invoice_id):null;
         if (!$invoiceUrl && isset($notice['invoice_fallback'])) { $notice['title']=$notice['invoice_fallback']; }
         // The Refund row below already says what an approved refund became.
-        $review=$this->reviewRows($op,$notice,$transferChecks,$lead,$state,$op->safe_code==='refund_approved'&&$grants->costs&&isset($facts['refund'])?null:$status['reason']);
+        $review=$this->reviewRows($op,$notice,$transferChecks,$lead,$state,$op->safe_code==='refund_approved'&&$grants->costs&&isset($facts['refund'])?null:$status['reason'],$beside);
         if (!$review && $lead) { $check=$lead; }
         $account=RequestReads::account($op);
         $domain = $op->domain;
@@ -193,7 +196,7 @@ class ViewOperation extends RecordDetailPage
             $reply=$facts['registrar_reply']??$facts['send_failure']??null;
             if ($reply!==null||$answers||$check!==null||$copy!==null||$fail!==null||($facts['renewal_acknowledged']??false)||RequestFacts::answerState($op)==='unclear') {
                 $row=Row::make('Registrar reply',$reply === null ? self::noReply($op, $facts['renewal_acknowledged'] ?? false) : RequestRows::text($reply));
-                // The notice holds one action, so copying the ticket details sits here, on the registrar's reply.
+                // The notice holds what settles the request, so copying the ticket details sits here, on the registrar's reply.
                 $replyActs=array_values(array_filter([$answers?Sheet::button($answer):$check,$fail,$copy]));
                 // A finished request with no reply saved has nothing left to wait for.
                 if ($reply!==null||$replyActs!==[]||$op->state!=='succeeded') { $review[]=$replyActs===[]?$row:$row->actions(...$replyActs); }
@@ -241,7 +244,7 @@ class ViewOperation extends RecordDetailPage
         ];
     }
     /** Choose one line after the sheet's controls, schedule and History are known. */
-    private function reviewRows(Operation $op, ?array $notice, ?array $checks, ?Action $lead, State $state, ?string $reason): array
+    private function reviewRows(Operation $op, ?array $notice, ?array $checks, ?Action $lead, State $state, ?string $reason, ?Action $beside = null): array
     {
         $review=[];
         $last=$checks['last_at']??$notice['last_check']??null;
@@ -276,7 +279,7 @@ class ViewOperation extends RecordDetailPage
             $last=null;
         }
         if ($last!==null && $handoff && isset($notice['management'])) { $result=$notice['title']; }
-        if ($line!==null || $due!==null) { $review[]=RequestRows::notice($line,$due,$lead); }
+        if ($line!==null || $due!==null) { $review[]=RequestRows::notice($line,$due,$beside,$lead); }
         // A failed read on its automatic retry: its tries so far, and since when.
         if (isset($notice['read_tries'])) {
             $review[]=Row::make('Tries',Value::fact(Fact::count($notice['read_tries']),'Since',Fact::date($notice['failing_since'],Reader::Staff)));
