@@ -10,7 +10,9 @@ claims due names one at a time while the minute has time and read capacity. Each
 expires after 300 seconds. The two queues stop at 40 reads per account minute. That
 leaves eight background reads at Enom, or eight for search and twelve for checkout at
 NameSilo. When both queues are due, a holding turn gets up to 25 reads and sale facts
-get 15. Either can use all 40 when the other queue is empty. New worker instances retain
+get 15. Either can use all 40 when the other queue is empty. A failed read or timeout
+ends the holding sweep. A first retry yields to other due names for one minute, so
+one unresponsive domain cannot start every sweep. New worker instances retain
 cursors, due dates, attempts and leases. Holdings use their original account regardless
 of current seller. Spending pauses do not prevent otherwise authorized account reads.
 

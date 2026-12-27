@@ -136,7 +136,7 @@ foreach (['holdings','sold facts','both'] as $task) {
         $tick = static function (int $turn) use ($minute,$task,$observation,$listWire,$clock,$b): void {
             $minute();
             if ($task === 'both' && $turn === 1) {
-                expect(count($observation->calls) >= 5 && count($listWire->calls) >= 2, 'Both due queues make progress in the first minute');
+                same([25,14], [count($observation->calls),count($listWire->calls)], 'Five holdings use 25 reads and seven pairs fit the remaining 15');
             }
             if ($turn === 1) {
                 same(0, AccountReadBudget::minute($b->serverId)['used'], 'Enom background reads use none of the shopper minute');
@@ -155,5 +155,24 @@ foreach (['holdings','sold facts','both'] as $task) {
         same($size * $calls,count($observation->calls) + count($listWire->calls),"$task ($size) physical reads");
     }
 }
+// One domain never answers. Its retry must not take the next minute away from the other two.
+$ids = (clone $jobs)->orderBy('id')->limit(3)->pluck('domain_id');
+$names = (clone $domains)->whereIn('id',$ids)->pluck('domain','id');
+(clone $jobs)->whereIn('domain_id',$ids)->update(['due_at'=>$clock->now()->getTimestamp()]);
+FairDueScan::save('holding',$b->serverId,['due_at'=>0]);
+$asked = [];
+$observation->during = $answer = static function () use (&$answer,&$asked,$observation,$names,$ids): void {
+    $observation->during = $answer;
+    if (end($observation->calls) !== \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Info) return;
+    $asked[] = $observation->name;
+    if ($observation->name === $names[$ids[0]]) throw new RuntimeException('Synthetic transport unavailable');
+};
+$minute();
+same([$names[$ids[0]]],$asked,'A failed read ends this holding sweep');
+same('read_failed',(clone $jobs)->where('domain_id',$ids[0])->value('safe_code'),'The first domain will retry');
+$asked = [];
+$minute();
+same([$names[$ids[1]],$names[$ids[2]]],array_slice($asked,0,2),'The next minute starts with the waiting domains');
+same(2,(clone $jobs)->whereIn('domain_id',$ids->slice(1))->where('safe_code','refreshed')->where('due_at','>',$clock->now()->getTimestamp())->count(),'Both waiting domains finish');
 $nativeSuccessful = true;
 echo "Shared holding/offer scheduler checks passed.\n";

@@ -285,10 +285,17 @@ final class HoldingObservationWork
             // Work overdue by more than ROUTINE_WAIT ranks with initial reads by due time, so a steady stream of new
             // domains or retries can't starve a routine refresh.
             $starved=$now-self::ROUTINE_WAIT;
-            $due=$q->orderByRaw("CASE WHEN safe_code = ? OR due_at < ? THEN 0 WHEN safe_code IN (?, ?, ?) THEN 1 ELSE 2 END",[self::INITIAL_READ,$starved,...HoldingReadRetry::TRANSIENT])->orderBy('due_at')->orderBy('id')->limit(self::FIRST_READ_WINDOW)->lockForUpdate()->get(); if ($due->isEmpty()) { return null; }
+            // A first timeout ends a sweep. Give other names the start of the next minute, even if the
+            // failed name still needs its first record read. It can retry in that minute if there is room.
+            $due=$q->selectRaw("*, CASE WHEN safe_code = ? OR due_at < ? THEN 0
+                WHEN safe_code IN (?, ?) AND tries = 1 AND due_at > ? THEN 3
+                WHEN safe_code IN (?, ?, ?) THEN 1 ELSE 2 END AS read_priority",
+                [self::INITIAL_READ,$starved,'read_failed','read_deadline',$now-60,...HoldingReadRetry::TRANSIENT])
+                ->orderBy('read_priority')->orderBy('due_at')->orderBy('id')->limit(self::FIRST_READ_WINDOW)->lockForUpdate()->get();
+            if ($due->isEmpty()) { return null; }
             $domains=Domain::whereIn('id',$due->pluck('domain_id'))->get()->keyBy('id');
             while($oldest=$due->first()){
-                $job=(int)$oldest->due_at<$starved?$oldest:($due->first(fn($row)=>self::firstRecordRead($domains->get($row->domain_id))) ?? $oldest);
+                $job=(int)$oldest->due_at<$starved?$oldest:($due->first(fn($row)=>(int)$row->read_priority!==3&&self::firstRecordRead($domains->get($row->domain_id))) ?? $oldest);
                 $d=$domains->get($job->domain_id);
                 try {
                     if($d&&TransferPolling::ownsObservation($d)){DB::table('domains_observation_work')->where('id',$job->id)->delete();return null;}
