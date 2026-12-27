@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AttemptEvidence, RequestBudget, RequestContext, RequestOrigin, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalOwnership, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Read-only refresh. The financial reconciliation/completion services are never called. */
@@ -110,7 +111,12 @@ final class DomainObservation
         });
         FreshTransaction::run(function()use($seed,$code):void { $d=HoldingLocks::take($seed)['domain'];
             if(ObservationRecords::identity($d)===ObservationRecords::identity($seed)){DepartureChecks::capture($d,$this->clock->now()->getTimestamp(),$code==='domain_not_in_account');} });
-        return $completion ? $completion($code,$wireGuard) : $code;
+        $result=$completion ? $completion($code,$wireGuard) : $code;
+        $check=$records['verification']??$snapshot?->verification??[];
+        if (!$failed && in_array(ContactCheck::of($check),[ContactCheck::Scheduled,ContactCheck::Suspended],true)) {
+            (new Reminders($this->clock,$this->bindings))->check($id,contactOnly:true);
+        }
+        return $result;
     }
     /** Only the registrar's dormant lists. Never advance the domain refresh or clear unrelated holds. */
     public function savedDns(Domain $d,CallConsumer $consumer): void

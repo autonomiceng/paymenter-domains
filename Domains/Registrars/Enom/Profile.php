@@ -26,6 +26,7 @@ final class Profile
             dnsTypes: [...DnsRecord::SHARED, 'URL', 'FRAME', 'MXE'], dsTypes: RegistrarProfile::COMMON_DS, separateSrv: true, forwarding: true, nativeForwarding: false,
             renewalByName: false, readsPremiumAtRenewal: true, lateEndings: null, lateLastDay: null,
             pauseLateOnDifference: false, staffReturnAtCutoff: false, renewalRepeatHours: 24, settlesWithAutoRenewOff: false, transferNumber: true, replyNamesOrder: true, rejectedTransferFee: true, history: new OrderProof, testRenewalHistory: ['timezone' => 'America/Los_Angeles', 'lag' => 60, 'retention' => 86400],
+            verificationSubject: 'IMMEDIATE VERIFICATION required for %s',
             basicFamilies: ['dns','srv','ds','glue'], glueByHost: true, ipv4GlueOnly: false,
         );
     }

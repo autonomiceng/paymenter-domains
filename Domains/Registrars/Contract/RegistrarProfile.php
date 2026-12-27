@@ -40,7 +40,7 @@ final readonly class RegistrarProfile
         public bool $pauseLateOnDifference, public bool $staffReturnAtCutoff, public ?int $renewalRepeatHours, public bool $settlesWithAutoRenewOff,
         public bool $transferNumber, public bool $replyNamesOrder, public bool $rejectedTransferFee, public OrderHistory $history, public array $usFields, public bool $describesRegistryFields, public bool $profileFirst, public bool $reservesSends, public bool $pricesImports, public bool $testTransfersWaitForFunds,
         public array $basicFamilies, public bool $glueByHost, public bool $ipv4GlueOnly, public ?string $lateWarning = null, public ?array $defaultRecord=null, public ?array $testRenewalHistory = null,
-        public ?string $probeWarning = null, public ?string $connectionWarning = null,
+        public ?string $probeWarning = null, public ?string $connectionWarning = null, public ?string $verificationSubject = null,
     ) {}
 
     /** Null endings and day defer to the registrar's fresh per-TLD lifecycle and exact expiry instant. */

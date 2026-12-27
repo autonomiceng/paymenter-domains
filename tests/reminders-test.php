@@ -3,6 +3,10 @@
 declare(strict_types=1);
 require __DIR__.'/Support/reminders.php';
 use App\Models\NotificationTemplate;
+use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot, TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Price;
@@ -121,6 +125,48 @@ DB::table('domains_observation_work')->updateOrInsert(['domain_id'=>$x->id,'gene
 same(1,DB::table('domains_observation_work')->where('domain_id',$x->id)->count(),'One saved observation job per holding phase');
 $reminders->remind($x->id);$reminders->remind($x->id);
 same(1,DB::table('domains_obligation_alerts')->where('domain_id',$x->id)->where('code','observation_review')->count(),'Once-only pending/read escalation');
+// Verification mail has its own clock and follows the current holding, even with expiry reminders off.
+fixtureReminders(['enabled'=>false]);
+[$contact]=$make(placeholderComFixtureName('contact-check-placeholder.com'),false);
+$binding=AccountBindings::binding(Account::where('server_id',$contact->server_id)->sole());
+$read=static function(?array $answer)use($contact,$clock,$binding):void {
+    ObservationProjection::save($contact->fresh(),new DomainSnapshot($binding,$contact->domain,true,providerAutoRenew:false),
+        TransferStatus::Unknown,$clock->now(),$answer);
+};
+$deliver=static fn()=>$reminders->remind($contact->id);
+$pending=['required'=>true,'suspension'=>null,'email'=>'destination@example.org'];
+$scheduled=['due'=>'2027-10-17']+$pending;
+$read($pending);
+same(false,$deliver(),'No mail without a suspension date');
+$read($scheduled);
+expect($deliver(),'First confirmed deadline reaches the customer with expiry reminders paused');
+$mail=Mail::queued(DomainNotice::class)->last();
+expect($mail->hasTo($contact->service->user->email) && !$mail->hasTo($pending['email']),'Only the shop customer receives the reminder');
+same([$contact->domain,$pending['email']],[$mail->data['domain'],$mail->data['address']],'The registrar supplied the search destination');
+$read($scheduled);
+same(false,$deliver(),'Repeated reads share the request');
+$clock->instant=$clock->now()->modify('+3 days');
+same(false,$deliver(),'A stale read cannot start the final reminder');
+$read($scheduled);
+ObservationRecords::failPrimary($contact->fresh(),$clock->now());
+same(false,$deliver(),'A failed refresh cannot send the final reminder');
+$read($scheduled);
+expect($deliver() && !$deliver(),'Three days left sends once');
+$read(null);
+$read($scheduled);
+same(false,$deliver(),'A missed check does not reset delivery');
+$read(['required'=>false,'suspension'=>null]);
+same(false,$deliver(),'Verified stops all mail');
+$read($scheduled);
+expect($deliver() && !$deliver(),'A new check first seen inside three days sends only once');
+$clock->instant=$clock->now()->modify('+3 days');
+$read($scheduled);
+same(false,$deliver(),'Passing a deadline cannot announce suspension');
+$read(['required'=>true,'suspension'=>'email']);
+expect($deliver() && !$deliver(),'Confirmed suspension without a date sends once');
+same(null,Mail::queued(DomainNotice::class)->last()->data['address'],'No unconfirmed verification address');
+$read(['required'=>false,'suspension'=>'contacts']);
+same(false,$deliver(),'A default contact hold has no email link');
 // Offsets/customer data never contain registrar, account IDs, costs, payload or credentials.
 foreach(Mail::queued(DomainNotice::class) as $mail){$rendered=$mail->render().view('domains::mail-text',$mail->content()->with)->render();
     expect(!preg_match('/enom|namesilo|PRIVATE-|account-enom|account-namesilo/i',$rendered),'Neutral safe HTML and text');}

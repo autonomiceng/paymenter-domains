@@ -28,7 +28,7 @@ enum ContactCheck
     /** Save only confirmed facts. A continuous check keeps its notice identity through missed reads. */
     public static function record(?array $answer, ?array $last, \DateTimeImmutable $now): ?array
     {
-        if ($answer === null) { return $last ? self::stale($last) : null; }
+        if ($answer === null) { return self::of($last ?? []) === self::Quiet ? null : self::stale($last); }
         $needed = $answer['required'] === true || $answer['suspension'] === 'email';
         $email = $answer['email'] ?? null;
         $email = $needed && is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null;

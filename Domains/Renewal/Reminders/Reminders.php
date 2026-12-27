@@ -3,6 +3,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Reminders;
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ContactCheck, ObservationRecords};
+use Paymenter\Extensions\Servers\Domains\Presentation\{Missing, StaffTime};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
+use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
@@ -25,30 +30,29 @@ final readonly class Reminders
         OperationClaims::outside();$sent=0;
         if($accounts<1||$accounts>32){throw new \InvalidArgumentException('Invalid account batch.');}
         foreach(ReminderSchedules::next($this->clock,$limit,$accounts) as $id){
-            try{$sent+=$this->remind($id)?1:0;}catch(\Throwable $e){
-                try{logger()->warning('Domains reminder check failed.', ['domain_id'=>$id,'exception_class'=>$e::class]);}
-                catch(\Throwable){} // Logging cannot interrupt the account sweep or its failure evidence.
-                $this->failure($id,'reminder_failed');
-            }
+            $sent+=$this->check($id)?1:0;
         }
         return $sent;
     }
-    public function remind(int $id):bool
+    /** Delivery problems must not interrupt a registrar refresh or the account sweep. */
+    public function check(int $id, bool $contactOnly=false): bool
+    {
+        try { return $this->remind($id,$contactOnly); }
+        catch (\Throwable $e) {
+            try { logger()->warning('Domains reminder check failed.', ['domain_id'=>$id,'exception_class'=>$e::class]); }
+            catch (\Throwable) {} // Logging cannot interrupt failure recording.
+            $this->failure($id,'reminder_failed');
+            return false;
+        }
+    }
+    public function remind(int $id, bool $contactOnly=false):bool
     {
         OperationClaims::outside();$now=$this->clock->now();$seed=Domain::findOrFail($id);
         if(!$seed->billing_managed||$seed->adoptionPending()){return false;}
-        $claim=FreshTransaction::run(function()use($seed,$now):?array {
+        $claim=FreshTransaction::run(function()use($seed,$now,$contactOnly):?array {
             $l=HoldingLocks::take($seed,released:$seed->reservation_name===null);$d=$l['domain'];
-            $schedule=ReminderSchedules::read();
-            $alerts=ObligationAlerts::retained($l,$now->getTimestamp());
-            // Days that can't be read send no scheduled notice. The renewal checks still run, so an alert whose cause is still there stays open.
-            if($schedule===null){$alerts[]=ObligationAlerts::record($d,'reminder_failed',$now->getTimestamp());$schedule=['enabled'=>false,'before'=>[],'after'=>[]];}
-            $candidates=[RenewalReminders::plan($l,$schedule,$now,$alerts,$this->bindings),TransferNotifications::plan($l,$now,$alerts),self::recovery($l,$now,$alerts),self::refund($l,$now,$alerts)];$notice=null;
-            foreach($candidates as $candidate){if($candidate&&($schedule['enabled']||in_array($candidate['template'],['domains_transfer_code_paid','domains_domain_order_refunded','domains_credit_removed','domains_dispute_credit_applied'],true))&&!Audit::used(hash('sha256',$d->id.':'.$candidate['identity']))){$notice=$candidate;break;}}
-            if(Audit::openNotices((int)$d->id,(int)$d->user_id)->exists()){
-                $alerts[]=ObligationAlerts::record($d,'delivery_uncertain',$now->getTimestamp());
-            }
-            ObligationAlerts::finish($d,$alerts,$now->getTimestamp());
+            $notice=$contactOnly ? null : $this->scheduled($l,$now);
+            $notice??=$this->contact($l,$now);
             if(!$notice||!$l['server']->enabled){return null;}
             try{$claim=ReminderDelivery::reserve((int)$d->id,$notice['identity'],$notice['template'],$notice['data'],$l['user'],$now->getTimestamp());
                 return $claim?[...$claim,'failure_key'=>ObligationAlerts::key($d,'template_failed',null,$notice['identity'])]:null;}
@@ -57,6 +61,48 @@ final readonly class Reminders
         $sent=ReminderDelivery::handoff($claim,$this->clock->now()->getTimestamp());
         if($sent){ObligationAlerts::resolveKey($claim['failure_key'],$now->getTimestamp());}
         if($claim&&!$sent){$this->failure($id,'delivery_uncertain');}return $sent;
+    }
+    private function scheduled(array $l, \DateTimeImmutable $now): ?array
+    {
+        $d=$l['domain'];
+        $schedule=ReminderSchedules::read();
+        $alerts=ObligationAlerts::retained($l,$now->getTimestamp());
+        // Days that can't be read send no scheduled notice. The renewal checks still run, so an alert whose cause is still there stays open.
+        if($schedule===null){$alerts[]=ObligationAlerts::record($d,'reminder_failed',$now->getTimestamp());$schedule=['enabled'=>false,'before'=>[],'after'=>[]];}
+        $candidates=[RenewalReminders::plan($l,$schedule,$now,$alerts,$this->bindings),TransferNotifications::plan($l,$now,$alerts),self::recovery($l,$now,$alerts),self::refund($l,$now,$alerts)];$notice=null;
+        foreach($candidates as $candidate){if($candidate&&($schedule['enabled']||in_array($candidate['template'],['domains_transfer_code_paid','domains_domain_order_refunded','domains_credit_removed','domains_dispute_credit_applied'],true))&&!Audit::used(hash('sha256',$d->id.':'.$candidate['identity']))){$notice=$candidate;break;}}
+        if(Audit::openNotices((int)$d->id,(int)$d->user_id)->exists()){
+            $alerts[]=ObligationAlerts::record($d,'delivery_uncertain',$now->getTimestamp());
+        }
+        ObligationAlerts::finish($d,$alerts,$now->getTimestamp());
+        return $notice;
+    }
+
+    /** The customer gets a reminder. Only the registrar sends the actual verification link. */
+    private function contact(array $l, \DateTimeImmutable $now): ?array
+    {
+        $d = $l['domain'];
+        $check = ObservationRecords::verification($d);
+        if (!isset($check['request'], $check['checked_at']) || !$l['server']->enabled || RenewalOwnership::blocked($d)) { return null; }
+        $age = $now->getTimestamp() - $check['checked_at'];
+        if ($age < 0 || $age >= 86400) { return null; }
+        $state = ContactCheck::of($check);
+        $deadline = null;
+        if ($state === ContactCheck::Scheduled) {
+            $day = StaffTime::calendarDay($check['due']);
+            if (!$day || ($days = BillingCalendar::daysLeft($check['due'], $now)) <= 0) { return null; }
+            $stage = $days <= 3 ? 'last' : 'first';
+            $deadline = $day->format('F j, Y');
+        } elseif ($state === ContactCheck::Suspended) {
+            $stage = 'suspended';
+        } else { return null; }
+        $identity = 'contact:'.$d->authority_generation.':'.$check['request'].':'.$stage;
+        if (Audit::used(hash('sha256',$d->id.':'.$identity))) { return null; }
+        $this->bindings->requireReadableLocked($l['server'],$l['account']);
+        $subject = Profiles::of($d->registrar_key)?->verificationSubject;
+        return ['identity'=>$identity, 'template'=>$deadline ? 'domains_contact_verify' : 'domains_contact_suspended',
+            'data'=>['domain'=>$d->domain, 'domain_url'=>url('/domains/'.$d->id), 'support_url'=>Missing::supportUrl(),
+                'deadline'=>$deadline, 'address'=>$check['email'], 'verification_subject'=>$subject ? sprintf($subject,$d->domain) : null]];
     }
     private function failure(int $id,string $code):void
     {
