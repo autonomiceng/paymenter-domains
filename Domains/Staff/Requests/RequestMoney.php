@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Paymenter\Extensions\Servers\Domains\{Admin\Support\Facts, Models\Operation, Presentation\Missing};
 use Paymenter\Extensions\Servers\Domains\Money\{Complimentary\ComplimentaryCosts, MoneyDisplay, Returns\ReceiptReturns, Returns\RefundCandidates, Returns\ReturnOutcome};
-use Paymenter\Extensions\Servers\Domains\Operations\{Authority\OperationEvent, Reconciliation\CapturedChargeReview, Reconciliation\OperationTerminalProof};
+use Paymenter\Extensions\Servers\Domains\Operations\{Authority\OperationEvent, Reconciliation\CapturedChargeReview, Reconciliation\OperationTerminalProof, Work\BalanceRetries};
 use Paymenter\Extensions\Servers\Domains\{Registration\Checkout\UnpaidAcquisitionProof, Registration\Execution\ContactProfileHold, Renewal\Execution\RenewalAttempt};
 /** The request page's money rows: invoice, refund and registrar cost. Each adds to the page's facts, so a read that fails keeps the rows already found. */
 final class RequestMoney
@@ -109,6 +109,8 @@ final class RequestMoney
         $quote=$op->action==='renew'
             ? (($cost=$r->authorizedCost())&&$cost->currency==='USD'&&($m=MoneyDisplay::exact($cost->amount)) ? 'Maximum cost: '.$m : null)
             : (($m=$exact($c['estimated']??null,$c['currency']??null)) && ($op->state!=='succeeded'||$m!==$actual) ? 'Estimated '.$m : null);
+        // A local reservation refusal leaves an estimate and no registrar charge to read.
+        if ($actual===null && $purchase && BalanceRetries::pending($op)) { return [$quote??'Not charged yet',null]; }
         // Credit needs proof the request was never sent, so neither has a cost to miss.
         if ($actual===null&&$op->state==='rejected'&&$op->moneyRecorded()) { [$actual,$quote]=['Not charged',null]; }
         // A request never sent has no cost to miss. A renewal's saved cap is a spending limit, not a cost.

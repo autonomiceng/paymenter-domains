@@ -219,6 +219,10 @@ foreach (['calls', 'price', 'next day'] as $limitCase) {
     $order->refresh();
     same(['held', 0, null], [$order->state, $purchases(), AcquisitionResult::continuation($order)->deadlineAt],
         'A call limit sends nothing and starts no refund clock');
+    Auth::setUser($staff);
+    $waitingFacts = \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($order);
+    expect(isset($waitingFacts['cost']) && $waitingFacts['cost_sub'] === null,
+        'A paid order waiting for capacity shows the saved estimate as its cost without a read failure');
     if ($limitCase !== 'next day') { config([$cap => $allowed]); }
     $setTime($limitCase === 'next day' ? $clock->now()->modify('tomorrow') : $clock->now()->modify('+901 seconds'));
     Auth::setUser($staff);
