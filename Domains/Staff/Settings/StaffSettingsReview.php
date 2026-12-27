@@ -60,6 +60,25 @@ final class StaffSettingsReview
         return \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($serverId,$tldId);
     }
 
+    /** What changes one account and no TLD: its login, its call limits, and requests on or off. */
+    private const ACCOUNT_ONLY=['configure','probe','call_limits','processing'];
+    /** Such an action is stamped by its account alone, so saving a default or publishing prices never refuses it, and it locks no TLD. Null for every other action. */
+    private static function accountStamp(string $action,int $server): ?string
+    {
+        if(!in_array($action,self::ACCOUNT_ONLY,true)){return null;}
+        $locked=static fn($q)=>DB::transactionLevel()>0?$q->lockForUpdate():$q;
+        $account=$locked(Account::where('server_id',$server))->first(Account::AUTHORITY_COLUMNS);
+        return 'account:'.hash('sha256',json_encode([CatalogueActivation::generation(),$locked(Server::whereKey($server)->toBase())->first(),
+            $account===null?null:[array_diff_key($account->authorityStampAttributes(),['catalogue_defaults'=>true]),ApiCallLimits::forAccount($account)],
+            $locked(self::serverSettings($server))->get()],JSON_THROW_ON_ERROR));
+    }
+    /** The server's saved settings without its history. */
+    private static function serverSettings(int $server): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('settings')->where('settingable_type',(new Server)->getMorphClass())->where('settingable_id',$server)
+            ->where('key','!=',self::KEY)->whereRaw("`key` NOT LIKE ? ESCAPE '!'",[str_replace('_','!_',self::KEY).'.%'])->orderBy('id');
+    }
+
     /** A site rule is stamped alone, so a save elsewhere never expires its form. Null for every other action. */
     public static function ruleStamp(string $action,bool $lock=false): ?string
     {
@@ -67,7 +86,7 @@ final class StaffSettingsReview
         return isset(SiteRules::CHOICES[$action])?hash('sha256',json_encode([$action,BusinessSetting::row(SiteRules::CHOICES[$action],$lock)],JSON_THROW_ON_ERROR)):null;
     }
     public static function ticket(int $actor,int $server,?int $tld,string $action,string $stamp): string
-    {return Crypt::encryptString(json_encode(['actor'=>$actor,'server'=>$server,'tld'=>$tld,'action'=>$action,'stamp'=>$stamp,'key'=>bin2hex(random_bytes(16)),'until'=>now()->getTimestamp()+900],JSON_THROW_ON_ERROR));}
+    {return Crypt::encryptString(json_encode(['actor'=>$actor,'server'=>$server,'tld'=>$tld,'action'=>$action,'stamp'=>self::accountStamp($action,$server)??$stamp,'key'=>bin2hex(random_bytes(16)),'until'=>now()->getTimestamp()+900],JSON_THROW_ON_ERROR));}
     public function lockActor(): void
     {
         $u=User::whereKey($this->actorId)->lockForUpdate()->firstOrFail();
@@ -100,7 +119,7 @@ final class StaffSettingsReview
         }
         $t=StaffHoldingReview::open($this->ticket,
             ['actor'=>$this->actorId,'server'=>$this->serverId,'tld'=>$this->tldId,'action'=>$this->action],now()->getTimestamp())??throw new \DomainException(self::CHANGED);
-        if(!hash_equals($this->synced??$t['stamp'],self::ruleStamp($this->action,true)??($catalogueStamp!==null?$catalogueStamp():self::stamp($this->serverId,$this->tldId,true)))){throw new \DomainException(self::CHANGED);}
+        if(!hash_equals($this->synced??$t['stamp'],self::ruleStamp($this->action,true)??($catalogueStamp!==null?$catalogueStamp():$this->stampNow()))){throw new \DomainException(self::CHANGED);}
         $used=self::used($t['key'],true);
         if($inFlight&&(!$used||$this->verified!==$t)){throw new \DomainException('Verified in-flight review required.');}
         if($used&&!$inFlight){throw new \DomainException(self::KEY_USED);}
@@ -110,16 +129,18 @@ final class StaffSettingsReview
     }
     public static function used(string $key,bool $lock=false):bool
     {return Audit::used(hash('sha256',$key),$lock);}
+    /** The stamp of what this review covers, as saved now. */
+    private function stampNow(): string { return self::accountStamp($this->action,$this->serverId)??self::stamp($this->serverId,$this->tldId,true); }
     /** One account's rows, in mutex order. */
     private function lockOne(): void
     {
         $server=Server::whereKey($this->serverId)->lockForUpdate()->firstOrFail();if($server->extension!=='Domains'||!$server->enabled){throw new \DomainException(self::REGISTRAR_OFF);}
+        if(in_array($this->action,self::ACCOUNT_ONLY,true)){return;}
         $endings=Tld::where('server_id',$this->serverId)->when($this->tldId,fn($q)=>$q->whereKey($this->tldId))->orderBy('id')->lockForUpdate()->pluck('tld');
         SalesPolicy::whereIn('tld',$endings)->orderBy('id')->lockForUpdate()->get();
         Tld::where('server_id',$this->serverId)->when($this->tldId,fn($q)=>$q->whereKey($this->tldId))->orderBy('id')->lockForUpdate()->get();
         Price::where('server_id',$this->serverId)->when($this->tldId,fn($q)=>$q->whereIn('tld',$endings))->orderBy('id')->lockForUpdate()->get();
-        DB::table('settings')->where('settingable_type',$server->getMorphClass())->where('settingable_id',$this->serverId)
-            ->where('key','!=',self::KEY)->whereRaw("`key` NOT LIKE ? ESCAPE '!'",[str_replace('_','!_',self::KEY).'.%'])->orderBy('id')->lockForUpdate()->get();
+        self::serverSettings($this->serverId)->lockForUpdate()->get();
     }
     /** Independent recent windows: bulk syncs cannot evict staff saves. Never replay authority. Time and actor are the event row's own, so an entry that can't be read has them too. */
     public static function historyRows(Server $s,bool $lock=false): array
@@ -190,7 +211,7 @@ final class StaffSettingsReview
             ...($this->action==='call_limits'?['call_limits'=>$a?ApiCallLimits::forAccount($a):null]:[]),
             ...($this->action==='restore_cost'?['restore_cost'=>RestoreCost::read($server)]:[]),
             'live_activation'=>$live,
-            'snapshot'=>self::stamp($server,$tld,true)];
+            'snapshot'=>$this->stampNow()];
     }
     /** Outcome audit grants no authority; retain it even if permissions or the saved state changed during I/O. */
     public function finish(string $phase,?array $outcome=null): void

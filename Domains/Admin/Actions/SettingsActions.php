@@ -185,7 +185,7 @@ final class SettingsActions
         $target=fn()=>\App\Models\Server::find($server)?->name ?? 'Server #'.$server;
         foreach($names as $id){
             $name=$id;$switch=in_array($id,['processing','sales'],true);$on=fn()=>self::switchOn($server,$name);
-            $fields=[Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,$tld,$name,value($stamp)))];
+            $fields=[Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,$tld,$name,$switch?Review::stamp($server,$tld):value($stamp)))];
             if(in_array($name,['default_pricing','override'],true)){array_push($fields,...self::pricingFields($name,$server,$tld,$stamp));}
             if($name==='tld_settings'){array_push($fields,...self::termFields($server,$tld));}
             $sellerSubmit=true;$submitLabel='Confirm';$cancelLabel=null;$submitAction=null;
