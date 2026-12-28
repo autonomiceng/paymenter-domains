@@ -2,6 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
+use Illuminate\Support\Facades\Event;
+use Paymenter\Extensions\Servers\Domains\Contracts\NoticeChanged;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ContactCheck;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms};
@@ -25,7 +27,11 @@ final class DomainPage
     public const TRANSFER_TIME = 'Most transfers finish within 5 to 7 days.';
     /** The work under way on a paid order, with the time frame for a transfer. */
     public static function finishing(string $word): string
-    { return 'We’re finishing the '.$word.'.'.($word === 'transfer' ? ' '.self::TRANSFER_TIME : ''); }
+    {
+        if ($word === 'transfer') { return 'We’re finishing the transfer. '.self::TRANSFER_TIME; }
+        // The host sends the registration email when it handles domain notices.
+        return Event::hasListeners(NoticeChanged::class) ? 'We’ll email you when your domain is registered.' : 'We’re finishing the registration.';
+    }
     /** The one line about a failed registrar read, only while that read stops a change (RecordFamilies::owner): each row keeps its value and date. */
     public const READ_BLOCKS = 'You can make changes once we confirm the domain records with the registrar.';
     /** Reads that stopped after their last try (ObservationRecords::stopped): staff are alerted, and beside a closed change the ticket is the customer's step. A read still on its quick tries is not one. */
@@ -73,12 +79,13 @@ final class DomainPage
             ($d->transfer['notice']['tone'] ?? null) === 'warning' => ['tone' => 'warn', 'text' => $d->transfer['notice']['title'].' '.$d->transfer['notice']['body'],
                 'action' => ($d->transfer['notice']['contact'] ?? true) ? $contact : null],
             // A pending check's title ("Registration pending") repeats the head's state, so the notice is its sentence alone.
-            $order === 'paid' && isset($d->order['check']) => ['covers' => ['held', 'uncertain'], 'tone' => $d->order['check']['tone'] ?? 'warn', 'text' => (str_ends_with($d->order['check']['title'], ' pending') ? '' : $d->order['check']['title'].'. ').$d->order['check']['body'], 'action' => $contact],
+            $order === 'paid' && isset($d->order['check']) => ['covers' => ['held', 'uncertain'], 'tone' => $d->order['check']['tone'] ?? 'warn', 'text' => (str_ends_with($d->order['check']['title'], ' pending') ? '' : $d->order['check']['title'].'. ').$d->order['check']['body'],
+                'action' => ($d->order['check']['tone'] ?? null) === 'prog' && empty($d->order['check']['asks']) ? null : $contact],
             $order === 'paid' && ($d->order['waiting']??false) => ['tone'=>'prog','text'=>'Payment received. Your order is waiting and will continue automatically.','action'=>null],
             $order === 'paid' && ($d->order['confirmation']??false) => self::ours('Payment received. Your domain order is waiting for staff confirmation.', $contact),
             $order === 'paid' && self::orderHeld($d->order) => self::ours('This '.$word.' is under review. We’ll check it and update you.', $contact) + ['covers' => ['held', 'uncertain']],
             // A complimentary order has nothing paid, so it says what it is, as its receipt does.
-            $order === 'paid' && in_array($d->order['next'] ?? null, [null, 'setup_optional'], true) => self::ours((($d->order['complimentary'] ?? false) ? 'Complimentary. ' : 'Paid. ').self::finishing($word), $contact),
+            $order === 'paid' && in_array($d->order['next'] ?? null, [null, 'setup_optional'], true) => self::ours((($d->order['complimentary'] ?? false) ? 'Complimentary. ' : 'Paid. ').self::finishing($word), $word === 'transfer' ? $contact : null),
             // An Off switch is why changes stop, so its own notice below wins over a stopped read, which the rows already say.
             // In redemption nothing else can be done, so this step comes before anything about records or changes.
             $d->redemption => ['state' => State::Redemption, ...self::supportCheck(self::RESTORE.($d->restoreFee === null ? '' : ' '.AfterExpiry::RESTORES), $support)],

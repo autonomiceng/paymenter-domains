@@ -68,7 +68,7 @@ final class HistoryWords
     public function lines(string $kind, string $outcome, array $facts, bool $last): array
     {
         if (self::partly($outcome, $facts)) {
-            return [self::counts($facts['records']), match ($outcome) { 'refused' => $this->registrar.' rejected the rest.', 'unsent' => 'The rest was not sent to '.$this->registrar.'.', default => $this->registrar.' did not confirm the rest.' }];
+            return [self::counts($facts['records']), match ($outcome) { 'refused' => ucfirst($this->registrar).' rejected the rest.', 'unsent' => 'The rest was not sent to '.$this->registrar.'.', default => ucfirst($this->registrar).' did not confirm the rest.' }];
         }
         $why = match ($outcome) {
             'sent' => $kind === 'transfer' ? 'Waiting for the current registrar to release it.' : 'Waiting for '.$this->registrar.' to confirm.',
@@ -76,8 +76,8 @@ final class HistoryWords
             'queued', 'held' => $facts['reason'] ?? 'Not sent yet.',
             'refused' => $last && $kind === 'nameservers' ? 'Check that they exist and try again.' : null,
             'unsent' => match ($facts['code'] ?? null) {
-                'name_unavailable' => $this->registrar.' says the name is taken.', 'premium_name' => 'We don’t sell premium names.',
-                'order_not_supported' => $this->registrar.' doesn’t take this order.', 'transfer_code_timeout' => 'The auth code didn’t arrive in time.',
+                'name_unavailable' => ucfirst($this->registrar).' says the name is taken.', 'premium_name' => 'We don’t sell premium names.',
+                'order_not_supported' => ucfirst($this->registrar).' doesn’t take this order.', 'transfer_code_timeout' => 'The auth code didn’t arrive in time.',
                 default => 'Not sent to '.$this->registrar.'.',
             },
             default => null,
@@ -99,7 +99,9 @@ final class HistoryWords
             case 'dns': return self::records($f['records'] ?? []);
             case 'expiry': return ['From '.StaffTime::day($f['from']).' to '.StaffTime::day($f['to'])];
             case 'refund': return [implode(', ', array_filter([$f['card'] > 0 ? MoneyDisplay::charge($f['card']).' to the card' : null, $f['credit'] > 0 ? MoneyDisplay::charge($f['credit']).' added to account credit' : null]))];
-            case 'departed': return [$f['reason'] === 'other_account' ? 'To another '.$this->registrar.' account' : null];
+            case 'departed':
+                if ($f['reason'] !== 'other_account') { return []; }
+                return [$this->registrar === 'the registrar' ? 'To another account at the registrar' : 'To another '.$this->registrar.' account'];
             case 'register': case 'transfer': case 'renew':
                 if ($outcome !== 'done') { return []; }
                 $years = $f['years'] === null ? null : $f['years'].' '.Str::plural('year', $f['years']).($kind === 'transfer' ? ' added' : '');
