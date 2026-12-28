@@ -41,10 +41,10 @@ final class SavedContacts
             && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->first();
         return hash('sha256', json_encode([self::contactsDigest(self::contacts($d, $operations)), $latest?->id], JSON_THROW_ON_ERROR));
     }
-    /** Required fields explicitly returned blank on collected contacts. Never use an old read after a confirmed correction. Staff only. */
+    /** Required fields explicitly returned blank on collected contacts. Never use an old read after a confirmed correction. Staff only.
+     * Null for a registrar whose read doesn't say which contacts it collected. */
     public static function incompleteContacts(Domain $d): ?array
     {
-        if ($d->registrar_key !== 'enom') { return null; }
         $inventory = ObservationRecords::current($d);
         $read = $inventory['settings']['contacts'] ?? [];
         $owner = $read['facts']['contacts']['registrant'] ?? null;
