@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\ReadSweep;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, CallConsumer};
@@ -12,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\FeedTurn;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure, ReadRefusal};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
@@ -176,11 +178,25 @@ final class HoldingObservationWork
         $b=AccountBindings::binding($account);
         if((new Accounts($b))->deferObservation()){return 'read_deferred';}
         $this->discover($queue,$guard); if($catalogue){$catalogue();}
-        if(!FairDueScan::room(250)){return 'read_deferred';}
-        // Background refreshes leave the account's checkout share and read again once the UTC day turns. Public registry
-        // checks make no registrar call, so they still run.
-        $open=CallConsumer::Holding->open($b);
-        $job=$this->claim($queue,$guard,registryOnly:!$open); if(!$job){return $open?'idle':'read_deferred';}
+        // One account can use this minute's allowance. Finish each lease before claiming the next name.
+        $now=$this->clock->now();
+        $limit=AccountReadBudget::turnLimit($b,CallConsumer::Holding,$now,FeedTurn::readsDue($account,$now->getTimestamp()));
+        $until=$now->getTimestamp()+60;
+        $result=null;
+        while(ReadSweep::room()&&FairDueScan::room(250)&&$this->clock->now()->getTimestamp()<$until){
+            // Public registry checks still run after the registrar's daily allowance closes.
+            $open=CallConsumer::Holding->open($b);
+            $job=$this->claim($queue,$guard,registryOnly:!$open);
+            if(!$job){return $result??($open?'idle':'read_deferred');}
+            $code=$this->observe($job,$guard,$limit);
+            $result??=$code;
+            // Let the next turn try another name after a failed read, rather than spending another timeout now.
+            if(in_array($code,['read_deferred','read_failed','read_deadline'],true)){break;}
+        }
+        return $result??'read_deferred';
+    }
+    private function observe(object $job, \Closure $guard, int $limit): string
+    {
         $current=function()use($guard,$job):void {
             $guard((int)$job->server_id);
             $q=DB::table('domains_observation_work')->where('id',$job->id)->where('claim',$job->claim)
@@ -199,7 +215,7 @@ final class HoldingObservationWork
         $credential=null;
         try{return $this->observer->run((int)$job->domain_id,(int)$job->generation,$job->account_fingerprint,readRecords:true,current:$current,
             completion:function(string $code,?\Closure $credentials)use($job,$current,&$credential):string{return $this->finish($job,$code,$current,$credentials,$credential);},
-            attempted:static function(?string $revision)use(&$credential):void{$credential=$revision;}, scheduled:true);}
+            attempted:static function(?string $revision)use(&$credential):void{$credential=$revision;}, scheduled:true,turnLimit:$limit);}
         catch(ReadRefusal){$code='read_deferred';}
         catch(\Throwable $error){$code=ReadFailure::code($error);}
         return $this->finish($job,$code,$current,credential:$credential);
@@ -207,6 +223,7 @@ final class HoldingObservationWork
     private function discover(object $queue, \Closure $guard): void
     {
         $rows=DB::table('domains_domains')->where('server_id',$queue->server_id)->select('id');
+        // Discovery locks each holding, including fresh ones. Keep it ahead of claims without rescanning the account every minute.
         foreach(FairDueScan::rows('holding',(int)$queue->server_id,$rows,25) as $d){
             try{DB::transaction(function()use($queue,$guard,$d):void {
                 $guard((int)$queue->server_id);
@@ -250,24 +267,26 @@ final class HoldingObservationWork
         $d->update(['observation'=>$p]);
         self::current($d)->where('id',$job->id)->update(['tries'=>0,'resumes'=>$job->resumes+1,'claim'=>null,'safe_code'=>null,'due_at'=>$now]);
     }
+    public static function due(int $server, string $fingerprint, int $now): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('domains_observation_work')->where('server_id',$server)
+                ->where('account_fingerprint',$fingerprint)->where('due_at','<=',$now)->where('tries','<',28)->where('lease_until','<=',$now)
+                ->where(function($q){$q->whereNull('safe_code')->orWhereNotIn('safe_code',HoldingReadRetry::STOPPED)
+                    ->orWhereIn('safe_code',HoldingReadRetry::TRANSIENT);});
+    }
     private function claim(object $queue, \Closure $guard, bool $registryOnly=false): ?object
     {
         return DB::transaction(function () use ($queue,$guard,$registryOnly): ?object {
             $guard((int)$queue->server_id);
-            $now=$this->clock->now()->getTimestamp(); $q=DB::table('domains_observation_work')->where('server_id',$queue->server_id)
-                ->where('account_fingerprint',$queue->account_fingerprint)->where('due_at','<=',$now)->where('tries','<',28)->where('lease_until','<=',$now)
-                ->where(function($q){$q->whereNull('safe_code')->orWhereNotIn('safe_code',HoldingReadRetry::STOPPED)
-                    ->orWhereIn('safe_code',HoldingReadRetry::TRANSIENT);})
+            $now=$this->clock->now()->getTimestamp();
+            $q=self::due((int)$queue->server_id,$queue->account_fingerprint,$now)
                 ->when($registryOnly,fn($q)=>$q->where('safe_code','departure_registry'));
-            // Acquisition completion marks its initial read before discovery. Select those jobs before the bounded
-            // window so an older backlog cannot hide them. Due transient retries follow, before routine refreshes.
-            // Work overdue by more than ROUTINE_WAIT ranks with initial reads by due time, so a steady stream of new
-            // domains or retries can't starve a routine refresh.
-            $starved=$now-self::ROUTINE_WAIT;
-            $due=$q->orderByRaw("CASE WHEN safe_code = ? OR due_at < ? THEN 0 WHEN safe_code IN (?, ?, ?) THEN 1 ELSE 2 END",[self::INITIAL_READ,$starved,...HoldingReadRetry::TRANSIENT])->orderBy('due_at')->orderBy('id')->limit(self::FIRST_READ_WINDOW)->lockForUpdate()->get(); if ($due->isEmpty()) { return null; }
+            // Oldest due name first. Failed reads return behind healthy names after each backoff.
+            $due=$q->orderByRaw("CASE WHEN safe_code IN (?, ?, ?) THEN 1 ELSE 0 END",HoldingReadRetry::TRANSIENT)
+                ->orderBy('due_at')->orderBy('id')->limit(self::FIRST_READ_WINDOW)->lockForUpdate()->get();
+            if ($due->isEmpty()) { return null; }
             $domains=Domain::whereIn('id',$due->pluck('domain_id'))->get()->keyBy('id');
-            while($oldest=$due->first()){
-                $job=(int)$oldest->due_at<$starved?$oldest:($due->first(fn($row)=>self::firstRecordRead($domains->get($row->domain_id))) ?? $oldest);
+            while($job=$due->first()){
                 $d=$domains->get($job->domain_id);
                 try {
                     if($d&&TransferPolling::ownsObservation($d)){DB::table('domains_observation_work')->where('id',$job->id)->delete();return null;}
@@ -290,10 +309,8 @@ final class HoldingObservationWork
     { (new RuntimeDiagnostics($this->clock))->attempt('holding',static fn()=>throw $e,$domain); }
     /** Pending initial read, preserved on local deferral until the registrar returns a result. */
     private const INITIAL_READ='initial_read';
-    /** Due rows the scheduler looks through for a first record read. */
+    /** Limit the due rows locked together while selecting a first record read. */
     private const FIRST_READ_WINDOW=25;
-    /** Seconds a due read may wait behind initial reads and retries before it takes its turn by due time. */
-    private const ROUTINE_WAIT=3600;
     /**
      * An active domain with no completed record read yet. Saved history that fails validation (unreadable, a time
      * after now, a sequence ahead of management) is not a first read: it waits its turn like a routine read.

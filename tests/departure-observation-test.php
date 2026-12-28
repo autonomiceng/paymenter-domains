@@ -163,6 +163,8 @@ $queue=(object)['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fi
     expect($other->fresh()->last_synced_at!==null,'The other holding saves its observation');
     $pool->release($one);$pool->release($two);
     same(0, $dns->calls, 'Quota saturation prevents DNS requests');
+    same('idle', $worker->turn($queue, $guard), 'The second turn also tried the registry slot and respected its minute wait');
+    $clock->instant = $clock->now()->modify('+60 seconds');
     same('read_deferred', $worker->turn($queue, $guard), 'An IANA outage keeps the departure registry check due');
     same(false, isset($d->fresh()->observation['departure_check']['registry']), 'Bootstrap failure saves no registry answer');
     $clock->instant = $clock->now()->modify('+60 seconds');

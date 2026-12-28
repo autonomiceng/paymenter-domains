@@ -190,10 +190,14 @@ foreach($expiryDebts as [$holding,$debt]){
 $closed=serialize(array_map(fn($pair)=>[$pair[1]->fresh()->getRawOriginal(),Operation::where('invoice_id',$pair[1]->id)->sole()->getRawOriginal()],$expiryDebts));
 $clock->instant=$clock->now()->modify('+122 seconds');app(RuntimeWork::class)->tick();
 same($closed,serialize(array_map(fn($pair)=>[$pair[1]->fresh()->getRawOriginal(),Operation::where('invoice_id',$pair[1]->id)->sole()->getRawOriginal()],$expiryDebts)),'Repeated scheduled cancel is a no-op');
-// Independent producer successors survive cache loss; a slow holding leaves too little time for feed,
-// and a slow feed leaves too little time for another balance exchange.
+// The operation, billing and reminder scans run before slow routine reads, even across cache loss.
 for($i=0;$i<7;$i++){fixtureAccount((int)App\Models\Server::max('id')+1,'enom','fair-scan-'.$i);}
 $events=[];$probePorts=new RuntimePorts;$probePorts->registerInitialManagedRecordObservations(static function($kind='holding')use(&$events,$clock):void {
+    $at=$clock->now()->getTimestamp();
+    foreach (['operation','domain','reminder'] as $producer) {
+        expect(DB::table('domains_runtime_turns')->where('producer',$producer)->where('server_id','>',0)->where('due_at','>',$at)->exists(),
+            "$producer got its turn before slow reads");
+    }
     $events[]=$kind;$clock->instant=$clock->now()->modify($kind==='holding'?'+531 seconds':'+756 seconds');
 });
 app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\RegistrarBalances::class,new class($events) {
@@ -202,10 +206,11 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\Regist
 });
 $runtime=new RuntimeWork($clock,$probePorts);$all=[];
 try{
-    for($i=0;$i<9;$i++){$events=[];Illuminate\Support\Facades\Cache::flush();$clock->instant=$clock->now()->modify('+61 seconds');$runtime->tick();
+    for($i=0;$i<10;$i++){$events=[];Illuminate\Support\Facades\Cache::flush();$clock->instant=$clock->now()->modify('+61 seconds');$runtime->tick();
         foreach(['holding','offer'] as $kind){if(($at=array_search($kind,$events,true))!==false){same([],array_slice($events,$at+1),'No registrar producer starts below its reserved headroom');}}
         $all=[...$all,...$events];
     }
+    same(array_merge(...array_fill(0,5,['holding','offer'])),array_values(array_filter($all,'is_string')),'Each skipped producer goes first next time');
     expect(in_array('holding',$all,true)&&in_array('offer',$all,true)&&count(array_unique(array_filter($all,'is_int')))===9,'Interrupted turns reach both slow producers and all nine actual accounts');
 }finally{app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\RegistrarBalances::class,$balances);}
 echo "Installed activation, original-order reconciliation, paired renewal/expired notices and durable worker rotation passed.\n";$nativeSuccessful=true;

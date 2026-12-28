@@ -27,6 +27,7 @@ final readonly class DisputeRecoveries
     {
         OperationClaims::outside();
         $q=DB::table('domains_obligation_alerts')->where('code','dispute_recovery')->whereNull('resolved_at');
+        // Keep the invoice histories materialized together by the page reader bounded.
         $page=static function($rows)use(&$moneyFor):void{$moneyFor=InvoiceMoney::reader(Operation::whereIn('id',$rows->pluck('operation_id'))->pluck('invoice_id'));};
         foreach(FairDueScan::rows('dispute_retry',0,$q,25,null,$page) as $alert){
             try{

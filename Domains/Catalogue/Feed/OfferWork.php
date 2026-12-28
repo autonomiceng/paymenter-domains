@@ -15,6 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 final class OfferWork
 {
     public const BATCH = 25;
+    /** Seconds between two price reads that staff start. */
+    private const AGAIN = 60;
     private readonly FeedQueue $queue;
     private readonly FeedTurn $turn;
     public function __construct(private readonly Writer $writer, private readonly Clock $clock,
@@ -35,8 +37,9 @@ final class OfferWork
             $work = OfferState::decode($row->offer_work);
             $claimed = (int) $row->offer_lease > $this->at();
             if ($claimed && ($work['feed_claim'] ?? null) === $row->offer_claim) { return; }
-            if (($work['tries'] ?? 0) > 0 || (!empty($work['pending']) && $origin !== RequestOrigin::Interactive)) { return; }
-            $work['feed_due'] = $origin === RequestOrigin::Interactive ? $this->at() : ($work['feed_due'] ?? $this->at());
+            // Prices already read are saved first. The next automatic read keeps its wait after a failure; staff's own starts a minute after the last one.
+            if (!empty($work['pending']) || (($work['tries'] ?? 0) > 0 && $origin !== RequestOrigin::Interactive)) { return; }
+            $work['feed_due'] = $origin === RequestOrigin::Interactive ? max($this->at(), (int) $row->offer_feed_tried_at + self::AGAIN) : ($work['feed_due'] ?? $this->at());
             if (!isset($work['origin']) || $origin === RequestOrigin::Interactive) { $work['origin'] = $origin->value; }
             if ($claimed) { $work['feed_hint'] = true; }
             $q->update(['offer_work' => OfferState::json($work)]);
@@ -94,7 +97,7 @@ final class OfferWork
         return ['state' => (int) $row->offer_lease > $this->at() ? 'running' : (!empty($work['pending']) || ($work['feed_due'] ?? PHP_INT_MAX) <= $this->at() ? 'queued' : (!empty($row->offer_feed_failure) ? 'retrying' : 'ready')),
             'tried_at' => $row->offer_feed_tried_at, 'succeeded_at' => $row->offer_feed_succeeded_at,
             'failed_at' => $row->offer_feed_failed_at, 'failure' => $row->offer_feed_failure,
-            'due_at' => $work['feed_due'] ?? null, 'remaining' => count($work['pending'] ?? []), ...$failure];
+            'due_at' => $work['feed_due'] ?? null, 'remaining' => count($work['pending'] ?? []), 'total' => $work['total'] ?? 0, ...$failure];
     }
 
     /** Read-only completion proof for retained work, independent of a later authority change.

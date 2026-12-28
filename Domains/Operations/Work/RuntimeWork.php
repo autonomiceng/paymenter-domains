@@ -108,6 +108,7 @@ final readonly class RuntimeWork
             ->orWhere(fn($q)=>$q->where('action','renew')->where('state','held')->where('safe_code','renewal_definitely_unsent')));
         // A change that was never sent goes first in every pass, newest request first and its steps in order, so it does not wait behind rows nobody can move.
         // Old blocked rows are the ring's: it still gives each row its turn.
+        // Both pages can dispatch a job per row. Bound each account's contribution to the worker queue even on a fast tick.
         $fresh=FairDueScan::room()?(clone $q)->where('state','queued')->where('funding_basis','non_billable_management')
             ->where(fn($q)=>$q->whereNull('safe_code')->orWhere('safe_code','management_deferred'))->orderByDesc('created_at')->orderBy('id')->limit(25)->get():[];
         foreach($fresh as $op){if(!FairDueScan::room()){break;}$this->attempt('operation',fn()=>app(RuntimeDispatch::class)->enqueue((int)$op->id),(int)$op->id);}
@@ -122,6 +123,7 @@ final readonly class RuntimeWork
     }
     private function domains(Account $a,array &$held): void
     {
+        // The page loads every invoice's payment history before the first row can check the clock.
         $page=static function($rows)use(&$observed):void{$observed=AcquisitionLateMoney::observe($rows->pluck('id')->all());};
         foreach(FairDueScan::rows('domain',(int)$a->server_id,Domain::where('server_id',$a->server_id),25,null,$page) as $d){
             $this->attempt('acquisition_retirement',fn()=>app(AcquisitionRetirement::class)->inspect((int)$d->id,$observed),(int)$d->id);
@@ -170,13 +172,13 @@ final readonly class RuntimeWork
             'dispute_recovery'=>fn()=>app(DisputeRecoveries::class)->discover(),
             'event_retention'=>fn()=>EventRetention::tick($this->clock->now()->getTimestamp()),
             'price_sync'=>fn()=>$this->accounts('price_sync',fn($a)=>(\Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler::routed()??throw new \DomainException(FreshInstallation::MESSAGE))->sync(AccountBindings::binding($a),\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background)),
-            'holding'=>fn()=>$this->ports->initialManagedRecordObservations('holding'),
-            'offer'=>fn()=>$this->ports->initialManagedRecordObservations('offer'),
             'registrar_balance'=>fn()=>$this->accounts('registrar_balance',fn($a)=>app(RegistrarBalances::class)->daily($a),60,25),
         ];
         $ring=[];
         foreach($local as $kind=>$run){$ring[]=[0,fn()=>$this->accounts($kind,$run,in_array($kind,['refund','complimentary'],true)?0:60),'resume_only'=>$kind==='complimentary'];}
-        foreach($optional as $kind=>$run){$ring[]=[['holding'=>250,'offer'=>255,'registrar_balance'=>25][$kind]??0,$operationsOnly?null:fn()=>$this->attempt($kind,$run)];}
-        FairDueScan::ring($this->clock,$ring);
+        foreach($optional as $kind=>$run){$ring[]=[$kind==='registrar_balance'?25:0,$operationsOnly?null:fn()=>$this->attempt($kind,$run)];}
+        // Dispatch paid requests and run local work before starting any routine reads.
+        FairDueScan::ring($this->clock,$ring,$operationsOnly?null:fn()=>ReadSweep::rotate($this->clock,
+            fn($kind)=>$this->attempt($kind,fn()=>$this->ports->initialManagedRecordObservations($kind))));
     }
 }

@@ -2,7 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\ReadSweep;
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
@@ -22,12 +24,36 @@ final class AccountReadBudget implements ReadLimiter
     private const SEARCH_PERCENT = 80;
     /** Reads a minute for each shopper served at the same moment: 8 at 600. One search is one of them, and sends up to six checks together. */
     private const PER_PLACE = 75;
+    // Leave eight reads for other background work at Enom, or search at NameSilo.
+    public const SCHEDULED_LIMIT = self::SEARCH_AND_BACKGROUND_LIMIT - 8;
+    /** Take the share once per account turn. The second queue starts at the usage the first left behind.
+     * A holding can need its full 25-wire context. The catalogue gets the other 15 when both have work.
+     * This is an advisory ceiling only. reserve() checks live usage and leases under the account lock. */
+    public static function turnLimit(AccountBinding $binding, CallConsumer $queue, \DateTimeImmutable $at, bool $otherDue): int
+    {
+        $limit = ReadSweep::ceiling($binding, $at);
+        if (!$otherDue) { return $limit; }
+        $share = match ($queue) {
+            CallConsumer::Holding => 25,
+            CallConsumer::Catalogue => self::SCHEDULED_LIMIT - 25,
+        };
+        $now = self::micros($at);
+        $row = DB::table('domains_read_budgets')->where('server_id', $binding->serverId)
+            ->where('window_at', '>', $now - 60000000)->first(['used', 'leases']);
+        $used = (int) ($row->used ?? 0);
+        if ($row && $binding->registrarKey !== 'namesilo') {
+            $background = json_decode($row->leases, true, 8, JSON_THROW_ON_ERROR)[self::BACKGROUND] ?? null;
+            $used = ($background['until'] ?? 0) > $now ? $background['calls'] : 0;
+        }
+        return min($limit, $used + $share);
+    }
+
     public const BINDING_CHANGED='Read budget binding changed.';
     public const UNAVAILABLE='Account read budget unavailable.';
     public function __construct(private readonly Clock $clock, private readonly int $backgroundLimit=60, private readonly ?int $interactiveLimit=null, private readonly bool $loginCheck=false, private readonly bool $read=false, private readonly bool $search=false)
     { if ($backgroundLimit < 1 || $backgroundLimit > 60 || $interactiveLimit !== null && ($interactiveLimit < 1 || $interactiveLimit > 60)) { throw new \InvalidArgumentException; } }
     /** A narrower background consumer shares usage and leases without double counting. */
-    public function restricted(int $limit): self { return new self($this->clock,min($limit,$this->backgroundLimit),$this->interactiveLimit); }
+    public function restricted(int $limit): self { return new self($this->clock,min($limit,$this->backgroundLimit),$this->interactiveLimit === null ? null : min($limit,$this->interactiveLimit)); }
     public function forSearch(): self
     { return new self($this->clock, $this->backgroundLimit, $this->interactiveLimit, search: true); }
     /** The reads a minute and at once that this budget gives shoppers and staff. @return array{int,int} */

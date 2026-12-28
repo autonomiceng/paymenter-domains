@@ -6,7 +6,16 @@ processing on.
 
 `ObservationWork` scans immutable accounts directly. Durable turns rotate even when
 an account has a backlog or fails. Each account turn discovers at most 25 holdings and
-claims one due read job; claims expire after 300seconds. New worker instances retain
+claims the oldest due names one at a time. After dispatch, billing and reminders,
+both queues share 30 seconds across accounts to start new groups. Each group keeps its own
+request timeout and saves its result. The last queue to start yields first place next turn. Each claim
+expires after 300 seconds. The two queues stop at 40 reads per account minute. That
+leaves eight background reads at Enom, or eight for search and twelve for checkout at
+NameSilo. When both queues are due, a holding turn gets up to 25 reads and sale facts
+get 15. Either can use all 40 when the other queue is empty. When a sent request
+needs a check, routine work stops at 23 to leave a full 25-read check in the 48.
+A failed read or timeout ends that holding turn. After each backoff the retry
+follows healthy names in order of due time. New worker instances retain
 cursors, due dates, attempts and leases. Holdings use their original account regardless
 of current seller. Spending pauses do not prevent otherwise authorized account reads.
 
@@ -47,7 +56,7 @@ wires a minute across origins, `/api` with one active request and one-second sta
 `/apibatch` with two active requests.
 Enom publishes no rate. Shoppers and staff there get the account's Calls per minute (600 by default)
 and one place for each 75 of them, at least two; search gets four fifths of both, so cart and checkout
-keep the rest. Background reads have one place and a count of their own, 48 a minute or 25 for prices,
+keep the rest. Background reads have one place and a count of their own, 48 a minute,
 kept as notes beside the leases. They run one at a time because the outage wait counts failed ones in
 a row. They pause for two seconds when a search finds every place taken. One storefront search is one
 place: its lease lasts until shortly after the search deadline while up to six full Checks run at

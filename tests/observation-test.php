@@ -134,6 +134,8 @@ expect(count($observation->calls)>$calls,'Current owned registrar evidence remai
 // The moved holdings stay out of the scheduling cases below.
 DB::table('domains_observation_work')->update(['due_at'=>$clock->now()->modify('+10 years')->getTimestamp()]);
 [$d,$driver,$original]=$holding(placeholderComFixtureName('observed-old-holder-placeholder.com'));
+// The holding fixture rewinds the clock. Start a fresh minute after the pending order above.
+DB::table('domains_read_budgets')->where('server_id',$d->server_id)->update(['window_at'=>0]);
 $original=$original->fresh(); $before=$original->getAttributes(); $anchor=$d->renewal_policy; $expiry=$d->provider_expires_at; $revision=$d->confirmed_revision;
 same('pending',$d->observation['followup']['state'],'Acquisition atomically seeds durable follow-up');
 activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'),$tlds[1]->server_id,true,true); $bindings->setProcessing($d->server_id,false);

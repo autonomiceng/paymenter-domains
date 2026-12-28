@@ -113,7 +113,7 @@ final readonly class AcquisitionRetirement
             ->whereNotIn('domain_id',DB::table('domains_obligation_alerts')->select('domain_id')->where('code','acquisition_retirement_review')->whereNull('resolved_at'))
             ->select('id','invoice_id');
         $seen=[];
-        foreach(FairDueScan::rows('retirement',(int)$a->server_id,$q,25) as $row){
+        foreach(FairDueScan::rows('retirement',(int)$a->server_id,$q,200) as $row){
             $id=(int)$row->invoice_id;if(isset($seen[$id])){continue;}$seen[$id]=true;
             $diagnostics->attempt('acquisition_retirement',fn()=>$this->closeUnpaid($id,PayCheck::notice('expired')),$id);
         }
@@ -122,6 +122,7 @@ final readonly class AcquisitionRetirement
     {
         $q=Domain::where('server_id',$a->server_id)->whereIn('id',DB::table('domains_obligation_alerts')->select('domain_id')->where('code','acquisition_retirement_review')->whereNull('resolved_at'));
         $diagnostics=new RuntimeDiagnostics($this->clock);
+        // Retained reviews load full domain snapshots every pass. Bound the page before inspecting any one of them.
         foreach(FairDueScan::rows('retirement_review',(int)$a->server_id,$q,25) as $d){$diagnostics->attempt('acquisition_retirement',fn()=>$this->askStaff($d,false),(int)$d->id);}
     }
     /** The rest of a closed invoice stays payable. Lines bound to an order stay as history; the customer's old invoice keeps them. */

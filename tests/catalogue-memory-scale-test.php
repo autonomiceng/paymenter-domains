@@ -5,9 +5,13 @@ declare(strict_types=1);
 // on a 507-ending catalogue both ran out of memory reading every ending's offers and native products at once.
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
+require_once __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/offer-commerce.php';
 use App\Models\{Plan, Product};
-use Illuminate\Support\Facades\{Cache, DB};
+use Illuminate\Support\Facades\{Auth, Cache, DB};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{SalesSetup,StaffCommands};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Edit, FactsObserved, Facts, FeedObserved, Intent, PricedFeed, Query};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
@@ -41,7 +45,7 @@ same([$terms, true], [$seed[0]['terms'] ?? null, $seed[0]['transfersOn'] ?? null
 $count = 500; $base = $tlds[0]->fresh(); $names = [];
 foreach (range('a', 'z') as $x) { foreach (range('a', 'z') as $y) { if (count($names) < $count) { $names[] = 'mem'.$x.$y; } } }
 // Clone the published seed in bounded inserts: same endings, native products, settings, plans and prices.
-DB::transaction(function () use ($names, $base, $native): void {
+$cloneEndings = static function (array $names) use ($base, $native): void {
     $rows = ['domains_tlds' => [], 'domains_prices' => [], 'products' => [], 'settings' => [], 'plans' => [], 'prices' => [], 'domains_sales_policies' => []];
     $tldId = (int) Tld::max('id'); $productId = (int) Product::max('id'); $planId = (int) Plan::max('id');
     $policy = SalesPolicy::where('tld', 'net')->sole()->getRawOriginal(); unset($policy['id']);
@@ -70,7 +74,8 @@ DB::transaction(function () use ($names, $base, $native): void {
         $rows['domains_sales_policies'][] = [...$policy, 'tld' => $name];
     }
     foreach ($rows as $table => $batch) { foreach (array_chunk($batch, 100) as $chunk) { DB::table($table)->insert($chunk); } }
-});
+};
+DB::transaction(fn () => $cloneEndings($names));
 same($count + 1, Tld::count(), 'Scale catalogue holds every ending');
 
 // Each path's own peak above what the process already holds, used and allocated: the PHP limit counts allocated memory,
@@ -84,7 +89,7 @@ $measure = static function (callable $run): array {
 $mb = static fn (int $bytes): string => round($bytes / 1048576, 1).' MB';
 
 // domains:test-refresh and the runtime tick publish a price feed in account turns: the first buffers every ending's
-// costs, then each turn publishes 25 of them. Turns that held copies of the whole buffer ran out of 128 MB on the demo.
+// costs and saves them for up to a minute, and later turns save the rest. Turns that held copies of the whole buffer ran out of 128 MB on the demo.
 // The feed observes the seed's costs again, so every ending must still publish exactly what the seed does.
 $observe = static fn (string $source): array => array_map(static fn (Cost $c) => new Cost($c->action, $c->term, $c->enabled, $c->total, $c->sourceUnit, $source, $clock->instant, $clock->instant->modify('+1 day')), $costs);
 $feed = new class($b, ['net', ...$names]) implements PricedFeed {
@@ -109,21 +114,17 @@ expect($each <= 40, 'An ending whose prices repeat takes at most 40 queries; '.$
 expect($peak < $turnCeiling && $real < $turnCeiling, 'An unchanged feed turn stays under 16 MB; peak '.$peak.', allocated '.$real);
 same($before, $kept(), 'Repeated prices write no revision, publication or history');
 same([$now->modify('+1 day')->format('Y-m-d H:i:s')], DB::table('domains_prices')->where('server_id', $b->serverId)->distinct()->pluck('fresh_until')->all(), 'Repeated prices stay current for another day');
-// A new cost source changes every row without changing its price, so these turns publish.
+// A new cost source changes every row without changing its price, so this turn publishes every ending.
 $clock->instant = $now = $now->modify('+2 minutes'); $feed->costs = $observe('synthetic_two'); $worker->sync($b);
-foreach (['Feed read turn', 'Publication turn'] as $label) {
-    $queries = 0; [$result, $peak, $real, $ms] = $measure(static fn () => $worker->accountTurn($b->serverId)); $each = $queries / OfferWork::BATCH;
-    echo $label.' at '.($count + 1).' endings: '.round($each).' queries a published ending, peak '.$mb($peak).', allocated '.$mb($real).', '.$ms." ms\n";
-    expect($each < 120, $label.' publishes an ending of 21 changed costs in under 120 queries; '.$each);
-    same('worked', $result, $label.' works');
-    expect($peak < $turnCeiling && $real < $turnCeiling, $label.' stays under 16 MB at '.($count + 1).' endings; peak '.$peak.', allocated '.$real);
-}
-same($count + 1 - 2 * OfferWork::BATCH, $worker->status($b)['remaining'], 'Each turn publishes one batch of the buffered feed');
-// Later turns repeat the same work on the next batch; the two published batches stand for them, and the checks below
-// compare those endings and every untouched clone with the seed.
-$observedAt = DB::table('domains_prices')->where('server_id', $b->serverId)->where('action', 'register')->where('term', 10)->pluck('observed_at');
-$published = array_filter($observedAt->all(), static fn ($at) => (new DateTimeImmutable($at))->getTimestamp() === $now->getTimestamp());
-same([$count + 1, 2 * OfferWork::BATCH], [count($observedAt), count($published)], 'Two turns published two batches of the feed');
+$queries = 0; [$result, $peak, $real, $ms] = $measure(static fn () => $worker->accountTurn($b->serverId)); $done = $count + 1 - $worker->status($b)['remaining']; $each = $queries / $done;
+echo 'Publication turn at '.($count + 1).' endings: '.$done.' published, '.round($each).' queries each, peak '.$mb($peak).', allocated '.$mb($real).', '.$ms." ms\n";
+expect($each < 120, 'The turn publishes an ending of 21 changed costs in under 120 queries; '.$each);
+same('worked', $result, 'The publication turn works');
+expect($done > 4 * OfferWork::BATCH, 'One turn publishes many batches; '.$done);
+expect($peak < $turnCeiling && $real < $turnCeiling, 'A publication turn stays under 16 MB at '.($count + 1).' endings; peak '.$peak.', allocated '.$real);
+// A slow machine needs more turns than one, never more reads.
+for ($i = 0; $i < 10 && $worker->status($b)['remaining'] > 0; $i++) { $clock->instant = $now = $now->modify('+1 minute'); $worker->accountTurn($b->serverId); }
+same(0, $worker->status($b)['remaining'], 'The buffered feed is published');
 
 [$rows, $peak, $real, $ms] = $measure(static fn () => $offers->priceMatches());
 echo 'Price check at '.($count + 1).' endings: peak '.$mb($peak).', allocated '.$mb($real).', '.$ms." ms\n";
@@ -141,4 +142,37 @@ echo 'Cold storefront list at '.($count + 1).' endings: peak '.$mb($peak).', all
 expect($peak < 64 * 1024 * 1024, 'Cold storefront list stays under 64 MB at '.($count + 1).' endings; peak '.$peak);
 same($count + 1, count($rows), 'Storefront lists every ending');
 same([], array_column(array_filter($rows, static fn ($row) => [...$row, 'tld' => 'net'] !== $seed[0]), 'tld'), 'Every ending shows the same terms and prices as the seed');
+unset($rows);
+
+// A single price review and save for 14 endings after a full sync must fit the shop's PHP limit.
+DB::transaction(fn () => $cloneEndings(array_map(fn ($name) => 'extra'.$name, array_slice($names, 0, 98))));
+same(599, Tld::count(), 'Group save starts with 599 synced endings');
+$restores = DB::table('domains_prices')->where('action','transfer')->get()->map(static function ($row) {
+    unset($row->id);
+    return ['action'=>'restore'] + (array) $row;
+});
+foreach ($restores->chunk(100) as $chunk) DB::table('domains_prices')->insert($chunk->all());
+unset($restores);
+same(13178, DB::table('domains_prices')->count(), 'Ten years of prices, transfer and restore for each ending');
+Auth::setUser(staffUser(array_keys(Staff::permissions())));
+$setup = SalesSetup::routed();
+$group = array_slice($names, 0, 14);
+$options = ['register'=>true, 'transfer'=>false, 'pricing'=>'default', 'longest'=>10];
+[$saved] = $measure(static function () use ($setup, $b, $group, $options): array {
+    foreach ($group as $name) {
+        $row = $setup->preview($b->serverId, [$name], $options)['rows'][$name];
+        expect($row['status'] !== 'blocked', 'Each ending has ten years to price');
+        printf("%s %.1f MiB used %.1f MiB reserved\n", $name, memory_get_usage()/1048576, memory_get_usage(true)/1048576);
+    }
+    $id = $b->serverId;
+    $key = Review::ticket((int) Auth::id(), $id, null, 'acceptance', StaffCommands::stamp($id));
+    $review = new Review((int) Auth::id(), $id, null, 'acceptance', $key, 'Sell only the selected endings.');
+    app(StaffSettingsWrites::class)->run($review, ['sell' => ['rule' => ['mode'=>'only','max_cost'=>null,'years'=>1,'transfers'=>false]]]);
+    printf("Defaults %.1f MiB used %.1f MiB reserved\n", memory_get_usage()/1048576, memory_get_usage(true)/1048576);
+    $preview = $setup->preview($b->serverId, $group, $options);
+    return $setup->save($b->serverId, $group, $options, $preview['review_key'], 'Set retail for the reviewed group.');
+});
+same($group, $saved['rows'], 'One review saves all 14 prices in the 599-ending catalogue');
+echo 'Group save, 14 of 599 endings, peak '.$mb(memory_get_peak_usage(true))."\n";
+expect(memory_get_peak_usage(true) < 128 * 1048576, 'Review and group save fit a 128 MiB worker');
 $nativeSuccessful = true;

@@ -114,7 +114,7 @@ $cases['final-check'] = static function () use (&$op, &$prepare, &$start, &$sent
     $op=$prepare('final-capacity');$start=$op->acquisitionStart();
     HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,8*86400,'namesilo_transfer_v1'));
     $clock->instant=new DateTimeImmutable('@'.TransferPolling::deadline($op));$budget=new AccountReadBudget($clock);
-    for($i=0;$i<25;$i++){$token=$budget->acquire($binding,RequestOrigin::Background);$budget->release($binding,RequestOrigin::Background,$token);}
+    for($i=0;$i<AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT;$i++){$token=$budget->acquire($binding,RequestOrigin::Background);$budget->release($binding,RequestOrigin::Background,$token);}
     $r=$reconcile->run($op->id);same([],$observe->calls,'Final check yields before its first wire');
     same(true,$r->policy['reconciliation']['staff_alert'],'Unresolved expiry alerts staff while capacity recovery stays automatic');
     $clock->instant=$clock->now()->modify('+61 seconds');Queue::fake();(new RuntimeDispatch($clock))->enqueue($op->id);
@@ -125,8 +125,8 @@ $cases['final-check'] = static function () use (&$op, &$prepare, &$start, &$sent
     // A partly read final check must retry, but cannot turn into a minute read loop.
     $op=$prepare('partial-final-capacity');HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,8*86400,'namesilo_transfer_v1'));
     $clock->instant=new DateTimeImmutable('@'.TransferPolling::deadline($op));
-    for($i=0;$i<22;$i++){$token=$budget->acquire($binding,RequestOrigin::Background);$budget->release($binding,RequestOrigin::Background,$token);}
-    $r=$reconcile->run($op->id);same(3,count($observe->calls),'Partial final check stops at our 25-read watch allowance');
+    for($i=0;$i<AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT-3;$i++){$token=$budget->acquire($binding,RequestOrigin::Background);$budget->release($binding,RequestOrigin::Background,$token);}
+    $r=$reconcile->run($op->id);same(3,count($observe->calls),'Partial final check stops at our background minute limit');
     $next=$r->policy['reconciliation']['next_at'];expect($next>=$clock->now()->getTimestamp()+7200,'Partial final check keeps wire-attempt backoff');
     $clock->instant=$clock->now()->modify('+61 seconds');same(false,TransferPolling::due($r,$clock->now()->getTimestamp()),'Returned minute capacity does not spin partial final reads');
     $clock->instant=new DateTimeImmutable('@'.$next);same('succeeded',$reconcile->run($r->id)->state,'Partial final check retries itself to completion');
@@ -144,7 +144,7 @@ $cases['final-check'] = static function () use (&$op, &$prepare, &$start, &$sent
     // A final capacity wait must not hide a previously observed conflicting charge.
     $p=$r->policy;unset($p['reconciliation']['final_check']);$p['reconciliation']['reason']='transfer_charge_unexpected';
     $p['reconciliation']['staff_alert']=true;$r->update(['policy'=>$p]);
-    for($i=0;$i<25;$i++){$token=$budget->acquire($binding,RequestOrigin::Background);$budget->release($binding,RequestOrigin::Background,$token);}
+    for($i=0;$i<AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT;$i++){$token=$budget->acquire($binding,RequestOrigin::Background);$budget->release($binding,RequestOrigin::Background,$token);}
     $r=$reconcile->run($r->id);same('transfer_charge_unexpected',$r->policy['reconciliation']['reason'],'Final capacity refusal preserves an existing anomaly');
     same(true,$r->policy['reconciliation']['staff_alert'],'Capacity refusal cannot clear an anomaly alert');
 
@@ -176,7 +176,7 @@ $cases['capacity-recovery'] = static function () use (&$prepare, &$binding, &$ob
     $observe->status='Pending at Registry';$clock->instant=new DateTimeImmutable('@'.TransferPolling::deadline($op));$r=$reconcile->run($op->id);
     same('done',$r->policy['reconciliation']['final_check'],'Original final check is already spent');
     $reconcile->resume($r->id,'provider_facts_updated');$budget=new AccountReadBudget($clock);
-    for($i=0;$i<25;$i++){$token=$budget->acquire($binding,RequestOrigin::Background);$budget->release($binding,RequestOrigin::Background,$token);}
+    for($i=0;$i<AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT;$i++){$token=$budget->acquire($binding,RequestOrigin::Background);$budget->release($binding,RequestOrigin::Background,$token);}
     $observe->calls=[];$observe->status='Transfer Completed';$r=$reconcile->run($op->id);
     same([],$observe->calls,'Our capacity refusal performs no read');
     same(true,$r->policy['reconciliation']['manual_check'],'Capacity refusal retains the authorized recovery check');

@@ -87,12 +87,10 @@ $persistent=$tail[0];$persistentlyReject=true;$persistentAttempts=0;
 \App\Models\Product::creating(static function($product)use($persistent,&$persistentlyReject,&$persistentAttempts):void{
     if($persistentlyReject&&$product->slug===\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::slug($persistent,'register')){$persistentAttempts++;throw new RuntimeException('Synthetic persistent publication failure');}
 });
-for($i=0;$i<2;$i++){
-    $clock->instant=$clock->now()->modify('+60 seconds');
-    (new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,$ports))->tick();
-}
+$clock->instant=$clock->now()->modify('+60 seconds');
+(new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,$ports))->tick();
 expect($native->product($tail[24],'register')!==null,'The 26th TLD publishes despite a persistent first-batch failure');
-same(1,$persistentAttempts,'The first batch attempts the persistent failure');
+same(1,$persistentAttempts,'One turn tries the persistent failure only once across both pages');
 $clock->instant=$clock->now()->modify('+60 seconds');
 (new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,$ports))->tick();
 same(2,$persistentAttempts,'Failed TLD remains eligible after a complete scan and worker restart');

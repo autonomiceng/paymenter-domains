@@ -171,12 +171,33 @@ final class OfferState
         return array_keys(array_filter(['register' => $policy->register_enabled && !in_array('register', $stops, true),
             'transfer' => $policy->transfer_enabled && Intent::transfersOn($intent, $defaults)]));
     }
-    /** The offer's prices were published from its current revisions. A marker that can't be read counts as behind. */
+    /** Selling defaults do not change prices on their own. Republish only when this seller's offer changes. */
     public static function isPublished(object $tld, array $defaults, ?object $policy): bool
     {
-        try { return self::equivalent(self::decode($tld->catalogue_published_revision), get_object_vars(self::revision($tld, $defaults, $policy))); }
-        catch (\JsonException|\TypeError) { return false; }
+        $saved = self::published($tld->catalogue_published_revision);
+        if (!$saved) { return false; }
+        $current = self::revision($tld, $defaults, $policy);
+        if ($saved->matches($current)) { return true; }
+        if ($saved->offer !== $current->offer || $saved->selection !== $current->selection
+            || $saved->retailRule !== $current->retailRule || $saved->defaults >= $current->defaults) { return false; }
+        $old = self::keptDefaults($defaults, $saved->defaults);
+        if ($old === null) { return false; }
+        try { return self::sale($tld, $old, $policy) === self::sale($tld, $defaults, $policy); }
+        catch (\JsonException|\TypeError|\InvalidArgumentException) { return false; }
     }
+
+    /** Compare the actions, term and cost limit that apply after the ending's own choices. */
+    private static function sale(object $tld, array $defaults, ?object $policy): array
+    {
+        $actions = self::soldActions($tld, $defaults, $policy);
+        if (!$actions) { return []; }
+        $intent = self::intent($tld, $defaults);
+        // The cost ceiling also tests registration terms when only transfers are on sale.
+        $terms = in_array('register', $actions, true) || $intent->maxAnnualCost !== null;
+        return [$actions, $terms ? ($intent->longest ?? $intent->defaultLongest) : null,
+            PricingRule::wholesale($intent->maxAnnualCost)];
+    }
+
     /** The TLDs this account sells whose published prices are behind the offer, in id order. One that can't be read
      * counts as behind, so publishing it reports the cause. @return list<\Paymenter\Extensions\Servers\Domains\Models\Tld> */
     public static function soldBehind(AccountBinding $b, array $defaults): array

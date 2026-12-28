@@ -18,6 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHo
 /** Advisory selection only. Never apply these filters to reconciliation, retirement or refunds. */
 final class RuntimeCandidates
 {
+    // A page reads invoice histories together. Tick time cannot bound the ledger rows held in memory.
     /** $moneyFor: set to the page's shared money read (InvoiceMoney::reader) before its first row. */
     public static function refundPage(Account $a,bool $complimentary,int $limit=25,?\Closure &$moneyFor=null): \Generator
     {
@@ -28,7 +29,7 @@ final class RuntimeCandidates
             if($complimentary||!RefundCandidates::waitsForStaff($op)){yield (int)$op->id;}
         }
     }
-    public static function timeoutPage(Account $a,int $limit=25): \Generator
+    public static function timeoutPage(Account $a,int $limit=200): \Generator
     {
         $q=self::transfer(Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint))->whereIn('state',['waiting','held']);
         foreach(FairDueScan::rows('timeout',(int)$a->server_id,$q,$limit) as $op){yield (int)$op->id;}

@@ -25,7 +25,7 @@ final class DomainObservation
     public function __construct(private readonly AccountBindings $bindings, private readonly Clock $clock, private readonly ReadLimiter $budget, private readonly ?OwnerPorts $records=null, private readonly ?\Closure $recordGate=null, private readonly ?\Closure $observationReader=null) {}
     /** A core-only observer cannot fill record inventory; do not repeatedly wake it for missing families. */
     public function readsRecords(): bool { return $this->records!==null||$this->observationReader!==null; }
-    public function run(int $id, ?int $generation=null, ?string $fingerprint=null, bool $readRecords=true, ?\Closure $current=null, ?\Closure $completion=null, ?\Closure $attempted=null, bool $scheduled=false, ?\Closure $refused=null): string
+    public function run(int $id, ?int $generation=null, ?string $fingerprint=null, bool $readRecords=true, ?\Closure $current=null, ?\Closure $completion=null, ?\Closure $attempted=null, bool $scheduled=false, ?\Closure $refused=null, int $turnLimit=AccountReadBudget::SCHEDULED_LIMIT): string
     {
         OperationClaims::outside(); if($current){$current();} $seed=Domain::findOrFail($id);
         if (($generation!==null&&$seed->authority_generation!==$generation)||($fingerprint!==null&&$seed->account_fingerprint!==$fingerprint)) { throw new ReadDeferred('Stale observation work.'); }
@@ -38,7 +38,8 @@ final class DomainObservation
             if(!hash_equals($credential,$this->bindings->holdingCredentialRevision($binding))){throw new ReadDeferred('Observation credentials changed.');}
         }:null;
         if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(250)){throw new ReadDeferred('Runtime turn budget.');}
-        $ctx=new RequestContext($binding,$scheduled?CallConsumer::Holding:CallConsumer::Staff,RequestOrigin::Background,$this->clock->now()->modify('+250 seconds'),new RequestBudget(25),$this->clock,AccountReadBudget::reading($this->budget),stopOnReadFailure:true,readNameservers:true,current:$wireGuard,
+        $budget=$scheduled && $this->budget instanceof AccountReadBudget ? $this->budget->restricted($turnLimit) : $this->budget;
+        $ctx=new RequestContext($binding,$scheduled?CallConsumer::Holding:CallConsumer::Staff,RequestOrigin::Background,$this->clock->now()->modify('+250 seconds'),new RequestBudget(25),$this->clock,AccountReadBudget::reading($budget),stopOnReadFailure:true,readNameservers:true,current:$wireGuard,
             deferOnReservationLimit:true, observationName:$recordEnabled && $seed->status==='active' && !$recordOverflow ? $seed->domain : null,
             retainDiscovery:$scheduled && $recordEnabled && RegistrarRegistry::retainsDiscovery($binding->registrarKey) ? ObservationRecords::weekly($seed, $this->clock->now()) : [],
             observationCredential:$scheduled && empty($seed->observation['discovery_due']['contacts']) ? $credential : null);

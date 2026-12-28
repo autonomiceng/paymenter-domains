@@ -69,7 +69,9 @@ range 24–168) covers every account. No environment override exists. `Catalogue
 the same policy to the original observation time. Enom metadata retains its independent lifetime.
 The account feed remains daily, leaving room for one missed run at the default age. A failed feed retries after
 2, 10, 60 and then 360 minutes (`Catalogue/Feed/FeedTurn::backoff`); a feed of more than 5,000 endings, or whose stored list
-with withdrawals passes 8 MiB, is refused (`FeedTurn`).
+with withdrawals passes 8 MiB, is refused (`FeedTurn`). Staff can request an earlier retry with Sync.
+The next price read starts no sooner than one minute after the previous attempt and still requires
+registrar capacity. A request during a price read or while its saved list drains starts no second read.
 Staff can record selling intent while metadata is unknown or expired; the offer stays closed.
 Selected, enabled staff sales request facts after a staff edit and when the bounded account
 rotation finds unknown/expired metadata. Discovery alone never queues the whole catalogue.
@@ -89,6 +91,13 @@ The account worker (`Catalogue/Feed/OfferWork`) owns queue start/generation, pol
 lease; `FeedReadBudget` uses its slots without counting again and releases the lease in `finish()`.
 Choose the provider's background restriction via `restricted()`; pass any additional limiter
 for per-wire policy. Keep the transport daily/spend reservations and account/key checks intact.
+After a price read the worker saves the whole list before publishing any price. It publishes
+sold endings and those with their own pricing first, within the shared sweep deadline, saving its progress
+every ten seconds. Later turns resume the saved list without a second registrar read.
+A selling default changes publication only where it changes the actions, registration term
+or cost limit of a selected offer. An unreadable or missing prior revision still needs publication.
+Each account turn reads due sale facts in order until the sweep deadline or the account allowance runs out.
+Reserve each ending's complete group before starting it. An ending that could not start stays due.
 Use a context budget of `priceReads()` and deadline no later than the group lease (calls * 25 + 5
 seconds, minimum 30). Always call `finish()` in `finally`; failed/unused attempts stay charged.
 
