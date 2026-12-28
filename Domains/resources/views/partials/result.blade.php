@@ -1,5 +1,6 @@
 {{-- Adapted from Enom 444f31c search + client-script; MIT, Copyright (c) 2026 Autonomic Engineering. --}}
 @use('Paymenter\Extensions\Servers\Domains\Presentation\TermChoice')
+@use('Paymenter\Extensions\Servers\Domains\Presentation\TransferWay')
 @if ($tile ?? false)
 @include('domains::storefront.result-tile')
 @elseif (($instead ?? false) && in_array($result['status'], ['taken', 'transferable', 'premium', 'held'], true))
@@ -24,16 +25,15 @@
     $lines = match (true) {
         isset($result['paid']) => [$result['term'] => TermChoice::paid($result['paid'], $result['facts'])],
         $orderable && $state === 'available', $state === 'in_cart' && isset($result['facts']) => TermChoice::lines($result['facts']),
-        $orderable => [$result['term'] => ['total' => $result['price'], 'cents' => $result['cents'] ?? null, 'saving' => null, 'then' => null]],
+        isset($result['price']) => [$result['term'] => ['total' => $result['price'], 'cents' => $result['cents'] ?? null, 'saving' => null, 'then' => null]],
         default => [],
     };
     $formId = 'domains-order-'.$result['domain'];
     [$label, $tone] = match ($state) {
         // A name we offer says it is free by its price and button. "Available" answers the name that was asked for.
-        'available' => [$instead ? '' : 'Available', 'ok'], 'transferable' => $registration ? ['Already registered', 'off'] : ['Can transfer', 'ok'],
-        'transfer_quote' => ['By request', 'off'],
-        'taken' => ['Already registered', 'off'], 'transfer_refused' => ['Can’t transfer', $result['refusalTone'] ?? 'off'],
-        'transfer_wait' => ['Wait to transfer', $result['refusalTone'] ?? 'warn'], 'transfer_unconfirmed' => ['Couldn’t check', 'off'],
+        'available' => [$instead ? '' : 'Available', 'ok'], 'transferable' => $registration ? ['Already registered', 'off'] : [TransferWay::label($result), 'ok'],
+        'taken' => ['Already registered', 'off'],
+        'transfer_quote', 'transfer_refused', 'transfer_wait', 'transfer_unconfirmed' => [TransferWay::label($result), $result['refusalTone'] ?? 'off'],
         'premium' => ['Premium name', 'off'], 'held' => ['Not available', 'off'],
         'idle' => ['Checking', 'off'], 'in_cart' => ['In your cart', 'ok'], 'in_account' => ['In your account', 'ok'], default => ['Couldn’t check', $registration ? 'err' : 'warn'],
     };
@@ -53,12 +53,12 @@
             @endif
         </div>
         <div class="domains-result__status">@if ($label !== '')<span class="{{ $statusClass }}">{{ $label }}</span>@endif @if ($state === 'in_cart' && $registration && !$replace)@include('domains::storefront.remove')@endif</div>
-        <p class="domains-result__note domains-small domains-muted">{{ $result['message'] ?? match (true) { $state === 'premium' => 'Not sold here', $state === 'busy' => $registration ? 'Domain search is busy. Try again in a few minutes.' : 'Couldn’t check whether this domain can be transferred. Try again shortly.', default => '' } }}@if ($result['register'] ?? false) <a class="domains-a" href="{{ route('domains.domains.search', ['name' => $result['domain']]) }}">Register this domain</a>@endif@if ($state === 'taken' && isset($result['transfer'])) @include('domains::storefront.yours')@endif
+        <p class="domains-result__note domains-small domains-muted">{{ $result['message'] ?? match (true) { $state === 'premium' => 'Not sold here', $state === 'busy' => $registration ? 'Domain search is busy. Try again in a few minutes.' : TransferWay::UNCHECKED, default => '' } }}@if ($result['register'] ?? false) <a class="domains-a" href="{{ route('domains.domains.search', ['name' => $result['domain']]) }}">Register this domain</a>@endif@if ($state === 'taken' && isset($result['transfer'])) @include('domains::storefront.yours')@endif
 @if ($result['support'] ?? false)@php($support = \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl())@if ($support) <a class="domains-a" href="{{ $support }}">Contact support</a>@endif @endif</p>
     </div>
     <div class="domains-result__buy">
         <div class="domains-result__price">@if ($lines)@include('domains::storefront.term-price', ['term' => (int) $result['term'], 'id' => 'domains-term-'.$result['domain'].'-total',
-            'lead' => $state === 'transferable' || ($result['action'] ?? null) === 'transfer' ? 'adds' : 'for', 'select' => $orderable ? ['id' => 'domains-term-'.$result['domain'], 'domain' => $result['domain'], 'form' => $formId] : null])@endif</div>
+            'lead' => str_starts_with($state, 'transfer') || ($result['action'] ?? null) === 'transfer' ? 'adds' : 'for', 'select' => $orderable ? ['id' => 'domains-term-'.$result['domain'], 'domain' => $result['domain'], 'form' => $formId] : null])@endif</div>
         <div class="domains-result__action">
             @if ($orderable)
                 <form id="{{ $formId }}" method="POST" action="{{ route('domains.domains.order') }}">

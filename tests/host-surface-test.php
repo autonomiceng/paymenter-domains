@@ -52,7 +52,7 @@ $beforeTransfer=config()->getMany(['domains.enom_identity.environment']);
 fixtureTestTransfers($tlds[0]->server_id);
 $transfer = $store->transferForRegistered($open);
 same('transferable', $transfer['status'], 'A registered name can transfer');
-$has('transferForRegistered()', $transfer, 'price');
+$has('transferForRegistered()', $transfer, 'label', 'price');
 $offer = $store->offer($ending, 'register', 1);
 $has('offer()', $offer, 'product', 'plan', 'price');
 $facts = $store->termFacts($offer['product'])['facts'];
@@ -95,7 +95,7 @@ $dto = $read($new($named('paid-code'), action: 'transfer', code: false));
 $has('service() order of a paid transfer', $dto->order, 'next');
 $reserved = $setup->domain->domain;
 $has('check() of a taken name', $store->check($reserved, false, true), 'status', 'transferEnding');
-$has('transferForRegistered() refusal', $store->transferForRegistered($reserved), 'status', 'message', 'support', 'register');
+$has('transferForRegistered() refusal', $store->transferForRegistered($reserved), 'status', 'label', 'message', 'support', 'register');
 
 $closed = $new($named('closed'), paid: false);
 DB::transaction(fn () => Invoice::findOrFail($closed->invoice_id)->update(['status' => 'cancelled']));

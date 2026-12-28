@@ -63,7 +63,10 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
     };
     $assertRefusal($locked = $check(), 'Unlock this domain at your current registrar, then try again.');
     expect(str_contains($locked['html'], 'data-locked'), 'A locked answer marks itself, so the page leaves out the unlock step');
-    same('transfer_refused', $store->transferForRegistered('transfer-placeholder.com')['status'], 'A hosting choice does not bypass the transfer lock');
+    $held = $store->transferForRegistered('transfer-placeholder.com');
+    same(['transfer_refused', 'Locked', false], [$held['status'], $held['label'], isset($held['cents'])], 'A hosting choice does not bypass the transfer lock');
+    $price = $held['price'];
+    expect(preg_match('/^\$\d+\.\d{2}$/', $price) === 1 && str_contains($locked['html'], $price), 'transfer.check: A locked domain shows what its transfer will cost.');
     $taken=$check(false); same('taken', $taken['status'], 'Registration search keeps its Taken result');
     // Someone who owns the name gets a way forward from Register: the transfer search for that name.
     expect(str_contains($taken['html'],'href="'.e(route('domains.domains.transfer',['name'=>'transfer-placeholder','tld'=>'com'])).'"'),'A taken name on Register links to the transfer search');
@@ -72,6 +75,10 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
     expect(!str_contains($recent['html'], 'data-locked'), 'A domain without a registrar lock keeps the unlock step');
     $public->created = '2020-01-01T00:00:00Z'; $public->transferred = $now->modify('-30 days')->format(DATE_ATOM);
     $assertRefusal($check(), 'transferred less than 60 days ago');
+    same([$price, 'Wait to transfer'], [($wait = $store->transferForRegistered('transfer-placeholder.com'))['price'], $wait['label']], 'A dated wait shows the transfer price');
+    $public->transferred = null; $public->states = ['redemption period'];
+    same([false, 'Can’t transfer'], [isset(($gone = $store->transferForRegistered('transfer-placeholder.com'))['price']), $gone['label']], 'A domain nobody can transfer soon shows no price');
+    $public->states = ['active'];
     $public->transferred = null; $public->status = 404;
     $flags=$store->check('transfer-placeholder.com',true);same([true,false],[$flags['register'],$flags['support']],'Only an unregistered refusal offers registration');
     $unregistered=$check();$assertRefusal($unregistered, 'isn’t registered.');
