@@ -138,4 +138,9 @@ final class Reads
     /** The stock notification templates Domains installs, as template key => field => default value. Needs no database.
      * @return array<string,array<string,mixed>> */
     public static function stockTemplates(): array { return ReminderTemplates::definitions(); }
+    /** What staff must do now at a registrar, in general terms: a row while the problem lasts, none after. 'code' is one of the StaffNeeds
+     * constants, 'key' names the problem for as long as it lasts, 'count' is the paid requests that wait and 'since' when it began, if known.
+     * It reads saved rows only and asks for no staff grant, so a scheduled check can use it: show it only to staff.
+     * @return list<array{code:string,key:string,server:int,account:string,registrar:string,count:int,since:?int,url:string}> */
+    public static function needsStaff(): array { return \Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffNeeds::read(); }
 }
