@@ -23,7 +23,9 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     $state->dns[]=['name'=>'_policy','type'=>'TXT','address'=>'v=spf1 mx include:mail.example.com -all','mx_pref'=>10];
     $observe('Read records before the staff edit');
     foreach (['contacts'=>'Contacts','dns'=>'DNS records','nameservers'=>'Nameservers'] as $kind=>$label) {
-        writePanelPage($argv[1].'/editor-'.$kind.'.html',$open($label,$kind));
+        $editor=$open($label,$kind);
+        $dialog=$kind==='nameservers'?$editor->effects['partials']['action-modals.0']:'';
+        writePanelPage($argv[1].'/editor-'.$kind.'.html',$editor,$dialog);
     }
     $nativeSuccessful=true;
     return;

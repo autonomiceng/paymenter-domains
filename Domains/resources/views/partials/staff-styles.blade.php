@@ -413,6 +413,8 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-editor .fi-fo-repeater-item-header-start-actions{align-self:start}
 .domains-editor .fi-fo-repeater-item-header-end-actions{grid-column:2;justify-self:start;margin:0}
 .domains-editor .fi-fo-repeater-item-header .fi-link,.domains-editor .fi-btn{min-height:44px}
+{{-- Keep the text on the Remove action even when the skin normally shows just the trash icon here. --}}
+.domains-editor .fi-fo-repeater-item-header-end-actions .fi-btn.fi-outlined.fi-color-danger{width:auto;padding-inline:12px;font-size:14px}
 {{-- The row is still a single record link. The customer and the status share a line. Notes keep their separate request link. --}}
 .domains-holdings-list [data-domains-table] .fi-ta-table,.domains-holdings-list .fi-ta-table tbody{display:block;width:100%;min-width:0}
 .domains-holdings-list .fi-ta-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
