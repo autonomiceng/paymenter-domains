@@ -47,8 +47,9 @@ final class StorefrontController extends Controller
         $raw = $this->string($request->query('name'), 300); $chosen = $this->string($request->query('tld'), 190);
         $first = SuggestedEndings::first($names);
         $preferred = in_array($chosen, $names, true) ? $chosen : $first;
-        // A business name is a registration search. Transfers still require an exact domain.
-        $parsed = $request->query->has('name') ? self::parseName(preg_replace('/\p{Zs}+/u', '', $raw) ?? $raw) : ['sld' => null, 'ending' => null, 'error' => null];
+        // Join a bare business name, never the words around a pasted domain.
+        $name = str_contains($raw, '.') ? $raw : (preg_replace('/\p{Zs}+/u', '', $raw) ?? $raw);
+        $parsed = $request->query->has('name') ? self::parseName($name) : ['sld' => null, 'ending' => null, 'error' => null];
         $replace = $this->replacement($request->query('replace'));
         $term = TermSupport::parse($request->query('term'));
         $notice = null;

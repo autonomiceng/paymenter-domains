@@ -144,6 +144,7 @@ foreach (['https://www.example.com/path', 'www.example.com', 'example.unoffered'
 }
 $business = $controller->search($req(['name' => 'Juniper Lane  Bakery'], 'GET'))->getData();
 same('juniperlanebakery.com', $business['results'][0]['domain'] ?? null, 'Search checks the business name as one label');
+same([], $controller->search($req(['name' => 'Visit example.com'], 'GET'))->getData()['results'], 'Text around a domain must not become part of the name');
 same('www', StorefrontController::parseName('www.example')['sld'], 'Keep www when the single-label ending is not sold here');
 same('The name can be at most 63 characters.', StorefrontController::parseName(str_repeat('a', 64))['error'], 'Approved long-label copy');
 expect($controller->search($req(['name' => 'example'], 'GET'))->getData()['results'][0]['testEnvironment'], 'D7 initial idle result carries test flag');

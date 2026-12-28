@@ -2,8 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
-use Illuminate\Support\Facades\Event;
-use Paymenter\Extensions\Servers\Domains\Contracts\NoticeChanged;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ContactCheck;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms};
@@ -27,11 +25,7 @@ final class DomainPage
     public const TRANSFER_TIME = 'Most transfers finish within 5 to 7 days.';
     /** The work under way on a paid order, with the time frame for a transfer. */
     public static function finishing(string $word): string
-    {
-        if ($word === 'transfer') { return 'We’re finishing the transfer. '.self::TRANSFER_TIME; }
-        // The host sends the registration email when it handles domain notices.
-        return Event::hasListeners(NoticeChanged::class) ? 'We’ll email you when your domain is registered.' : 'We’re finishing the registration.';
-    }
+    { return 'We’re finishing the '.$word.'.'.($word === 'transfer' ? ' '.self::TRANSFER_TIME : ''); }
     /** The one line about a failed registrar read, only while that read stops a change (RecordFamilies::owner): each row keeps its value and date. */
     public const READ_BLOCKS = 'You can make changes once we confirm the domain records with the registrar.';
     /** Reads that stopped after their last try (ObservationRecords::stopped): staff are alerted, and beside a closed change the ticket is the customer's step. A read still on its quick tries is not one. */
