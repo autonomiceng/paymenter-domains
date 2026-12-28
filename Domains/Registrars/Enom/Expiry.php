@@ -28,7 +28,7 @@ final class Expiry
     {
         $issue = 'missing';
         if ($reply->status !== 'success') { return null; }
-        $confirmed = null; $seen = []; $missing = new \stdClass;
+        $confirmed = null; $seen = []; $empty = false; $missing = new \stdClass;
         foreach (['registryexpdate', 'domaininfo.registryexpdate', 'expirationdate', 'getdomaininfo.status.expiration',
             'expiration', 'order.orderdetail.expirydatetime'] as $path) {
             $value = $reply->value($path, $missing);
@@ -40,7 +40,8 @@ final class Expiry
                 if (array_key_exists('utc', $attributes)) { $value = $attributes['utc']; $zone = new \DateTimeZone('UTC'); }
                 else { $value = $value['#text'] ?? null; }
             }
-            if ($value === '') { return null; }
+            // An empty field leaves the expiry unconfirmed, but cannot hide a conflict between other dates.
+            if ($value === '') { $empty = true; continue; }
             if (!is_string($value) || ($date = self::date($value, $zone)) === null) { $issue = 'invalid'; return null; }
             // Compare each pair so a date-only field cannot hide disagreeing instants.
             foreach ($seen as $prior) {
@@ -51,6 +52,7 @@ final class Expiry
                 $confirmed = $date;
             }
         }
+        if ($empty) { return null; }
         if ($confirmed !== null) { $issue = null; }
         return $confirmed;
     }

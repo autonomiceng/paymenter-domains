@@ -62,6 +62,7 @@ $wire=new class($observe) implements Transport {
             $at = $command === $early ? '2027-12-31T23:59:59Z' : '2028-01-01T00:00:00Z';
             $data = str_replace($expiry, $command === ReadCommand::Order ? '2028-01-01T00:00:01Z' : $at, $data);
         }
+        if ($s->fault === 'conflicting-expiry' && $command === ReadCommand::Order) { $data .= '<RegistryExpDate>2028-01-02</RegistryExpDate><Expiration/>'; }
         if ($s->fault === 'wrong-day' && $command === ReadCommand::Order) { $data = str_replace($expiry, '2028-01-02', $data); }
         return '<interface-response><Command>'.$command->value.'</Command><ErrCount>0</ErrCount><Done>true</Done>'.$data.'</interface-response>';
     }
