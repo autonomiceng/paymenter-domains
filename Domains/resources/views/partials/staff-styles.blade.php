@@ -388,6 +388,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 {{-- Staff holdings and requests use the full sheet for editors. A short sheet ends at its last row. --}}
 .domains-split>.fi-grid{align-items:start}
 .domains-panel-strip .domains-panel-head-fact:is([data-domains-key=customer],:has(>[data-domains-key=customer])){order:-1}
+.domains-holdings-list .domains-panel-row[data-domains-row=notice] a.domains-link .domains-panel-st{color:var(--panel-cyan,var(--primary-500))}
 .domains-import-search{padding:16px 24px;max-width:24rem}
 .domains-sheet .domains-panel-row[data-domains-key=inventory]>.domains-panel-row-a{justify-content:flex-end;justify-self:end}
 .domains-setting-editor .domains-split:has(.domains-editor-contacts){max-width:48rem}
@@ -451,7 +452,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-auto-renew .fi-ta-text-item:has(.domains-panel-val):before{content:"Auto-renew"}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-created-at{grid-area:2/2;justify-self:end}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td:is(.fi-ta-cell-created-at,.fi-ta-cell-provider-expires-at,.fi-ta-cell-auto-renew,.fi-ta-cell-note) .fi-ta-text{font-size:13px;color:var(--panel-fg-2)}
-.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-note a[href*="/registrar-requests/"] .fi-ta-text{color:var(--panel-cyan,var(--primary-500))}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-note a[href*="/registrar-requests/"] .fi-ta-text.domains-note-two{color:var(--panel-cyan,var(--primary-500))}
 .domains-holdings-list .domains-dn{max-width:min(32ch,100%)}
 }
 </style>
