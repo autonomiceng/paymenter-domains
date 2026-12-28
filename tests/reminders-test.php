@@ -17,9 +17,10 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 // New longer-term billing remains closed on signed C2; reminders must still describe already-issued legacy debt.
 require_once __DIR__.'/Support/retained-reminder-invoice.php';
 [$invoice,$op]=retainedReminderInvoice($d,$invoice,$op,3);
+\App\Helpers\ExtensionHelper::addFailedPayment($invoice, null, $invoice->remaining);
 same(false,$reminders->remind((int)$d->id),'A paused schedule sends no reminder');Mail::assertNothingOutgoing();
 $enable();expect($reminders->remind((int)$d->id),'Known multi-year invoice sends');
-Mail::assertQueued(DomainNotice::class,fn($mail)=>$mail->data['years']===3&&$mail->data['domain']===$d->domain&&$mail->data['invoice']===true);
+Mail::assertQueued(DomainNotice::class,fn($mail)=>$mail->data['payment_failed']===true&&$mail->data['years']===3&&$mail->data['domain']===$d->domain&&$mail->data['invoice']===true);
 same(false,$reminders->remind((int)$d->id),'email.once: One notice per domain/generation/expiry/window');
 $clock->instant=$clock->now()->modify('+2 days');same(false,$reminders->remind((int)$d->id),'No duplicate catch-up');
 $marker=fixtureNoticeEvents()->sole();same('notice_accepted',$marker->kind,'Queue acceptance distinct from delivery');

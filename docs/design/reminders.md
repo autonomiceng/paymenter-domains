@@ -2,7 +2,9 @@
 
 Customer copy and data are registrar-neutral. Native notification templates remain
 staff-editable and use Paymenter's template audit and customer channel preferences.
-Installation creates missing keys only; it never resets a customized template.
+Installation creates missing keys and updates the previous unedited expiry reminder.
+Customized fields stay intact. An open renewal with a refused payment warns that
+the website and email will stop working if the domain goes unpaid.
 
 The minute runtime runs the worker (`Operations/Work/RuntimeWork`); it sends nothing to a registrar.
 One schedule covers the whole site (`ReminderSchedules`, **Domains → Settings → Expiry reminder emails**): on by
