@@ -98,14 +98,14 @@ final class DomainEditActions
     }
     private static function nameservers(Domain $d, array $m): Action
     {
-        return self::edit($d,'nameservers','Change','Change nameservers?',[
+        return self::edit($d,'nameservers','Edit','Edit nameservers',[
             Textarea::make('nameservers')->label('Nameservers')->rows(4)->live(debounce:500)
                 ->helperText(fn(Get $get)=>'2 to '.$m['max'].', like ns1.example.com.'.($m['defaults']?'':' '.\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::MISSING)
                     .(($m['glueByHost']??false)&&OwnerNameservers::under($d->domain,$get('nameservers'))?' '.OwnerNameservers::GLUE_FIRST:''))
-                ->hintActions($m['defaults']?[Action::make('fill_site_default_nameservers')->label('Use site default nameservers')
+                ->hintActions($m['defaults']?[Action::make('fill_site_default_nameservers')->label('Use site defaults')
                     ->action(fn(Set $set)=>$set('nameservers',implode("\n",$m['defaultServers'])))]:[])],
             fn(array $data)=>['nameservers'=>(string)($data['nameservers']??'')],
-            'Registrar: '.$m['registrar'].'. '.($m['risk']??ManagementForms::NAMESERVERS_RISK),['nameservers'=>implode("\n",$m['current']??[])]);
+            $d->domain.' at '.$m['registrar'].'. '.(($m['risk']??ManagementForms::NAMESERVERS_RISK)===ManagementForms::NAMESERVERS_RISK?'If the new nameservers aren’t set up, the customer’s website and email will stop working.':$m['risk']),['nameservers'=>implode("\n",$m['current']??[])]);
     }
     /** An unknown state needs a choice; a known one has only one next step. */
     /** The lock button names its one step, as the button that confirms it does; with the state unread it is Change. A blocked button reads the same. */

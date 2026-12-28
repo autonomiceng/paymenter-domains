@@ -134,12 +134,21 @@ final class DomainDecisions
                 (bool)($policy['renewals_stopped']??false)=>'Stopped by staff',RenewalStop::ownerOff($renewal)=>self::OWNER_OFF,
                 self::accountRenewalsOff($d,$account)=>$account?->processing_enabled?self::ACCOUNT_CANT_RENEW:self::ACCOUNT_RENEWALS_OFF,
                 AdoptionRenewalEligibility::unproven($d)=>AdoptionRenewalEligibility::STAFF,default=>null};
-            $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread):Facts::row($off?'Off':'On',sub:$off);
+            $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread):Facts::row(in_array($off,[self::ACCOUNT_RENEWALS_OFF,self::ACCOUNT_CANT_RENEW],true)?'Paused':($off?'Off':'On'),sub:$off);
             $f['Renewal price']=self::price($d,$service,$observation);
             if ($renewal !== null) {
                 $autoPay = \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay::ready($service);
                 // Off: the line gives the reason. On: the customer's words.
                 $f['Renewal']['sub'] = $off ?: (\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting(($in??DomainStateInputs::one($d))->invoicesScheduled($d), $d->price_mode === 'complimentary', $autoPay ? (string) $service->billingAgreement->name : null) ?: null);
+                // Use the same calendar as the renewal worker. An issued or missed invoice has its own row.
+                $next=$state?->next;
+                if (!$off && !$invoice && $next && $next->none===null && $next->dates && !RenewalOwnership::blocked($d)) {
+                    $free=$d->price_mode==='complimentary';
+                    $day=$next->dates[$free?'due':'issue'];
+                    if (!BillingCalendar::passed($day,$now)) {
+                        $f['Renewal']['sub']=trim(($free?'Renews ':'Renewal invoice ').StaffTime::day($day).'. '.$f['Renewal']['sub']);
+                    }
+                }
                 $f['Renewal']['help'] = null;
             }
             $expired=BillingCalendar::reached($d->provider_expires_at?->format('Y-m-d'), app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC')));

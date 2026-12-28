@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Illuminate\Support\HtmlString;
-/** The Auto-renew row's line: how renewals are set to be paid. It never says what will be charged or when. */
+/** The Auto-renew row's line: how renewals are set to be paid. Staff may see the scheduled invoice day, never a promised charge date or amount. */
 final class RenewalPayment
 {
     public const PAUSED = 'Auto-renew resumes when we restart renewal invoices.';

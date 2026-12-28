@@ -349,8 +349,17 @@ class ViewDomain extends RecordDetailPage
             }
         }
         foreach (self::ROWS as $label=>$row) { if (!$this->sheet()->shows($row)) { unset($facts[$label]); } }
-        // The answer staff expect is left out. While a read fails the registrar's own auto-renew stays, with the day it was last confirmed like the rows around it.
-        foreach (['In registrar account'=>'Yes',...($late?[]:['Registrar auto-renew'=>'Off'])] as $label=>$usual) { if (($facts[$label]['value']??null)===$usual) { unset($facts[$label]); } }
+        if (($facts['In registrar account']['value']??null)==='Yes') { unset($facts['In registrar account']); }
+        // The account's switch is independent of the customer's instruction. Only a risk of a second renewal needs attention.
+        $proof=$read['switches']['auto_renew']??null;
+        if (($proof['value']??(($facts['Registrar auto-renew']['value']??null)==='On'))===true) {
+            $slot=isset($facts['Renewal'])?'Renewal':'Registrar';
+            $at=$proof['at']??$read['last_complete_at']??null;
+            $when=$late&&$at?'was on when last read '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day($at):'is on';
+            $registrar=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::displayName($d->registrar_key)??'The registrar';
+            if (isset($facts[$slot])) { $facts[$slot]['registrarWarning']="Registrar auto-renew $when. $registrar could renew and charge us before the customer pays. Turn it off there, then use Sync now."; }
+        }
+        unset($facts['Registrar auto-renew']);
         // Reminder issues sit on Renewal, then on Open alerts, which they open when neither row exists.
         $review=$this->getAction('notice_review',false); $review=$review?->isVisible()?$review:null;
         if ($review&&!isset($facts['Renewal'])) { $facts['Open alerts']??=['value'=>['A reminder needs a check.'],'sub'=>null,'url'=>null,'tone'=>'warning','help'=>null,'demo'=>false]; }

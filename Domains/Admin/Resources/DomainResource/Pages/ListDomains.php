@@ -143,7 +143,7 @@ class ListDomains extends RecordListPage
         if ($suspected) { return Value::state(State::Paused,Reader::Staff); }
         $row = $this->row($d);
         if ($suspected === null || $row['off'] === null) { return Value::state(State::CouldntRead, Reader::Staff); }
-        if (!$d->adoptionPending() && !$row['off'] && !$row['accountOff']) { return Value::plain(Plain::On); }
+        if (!$d->adoptionPending() && !$row['off']) { return $row['accountOff'] ? Value::state(State::Paused, Reader::Staff) : Value::plain(Plain::On); }
         // Why it is off (the account's switch, or a pending import) is on the domain page.
         return Value::plain(Plain::Off);
     }

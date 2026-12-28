@@ -33,7 +33,7 @@ final class ComplimentaryRenewal
     {
         return Action::make('complimentary_renewal')->label('Complimentary renewal')->color('gray')
             ->visible(fn()=>AccountPageReads::get(self::class.'.complimentary',(int)$d->id,fn()=>self::complimentaryTerms($d))!==[])
-            ->modalHeading('Complimentary renewal')->modalSubmitActionLabel('Confirm complimentary renewal')->modalWidth('3xl')->modalFooterActionsAlignment(\Filament\Support\Enums\Alignment::End)
+            ->modalHeading('Complimentary renewal')->modalSubmitActionLabel('Renew for '.MoneyDisplay::charge('0.00'))->modalWidth('3xl')->modalFooterActionsAlignment(\Filament\Support\Enums\Alignment::End)
             ->schema(function()use($d):array {
                 try{$options=app(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::class)->complimentaryOptions((int)$d->id,Auth::user());}catch(\Throwable){$options=['terms'=>[]];}
                 $terms=self::complimentaryTerms($d);$company=\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company();
@@ -42,12 +42,12 @@ final class ComplimentaryRenewal
                 $term=fn(\Filament\Schemas\Components\Utilities\Get $get)=>$terms[(int)$get('years')]??null;
                 $facts=static fn(array $rows)=>\Filament\Schemas\Components\Html::make(fn()=>view('domains::admin.renewal-facts',['facts'=>$rows]));
                 return [\Filament\Forms\Components\Hidden::make('seen')->default(json_encode($terms)),$facts(['Domain'=>['value'=>$d->domain],'Expires'=>['value'=>StaffTime::day($d->provider_expires_at)??'Missing']]),
-                    \Filament\Forms\Components\Select::make('years')->label('Years')->inlineLabel()->options(array_combine(array_keys($terms),array_map(fn($t)=>$t['years'].' '.($t['years']===1?'year':'years'),$terms)))->default(array_key_first($terms))->required()->live(),
+                    \Filament\Forms\Components\Select::make('years')->label('Years')->inlineLabel()->helperText('Up to '.($options['max_years']??0).(($options['max_years']??0)===1?' year.':' years.'))->options(array_combine(array_keys($terms),array_map(fn($t)=>$t['years'].' '.($t['years']===1?'year':'years'),$terms)))->default(array_key_first($terms))->required()->live(),
                     \Filament\Schemas\Components\Html::make(fn(\Filament\Schemas\Components\Utilities\Get $get)=>view('domains::admin.renewal-facts',['facts'=>[
-                        'New expiry'=>['value'=>isset($term($get)['expiry'])?StaffTime::day(\Carbon\CarbonImmutable::parse($term($get)['expiry'])):'Missing','sub'=>'Up to '.($options['max_years']??0).(($options['max_years']??0)===1?' added year fits before ':' added years fit before ').(isset($options['horizon'])?StaffTime::day(\Carbon\CarbonImmutable::parse($options['horizon'])):'the registration horizon').'.'],
+                        'New expiry'=>['value'=>isset($term($get)['expiry'])?StaffTime::day(\Carbon\CarbonImmutable::parse($term($get)['expiry'])):'Missing'],
                         'Total'=>['value'=>MoneyDisplay::charge('0.00'),'sub'=>isset($term($get)['cost'])?($company!==''?$company.' covers':'We cover').' the '.MoneyDisplay::exact((string)$term($get)['cost']).' registrar renewal cost.':'No current registrar renewal cost.'],
                         'Next annual renewal'=>['value'=>$annual===null?'Missing':MoneyDisplay::perYear(MoneyDisplay::charge($annual)),// One renewal is this dialog's; every renewal is the customer's setting, linked for staff who may change it.
-                            'sub'=>new \Illuminate\Support\HtmlString('Renewal prices may change.'.(($url=$d->user?\Paymenter\Extensions\Servers\Domains\Admin\Support\ComplimentaryAccountSetting::url($d->user):null)?'<br><a class="fi-link domains-link" href="'.e($url).'">Complimentary domains for this customer</a>':''))],
+                            'sub'=>new \Illuminate\Support\HtmlString((($url=$d->user?\Paymenter\Extensions\Servers\Domains\Admin\Support\ComplimentaryAccountSetting::url($d->user):null)?'<a class="fi-link domains-link" href="'.e($url).'">Complimentary domains for this customer</a>':''))],
                     ]]))];
             })->action(function(array $data)use($d):void {
                 try {

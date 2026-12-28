@@ -21,6 +21,7 @@ final class DomainRows
         $progress = $fact['progress'] ?? null;
         $request = ($progress['waiting'] ?? false) && $progress['text'] === ManagementProgress::SLOW && ($url = \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request' => $progress['delayed'] ?? null])) !== null ? Sheet::link('row_request', 'Open request #'.$progress['delayed'], $url) : null;
         if (is_array($progress)) { self::progress($row, $progress, $alert, $besideAction, $request !== null); }
+        if (isset($fact['registrarWarning'])) { $row->result(Value::state(State::NeedsReview, Reader::Staff, $fact['registrarWarning'])); }
         $actions = array_values(array_filter([...$actions, $link, $request]));
         $actions = array_slice($actions, 0, Row::MAX_ACTIONS);
         if ($actions !== []) { $row->actions(...$actions); }
