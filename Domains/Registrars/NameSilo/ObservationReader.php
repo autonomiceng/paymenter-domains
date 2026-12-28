@@ -67,12 +67,8 @@ final class ObservationReader extends Management
                 $out['settings']['contacts']=['state'=>'partial','facts'=>['contacts'=>$contacts]];
             }
             if (count($contacts)!==4) { throw new \DomainException('Contacts incomplete.'); }
-            foreach ($contacts as $contact) {
-                foreach (array_diff(array_keys(ContactDetails::limits('namesilo')),['organization_name','address2']) as $field) {
-                    if (trim($contact[$field])==='') { throw new \DomainException('Contacts incomplete.'); }
-                }
-            }
-            $out['settings']['contacts']=['state'=>'complete', 'facts'=>['contacts'=>$contacts], 'profile_stamp'=>$stamp];
+            // A blank field is an answer. contact() refuses a field the reply left out, required or not.
+            $out['settings']['contacts']=['state'=>'complete', 'facts'=>['contacts'=>$contacts,'collected'=>array_fill_keys(array_keys($contacts),true)], 'profile_stamp'=>$stamp];
         }];
         foreach (array_diff_key($reads,$retain) as $family=>$read) { try { $read(); } catch (\Throwable $e) { if (!ReadFailure::family($out,$family,$e)) { break; } } }
         // A profile can change in place. Reuse a live registrant read, never a retained or shared address.

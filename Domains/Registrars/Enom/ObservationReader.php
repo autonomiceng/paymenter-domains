@@ -4,9 +4,10 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\ObservationReader as ReadPort;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestContext};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
+use Paymenter\Extensions\Servers\Domains\Management\{Changes\ManagementRequest, Contacts\ContactDetails};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment,ReadCommand as R,ResponseParser,ProtocolResult};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 /** Read-only composition over the accepted identity/record discovery contract. */
@@ -37,9 +38,7 @@ final class ObservationReader implements ReadPort
             $complete=true;
             foreach (['registrant','admin','tech','auxbilling'] as $role) {
                 if (($contacts['collected'][$role]??null)===false) { if ($role==='registrant') { $complete=false; } continue; }
-                foreach (['first_name','last_name','address1','city','postal_code','country','email_address','phone'] as $field) {
-                    if (!is_string($contacts['contacts'][$role][$field]??null)) { $complete=false; }
-                }
+                if (ContactDetails::unanswered(Profiles::of('enom'),$contacts['contacts'][$role]??[])) { $complete=false; }
             }
             $out['settings']['contacts']=['state'=>$complete?'complete':'partial','facts'=>$contacts];
             if (!$complete) { throw new \DomainException('Contacts partial.'); }

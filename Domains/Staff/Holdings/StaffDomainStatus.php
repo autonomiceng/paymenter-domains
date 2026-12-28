@@ -130,7 +130,7 @@ final class StaffDomainStatus
         return [...match ($state) {
             'registration_pending' => [self::REGISTERING, false],
             'transfer_pending' => [self::TRANSFERRING, false],
-            'active', 'expires_today', 'verify_email', 'suspended' => [null, false],
+            'active', 'expires_today', 'verify_email', 'suspended', 'contacts_incomplete' => [null, false],
             'needs_review' => ['Check the domain and its requests.', false],
             'expired' => [self::LATE, true],
             'redemption' => [self::RESTORE, true],

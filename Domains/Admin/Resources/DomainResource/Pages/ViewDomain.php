@@ -122,6 +122,7 @@ class ViewDomain extends RecordDetailPage
         if ($line=DomainPage::verification($this->verification(),Reader::Staff)??$own) { return $this->underSlots=[$line]; }
         $op=$held||!($id=$this->status()['request'])?null:\Paymenter\Extensions\Servers\Domains\Models\Operation::find($id);
         $url=$op?->action==='renew'&&$op->state==='uncertain'?DomainNotices::requestUrl(['request'=>$op->id]):null;
+        if ($url===null&&($owner=$this->status()['owner']??null)!==null) { return $this->underSlots=[StaffDomainStatus::sentence($owner)]; }
         return $this->underSlots=$url===null?null:['Renewal under review','Open request #'.$op->id,$url];
     }
     /** What the registrar says about the contact email, while the state is about it. */
@@ -656,14 +657,8 @@ class ViewDomain extends RecordDetailPage
     private function familyRow(array $family, ?array $fact, array $side): Row
     {
         if ($family['kind']==='contacts' && $family['state']==='complete' && !$family['read_failed']
-            && ($incomplete=\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteContacts($this->getRecord()))) {
-            $roles=['registrant'=>'Owner','admin'=>'Administrative contact','tech'=>'Technical contact','auxbilling'=>'Billing contact'];
-            $lines=[];
-            foreach ($incomplete['missing'] as $role=>$fields) {
-                $labels=array_map(fn($field)=>strtolower(DomainEditActions::CONTACT[$field]),$fields);
-                $lines[]=$roles[$role].' is missing '.implode(', ', $labels).'.';
-            }
-            $fact['value']=Value::state(State::NeedsReview,Reader::Staff,implode(' ',$lines));
+            && ($missing=\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::missing($this->getRecord()))) {
+            $fact['value']=Value::state(State::ActionRequired,Reader::Staff,\Paymenter\Extensions\Servers\Domains\Presentation\MissingContacts::text($missing));
         }
         if ($family['moving']??false) { return DomainRows::row($family['label'],['value'=>Value::state(State::Checking,Reader::Staff)])->named('dns'); }
         // With nothing saved yet, a read on its way says Checking, as the customer's row does. Saved data that can't be read keeps its next step, and a change that failed keeps its text.

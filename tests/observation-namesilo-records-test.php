@@ -44,14 +44,17 @@ same('complete',$discovered['dns']['state'],'NameSilo canonical DNS inventory co
 same('complete',$discovered['settings']['contacts']['state'],'Bounded contacts read resolves all exact role IDs');
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($d,$discovered,$clock->now(),$ns15->observationCapabilities());
 $good=$d->fresh()->observation['records'];
-// Real encrypted inventory must retain readable fields without certifying a blank required contact.
+// A blank required contact field is an answer: the read is finished and names what is missing. A field the reply left out is not.
+$details=[\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::class,'missing'];
 $ms->profiles['900001']['first_name']='   ';$clock->instant=$clock->now()->modify('+1 minute');
-$partialContact=$ns15->discover($request,$ctx());
-same('partial',$partialContact['settings']['contacts']['state'],'Blank required NameSilo contact stays partial');
-same('Person',$partialContact['settings']['contacts']['facts']['contacts']['registrant']['last_name'],'Readable contact fields survive incomplete evidence');
-\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($d->fresh(),$partialContact,$clock->now(),$ns15->observationCapabilities());
-expect(\Paymenter\Extensions\Servers\Domains\Management\Records\RecordInventory::firstIncomplete(\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::current($d->fresh()))!==null,'Blank required contact cannot certify the encrypted refresh');
-same($good['last_complete_at'],$d->fresh()->observation['records']['last_complete_at'],'Partial contacts retain the last complete refresh time');
+$blank=$ns15->discover($request,$ctx());
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($d->fresh(),$blank,$clock->now(),$ns15->observationCapabilities());
+same(null,\Paymenter\Extensions\Servers\Domains\Management\Records\RecordInventory::firstIncomplete(\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::current($d->fresh())),'A blank NameSilo contact field finishes the read');
+same(array_fill_keys(['registrant','admin','tech','auxbilling'],['first_name']),$details($d->fresh()),'The missing field is named for every role');
+$ms->profiles['900001']['first_name']=null;$clock->instant=$clock->now()->modify('+1 minute');$before=$d->fresh()->observation['records']['last_complete_at'];
+$left=$ns15->discover($request,$ctx());same('contacts',$left['failed_family']??null,'A field left out of the answer is an unfinished read');
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($d->fresh(),$left,$clock->now(),$ns15->observationCapabilities());
+same([$before,null],[$d->fresh()->observation['records']['last_complete_at'],$details($d->fresh())],'An unfinished read keeps the last complete time and names nothing');
 $ms->profiles['900001']['first_name']='Synthetic';$clock->instant=$clock->now()->modify('+1 minute');
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($d->fresh(),$ns15->discover($request,$ctx()),$clock->now(),$ns15->observationCapabilities());
 $good=$d->fresh()->observation['records'];

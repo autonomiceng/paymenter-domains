@@ -62,7 +62,8 @@ WHOIS privacy hides the owner's name, address, phone and email from public WHOIS
 Each domain has an owner (registrant) and admin, tech and billing contacts.
 
 - Use details you can be reached at. Registries can suspend domains with false contact details.
-- Changing the owner's name, organization or email may need email verification, and can block transfers for 60 days.
+- If a domain says contact details are missing, open Edit on Contacts and fill in every required field.
+- Changing the owner's name, organization or email can block transfers for 60 days. The registrar may email the owner a link to confirm the change, and can suspend the domain if nobody follows it.
 - Some registrars apply contact changes in two steps. Send the new details first. Once they are approved, open Edit on Contacts again to use them.
 
 ## Auto-renew

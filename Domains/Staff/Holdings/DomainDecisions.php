@@ -208,7 +208,8 @@ final class DomainDecisions
         // Before the first registrar read, the customer page says Checking (RecordFamilies initial_read_pending); the staff row waits too.
         try { $first=!$pending&&!$d->last_synced_at&&(($families??RecordFamilies::read($d,app(Clock::class)->now()))['initial_read_pending']??false); }
         catch (\Throwable) { $first=false; }
-        try { $contact=SavedContacts::owner(SavedContacts::contacts($d)); $none=$pending?$unread:($first?Missing::fills('after the first registrar read'):(Staff::can('admin.domains.manage')?self::ADD_CONTACTS:'Ask the customer to add them on the domain page')); }
+        // With none saved here, staff read the owner the registrar has. The customer's row says only that there is one (RecordFamilies::ON_FILE).
+        try { $contact=SavedContacts::owner(SavedContacts::contacts($d))??array_column($families['rows']??[],'owner','kind')['contacts']??null; $none=$pending?$unread:($first?Missing::fills('after the first registrar read'):(Staff::can('admin.domains.manage')?self::ADD_CONTACTS:'Ask the customer to add them on the domain page')); }
         catch (\Throwable $error) { $contact=null; $none=self::nextStep(self::unreadable($error,(int)$d->id)); }
         $f['Contacts']=Facts::row($contact['name']??null,sub:$contact['email']??$none);
         $nameservers=OwnedDomains::storedNameservers($d);

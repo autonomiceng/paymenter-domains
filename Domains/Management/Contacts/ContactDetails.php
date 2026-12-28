@@ -86,13 +86,19 @@ final class ContactDetails
         return $clean;
     }
 
-    /** The required fields this contact has blank. A field it doesn't have at all is not known to be blank. */
+    /** The required fields this contact has blank. A field it doesn't have at all is not known to be blank: see unanswered(). */
     public static function blank(RegistrarProfile $profile, #[\SensitiveParameter] array $contact): array
+    { return array_values(array_filter(self::required($profile, $contact), static fn (string $field): bool => is_string($contact[$field] ?? null) && trim($contact[$field]) === '')); }
+
+    /** The required fields a registrar's answer left out. With one of them the read isn't finished. */
+    public static function unanswered(RegistrarProfile $profile, #[\SensitiveParameter] array $contact): array
+    { return array_values(array_filter(self::required($profile, $contact), static fn (string $field): bool => !is_string($contact[$field] ?? null))); }
+
+    private static function required(RegistrarProfile $profile, #[\SensitiveParameter] array $contact): array
     {
-        $value = static fn (string $field): ?string => is_string($contact[$field] ?? null) ? trim($contact[$field]) : null;
-        $state = $profile->stateRequired || in_array(strtoupper($value('country') ?? ''), self::STATE_REQUIRED_COUNTRIES, true);
-        return array_values(array_filter(self::FIELDS, static fn (string $field): bool => $value($field) === ''
-            && (in_array($field, self::REQUIRED_FIELDS, true) || ($state && $field === 'state_province'))));
+        $country = is_string($contact['country'] ?? null) ? strtoupper(trim($contact['country'])) : '';
+        $state = $profile->stateRequired || in_array($country, self::STATE_REQUIRED_COUNTRIES, true);
+        return array_filter(self::FIELDS, static fn (string $field): bool => in_array($field, self::REQUIRED_FIELDS, true) || ($state && $field === 'state_province'));
     }
 
     private static function country(string $value): string
