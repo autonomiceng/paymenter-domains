@@ -55,6 +55,7 @@ its callers, and keep this list and that test together.
 | `Contracts/Reads` | `requests`: whether the request of a failed job completed, and when. `autoPayPaused`: whether only a payment pause keeps Auto Pay from a renewal invoice |
 | `Catalogue/Publication/PolicyEndings` | `parse` |
 | `Presentation/StaffTime` | `at` reads the config `domains.display_zone`: a callable that returns the zone this reader sees times in, or null for the site's. Due days and cutoffs stay on `domains.time_zone` |
+| `Management/Contacts/PhoneNumber` | `read`: the `number` and `extension` of a typed phone, or the `refusal` to show. `callingCodes`. A phone saved to the account keeps its extension in the property `phone_ext`, as `+1.2065550100 ext 123`: it counts only while `phone` is that number |
 | `Storefront/Checkout/CartLineRemoving` | an event, sent before the search removes cart line `line`: a host that offers Undo keeps the line then |
 
 A theme can also draw the domain search with `@include('domains::storefront.search-field')`: once per page, with no

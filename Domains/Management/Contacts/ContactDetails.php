@@ -15,6 +15,8 @@ final class ContactDetails
     public const REQUIRED_FIELDS = ['first_name', 'last_name', 'address1', 'city', 'postal_code', 'country', 'email_address', 'phone'];
     public const ROLES = ['registrant', 'admin', 'tech', 'auxbilling'];
     public const REQUIRED_PROPERTIES = ['address', 'city', 'state', 'zip', 'country', 'phone'];
+    /** The account property a host panel reads a phone's extension from: "+1.2065550100 ext 123". It names its number. */
+    public const PHONE_EXTENSION = 'phone_ext';
     public const FIELD_LIMIT = 255;
     public const FIELDS = ['first_name', 'last_name', 'organization_name', 'address1', 'address2', 'city',
         'state_province', 'postal_code', 'country', 'email_address', 'phone'];
@@ -31,14 +33,27 @@ final class ContactDetails
         };
     }
 
+    /** The account's contact for every role, as registrars get it. */
     public static function collect(User $owner): array
+    { return array_fill_keys(self::ROLES, self::account($owner)[0]); }
+
+    /** The same contact for a form that can save it to the account: the phone keeps its extension. */
+    public static function draft(User $owner): array
     {
-        $properties = $owner->properties()->whereIn('key', [...self::REQUIRED_PROPERTIES, 'company_name', 'address2'])->pluck('value', 'key');
+        [$contact, $extension] = self::account($owner);
+        if (preg_match('/^'.preg_quote($contact['phone'], '/').' ext [0-9]{1,8}$/D', $extension)) { $contact['phone'] = $extension; }
+        return $contact;
+    }
+
+    /** @return array{array<string, string>, string} */
+    private static function account(User $owner): array
+    {
+        $properties = $owner->properties()->whereIn('key', [...self::REQUIRED_PROPERTIES, 'company_name', 'address2', self::PHONE_EXTENSION])->pluck('value', 'key');
         $get = static fn (string $key): string => is_string($properties[$key] ?? null) ? $properties[$key] : '';
         $country = self::country($get('country')); $phone = $get('phone');
         $contact = array_combine(self::FIELDS, [(string) $owner->first_name, (string) $owner->last_name, $get('company_name'),
             $get('address'), $get('address2'), $get('city'), $get('state'), $get('zip'), $country, (string) $owner->email, $phone]);
-        return array_fill_keys(self::ROLES, $contact);
+        return [$contact, $get(self::PHONE_EXTENSION)];
     }
 
     public static function missingRequiredProperties(): array
@@ -58,8 +73,8 @@ final class ContactDetails
             if (array_diff(array_keys($input), self::FIELDS)) { $errors[] = 'contacts.'.$role; }
             foreach (self::FIELDS as $field) {
                 $value = $input[$field] ?? ''; $limit = $limits[$field];
-                // A phone is sent as ASCII digits, so a typed digit in any script counts once.
-                if (!is_string($value) || ($field === 'phone' ? mb_strlen($value) : strlen($value)) > $limit || preg_match('/[\x00-\x1f\x7f]/', $value)) {
+                // A phone is sent as the number read from it, so PhoneNumber limits what is typed.
+                if (!is_string($value) || ($field !== 'phone' && strlen($value) > $limit) || preg_match('/[\x00-\x1f\x7f]/', $value)) {
                     $errors[] = 'contacts.'.$role.'.'.$field; $value = '';
                 }
                 $row[$field] = trim($value);
@@ -123,5 +138,8 @@ final class ContactDetails
 
     /** A saved phone for an edit form, in + form, so a Country change cannot re-code it. A value that does not read stays as saved. */
     public static function phoneField(string $value, string $country): string
-    { return self::readablePhone(PhoneNumber::read($value, $country)->number ?? $value, $country); }
+    {
+        $read = PhoneNumber::read($value, $country);
+        return self::readablePhone($read->number ?? $value, $country).($read->extension === null ? '' : ' ext '.$read->extension);
+    }
 }

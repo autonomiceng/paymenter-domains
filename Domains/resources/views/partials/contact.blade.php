@@ -67,9 +67,13 @@ window.domainsPhone ??= (() => {
         if (!found || !found.phone || !found.code) return;
         sync(found.code, found.country.value, found.phone.value);
     });
+    const [extension, characters, second] = [@json(\Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::EXTENSION),
+        @json(\Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::CHARACTERS), @json(\Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::SECOND)].map(pattern => new RegExp(pattern, 'iu'));
     // Count only unambiguous +1 numbers here. Leave other dialing plans to the server.
     const hint = (value, country) => {
-        if (/\p{L}/u.test(value)) return @json(\Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::DIGITS_ONLY);
+        value = value.replace(/^[\s\p{Cf}]+|[\s\p{Cf}]+$/gu, '')
+            .replace(/^tel:/i, '').replace(/^\((\+\p{Nd}+)\)/u, '$1 ').replace(extension, '$1').trim();
+        if (value && (!characters.test(value) || second.test(value))) return @json(\Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::DIGITS_ONLY);
         const digits = compact(value);
         if (!digits) return;
         // Some other +1 regions accept a seven-digit local number.
@@ -102,7 +106,7 @@ window.domainsPhone ??= (() => {
             {{-- Checkout keeps the edited phone on refusal. Its prefix follows that draft through a Livewire redraw. --}}
             @if ($field === 'phone')<span id="{{ $id }}-code" class="domains-phone__code" data-phone-code @unless ($showCode) hidden @endunless
                 @isset($modelPrefix) wire:ignore x-effect="window.domainsPhone?.sync($el, {{ $modelPrefix }}.country, {{ $modelPrefix }}.phone)" @endisset>{{ $showCode ? '+'.$callingCode : '' }}</span>@endif
-            @include('domains::partials.input', ['list'=>$field==='state_province'?$id.'-codes':null, 'model'=>isset($modelPrefix)?$modelPrefix.'.'.$field:null, 'name'=>$prefix.'['.$field.']', 'current'=>$type==='select'?strtoupper($current):$current, 'limit'=>$limits[$field], 'required'=>$isRequired, 'requiredWhen'=>$requiredWhen, 'auto'=>($section ? $section.' ' : '').$auto, 'description'=>$described, 'invalid'=>(bool)$error, 'placeholder'=>null, 'machine'=>false, 'options'=>$type==='select'?[''=>'Choose a country']+array_filter($countries, fn($key)=>$key!=='', ARRAY_FILTER_USE_KEY):null])
+            @include('domains::partials.input', ['list'=>$field==='state_province'?$id.'-codes':null, 'model'=>isset($modelPrefix)?$modelPrefix.'.'.$field:null, 'name'=>$prefix.'['.$field.']', 'current'=>$type==='select'?strtoupper($current):$current, 'limit'=>$field === 'phone' ? \Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::TYPED_LIMIT : $limits[$field], 'required'=>$isRequired, 'requiredWhen'=>$requiredWhen, 'auto'=>($section ? $section.' ' : '').$auto, 'description'=>$described, 'invalid'=>(bool)$error, 'placeholder'=>null, 'machine'=>false, 'options'=>$type==='select'?[''=>'Choose a country']+array_filter($countries, fn($key)=>$key!=='', ARRAY_FILTER_USE_KEY):null])
             @if ($field === 'state_province')
                 <datalist id="{{ $id }}-codes" data-state-codes="{{ json_encode($stateCodes) }}"
                     @if ($stateModel) x-effect="$el.replaceChildren(...({{ Js::from($stateCodes) }}[{{ $modelPrefix }}.country] || []).map(code => new Option(code, code)))" @endif>

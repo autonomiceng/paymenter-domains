@@ -6,10 +6,10 @@ require __DIR__.'/Support/owned.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Queue;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
+use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation, PhoneNumber};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ContactRecovery, OwnerSetup};
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\OrderContact;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerFormValidation};
@@ -40,16 +40,24 @@ foreach ([['206 555 0100','US','+1.2065550100'],['(206) 555-0100','CA','+1.20655
     ['0412 345 678','AU','+61.412345678'],['090-1234-5678','JP','+81.9012345678'],['02 1234 5678','IT','+39.0212345678'],
     // The country's own international prefix, digits in another script, and a mistyped area code.
     ['0011 44 20 7946 0958','AU','+44.2079460958'],['001 44 20 7946 0958','SG','+44.2079460958'],['٠٥٠ ١٢٣ ٤٥٦٧','AE','+971.501234567'],['२०६ ५५५ ०१००','US','+1.2065550100'],
-    ['206 555 0100१','US','Too many digits. Use 10 after +1.'],
-    ['155 555 5555555555','US','Too many digits. Use 10 after +1.'],
+    ['206 555 0100१','US',PhoneNumber::TOO_MANY_DIGITS],
+    ['155 555 5555555555','US',PhoneNumber::TOO_MANY_DIGITS],
     ['1 206 555 010','US','Enter 10 digits after +1.'],
     ['+44 1111 111111','GB','Check the area code and number: this is not a valid +44 number.'],['200 555 0100','US','Check the area code and number: this is not a valid +1 number.'],
     // 00 then 1 is also Singapore's own prefix 001: the two readings name different numbers, so neither is guessed.
     ['00 1 678 555 0100','SG','Enter the number with + and its country code.'],['00 1 206 555 0100','GB','+1.2065550100'],
     ['555 0100','US','Enter 10 digits after +1.'],['012','GB',$length.'9 or 10 digits after the country code +44.'],
     ['+2065550100','US','Check the area code and number: this is not a valid +20 number.'],['15 2345 6789','AR','Check the area code and number: this is not a valid +54 number.'],
-    ['20 7123 4567','','Enter the number with + and its country code.'],['call me','GB','Enter one phone number using digits only, without letters or an extension.']] as [$typed,$country,$expected]) {
+    ['20 7123 4567','','Enter the number with + and its country code.'],['call me','GB',PhoneNumber::DIGITS_ONLY]] as [$typed,$country,$expected]) {
     same($expected,$phone($typed,$country),'Phone '.$typed.' in '.($country?:'no country'));
+}
+// One list for every form, also a host panel's: an extension is read apart from the number, two numbers never become one,
+// and registrars get the number alone.
+foreach (json_decode(file_get_contents(__DIR__.'/fixtures/phones.json'),true,8,JSON_THROW_ON_ERROR) as $case) {
+    $read=PhoneNumber::read($case['typed'],$case['country']);
+    same([$case['number'],$case['extension']],[$read->number,$read->extension],'Phone '.$case['typed'].' in '.$case['country']);
+    if ($case['number']===null) { same($case['text'],$read->refusal===PhoneNumber::DIGITS_ONLY,'What is wrong with '.$case['typed']); }
+    else { same($case['number'],$phone($case['typed'],$case['country']),'Registrars get the number of '.$case['typed']); }
 }
 $wide=['country'=>'US','state_province'=>'WA','phone'=>'+１ ２０６ ５５５ ０１００']+ContactDetails::collect($user)['registrant'];
 same('2065550100',ContactDetails::validate('namesilo',OrderContact::roles($wide))['registrant']['phone'],'NameSilo counts typed digits, not their bytes');
@@ -79,8 +87,14 @@ foreach([false,true]as$save){
     $op=Domain::where('domain',$name)->sole()->operations()->sole();
     App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount);ContactRecovery::hold($op->id);
     storefrontViews();app('view')->getFinder()->flush();
+    // Correcting only the address must not lose what the account already has, so the form starts with the extension.
+    $user->properties()->where('key','phone')->update(['value'=>'+1.2065550100']);
+    $kept=$user->properties()->create(['key'=>ContactDetails::PHONE_EXTENSION,'name'=>'Phone extension','value'=>'+1.2065550100 ext 5']);
+    $page=storefrontDom((new OwnedDomainController($owners))->setup($post($op,[]),$op->domain_id)->render());
+    same('+1 206-555-0100 ext 5',$page->query('//input[@name="contact[phone]"]')->item(0)?->getAttribute('value'),'Order recovery starts from the phone with its extension');
+    $kept->delete();$user->properties()->where('key','phone')->update(['value'=>'']);
     $before=$op->fresh()->getRawOriginal();$account=ContactDetails::collect($user);
-    $contact=$account['registrant'];$contact['address1']='42 Corrected Street';$contact['phone']='+44 20 7946 0958 ext 12';
+    $contact=$account['registrant'];$contact['address1']='42 Corrected Street';$contact['phone']='+44 20 7946 0958 or 0959';
     $response=$actions->contacts($post($op,$contact,$save),$op->domain_id);
     same(422,$response->getStatusCode(),'Invalid inline recovery stays on the form');
     if (($out=$argv[1]??null) && !$save) {
@@ -91,17 +105,21 @@ foreach([false,true]as$save){
     $dom=storefrontDom($response->getContent());
     same($save?1:0,$dom->query('//input[@name="save_account"][@checked]')->length,'Account consent retained after a field error');
     same(1,$dom->query('//input[@name="contact[phone]"][@aria-invalid="true"]')->length,'Exact field error is attached to phone');
-    same('Enter one phone number using digits only, without letters or an extension.',trim($dom->query('//input[@name="contact[phone]"]/ancestor::div[@data-field][1]//p[@class="domains-error"]')->item(0)?->textContent??''),'A pasted extension is refused, not dropped');
+    same(PhoneNumber::DIGITS_ONLY,trim($dom->query('//input[@name="contact[phone]"]/ancestor::div[@data-field][1]//p[@class="domains-error"]')->item(0)?->textContent??''),'A second number is refused, not dropped');
     same('42 Corrected Street',$dom->query('//input[@name="contact[address1]"]')->item(0)->getAttribute('value'),'Submitted valid fields retained inline');
     same($before,$op->fresh()->getRawOriginal(),'Invalid whole contact preserves encrypted paid snapshot');
     same($account,ContactDetails::collect($user),'Invalid recovery cannot save account fields');
-    $contact['phone']='+1.2065550199';$response=$actions->contacts($post($op,$contact,$save),$op->domain_id);
+    $typed='+1 206-555-0199 ext 12';
+    $response=$actions->contacts($post($op,['phone'=>$typed,'city'=>'']+$contact,$save),$op->domain_id);
+    same([422,$typed],[$response->getStatusCode(),storefrontDom($response->getContent())->query('//input[@name="contact[phone]"]')->item(0)->getAttribute('value')],'Another field\'s error keeps the typed extension');
+    $contact['phone']=$typed;$response=$actions->contacts($post($op,$contact,$save),$op->domain_id);
     same(302,$response->getStatusCode(),'Valid inline recovery proceeds');$fixed=$op->fresh();
     same(['queued',null],[$fixed->state,$fixed->safe_code],'order.fix-contact: Corrected registration enters the existing queue path');
     same('42 Corrected Street',$fixed->payload['contacts']['tech']['address1'],'Whole validated order contact replaces all roles');
     same(1,count(\Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery::readmissions($fixed)),'Exactly one audited replacement');
     same($save,\Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery::readmissions($fixed)[0]['saved_account'],'Explicit account choice audited');
     same($save?'+1.2065550199':'',ContactDetails::collect($user)['registrant']['phone'],'cart.contact-saved: Account changes only with the separate checkbox');
+    same($save?'+1.2065550199 ext 12':null,$user->properties()->where('key','phone_ext')->value('value'),'The account keeps the extension beside the number');
     Queue::assertPushed(RunOperation::class,fn($job)=>$job->operationId===$fixed->id);
     $raw=$fixed->getRawOriginal();$actions->contacts($post($fixed,$contact),$fixed->domain_id);
     same($raw,$fixed->fresh()->getRawOriginal(),'Repeated submitted contact form cannot replace a queued snapshot');
@@ -115,13 +133,25 @@ $check=static fn($d)=>fn()=>\Paymenter\Extensions\Servers\Domains\Registration\E
 expect($refusal($check($known))===null&&$refusal($check($stranger))!==null,'Order setup for an unknown registrar is refused');
 same('Unsupported owner setup.',$refusal(fn()=>$ports->forDomain($stranger)),'No changes run at an unknown registrar');
 $cart=commerceCart($user);$name=placeholderComFixtureName('checkout-save-placeholder.com');commerceAdd($cart,$native->product($tlds[0],'register'),$name);
-$contact=commerceOrderContact($user);$contact['address1']='42 Account Street';
+$contact=commerceOrderContact($user);$contact['address1']='42 Account Street';$contact['phone']='(206) 555-0142 x7';
 Illuminate\Support\Once::flush();
 Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class)->set('use_credits',false)
     ->call('checkout',['contact'=>$contact,'save_account'=>true])->assertHasNoErrors();
 same('42 Account Street',ContactDetails::collect($user)['registrant']['address1'],'Checkout saves account only with explicit consent');
+same(['phone'=>'+1.2065550142','phone_ext'=>'+1.2065550142 ext 7'],$user->properties()->whereIn('key',['phone','phone_ext'])->orderBy('key')->pluck('value','key')->all(),'Checkout saves the extension too');
 same(config('app.countries.US'),$user->properties()->where('key','country')->value('value'),'Saved account country remains a native select value');
 same('42 Account Street',Domain::where('domain',$name)->sole()->operations()->sole()->payload['contacts']['tech']['address1'],'Consent preserves the validated order snapshot');
+// The next checkout corrects only the address and saves the account again.
+$cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[0],'register'),placeholderComFixtureName('checkout-address-placeholder.com'));
+app('request')->cookies->set('cart',$cart->ulid);Illuminate\Support\Once::flush();storefrontViews();app('view')->getFinder()->flush();
+$contact['phone']=storefrontDom(view('domains::checkout-contact')->render())->query('//input[@name="contact[phone]"]')->item(0)->getAttribute('value');
+same('+1 206-555-0142 ext 7',$contact['phone'],'Checkout starts from the phone with its extension');
+$contact['address1']='43 Account Street';Illuminate\Support\Once::flush();
+Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class)->set('use_credits',false)
+    ->call('checkout',['contact'=>$contact,'save_account'=>true])->assertHasNoErrors();
+same(['address'=>'43 Account Street','phone'=>'+1.2065550142','phone_ext'=>'+1.2065550142 ext 7'],$user->properties()->whereIn('key',['address','phone','phone_ext'])->orderBy('key')->pluck('value','key')->all(),'An address-only save keeps the extension');
+$user->properties()->where('key','phone')->update(['value'=>'+1.2065550143']);
+same('+1.2065550143',ContactDetails::draft($user)['phone'],"An earlier number's extension is not shown beside a new one");
 same([], $state->calls, 'Inline contact recovery performs no direct provider sends');
 same(0, $state->reads, 'Inline contact recovery performs no direct provider reads');
 $nativeSuccessful=true;echo "Inline paid contact recovery, exact errors, account consent, audit and immediate dispatch passed.\n";
