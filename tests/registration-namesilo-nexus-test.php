@@ -93,8 +93,8 @@ foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
     $notice = $dom->query('//div[@role="note"][.//a[@href="https://web.dev/articles/enable-https"]]');
     same(1, $notice->length, 'One registry notice with setup help for the order');
     $text = $notice->item(0)->textContent;
-    expect(str_contains($text, $appName) && str_contains($text, $devName) && !str_contains($text, $ordinary), 'Only affected names appear in the notice');
-    foreach (['HTTPS','valid certificate','HSTS preload'] as $term) { expect(str_contains($text, $term), 'Required registry disclosure'); }
+    expect(str_contains($text, '.app') && str_contains($text, '.dev') && !str_contains($text, '.com'), 'Only affected endings appear in the notice');
+    foreach (['secure by default','HTTPS','valid certificate','HSTS preload'] as $term) { expect(str_contains($text, $term), 'Required registry disclosure'); }
     $before = App\Models\Invoice::count();
     $page = Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class)->set('use_credits',false);
     $page->call('checkout')->assertDispatched('notify');
