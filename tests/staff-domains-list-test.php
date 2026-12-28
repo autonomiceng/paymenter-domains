@@ -24,7 +24,9 @@ $owner=App\Models\User::create(['first_name'=>'Ada','last_name'=>'Lovelace','ema
 $limited=staffUser([Staff::VIEW]);
 $name=$owner->first_name.' '.$owner->last_name;
 $number='Customer #'.$owner->id;
-$page=Livewire::actingAs($limited)->test(ListDomains::class)->assertSuccessful();
+$import=\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource::getUrl('adopt');
+Livewire::actingAs(staffUser([Staff::VIEW,Staff::ADOPT_PREVIEW]))->test(ListDomains::class)->assertSeeHtml('href="'.e($import).'"');
+$page=Livewire::actingAs($limited)->test(ListDomains::class)->assertSuccessful()->assertDontSeeHtml('href="'.e($import).'"');
 expect(!str_contains($page->html(),$owner->last_name)&&!str_contains($page->html(),$owner->email),'Domain access alone must not expose customer details');
 $page->assertSee($number)->searchTable($name)->assertCountTableRecords(0)->searchTable($owner->email)->assertCountTableRecords(0)
     ->searchTable($active->domain)->assertCanSeeTableRecords([$active]);

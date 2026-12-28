@@ -64,6 +64,9 @@ final class Value implements Htmlable
     }
     /** The staff line's closing sentence, empty for customers. */
     public function shownNote(): ?string { return $this->reader === Reader::Staff ? $this->note : null; }
+    /** A staff warning whose sentence already says what needs attention. */
+    public static function warning(string $sentence): self
+    { return new self('state', $sentence, State::NeedsReview->tone(Reader::Staff), null, null, Reader::Staff, null, state: State::NeedsReview); }
     /** The state's word without its mark, for a row whose cause the page's one notice already gives. */
     public function quiet(): self { return new self('plain', $this->word, null, null, $this->sub, null, null); }
     /** True for Checking: we wait on the registrar, so a row holding it gets the waiting edge. */

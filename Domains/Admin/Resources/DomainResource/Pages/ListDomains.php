@@ -32,6 +32,8 @@ class ListDomains extends RecordListPage
     public function getBreadcrumbs(): array { return []; }
     public function getSubNavigation(): array { return StaffTabs::domains('Domains'); }
     protected function head(): Head { return Head::make('Domains', Reader::Staff); }
+    protected function actions(): array
+    { return Staff::can(Staff::ADOPT_PREVIEW) ? [Sheet::go('adopt','Import domains',DomainResource::getUrl('adopt'))] : []; }
     /** Each held registrar account says what its paid orders wait for, with its request. A section starts with its one
      * notice, so each account gets its own section. */
     protected function notices(): array
@@ -53,7 +55,7 @@ class ListDomains extends RecordListPage
             Column::domain('domain', 'Domain')->searchable()->sortable(),
             $customer,
             Column::value('status', 'Status', fn (Domain $d): Value => Value::state(DomainDecisions::state($this->status($d)), Reader::Staff, null, 'domain-'.$d->id)),
-            Column::note('note', 'Note', fn (Domain $d): ?string => $this->note($d)['text'])->actWhen(fn (Domain $d): bool => $this->note($d)['act'])->names(fn (Domain $d): ?int => $this->status($d)['request'] ?? null)->link(fn (Domain $d): ?string => DomainNotices::requestUrl($this->status($d))),
+            Column::note('note', 'Note', fn (Domain $d): ?string => $this->note($d)['text'])->inPlace()->actWhen(fn (Domain $d): bool => $this->note($d)['act'])->names(fn (Domain $d): ?int => $this->status($d)['request'] ?? null)->link(fn (Domain $d): ?string => DomainNotices::requestUrl($this->status($d))),
             Column::value('provider_expires_at', 'Expires', fn (Domain $d): ?Value => $this->expires($d))
                 ->sortable(fn (Builder $query, string $direction): Builder => $query->orderBy('provider_expires_at', $direction)),
             Column::value('auto_renew', 'Auto-renew', fn (Domain $d): ?Value => $this->renewal($d)),

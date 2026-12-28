@@ -228,7 +228,7 @@ class AdoptDomain extends Page
                 $rows = [];
                 if (isset($pending[$id])) { $rows[] = Row::notice('loading-'.$id, Value::state(State::Checking, Reader::Staff)); }
                 if ($error = $group['error'] ?? null) {
-                    $rows[] = self::line('failed-'.$id, $error, $this->target ? null : Sheet::button(Action::make('retry'.$id)->label('Try again')->action(fn () => $this->scan($id))))->named('inventory-retry');
+                    $rows[] = Row::notice('failed-'.$id, Value::warning($error), $this->target ? null : Sheet::button(Action::make('retry'.$id)->label('Try again')->action(fn () => $this->scan($id))))->named('inventory-retry');
                 }
                 $index = 0;
                 foreach ($this->rows[$id] ?? [] as $name => $row) {
@@ -253,8 +253,7 @@ class AdoptDomain extends Page
                 $sections[] = Sheet::section($group['label'], $rows ?: [self::line('empty'.$id, 'No domains to import.')], key: 'account'.$id);
             }
             if (!$found && $query !== '' && !$pending) {
-                $missing = collect($this->accounts)->filter(fn ($a) => !empty($a['error']))->pluck('label')->join(', ', ' and ');
-                $sections[] = self::line('no-matches', 'No domains match.'.($missing ? ' The list from '.$missing.' is incomplete.' : ''));
+                $sections[] = self::line('no-matches', 'No domains match.');
             }
         }
         return $schema->components([Sheet::single($sections)]);

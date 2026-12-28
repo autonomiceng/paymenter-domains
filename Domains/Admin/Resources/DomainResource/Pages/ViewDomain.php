@@ -219,7 +219,7 @@ class ViewDomain extends RecordDetailPage
         }
         $rows=[Row::make('Reason',Value::fact(Fact::entered($why?:'No reason recorded'),$by,$when))];
         if (!isset($facts['unreadable']) && $grants->costs && array_key_exists('refund',$facts)) {
-            $refund=Row::make($facts['refund_label']??'Credit',RequestRows::text($facts['refund'],$facts['refund_sub']??null));
+            $refund=Row::make($facts['refund_label']??'Credit',RequestRows::text($facts['refund'],$facts['refund_sub']??null))->named('refund');
             if (isset($facts['invoice']) && $op->invoice_id && ($url=Facts::invoiceUrl((int)$op->invoice_id))) {
                 $refund->actions(Sheet::link('refund_invoice',Facts::invoiceName((int)$op->invoice_id),$url));
             }

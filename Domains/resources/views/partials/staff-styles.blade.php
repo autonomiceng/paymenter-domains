@@ -398,6 +398,25 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-setting-editor .domains-split:has(.domains-editor-contacts){max-width:48rem}
 .domains-editor{padding:24px;min-width:0}
 .domains-editor .fi-grid{row-gap:16px}
+.domains-contact-heading{font-size:16px;line-height:24px;font-weight:600;color:var(--panel-fg,inherit)}
+.domains-editor .fi-grid-col:has(.domains-contact-address){border-top:1px solid var(--panel-line-soft);padding-top:20px;margin-top:4px}
+.domains-renewal-years.fi-fo-field{padding-inline:24px;grid-template-columns:156px minmax(0,1fr);column-gap:16px}
+.domains-renewal-years.fi-fo-field .fi-fo-field-content-col{grid-column:auto}
+.domains-panel-row a.domains-link:not(:hover,:focus-visible){text-decoration:none}
+.domains-panel-row[data-domains-key=refund]{row-gap:0}
+.domains-panel-row[data-domains-key=refund] .domains-panel-row-a .fi-ac-link-action{min-height:0;padding:0}
+.domains-editor-fields{position:relative}
+.domains-editor-fields:has(.fi-fo-repeater-add)>.domains-srv-link{position:absolute;inset-inline-start:128px;bottom:0;display:flex;min-height:32px;align-items:center}
+.domains-editor .fi-fo-repeater-items{gap:0}
+.domains-editor .fi-fo-repeater-item{background:transparent;border:0;border-radius:0;box-shadow:none;border-top:1px solid var(--panel-line-soft)}
+.domains-editor .fi-fo-repeater-item-header{gap:12px;padding:8px 0;min-height:52px}
+.domains-editor .fi-fo-repeater-item-header-end-actions .fi-btn.fi-outlined.fi-color-danger{background:transparent;box-shadow:none;border:none;padding-inline:4px;width:auto;font-size:14px;color:var(--panel-err,#ff7385)}
+.domains-editor .fi-fo-repeater-item-header .fi-btn.fi-color-danger:hover{text-decoration:underline}
+.domains-editor .fi-fo-repeater-item-header-end-actions{margin-inline-start:auto}
+.domains-editor .fi-fo-repeater-item-header-label,.domains-record-head{display:grid;grid-template-columns:72px minmax(0,1fr) minmax(0,3fr);gap:12px}
+.domains-record-head{padding:0 140px 12px 32px;font-size:13px;color:var(--panel-fg-2)}
+.domains-editor .fi-fo-repeater-item-header-label{flex:1}
+.domains-editor .fi-fo-repeater-item-header-label>span{min-width:0;overflow-wrap:anywhere}
 .domains-editor .domains-editor-warning{margin-top:20px}
 .domains-editor .domains-form-end{margin-top:20px}
 .domains-editor .fi-fo-repeater-item-header-label{min-width:0;overflow-wrap:anywhere;white-space:normal;font-family:var(--font-mono,monospace);font-weight:400}
@@ -407,14 +426,18 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-editor .fi-fo-repeater-item-header .fi-link{min-width:44px}
 @media(max-width:639px){
 .domains-import-search,.domains-editor{padding:16px}
-.domains-sheet .domains-panel-row[data-domains-key=inventory]{grid-template-columns:minmax(0,1fr);row-gap:6px}
-.domains-sheet .domains-panel-row[data-domains-key=inventory]>.domains-panel-row-a{grid-column:1;justify-self:start}
-.domains-editor .fi-fo-repeater-item-header{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;padding:12px}
+.domains-renewal-years.fi-fo-field{padding-inline:16px;grid-template-columns:minmax(0,1fr)}
+.domains-sheet .domains-panel-row[data-domains-key=inventory]{grid-template-columns:minmax(0,1fr) auto;gap:0 4px}
+.domains-sheet .domains-panel-row[data-domains-key=inventory] :is(.domains-panel-row-v,.domains-panel-val){display:contents}
+.domains-sheet .domains-panel-row[data-domains-key=inventory] .domains-panel-val>:first-child{grid-column:1/-1}
+.domains-sheet .domains-panel-row[data-domains-key=inventory]>.domains-panel-row-a{grid-area:2/2;justify-self:end}
+.domains-record-head{display:none}
+.domains-editor .fi-fo-repeater-item-header{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;padding:12px 0}
+.domains-editor .fi-fo-repeater-item-header-label{grid-template-columns:auto minmax(0,1fr);gap:4px 12px}
+.domains-editor .fi-fo-repeater-item-header-label>span:last-child{grid-column:1/-1}
 .domains-editor .fi-fo-repeater-item-header-start-actions{align-self:start}
 .domains-editor .fi-fo-repeater-item-header-end-actions{grid-column:2;justify-self:start;margin:0}
-.domains-editor .fi-fo-repeater-item-header .fi-link,.domains-editor .fi-btn{min-height:44px}
-{{-- Keep the text on the Remove action even when the skin normally shows just the trash icon here. --}}
-.domains-editor .fi-fo-repeater-item-header-end-actions .fi-btn.fi-outlined.fi-color-danger{width:auto;padding-inline:12px;font-size:14px}
+.domains-editor .fi-fo-repeater-item-header .fi-link,.domains-editor .fi-btn,.domains-editor-fields:has(.fi-fo-repeater-add)>.domains-srv-link{min-height:44px}
 {{-- The row is still a single record link. The customer and the status share a line. Notes keep their separate request link. --}}
 .domains-holdings-list [data-domains-table] .fi-ta-table,.domains-holdings-list .fi-ta-table tbody{display:block;width:100%;min-width:0}
 .domains-holdings-list .fi-ta-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -428,7 +451,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-provider-expires-at{grid-column:1}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-auto-renew{grid-column:2;justify-self:end}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell .fi-ta-col{min-height:0;padding:0}
-.domains-holdings-list [data-domains-table] .fi-ta-row>td:is(.fi-ta-cell-provider-expires-at,.fi-ta-cell-auto-renew) .fi-ta-text-item:has(.domains-panel-val){display:flex;align-items:baseline;gap:4px}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td:is(.fi-ta-cell-provider-expires-at,.fi-ta-cell-auto-renew) .fi-ta-text-item:has(.domains-panel-val){display:flex;align-items:center;gap:4px}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-provider-expires-at .fi-ta-text-item:has(time):before{content:"Expires"}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-auto-renew .fi-ta-text-item:has(.domains-panel-val):before{content:"Auto-renew"}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-created-at{grid-area:2/2;justify-self:end}

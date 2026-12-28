@@ -99,13 +99,13 @@ final class DomainEditActions
     private static function nameservers(Domain $d, array $m): Action
     {
         return self::edit($d,'nameservers','Edit','Edit nameservers',[
-            Textarea::make('nameservers')->label('Nameservers')->rows(4)->live(debounce:500)
-                ->helperText(fn(Get $get)=>'2 to '.$m['max'].', like ns1.example.com.'.($m['defaults']?'':' '.\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::MISSING)
+            Textarea::make('nameservers')->label('Nameservers')->rows(max(4, min(6, count($m['current'] ?? []))))->live(debounce:500)
+                ->helperText(fn(Get $get)=>'2 to '.$m['max'].', one per line.'.($m['defaults']?'':' No site defaults are set.')
                     .(($m['glueByHost']??false)&&OwnerNameservers::under($d->domain,$get('nameservers'))?' '.OwnerNameservers::GLUE_FIRST:''))
                 ->hintActions($m['defaults']?[Action::make('fill_site_default_nameservers')->label('Use site defaults')
                     ->action(fn(Set $set)=>$set('nameservers',implode("\n",$m['defaultServers'])))]:[])],
             fn(array $data)=>['nameservers'=>(string)($data['nameservers']??'')],
-            $d->domain.' at '.$m['registrar'].'. '.(($m['risk']??ManagementForms::NAMESERVERS_RISK)===ManagementForms::NAMESERVERS_RISK?'If the new nameservers aren’t set up, the customer’s website and email will stop working.':$m['risk']),['nameservers'=>implode("\n",$m['current']??[])])
+            new HtmlString(e($d->domain.' at '.$m['registrar']).'<br>'.e(($m['risk']??ManagementForms::NAMESERVERS_RISK)===ManagementForms::NAMESERVERS_RISK?'If the new nameservers aren’t set up, the customer’s website and email will stop working.':$m['risk'])),['nameservers'=>implode("\n",$m['current']??[])])
             ->modalFooterActionsAlignment(Alignment::End);
     }
     /** An unknown state needs a choice; a known one has only one next step. */
@@ -130,9 +130,9 @@ final class DomainEditActions
             $address=array_diff_key($fields,$owner);
             foreach (['organization_name','email_address','address1','address2','phone'] as $wide) { $fields[$wide]?->columnSpanFull(); }
             $form=[
-                Text::make('Owner')->weight('medium'), Text::make('Used for every contact on this domain.'),
+                Text::make(new HtmlString('<h2 class="domains-contact-heading">Owner</h2>')), Text::make('Used for every contact on this domain.'),
                 Grid::make(['default'=>2])->schema(array_values($owner)),
-                Text::make(ManagementForms::CONTACTS_RISK), Text::make('Phone and address')->weight('medium'),
+                Text::make(ManagementForms::CONTACTS_RISK), Text::make(new HtmlString('<h2 class="domains-contact-heading domains-contact-address">Phone and address</h2>')),
                 Grid::make(['default'=>2])->schema([$address['phone'],...array_values(array_diff_key($address,['phone'=>true]))]),
             ];
         }
@@ -154,28 +154,34 @@ final class DomainEditActions
         // The same fields, words and checks as the customer's page (DnsRecord); each type shows its own.
         $types=$kind==='srv'?['SRV']:array_values(array_diff($m['types'],(Profiles::of($d->registrar_key)?->separateSrv??true)?['SRV']:[]));
         $uses=[];foreach ($types as $type) { foreach (DnsRecord::fields($type) as $field=>[$name]) { $uses[$field]??=[$field==='value'?'Value':$name,[]];$uses[$field][1][]=$type; } }
-        $span=fn(Get $get)=>$get('type')==='CAA'?['lg'=>2]:1;
+        $span=['lg'=>3];
         $fields=[Select::make('type')->columnSpan($span)->label('Type')->options(array_combine($types,array_map(fn($type)=>DnsRecord::TYPES[$type][0],$types)))->default($types[0])->selectablePlaceholder(false)->live()];
         foreach ($uses as $field=>[$name,$shown]) {
             if (isset(DnsRecord::CHOICES[$field])) { continue; }
             if ($field==='value' && isset($uses['flags'])) {
                 $choices=[];
                 foreach (DnsRecord::CHOICES as $key=>$options) { $choices[]=Select::make($key)->label($uses[$key][0])->options($options)->default(DnsRecord::blank('CAA')[$key])->selectablePlaceholder(false); }
-                $fields[]=Grid::make(['default'=>2])->columnSpan(['lg'=>2])->schema($choices)->visible(fn(Get $get)=>$get('type')==='CAA');
+                $fields[]=Grid::make(['default'=>2])->columnSpan(['lg'=>6])->schema($choices)->visible(fn(Get $get)=>$get('type')==='CAA');
             }
             $input=TextInput::make($field)->label($name)->default(DnsRecord::blank('SRV')[$field])->visible(fn(Get $get)=>in_array($get('type'),$shown,true));
-            $fields[]=$input->columnSpan($span);
+            $fields[]=$input->columnSpan(match($field) {
+                'value'=>fn(Get $get)=>['lg'=>match($get('type')) { 'TXT','CAA','SRV'=>12, 'MX'=>4, default=>6 }],
+                'priority'=>['lg'=>2], default=>$span,
+            });
         }
         // A row's source is its place in the saved list, so the registrar's record ids stay server-side.
         $formRows=static fn(array $list)=>array_map(fn(array $row,int $i)=>[...DnsRecord::row($row),'_source'=>(string)$i],$list,array_keys($list));
         $rows=$formRows($m['records']??[]);
-        $records=Repeater::make('records')->hiddenLabel()->schema([...$fields,Hidden::make('_source')])->columns(4)->defaultItems(0)->maxItems(50)->addActionLabel('Add record');
+        $records=Repeater::make('records')->hiddenLabel()->schema([...$fields,Hidden::make('_source')])->columns(['lg'=>12])->defaultItems(0)->maxItems(50)->addActionLabel('Add record')->addActionAlignment(Alignment::Start);
         $records->collapsible()->collapsed(fn(Schema $item)=>isset($item->getRawState()['_source']))
-            ->itemLabel(static function(array $state): string {
+            ->collapseAllAction(fn(Action $action)=>$action->hidden())
+            ->expandAllAction(fn(Action $action)=>$action->hidden())
+            ->itemLabel(static function(array $state): string|HtmlString {
                 if (!isset($state['type'])) { return ''; }
-                $row=$state+['value'=>'','priority'=>'','weight'=>'','port'=>'','flags'=>'','tag'=>''];
+                $row=array_map(static fn($v)=>$v??'',$state)+['service'=>'','protocol'=>'','name'=>'','value'=>'','priority'=>'','weight'=>'','port'=>'','flags'=>'','tag'=>''];
                 [$value,$note]=DnsPage::value($row);
-                return implode(' · ',array_filter([$row['type'],($row['name']??'')?:'@',$value,$note],fn($part)=>$part!==null&&$part!==''));
+                $name=DnsRecord::owner($row);
+                return new HtmlString('<span>'.e($row['type']).'</span><span>'.e($name===''?'@':$name).'</span><span>'.e($value.($note?', '.lcfirst($note):'')).'</span>');
             })->live(onBlur:true)
             ->expandAction(fn(Action $action)=>$action->link()->icon(null)->label('Edit'))
             ->collapseAction(fn(Action $action)=>$action->link()->icon(null)->label('Done'));
@@ -224,7 +230,7 @@ final class DomainEditActions
         });
     }
     /** The form holds everything fixed at open, because this action rebuilds from current state at save. Bound fields must still match at save. A replayed save finds its request first, so a finished form returns it instead of a stale refusal. */
-    private static function edit(Domain $d, string $name, string $label, string $heading, array $form, \Closure $input, ?string $risk, array $fill=[], string $submit='Save', string $modal='lg', array $bound=[]): Action
+    private static function edit(Domain $d, string $name, string $label, string $heading, array $form, \Closure $input, string|HtmlString|null $risk, array $fill=[], string $submit='Save', string $modal='lg', array $bound=[]): Action
     {
         return Action::make('edit_'.$name)->label($label)->link()->modalHeading($heading)->modalDescription($risk)->modalWidth($modal)->modalSubmitActionLabel($submit)
             ->fillForm(fn()=>[...$fill,...$bound,'_nonce'=>bin2hex(random_bytes(32))])->schema([...$form,Hidden::make('_nonce')])->action(function(array $data,Action $action)use($d,$name,$input,$bound):void {

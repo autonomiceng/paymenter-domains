@@ -47,6 +47,7 @@ final class Labels
         if(RequestFacts::quietRegistrationDns($op)){
             return \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns::pending($op,$op->domain)?'Domain registered. Chosen nameservers not confirmed':null;
         }
+        if ($op->action==='auth_code_email' && $op->safe_code==='management_staff_failed') { return 'Email not confirmed'; }
         if ($op->safe_code==='management_provider_refused') { return self::refused($op->action); }
         // What the switch waits for now, as the customer's row says it.
         if ($op->safe_code==='nameservers_ds') {

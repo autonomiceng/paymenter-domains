@@ -67,8 +67,8 @@ trait BuildsList
         foreach ($columns as $c) { if (!$c instanceof Column) { throw new \InvalidArgumentException('A list column is a Column.'); } }
         foreach ($filters as $f) { if (!$f instanceof Filter) { throw new \InvalidArgumentException('A list filter is a Filter.'); } }
         if ($columns === []) { throw new \InvalidArgumentException('A list has at least one column.'); }
-        // A note is the last column, so it takes only the room the other columns leave.
-        $notes = array_filter($columns, static fn (Column $c): bool => $c->isNote());
+        // Move notes to the end unless the page places the next step beside its status.
+        $notes = array_filter($columns, static fn (Column $c): bool => $c->isNote() && !$c->keepsPosition());
         return [[...array_values(array_diff_key($columns, $notes)), ...array_values($notes)], $filters];
     }
     /** @param list<Column> $columns @param list<Filter> $filters @param \Closure(array|Model):?string $url where a row opens */
