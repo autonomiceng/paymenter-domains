@@ -107,6 +107,7 @@ $setup->call('save')->assertHasNoErrors();
 $setup->assertSet('outcome', null);
 expect($setup->get('review.review_key') !== $firstKey && $setup->get('review.review_key') !== null,
     'A stale save issues a fresh confirmation');
+expect(array_key_exists('loss', $setup->get('previousReview.com.prices.transfer:1')) && array_key_exists('loss', $setup->get('review.rows.com.prices.transfer:1')), 'Costs access shows a loss');
 same('8.50', $setup->get('previousReview.com.prices.transfer:1.after'), 'The previous proposal remains visible');
 same('10.50', $setup->get('review.rows.com.prices.transfer:1.after'), 'The updated proposal reflects the new cost');
 $setup->assertSee('$8.50')->assertSee('$10.50');
@@ -116,7 +117,7 @@ $rights = array_keys(Staff::permissions());
 $staff->role->update(['permissions' => array_values(array_diff($rights, [Staff::COSTS]))]);
 $setup->call('$refresh');
 foreach ([$setup->get('previousReview'), $setup->get('review.rows')] as $snapshot) {
-    expect(!array_key_exists('cost', $snapshot['com']['prices']['transfer:1']), 'Revoked Costs access removes wholesale from the review state');
+    same(['before', 'after', 'available', 'reason'], array_keys($snapshot['com']['prices']['transfer:1']), 'Revoked Costs access leaves nothing derived from costs in the review state');
 }
 $setup->assertSee('$8.50')->assertSee('$10.50');
 $staff->role->update(['permissions' => $rights]);

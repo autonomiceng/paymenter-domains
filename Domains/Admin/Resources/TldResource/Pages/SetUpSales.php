@@ -128,7 +128,7 @@ class SetUpSales extends RecordDetailPage
     {
         foreach ($rows as &$row) {
             foreach ($row['prices'] as &$price) {
-                unset($price['cost'], $price['profit']);
+                unset($price['cost'], $price['profit'], $price['loss']);
             }
         }
         return $rows;
