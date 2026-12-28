@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/reminders.php';
 use App\Models\NotificationTemplate;
 use Illuminate\Support\Facades\Blade;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderTemplates,RenewalReminders};
 // Every stock text, oldest first. Changed one? Add its new hash at the end here, and the one it replaces to ReminderTemplates::PREVIOUS.
 $shipped=json_decode(file_get_contents(__DIR__.'/fixtures/reminder-template-hashes.json'),true,flags:JSON_THROW_ON_ERROR);
 $previous=(new ReflectionClassConstant(ReminderTemplates::class,'PREVIOUS'))->getValue();
@@ -19,25 +19,30 @@ $row=NotificationTemplate::where('key','domains_domain_expiring')->sole();$earli
 BLADE;
 $row->update(['body'=>'Edited by staff','in_app_body'=>$earlier]);ReminderTemplates::ensure();
 same(['Edited by staff',ReminderTemplates::definitions()['domains_domain_expiring']['in_app_body']],[$row->fresh()->body,$row->fresh()->in_app_body],'An upgrade replaces an earlier stock text and keeps an edited one');
-// The email's own words: the date stays on one line, one button, and Pay whenever the customer has something to do.
+// Each state the reminder can be in: what it shows, and where its one button goes.
 $body=ReminderTemplates::definitions()['domains_domain_expiring']['body'];
-$says=static fn(array $data):string=>Blade::render($body,$data+['domain'=>'example.com','expires'=>'Jan 20, 2027','days'=>7,'invoice'=>true,'due'=>'Jan 5, 2027','invoice_on'=>null,'overdue'=>false,'complimentary'=>false,
-    'years'=>1,'amount'=>'$15.00','invoice_url'=>'/invoices/11','domain_url'=>'/domains/1','can_turn_on'=>false,'payment_failed'=>false,'last_payment'=>'Jan 19, 2027, 9:00 AM UTC','card_name'=>null,'card_problem'=>null,'charge_day'=>null,'retry_at'=>null]);
-$old='Visa ending in 4444 expired 11/2026, so Auto Pay may fail.';
+$card=['name'=>'CARD'];$bad=$card+['warning'=>'CARD-PROBLEM'];$first=['day'=>'2027-01-02','retry'=>false];$again=['retry_day'=>'2027-01-01','retry'=>true];
+$render=static fn(string $template,?array $collection,array $data=[]):string=>Blade::render($template,$data+RenewalReminders::autoPay($collection)+['domain'=>'example.com','expires'=>'EXPIRY','days'=>7,'invoice'=>true,'due'=>'DUE','invoice_on'=>null,
+    'overdue'=>false,'complimentary'=>false,'years'=>1,'amount'=>'AMOUNT','invoice_url'=>'/invoices/11','domain_url'=>'/domains/1','can_turn_on'=>false,'payment_failed'=>false,'last_payment'=>'LAST-DAY']);
+$firstDay=RenewalReminders::autoPay($first)['charge_day'];$retryDay=RenewalReminders::autoPay($again)['retry_at'];
+$label=static fn(string $mail):?string=>preg_match_all('/<a class="button[^>]*href="\/invoices\/11"[^>]*>([^<]*)</',$mail,$found)===1&&substr_count($mail,'class="button')===1 ? $found[1][0] : null;
+$pay=$label($render($body,null));
 foreach([
-    'to pay'=>[[],['$15.00','Jan 5, 2027'],'Pay'],'overdue'=>[['overdue'=>true],['$15.00','Jan 19, 2027'],'Pay'],
-    'declined'=>[['payment_failed'=>true],['Payment failed.','Jan 19, 2027'],'Pay'],
-    'charge ahead'=>[['charge_day'=>'Jan 2, 2027','card_name'=>'Visa ending in 4242'],['Visa ending in 4242','Jan 2, 2027'],'View invoice'],
-    'charge ahead, card expired'=>[['charge_day'=>'Jan 2, 2027','card_name'=>'Visa ending in 4444','card_problem'=>$old],[$old,'Jan 2, 2027'],'Pay'],
-    'charge ahead, card expired, declined'=>[['charge_day'=>'Jan 2, 2027','card_problem'=>$old,'payment_failed'=>true],['Payment failed.',$old,'Jan 2, 2027'],'Pay'],
-    'tries again'=>[['retry_at'=>'Jan 1, 2027','payment_failed'=>true],['Payment failed.','Jan 1, 2027','$15.00'],'Pay'],
-    'tries again, card expired'=>[['retry_at'=>'Jan 1, 2027','payment_failed'=>true,'card_problem'=>$old],[$old,'Jan 1, 2027'],'Pay'],
-] as $case=>[$data,$words,$button]){
-    $mail=$says($data);
-    foreach($words as $word){expect(str_contains($mail,$word),"The reminder, $case: $word is missing: ".$mail);}
-    same([1,$button],[preg_match_all('/<a class="button[^>]*>([^<]*)</',$mail,$found),$found[1][0]??null],"One button, $case");
-    same(isset($data['card_problem']),!str_contains($mail,'will charge')&&!str_contains($mail,'will try again')&&str_contains($mail,'expired 11/2026'),"No promise on an expired card, $case");
-    expect(str_contains($mail,"# example.com expires on Jan\u{a0}20,\u{a0}2027"),'The date in the heading stays on one line');
+    'to pay'=>[null,[],['DUE'],true],'overdue'=>[null,['overdue'=>true],['LAST-DAY'],true],'declined'=>[null,['payment_failed'=>true],['LAST-DAY'],true],
+    'charge ahead'=>[$first+['card'=>$card],[],['CARD',$firstDay],false],'charge ahead, bad card'=>[$first+['card'=>$bad],[],['CARD-PROBLEM',$firstDay],true],
+    'charge ahead, bad card, declined'=>[$first+['card'=>$bad],['payment_failed'=>true],['CARD-PROBLEM',$firstDay],true],
+    'tries again'=>[$again+['card'=>$card],['payment_failed'=>true],[$retryDay],true],'tries again, bad card'=>[$again+['card'=>$bad],['payment_failed'=>true],['CARD-PROBLEM',$retryDay],true],
+] as $case=>[$collection,$data,$shows,$toPay]){
+    $mail=$render($body,$collection,$data);
+    foreach(['AMOUNT',...$shows] as $fact){expect(str_contains($mail,$fact),"The reminder, $case: $fact is missing: ".$mail);}
+    foreach(array_diff(['DUE','LAST-DAY',$firstDay,$retryDay,'CARD-PROBLEM'],$shows) as $other){expect(!str_contains($mail,$other),"The reminder, $case: $other belongs to another state: ".$mail);}
+    expect($label($mail)!==null&&($label($mail)===$pay)===$toPay,"One button to the invoice, which asks for a payment only when one is needed, $case: ".$mail);
 }
+expect($render($body,null)!==$render($body,null,['payment_failed'=>true,'last_payment'=>'DUE']),'A declined payment is mentioned');
+expect(str_contains($render($body,null,['expires'=>'Jan 20, 2027']),"Jan\u{a0}20,\u{a0}2027"),'The date in the heading stays on one line');
+// Text that staff edited before still prints the earlier variables: a warning comes instead of a promise, on a first charge and on a retry.
+$retained='@if($card_warning ?? false)[{{ $charge_line }}]@elseif($charge_line ?? false)line @elseif($charge_day ?? false)day @elseif($retry_at ?? false)retry @else pay @endif';
+same(['[CARD-PROBLEM]','[CARD-PROBLEM]','line','retry','pay'],array_map(static fn(?array $collection):string=>trim($render($retained,$collection)),
+    [$first+['card'=>$bad],$again+['card'=>$bad],$first+['card'=>$card],$again+['card'=>$card],null]),'An edited template prints the card warning on a retry too');
 $nativeSuccessful=true;
 echo "reminder templates: PASS\n";

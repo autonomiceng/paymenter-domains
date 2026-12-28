@@ -66,6 +66,15 @@ final class RenewalReminders
                 'invoice_on'=>null,'overdue'=>false,'complimentary'=>false,'years'=>1,'amount'=>null,'invoice_url'=>null,'domain_url'=>url('/domains/'.$d->id),
                 'can_turn_on'=>false],...$data]];
     }
+    /** What a reminder says about Auto Pay, from DomainStates::collection(): its next day, first charge or retry, and the card. */
+    public static function autoPay(?array $collection):array
+    {
+        $card=$collection['card']??null;$day=$collection['day']??null;
+        return ['card_name'=>$card['name']??null,'card_problem'=>$card['warning']??null,
+            'charge_day'=>StaffTime::day($day),'retry_at'=>StaffTime::day($collection['retry_day']??null),
+            // A template staff have edited prints these two. A warning always has its line, on a retry too.
+            'charge_line'=>$card['warning']??(isset($day,$card['name']) ? 'Auto Pay will charge '.$card['name'].' that day.' : null),'card_warning'=>isset($card['warning'])];
+    }
     /** The before-expiry notice with invoice or auto-renew facts, or null without them. Raises the staff alerts on every check. */
     private static function billed(array $l,array $schedule,\DateTimeImmutable $now,array &$alerts,AccountBindings $bindings):?array
     {
@@ -105,13 +114,9 @@ final class RenewalReminders
             // Nothing asks for a payment the invoice page refuses now, or one already on its way. The notices ICANN requires still go out.
             if($offset===null||DomainStates::renewalHold($op,$d,$now)!==null||DomainStateInputs::processing($l['transactions'],$invoice)){return null;}
             $failed=(InvoiceMoney::latestAttempts($l['transactions'])[$invoice->id]??null)===InvoiceTransactionStatus::Failed;
-            $collection=isset($op->policy['renewal_auto_pay']) ? rescue(fn()=>DomainStates::collection($invoice,$d->service)) : null; $card=$collection['card']??null;
+            $collection=isset($op->policy['renewal_auto_pay']) ? rescue(fn()=>DomainStates::collection($invoice,$d->service)) : null;
             $data=[...$data,'payment_failed'=>$failed,'last_payment'=>StripeGateway::customerTime($invoice,DomainStates::lastPayment($op,$d,$now))->format('M j, Y, g:i A T'),
-                // A template staff have edited can still print these two.
-                'charge_line'=>isset($collection['day'],$card['name']) ? $card['warning'] ?? 'Auto Pay will charge '.$card['name'].' that day.' : null,'card_warning'=>isset($card['warning']),
-                'card_name'=>$card['name']??null,'card_problem'=>$card['warning']??null,
-                'charge_day'=>isset($collection['day']) ? StaffTime::day($collection['day']) : null,
-                'retry_at'=>StaffTime::day($collection['retry_day'] ?? null),'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice((string)$invoice->remaining),
+                ...self::autoPay($collection),'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice((string)$invoice->remaining),
                 'due'=>StaffTime::day($invoice->due_at),'overdue'=>StaffTime::pastDue($invoice->due_at,$now),'invoice_url'=>route('invoices.show',$invoice)];
         }elseif($renewOn&&!$complimentary){
             if($offset!==30){return null;}
