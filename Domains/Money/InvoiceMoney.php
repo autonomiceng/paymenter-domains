@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\InvoiceBalance;
-use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceProjection, InvoiceScope};
+use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, InvoiceProjection, InvoiceScope};
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
@@ -41,13 +41,13 @@ final class InvoiceMoney
         InvoiceScope::cover($l,(int)$op->invoice_id);
         $invoice = $l['invoices']->firstWhere('id',$op->invoice_id);
         $invoice->setRelation('items',$l['items']->where('invoice_id',$invoice->id));
-        if(!$invoice->relationLoaded('adjustmentNotes')||$invoice->wasChanged('status')&&$invoice->status===Invoice::STATUS_CANCELLED){$invoice->setRelation('adjustmentNotes',$invoice->adjustmentNotes()->orderBy('id')->lockForUpdate()->get());}
+        if(!$invoice->relationLoaded('adjustmentNotes')||$invoice->wasChanged('status')&&$invoice->status===Invoice::STATUS_CANCELLED){$invoice->setRelation('adjustmentNotes',HoldingNativeLocks::rows($invoice->adjustmentNotes()->getQuery()));}
         if ($invoice->status === Invoice::STATUS_CANCELLED) { self::requireDebt(InvoiceBalance::debt(PricingRule::minor($invoice->total),true)); return; }
         if (DB::transactionLevel() < 1 || ($l['advisory']??true) || $op->state !== 'rejected' || !$l['operations']->contains(fn($row)=>$row===$op)) {
             throw new OperationRefused(OperationFailure::PaymentReview,'Request closure isn’t confirmed. Check the request before crediting this invoice line.');
         }
         if (self::waiverNote($op,$invoice)!==null || array_key_exists(self::CLOSED_LINE_ENTITLEMENT, $op->policy ?? [])) { return; }
-        $peers = Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get();
+        $peers = HoldingNativeLocks::rows(Operation::where('invoice_id',$invoice->id));
         $cashNotes = InvoiceProjection::lockedCashNotes($invoice, $l['transactions']->where('invoice_id', $invoice->id));
         $lines = InvoiceProjection::lineAmounts($invoice, $peers, $cashNotes);
         if (isset($lines['closedLineShares'][$op->invoice_item_id])) {
@@ -137,7 +137,7 @@ final class InvoiceMoney
         InvoiceScope::cover($l, $invoiceId);
         $invoice = $l['invoices']->firstWhere('id', $invoiceId);
         if (!$invoice || (int)$invoice->user_id !== (int)$l['user']->id) { throw new OperationRefused(OperationFailure::PaymentReview,self::OWNER_CHANGED); }
-        $peers = Operation::where('invoice_id', $invoiceId)->orderBy('id')->lockForUpdate()->get();
+        $peers = HoldingNativeLocks::rows(Operation::where('invoice_id', $invoiceId));
         $record = self::lockedRecord($l, $invoiceId, $peers);
         foreach ($record['ledger'] as $entry) {
             $id = DisputeRecoveries::dispute($entry);

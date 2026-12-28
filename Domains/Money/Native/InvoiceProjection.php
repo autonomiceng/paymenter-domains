@@ -79,7 +79,7 @@ final class InvoiceProjection
         InvoiceScope::cover($l,$invoiceId);
         $invoice=$l['invoices']->firstWhere('id',$invoiceId);
         $invoice->setRelation('items',$l['items']->where('invoice_id',$invoiceId));
-        if(!$invoice->relationLoaded('adjustmentNotes')||$invoice->wasChanged('status')&&$invoice->status===Invoice::STATUS_CANCELLED){$invoice->setRelation('adjustmentNotes',$invoice->adjustmentNotes()->orderBy('id')->lockForUpdate()->get());}
+        if(!$invoice->relationLoaded('adjustmentNotes')||$invoice->wasChanged('status')&&$invoice->status===Invoice::STATUS_CANCELLED){$invoice->setRelation('adjustmentNotes',HoldingNativeLocks::rows($invoice->adjustmentNotes()->getQuery()));}
         return self::readRecord($invoice,$l['transactions']->where('invoice_id',$invoiceId),$peers,$ownerHold??AccountMoneyHolds::open($l['user'])!==[],locked:true,context:$l['money']??null);
     }
     /** Display and attention only by default. No recovery or payout authority. Locked ledger reads require the writer transaction. */

@@ -68,7 +68,7 @@ final class InvoiceTotals
     public static function lock(Invoice $invoice): Invoice
     {
         foreach (['items','adjustmentNotes'] as $relation) {
-            $invoice->setRelation($relation,$invoice->{$relation}()->orderBy('id')->lockForUpdate()->get());
+            $invoice->setRelation($relation,HoldingNativeLocks::rows($invoice->{$relation}()->getQuery()));
         }
         return $invoice;
     }
@@ -83,7 +83,7 @@ final class InvoiceTotals
         $previous=$invoice->{$relation}->firstWhere('id',$row->getRawOriginal('id'));
         if ($row->exists && !$previous) { self::refuse('This invoice entry changed. Refresh the invoice before retrying.'); }
         if ($row instanceof AdjustmentNote && $previous
-            && Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get(['id','waiver_note_id'])->contains('waiver_note_id',(int)$previous->id)) {
+            && HoldingNativeLocks::rows(Operation::where('invoice_id',$invoice->id))->contains('waiver_note_id',(int)$previous->id)) {
             self::refuse('This credit note closed a domain charge. Keep it and review the request on the Domains page.');
         }
         if ($row instanceof AdjustmentNote && !$row->exists && $row->status===null) { $row->status=AdjustmentNoteStatus::Active; }
@@ -126,7 +126,7 @@ final class InvoiceTotals
         if (!$closed || $closed->action!=='renew') { return false; }
         $service=Service::whereKey($closed->service_id)->lockForUpdate()->first();
         $domain=Domain::whereKey($closed->domain_id)->lockForUpdate()->first();
-        $peers=Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get();
+        $peers=HoldingNativeLocks::rows(Operation::where('invoice_id',$invoice->id));
         $op=$peers->firstWhere('id',$closed->id);
         if (!$op || !$domain || !$service) { return false; }
         try {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Terminal-history policy adapted from Enom d2c55e2 Services/DomainReservations.php.
 namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 
-use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyLockContext;
+use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, MoneyLockContext};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -66,7 +66,7 @@ final class DomainReservations
     {
         if (!in_array($domain->status, ['registration_rejected', 'transfer_rejected', 'cancelled'], true)
             || $domain->provider_expires_at !== null || $domain->provider_domain_id !== null) { return false; }
-        $operations = $domain->operations()->orderBy('id')->when($lock, static fn ($q) => $q->lockForUpdate())->get();
+        $operations = HoldingNativeLocks::rows($domain->operations()->getQuery(), !$lock);
         return $operations->whereIn('action', ['register', 'transfer'])->isNotEmpty()
             && !$operations->contains(static fn (Operation $op): bool => !self::resolved($op, $domain));
     }

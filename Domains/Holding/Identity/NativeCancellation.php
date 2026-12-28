@@ -86,9 +86,7 @@ final class NativeCancellation
     /** Add owned intent to cancellation checks without inventing a native cancellation row. */
     public static function withIntents(Collection $cancel,array $serviceIds,bool $advisory=false): Collection
     {
-        $rows=\Paymenter\Extensions\Servers\Domains\Models\NativeIntent::whereIn('service_id',$serviceIds)->orderBy('service_id')
-            ->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
-        return $cancel->toBase()->concat($rows);
+        return $cancel->toBase()->concat(HoldingNativeLocks::matching(\Paymenter\Extensions\Servers\Domains\Models\NativeIntent::class,'service_id',$serviceIds,$advisory));
     }
     private static function guard(int $id,string $kind,?ServiceCancellation $cancellation=null,bool $closing=false,?Service $reactivation=null): void
     {
@@ -99,14 +97,14 @@ final class NativeCancellation
         $write=static function()use($seed,$kind,$cancellation,$closing,$reactivation):void {
             $invoiceIds=InvoiceItem::where('reference_type',$seed->getMorphClass())->where('reference_id',$seed->id)->pluck('invoice_id')
                 ->merge(Operation::where('service_id',$seed->id)->whereNotNull('invoice_id')->pluck('invoice_id'))->unique()->sort()->values();
-            $invoices=HoldingNativeLocks::rows(Invoice::whereKey($invoiceIds));
-            $items=HoldingNativeLocks::rows(InvoiceItem::whereIn('invoice_id', $invoiceIds));
+            $invoices=HoldingNativeLocks::matching(Invoice::class,'id',$invoiceIds);
+            $items=HoldingNativeLocks::matching(InvoiceItem::class,'invoice_id',$invoiceIds);
             [$orders, $services]=HoldingNativeLocks::lockServices($items->where('reference_type',$seed->getMorphClass())->pluck('reference_id')->push($seed->id)->unique()->all());
             $service=$services->firstWhere('id',$seed->id);
             if(!$service){self::refuse('This domain changed while you were saving. Reload the page and try again.',(int)$seed->id,$kind);}
             DB::table('domains_native_intents')->where('service_id',$seed->id)->lockForUpdate()->get();
-            $domains=Domain::where('service_id',$seed->id)->orderBy('id')->lockForUpdate()->get();
-            $ops=Operation::where('service_id',$seed->id)->orderBy('id')->lockForUpdate()->get();
+            $domains=HoldingNativeLocks::rows(Domain::where('service_id',$seed->id));
+            $ops=HoldingNativeLocks::rows(Operation::where('service_id',$seed->id));
             // Payment rows of the locked invoices, last (HoldingNativeLocks::transactions).
             $money=HoldingNativeLocks::transactions($invoiceIds);
             if($ops->whereNotNull('invoice_id')->pluck('invoice_id')->diff($invoiceIds)->isNotEmpty()){

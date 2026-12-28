@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
+use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB};
@@ -165,7 +166,7 @@ final class StaffOperationReview
         catch(\Throwable $error){$failure=$error;throw $error;}
         finally {
             DB::transaction(function()use($failure){ $d=Domain::whereKey($this->domainId)->lockForUpdate()->firstOrFail();
-                $l=['domain'=>$d,'operations'=>$d->operations()->orderBy('id')->lockForUpdate()->get()];$this->record($l,$failure?'read_failed':'read_finished',$failure); });
+                $l=['domain'=>$d,'operations'=>HoldingNativeLocks::rows($d->operations()->getQuery())];$this->record($l,$failure?'read_failed':'read_finished',$failure); });
         }
     }
     private static function state(Operation $op,Domain $d): array

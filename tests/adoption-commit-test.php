@@ -174,7 +174,7 @@ $lateHoldingRead=false;$cancellationOrder=[];
 DB::listen(static function($query)use(&$lateHoldingRead):void{
     if(DB::transactionLevel()!==1){return;}
     $sql=strtolower($query->sql);
-    if(str_starts_with($sql,'select * from "users"')){$lateHoldingRead=false;}
+    if(str_contains($sql,'from "users" where "id" = ?')){$lateHoldingRead=false;}
     if(str_starts_with($sql,'select ')&&str_contains($sql,'from "domains_domains"')){$lateHoldingRead=true;}
 });
 ServiceCancellation::creating(static function()use(&$cancellationOrder,&$lateHoldingRead):void{$cancellationOrder[]=$lateHoldingRead;});

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
-use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
+use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, InvoiceScope};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceProjection;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use App\Models\{Invoice, InvoiceTransaction, Service, ServiceCancellation, User};
@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
 };
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
-use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -47,7 +47,8 @@ final readonly class AcquisitionRetirement
     {
         OperationClaims::outside();
         $seed=Domain::findOrFail($id);
-        FreshTransaction::run(function()use($seed,$actor,$ticket,$reason,$owner):void {
+        $step=$actor?MoneyDecisions::staffStep(...):FreshTransaction::run(...);
+        $step(function()use($seed,$actor,$ticket,$reason,$owner):void {
             $l=HoldingLocks::take($seed,$actor?(int)$actor->id:null,foreignInvoices:true);
             $d=$l['domain'];
             $s=$l['service'];
@@ -233,7 +234,7 @@ final readonly class AcquisitionRetirement
             $locked=Domain::whereKey($d->id)->lockForUpdate()->firstOrFail();
             // A concurrent closure may have released the name between discovery and the holding lock.
             try{
-                if($locked->reservation_name===null&&($closed=self::releasedClosure($locked,$locked->operations()->orderBy('id')->lockForUpdate()->get()))){
+                if($locked->reservation_name===null&&($closed=self::releasedClosure($locked,HoldingNativeLocks::rows($locked->operations()->getQuery())))){
                     $this->resolveReview($locked);
                     return $closed;
                 }

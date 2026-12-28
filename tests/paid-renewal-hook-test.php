@@ -45,7 +45,7 @@ $lockTrace = [];
 Event::listen(TransactionBeginning::class, static function () use (&$transaction): void { $transaction++; });
 DB::listen(static function ($query) use (&$transaction, &$lockTrace): void {
     if ($query->connection->transactionLevel() !== 1) { return; }
-    if (str_starts_with($query->sql, 'select * from "users" where "users"."id" in (')) {
+    if (str_contains($query->sql, 'from "users" where "id" = ?')) {
         $lockTrace[$transaction][] = 'owner lock';
     } elseif (str_starts_with($query->sql, 'update "'.OperationSchema::ATTEMPTS.'" ')) {
         if (str_contains($query->sql, '"sealed_at" = ?')) { $lockTrace[$transaction][] = 'seal'; }

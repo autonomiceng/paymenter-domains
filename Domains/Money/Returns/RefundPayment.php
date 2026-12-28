@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalCycles};
-use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
+use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, InvoiceScope};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{InvoiceBinding, UnpaidAcquisitionProof};
 
 /** Exact issued line and complete signed native funding, under HoldingLocks. No lifecycle/price inference. */
@@ -87,7 +87,7 @@ final class RefundPayment
     {
         if ($observedPeers !== null && DB::transactionLevel() > 0) { throw new \LogicException('Observed credits are only for unlocked inspection.'); }
         $ops = $op->safe_code === UnpaidAcquisitionProof::CODE
-            ? ($observedPeers ?? Operation::where('invoice_id', $op->invoice_id)->orderBy('id')->when(DB::transactionLevel() > 0, fn ($q) => $q->lockForUpdate())->get()) : [$op];
+            ? ($observedPeers ?? HoldingNativeLocks::rows(Operation::where('invoice_id', $op->invoice_id), DB::transactionLevel() === 0)) : [$op];
         return self::creditedShares($ops, $money);
     }
     /** Payment id => minor share the operations' returns recorded in the invoice money record. */
@@ -151,7 +151,7 @@ final class RefundPayment
         $advisory=$l['advisory']??false;
         if(!$advisory){$invoice->setRelation('items',$l['items']->where('invoice_id',$invoice->id));}
         $read=fn()=> $advisory?InvoiceMoney::project((int)$invoice->id):
-            InvoiceMoney::lockedRecord($l,(int)$invoice->id,Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get());
+            InvoiceMoney::lockedRecord($l,(int)$invoice->id,HoldingNativeLocks::rows(Operation::where('invoice_id',$invoice->id)));
         // Approval and sent evidence need native facts even if the gateway ledger is unreadable.
         $money=$spending?$read():InvoiceMoney::nativeEvidence($invoice,$l['transactions']->where('invoice_id',$invoice->id));
         $net=$money['N'];$total=$money['T'];

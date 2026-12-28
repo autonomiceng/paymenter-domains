@@ -2,6 +2,7 @@
 // Enom 444f31c/d1392a8 renewal funding; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Allocations;
+use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
@@ -74,7 +75,7 @@ final class RenewalFunding
             RenewalDecision::requireFunding($reservation->invoiceTotalMinor(), array_sum($reservation->postings(PostingSource::Payment)));
             $advisory=$l['advisory']??false;
             $money=$advisory?InvoiceMoney::project((int)$invoice->id,ownerHold:false):
-                InvoiceMoney::lockedRecord($l,(int)$invoice->id,Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get(),ownerHold:false);
+                InvoiceMoney::lockedRecord($l,(int)$invoice->id,HoldingNativeLocks::rows(Operation::where('invoice_id',$invoice->id)),ownerHold:false);
             RenewalDecision::requireFunding($reservation->invoiceTotalMinor(), InvoiceMoney::held($money));
         }
         return $reservation;

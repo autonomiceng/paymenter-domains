@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\InvoiceBalance;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions, StripeGateway};
-use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyOutcome, MoneyRequest};
+use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, MoneyOutcome, MoneyRequest};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationEvent, Operations, OperationWriter, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{OwnerAutoRenew, RenewalCycles, RenewalStop};
@@ -76,7 +76,7 @@ final class StaffRefund
             // Replay is a read even if a dispute now needs recovery. The anchor owns the original split.
             $replay = collect(OperationAttempts::moneyDecisions([$anchor->id]))->contains('key',$key);
             if ($replay) {
-                $peers = Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get();
+                $peers = HoldingNativeLocks::rows(Operation::where('invoice_id',$invoice->id));
                 $money = InvoiceMoney::lockedRecord($l,$invoice->id,$peers);
             } else { $money = InvoiceMoney::load($l,$invoice->id,$peers); }
             if ($prior = $money['staffRefunds'][$key]??null) {

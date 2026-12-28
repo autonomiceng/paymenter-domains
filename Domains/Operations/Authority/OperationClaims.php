@@ -3,7 +3,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
-use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
+use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, InvoiceFunding};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{ContactSetup, NewAccountLimits};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
 use Paymenter\Extensions\Servers\Domains\Operations\{
@@ -351,7 +351,7 @@ final class OperationClaims
         DB::transaction(function () use ($route): void {
             $domain = Domain::whereKey($route->domain_id)->lockForUpdate()->firstOrFail();
             if ($domain->adoptionPending()) { return; }
-            $op = Operation::where('domain_id', $domain->id)->orderBy('id')->lockForUpdate()->get()->firstWhere('id', $route->id);
+            $op = HoldingNativeLocks::rows(Operation::where('domain_id', $domain->id))->firstWhere('id', $route->id);
             if ($op) { $this->authority->expire($op); }
         });
     }
@@ -457,7 +457,7 @@ final class OperationClaims
         if ($checkCutoff) { return $this->locked((int) $claimed->id, $complete); }
         return DB::transaction(function () use ($claimed, $complete): Operation {
             $domain = Domain::whereKey($claimed->domain_id)->lockForUpdate()->firstOrFail();
-            $all = Operation::where('domain_id', $claimed->domain_id)->orderBy('id')->lockForUpdate()->get();
+            $all = HoldingNativeLocks::rows(Operation::where('domain_id', $claimed->domain_id));
             $op = $all->firstWhere('id', $claimed->id);
             return $op ? $complete($op, $domain) : $claimed->fresh();
         });
@@ -614,7 +614,7 @@ final class OperationClaims
         if ($checkCutoff) { return $this->locked($id, $hold); }
         return DB::transaction(function () use ($route, $hold): Operation {
             $held = Domain::whereKey($route->domain_id)->lockForUpdate()->firstOrFail();
-            $all = Operation::where('domain_id', $route->domain_id)->orderBy('id')->lockForUpdate()->get();
+            $all = HoldingNativeLocks::rows(Operation::where('domain_id', $route->domain_id));
             return $hold($all->firstWhere('id', $route->id), $held);
         });
     }
