@@ -4,8 +4,7 @@ Customer copy and data are registrar-neutral. Native notification templates rema
 staff-editable and use Paymenter's template audit and customer channel preferences.
 Installation creates missing keys. An upgrade renews a subject or text only when it is
 one an earlier release installed (`ReminderTemplates::EARLIER`), so text staff wrote
-stays. A change to a shipped text adds the hash of the old one to that list. An open renewal with a refused payment warns that
-the website and email will stop working if the domain goes unpaid.
+stays. A change to a shipped text adds the hash of the old one to that list.
 
 The minute runtime runs the worker (`Operations/Work/RuntimeWork`); it sends nothing to a registrar.
 One schedule covers the whole site (`ReminderSchedules`, **Domains → Settings → Expiry reminder emails**): on by

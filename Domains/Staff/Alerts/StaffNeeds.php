@@ -30,8 +30,8 @@ final class StaffNeeds
     /** A shorter outage ends without anyone, and the account's bell uses the same hour. */
     private const SILENT_AFTER = 3600;
     private const FUNDS_CODES = [...BalanceRetries::BALANCE_CODES, RenewalCode::Balance->value];
-    /** Held only because the account would not take it. Any other held request waits for its own review. */
-    private const ACCOUNT_CODES = [BalanceRetries::ACCEPTANCE_CODE, ...BalanceRetries::READ_CODES];
+    /** Held only because the account would not take it, or its requests were off (processing). Any other held request waits for its own review. */
+    private const ACCOUNT_CODES = ['processing', BalanceRetries::ACCEPTANCE_CODE, ...BalanceRetries::READ_CODES];
 
     /** @return list<array{code:string,key:string,server:int,account:string,registrar:string,count:int,since:?int,url:string}> */
     public static function read(): array

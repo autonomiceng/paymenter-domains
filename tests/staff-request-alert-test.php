@@ -55,6 +55,22 @@ same([5,null,ObligationAlerts::ACTIVE],[$failed->managementAttempt()->observatio
 same(1,$bells(),'A failed fifth read rings the staff bell');
 $later('+2 hours');$management->reconcile($op->id,$driver);
 same(1,$bells(),'The next read cannot ring it twice');
+// Another worker can save the answer after this one decided to ask. It clears what it finds, which is nothing yet.
+$settle=static fn($op)=>Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'succeeded','safe_code'=>null]);
+$during=null;NativeNotification::created(static function()use(&$during,$settle):void{if($during){[$op,$during]=[$during,null];$settle($op);}});
+foreach(['before the notice is written'=>0,'while the notice is written'=>1] as $order=>$written){
+    [$raced,$racing]=$holding(placeholderComFixtureName('request-alert-race-'.$written.'-placeholder.com'));
+    $state->fault='SetRegLock';$race=$submit($raced,$racing,'lock',['locked'=>false]);$management->run($race->id,$racing);$state->fault='';
+    foreach([1,2,3] as $read){$later('+16 minutes');$management->reconcile($race->id,$racing);}
+    $later('+45 minutes');$count=static fn()=>NativeNotification::where('user_id',$viewer->id)->where('url',$link($race))->count();
+    same(['uncertain',0],[$race->fresh()->state,$count()],'Fixture: nobody was asked yet, the answer comes '.$order);
+    $during=$written===1?$race:null;
+    Illuminate\Support\Facades\DB::transaction(static function()use($written,$settle,$race):void{
+        if($written===0){Illuminate\Support\Facades\DB::afterCommit(static fn()=>$settle($race));}
+        Paymenter\Extensions\Servers\Domains\Staff\Alerts\RequestAlerts::readback($race->fresh());
+    });
+    same(['succeeded',$written,0],[$race->fresh()->state,$count(),$unread($race)],'No check stays unread when the answer comes '.$order);
+}
 // Staff who close it as failed know no more than before, so the check stays unread for the others.
 $closer=staffUser([Staff::VIEW,'admin.domains.manage',StaffOperationReview::permission('mark_failed')]);
 $ticket=StaffOperationReview::ticket($closer->id,$op->domain_id,$op->id,'mark_failed',StaffOperationReview::stamp($op->fresh(),$op->domain->fresh()),$clock);

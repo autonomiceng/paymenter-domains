@@ -28,6 +28,10 @@ same([],$needs(),'A paid request on its way needs nobody, and a held one has its
 
 $requests(false);
 same([['requests_off:2',1,null]],$needs(),'Paid work waits while requests are off. Unpaid, free and reviewed requests don’t count');
+// A worker that meets the closed switch holds an order it had already started. It still waits for the account.
+$waits->update(['state'=>'held','safe_code'=>'processing']);
+same([['requests_off:2',1,null]],$needs(),'The row stays when the worker holds the order because requests are off');
+$waits->update(['state'=>'queued','safe_code'=>null]);
 $requests(true);
 $order('held','registrar_balance_insufficient'); $order('queued','registrar_balance_insufficient_or_unknown');
 same([['registrar_funds:2',2,null]],$needs(),'An order and a renewal wait for money at the registrar');

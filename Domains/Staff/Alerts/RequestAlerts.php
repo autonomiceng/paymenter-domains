@@ -47,18 +47,39 @@ final class RequestAlerts
     {
         try{
             if(!ChangeRequest::is($op)){return;}
-            if($op->state==='succeeded'||ManagementEvidence::unchanged(ManagementEvidence::outcome($op))){self::checked($op);}
-            // Staff who mark a change as failed already know; History says who and why.
-            if(ManagementEvidence::staffFailed($op)){return;}
-            $status=RequestStatus::key(RequestStatus::readsAs($op->state,$op->safe_code));
-            if(!isset(self::WORDS[$status])){return;}
-            // Automatic checks and retries are still working on these, so staff have nothing to do yet.
-            if($status==='under_review'&&($op->state==='uncertain'?RegistrarCheck::ahead($op,app(Clock::class)->now()->getTimestamp()):ManagementEvidence::recoverable($op))){return;}
-            // A change that ended with another step's refusal sent nothing itself: that step's notice tells it.
-            if($status==='failed'&&ManagementSequence::linked($op->policy['management'])&&!$op->managementAttempt()?->recorded()){return;}
-            $id=(int)$op->id;
-            StaffAlert::afterCommit(static fn()=>self::send($op,$status,'request:'.$id.':'.$status),['operation_id'=>$id]);
+            if(self::answered($op)){self::checked($op);}
+            if(($status=self::asks($op))===null){return;}
+            self::tell($op,$status,static fn(Operation $now)=>self::asks($now)===$status?'request:'.$now->id.':'.$status:null,self::answered(...));
         }catch(\Throwable){Log::warning('Registrar request notice could not be prepared.',['operation_id'=>$op->id]);}
+    }
+    private static function answered(Operation $op): bool
+    { return $op->state==='succeeded'||ManagementEvidence::unchanged(ManagementEvidence::outcome($op)); }
+    /** The notice this change needs as it stands, a key of WORDS, or null. */
+    private static function asks(Operation $op): ?string
+    {
+        // Staff who mark a change as failed already know; History says who and why.
+        if(ManagementEvidence::staffFailed($op)){return null;}
+        $status=RequestStatus::key(RequestStatus::readsAs($op->state,$op->safe_code));
+        if(!isset(self::WORDS[$status])){return null;}
+        // Automatic checks and retries are still working on these, so staff have nothing to do yet.
+        if($status==='under_review'&&($op->state==='uncertain'?RegistrarCheck::ahead($op,app(Clock::class)->now()->getTimestamp()):ManagementEvidence::recoverable($op))){return null;}
+        // A change that ended with another step's refusal sent nothing itself: that step's notice tells it.
+        if($status==='failed'&&ManagementSequence::linked($op->policy['management'])&&!$op->managementAttempt()?->recorded()){return null;}
+        return $status;
+    }
+    /** Sends after the commit, for the request as it is by then. Another worker can save the answer at any moment: before the notice,
+     * so none is written, or while it is written, when that worker found nothing to clear and this one clears it.
+     * @param \Closure(Operation):?string $key the notice's receipt key, null when the request no longer needs it
+     * @param \Closure(Operation):bool $over whether the request no longer waits for the check */
+    private static function tell(Operation $op,string $status,\Closure $key,\Closure $over): void
+    {
+        $id=(int)$op->id;
+        StaffAlert::afterCommit(static function()use($id,$status,$key,$over):void{
+            $op=Operation::find($id);
+            if($op===null||($receipt=$key($op))===null){return;}
+            self::send($op,$status,$receipt);
+            if($status==='under_review'&&($op=Operation::find($id))!==null&&$over($op)){self::checked($op);}
+        },['operation_id'=>$id]);
     }
 
     private static function paidOrder(Operation $op): bool
@@ -68,14 +89,10 @@ final class RequestAlerts
     private static function order(Operation $op): void
     {
         try{
-            $id=(int)$op->id;
             if(($op->getPrevious()['state']??null)==='held'){self::checked($op);}
             if(!$op->wasChanged('state')||$op->state!=='held'){return;}
-            StaffAlert::afterCommit(static function()use($id):void{
-                $op=Operation::find($id);
-                if($op?->state!=='held'||in_array($op->safe_code,['processing','staff_review_required'],true)||AcquisitionResult::continuation($op)?->lane!==null){return;}
-                self::send($op,'under_review','request:'.$id.':held:'.$op->transition_revision);
-            },['operation_id'=>$id]);
+            self::tell($op,'under_review',static fn(Operation $now)=>$now->state!=='held'||in_array($now->safe_code,['processing','staff_review_required'],true)||AcquisitionResult::continuation($now)?->lane!==null
+                ?null:'request:'.$now->id.':held:'.$now->transition_revision,static fn(Operation $now)=>$now->state!=='held');
         }catch(\Throwable){Log::warning('Registrar request notice could not be prepared.',['operation_id'=>$op->id]);}
     }
 
@@ -85,7 +102,11 @@ final class RequestAlerts
     }
     /** What the request was for leads, so a list of notices tells them apart. */
     private static function title(Operation $op,string $status): string { return Labels::action($op->action).self::WORDS[$status]; }
-    /** The request got its answer, so the notice that asked for a check has nothing left to ask. A failure stays unread. */
+    /** The request got its answer, so the notice that asked for a check has nothing left to ask. A failure stays unread.
+     * After the commit: a worker writing the notice until then still reads the request as unanswered. */
     private static function checked(Operation $op): void
-    { StaffAlert::clear([self::title($op,'under_review'),self::EARLIER],self::ROUTE,['record'=>(int)$op->id]); }
+    {
+        $id=(int)$op->id;$titles=[self::title($op,'under_review'),self::EARLIER];
+        StaffAlert::afterCommit(static fn()=>StaffAlert::clear($titles,self::ROUTE,['record'=>$id]),['operation_id'=>$id]);
+    }
 }
