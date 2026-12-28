@@ -69,10 +69,10 @@ final class TestReservationPolicy implements CallReservationPolicy
     {
         ['day'=>$perDay,'minute'=>$perMinute]=ApiCallLimits::read(Environment::Test,$uid);
         try {
-            $day=$uid===''?null:CallReservations::loginUsage('enom',$uid,Environment::Test);
+            ['used'=>$day,'until'=>$until]=$uid===''?['used'=>null,'until'=>null]:CallReservations::loginUsage('enom',$uid,Environment::Test);
             $minute=self::count(self::key($uid));
-        } catch(\Throwable) { $day=$minute=null; }
-        return ['day'=>$day,'day_limit'=>$perDay,'minute'=>$minute,'minute_limit'=>$perMinute];
+        } catch(\Throwable) { $day=$minute=$until=null; }
+        return ['day'=>$day,'day_until'=>$until,'day_limit'=>$perDay,'minute'=>$minute,'minute_limit'=>$perMinute];
     }
     /** Plain staff facts for one login, or only the limits when the login is not known yet. */
     public static function facts(?string $uid): string

@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountFacts;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 /** Our runaway guard. Staff caps live on the one account row for each environment and login. */
 final class ApiCallLimits
 {
@@ -54,19 +53,15 @@ final class ApiCallLimits
         }
         return (int)$value;
     }
-    public static function save(StaffSettingsReview $r,array $data): void
+    /** Inside the review's transaction (Dispatch\CallLimits). False when both limits already have these values. */
+    public static function save(Account $a,array $data): bool
     {
-        $r->local(static function()use($r,$data):void {
-            if($r->action!=='call_limits'||$r->tldId!==null){throw new \DomainException('Account call limit review required.');}
-            $a=Account::where('server_id',$r->serverId)->sole();
-            if($a->registrar_key!=='enom'){throw new \DomainException('Enom account required.');}
-            $uid=(string)$a->stable_identity;
-            if($uid===''){throw new \DomainException('Fix the API connection first.');}
-            $value=['day'=>self::number($data['day']??null),'minute'=>self::number($data['minute']??null)];
-            if(self::forAccount($a)===$value){throw new \DomainException('Call limits unchanged.');}
-            // The version before a Live minute limit refuses a saved one, so the default is not saved and a shop can go back.
-            if($a->environment==='live'&&$value['minute']===self::PER_MINUTE){unset($value['minute']);}
-            DB::table('domains_accounts')->where('id',$a->id)->update(['call_limits'=>json_encode($value,JSON_THROW_ON_ERROR)]);
-        });
+        if((string)$a->stable_identity===''){throw new \DomainException('Fix the API connection first.');}
+        $value=['day'=>self::number($data['day']??null),'minute'=>self::number($data['minute']??null)];
+        if(self::forAccount($a)===$value){return false;}
+        // The version before a Live minute limit refuses a saved one, so the default is not saved and a shop can go back.
+        if($a->environment==='live'&&$value['minute']===self::PER_MINUTE){unset($value['minute']);}
+        DB::table('domains_accounts')->where('id',$a->id)->update(['call_limits'=>json_encode($value,JSON_THROW_ON_ERROR)]);
+        return true;
     }
 }

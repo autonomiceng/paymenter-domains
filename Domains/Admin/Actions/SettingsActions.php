@@ -64,7 +64,6 @@ final class SettingsActions
             'override'=>'Issued invoices keep their prices.',
             'seller'=>'Existing domains stay with their registrar.',
             'import'=>'Gets current costs from the registrar for the TLDs this account sells.',
-            'call_limits'=>'Shared by every connection using this login. A limit below current usage stops calls until usage drops.',
             default=>null,
         };
     }
@@ -192,7 +191,7 @@ final class SettingsActions
                 array_push($fields,...$sellerFields);
             }
             if($name==='configure'){array_push($fields,...self::connectionFields($server));}
-            if($name==='call_limits'){array_push($fields,...self::callLimitFields($server,$at));}
+            if($name==='call_limits'){array_push($fields,...CallLimitFields::make(Account::where('server_id',$server)->firstOrFail(),$at));}
             if(!in_array($name,['default_pricing','override',...Review::NO_REASON],true)){$fields[]=FieldRules::reason()->visible($sellerSubmit);}
             if(($help=self::details($name))!==null){(collect($fields)->last(fn($f)=>$f instanceof Checkbox&&in_array($f->getName(),['verified','confirmed'],true))
                 ??collect($fields)->first(fn($f)=>$f instanceof Select||$f instanceof Textarea))?->hintAction(HelpHint::make($help));}
@@ -200,7 +199,7 @@ final class SettingsActions
             $cannotEnable=fn()=>$name==='processing'&&!$on()&&!app(AccountBindings::class)->configurationAvailable($server);
             $registrar=fn()=>AccountPageReads::get(self::class.'.registrar', $server, fn()=>Account::where('server_id',$server)->value('registrar_key'));
             // Setup buttons that can't run are hidden, not disabled (layout.md section 6).
-            $blocked=fn()=>$cannotEnable()||($name==='configure'&&!app(StaffSettingsWrites::class)->connectionAvailable($registrar()))||($name==='probe'&&!app(StaffSettingsWrites::class)->connectionAvailable((string)$registrar()))||($name==='call_limits'&&!Profiles::of($registrar())?->editableCallLimits);
+            $blocked=fn()=>$cannotEnable()||($name==='configure'&&!app(StaffSettingsWrites::class)->connectionAvailable($registrar()))||($name==='probe'&&!app(StaffSettingsWrites::class)->connectionAvailable((string)$registrar()))||($name==='call_limits'&&!Profiles::of($registrar()));
             $turn=fn()=>$on()?'Turn off':'Turn on';
             // Turning New sales off offers the whole move to the account that can take the most. The write counts again.
             $plan=self::cached(static fn():?array=>$name==='sales'&&$on()?SalesSetup::routed()?->salesOff($server):null);
@@ -220,9 +219,9 @@ final class SettingsActions
                 $name==='seller'&&$tld!==null=>fn()=>self::sellerDescription((int)$tld,$policy()?->server_id,$selectable()),
                 default=>self::description($name),
             };
-            $confirm=match(true){$name==='call_limits'=>false,$switch=>$on,$name==='probe'=>fn()=>$probeWarning()!==null,default=>self::description($name)!==null};
+            $confirm=match(true){$switch=>$on,$name==='probe'=>fn()=>$probeWarning()!==null,default=>self::description($name)!==null};
             $pricingDialog=in_array($name,['default_pricing','override'],true);
-            $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()||$name==='sales'&&$on()?'danger':'gray')->modalWidth(match($name){'call_limits'=>null,'default_pricing','override','sales'=>'2xl',default=>'lg'})
+            $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()||$name==='sales'&&$on()?'danger':'gray')->modalWidth(match($name){'default_pricing','override','sales'=>'2xl',default=>'lg'})
                 ->visible(fn()=>!($setup&&$blocked())&&(!in_array($name,Review::PUBLISHES,true)||self::canSee(Review::permission('publish')))&&self::canSee(Staff::POLICY)&&(collect(Review::rights($name))->every(fn($right)=>self::canSee($right))||($name==='override'&&self::canSee(Review::permission('remove_override')))))
                 ->requiresConfirmation($confirm)->extraModalWindowAttributes($pricingDialog?['class'=>'domains-price-dialog']:[],merge:true)
                 ->stickyModalFooter($pricingDialog)->modalAlignment($switch?\Filament\Support\Enums\Alignment::Center:($pricingDialog?\Filament\Support\Enums\Alignment::Start:null))->modalFooterActionsAlignment($switch?\Filament\Support\Enums\Alignment::Center:null)->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHeading($setup?fn()=>$switch?$turn().($name==='sales'?' new sales?':' registrar requests?'):self::setupHeading($name,$registrar()!==null):$label)
@@ -243,8 +242,7 @@ final class SettingsActions
                         $summary=app(StaffSettingsWrites::class)->run($r,$data);
                         $account=Account::where('server_id',$server)->first();
                         Notification::make()->status(($summary['audit_failed']??false)||($summary['failed']??[])!==[]||($summary['pending']??false)?'warning':'success')->title(self::savedTitle($name,$summary,$account,$setup))
-                            ->body(match($name){'default_pricing'=>self::published($summary),
-                                'call_limits'=>'Further calls wait while usage is at or above a limit.',default=>null})->send();
+                            ->body(match($name){'default_pricing'=>self::published($summary),default=>null})->send();
                         if($switch){$livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$server]));}
                     }catch(\Throwable $error){
                         $words=UnexpectedError::explain($error,$name.' setting',$tld??$server);
@@ -395,22 +393,6 @@ final class SettingsActions
             $labels=Profiles::of($registrar)->credentialLabels;
             foreach($keys as $key){$fields[]=TextInput::make($key)->label($labels[$key])->password()->revealable()->autocomplete('one-time-code')->maxLength(RegistrarRegistry::CREDENTIAL_MAX)->visible(fn($get)=>$get('registrar')===$registrar)->required();}
         }
-        return $fields;
-    }
-    /** The account's saved call limits. */
-    private static function callLimitFields(int $server,?string $at): array
-    {
-        $fields=[];
-        $account=Account::where('server_id',$server)->firstOrFail();
-        $limits=RegistrarRegistry::callLimits($account);
-        $test=$account->environment==='test';
-        // Filament casts numeric fields to floats after validating integer input.
-        $fields[]=TextInput::make('day')->label('Daily call limit')->default($limits['day']??null)->required()->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
-            ->dehydrateStateUsing(static fn($state):int=>(int)$state)
-            ->helperText($test?'Counts sends in this 24-hour window.':'Resets at midnight UTC.');
-        $fields[]=TextInput::make('minute')->label('Calls per minute')->default($limits['minute']??null)->required()->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
-            ->dehydrateStateUsing(static fn($state):int=>(int)$state)->hintAction(HelpHint::make('Higher lets more visitors search at once.'))
-            ->autofocus($at==='minute');
         return $fields;
     }
     /** The toast title after a save. A Default pricing save that left some TLDs unpublished says so, beside its warning colour. */
@@ -617,7 +599,7 @@ final class SettingsActions
     /** Dialog title: what the button does, as a question. */
     private static function setupHeading(string $name,bool $connected): string
     {
-        return match(true){$name==='default_pricing'=>'Edit default pricing',$name==='call_limits'=>'Edit our call limits',
+        return match(true){$name==='default_pricing'=>'Edit default pricing',$name==='call_limits'=>'Edit call limits',
             default=>self::setupLabel($name,$connected).'?'};
     }
     private static function submitLabel(string $name,bool $connected): string

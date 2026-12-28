@@ -35,6 +35,9 @@ final class RegistrarRegistry
     { return $registrar === 'namesilo' ? NameSiloDriver::renewalUntil($expiry) : new \DateTimeImmutable($expiry.'T00:00:00Z +1 day'); }
 
     public static function callLimits(Account $account): ?array { return ApiCallLimits::forAccount($account); }
+    /** False when nothing changed, or when this registrar's limits come from the site's configuration. */
+    public static function saveCallLimits(Account $account, array $data): bool
+    { return Profiles::of($account->registrar_key)?->editableCallLimits && ApiCallLimits::save($account, $data); }
 
     /** Enom quotes a yearly rate only, so a multi-year renewal that cost more than its quote waits for review. */
     public static function yearlyRateOnly(string $registrar): bool { return $registrar === 'enom'; }

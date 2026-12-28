@@ -273,7 +273,7 @@ class RegistrarAccount extends DetailPage
             self::fact('Renewal costs', $b['due'], RegistrarFacts::dueLine(RegistrarFacts::dueGap($a, $b)) ?? 'Next 30 days plus unsent renewals'),
         ];
     }
-    /** NameSilo's calls open as a breakdown; Enom's daily limits are edited here. @return list<array> */
+    /** Today's calls with their limits, and for NameSilo the breakdown. A paused row opens the limits at the one that stopped it. @return list<array> */
     private function calls(Account $a): array
     {
         if (!($calls = RegistrarFacts::calls($a))) { return []; }
@@ -281,12 +281,12 @@ class RegistrarAccount extends DetailPage
         // An unlisted Live account has no limits to read, and Site setup says so.
         if ($calls['value'] === RegistrarFacts::CALLS_UNREAD && AccountChecklist::unlisted($a)) { $calls['sub'] = null; }
         $row = [...self::fact('API calls', $calls['value'], $calls['sub'], $calls['help']), 'tone' => $calls['tone'], 'state' => $calls['state']];
-        if (Profiles::of($a->registrar_key)?->editableCallLimits) {
-            $minute = RegistrarFacts::minute($a);
-            // One dialog holds both limits. This row opens it at Calls per minute.
-            $edit = SettingsActions::setup($this->account, $this->reviewStamp, 'call_limits', 'minute'); $waited = $minute['waited'] ?? null;
-            return [[...$row, 'edit' => true, 'buttons' => [$this->setup('call_limits')]], ...($minute === null ? [] : [[...self::fact('Calls this minute', $minute['value'], $waited),
-                'edit' => $waited === null, 'buttons' => [$waited === null ? $edit : Sheet::button($edit->label('Raise limit'))]]])];
+        $editable = Profiles::of($a->registrar_key)?->editableCallLimits;
+        $edit = $this->limits('API calls', match (true) { $calls['state'] === State::SearchPaused => 'search', $editable && $calls['state'] === State::Paused => 'day', default => null });
+        if ($editable) {
+            $minute = RegistrarFacts::minute($a); $waited = $minute['waited'] ?? null;
+            return [[...$row, 'buttons' => [$edit]], ...($minute === null ? [] : [[...self::fact('Calls this minute', $minute['value'], $waited),
+                'buttons' => [$this->limits('Calls this minute', $waited === null ? null : 'minute', 'minute')]]])];
         }
         return [[...$row, 'buttons' => [self::short(Action::make('api_calls')->label('View calls')->modalWidth('md')
             ->modalHeading('API calls, today (UTC)')
@@ -294,7 +294,13 @@ class RegistrarAccount extends DetailPage
                 Staff::requireView();
                 return view('domains::admin.api-calls', ['calls'=>RegistrarFacts::nameSiloCalls($this->record())]);
             })
-            ->modalSubmitAction(false)->modalCancelActionLabel('Close'), 'View')]]];
+            ->modalSubmitAction(false)->modalCancelActionLabel('Close'), 'View'), $edit]]];
+    }
+    /** Edit call limits, opened at $at. $reached is the limit that stopped calls, which the button then offers to raise. */
+    private function limits(string $row, ?string $reached, ?string $at = null): Action
+    {
+        $edit = SettingsActions::setup($this->account, $this->reviewStamp, 'call_limits', $reached ?? $at);
+        return $reached === null ? Sheet::edit($edit, $row) : self::named(Sheet::button($edit->label('Raise limit')), 'Raise limit: '.$row);
     }
     /** The switch row's count of open requests, a button to exactly those rows of the list. Null with none open. */
     private function openRequests(): ?Action

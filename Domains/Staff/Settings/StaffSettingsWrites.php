@@ -13,9 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, AccountReadBudget, BalanceReads, LiveApproval, HistoryAcceptances,
 };
 use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer, CallLimits, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Installation\{FreshInstallation, Verification};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Local reviews and deliberately composed account reads; connection access defaults off. */
 class StaffSettingsWrites
@@ -61,7 +60,7 @@ class StaffSettingsWrites
         $now??=$clock->now();$r->input($data);
         if($r->action==='enom_answer'){RegistrarAnswers::record($r,$data,$now);return null;}
         if(isset(SiteRules::CHOICES[$r->action])){SiteRules::save($r,$data);return $r->action==='price_freshness'?$this->republishSold():null;}
-        if($r->action==='call_limits'){ApiCallLimits::save($r,$data);return null;}
+        if($r->action==='call_limits'){CallLimits::save($r,$data);return null;}
         if($r->action==='restore_cost'){\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost::save($r,$data);return null;}
         if($r->action==='processing'){
             if(($data['confirmed']??false)!==true){throw new \DomainException('Explicit processing confirmation required.');}

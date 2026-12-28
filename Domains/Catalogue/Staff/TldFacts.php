@@ -296,9 +296,9 @@ final class TldFacts
             if($r['action']==='catalogue_feed'){$detail[]='.'. $r['tld'].': Registrar costs checked.';}
             if($r['action']==='catalogue_facts'){$detail[]='.'. $r['tld'].': Registrar terms and requirements checked.';}
             if($r['action']==='Edit call limits'){
-                foreach(['day'=>'Daily calls','minute'=>'Calls per minute'] as $key=>$label){
+                foreach(['day'=>['Daily calls',''],'search'=>['Domain search','%'],'minute'=>['Calls per minute','']] as $key=>[$label,$unit]){
                     $old=$r['before']['call_limits'][$key]??null;$new=$r['after']['call_limits'][$key]??null;
-                    if($old!==$new){$detail[]=$label.': '.($old??'Missing').' → '.($new??'Missing');}
+                    if($old!==$new){$detail[]=$label.': '.($old===null?'Missing':$old.$unit).' → '.($new===null?'Missing':$new.$unit);}
                 }
             }
             if($r['action']==='Edit restore cost'){
