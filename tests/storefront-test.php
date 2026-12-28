@@ -142,6 +142,9 @@ foreach (['https://www.example.com/path', 'www.example.com', 'example.unoffered'
     $data = $controller->search($req(['name' => $raw], 'GET'))->getData();
     same('example', $data['sld'], 'Approved pasted-name parsing'); expect(count($data['results']) === 1, 'Safe alternative ending');
 }
+$business = $controller->search($req(['name' => 'Juniper Lane  Bakery'], 'GET'))->getData();
+same('juniperlanebakery.com', $business['results'][0]['domain'] ?? null, 'Search checks the business name as one label');
+same('www', StorefrontController::parseName('www.example')['sld'], 'Keep www when the single-label ending is not sold here');
 same('The name can be at most 63 characters.', StorefrontController::parseName(str_repeat('a', 64))['error'], 'Approved long-label copy');
 expect($controller->search($req(['name' => 'example'], 'GET'))->getData()['results'][0]['testEnvironment'], 'D7 initial idle result carries test flag');
 expect($controller->search($req([], 'GET'))->getData()['testEnvironment'] === true, 'Test mode flag without seller identity');

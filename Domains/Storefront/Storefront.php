@@ -39,6 +39,15 @@ class Storefront
     private function cache(): StorefrontCatalogueCache
     { $offers = $this->catalogue(); return new StorefrontCatalogueCache($this->clock, $offers ? $offers->cacheFence(...) : null); }
 
+    /** A typed host, before validation. Keep www when it is the name, including on known endings such as co.uk. */
+    public static function typedDomain(string $input): string
+    {
+        $name = rtrim(strtolower(trim($input)), '.');
+        if (!str_starts_with($name, 'www.')) { return $name; }
+        $host = substr($name, 4);
+        return str_contains($host, '.') && !Tld::where('tld', $host)->exists() ? $host : $name;
+    }
+
     public function endings(): array
     { return array_values(array_filter($this->catalogueEndings(), static fn ($row) => $row['terms'] || $row['transfer'] !== null)); }
 
