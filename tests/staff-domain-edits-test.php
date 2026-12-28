@@ -8,6 +8,9 @@ require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;
@@ -16,6 +19,33 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 // Each case starts from the same prepared fixture; rows, config, clock, container and fakes are restored after it.
 $fixture=get_defined_vars();
 $cases=[];
+$cases['explicit-owner-blanks']=static function()use($fixture):void{extract($fixture);
+$b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id)->sole());
+$ns15=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader($b,$exchange);
+$ctx=fn()=>requestContext($b, CallConsumer::Staff, $clock, stopOnReadFailure:true);
+$request=new ManagementRequest($b,'ns15-enom',$d->domain,'discovery',[],$d->provider_domain_id,domainId:$d->id);
+$state->contacts=array_fill_keys(['registrant','admin','tech','auxbilling'],['FirstName'=>'Synthetic','LastName'=>'Person','Address1'=>'1 Example Street','City'=>'Portland','PostalCode'=>'97201','Country'=>'US','EmailAddress'=>'synthetic@example.com','Phone'=>'+1.5035550123']);
+$normal=$state->contacts;
+$state->contacts['admin']['EmailAddress']='';
+ObservationRecords::save($d->fresh(),$ns15->discover($request,$ctx()),$clock->now(),$ns15->observationCapabilities());
+$row=strtolower((string)panelRowText($view()->html(),'Contacts'));
+expect(str_contains($row,'admin') && str_contains($row,'email') && !str_contains($row,'phone'),'The Contacts row flags only the administrative email');
+$state->contacts=$normal;
+$state->contacts['registrant']=array_replace($normal['registrant'],['FirstName'=>'','LastName'=>'','EmailAddress'=>'','Phone'=>'','OrganizationName'=>'Synthetic Org']);
+$blank=$ns15->discover($request,$ctx());
+ObservationRecords::save($d->fresh(),$blank,$clock->now(),$ns15->observationCapabilities());
+$row=strtolower((string)panelRowText($view()->assertDontSee('ObservationReader.php')->html(),'Contacts'));
+foreach (['owner','first name','last name','email','phone'] as $field) { expect(str_contains($row,$field),'The Contacts row identifies '.$field); }
+expect(!str_contains($row,'admin'),'A complete administrative contact has no warning');
+$contacts=$open('Contacts','contacts')->assertFormSet(['organization_name'=>'Synthetic Org','address1'=>'1 Example Street','email_address'=>'']);
+$state->contacts['registrant']['OrganizationName']='Changed Org';
+$changed=$ns15->discover($request,$ctx());
+ObservationRecords::save($d->fresh(),$changed,$clock->now(),$ns15->observationCapabilities());
+$count=$d->operations()->where('action','contacts')->count();
+submitStaffAction($contacts,$owners->present($d->fresh())->management['contacts']['saved']);
+same($count,$d->operations()->where('action','contacts')->count(),'A new registrar answer makes the open edit stale');
+};
+
 $cases['refusals']=static function()use($fixture):void{extract($fixture);
 expect(isset(domainPage($view()->html())['auth_code_email']),'The page has the auth code row');
 // Same refusals as the owner, and the page says what to do.
@@ -76,24 +106,24 @@ $edit('WHOIS privacy','privacy_disable')->assertNotified(ManagementForms::REQUES
 same(false,$state->enabled,"Turn a customer's WHOIS privacy on and off.");
 
 // Contacts: one contact for every role, with the owner's warning and messages.
-$contacts=$open('Contacts','contacts')->assertMountedActionModalSee(ManagementForms::CONTACTS_RISK);
+$contacts=$open('Contacts','contacts')->assertSee(ManagementForms::CONTACTS_RISK);
 $saved=$owners->present($d->fresh())->management['contacts']['saved'];
 // The editor shows the saved phone as people write it, as the customer form does.
 $readablePhone=\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::readablePhone($saved['phone'],$saved['country']);
 expect(preg_match('/^\+[0-9]{1,3}\.[0-9]+$/D',$saved['phone'])===1&&preg_match('/^\+[0-9]{1,3} /',$readablePhone)===1,'The saved phone is in registry form and reads with a space: '.$readablePhone);
-$contacts->assertActionDataSet(['phone'=>$readablePhone]);
+$contacts->assertFormSet(['phone'=>$readablePhone]);
 $count=$d->operations()->where('action','contacts')->count();
 submitStaffAction($contacts, [...$saved,'email_address'=>'not-an-email'])->assertNotified("Couldn't save this change");
 same($count,$d->operations()->where('action','contacts')->count(),'Rejected contact queues nothing');
 // A modal opened before a completed contact change must not restore the old owner email.
 $staleContacts=$open('Contacts','contacts');
 $newContact=[...$saved,'first_name'=>'Changed','email_address'=>'new-owner@example.com'];
-$freshContacts=$open('Contacts','contacts')->setActionData($newContact);$contactReplay=clone $freshContacts;
-$freshContacts->callMountedAction()->assertNotified(ManagementForms::REQUESTED);
+$freshContacts=$open('Contacts','contacts')->fillForm($newContact);$contactReplay=clone $freshContacts;
+$freshContacts->call('save')->assertNotified(ManagementForms::REQUESTED);
 $op=$last('contacts');same(['all',$newContact],[$op->payload['role'],$op->payload['contact']],'staff.contacts: Only editable contact fields reach the request');$finish($op);
-$before=Operation::count();$contactReplay->callMountedAction()->assertNotified(ManagementForms::REQUESTED);
+$before=Operation::count();$contactReplay->call('save')->assertNotified(ManagementForms::REQUESTED);
 same($before,Operation::count(),'A finished contact save stays idempotent after saved contacts change');
-$staleContacts->callMountedAction();same($before,Operation::count(),'An old contact modal cannot queue the former owner email');
+$staleContacts->call('save');same($before,Operation::count(),'An old contact modal cannot queue the former owner email');
 $staleContacts->assertNotified(Filament\Notifications\Notification::make()->danger()->title("Couldn't save this change")->body('This changed after you opened it. Reload the page and try again.'));
 
 // ICANN's transfer policy: a payment dispute, or a failed read of disputes, never withholds the unlock or the auth code.

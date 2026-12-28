@@ -25,7 +25,7 @@ app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new 
 $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
 [$heldOp,$doneOp,$longOp]=Operation::orderBy('id')->get()->all();
 // The list opens, and its filters pick their rows.
-Livewire::actingAs($viewer)->test(ListOperations::class)->assertSuccessful()->assertSee('Request #'.$heldOp->id);
+Livewire::actingAs($viewer)->test(ListOperations::class)->assertSuccessful()->assertSee(\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::action($heldOp->action).' #'.$heldOp->id);
 $filter=static function(string $name,array $value){$p=Livewire::actingAs(Auth::user())->test(ListOperations::class)->filterTable($name,$value);
     return $p->set('tableDeferredFilters',$p->get('tableFilters'))->call('applyTableFilters');};
 $filter('status',['under_review'])->assertCanSeeTableRecords([$heldOp,$longOp])->assertCanNotSeeTableRecords([$doneOp]);

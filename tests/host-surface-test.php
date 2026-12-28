@@ -38,7 +38,8 @@ Auth::setUser($user);
 // PolicyEndings and Storefront: search, prices and what a new cart line needs.
 $store = activeFixtureStorefront($offers, $native, $bindings, $eligibility, $clock);
 same('example.org', $store::typedDomain(' WWW.Example.ORG. '), 'Hosting and search check the same typed domain');
-same('www.com', $store::typedDomain('www.com'), 'Keep a domain whose name is www');
+DB::beginTransaction(); $tlds[0]->newQuery()->whereKey($tlds[0]->id)->update(['tld' => 'example']);
+same('www.example', $store::typedDomain('www.example'), 'Keep a domain whose name is www'); DB::rollBack();
 $open = $named('open');
 $ending = PolicyEndings::parse($open)['tld'];
 $has('endings()', collect($store->endings())->firstWhere('tld', $ending), 'tld', 'terms', 'transfer', 'testEnvironment');

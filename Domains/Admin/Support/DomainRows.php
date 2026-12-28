@@ -16,11 +16,14 @@ final class DomainRows
     {
         [$sub, $link] = RegistrarRows::line($fact['sub'] ?? null, 'row_'.substr(md5($label), 0, 6));
         $alert = $fact['value'] !== null && in_array($fact['tone'] ?? null, ['danger', 'warning'], true) && $sub !== null;
-        $row = Row::make($shown ?? $label, self::value($fact, $alert ? null : $sub))->key('fact_'.md5($label));
+        $value = self::value($fact, $alert ? null : $sub);
+        if (in_array($label, ['Service','Registrar'], true)) { $value = $value->linked($fact['url'] ?? null); }
+        $row = Row::make($shown ?? $label, $value)->key('fact_'.md5($label));
         if ($alert) { $row->result(Value::state($fact['tone'] === 'danger' ? State::Failed : State::NeedsReview, Reader::Staff, $sub)); }
         $progress = $fact['progress'] ?? null;
         $request = ($progress['waiting'] ?? false) && $progress['text'] === ManagementProgress::SLOW && ($url = \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request' => $progress['delayed'] ?? null])) !== null ? Sheet::link('row_request', 'Open request #'.$progress['delayed'], $url) : null;
         if (is_array($progress)) { self::progress($row, $progress, $alert, $besideAction, $request !== null); }
+        if (isset($fact['registrarWarning'])) { $row->result($fact['registrarWarning']); }
         $actions = array_values(array_filter([...$actions, $link, $request]));
         $actions = array_slice($actions, 0, Row::MAX_ACTIONS);
         if ($actions !== []) { $row->actions(...$actions); }
@@ -35,6 +38,11 @@ final class DomainRows
         if ($progress['waiting'] ?? false) {
             $state = Value::state(($progress['delayed'] ?? false) ? State::Delayed : (($progress['tone'] ?? null) === 'warning' ? State::NeedsReview : ($progress['state'] ?? State::Checking)), Reader::Staff, $linked || $progress['text'] === State::Checking->label() ? null : $text);
             return $besideAction || $linked ? $row->result($state) : $row->running($state);
+        }
+        if (!$alert && isset($progress['emailRequest'])) {
+            $url = \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request' => $progress['emailRequest']]);
+            $link = $url ? Value::fact(Fact::entered('Request #'.$progress['emailRequest']))->linked($url) : null;
+            return $row->result(Value::warning($text), $link);
         }
         return $alert ? $row : $row->result(Value::state(match ($progress['tone'] ?? null) { 'danger' => State::Failed, 'warning' => State::NeedsReview, default => State::Completed }, Reader::Staff, $progress['text'] === ManagementProgress::SAVED ? null : $text));
     }
@@ -74,7 +82,7 @@ final class DomainRows
     /** One notice for a section from its items, most urgent first: their sentences in order, with the first action.
      * A failed read says since when the records are incomplete in place of its shared reason and its times. Under it
      * staff keep any step they have, that its retries stopped, and the fixed cause or saved error the reader kept
-     * (HoldingReadRetry::reason, ReadFailure::detail). The rows below keep what was last confirmed.
+     * (HoldingReadRetry::reason, ReadFailure::detail). Diagnostic details stay in the saved read. The rows below keep what was last confirmed.
      * @param list<array{0:State,1:mixed,2:?Action}> $items */
     public static function notice(string $key, array $items, string $record, ?array $read=null): ?Row
     {
@@ -87,7 +95,6 @@ final class DomainRows
             $value = Value::stateAt(State::CouldntRead, Reader::Staff, 'Incomplete since', Fact::date($since, Reader::Staff));
             $step = implode(' ', array_filter([$said(array_filter($items, static fn (array $i): bool => RegistrarRows::sentence($i[1]) !== ($read['read_cause'] ?? null))), $stopped, $read['read_reason'] ?? null]));
             if ($step !== '') { $value = $value->note($step); }
-            if ($read['read_error'] ?? null) { $value = $value->detail(...array_filter(array_map(Fact::code(...), explode(' at ', $read['read_error'])))); }
             return Row::notice($key, $value, $action);
         }
         // A read with no failure time keeps its reason.

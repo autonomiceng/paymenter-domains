@@ -89,7 +89,7 @@ final class HistoryWords
         switch ($kind) {
             case 'nameservers':
                 $to = $this->servers($f['to']); $from = isset($f['from']) ? $this->servers($f['from']) : null;
-                return [new HtmlString(match (true) { $outcome === 'refused' => $to, $from === null || $from === $to || $outcome === 'unsent' => 'To '.$to, default => 'From '.$from.' to '.$to })];
+                return [new HtmlString(match (true) { $outcome === 'refused' => $to === e($this->registrar) ? ucfirst($to) : $to, $from === null || $from === $to || $outcome === 'unsent' => 'To '.$to, default => 'From '.$from.' to '.$to })];
             case 'contacts':
                 $names = array_values(array_unique(array_intersect_key(self::FIELDS, array_flip($f['fields'])))); $role = ['all' => '', 'auxbilling' => 'billing '][$f['role']] ?? $f['role'].' ';
                 return [ucfirst(trim($role.Str::replaceLast(', ', ' and ', implode(', ', $names))))];

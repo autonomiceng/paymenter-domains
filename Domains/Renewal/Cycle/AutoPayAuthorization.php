@@ -10,11 +10,12 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Support\{FreshTransaction, UnexpectedError};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
+use App\Enums\InvoiceTransactionStatus;
 use App\Models\{BillingAgreement, Gateway, Invoice, InvoiceItem, InvoiceTransaction, Service, ServiceCancellation};
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RenewalAuthority};
-use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
+use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, StripeGateway};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingLocks, NativeCancellation};
@@ -77,11 +78,20 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
     public function renewalAutoPayStillAllowed(int $invoiceId, array $expected): bool
     { return ($current=$this->current($invoiceId))!==null && $current===$expected; }
 
-    /** Whether Auto Pay covers an issued invoice, for the pages: the final check's answer, then the gateway's, which knows its retries. Null when either can't be read, which is not a "no". */
-    public function collects(int $invoiceId): ?bool
+    /** Whether Auto Pay covers an issued invoice, for the pages: the final check's answer, then the gateway's, which knows its retries. Null when either can't be read, which is not a "no".
+     * paused: Auto Pay may collect this invoice, but the gateway takes no payments now. Never said of an invoice it may not collect, or after a failed
+     * payment: during a pause the gateway's "no" can also mean that its retries have ended.
+     * @return array{covers:?bool,paused:bool} */
+    public function answer(int $invoiceId): array
     {
-        try { return DB::transaction(fn():?bool=>$this->current($invoiceId)===null?false:StripeGateway::covers(Invoice::findOrFail($invoiceId))); }
-        catch(\Exception $error) { UnexpectedError::log($error,'renewal Auto Pay answer',$invoiceId);return null; }
+        try {
+            return DB::transaction(function()use($invoiceId):array{
+                if($this->current($invoiceId)===null){return ['covers'=>false,'paused'=>false];}
+                $covers=StripeGateway::covers(Invoice::findOrFail($invoiceId));
+                return ['covers'=>$covers,'paused'=>$covers===false&&InvoiceMoney::postings($invoiceId)->where('status',InvoiceTransactionStatus::Failed)->doesntExist()
+                    &&rescue(StripeGateway::paused(...))===true];
+            });
+        } catch(\Exception $error) { UnexpectedError::log($error,'renewal Auto Pay answer',$invoiceId);return ['covers'=>null,'paused'=>false]; }
     }
 
     /** The whole check with plain reads: no locks and no writes. */

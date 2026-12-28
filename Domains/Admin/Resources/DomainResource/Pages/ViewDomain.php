@@ -5,7 +5,9 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pa
 use Filament\Actions\Action;
 use Filament\Forms\Components\{Checkbox, Hidden};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionMapping, AdoptionRenewalEligibility};
-use App\Admin\Resources\InvoiceResource;
+use App\Admin\Resources\{InvoiceResource, OrderResource};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffReviewHistory};
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Auth;
@@ -196,7 +198,40 @@ class ViewDomain extends RecordDetailPage
     protected function actions(): array
     {
         $d=$this->getRecord(); $this->cacheHoldingActions();
-        return [...array_filter([($this->cachedActions['restored']??null)?->extraAttributes(['data-domains-key'=>'restored'])]),\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::action($d),$this->approveComplimentaryCost($d),ComplimentaryRenewal::complimentaryRenewal($d),...(($this->notice()['sync']??false)?[]:[$this->sync_nowAction()]),...AcquisitionActions::make($d),...AcquisitionPaymentReview::actions($d),$this->customerView($d)];
+        return [...array_filter([($this->cachedActions['restored']??null)?->extraAttributes(['data-domains-key'=>'restored'])]),\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::action($d),$this->approveComplimentaryCost($d),...(($this->notice()['sync']??false)?[]:[$this->sync_nowAction()]),...AcquisitionActions::make($d),...AcquisitionPaymentReview::actions($d),$this->customerView($d),Sheet::more([ComplimentaryRenewal::complimentaryRenewal($d)])->iconButton()->icon('heroicon-m-ellipsis-horizontal')];
+    }
+    /** Only the current registrar account's rejected purchase can explain this domain. Keep the
+     * staff reason here and use the request page's payment facts and permissions. */
+    private static function rejection(Domain $d): array
+    {
+        if (!DomainDecisions::ended($d)) { return []; }
+        $op=app(OwnedDomains::class)->operation($d);
+        if ($op?->state!=='rejected') { return []; }
+        $grants=Staff::requireView();
+        $facts=RequestFacts::for($op,$grants,$d);
+        $why=$facts['reason']??null;
+        $by=$when=null;
+        foreach (StaffReviewHistory::rows($op,$grants)??[] as $event) {
+            if ($event['event']!==StaffReviewHistory::EVENTS['refund']) { continue; }
+            $why=$event['sub'];
+            $when=$event['time']?Fact::date(strtotime($event['time']),Reader::Staff):null;
+            $by='Cancelled by '.$event['by'].($when?',':'');
+        }
+        $rows=[Row::make('Reason',Value::fact(Fact::entered($why?:'No reason recorded'),$by,$when))];
+        if (!isset($facts['unreadable']) && $grants->costs && array_key_exists('refund',$facts)) {
+            $refund=Row::make($facts['refund_label']??'Credit',RequestRows::text($facts['refund'],$facts['refund_sub']??null))->named('refund');
+            if (isset($facts['invoice']) && $op->invoice_id && ($url=Facts::invoiceUrl((int)$op->invoice_id))) {
+                $refund->actions(Sheet::link('refund_invoice',Facts::invoiceName((int)$op->invoice_id),$url));
+            }
+            $rows[]=$refund;
+        }
+        $cost=$grants->costs&&!isset($facts['unreadable'])?($facts['cost']??null):null;
+        $line=$cost===null?null:($cost==='Not charged'?'Registrar not charged':'Registrar cost: '.$cost);
+        $rows[]=Row::make('Request',RequestRows::text('Request #'.$op->id,$line)->linked(DomainNotices::requestUrl(['request'=>$op->id])));
+        if (($order=$d->service?->order) && (int)$order->user_id===(int)Staff::customer($d)[1]?->id && OrderResource::canEdit($order)) {
+            $rows[]=Row::make('Order',RequestRows::text('#'.$order->id)->linked(Facts::url(fn()=>OrderResource::getUrl('edit',['record'=>$order]))));
+        }
+        return $rows;
     }
     /** A held order's Release hold and Cancel and refund, the same actions as its request page. They act on that request,
      * so they sit on its own row under the Registration notice, which keeps its one link. */
@@ -349,8 +384,17 @@ class ViewDomain extends RecordDetailPage
             }
         }
         foreach (self::ROWS as $label=>$row) { if (!$this->sheet()->shows($row)) { unset($facts[$label]); } }
-        // The answer staff expect is left out. While a read fails the registrar's own auto-renew stays, with the day it was last confirmed like the rows around it.
-        foreach (['In registrar account'=>'Yes',...($late?[]:['Registrar auto-renew'=>'Off'])] as $label=>$usual) { if (($facts[$label]['value']??null)===$usual) { unset($facts[$label]); } }
+        if (($facts['In registrar account']['value']??null)==='Yes') { unset($facts['In registrar account']); }
+        // The account's switch is independent of the customer's instruction. Only a risk of a second renewal needs attention.
+        $proof=$read['switches']['auto_renew']??null;
+        if (($proof['value']??(($facts['Registrar auto-renew']['value']??null)==='On'))===true) {
+            $slot=isset($facts['Renewal'])?'Renewal':'Registrar';
+            $at=$proof['at']??$read['last_complete_at']??null;
+            $when=$late&&$at?'was on when last read '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day($at):'is on';
+            $registrar=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::displayName($d->registrar_key)??'The registrar';
+            if (isset($facts[$slot])) { $facts[$slot]['registrarWarning']=Value::warning("Registrar auto-renew $when.", "$registrar could renew and charge us before the customer pays. Turn it off there, then use Sync now."); }
+        }
+        unset($facts['Registrar auto-renew']);
         // Reminder issues sit on Renewal, then on Open alerts, which they open when neither row exists.
         $review=$this->getAction('notice_review',false); $review=$review?->isVisible()?$review:null;
         if ($review&&!isset($facts['Renewal'])) { $facts['Open alerts']??=['value'=>['A reminder needs a check.'],'sub'=>null,'url'=>null,'tone'=>'warning','help'=>null,'demo'=>false]; }
@@ -365,8 +409,9 @@ class ViewDomain extends RecordDetailPage
         $this->heldNotice=$suspected?null:$this->requestHold($d,$edits['request']);
         $heldIn=$this->heldNotice?null:($recordsHeld?self::HELD_SECTION:array_key_first($placed));
         $items=$this->noticeItems($d,$late,$heldIn);
-        // A read problem is a notice about the records, at the top of DNS (P-NTC-5), beside when they were last read.
-        $statusIn=$readNotice?self::HELD_SECTION:(array_key_first($placed)??self::HELD_SECTION);
+        // Keep a contact read failure with the registration, away from the DNS records.
+        $readSection=($read['failed_family']??null)==='contacts'&&isset($placed['Registration'])?'Registration':self::HELD_SECTION;
+        $statusIn=$readNotice?$readSection:(array_key_first($placed)??self::HELD_SECTION);
         if ($requestStatus) {
             [$line,$requestLink]=RegistrarRows::line(DomainNotices::stepHtml($requestStatus,false),'request_status');
             $items['Registration'][]=[State::NeedsReview,$line,$requestLink];
@@ -375,7 +420,7 @@ class ViewDomain extends RecordDetailPage
         if ($suspected) { unset($items[self::HELD_SECTION]); $items['Registration'][]=[State::UnderReview,DepartureChecks::PAUSED,null]; }
         $notices=[];
         foreach ($items as $title=>$list) {
-            $readHere=$readNotice&&$title===self::HELD_SECTION;
+            $readHere=$readNotice&&$title===$readSection;
             // The head names the domain's state, so a notice in that same state gives only its cause, next step and link.
             if (!$readHere&&count($list)===1&&$list[0][0]===$this->headState()&&($line=\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarRows::sentence($list[0][1]))!==null) { $notices[$title]=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows::notice($line,null,$list[0][2]); continue; }
             if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title),$readHere?$read:null))!==null) { $notices[$title]=$row; } }
@@ -385,7 +430,8 @@ class ViewDomain extends RecordDetailPage
         $records=$this->familyRows($d,$facts,$edits);
         $sections=array_filter([$this->recordFamilies($records,$notices[self::HELD_SECTION]??null)]);
         foreach ($placed as $title=>$labels) {
-            $rows=[];
+            $rows=$title==='Registration'?self::rejection($d):[];
+            if ($rows) { $labels=['Service',...array_diff($labels,['Service'])]; }
             foreach (array_intersect($labels,array_keys($facts+$records)) as $label) { $rows[]=$records[$label]??$this->row($label,$facts[$label],$this->side($label,$facts[$label],$edits,$label===$slot?$review:null)); }
             if ($title==='Registration' && AdoptionRenewalEligibility::needsStaff($d) && !\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::adopted(['domain'=>$d])) { array_unshift($rows,$this->standardPrice($d)); }
             $held=$title==='Registration'?self::heldOrderRow($d):null;
@@ -604,6 +650,16 @@ class ViewDomain extends RecordDetailPage
     /** A family row: the saved value with the family's read state under it when the read is not complete. */
     private function familyRow(array $family, ?array $fact, array $side): Row
     {
+        if ($family['kind']==='contacts' && $family['state']==='complete' && !$family['read_failed']
+            && ($incomplete=\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteContacts($this->getRecord()))) {
+            $roles=['registrant'=>'Owner','admin'=>'Administrative contact','tech'=>'Technical contact','auxbilling'=>'Billing contact'];
+            $lines=[];
+            foreach ($incomplete['missing'] as $role=>$fields) {
+                $labels=array_map(fn($field)=>strtolower(DomainEditActions::CONTACT[$field]),$fields);
+                $lines[]=$roles[$role].' is missing '.implode(', ', $labels).'.';
+            }
+            $fact['value']=Value::state(State::NeedsReview,Reader::Staff,implode(' ',$lines));
+        }
         if ($family['moving']??false) { return DomainRows::row($family['label'],['value'=>Value::state(State::Checking,Reader::Staff)])->named('dns'); }
         // With nothing saved yet, a read on its way says Checking, as the customer's row does. Saved data that can't be read keeps its next step, and a change that failed keeps its text.
         $checking=in_array($fact['value']??null,[null,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ],true)&&!in_array($fact['sub']??null,[DomainDecisions::CHECK_KEY,DomainDecisions::LATER],true)&&empty($fact['stopped'])&&DomainRows::family($family)->waits();
@@ -635,8 +691,14 @@ class ViewDomain extends RecordDetailPage
         if ($label==='Open alerts') { return $review?[$review]:[]; }
         if ($this->departureSuspected()&&in_array($label,['Transfer lock','Email auth code','Contacts','Nameservers'],true)) { $this->blocked[$label]=true; return [Sheet::button(Action::make('paused_'.md5($label))->label(self::blockedLabel($label,$fact)))]; }
         $side=array_map(fn(Action $action)=>in_array($action->getLabel(),['Edit','Change'],true)?Sheet::edit($action,$label):Sheet::button($action),$this->sheet()->action(self::ROWS[$label]??'')!==null?$edits['rows'][$label]??[]:[]);
+        if (in_array($label,['Contacts','DNS records'],true)) {
+            foreach ($side as $edit) {
+                $url=Facts::url(fn()=>DomainResource::getUrl('settings',['record'=>$this->getRecord(),'kind'=>substr($edit->getName(),5)]));
+                if ($url) { $edit->url($url); }
+            }
+        }
         if ($side===[]&&$edits['held']&&in_array($label,self::BLOCKED,true)) { $side[]=Sheet::button(Action::make('held_'.md5($label))->label(self::blockedLabel($label,$fact))); $this->blocked[$label]=true; }
-        if ($fact['url']&&isset(DomainDecisions::LINKS[$label])) { $side[]=Sheet::button(Sheet::link('open_'.md5($label),'View',$fact['url']))->extraAttributes(['aria-label'=>DomainDecisions::LINKS[$label]]); }
+        if ($fact['url']&&isset(DomainDecisions::LINKS[$label])&&!in_array($label,['Service','Registrar'],true)) { $side[]=Sheet::button(Sheet::link('open_'.md5($label),'View',$fact['url']))->extraAttributes(['aria-label'=>DomainDecisions::LINKS[$label]]); }
         return $side;
     }
     /** Rows whose button stays, blocked, while changes are held. */

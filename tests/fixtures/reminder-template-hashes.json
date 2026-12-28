@@ -1,0 +1,148 @@
+{
+  "domains_contact_verify": {
+    "subject": [
+      "9195790d68f912b70abd90c105f796a0d581fe55f6447d594646e58892086530"
+    ],
+    "body": [
+      "2bc91d2e755e53b2ef8d0b835addb705ef09ec29a9f5162e1e48ab726dc5b4ed",
+      "62817e7d6beb7c651d7b12faae903f81691ac17d09944bf7457340725c4143ec"
+    ],
+    "in_app_title": [
+      "dea1af47846e50e4ec8cb311127e9f8bdbb69c6cdccadd5f678e40b51acef4f4"
+    ],
+    "in_app_body": [
+      "48359f062ac1fe90cb25880fbf05dfbde9646b280beef635934e97abbdbb2db9"
+    ]
+  },
+  "domains_contact_suspended": {
+    "subject": [
+      "3eaa956fedbfc94c4b6fb856deaacf989c7d80e74db7501def2e0395c7be5183"
+    ],
+    "body": [
+      "0fafeeae92bf8e574409980f49378bd9b1e52baa6977af9f055e6544e76974a4",
+      "484643070a092e70544b57051f1322bae5299783ba0a4dadb8b6581ddf1a635f"
+    ],
+    "in_app_title": [
+      "dea1af47846e50e4ec8cb311127e9f8bdbb69c6cdccadd5f678e40b51acef4f4"
+    ],
+    "in_app_body": [
+      "48359f062ac1fe90cb25880fbf05dfbde9646b280beef635934e97abbdbb2db9"
+    ]
+  },
+  "domains_domain_expiring": {
+    "subject": [
+      "6608c3019abb7c5fe64b677b2dc61e85da4dbdaa4f32394814b56968ea7328b6"
+    ],
+    "body": [
+      "f7dd6aa3a2793e4d929f44748a94b07f6f7eda446d4f1aeeea3086a776f880a5",
+      "14f47cd123e1e84f8f2b2bbe849bf2be8c84f1a6f4c8c3d67fc1e434049f1fbe",
+      "1bd01efa5c605bde9de9ef31a54db8d51dac88d05b73058870c4e9861110b1a4"
+    ],
+    "in_app_title": [
+      "ff3b9b2b3a753b8d3e267e3799338f3c89f1ca8e0af0891c8054089c0bcad463"
+    ],
+    "in_app_body": [
+      "51fb40d1526bef22913d359f2df6af184d11cae335de36e8b08d5e67080d532d",
+      "c6b6805b6777e1bc9ef39922ca15a6cd9872758562bf270a69d4116d75baae1f",
+      "3a501465fefdb4c9ed34c8983a9f6033215e95245b9b214e41d119d14badcbc4"
+    ]
+  },
+  "domains_domain_expired": {
+    "subject": [
+      "df04086995d4680ae7a0fce3ee3d8eafcd904409e4b9584e78e9ea5b028f7d3e"
+    ],
+    "body": [
+      "657d66e6a563f8f5675aac24bb4e849489f946c32eed365e69596a00f3ef57b7"
+    ],
+    "in_app_title": [
+      "df04086995d4680ae7a0fce3ee3d8eafcd904409e4b9584e78e9ea5b028f7d3e"
+    ],
+    "in_app_body": [
+      "88ec42e655842a903f2cde797c8b2d0d7d6d36c75aebb4160d3db89861669367"
+    ]
+  },
+  "domains_transfer_code_paid": {
+    "subject": [
+      "205d77d56206ad201f41932f741141f74893c4990bbea6e15458b8013e54d22c"
+    ],
+    "body": [
+      "a7712ee1a8c051a2ea37eda9c739e307a47ca4a1e9cc1641ca7447b9869f8b50"
+    ],
+    "in_app_title": [
+      "205d77d56206ad201f41932f741141f74893c4990bbea6e15458b8013e54d22c"
+    ],
+    "in_app_body": [
+      "24fb982ad9da7dfb465f7f1e57688b1f1fd59ecad700736d168d1206c0618b3c"
+    ]
+  },
+  "domains_transfer_code_reminder": {
+    "subject": [
+      "0295b2c4e073a31e585683e2f7f4e67049965921c968bef75a65efe8ce4f12c3"
+    ],
+    "body": [
+      "c3c1e759dc12d58e6a7c405acff586325d1a54f0c24df7a7ecd4cf27fcfccbaf"
+    ],
+    "in_app_title": [
+      "205d77d56206ad201f41932f741141f74893c4990bbea6e15458b8013e54d22c"
+    ],
+    "in_app_body": [
+      "24fb982ad9da7dfb465f7f1e57688b1f1fd59ecad700736d168d1206c0618b3c"
+    ]
+  },
+  "domains_credit_removed": {
+    "subject": [
+      "3036879e4f7341bd4fc9ba5d538c414643be6d9244ef06c09d5aa2b4f55a028d"
+    ],
+    "body": [
+      "8e27c8ee2289b25e12e60391dd7bbf40b6a2441be7e31de73c1dee6f23d9a80d"
+    ],
+    "in_app_title": [
+      "bef8b3af75c0ce65709c4654408b08a1e007686de3ced005a02b8df0acf79e67"
+    ],
+    "in_app_body": [
+      "4c36a443bfadef31fa24d40d0f28835b9c08b4ba2d3626d03448b589cbb5a9d9"
+    ]
+  },
+  "domains_dispute_credit_applied": {
+    "subject": [
+      "bd91b022590c8c9abba155e81f3c50e5165040c680e1127d1c184101e2011930"
+    ],
+    "body": [
+      "45a3a31150ff0f67700e0395a11d7289c0d98676d2734f135f4cad57a152a0b9"
+    ],
+    "in_app_title": [
+      "43131480d5c9928908e26ab9c74e6bf920e1b9607403ada5cfeb34f339d41f67"
+    ],
+    "in_app_body": [
+      "4cd7e7935d9a855f2be9e32b73ef9afade422de09d170131eb98a7d06f029375"
+    ]
+  },
+  "domains_domain_order_refunded": {
+    "subject": [
+      "c21b25de187af79d34013ec2511e85019b1abb9fdc8aa78abc6982e7bd1ccbf8"
+    ],
+    "body": [
+      "c4d0fbd827934a444bf8076c86e381e6fd450b0e8fe0c51fcd776eb9b4b53720"
+    ],
+    "in_app_title": [
+      "9f14670597160084524744d3f10765422c0490b92535eb42d3627afd2b1512b9"
+    ],
+    "in_app_body": [
+      "9b8ed4ef47e9794257737c19ed873ec499fab8fbf5eb7cfdc58771e4563b033a"
+    ]
+  },
+  "domains_domain_departed": {
+    "subject": [
+      "7f16507b156bb55f5b929294b9aa210d2d6f51943e6fbe2c9ccf3be7e6ad6417"
+    ],
+    "body": [
+      "65a4ce12e83c91691ca11ebba9734631e98a144ff084f0302541ab2f981ccf21"
+    ],
+    "in_app_title": [
+      "7f16507b156bb55f5b929294b9aa210d2d6f51943e6fbe2c9ccf3be7e6ad6417"
+    ],
+    "in_app_body": [
+      "61df8cbd1f4d01f31950ce0965ed7fc0233cfe032c3281ea2676528a567b5532"
+    ]
+  }
+}

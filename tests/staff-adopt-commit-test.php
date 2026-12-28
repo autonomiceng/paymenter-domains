@@ -76,7 +76,9 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     config(['domains.adoption.enabled'=>true]);
     DB::table('properties')->where('id',$property->id)->update(['key'=>'other']);
     DB::table('domains_prices')->where('action','renew')->update(['cost_enabled'=>null]);
-    $capture('offline', $open($full));
+    $offline = $open($full);
+    $capture('offline', $offline);
+    $capture('no-matches', $offline->set('domainSearch','absent.example'));
     $otherWire->down = false;
     $page = $draw($full); $capture('loading',$page);
     $capture('list',$page->call('scan')->call('scan'));
@@ -133,6 +135,11 @@ same([$before[0], $before[1]+1], [count($wire->calls), $otherWire->calls], 'Seco
 expect(isset($page->get('accounts')[$ns]['error']), 'One account down');
 same($service->id, $page->get('rows')[$enom]['example.com']['service'], 'import.list: Matching service on the other account is usable');
 same($listed+1, $used(), 'List charged to the background reads');
+$callsBeforeSearch = [count($wire->calls), $otherWire->calls];
+$page->set('domainSearch','STUDIO')->assertSee('studio.com')->assertDontSee('example.com');
+$page->set('domainSearch','absent.example')->assertDontSee('studio.com')->assertSee('NameSilo');
+$page->set('domainSearch','')->assertSee('example.com');
+same($callsBeforeSearch,[count($wire->calls), $otherWire->calls],'Filtering the loaded inventory never reads the registrar');
 $otherWire->down = false; $calls = count($wire->calls);
 $page->call('scan',$ns);
 same($calls, count($wire->calls), 'Retry only the failed account');

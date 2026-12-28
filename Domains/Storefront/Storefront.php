@@ -45,7 +45,7 @@ class Storefront
         $name = rtrim(strtolower(trim($input)), '.');
         if (!str_starts_with($name, 'www.')) { return $name; }
         $host = substr($name, 4);
-        // Only registration search accepts a bare label such as www.my-shop for my-shop.com.
+        // Only registration search accepts a bare label such as www.example for example.com.
         if (!$allowLabel && !str_contains($host, '.')) { return $name; }
         return Tld::where('tld', $host)->exists() ? $name : $host;
     }

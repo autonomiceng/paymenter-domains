@@ -99,11 +99,6 @@
 .fi-ta-text-item.domains-person,.domains-person>.fi-ta-text-item{max-width:24ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .domains-cut{display:block;white-space:normal;overflow-wrap:break-word}
 .domains-name-cell{display:block;white-space:nowrap}
-.fi-ta-text-description:has(>.domains-owner-step){display:none}
-@media(max-width:639px){
-.domains-owner-only,.domains-note-cell a:has(.domains-owner-only){display:none}
-.fi-ta-text-description:has(>.domains-owner-step){display:block;white-space:nowrap;font-family:var(--font-sans,system-ui)}
-}
 .domains-list-note{white-space:normal}
 a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-list-note)>.fi-ta-text-item{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 {{-- Filament draws each table text item as a line-clamp -webkit-box, which paints no "...". Ours are plain blocks. --}}
@@ -126,7 +121,7 @@ a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-l
    once the rows have scrolled under it, it casts an edge shadow. Browsers without scroll timelines skip the shadow. --}}
 [data-domains-table] .fi-ta-content-ctn{overflow-x:auto}
 @media(max-width:1279px){[data-domains-table] .fi-ta-table{width:max-content;min-width:100%}}
-{{-- Every column but Note sizes to its content on one line. Note is the last column and takes only the room left:
+{{-- Every column but Note sizes to its content on one line. Note takes only the room left:
    it shortens with '...' and the reveal shows it in full. A domain name caps itself (DomainName::cell). --}}
 @media(min-width:1280px){[data-domains-table] td.domains-note-cell{width:100%;min-width:8rem}}
 @media(max-width:1279px){[data-domains-table] td.domains-note-cell>*{max-width:24rem}}
@@ -389,6 +384,78 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
     .domains-page-history .fi-ta-table .fi-ta-row>td:is(.fi-ta-cell-time,.fi-ta-cell-by) .fi-ta-text{font-size:13px;color:var(--panel-fg-2,inherit)}
     .domains-page-history .fi-ta-table .fi-ta-row>td.fi-ta-cell-by{grid-column:1}
     .domains-page-history .fi-ta-table .fi-ta-row>td.fi-ta-cell-time{grid-column:2}
+}
+{{-- Staff holdings and requests use the full sheet for editors. A short sheet ends at its last row. --}}
+.domains-split>.fi-grid{align-items:start}
+.domains-panel-strip .domains-panel-head-fact:is([data-domains-key=customer],:has(>[data-domains-key=customer])){order:-1}
+.domains-holdings-list .domains-panel-row[data-domains-row=notice] a.domains-link .domains-panel-st{color:var(--panel-cyan,var(--primary-500))}
+.domains-import-search{padding:16px 24px;max-width:24rem}
+.domains-sheet .domains-panel-row[data-domains-key=inventory]>.domains-panel-row-a{justify-content:flex-end;justify-self:end}
+.domains-setting-editor .domains-split:has(.domains-editor-contacts){max-width:48rem}
+.domains-editor{padding:24px;min-width:0}
+.domains-editor .fi-grid{row-gap:16px}
+.domains-contact-heading{font-size:16px;line-height:24px;font-weight:600;color:var(--panel-fg,inherit)}
+.domains-editor .fi-grid-col:has(.domains-contact-address){border-top:1px solid var(--panel-line-soft);padding-top:20px;margin-top:4px}
+.domains-renewal-years.fi-fo-field{padding-inline:24px;grid-template-columns:156px minmax(0,1fr);column-gap:16px}
+.domains-renewal-years.fi-fo-field .fi-fo-field-content-col{grid-column:auto}
+.domains-panel-row a.domains-link:not(:hover,:focus-visible){text-decoration:none}
+{{-- The auth code and registrar warnings are sentences. The skin normally keeps a short state on one line. --}}
+.domains-panel-row:is([data-domains-key=auth_code_email],[data-domains-key=auto_renew],[data-domains-key=registrar]) .domains-panel-st[data-domains-tone=warn]{white-space:normal;align-items:flex-start}
+.domains-panel-row:is([data-domains-key=auth_code_email],[data-domains-key=auto_renew],[data-domains-key=registrar]) .domains-panel-st[data-domains-tone=warn]::before{margin-top:2px}
+.domains-panel-row[data-domains-key=refund]{row-gap:0}
+.domains-panel-row[data-domains-key=refund] .domains-panel-row-a .fi-ac-link-action{min-height:0;padding:0}
+.domains-editor-fields{position:relative}
+.domains-editor-fields:has(.fi-fo-repeater-add)>.domains-srv-link{position:absolute;inset-inline-start:128px;bottom:0;display:flex;min-height:32px;align-items:center}
+.domains-editor .fi-fo-repeater-items{gap:0}
+.domains-editor .fi-fo-repeater-item{background:transparent;border:0;border-radius:0;box-shadow:none;border-top:1px solid var(--panel-line-soft)}
+.domains-editor .fi-fo-repeater-item-header{gap:12px;padding:8px 0;min-height:52px}
+.domains-editor .fi-fo-repeater-item-header-end-actions .fi-btn.fi-outlined.fi-color-danger{background:transparent;box-shadow:none;border:none;padding-inline:4px;width:auto;font-size:14px;color:var(--panel-err,#ff7385)}
+.domains-editor .fi-fo-repeater-item-header .fi-btn.fi-color-danger:hover{text-decoration:underline}
+.domains-editor .fi-fo-repeater-item-header-end-actions{margin-inline-start:auto}
+.domains-editor .fi-fo-repeater-item-header-label,.domains-record-head{display:grid;grid-template-columns:72px minmax(0,1fr) minmax(0,3fr);gap:12px}
+.domains-record-head{padding:0 140px 12px 0;font-size:13px;color:var(--panel-fg-2)}
+.domains-editor .fi-fo-repeater-item-header-label{flex:1}
+.domains-editor .fi-fo-repeater-item-header-label>span{min-width:0;overflow-wrap:anywhere}
+.domains-editor .domains-editor-warning{margin-top:20px}
+.domains-editor .domains-form-end{margin-top:20px}
+.domains-editor .fi-fo-repeater-item-header-label{min-width:0;overflow-wrap:anywhere;white-space:normal;font-family:var(--font-mono,monospace);font-weight:400}
+.domains-editor .fi-fo-repeater-item:not(.fi-collapsed) .fi-fo-repeater-item-header-label{display:none}
+.domains-editor .fi-fo-repeater-item-header-collapsible-actions,.domains-editor .fi-fo-repeater-item-header-expand-action{transform:none;rotate:none}
+.domains-editor .fi-fo-repeater-item-header-collapsible-actions{order:-1}
+.domains-editor .fi-fo-repeater-item-header .fi-link{min-width:44px;font-size:14px;justify-content:flex-start}
+@media(max-width:639px){
+.domains-import-search,.domains-editor{padding:16px}
+.domains-renewal-years.fi-fo-field{padding-inline:16px;grid-template-columns:minmax(0,1fr)}
+.domains-sheet .domains-panel-row[data-domains-key=inventory]{grid-template-columns:minmax(0,1fr) auto;gap:0 4px}
+.domains-sheet .domains-panel-row[data-domains-key=inventory] :is(.domains-panel-row-v,.domains-panel-val){display:contents}
+.domains-sheet .domains-panel-row[data-domains-key=inventory] .domains-panel-val>:first-child{grid-column:1/-1}
+.domains-sheet .domains-panel-row[data-domains-key=inventory]>.domains-panel-row-a{grid-area:2/2;justify-self:end}
+.domains-record-head{display:none}
+.domains-editor .fi-fo-repeater-item-header{display:grid;grid-template-columns:minmax(0,1fr);gap:4px 12px;padding:12px 0}
+.domains-editor .fi-fo-repeater-item-header-label{grid-template-columns:auto minmax(0,1fr);gap:4px 12px}
+.domains-editor .fi-fo-repeater-item-header-label>span:last-child{grid-column:1/-1}
+.domains-editor .fi-fo-repeater-item-header-end-actions{justify-self:start;margin:0}
+.domains-editor .fi-fo-repeater-item-header .fi-link,.domains-editor .fi-btn,.domains-editor-fields:has(.fi-fo-repeater-add)>.domains-srv-link{min-height:44px}
+{{-- The row is still a single record link. The customer and the status share a line. Notes keep their separate request link. --}}
+.domains-holdings-list [data-domains-table] .fi-ta-table,.domains-holdings-list .fi-ta-table tbody{display:block;width:100%;min-width:0}
+.domains-holdings-list .fi-ta-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.domains-holdings-list .fi-ta-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:12px 16px;gap:4px 8px;align-items:start}
+.domains-holdings-list [data-domains-table] .fi-ta-table .fi-ta-row>td.fi-ta-cell{position:static;height:auto;width:auto;min-width:0;max-width:none;padding:0;white-space:normal;overflow-wrap:anywhere}
+.domains-holdings-list .fi-ta-row>td.fi-ta-cell{grid-column:1/-1}
+.domains-holdings-list .fi-ta-row:has(.fi-ta-cell-created-at){grid-template-columns:minmax(0,1fr) minmax(0,55%)}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell :is(.fi-ta-text,.fi-ta-text-item,.domains-list-note){margin:0;padding:0;white-space:normal;line-height:20px;max-width:100%;overflow-wrap:anywhere}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td:is(.fi-ta-cell-status,.fi-ta-cell-state){grid-area:2/1}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-customer{grid-area:2/2;justify-self:end;text-align:end}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-provider-expires-at{grid-column:1}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-auto-renew{grid-column:2;justify-self:end}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell .fi-ta-col{min-height:0;padding:0}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td:is(.fi-ta-cell-provider-expires-at,.fi-ta-cell-auto-renew) .fi-ta-text-item:has(.domains-panel-val){display:flex;align-items:center;gap:4px}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-provider-expires-at .fi-ta-text-item:has(time):before{content:"Expires"}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-auto-renew .fi-ta-text-item:has(.domains-panel-val):before{content:"Auto-renew"}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-created-at{grid-area:2/2;justify-self:end}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td:is(.fi-ta-cell-created-at,.fi-ta-cell-provider-expires-at,.fi-ta-cell-auto-renew,.fi-ta-cell-note) .fi-ta-text{font-size:13px;color:var(--panel-fg-2)}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-note a[href*="/registrar-requests/"] .fi-ta-text.domains-note-two{color:var(--panel-cyan,var(--primary-500))}
+.domains-holdings-list .domains-dn{max-width:min(32ch,100%)}
 }
 </style>
 @include('domains::partials.domain-name-styles')

@@ -59,6 +59,6 @@ $state->fault='GetHosts';Cache::flush();
 $edit('DNS records','srv',['records'=>[['type'=>'SRV','service'=>'sip','protocol'=>'tcp','name'=>'','priority'=>'1','weight'=>'2','port'=>'5061','value'=>'sip.example.com']]])->assertNotified(ManagementForms::REQUESTED);
 $finish($last('srv'));same(5061,(int)$state->srv[0]['port'],'Staff can edit SRV while the hosts list is unreadable');
 $before=$d->operations()->count();$state->fault='GetDomainInfo';Cache::flush();
-$open('DNS records','dns')->assertNotified()->assertActionNotMounted('edit_dns');
+$open('DNS records','dns')->assertNotified()->assertRedirect();
 same($before,$d->operations()->count(),'A failed editor read closes without a request');
 echo "Staff native DNS and SRV record edits passed.\n";$nativeSuccessful=true;

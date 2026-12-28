@@ -150,14 +150,18 @@ $said=static function(\Paymenter\Extensions\Servers\Domains\Models\Domain $of)us
     $page=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($of->fresh());$auth=auth()->user();auth()->setUser(staffUser(['admin.domains.view']));
     $staff=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($of->fresh());$auth?auth()->setUser($auth):auth()->forgetUser();
     $decisions=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::class;
-    $slot=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($page,null,null)['auto_pay']??[];$refused=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::autoPayWord(false,$page->invoiceLink['auto_pay']??null);
+    $slot=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($page,null,null)['auto_pay']??[];$refused=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::autoPayWord(false,$page->invoiceLink['auto_pay_paused']??false);
     $expected=$decisions::accountRenewalsOff($of)?$decisions::ACCOUNT_RENEWALS_OFF
         :\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting($page->invoicesScheduled,false,$page->autoPayMethod).(($slot['value']??null)===$refused?' '.$refused.'.':'');
-    same($expected,$staff['Renewal']['sub'],'Staff see an account pause or the renewal setting the customer sees, and the customer\'s answer when Auto Pay will not collect this invoice');
+    // Staff read the day of the next invoice first.
+    same($expected,preg_replace('/^Renewal invoice [^.]+\. /','',$staff['Renewal']['sub']),'Staff see an account pause or the renewal setting the customer sees, and the customer\'s answer when Auto Pay will not collect this invoice');
     return [$page->invoicesScheduled,$page->autoPay,$slot['state']??null,!isset($staff['Auto Pay'])];
 };
 $says=static fn(?string $slot):array=>[true,true,$slot,true];
 same($says('on'),$said($missed),'Auto Pay covers the open invoice');
+$paused=static fn(\Paymenter\Extensions\Servers\Domains\Models\Domain $of):?bool=>(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($of->fresh())->invoiceLink['auto_pay_paused']??null;
+DomainRenewalGateway::$covers=false;DomainRenewalGateway::$paused=true;same([true,$says('off')],[$paused($missed),$said($missed)],'An invoice without a failed payment waits for the pause to end');
+DomainRenewalGateway::$covers=true;DomainRenewalGateway::$paused=false;
 // The answer the customer's page draws.
 require_once __DIR__.'/Support/storefront.php';storefrontViews();app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
 app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','auto-renew',...\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController::ACTIONS],str_repeat('a',64)));
@@ -194,14 +198,26 @@ $di = $billing->invoice($declined->id); $declinedOp = $operation($di);
 $billing->invoice($declined->id); $billing->invoice($declined->id);
 // The invoice is still payable and Domains still allows the charge, but the gateway stopped its retries.
 DomainRenewalGateway::$covers=false;same($says('off'),$said($declined),'The gateway stopped its retries');same('off',$drawn($declined),'The page draws the refusal');
-$why=static fn()=>(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($declined->fresh())->invoiceLink['auto_pay']??null;
-same('stopped',$why(),'A decline the gateway will not follow up has ended');
-DomainRenewalGateway::$paused=true;same('paused',$why(),'A pause cannot prove that the gateway gave up');same($says('off'),$said($declined),'Staff see the pause too');same('off',$drawn($declined),'The page draws the pause');DomainRenewalGateway::$paused=false;
+// The host's reason is optional: without it, or when it can't be read, the page says that the payment failed and still holds Pay.
+foreach([static fn():string=>'Synthetic reason.',static fn()=>null,static fn()=>throw new RuntimeException('synthetic host failure')] as $n=>$reason){
+    config(['domains.renewal_failure'=>$reason]);
+    $told=array_filter(domainPage(view('domains::show',['domain'=>(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($declined->fresh())])->render())['notices']??[],static fn(array $entry):bool=>str_contains($entry['text'],$n===0?'Synthetic reason.':'failed'));
+    same([1,1],[count($told),count(array_filter(reset($told)['links']??[],static fn(string $url):bool=>str_contains($url,'pay=1')))],'One notice holds Pay with host reason '.$n);
+}
+config(['domains.renewal_failure'=>null]);
+same(false,$paused($declined),'A decline the gateway will not follow up leaves Auto Pay off for this invoice');
+DomainRenewalGateway::$paused=true;same(false,$paused($declined),'After a decline a pause cannot prove that a later try is coming');same($says('off'),$said($declined),'Staff read the same answer');same('off',$drawn($declined),'The page draws it');DomainRenewalGateway::$paused=false;
 DomainRenewalGateway::$covers=null;same($says(null),$said($declined),'A gateway without an answer has no slot');DomainRenewalGateway::$covers=true;
 $unread=[];Illuminate\Support\Facades\Event::listen(Illuminate\Log\Events\MessageLogged::class,static function($log)use(&$unread){$unread[]=$log->context['exception_class']??null;});
 DomainRenewalGateway::$unread=new JsonException('Synthetic unreadable gateway answer');same($says(null),$said($declined),'An unreadable gateway answer has no slot');same(null,$drawn($declined),'The page draws no slot for an unread answer');DomainRenewalGateway::$unread=null;
 expect(in_array(JsonException::class,$unread,true),'The unreadable answer is logged');
 $epochResults['refusal']=[$di->fresh()->status,count(DomainRenewalGateway::$calls)-$count,Notification::count()-$notifications,$finalized===[(int)$di->id]];
+// Only an invoice Auto Pay may collect waits for the pause to end. The customer asked for this one, so it has no permission.
+$asked=$holder('asked');$askedBill=$billing->invoice($asked->id,$user);
+$pausedFor=static fn()=>(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($asked->fresh());
+DomainRenewalGateway::$paused=true;$page=$pausedFor();
+same([(int)$askedBill->id,false,false],[$page->invoiceLink['id'],$page->autoPayCovers,$page->invoiceLink['auto_pay_paused']],'A renewal the customer asked for is not paused');
+same($says('off'),$said($asked),'Staff read the same answer for it');DomainRenewalGateway::$paused=false;
 DomainRenewalGateway::$mode='paid'; $count=count(DomainRenewalGateway::$calls);
 $unsupported=$holder('unsupported'); $otherGateway=Gateway::create(['name'=>'Other','extension'=>'OtherSaved','type'=>'gateway','enabled'=>true]);
 class_alias(DomainRenewalGateway::class,'Paymenter\\Extensions\\Gateways\\OtherSaved\\OtherSaved');

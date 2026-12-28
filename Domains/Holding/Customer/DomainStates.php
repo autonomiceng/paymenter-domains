@@ -69,7 +69,7 @@ final class DomainStates
         if ($d->adoptionPending()) { return new DomainState(['adoption_pending', null], [], null, $stops, '', true, daysLeft: $daysLeft); }
         $op = $in->acquisition($d); $policy = $stops['policy']; $off = RenewalStop::stopped($stops) || AdoptionRenewalEligibility::unproven($d);
         $order = $op ? PendingOrder::order($d, $op, $in->invoice($op->invoice_id, $d), PendingOrder::closed($in->service($d)?->status, $in->stopped($d)), $in->paying(), $in->money(), $now) : [];
-        if (($order['state'] ?? null) === 'unpaid') { $order['processing'] = $in->paymentProcessing($in->invoice($op->invoice_id, $d)); }
+        if (($order['state'] ?? null) === 'unpaid') { $bill = $in->invoice($op->invoice_id, $d); $order['processing'] = $in->paymentProcessing($bill); $order['left'] = $order['processing'] ? null : $in->left($bill); }
         $status = $policy === null ? ['needs_review', null] : PendingOrder::orderStatus(self::managed($d, $op, $daysLeft), $d, $order);
         $renewal = $policy !== null && $d->status === 'active' ? ($off ? 'Off' : 'On') : '';
         $cycle = self::readCycle($d, $in, $now);
@@ -108,15 +108,28 @@ final class DomainStates
     private static function tooLate(Operation $op, Domain $d, \DateTimeImmutable $now): bool
     { return $now->getTimestamp() > self::lastPayment($op, $d, $now); }
 
-    /** Optional host words use the same agreement and expiration rule as the invoice. */
-    public static function collection(\App\Models\Invoice $invoice): ?array
+    /** The day Auto Pay charges this invoice, first or again, and with which card. Optional host words describe the card. */
+    public static function collection(\App\Models\Invoice $invoice, ?\App\Models\Service $service): ?array
     {
         $plan = \Paymenter\Extensions\Servers\Domains\Money\StripeGateway::collection($invoice);
         $card = config('domains.renewal_card');
+        // The gateway tries again only while the service still has the card it charged.
+        if (($plan['retry'] ?? false) && $service?->billing_agreement_id) { $plan['charge'] = ['agreement_id'=>(int) $service->billing_agreement_id,'day'=>$plan['retry_day']]; }
         if (isset($plan['charge']) && is_callable($card)) { $plan['card'] = $card($invoice,$plan['charge']); }
         unset($plan['charge']);
         return $plan;
     }
+
+    /** How the last payment failed: the host's words (config domains.renewal_failure), or ours without them. */
+    public static function failure(\App\Models\Invoice $invoice): string
+    {
+        $says = config('domains.renewal_failure');
+        return (is_callable($says) ? rescue(static fn () => $says($invoice)) : null) ?? 'Payment failed.';
+    }
+
+    /** The last week a renewal can be paid. Until then its due day is the date to read. */
+    public static function near(int $lastPayment, \DateTimeImmutable $now): bool
+    { return $lastPayment - $now->getTimestamp() <= 7 * 86400; }
 
     /** Last payable second. Both the invoice and the registrar must still accept this renewal. */
     public static function lastPayment(Operation $op, Domain $d, \DateTimeImmutable $now): int
@@ -130,13 +143,10 @@ final class DomainStates
         $state = self::managed($d, null, BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now))[0];
         return in_array($state, ['redemption', 'departure_suspected'], true) ? $state : null;
     }
-    /** Whether the linked method covers the open renewal invoice. Null without a payable invoice or a linked method, or when it can't be read. */
-    public static function autoPay(Domain $d, ?DomainState $state, Clock $clock): ?bool
-    { return ($state?->invoiceLink['action'] ?? null) === 'pay' && RenewalAutoPay::ready($d->service) ? (new AutoPayAuthorization($clock))->collects($state->invoiceLink['id']) : null; }
-    /** Why Auto Pay does not collect the open renewal invoice, when autoPay() says it does not: paused while the gateway takes no payments,
-     * stopped after a decline it will not follow up, and null when it was never going to or the pause can't be read. */
-    public static function autoPayStanding(?DomainState $state): ?string
-    { return match (rescue(static fn () => \Paymenter\Extensions\Servers\Domains\Money\StripeGateway::paused())) { true => 'paused', false => ($state?->cycle['declined'] ?? false) ? 'stopped' : null, default => null }; }
+    /** Whether the linked method covers the open renewal invoice, and whether only a payment pause keeps it from that. Covers is null without a payable invoice or a linked method, or when it can't be read.
+     * @return array{covers:?bool,paused:bool} */
+    public static function autoPay(Domain $d, ?DomainState $state, Clock $clock): array
+    { return ($state?->invoiceLink['action'] ?? null) === 'pay' && RenewalAutoPay::ready($d->service) ? (new AutoPayAuthorization($clock))->answer($state->invoiceLink['id']) : ['covers' => null, 'paused' => false]; }
     /** cycle() for a page: unreadable renewal settings show no renewal invoice, since the status already says we are checking the domain. */
     private static function readCycle(Domain $d, DomainStateInputs $in, \DateTimeImmutable $now): array
     { try { return RenewalStop::policy($d) === null ? [] : self::cycle($d, $in, $now); } catch (\Throwable) { return ['current' => ['status' => 'review']]; } }

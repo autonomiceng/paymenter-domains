@@ -52,8 +52,8 @@ activeCommerceCostObservations($clock->now(),$clock->now()->modify('+1 day'),$po
 // An automatic balance hold offers no release or Check status outside More, and only Cancel and refund in More.
 $balanceHeld=$claims->holdUnclaimed($new(placeholderComFixtureName('staff-hold-balance-placeholder.com'))->id,'usd_balance_required');
 same(['held','usd_balance_required'],[$balanceHeld->state,$balanceHeld->safe_code],'Native automatic balance hold');
-// Both pages also offer the sheet's Open domain and Open invoice links (ViewOperation::linked names them by label and row).
-$sheetLinks=['open_205a37a2','open_ee0167ae'];
+// The domain value is a direct link. The invoice still has an action.
+$sheetLinks=['open_ee0167ae'];
 same(['header'=>['More: refund'],'content'=>$sheetLinks],$actionSet(Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$balanceHeld->id])),
     'An unsent automatic balance hold offers no release and only Cancel and refund in More');
 $op=$new(placeholderComFixtureName('staff-hold-release-placeholder.com'));
@@ -187,6 +187,8 @@ app(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class)->creditR
 same(0,ReturnOutcome::of($op->fresh())->pending(),'The gateway return finished');
 same(null,OperationActions::refundPending($op->fresh(),'guard_refused'),'A completed gateway return needs no retry warning');
 same($sends,MoneyReceiptGateway::$sends,'Completion reuses the same return');
+Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$op->domain_id])
+    ->assertSee('Reviewed current evidence')->assertSee('Request #'.$op->id)->assertSee('Cancelled by');
 echo "Completed refunds do not show an unfinished refund warning.\n";
 };
 $cases['completed-request']=static function()use($fixture):void{extract($fixture);

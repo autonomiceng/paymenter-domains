@@ -26,7 +26,8 @@ trait DetailType
         foreach ([...$sections, ...$railSections] as $section) {
             if ($section->hasPartial() && !$record) { throw new \InvalidArgumentException('A partial view belongs on a record Detail page.'); }
         }
-        $split = Sheet::split(array_map(static fn (Section $s) => $s->toSchema(), $sections), array_map(static fn (Section $s) => $s->toSchema(), $railSections), 'sheet');
+        $sheet = array_map(static fn (Section $s) => $s->toSchema(), $sections);
+        $split = $railSections ? Sheet::split($sheet, array_map(static fn (Section $s) => $s->toSchema(), $railSections), 'sheet') : Sheet::single($sheet, 'sheet');
         $notice = !$this->pageNotices ? [] : [\Filament\Schemas\Components\Group::make($this->pageNotices)->columnSpanFull()->extraAttributes(['class' => 'domains-page-notice', 'data-piece' => 'page-notice', 'role' => 'status'])];
         return $schema->components([...$notice, $split]);
     }

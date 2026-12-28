@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Contacts;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ChangeRequest;
 /** A domain's contacts as last stored: the registration request, then its confirmed contact changes. The customer and
@@ -39,6 +40,27 @@ final class SavedContacts
         $latest = $operations->filter(fn($op) => $op->action === 'contacts' && ChangeRequest::is($op)
             && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->first();
         return hash('sha256', json_encode([self::contactsDigest(self::contacts($d, $operations)), $latest?->id], JSON_THROW_ON_ERROR));
+    }
+    /** Required fields explicitly returned blank on collected contacts. Never use an old read after a confirmed correction. Staff only.
+     * Null for a registrar whose read doesn't say which contacts it collected. */
+    public static function incompleteContacts(Domain $d): ?array
+    {
+        $inventory = ObservationRecords::current($d);
+        $read = $inventory['settings']['contacts'] ?? [];
+        $owner = $read['facts']['contacts']['registrant'] ?? null;
+        if (($read['state'] ?? null) !== 'complete' || !is_array($owner)) { return null; }
+        $missing = [];
+        foreach ($read['facts']['contacts'] as $role => $contact) {
+            if (!($read['facts']['collected'][$role] ?? false)) { continue; }
+            foreach (['first_name','last_name','address1','city','postal_code','country','email_address','phone'] as $field) {
+                if (is_string($contact[$field] ?? null) && trim($contact[$field]) === '') { $missing[$role][] = $field; }
+            }
+        }
+        if (!$missing) { return null; }
+        foreach (ObservationProjection::confirmedReads($d, $inventory)[0] as $item) {
+            if ($item['op']->action === 'contacts' && ($item['read']['sequence'] ?? 0) > $inventory['sequence']) { return null; }
+        }
+        return ['owner'=>$owner, 'missing'=>$missing];
     }
     /** The owner's name and email from contacts(), or null. */
     public static function owner(array $contacts): ?array

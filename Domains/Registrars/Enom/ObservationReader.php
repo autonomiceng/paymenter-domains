@@ -33,11 +33,12 @@ final class ObservationReader implements ReadPort
         },'contacts'=>function()use(&$out,$r,$c):void {
             $contacts=Contacts::read($this->get($r,$c,R::Contacts));
             if ($contacts===null) { throw new \DomainException('Contacts unavailable.'); }
+            // Enom can return empty owner fields on an imported domain. An omitted field or role still leaves a gap.
             $complete=true;
             foreach (['registrant','admin','tech','auxbilling'] as $role) {
                 if (($contacts['collected'][$role]??null)===false) { if ($role==='registrant') { $complete=false; } continue; }
                 foreach (['first_name','last_name','address1','city','postal_code','country','email_address','phone'] as $field) {
-                    if (!is_string($contacts['contacts'][$role][$field]??null)||trim($contacts['contacts'][$role][$field])==='') { $complete=false; }
+                    if (!is_string($contacts['contacts'][$role][$field]??null)) { $complete=false; }
                 }
             }
             $out['settings']['contacts']=['state'=>$complete?'complete':'partial','facts'=>$contacts];

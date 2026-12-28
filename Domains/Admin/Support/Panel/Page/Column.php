@@ -35,7 +35,7 @@ final class Column
     private function __construct(public readonly string $name, public readonly string $label, public readonly string $kind, public bool $searchable = false, public bool $sortable = false) {}
     /** Plain text that stays complete: the row's own field, or what $text returns for the row. @param ?\Closure(array|Model):?string $text */
     public static function text(string $name, string $label, ?\Closure $text = null): self { $c = new self($name, $label, 'text'); $c->text = $text; return $c; }
-    /** A note: the step a row needs as one short clause (ListNote), last in the row, shortening with '...'. */
+    /** A note: the step a row needs as one short clause (ListNote), last by default, shortening with '...'. */
     public static function note(string $name, string $label, \Closure $text): self { $c = new self($name, $label, 'note'); $c->text = $text; return $c; }
     /** A domain name: one line up to the cap, then cut in the middle so the TLD stays (DomainName::cell). A demo record shows its Demo tag. */
     public static function domain(string $name, string $label, bool $demoTag = true): self { $c = new self($name, $label, 'domain'); $c->tag = $demoTag; return $c; }
@@ -78,6 +78,9 @@ final class Column
     public function fill(): self { $this->fill = true; return $this; }
     public function fills(): bool { return $this->fill; }
     public function isOptional(): bool { return $this->optional; }
+    private bool $inPlace = false;
+    public function inPlace(): self { $this->inPlace = true; return $this; }
+    public function keepsPosition(): bool { return $this->inPlace; }
     public function isNote(): bool { return $this->kind === 'note'; }
     private function nameCell(TextColumn $column): TextColumn
     {

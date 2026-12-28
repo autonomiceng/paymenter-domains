@@ -2,7 +2,7 @@
 @php preg_match('/^(.*\s)?(\S+)$/su', $label, $words); @endphp
 <div @class(['domains-panel-row', 'domains-row-target' => $linked ?? false]) id="{{ $id }}" @if ($linked ?? false) x-init="requestAnimationFrame(() => requestAnimationFrame(() => $el.scrollIntoView({block: 'center'})))" @endif data-piece="{{ ['setting' => 'settings-row', 'notice' => 'notice'][$kind] ?? 'row' }}" data-domains-row="{{ $kind }}" @if ($name !== null) data-domains-key="{{ $name }}" @endif @if ($opens !== null) data-domains-opens="{{ $opens }}" @endif @if ($waits) data-domains-wait @endif @if (($count ?? 0) > 1) data-domains-actions="{{ $count }}" @endif>
 @if ($kind !== 'notice')<div class="domains-panel-row-k">@if ($help !== null){{ $words[1] ?? '' }}<span class="domains-panel-nw">{{ $words[2] ?? $label }}{!! $help !!}</span>@else{{ $label }}@endif</div>@endif
-<div class="domains-panel-row-v" @if (($inline ?? null) !== null) data-domains-switch @endif>@if (($inline ?? null) !== null)<div class="domains-panel-inline">{!! $inline !!}</div>@endif{{ $value }}@if ($result !== null){{ $result }}@endif
+<div class="domains-panel-row-v" @if (($inline ?? null) !== null) data-domains-switch @endif>@if (($inline ?? null) !== null)<div class="domains-panel-inline">{!! $inline !!}</div>@endif{{ $value }}@if ($result !== null){{ $result }}{{ $resultLink ?? null }}@endif
 @if ($blocked !== null)<span class="fi-sr-only" id="{{ $why }}">{{ $blocked }}</span>@endif</div>
 <div class="domains-panel-row-a">@if ($live !== null){{ $live }}@elseif ($actions !== null){!! $actions !!}@endif</div>
 </div>

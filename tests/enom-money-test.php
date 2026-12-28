@@ -6,6 +6,7 @@ require __DIR__.'/bootstrap.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Cost;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Expiry;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Action, AttemptEvidence, CostUnit, Discrepancy, Disposition, DriverResult, Environment,
@@ -213,6 +214,12 @@ $attempt = fn (Action $action = Action::Register, ?Money $expected = null, Execu
 $header = ['orderid' => '9001', 'result' => 'true', 'orderbillamount' => '$8.95', 'billdate' => '11/7/2026 5:40:05 AM',
     'orderdetail' => ['description' => 'example.com', 'producttype' => 'Register', 'quantity' => '1', 'status' => 'Successful', 'orderstatus' => 'Closed', 'amountpaid' => '8.95', 'expirydatetime' => '11/7/2027 5:37:00 AM']];
 $order = fn (array $h) => new ProtocolResult('success', data: ['order' => $h]);
+$instant=$header['orderdetail']['expirydatetime'];
+$info=new ProtocolResult('success',data:['getdomaininfo'=>['status'=>['expiration'=>$instant]]]);
+foreach ([$header['orderdetail'],[$header['orderdetail']]] as $detail) {
+    $extend=new ProtocolResult('success',data:['expiration'=>$instant,'order'=>['orderdetail'=>$detail]]);
+    same(null,Expiry::reconcile($extend,Expiry::read($info),$info),'An order expiry is never the scalar GetExtendInfo reply');
+}
 $candidate = OrderCharge::read($attempt(), $execution, $order($header));
 same('8.95', $candidate?->charge?->amount, 'Single exact closed item proves actual USD charge');
 same('2026-11-07T12:40:05+00:00', $candidate?->processedAt?->value, 'Enom TEST BillDate is read as Mountain time');
@@ -254,9 +261,10 @@ foreach (['11/1/2026 1:30:00 AM', '3/8/2026 2:30:00 AM', '11/7/2026 5:40 AM', '2
     $bad = $header; $bad['billdate'] = $date;
     same(null, OrderCharge::read($attempt(), $execution, $order($bad))?->processedAt, 'Ambiguous/nonexistent/calendar-invalid/minute-only billing time cannot prove original instant');
 }
-$transferOrder = static function (?string $expiry, string $expiration = '') use ($header, $attempt): ?array {
+$transferOrder = static function (?string $expiry, string $expiration = '', bool $list = false) use ($header, $attempt): ?array {
     $order = $header; $order['orderdetail'] = ['producttype' => 'Transfer', 'expirydatetime' => $expiry] + $header['orderdetail'];
     if ($expiry === null) { unset($order['orderdetail']['expirydatetime']); }
+    if ($list) { $order['orderdetail'] = [$order['orderdetail']]; }
     $reply = new ProtocolResult('success', data: ['expiration' => $expiration, 'order' => $order]);
     $proof = OrderCharge::candidate($attempt(Action::Transfer), $reply);
     return $proof ? [$proof->charge?->amount, $proof->afterExpiry?->value] : null;
@@ -265,6 +273,8 @@ $valid = '11/7/2027 5:37:00 AM';
 same(['8.95', '2027-11-07T13:37:00+00:00'], $transferOrder($valid), 'An empty expiration leaves the transfer item expiry intact');
 same([['8.95', null], ['8.95', null], null], array_map($transferOrder, [null, '', '13/45/2027 5:37:00 AM']), 'A transfer order may name no expiry, but not an unreadable one');
 same(null, $transferOrder($valid, '2027-11-08'), 'Conflicting transfer expiries cannot prove a charge');
+same([$transferOrder($valid), null], [$transferOrder($valid, list:true), $transferOrder($valid, '2027-11-08', list:true)],
+    'A singleton transfer list also requires agreement between the item expiry and the other dates');
 $renewHeader = $header; $renewHeader['orderdetail']['producttype'] = 'Renew';
 same('8.95', OrderCharge::read($attempt(Action::Renew), new PersistedExecution($binding, new Query('example.com', Action::Renew, 1), 'original', Disposition::Accepted, SendState::Sent, '9001', 'ordinary'), $order($renewHeader))?->charge?->amount, 'Exact Extend/Renew pair accepted');
 same('8.95', OrderCharge::read($attempt(Action::Renew), new PersistedExecution($binding, new Query('example.com', Action::Renew, 1), 'original', Disposition::Accepted, SendState::Sent, '9001', 'grace'), $order($renewHeader))?->charge?->amount, 'Explicit grace execution requires the same exact singleton Renew charge evidence');

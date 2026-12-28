@@ -30,8 +30,14 @@ final class Expiry
         if ($reply->status !== 'success') { return null; }
         $confirmed = null; $seen = []; $empty = false; $missing = new \stdClass;
         foreach (['registryexpdate', 'domaininfo.registryexpdate', 'expirationdate', 'getdomaininfo.status.expiration',
-            'expiration', 'order.orderdetail.expirydatetime'] as $path) {
-            $value = $reply->value($path, $missing);
+            'expiration', 'expirydatetime'] as $path) {
+            if ($path === 'expirydatetime') {
+                $item = OrderCharge::singleItem($reply);
+                if (!$item || !array_key_exists($path, $item)) { continue; }
+                $value = $item[$path];
+            } else {
+                $value = $reply->value($path, $missing);
+            }
             if ($value === $missing) { continue; }
             $zone = new \DateTimeZone('America/Los_Angeles');
             if (is_array($value)) {
@@ -59,9 +65,10 @@ final class Expiry
     public static function reconcile(ProtocolResult $extend, ?DateEvidence $authenticated, ProtocolResult $authenticatedInfo): ?DateEvidence
     {
         // Only the frozen scalar US local-date and authenticated timestamp shapes may reconcile.
-        foreach (['registryexpdate', 'domaininfo.registryexpdate', 'expirationdate', 'getdomaininfo.status.expiration', 'getextendinfo.expiration', 'order.orderdetail.expirydatetime'] as $path) {
+        foreach (['registryexpdate', 'domaininfo.registryexpdate', 'expirationdate', 'getdomaininfo.status.expiration', 'getextendinfo.expiration'] as $path) {
             if ($extend->value($path) !== null) { return null; }
         }
+        if (isset(OrderCharge::singleItem($extend)['expirydatetime'])) { return null; }
         $expiry = Expiry::read($extend);
         if ($authenticated?->precision !== ExpiryPrecision::Instant || !self::same($expiry, $authenticated)) { return null; }
         if ($expiry->precision === ExpiryPrecision::Instant) { return $authenticated; }

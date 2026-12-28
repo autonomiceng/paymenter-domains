@@ -76,6 +76,8 @@ same(0,$dom->query('//*[@data-piece="pager"]')->length,'One page needs no pagina
 $many=storefrontDom(view('domains::index',['domains'=>new LengthAwarePaginator(array_column($rows,0),29,25,2)])->render());
 same(1,$many->query('//*[@data-piece="pager"]//select[@name="per_page"]')->length,'Keep the page size on a short final page');
 same(1,$many->query('//*[@data-piece="pager"]//nav')->length,'A short final page still links back');
+$all=storefrontDom(view('domains::index',['domains'=>new LengthAwarePaginator(array_column($rows,0),30,50),'perPage'=>50])->render());
+same([1,0],[$all->query('//*[@data-piece="pager"]//select[@name="per_page"]')->length,$all->query('//*[@data-piece="pager"]//nav')->length],'30 domains at 50 a page keep the way back to 25, with no page links');
 same(4,$dom->query('//thead/tr/th')->length,'Four columns, no Actions column');
 same(0,$dom->query('//*[contains(@class,"domains-lede")]')->length,'No lede: the All tab shows the count');
 same(0,$dom->query('//form[contains(@class,"domains-filter")]//button')->length,'No Apply button: search runs on Enter');

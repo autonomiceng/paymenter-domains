@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Illuminate\Support\HtmlString;
-/** The Auto-renew row's line: how renewals are set to be paid. It never says what will be charged or when. */
+/** The Auto-renew row's line: how renewals are set to be paid. Staff may see the scheduled invoice day, never a promised charge date or amount. */
 final class RenewalPayment
 {
     public const PAUSED = 'Auto-renew resumes when we restart renewal invoices.';
@@ -29,9 +29,19 @@ final class RenewalPayment
     /** The card of a planned Auto Pay charge as the host describes it (config domains.renewal_card): its name, and a warning when it may be declined. */
     private static function plannedCard(OwnedDomain $domain): array
     { return $domain->autoPayCovers ? $domain->invoiceLink['collection']['card'] ?? [] : []; }
-    /** Why the planned charge may be declined, said under the head where the invoice and its Auto Pay day are. */
+    /** Why the planned charge may be declined, for the notice that holds Pay (DomainPage::payNotice). */
     public static function cardWarning(OwnedDomain $domain): ?string
     { return self::plannedCard($domain)['warning'] ?? null; }
+    /** What Auto Pay does next with the open invoice, or null without a planned day or with a card that will fail. */
+    public static function next(OwnedDomain $domain): ?string
+    {
+        $plan = $domain->autoPayCovers ? $domain->invoiceLink['collection'] ?? null : null;
+        return match (true) {
+            $plan === null || self::cardWarning($domain) !== null => null,
+            $plan['retry'] => 'Auto Pay will try again on '.StaffTime::day($plan['retry_day']).'.',
+            default => 'Auto Pay will charge '.(self::plannedCard($domain)['name'] ?? 'your card').' on '.StaffTime::day($plan['day']).'.',
+        };
+    }
     /** The customer turned Auto-renew off and we paused renewal invoices, so turning it on would do nothing yet. */
     public static function turnOnPaused(OwnedDomain $domain): bool
     { return $domain->autoRenew !== [] && !$domain->autoRenew['enabled'] && !$domain->invoicesScheduled; }

@@ -3,8 +3,7 @@
 Customer copy and data are registrar-neutral. Native notification templates remain
 staff-editable and use Paymenter's template audit and customer channel preferences.
 Installation creates missing keys and updates the previous unedited expiry reminder.
-Customized fields stay intact. An open renewal with a refused payment warns that
-the website and email will stop working if the domain goes unpaid.
+Customized fields stay intact.
 
 The minute runtime runs the worker (`Operations/Work/RuntimeWork`); it sends nothing to a registrar.
 One schedule covers the whole site (`ReminderSchedules`, **Domains → Settings → Expiry reminder emails**): on by
@@ -55,9 +54,9 @@ week reminder. Credit notices require a recorded native account credit, and neve
 invent a registry rejection or promise a cash refund. Credits older than two days
 alert staff instead of backfilling customer notices.
 
-For a past due invoice that still accepts payment, the reminder email shows the
-original due date and the payment deadline. It shows the next Auto Pay date
-when the gateway provides one or asks the customer to pay now. Expired notices do not
+A reminder with an open invoice says one thing: when Auto Pay charges or tries again,
+or what is left to pay and by when. That day is the due date, or the last moment that
+still renews the domain once the due date passed or a payment failed. Expired notices do not
 require a live invoice and make no restoration or automatic-renewal promise.
 
 Reminder progress is kept per account, apart from operation scans.

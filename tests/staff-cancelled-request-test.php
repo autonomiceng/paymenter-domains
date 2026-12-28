@@ -26,7 +26,8 @@ $request()->assertSee('Cancelled')->assertActionHidden('credit');
 InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded']);
 $retirement->inspect($op->domain_id);
 $notice=RequestNotice::for($op->fresh());
-$request()->assertSee('Cancelled')->assertSee($notice['title'])->assertSee('Open domain')
+$request()->assertSee('Cancelled')->assertSee($notice['title'])->assertSee($op->domain->domain)
+    ->assertSeeHtml('href="'.e(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource::getUrl('view',['record'=>$op->domain_id])).'"')
     ->assertSee('Not charged')->assertDontSee('not paid')->assertDontSee('Missing')->assertActionHidden('credit');
 // A later failed try cannot hide an earlier real payment or its staff review.
 InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'failed']);

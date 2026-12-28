@@ -111,6 +111,11 @@ final class DomainObservation
         });
         FreshTransaction::run(function()use($seed,$code):void { $d=HoldingLocks::take($seed)['domain'];
             if(ObservationRecords::identity($d)===ObservationRecords::identity($seed)){DepartureChecks::capture($d,$this->clock->now()->getTimestamp(),$code==='domain_not_in_account');} });
+        // ReadFailure::detail excludes the provider response, any exception message and local paths.
+        if ($failureCode==='read_exception' && $failureDetail!==null) {
+            try { \Illuminate\Support\Facades\Log::warning('Domain read failed.', ['record'=>$id,'detail'=>$failureDetail]); }
+            catch (\Throwable) { /* A logging problem cannot change the outcome of a read. */ }
+        }
         $result=$completion ? $completion($code,$wireGuard) : $code;
         $check=$records['verification']??$snapshot?->verification??[];
         if (!$failed && in_array(ContactCheck::of($check),[ContactCheck::Scheduled,ContactCheck::Suspended],true)) {

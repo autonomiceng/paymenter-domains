@@ -108,7 +108,9 @@ $state->calls=[];$state->dns[]=['name'=>'old','type'=>'MX','address'=>'mail','mx
 $opened=$dnsOpen()->getOriginalContent()->getData()['page'];
 same([['GetDomainInfo','GetHosts','GetDomainSRVHosts'],2],[array_column($state->calls,0),count($opened->list)],'Opening the saved records reads the whole list, including an old mail target');
 $state->dns[]=['name'=>'legacy','type'=>'OLD','address'=>'saved & private','mx_pref'=>10];
-Cache::flush();$opened=$dnsOpen()->getOriginalContent()->getData()['page'];
+Cache::flush();$response=$dnsOpen();$opened=$response->getOriginalContent()->getData()['page'];
+$removals=storefrontDom($response->getContent())->query('//details[.//input[@value="remove_unsupported"]]//li');
+same(['OLD legacy.'.$d->domain,'MX old.'.$d->domain],array_map(fn($item)=>trim($item->textContent),iterator_to_array($removals)),'The removal form names exactly the affected records');
 same(['MX','OLD'],collect($opened->list)->pluck('row')->where('unsupported',true)->pluck('type')->sort()->values()->all(),'Unknown types and invalid targets are individually identified');
 $before=Operation::count();
 $refused($dnsSend(['digest'=>$opened->digest,'record'=>['type'=>'A','name'=>'www','value'=>'198.51.100.20']]),'Other edits cannot discard unsupported records');

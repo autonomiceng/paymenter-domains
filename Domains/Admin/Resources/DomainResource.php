@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\{Builder,Model};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\NavigationCount;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{AdoptDomain,ListDomains,ViewDomain};
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{AdoptDomain,EditDomainSettings,ListDomains,ViewDomain};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 class DomainResource extends Resource
@@ -49,5 +49,5 @@ class DomainResource extends Resource
     public static function getNavigationBadgeColor(): string { return 'warning'; }
     /** The domain statuses, in DomainStatus order. */
     public static function statusOptions(): array { return array_map(fn(array $s)=>$s[0],DomainStatus::SET); }
-    public static function getPages(): array { return ['index'=>ListDomains::route('/'),'adopt'=>AdoptDomain::route('/import'),'view'=>ViewDomain::route('/{record}')]; }
+    public static function getPages(): array { return ['index'=>ListDomains::route('/'),'adopt'=>AdoptDomain::route('/import'),'view'=>ViewDomain::route('/{record}'),'settings'=>EditDomainSettings::route('/{record}/edit/{kind}')]; }
 }

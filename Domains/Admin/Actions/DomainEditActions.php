@@ -31,7 +31,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, Regis
 /** Staff edits on the domain page: the owner's form path and every check it runs, credited to the staff member. */
 final class DomainEditActions
 {
-    private const CONTACT=['first_name'=>'First name','last_name'=>'Last name','organization_name'=>'Organization','address1'=>'Address','address2'=>'Address line 2','city'=>'City',
+    public const CONTACT=['first_name'=>'First name','last_name'=>'Last name','organization_name'=>'Organization','address1'=>'Address','address2'=>'Address line 2','city'=>'City',
         'state_province'=>'State or province','postal_code'=>'Postal code','country'=>'Country code','email_address'=>'Email','phone'=>'Phone'];
     /** The hold with no known cause. */
     public const HELD="Changes are on hold right now. Reload this page. If it keeps happening, check the alerts on this page.";
@@ -51,14 +51,14 @@ final class DomainEditActions
         DomainManagement::UNSUPPORTED=>"This registrar doesn't support this change.",
     ];
     /** @return array{rows:array<string,list<Action>>,autoPay?:?bool,reads?:DomainStateInputs,authCode:bool,authCodeRoute?:?string,held:?string,note:string|HtmlString|null,request:?int} Edits by Registration row, why none can run now as plain words and as the section note, and the request behind that when one is. autoPay: the owner page's answer, absent when that page wasn't read. reads: that page's reader, for the facts and Activity beside it. authCodeRoute: where that page says the code goes, read once for the row and the dialog. */
-    public static function for(Domain $d): array
+    public static function for(Domain $d, bool $editor = false): array
     {
         if (!Staff::can('admin.domains.manage')) { return ['rows'=>[],'authCode'=>false,'held'=>null,'note'=>null,'request'=>null]; }
         try { $page=app(OwnedDomains::class)->present($d,in:$reads=DomainStateInputs::one($d)); }
         catch (\Throwable $error) { Log::warning('Domains staff edit forms failed.',['domain_id'=>$d->id,'exception_class'=>$error::class]);
             $held="Changes can't load right now. Reload this page. If it keeps happening, check the alerts on this page."; return ['rows'=>[],'authCode'=>false,'held'=>$held,'note'=>$held,'request'=>null]; }
         $m=$page->management; $rows=[];
-        if (!empty($m['contacts']['actions'])) { $rows['Contacts']=self::contacts($d,$m['contacts']); }
+        if (!empty($m['contacts']['actions'])) { $rows['Contacts']=self::contacts($d,$m['contacts'],$editor); }
         if (isset($m['nameservers']['actions']['nameservers'])) { $rows['Nameservers']=[self::nameservers($d,$m['nameservers'])]; }
         if (isset($m['lock']['actions']['lock'])) { $rows['Transfer lock']=[self::lock($d,$m['lock']['state'])]; }
         $private=$m['privacy']['state']??null;
@@ -73,14 +73,14 @@ final class DomainEditActions
             }
         }
         // One button on the row: SRV records open from inside its dialog.
-        if (isset($records[1])) { $records[0]->extraModalFooterActions([array_pop($records)->cancelParentActions()]); }
+        if (!$editor && isset($records[1])) { $records[0]->extraModalFooterActions([array_pop($records)->cancelParentActions()]); }
         if ($records) { $rows['DNS records']=$records; }
         if (isset($m['auth_code_email']) && $m['auth_code_email']['actions']) { $rows['Email auth code']=[self::edit($d,'auth_code_email','Email code','Email the auth code?',[],fn(array $data)=>[],$m['auth_code_email']['route'],submit:'Email code')]; }
         $progress=ManagementProgress::for($d);
         foreach (DomainDecisions::CHANGES as $label=>$setting) {
             if (($progress[$setting]['pending']??false)||$setting==='dns'&&($progress['nameservers']['pending']??false)) { unset($rows[$label]); }
         }
-        return ['rows'=>$rows,'autoPay'=>$page->autoPayCovers,'reads'=>$reads,'authCode'=>app(OwnedDomains::class)->offersAuthCode($d),'authCodeRoute'=>$m['auth_code_email']['recipient']??null,...($page->changesUnavailable?self::held($d,$page->changesRefused):['held'=>null,'note'=>null,'request'=>null])];
+        return ['rows'=>$rows,'autoPay'=>['covers'=>$page->autoPayCovers,'paused'=>$page->invoiceLink['auto_pay_paused']??false],'reads'=>$reads,'authCode'=>app(OwnedDomains::class)->offersAuthCode($d),'authCodeRoute'=>$m['auth_code_email']['recipient']??null,...($page->changesUnavailable?self::held($d,$page->changesRefused):['held'=>null,'note'=>null,'request'=>null])];
     }
     /** @return array{held:string,note:string|HtmlString|null,request:?int,first:?string,paused?:string} what is really in the way, from the engine's own refusal; a request is named only when one is.
      * paused: said above the rows when they give the step themselves. first: the step that comes before any edit, for rows whose own words point at a blocked button. */
@@ -98,14 +98,15 @@ final class DomainEditActions
     }
     private static function nameservers(Domain $d, array $m): Action
     {
-        return self::edit($d,'nameservers','Change','Change nameservers?',[
-            Textarea::make('nameservers')->label('Nameservers')->rows(4)->live(debounce:500)
-                ->helperText(fn(Get $get)=>'2 to '.$m['max'].', like ns1.example.com.'.($m['defaults']?'':' '.\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::MISSING)
+        return self::edit($d,'nameservers','Edit','Edit nameservers',[
+            Textarea::make('nameservers')->label('Nameservers')->rows(max(4, min(6, count($m['current'] ?? []))))->live(debounce:500)
+                ->helperText(fn(Get $get)=>'2 to '.$m['max'].', one per line.'.($m['defaults']?'':' No site defaults are set.')
                     .(($m['glueByHost']??false)&&OwnerNameservers::under($d->domain,$get('nameservers'))?' '.OwnerNameservers::GLUE_FIRST:''))
-                ->hintActions($m['defaults']?[Action::make('fill_site_default_nameservers')->label('Use site default nameservers')
+                ->hintActions($m['defaults']?[Action::make('fill_site_default_nameservers')->label('Use site defaults')
                     ->action(fn(Set $set)=>$set('nameservers',implode("\n",$m['defaultServers'])))]:[])],
             fn(array $data)=>['nameservers'=>(string)($data['nameservers']??'')],
-            'Registrar: '.$m['registrar'].'. '.($m['risk']??ManagementForms::NAMESERVERS_RISK),['nameservers'=>implode("\n",$m['current']??[])]);
+            new HtmlString(e($d->domain.' at '.$m['registrar']).'<br>'.e(($m['risk']??ManagementForms::NAMESERVERS_RISK)===ManagementForms::NAMESERVERS_RISK?'If the new nameservers aren’t set up, the customer’s website and email will stop working.':$m['risk'])),['nameservers'=>implode("\n",$m['current']??[])])
+            ->modalFooterActionsAlignment(Alignment::End);
     }
     /** An unknown state needs a choice; a known one has only one next step. */
     /** The lock button names its one step, as the button that confirms it does; with the state unread it is Change. A blocked button reads the same. */
@@ -118,15 +119,28 @@ final class DomainEditActions
             fn(array $data)=>['locked'=>(string)($data['locked']??'')],$state===false?null:ManagementForms::lockRisk($d->domain),$state===null?[]:['locked'=>$state?'0':'1'],$state===null?'Save':self::lockLabel($state),bound:['opened'=>json_encode($state)]);
     }
     /** @return list<Action> One save freezes all contact steps for either registrar. */
-    private static function contacts(Domain $d, array $m): array
+    private static function contacts(Domain $d, array $m, bool $editor): array
     {
         if (!isset($m['actions']['contacts'])) { return []; }
+        $observed=\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteContacts($d);
         $form=array_map(fn(string $field)=>TextInput::make($field)->label(self::CONTACT[$field])->maxLength($m['limits'][$field]),array_keys($m['limits']));
-        return [self::edit($d,'contacts','Edit','Edit contacts',[...$form,Hidden::make('opened_contacts_digest')],
+        if ($editor) {
+            $fields=array_combine(array_keys($m['limits']),$form);
+            $owner=array_intersect_key($fields,array_flip(['first_name','last_name','organization_name','email_address']));
+            $address=array_diff_key($fields,$owner);
+            foreach (['organization_name','email_address','address1','address2','phone'] as $wide) { $fields[$wide]?->columnSpanFull(); }
+            $form=[
+                Text::make(new HtmlString('<h2 class="domains-contact-heading">Owner</h2>')), Text::make('Used for every contact on this domain.'),
+                Grid::make(['default'=>2])->schema(array_values($owner)),
+                Text::make(ManagementForms::CONTACTS_RISK), Text::make(new HtmlString('<h2 class="domains-contact-heading domains-contact-address">Phone and address</h2>')),
+                Grid::make(['default'=>2])->schema([$address['phone'],...array_values(array_diff_key($address,['phone'=>true]))]),
+            ];
+        }
+        return [self::edit($d,'contacts','Edit','Edit contacts',[...$form,Hidden::make('opened_contacts_digest'),Hidden::make('opened_owner_digest')],
             fn(array $data)=>['role'=>'all','contact'=>array_map(fn($value)=>(string)($value??''),array_intersect_key($data,$m['limits']))],
             'Used for every contact on this domain. '.ManagementForms::CONTACTS_RISK,
-            self::contactFill($m['saved'],$m['limits']),'Save',
-            bound:['opened_contacts_digest'=>$m['digest']])];
+            self::contactFill($observed['owner']??$m['saved'],$m['limits']),'Save',
+            bound:['opened_contacts_digest'=>$m['digest'],'opened_owner_digest'=>hash('sha256',json_encode($observed,JSON_THROW_ON_ERROR))])];
     }
     /** The saved details, with the phone as people write it, as on the customer form. Saving it stores the same value. */
     private static function contactFill(array $saved, array $limits): array
@@ -140,26 +154,41 @@ final class DomainEditActions
         // The same fields, words and checks as the customer's page (DnsRecord); each type shows its own.
         $types=$kind==='srv'?['SRV']:array_values(array_diff($m['types'],(Profiles::of($d->registrar_key)?->separateSrv??true)?['SRV']:[]));
         $uses=[];foreach ($types as $type) { foreach (DnsRecord::fields($type) as $field=>[$name]) { $uses[$field]??=[$field==='value'?'Value':$name,[]];$uses[$field][1][]=$type; } }
-        $span=fn(Get $get)=>$get('type')==='CAA'?['lg'=>2]:1;
+        $span=['lg'=>3];
         $fields=[Select::make('type')->columnSpan($span)->label('Type')->options(array_combine($types,array_map(fn($type)=>DnsRecord::TYPES[$type][0],$types)))->default($types[0])->selectablePlaceholder(false)->live()];
         foreach ($uses as $field=>[$name,$shown]) {
             if (isset(DnsRecord::CHOICES[$field])) { continue; }
             if ($field==='value' && isset($uses['flags'])) {
                 $choices=[];
                 foreach (DnsRecord::CHOICES as $key=>$options) { $choices[]=Select::make($key)->label($uses[$key][0])->options($options)->default(DnsRecord::blank('CAA')[$key])->selectablePlaceholder(false); }
-                $fields[]=Grid::make(['default'=>2])->columnSpan(['lg'=>2])->schema($choices)->visible(fn(Get $get)=>$get('type')==='CAA');
+                $fields[]=Grid::make(['default'=>2])->columnSpan(['lg'=>6])->schema($choices)->visible(fn(Get $get)=>$get('type')==='CAA');
             }
             $input=TextInput::make($field)->label($name)->default(DnsRecord::blank('SRV')[$field])->visible(fn(Get $get)=>in_array($get('type'),$shown,true));
-            $fields[]=$input->columnSpan($span);
+            $fields[]=$input->columnSpan(match($field) {
+                'value'=>fn(Get $get)=>['lg'=>match($get('type')) { 'TXT','CAA','SRV'=>12, 'MX'=>4, default=>6 }],
+                'priority'=>['lg'=>2], default=>$span,
+            });
         }
         // A row's source is its place in the saved list, so the registrar's record ids stay server-side.
         $formRows=static fn(array $list)=>array_map(fn(array $row,int $i)=>[...DnsRecord::row($row),'_source'=>(string)$i],$list,array_keys($list));
         $rows=$formRows($m['records']??[]);
-        $records=Repeater::make('records')->hiddenLabel()->schema([...$fields,Hidden::make('_source')])->columns(4)->defaultItems(0)->maxItems(50)->addActionLabel('Add record');
+        $records=Repeater::make('records')->hiddenLabel()->schema([...$fields,Hidden::make('_source')])->columns(['lg'=>12])->defaultItems(0)->maxItems(50)->reorderable(false)->addActionLabel('Add record')->addActionAlignment(Alignment::Start);
+        $records->collapsible()->collapsed(fn(Schema $item)=>isset($item->getRawState()['_source']))
+            ->collapseAllAction(fn(Action $action)=>$action->hidden())
+            ->expandAllAction(fn(Action $action)=>$action->hidden())
+            ->itemLabel(static function(array $state): string|HtmlString {
+                if (!isset($state['type'])) { return ''; }
+                $row=array_map(static fn($v)=>$v??'',$state)+['service'=>'','protocol'=>'','name'=>'','value'=>'','priority'=>'','weight'=>'','port'=>'','flags'=>'','tag'=>''];
+                [$value,$note]=DnsPage::value($row);
+                $name=DnsRecord::owner($row);
+                return new HtmlString('<span>'.e($row['type']).'</span><span>'.e($name===''?'@':$name).'</span><span>'.e($value.($note?', '.lcfirst($note):'')).'</span>');
+            })->live(onBlur:true)
+            ->expandAction(fn(Action $action)=>$action->link()->icon(null)->label('Edit'))
+            ->collapseAction(fn(Action $action)=>$action->link()->icon(null)->label('Done'));
         $saved=static fn(array $arguments,Repeater $component)=>$rows[$component->getRawState()[$arguments['item']]['_source']??'']??null;
         $isCaa=fn(array $arguments,Repeater $component)=>($saved($arguments,$component)['type']??null)==='CAA';
-        $records->deleteAction(fn(Action $action)=>$action->modal($isCaa)->modalWidth('md')->modalFooterActionsAlignment(Alignment::End)
-            ->label(fn(array $arguments,Repeater $component)=>$isCaa($arguments,$component)?'Delete':__('filament-forms::components.repeater.actions.delete.label'))
+        $records->deleteAction(fn(Action $action)=>$action->link()->icon(null)->modal($isCaa)->modalWidth('md')->modalFooterActionsAlignment(Alignment::End)
+            ->label(fn(array $arguments,Repeater $component)=>$isCaa($arguments,$component)?'Delete':'Remove')
             ->modalHeading(fn(array $arguments,Repeater $component)=>DnsPage::question($saved($arguments,$component),$d->domain))
             ->modalDescription(fn(array $arguments,Repeater $component)=>DnsPage::value($saved($arguments,$component))[0])->modalSubmitActionLabel('Delete'));
         $fixed=array_map(fn($r)=>Text::make($r['name'].' CAA '.DnsPage::value(DnsRecord::row($r))[0]),$m['fixed']??[]);
@@ -173,7 +202,7 @@ final class DomainEditActions
         $action=self::edit($d,$kind,$label,$m['label'],[$records,...$fixed,Hidden::make('preimage_digest')],
             fn(array $data)=>['records'=>array_map(fn(array $row)=>array_map(fn($value)=>(string)($value??''),$row),array_values($data['records']??[])),
                 'remove_unsupported'=>!empty($data['remove_unsupported'])?'1':'0','preimage_digest'=>$data['preimage_digest']],
-            ($m['saved']?OwnerRecords::SAVED_EFFECT:ManagementForms::RECORDS_RISK).' Saving replaces the list.',['records'=>$rows],modal:'5xl',bound:['preimage_digest'=>$m['digest']??null])->modalFooterActionsAlignment(Alignment::End);
+            ($m['saved']?OwnerRecords::SAVED_EFFECT.' ':'').'Saving replaces the domain’s records with this list. A missing or wrong record can stop the customer’s website or email.',['records'=>$rows],modal:'5xl',bound:['preimage_digest'=>$m['digest']??null])->modalFooterActionsAlignment(Alignment::End);
         if (!$readOnOpen) { return $action; }
         return $action->mountUsing(function(Schema $schema,Action $action)use($d,$kind,$formRows){
             try {
@@ -201,7 +230,7 @@ final class DomainEditActions
         });
     }
     /** The form holds everything fixed at open, because this action rebuilds from current state at save. Bound fields must still match at save. A replayed save finds its request first, so a finished form returns it instead of a stale refusal. */
-    private static function edit(Domain $d, string $name, string $label, string $heading, array $form, \Closure $input, ?string $risk, array $fill=[], string $submit='Save', string $modal='lg', array $bound=[]): Action
+    private static function edit(Domain $d, string $name, string $label, string $heading, array $form, \Closure $input, string|HtmlString|null $risk, array $fill=[], string $submit='Save', string $modal='lg', array $bound=[]): Action
     {
         return Action::make('edit_'.$name)->label($label)->link()->modalHeading($heading)->modalDescription($risk)->modalWidth($modal)->modalSubmitActionLabel($submit)
             ->fillForm(fn()=>[...$fill,...$bound,'_nonce'=>bin2hex(random_bytes(32))])->schema([...$form,Hidden::make('_nonce')])->action(function(array $data,Action $action)use($d,$name,$input,$bound):void {

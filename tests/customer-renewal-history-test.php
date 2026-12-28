@@ -38,4 +38,8 @@ same([[$payment,$return],$before+1250,1],[$history(),$cash(),count(MoneyFacts::l
 $refunds->creditRejected($renewal->id);
 same([[$payment,$return],$before+1250,$late],[$history(),$cash(),MoneyFacts::returnRecords($renewal->fresh())],'Replay preserves the actual late payment return and Credit');
 same([[],[['action'=>'renew','card'=>0,'credit'=>1250]]],[domainHistory($d,Reader::Customer,'renew'),array_column(domainHistory($d,Reader::Customer,'refund'),'facts')],'The closed renewal did nothing, and its late money went to account credit');
+// The customer reads the registrar without its name: a capital where the words stand alone, none inside a sentence.
+$words=new \Paymenter\Extensions\Servers\Domains\Holding\History\HistoryWords('enom','the registrar');
+$line=static fn(string $outcome):string=>(string)$words->lines('nameservers',$outcome,['to'=>[]],false)[0];
+same(['The registrar','To the registrar'],[$line('refused'),$line('done')],'The generic registrar starts its own line with a capital');
 $nativeSuccessful=true; echo "Customer renewal history passed.\n";

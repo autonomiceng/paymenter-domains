@@ -69,13 +69,24 @@
 <p class="domains-dns-none">No records.</p>
 @endif
 @if ($page->unsupported() && $page->editable && !$form)
-<details><summary>{{ OwnerRecords::REMOVE }}</summary>
-<p>Enom saves SRV records separately. To edit other records, remove those marked unsupported. All supported records will stay.</p>
+@php $remove = array_filter($page->list, static fn(array $item) => $item['action'] === 'dns' && !empty($item['row']['unsupported'])); @endphp
+<details class="domains-dns-removal">
+<summary>Remove unsupported records to edit the others</summary>
+<div>
+@if (isset($page->types(null)['SRV']))<p>You can edit SRV records separately.</p>@endif
+<ul>
+@foreach ($remove as $item)
+<li>{{ $item['row']['type'] }} <span>{{ ltrim(DnsRecord::owner($item['row']).'.'.$domain->name, '.') }}</span></li>
+@endforeach
+</ul>
+<p>All other records stay. Services that rely on {{ count($remove) === 1 ? 'this record' : 'these records' }} may stop working.</p>
 <form method="POST" action="{{ $here }}">
 @include('domains::partials.form-key', ['action' => 'dns'])
 <input type="hidden" name="do" value="remove_unsupported"><input type="hidden" name="digest" value="{{ $page->digest }}">
-<button class="domains-btn domains-btn--danger" type="submit">{{ OwnerRecords::REMOVE }}</button>
-</form></details>
+<button class="domains-btn domains-btn--outline-danger" type="submit">Remove {{ count($remove) }} {{ count($remove) === 1 ? 'record' : 'records' }}</button>
+</form>
+</div>
+</details>
 @endif
 @if ($page->full)<p class="domains-dns-none">{{ OwnerRecords::FULL }}</p>@endif
 </section>

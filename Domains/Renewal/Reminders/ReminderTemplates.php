@@ -10,10 +10,15 @@ use Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment;
 final class ReminderTemplates
 {
     private const EXPIRY=['domains_domain_expiring','domains_domain_expired'];
-    // Upgrade only the unedited expiry reminder. Each staff-edited field stays intact.
+    // The stock text of earlier versions. A field that still has one was never edited, so it gets the current text. When a text
+    // below changes, add the one it replaces (tests/reminder-templates-test.php).
     private const PREVIOUS = [
-        'body'=>'f7dd6aa3a2793e4d929f44748a94b07f6f7eda446d4f1aeeea3086a776f880a5',
-        'in_app_body'=>'51fb40d1526bef22913d359f2df6af184d11cae335de36e8b08d5e67080d532d',
+        'domains_contact_verify'=>['body'=>['2bc91d2e755e53b2ef8d0b835addb705ef09ec29a9f5162e1e48ab726dc5b4ed']],
+        'domains_contact_suspended'=>['body'=>['0fafeeae92bf8e574409980f49378bd9b1e52baa6977af9f055e6544e76974a4']],
+        'domains_domain_expiring'=>[
+            'body'=>['f7dd6aa3a2793e4d929f44748a94b07f6f7eda446d4f1aeeea3086a776f880a5','14f47cd123e1e84f8f2b2bbe849bf2be8c84f1a6f4c8c3d67fc1e434049f1fbe'],
+            'in_app_body'=>['51fb40d1526bef22913d359f2df6af184d11cae335de36e8b08d5e67080d532d','c6b6805b6777e1bc9ef39922ca15a6cd9872758562bf270a69d4116d75baae1f'],
+        ],
     ];
     private const RENEW='Check or renew it on the domain page, or open a ticket.';
     // A free transfer had no payment to thank for or return.
@@ -29,10 +34,8 @@ final class ReminderTemplates
                     (new NotificationTemplate)->forceFill(array_intersect_key(['key'=>$key,...$template],$columns))->save();
                     continue;
                 }
-                if ($key === 'domains_domain_expiring') {
-                    foreach (self::PREVIOUS as $field=>$hash) {
-                        if (hash('sha256',(string)$stored->$field)===$hash) { $stored->update([$field=>$template[$field]]); }
-                    }
+                foreach (self::PREVIOUS[$key] ?? [] as $field=>$hashes) {
+                    if (in_array(hash('sha256',(string)$stored->$field),$hashes,true)) { $stored->update([$field=>$template[$field]]); }
                 }
                 // Staff can save these as the customer's choice, but ICANN requires both expiry emails.
                 if(in_array($key,self::EXPIRY,true)&&$stored->mail_enabled===NotificationEnabledStatus::ChoiceOn){$stored->update(['mail_enabled'=>NotificationEnabledStatus::Force]);}
@@ -63,6 +66,10 @@ BLADE;
             ."We hadn't renewed yet, so the {{ \$renewal['amount'] }} you paid is now account credit.@endif ";
         // True in every state without invoice or auto-renew facts, so it names neither. While renewal invoices are paused it says so.
         $plain=static fn(string $line,string $end=''):string=>'@elseif($plain ?? false)'.$line."@if(\$paused ?? false)Your domain hasn't been renewed yet. ".RenewalPayment::PAUSED." To renew now, visit the domain page or open a ticket.@else This domain hasn't been renewed yet. ".self::RENEW.'@endif'.$end;
+        // The day to pay by is the due date, or the last moment a payment still renews the domain once that has passed or a payment failed.
+        $late='($payment_failed ?? false) || $overdue';
+        $payBy='{{ ('.$late.') && ($last_payment ?? false) ? $last_payment : $due }}';
+        $term="{{ \$years }} {{ \$years === 1 ? 'year' : 'years' }}";
         return [
             'domains_contact_verify'=>$contact+['name'=>'Contact email verification','subject'=>'Verify the contact email for {{ $domain }} before {{ $deadline }}',
                 'body'=>"# Verify the contact email for {{ \$domain }}\n\nFollow the link in your latest verification email before **{{ \$deadline }}**. Otherwise, your website and email will stop working.".$find],
@@ -71,8 +78,8 @@ BLADE;
             // ICANN requires both expiry notices, so customers can't turn off their email.
             'domains_domain_expiring'=>array_replace($common,['mail_enabled'=>'force','name'=>'Domain expiring soon','subject'=>'{{ $domain }} expires on {{ $expires }}',
                 'in_app_title'=>'{{ $domain }} expires in {{ $days }} {{ $days === 1 ? \'day\' : \'days\' }}',
-                'in_app_body'=>'@if($invoice)@if($payment_failed ?? false)Payment failed. If you don’t pay for this domain, your website and email will stop working. @endif @if($card_warning ?? false){{ $charge_line }}@elseif($charge_day ?? false)Auto Pay will charge your card on {{ $charge_day }}.@elseif($retry_at ?? false)Auto Pay tries again on {{ $retry_at }}.@else Pay the invoice now.@endif @if($last_payment ?? false)Pay by {{ $last_payment }}.@endif@elseif($invoice_on)Your renewal invoice is scheduled for {{ $invoice_on }}.@elseif($complimentary)Complimentary pricing. Contact support to confirm its renewal.'.$plain('').'@else Auto-renew is off. To keep this domain,@if($can_turn_on) turn it on or renew it on the domain page.@else contact support before it expires.@endif@endif',
-                'body'=>"# {{ \$domain }} expires on {{ \$expires }}\n\n@if(\$invoice)\nYour renewal invoice for **{{ \$years }} {{ \$years === 1 ? 'year' : 'years' }}** ({{ \$amount }}) {{ \$overdue ? 'was' : 'is' }} due on **{{ \$due }}**.\n\n@if(\$payment_failed ?? false)\nYour renewal payment failed. If you don’t pay for this domain, your website and email will stop working.\n\n@endif\n@if(\$charge_line ?? false)\n{{ \$charge_line }}\n@if(\$card_warning ?? false)\n\nAdd your renewed card in <a href=\"{{ route('account.payment-methods') }}\">Payment methods</a>, or pay with another card.\n@endif\n@elseif(\$charge_day ?? false)\nAuto Pay will charge your card on **{{ \$charge_day }}**.\n@elseif(\$retry_at ?? false)\nAuto Pay tries again on **{{ \$retry_at }}**. You can also pay with another card.\n@else\nPay this invoice now to keep your domain.\n@endif\n@if(\$last_payment ?? false)\nWe can accept payment until **{{ \$last_payment }}**.\n@endif\n\n@if(!empty(\$charge_day) && empty(\$card_warning))\n".$button('invoice_url','View invoice')."\n@else\n".$button('invoice_url','Pay invoice')."\n@endif\n@elseif(\$invoice_on)\nYour renewal invoice is scheduled for **{{ \$invoice_on }}**. Pay it by the due date and we'll renew the domain for you.\n@elseif(\$complimentary)\nThis domain has complimentary pricing. Contact support to confirm its renewal.\n\n".$button('domain_url','View domain')."\n".$plain("\n","\n\n".$button('domain_url','View domain')."\n")."@else\nAuto-renew is off. To keep this domain,@if(\$can_turn_on) turn it on or renew it on the domain page.@else contact support before **{{ \$expires }}**.@endif After it expires, websites and email that use it may stop working.\n\n".$button('domain_url','View domain')."\n@endif"]),
+                'in_app_body'=>'@if($invoice)@if($payment_failed ?? false)Payment failed. @endif@if($card_problem ?? false){{ $card_problem }} Pay {{ $amount }} with another card by {{ $charge_day ?? $retry_at }}.@elseif($charge_day ?? false)Auto Pay will charge {{ $card_name ?? \'your card\' }} on {{ $charge_day }}.@elseif($retry_at ?? false)Auto Pay will try again on {{ $retry_at }}. You can pay {{ $amount }} now with another card.@else'.' Pay {{ $amount }} by '.$payBy.'.@endif@elseif($invoice_on)Your renewal invoice is scheduled for {{ $invoice_on }}.@elseif($complimentary)Complimentary pricing. Contact support to confirm its renewal.'.$plain('').'@else Auto-renew is off. To keep this domain,@if($can_turn_on) turn it on or renew it on the domain page.@else contact support before it expires.@endif@endif',
+                'body'=>"# {{ \$domain }} expires on {{ str_replace(' ', \"\\u{a0}\", \$expires) }}\n\n@if(\$invoice)\n@if(\$payment_failed ?? false)\nPayment failed.\n@endif\n@if(\$card_problem ?? false)\n{{ \$card_problem }} Pay {{ \$amount }} with another card by **{{ \$charge_day ?? \$retry_at }}**.\n@elseif(\$charge_day ?? false)\nAuto Pay will charge {{ \$card_name ?? 'your card' }} {{ \$amount }} on **{{ \$charge_day }}** to renew it for $term.\n@elseif(\$retry_at ?? false)\nAuto Pay will try again on **{{ \$retry_at }}**. You can pay {{ \$amount }} now with another card.\n@else\nPay {{ \$amount }} by **$payBy** to @if($late)keep your website and email working.@else renew it for $term.@endif\n@endif\n\n@if(!empty(\$charge_day) && empty(\$card_problem))\n".$button('invoice_url','View invoice')."\n@else\n".$button('invoice_url','Pay')."\n@endif\n@elseif(\$invoice_on)\nYour renewal invoice is scheduled for **{{ \$invoice_on }}**. Pay it by the due date and we'll renew the domain for you.\n@elseif(\$complimentary)\nThis domain has complimentary pricing. Contact support to confirm its renewal.\n\n".$button('domain_url','View domain')."\n".$plain("\n","\n\n".$button('domain_url','View domain')."\n")."@else\nAuto-renew is off. To keep this domain,@if(\$can_turn_on) turn it on or renew it on the domain page.@else contact support before **{{ \$expires }}**.@endif After it expires, websites and email that use it may stop working.\n\n".$button('domain_url','View domain')."\n@endif"]),
             'domains_domain_expired'=>array_replace($common,['mail_enabled'=>'force','name'=>'Domain expired','subject'=>'{{ $domain }} has expired',
                 'in_app_title'=>'{{ $domain }} has expired','in_app_body'=>self::RENEW,
                 'body'=>"# {{ \$domain }} expired on {{ \$expires }}\n\nWebsites and email that use this domain may stop working. ".self::RENEW."\n\n".$button('domain_url','View domain')]),

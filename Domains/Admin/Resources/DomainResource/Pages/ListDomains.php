@@ -20,6 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Rea
 /** Domains > Domains, a List page: every domain with its status, next step, customer, expiry, renewal and registrar. */
 class ListDomains extends RecordListPage
 {
+    protected const PAGE_CLASSES = [...parent::PAGE_CLASSES, 'domains-holdings-list'];
     protected static string $resource = DomainResource::class;
     /** One read of the Orders switches per request: the Status filter and every row's status use it, so they agree even if a
      * switch changes meanwhile. Protected, so never part of the Livewire snapshot. */
@@ -50,17 +51,15 @@ class ListDomains extends RecordListPage
         if (Staff::canViewCustomers()) { $customer->searchable(self::customerSearch(...)); }
         return [
             Column::domain('domain', 'Domain')->searchable()->sortable(),
-            // The status follows the name, so a phone shows both.
-            Column::value('status', 'Status', fn (Domain $d): Value => Value::state(DomainDecisions::state($this->status($d)), Reader::Staff, null, 'domain-'.$d->id)),
             $customer,
+            Column::value('status', 'Status', fn (Domain $d): Value => Value::state(DomainDecisions::state($this->status($d)), Reader::Staff, null, 'domain-'.$d->id)),
+            Column::note('note', 'Note', fn (Domain $d): ?string => $this->note($d)['text'])->inPlace()->actWhen(fn (Domain $d): bool => $this->note($d)['act'])->names(fn (Domain $d): ?int => $this->status($d)['request'] ?? null)->link(fn (Domain $d): ?string => DomainNotices::requestUrl($this->status($d))),
             Column::value('provider_expires_at', 'Expires', fn (Domain $d): ?Value => $this->expires($d))
                 ->sortable(fn (Builder $query, string $direction): Builder => $query->orderBy('provider_expires_at', $direction)),
             Column::value('auto_renew', 'Auto-renew', fn (Domain $d): ?Value => $this->renewal($d)),
             Column::value('server_id', 'Registrar', fn (Domain $d): Value => $d->server
                 ? Value::fact(Fact::names([$d->server->name.' #'.$d->server_id]), Accounts::displayName($d->registrar_key))
                 : Value::state(State::NotConnected, Reader::Staff, DomainDecisions::NO_ACCOUNT))->optional(),
-            // Last, in the room left. The step comes first, so a cut note still shows it, amber when staff must act. A step that names a request opens it.
-            Column::note('note', 'Note', fn (Domain $d): ?string => $this->note($d)['text'])->actWhen(fn (Domain $d): bool => $this->note($d)['act'])->names(fn (Domain $d): ?int => $this->status($d)['request'] ?? null)->link(fn (Domain $d): ?string => DomainNotices::requestUrl($this->status($d))),
         ];
     }
     protected function filters(): array
@@ -92,19 +91,14 @@ class ListDomains extends RecordListPage
     public function rendering(): void
     {
         parent::rendering();
-        // On a phone the domain stays in view when the Note scrolls away.
-        $this->getTable()->getColumn('domain')->description(function (Domain $record): ?HtmlString {
-            $owner=$this->note($record)['owner'];
-            return $owner ? new HtmlString('<span class="domains-owner-step">'.implode('<br>',array_map('e',$owner)).'</span>') : null;
-        });
         $this->getTable()->getColumn('note')->extraAttributes(['class'=>'domains-note-two'],merge:true)->formatStateUsing(function(?string $state,Domain $record) {
             $suspected=self::suspected($record);
             if ($suspected===null) { return DomainDecisions::UNREADABLE; }
             if (!$suspected) {
                 ['owner'=>$owner,'task'=>$task,'next'=>$next]=$this->note($record);
                 if (!$owner && $next===null) { return $task; }
-                if ($owner && !$task && $next===null) { return new HtmlString('<span class="domains-owner-only">'.e($state).'</span>'); }
-                $prefix=$owner ? '<span data-domains-wide>'.e(implode(' · ',$owner)).($task?' · ':'').'</span>' : '';
+                if ($owner && !$task && $next===null) { return $state; }
+                $prefix=$owner ? e(implode(' · ',$owner)).($task?' · ':'') : '';
                 $when=$next===null?'':'. '.view('domains::components.panel.fact',['fact'=>Fact::next($next,'Next check')])->render();
                 return new HtmlString($prefix.e($task).$when);
             }
@@ -143,7 +137,7 @@ class ListDomains extends RecordListPage
         if ($suspected) { return Value::state(State::Paused,Reader::Staff); }
         $row = $this->row($d);
         if ($suspected === null || $row['off'] === null) { return Value::state(State::CouldntRead, Reader::Staff); }
-        if (!$d->adoptionPending() && !$row['off'] && !$row['accountOff']) { return Value::plain(Plain::On); }
+        if (!$d->adoptionPending() && !$row['off']) { return $row['accountOff'] ? Value::state(State::Paused, Reader::Staff) : Value::plain(Plain::On); }
         // Why it is off (the account's switch, or a pending import) is on the domain page.
         return Value::plain(Plain::Off);
     }

@@ -104,10 +104,12 @@ foreach ([$new('payment-processing-placeholder.com',false),$new('payment-transfe
     $bill=Invoice::findOrFail($purchase->invoice_id);$page=$detail($purchase);
     same(['unpaid','pending',[route('invoices.show',$bill)],[$bill->due_at->format('Y-m-d')]],[$page['status']['state'],$page['invoice']['state'],$page['invoice']['links'],$page['due']['dates']],'The unpaid order names its own invoice and deadline');
     same([true,[route('invoices.show',['invoice'=>$bill,'pay'=>1])],[]],[isset($page['cancel_order']),$page['pay']['links'],array_intersect(['expires','auto_renew','notice'],array_keys($page))],'Only order actions appear before payment');
-    expect(str_contains($page['pay']['text'],Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge((string)$bill->remaining)),'Pay carries the invoice balance');
+    $left=Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge((string)$bill->remaining);
+    same($left,$page['amount_due']['value'],'The amount to pay stands beside Pay');
     $row=new DomainSummary(...[...get_object_vars($summary($owners->present($purchase->domain)->order)),'statusState'=>$unpaidStatus[0]]);
     $list=storefrontDom(view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$row],1,25)])->render());
     same(1,$list->query('//a[@href="'.route('invoices.show',$bill).'"]')->length,'order.pay: One invoice action on the list');
+    same($left,trim($list->evaluate('string(//*[@class="domains-list-due"])')),'The list shows the amount beside Pay too');
     same(null,DomainListRow::cells($row)['expires'],'No expiry read error before payment');
     // Render both terminal and held order projections through the same page as the payable order.
     $bill->forceFill(['status'=>'cancelled'])->saveQuietly();
@@ -187,7 +189,11 @@ foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
                 same(['prog','Paid. We’re finishing the '.$kind.'.'.($kind==='transfer'?' Most transfers finish within 5 to 7 days.':'')],[$notice['tone'],$notice['text']],'Automatic retry needs no customer action; a transfer says how long it takes');
             }else{
                 same(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::for($pending),$order['check'],'Stopped customer check uses the same words as staff');
-                same('warn',$notice['tone'],'Stopped check points the customer to support');
+                same(['warn',\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('/tickets/create')],[$notice['tone'],$notice['action']],'Stopped check points the customer to support');
+                foreach([true,false] as $asks){
+                    $checking=DomainPage::notice($owned([...$order,'check'=>['tone'=>'prog','title'=>'Registration check','body'=>'We’re checking it.','asks'=>$asks]]),'/tickets/create');
+                    same(['prog',$asks?\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('/tickets/create'):null],[$checking['tone'],$checking['action']],'A check under way offers support only when it asks the customer');
+                }
             }
             same($retry,$pending->policy['status_check']['next_at'],'Customer presentation preserves staff scheduling facts');
         }
