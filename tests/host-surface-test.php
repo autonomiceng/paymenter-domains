@@ -166,7 +166,7 @@ foreach (['none' => static fn () => null, 'fails' => static fn () => throw new R
 }
 config(['domains.time_zone' => $before, 'domains.display_zone' => null]);
 
-// CartNotice: a host hides its totals without a price and clears the notice when it changes a line.
+// CartNotice: a host hides its totals without a price and clears the last message when it changes a line.
 $cart = commerceCart($user);
 app('request')->cookies->set('cart', $cart->ulid);
 Once::flush();
@@ -175,6 +175,10 @@ $listeners = (new ReflectionProperty(Livewire\EventBus::class, 'listeners'))->ge
 end($listeners['mount'])($component = new App\Livewire\Cart);
 same(true, CartNotice::priceMissing($component), 'priceMissing() sees the failed price check');
 CartNotice::clear($component);
-same(false, CartNotice::priceMissing($component), 'clear() removes it');
+same(true, CartNotice::priceMissing($component), 'clear() keeps it: an edit confirms no price');
+CartNotice::clearCheck($component);
+CartNotice::set($component, 'Your cart changed', 'Review the total.', 'Review the total.', 'warning');
+CartNotice::clear($component);
+same(null, CartNotice::get($component), 'clear() removes any other message');
 $nativeSuccessful = true;
 echo "Every method and result key a host panel or theme uses is in place.\n";

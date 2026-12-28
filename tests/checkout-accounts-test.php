@@ -136,7 +136,7 @@ $slow = null; echo "Transfer beside a refusal passed.\n";
 
 // Names refused for different reasons are all in the notice, on every try.
 $cart = commerceCart($user); $names = [placeholderComFixtureName('taken-placeholder.com'), reservedFixtureName('late.test')];
-commerceAdd($cart, $com, $names[0]); commerceAdd($cart, $second['product'], $names[1]); $moves = commerceAdd($cart, $transfer, placeholderComFixtureName('mixed-placeholder.com'));
+commerceAdd($cart, $com, $names[0]); $late = commerceAdd($cart, $second['product'], $names[1]); $moves = commerceAdd($cart, $transfer, placeholderComFixtureName('mixed-placeholder.com'));
 $clock->instant = $clock->instant->modify('+6 minutes'); $page = $open($cart); $reads->available = false;
 $during = static function (int $server) use ($other): void { if ($server === $other->serverId) { throw new CheckoutRefreshTimeout; } };
 $prices = DB::table('domains_prices')->where('server_id', $other->serverId)->get();
@@ -151,6 +151,8 @@ foreach (['first', 'second'] as $try) {
     same([CartCheckoutRefresh::PAUSED_TITLE, true], [$notice['title'], CartNotice::priceMissing($page->instance())], "The $try notice has the shared title, and the totals stay hidden without a price");
 }
 same(['move'], $kept(['move' => $moves]), 'The third name is confirmed');
+$page->call('removeProduct', $late->id); $notice = CartNotice::get($page->instance());
+same([[$names[0]], false], [$notice['names'], CartNotice::priceMissing($page->instance())], 'Without the unpriced name the totals return, and the taken name is still refused');
 foreach ($prices as $row) { DB::table('domains_prices')->where('id', $row->id)->update((array) $row); }
 $reads->available = true; $during = null; echo "Mixed reasons passed.\n";
 

@@ -128,6 +128,7 @@ final class CartCheckoutRefresh
             $before = $store->get('domains.quote');
             $quote = null;
             $remember = [];
+            self::settle($component);
             try {
                 $offers = $admission->offers(restore: !$store->get('domains.refreshed'));
                 $quote = self::quote($offers);
@@ -248,14 +249,32 @@ final class CartCheckoutRefresh
         // The cart's own notice, so the reason stays above the lines; Checkout runs this check again before any payment.
         // It names every domain that isn't confirmed, or all of them when the check failed before it reached any.
         $reasons = $refused ? array_map(self::reason(...), $refused) : array_fill_keys(self::domainNames() ?: [''], self::reason($e));
+        self::refuse($component, $reasons);
+    }
+
+    /** The cart can change while names in it wait for a price. Those still in it stay refused until a check confirms them. */
+    private static function settle(Cart $component): void
+    {
+        $reasons = CartNotice::get($component)['reasons'] ?? [];
+        if (!$reasons) { return; }
+        $names = self::domainNames();
+        // A reason without a name stands for a line that couldn't be read. It goes when no domain is left.
+        $left = $names ? array_intersect_key($reasons, array_fill_keys([...$names, ''], true)) : [];
+        if (!$left) { CartNotice::clearCheck($component); }
+        elseif (count($left) < count($reasons)) { self::refuse($component, $left); }
+    }
+
+    /** @param non-empty-array<string, string> $reasons by domain name */
+    private static function refuse(Cart $component, array $reasons): void
+    {
         $names = self::named($reasons); $unpriced = array_intersect($reasons, ['price', 'today']) !== [];
         // A taken name needs a change and several names have several causes, so the title says only what they share.
         $paused = in_array('taken', $reasons, true) || count($names) > 1;
         $text = self::refusal($reasons, $paused);
         if ($paused || $unpriced) {
             $title = $paused ? self::PAUSED_TITLE : CartNotice::MISSING_PRICE;
-            CartNotice::set($component, $title, $text, $title.'. '.$text, 'error', $names, unpriced: $unpriced);
-        } else { CartNotice::set($component, self::UNCHECKED_TITLE, $text, $text, 'error', $names); }
+            CartNotice::set($component, $title, $text, $title.'. '.$text, 'error', $names, unpriced: $unpriced, reasons: $reasons);
+        } else { CartNotice::set($component, self::UNCHECKED_TITLE, $text, $text, 'error', $names, reasons: $reasons); }
     }
 
     private static function reason(\Throwable $e): string

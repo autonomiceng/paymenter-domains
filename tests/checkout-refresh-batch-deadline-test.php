@@ -20,6 +20,10 @@ expect(end($wire->timeouts) <= 6000, 'The physical read receives only the remain
 $notice = \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartNotice::get($page->instance());
 same([3, true], [count($notice['names'] ?? []), \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartNotice::priceMissing($page->instance())], 'The notice names every line, and the totals stay hidden without a price');
 $page->assertDispatched('notify', static fn($event, $params) => $params[0]['message'] === $notice['toast']);
+// Removing one name leaves the others without a price, so the totals stay hidden.
+$page->call('removeProduct', $lines[0]->id);
+$notice = \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartNotice::get($page->instance());
+same([[$lines[1]->checkout_config['domain'], $lines[2]->checkout_config['domain']], true], [$notice['names'] ?? [], \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartNotice::priceMissing($page->instance())], 'An edit keeps the mark for the names left without a price');
 $wire->delayMs = 0; $clock->advance(1); $before = count($wire->calls); $click($page);
 same([$initialOrders,$initialInvoices], [App\Models\Order::count(),App\Models\Invoice::count()], 'A recovered retry presents prices before checkout');
 same($before + 1, count($wire->calls), 'Retry asks for every line in one read');
