@@ -115,6 +115,11 @@ expect(DB::table('domains_obligation_alerts')->where('domain_id',$x->id)->where(
 foreach(['delivery_uncertain','template_failed'] as $code){expect(!preg_match('/mail/i',ObligationAlerts::LABELS[$code]),'Alert names no channel: '.$code);}
 $template->update(['body'=>ReminderTemplates::definitions()['domains_domain_expiring']['body']]);
 expect($reminders->remind((int)$x->id),'Corrected template retries before queue handoff');
+// Account credit paid part of the renewal: the notice asks for the rest.
+[$x,$partly,$owed]=$make(placeholderComFixtureName('part-paid-placeholder.com'));
+\App\Helpers\ExtensionHelper::addPayment($partly->id,null,'5.00',isCreditTransaction:true);
+expect($reminders->remind((int)$x->id),'A part-paid renewal still gets its notice');
+same('$'.number_format((float)$owed->amount-5,2),Mail::queued(DomainNotice::class,fn($mail)=>$mail->data['domain']===$x->domain)->sole()->data['amount'],'A part-paid renewal asks for what is left');
 // Two-day catch-up, never three; closest window wins without backfilling older offsets.
 foreach([1=>true,2=>true,3=>false] as $late=>$expected){[$x]=$make(placeholderComFixtureName('catchup-'.$late.'-placeholder.com'));$clock->instant=$clock->now()->modify('+'.$late.' days');same($expected,$reminders->remind((int)$x->id),'Bounded catch-up day '.$late);}
 // Retained per-obligation margin alert survives replacement of the latest health projection.
