@@ -229,6 +229,8 @@ final class TldFacts
 
     /** Stored history labels, which are the action names staff saw, mapped to what changed. */
     private const CHANGES=[
+        'Edit reminder emails'=>'Reminder emails edited','Edit renewal schedule'=>'Renewal schedule edited',
+        'Edit renewal invoices'=>'Renewal invoices edited','Edit price freshness'=>'Price freshness edited',
         'Test connection'=>'Connection tested','Edit API credentials'=>'API credentials changed',
         'Edit call limits'=>'Call limits changed','Set up TLD sales'=>'Sales set up',
         'Edit expiry reminder emails'=>'Reminder emails edited','Change early renewal'=>'Early renewal changed',

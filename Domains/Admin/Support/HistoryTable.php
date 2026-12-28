@@ -29,7 +29,7 @@ final class HistoryTable
             ->filters([SelectFilter::make('by')->label('By')->options(fn()=>collect($read()??[])->pluck('by','by')->filter()->sort()->all())])
             ->columns([
                 TextColumn::make('change')->label('Change')->wrap(),
-                TextColumn::make('reason')->label('Detail')->wrap()->placeholder('None')
+                TextColumn::make('reason')->label('Detail')->wrap()
                     ->extraCellAttributes(['class'=>'domains-history-detail']),
                 TextColumn::make('by')->label('By')->wrap(),
                 OneLine::apply(TextColumn::make('time')->label('Time')->sortable()->default(Missing::LABEL)

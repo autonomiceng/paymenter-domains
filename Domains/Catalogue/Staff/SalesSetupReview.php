@@ -150,14 +150,15 @@ final class SalesSetupReview
         $items = [];
         foreach ($terms as $term) {
             $price = $row['prices'][$term] ?? [];
-            $now = $term === 'renew:1' ? ($row['previous_retail'][$term] ?? null) : ($row['previous_sales'][$term] ?? null);
+            $now = $row['previous_retail'][$term] ?? $row['previous_sales'][$term] ?? null;
             $amount = Fact::money($price['after'] ?? null)?->text;
             $was = Fact::money($previous[$term]['after'] ?? null)?->text;
             $notes = [];
             if ($revised && $was !== $amount) { $notes[] = 'Previously proposed '.($was ?? 'no price').'.'; }
             $reason = $price['reason'] ?? null;
             if ($row['status'] === 'blocked') { $notes[] = 'Not sold'; }
-            elseif ($amount !== null && !$price['available'] && ($result || !self::waits($reason) || self::saleState($row) !== State::Checking)) {
+            elseif ($amount !== null && !$price['available'] && !($reason === 'account_unavailable' && $row['account_off'])
+                && ($result || !self::waits($reason) || self::saleState($row) !== State::Checking)) {
                 $notes[] = self::priceNote($term, $reason, self::accountOff($row)) ?? 'Not sold';
             }
             $items[] = [

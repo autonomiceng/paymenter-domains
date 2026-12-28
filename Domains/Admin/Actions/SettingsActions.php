@@ -222,9 +222,11 @@ final class SettingsActions
                 default=>self::description($name),
             };
             $confirm=match(true){$name==='call_limits'=>false,$switch=>$on,$name==='probe'=>fn()=>$probeWarning()!==null,default=>self::description($name)!==null};
+            $pricingDialog=in_array($name,['default_pricing','override'],true);
             $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()||$name==='sales'&&$on()?'danger':'gray')->modalWidth(match($name){'call_limits'=>null,'default_pricing','override','sales'=>'2xl',default=>'lg'})
                 ->visible(fn()=>!($setup&&$blocked())&&(!in_array($name,Review::PUBLISHES,true)||self::canSee(Review::permission('publish')))&&self::canSee(Staff::POLICY)&&(collect(Review::rights($name))->every(fn($right)=>self::canSee($right))||($name==='override'&&self::canSee(Review::permission('remove_override')))))
-                ->requiresConfirmation($confirm)->modalAlignment($switch?\Filament\Support\Enums\Alignment::Center:null)->modalFooterActionsAlignment($switch?\Filament\Support\Enums\Alignment::Center:null)->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHeading($setup?fn()=>$switch?$turn().($name==='sales'?' new sales?':' registrar requests?'):self::setupHeading($name,$registrar()!==null):$label)
+                ->requiresConfirmation($confirm)->extraModalWindowAttributes($pricingDialog?['class'=>'domains-price-dialog']:[],merge:true)
+                ->stickyModalFooter($pricingDialog)->modalAlignment($switch?\Filament\Support\Enums\Alignment::Center:($pricingDialog?\Filament\Support\Enums\Alignment::Start:null))->modalFooterActionsAlignment($switch?\Filament\Support\Enums\Alignment::Center:null)->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHeading($setup?fn()=>$switch?$turn().($name==='sales'?' new sales?':' registrar requests?'):self::setupHeading($name,$registrar()!==null):$label)
                 ->modalHidden(fn()=>$name==='sales'&&$warning()===null)->modalDescription($description)
                 ->modalSubmitActionLabel($setup?fn()=>$switch?$turn().($moves()?' and move':''):self::submitLabel($name,$registrar()!==null):($name==='override'?'Save and publish':$submitLabel))->modalCancelActionLabel($cancelLabel)
                 ->modalSubmitAction($submitAction)->extraModalFooterActions(fn(Action $action)=>$moves()?[$action->makeModalSubmitAction('stay',['stay'=>true])->label('Turn off')]:[])
@@ -289,8 +291,8 @@ final class SettingsActions
             $fields[]=\Filament\Schemas\Components\Group::make([
                 TextInput::make('fee_percent')->label('Card fee')->suffix('%')->default(fn()=>$saved()['percent']??null)->required()->maxLength(6)->live(debounce:500)
                     ->hintAction(HelpHint::make('Estimated per payment. International cards and refunds can cost more.')),
-                TextInput::make('fee_fixed')->label('Fixed fee per payment')->prefix('$')->default(fn()=>$saved()['fixed']??null)->required()->maxLength(12)->live(debounce:500),
-            ])->columns(2)->extraAttributes(['class'=>'domains-fee-pair']);
+                TextInput::make('fee_fixed')->label('Fixed fee')->prefix('$')->default(fn()=>$saved()['fixed']??null)->required()->maxLength(12)->live(debounce:500),
+            ])->columns(['default'=>2])->extraAttributes(['class'=>'domains-fee-pair']);
         }
         $newFee=static fn($get)=>CardFee::validate(['percent'=>$get('fee_percent'),'fixed'=>$get('fee_fixed')]);
         $entered=static function($get)use($name,$default,$saved,$newFee,$rule):?array{

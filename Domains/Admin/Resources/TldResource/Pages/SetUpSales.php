@@ -214,7 +214,7 @@ class SetUpSales extends RecordDetailPage
                 Group::make([
                     Checkbox::make('register')->label('Registrations')->live(),
                     Checkbox::make('transfer')->label('Transfers')->live(),
-                ])->columns(2)->extraAttributes(['class'=>'domains-sales-actions']),
+                ])->columns(['default'=>2])->extraAttributes(['class'=>'domains-sales-actions']),
                 Select::make('longest')->label('Longest term')->options($terms)
                     ->selectablePlaceholder(false)->required()->hidden(!$canSetTerm)->live(),
             ])->key('terms'),

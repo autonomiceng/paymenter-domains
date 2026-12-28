@@ -63,12 +63,10 @@
             @endif
             @if ($result) Existing invoices keep their prices. @endif
         </p>
-        @if (!$result && count($rows) > 1)
-            <details class="domains-price-terms"><summary>Sales by status</summary>
-                @include('domains::admin.sales-setup-summary')
-            </details>
+        @if (!$result && count($rows) > 2)
+            @include('domains::admin.sales-setup-summary')
         @endif
-        @foreach ($rows as $suffix => $row)
+        @foreach (collect($rows)->sortBy(fn($row) => $row['status'] === 'unchanged') as $suffix => $row)
             @php
                 $blocked = $row['status'] === 'blocked';
                 $state = SalesSetupReview::saleState($row);
@@ -82,7 +80,9 @@
                 <details class="domains-price-terms"><summary>.{{ $suffix }} · {{ $state->label() }} · Unchanged</summary>
             @endif
             <section aria-label=".{{ $suffix }}">
-                <h3><span class="fi-font-mono">.{{ $suffix }}</span> {{ $result || $blocked ? $status[$row['status']] : '' }}</h3>
+                @if ($result || $row['status'] !== 'unchanged' || isset($previous[$suffix]))
+                    <h3><span class="fi-font-mono">.{{ $suffix }}</span> {{ $result || $blocked ? $status[$row['status']] : '' }}</h3>
+                @endif
                 @if ($blocked)
                     {{ Value::state($state, Reader::Staff, $state === State::ForSale ? 'New orders stay with '.$sellerName.'.' : null) }}
                     @if ($state === State::ForSale && !$result)

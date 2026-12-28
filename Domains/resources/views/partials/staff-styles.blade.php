@@ -62,8 +62,21 @@
 .domains-price-terms summary{cursor:pointer;padding-block:12px;border-top:1px solid var(--panel-line-soft,currentColor)}
 .domains-price-terms summary:focus-visible{outline:2px solid var(--primary-500)}
 .domains-panel-partial>.domains-price-preview{padding-inline:24px}
-.domains-dialog:has(.domains-price-preview) .fi-modal-footer-actions{flex-direction:row;justify-content:flex-end}
-.domains-dialog:has(.domains-price-preview) .fi-modal-footer-actions>*{width:auto}
+.fi-modal-window.domains-dialog.domains-price-dialog .fi-modal-footer .fi-modal-footer-actions{flex-direction:row;justify-content:flex-end}
+.domains-price-dialog .fi-modal-icon-ctn{display:none}
+.domains-price-dialog .fi-modal-content .fi-sc{row-gap:12px}
+.domains-price-dialog .fi-modal-content .fi-fo-field{gap:6px}
+.domains-price-dialog .fi-modal-content textarea{min-height:54px}
+.domains-price-dialog .fi-modal-content .fi-fo-field-label{font-size:13px}
+.domains-price-dialog .fi-modal-content .fi-modal-description{margin:0}
+.domains-price-dialog .fi-modal-content .domains-price-terms summary{padding-block:8px}
+.domains-price-dialog .fi-modal-content .fi-sc-component:has(>.domains-fee-pair){align-items:end}
+.domains-fee-pair>.fi-sc{align-items:end}
+.domains-price-preview .domains-help-beside>.fi-icon-btn.domains-help{min-width:22px;width:22px;height:22px;min-height:22px;margin:0}
+.domains-price-preview .domains-help-beside{display:inline-flex;gap:4px;align-items:center}
+.domains-price-preview table .domains-price-account .fi-link{min-height:0}
+.domains-price-preview table .domains-price-account .domains-sub{margin-top:3px}
+.fi-modal-window.domains-dialog.domains-price-dialog .fi-modal-footer .fi-modal-footer-actions>*{width:auto}
 @media(max-width:639px){
     .domains-panel-partial>.domains-price-preview{padding-inline:12px}
     .domains-price-preview table :is(th,td){padding-inline:3px;font-size:13px}
@@ -330,17 +343,27 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-price-review h3{font-weight:600}
 .domains-form-end>.domains-sub{margin-inline-end:auto}
 .domains-template-editor:has(.domains-form-end){padding-top:0}
-.domains-template-editor .domains-form-end{margin-top:0}
+.domains-template-editor .domains-form-end{margin-top:0;align-items:center}
+.domains-template-editor .domains-price-review{border-top:1px solid var(--panel-line-soft,currentColor);padding-top:6px}
+.domains-template-editor .domains-form-end>.domains-sub{margin-right:auto}
+.domains-template-editor .domains-sales-actions>.fi-sc{gap:8px}
 .domains-template-editor .domains-space+.domains-form-end{margin-top:16px}
 .domains-price-fields .fi-sc,.domains-template-editor .fi-sc{row-gap:12px}
 .domains-page-history .fi-ta-cell-change .fi-ta-text{font-weight:500}
 .domains-page-history .fi-ta-cell-reason .fi-ta-text{overflow-wrap:anywhere}
 @media(min-width:40rem){
-    :is(.domains-price-fields,#template-editor,.domains-dialog:has(.domains-price-preview)) .fi-fo-field:not(.fi-fo-checkbox-wrp,.domains-sales-actions *,.domains-fee-pair *){display:grid;grid-template-columns:156px minmax(0,1fr);gap:12px 16px;align-items:center}
-    :is(.domains-price-fields,#template-editor,.domains-dialog:has(.domains-price-preview)) .fi-fo-field>.fi-fo-field-content-ctn{grid-column:2}
+    :is(.domains-price-fields,#template-editor,.domains-price-dialog) .fi-fo-field:not(.fi-fo-checkbox-wrp,.domains-sales-actions *,.domains-fee-pair *){display:grid;grid-template-columns:156px minmax(0,1fr);gap:12px 16px;align-items:center}
+    :is(.domains-price-fields,#template-editor,.domains-price-dialog) .fi-fo-field>.fi-fo-field-content-ctn{grid-column:2}
+    .domains-sales-actions{display:grid;grid-template-columns:156px minmax(0,1fr);gap:16px;align-items:center}
+    .domains-sales-actions>.fi-sc{display:flex;gap:20px}
     .domains-sales-actions::before{content:"What to sell";color:var(--panel-fg-2,inherit)}
 }
 @media(max-width:39.99rem){
+    .domains-template-editor .domains-form-end>.domains-sub{width:100%}
+    .domains-template-editor .domains-form-end{flex-direction:row;flex-wrap:wrap;justify-content:flex-end}
+    .domains-template-editor .domains-price-preview{margin-inline:-5px}
+    .domains-template-editor .domains-price-preview table :is(td,th){padding-inline:2px}
+    .domains-page-history .fi-ta-table>thead>tr{align-items:center}
     .domains-dialog.domains-template-dialog .fi-modal-footer .fi-modal-footer-actions{flex-direction:column;align-items:stretch}
     :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table,
     :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table>tbody{display:block;width:100%;min-width:0}
@@ -356,7 +379,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
     :is(.domains-template-list,.domains-registrar-list) .fi-ta-table .fi-ta-row>td[data-label]:not(.fi-ta-cell-name,.fi-ta-cell-status,.fi-ta-cell-note,.fi-ta-cell-enabled){display:flex;align-items:baseline;justify-content:space-between;gap:8px}
     :is(.domains-template-list,.domains-registrar-list) .fi-ta-table td[data-label]:not(.fi-ta-cell-name,.fi-ta-cell-status,.fi-ta-cell-note,.fi-ta-cell-enabled)::before{content:attr(data-label);color:var(--panel-fg-2,inherit);font-size:13px}
     :is(.domains-template-list,.domains-registrar-list) .fi-ta-table td .fi-ta-col{width:auto;min-width:0}
-    .domains-template-list .fi-ta-cell-nameservers{flex-wrap:wrap}
+    .domains-template-list .fi-ta-cell-nameservers{flex-direction:column;gap:3px!important}
     .domains-registrar-list .fi-ta-table .fi-ta-actions{justify-content:flex-end;padding:4px 0 0}
     .domains-page-history .fi-ta-table .fi-ta-row>td:is(.fi-ta-cell-time,.fi-ta-cell-by) .fi-ta-text{font-size:13px;color:var(--panel-fg-2,inherit)}
     .domains-page-history .fi-ta-table .fi-ta-row>td.fi-ta-cell-by{grid-column:1}
