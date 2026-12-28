@@ -11,7 +11,7 @@ use App\Classes\Cart;
 use Paymenter\Extensions\Servers\Domains\Presentation\TermChoice;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld};
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Catalogue\TermSupport};
@@ -47,7 +47,9 @@ final class StorefrontController extends Controller
         $raw = $this->string($request->query('name'), 300); $chosen = $this->string($request->query('tld'), 190);
         $first = SuggestedEndings::first($names);
         $preferred = in_array($chosen, $names, true) ? $chosen : $first;
-        $parsed = $request->query->has('name') ? self::parseName($raw) : ['sld' => null, 'ending' => null, 'error' => null];
+        // Join a bare business name, never the words around a pasted domain.
+        $name = str_contains($raw, '.') ? $raw : (preg_replace('/\p{Zs}+/u', '', $raw) ?? $raw);
+        $parsed = $request->query->has('name') ? self::parseName($name, allowLabel: true) : ['sld' => null, 'ending' => null, 'error' => null];
         $replace = $this->replacement($request->query('replace'));
         $term = TermSupport::parse($request->query('term'));
         $notice = null;
@@ -350,16 +352,12 @@ final class StorefrontController extends Controller
         return in_array('com', $names, true) ? 'com' : ($names[0] ?? null);
     }
 
-    public static function parseName(string $raw): array
+    public static function parseName(string $raw, bool $allowLabel = false): array
     {
-        $value = strtolower(trim($raw));
-        $value = preg_replace('#\A[a-z][a-z0-9+.-]*://#', '', $value);
+        $value = trim($raw);
+        $value = preg_replace('#\A[a-z][a-z0-9+.-]*://#i', '', $value);
         $value = preg_replace('#[/?\#].*\z#s', '', $value);
-        $value = rtrim($value, '.');
-        // A typed www. goes, unless the rest is an ending the store knows, on sale or not: www.com is a name.
-        if (str_starts_with($value, 'www.') && !Tld::where('tld', $host = substr($value, 4))->exists()) {
-            $value = $host;
-        }
+        $value = Storefront::typedDomain($value, $allowLabel);
         if ($value === '') {
             return ['sld' => null, 'ending' => null, 'error' => CartAdmission::NAME_MISSING];
         }

@@ -14,8 +14,11 @@ use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 $start = $clock->now(); $pending = $op->fresh(); $d = $pending->domain;
 $clock->instant = $pending->acquisitionAttempt()->sentAt()->modify('+2 hours');
 same(ObligationAlerts::CLEAR, ObligationAlerts::review($pending, $d->operations()->get(), $d, $clock->now()->getTimestamp()), 'The accepted order has no staff step yet');
-$history = static fn (Reader $reader) => collect(DomainHistory::entries($d, DomainStateInputs::one($d), $reader))->firstWhere('kind', 'register')['outcome'];
+$registration = static fn (Reader $reader) => collect(DomainHistory::entries($d, DomainStateInputs::one($d), $reader))->firstWhere('kind', 'register');
+$history = static fn (Reader $reader) => $registration($reader)['outcome'];
 same(['sent', 'sent'], array_map($history, Reader::cases()), 'Both histories keep the registration in progress until staff have a step');
+$named = static fn (Reader $reader) => str_contains(implode(' ', $registration($reader)['lines']), 'NameSilo');
+same([false, true], [$named(Reader::Customer), $named(Reader::Staff)], 'Only staff see the registrar identity in registration history');
 $clock->instant = $start;
 // TEST accounts have built-in registration history; a Live deployment has none until it is saved.
 $environment = config('domains.namesilo_account.environment'); config(['domains.namesilo_account.environment' => 'live']);

@@ -43,7 +43,7 @@ its callers, and keep this list and that test together.
 
 | Class | Methods |
 |---|---|
-| `Storefront/Storefront` | `endings`, `check`, `transferForRegistered`, `offer`, `termFacts`, `checkoutPlans`, `registrationConfig` |
+| `Storefront/Storefront` | `typedDomain`, `endings`, `check`, `transferForRegistered`, `offer`, `termFacts`, `checkoutPlans`, `registrationConfig` |
 | `Presentation/TermChoice` | `years`, `cartTotal`, `cartSaving`, `renewal` |
 | `Presentation/TermFacts` | `registrationSaving` |
 | `Holding/Customer/NativePresenter` | `service`, `services`, `invoice`, `invoiceServices`, `closedOrder`, `invoiceOutcome`, `invoiceHistory` |

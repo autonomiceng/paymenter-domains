@@ -1,5 +1,6 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. Tables, and how their rows stack on a phone. Part of partials/styles, in its order. --}}
 {{-- Tables --}}
+.domains > .domains-head--page + [data-piece="table"] { margin-top: 2rem; }
 .domains .domains-tablewrap { overflow-x: auto; }
 .domains table.domains-tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .875rem; }
 .domains .domains-tbl th { text-align: left; font-weight: 600; font-size: .75rem; color: var(--e-muted); padding: .625rem 1rem; border-bottom: 1px solid var(--e-line); white-space: nowrap; }

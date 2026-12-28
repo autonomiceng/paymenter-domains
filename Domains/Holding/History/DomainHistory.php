@@ -26,8 +26,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DepartedHistory, Domain
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, RequestFacts, StaffActions, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 /** What happened to one domain, newest first, for staff and its customer alike. An entry is its kind, how it ended (outcome), the
- * facts saved about it, who asked and when; HistoryWords words it. Only who, and the request and invoice behind it, depend on
- * the reader. What a row did not store has no words. */
+ * facts saved about it, who asked and when; HistoryWords words it. Who, the registrar name, and the request and invoice
+ * depend on the reader. What a row did not store has no words. */
 final class DomainHistory
 {
     /** The kinds that buy a term. Every other request changes a setting. */
@@ -202,7 +202,8 @@ final class DomainHistory
         $actors = array_column($this->entries, 'by');
         if ($hideCustomers) { $actors = array_filter($actors, static fn ($by) => $by[1] ?? false); }
         $names = !$staff ? [] : User::whereIn('id', array_filter(array_column($actors, 0), is_int(...)))->get(['id', 'first_name', 'last_name'])->mapWithKeys(static fn (User $u) => [$u->id => trim($u->first_name.' '.$u->last_name)])->all();
-        $words = new HistoryWords($this->d->registrar_key, Accounts::displayName($this->d->registrar_key) ?? 'the registrar');
+        $registrar = $staff ? Accounts::displayName($this->d->registrar_key) : null;
+        $words = new HistoryWords($this->d->registrar_key, $registrar ?? 'the registrar');
         $told = []; $time = static fn (array $e) => [$e['at']?->getTimestamp() ?? 0, $e['request'] ?? 0];
         usort($this->entries, static fn (array $a, array $b) => $time($b) <=> $time($a));
         return array_map(function (array $e) use ($staff, $hideCustomers, $words, $names, &$told): array {
