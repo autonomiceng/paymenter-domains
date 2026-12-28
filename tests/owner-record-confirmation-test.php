@@ -7,7 +7,7 @@ require_once __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot, NameserverEvidence, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationProjection, ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationProjection, ObservationRecords, ObservationSchema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord, OwnerRecords};
@@ -99,15 +99,58 @@ same(OwnerRecords::WAITS,$answer->getOriginalContent()->getData()['form']['said'
 same([$now,$calls],[[Operation::count(),$waiting->fresh()->state,$waiting->fresh()->safe_code],count($state->calls)],'No request is made or closed, and nothing goes to the registrar');
 $state->fault='';Cache::flush();same('succeeded',$management->reconcile($waiting->id,$driver)->state,'The staff edit finishes');Cache::flush();
 same([$had,'198.51.100.1'],[$lists(),collect($state->dns)->firstWhere('type','A')['address']],'Every record is still there, with the staff value');
-// A form opened while the records were only saved, on other nameservers, is not applied once they answer: not by the customer, not by staff.
 $theirs=['ns1.customer.example','ns2.customer.example'];
+app()->instance(DomainObservation::class,$observer);
+// The saved lists on other nameservers: one cold open, a form at each link, then the save and its two page loads.
+[$d,$driver]=$holding(placeholderComFixtureName('saved-editor-placeholder.com'),NameserverEvidence::observed($theirs,'enom_getdns',$clock->now()));
+$state->dns=[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10]];$state->srv=[];
+$trace=[];$measure=static function(string $step,Closure $run)use(&$trace,$state){
+    $state->calls=[];$start=hrtime(true);$result=$run();
+    $trace[$step]=array_column($state->calls,0);
+    echo 'Saved DNS '.$step.' '.round((hrtime(true)-$start)/1e6,1).' ms '.json_encode($trace[$step]).PHP_EOL;
+    return $result;
+};
+$list=$measure('open',fn()=>$dnsOpen()->getOriginalContent()->getData()['page']);
+$add=$measure('add',fn()=>$dnsOpen(['add'=>1])->getOriginalContent()->getData()['form']);
+$edit=$measure('edit',fn()=>$dnsOpen(['edit'=>$list->list[0]['key']])->getOriginalContent()->getData()['form']);
+same([null,'192.0.2.1'],[$add['key'],$edit['row']['value']],'Add and Edit open on the saved records');
+$measure('post',fn()=>$dnsSend(['live'=>'0','digest'=>$list->digest,'record'=>['type'=>'A','name'=>'shop','value'=>'198.51.100.20']]));
+$after=['sent'=>$last()->id];
+$measure('pending',fn()=>$dnsOpen($after)->getContent());
+$poll=$measure('poll',fn()=>(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->status($post('dns'),$d->id)->getData(true));
+same(true,$poll['dns']['pending'],'The local status check finds the pending save');
+$measure('save',$finish);
+$confirmed=$measure('reload',fn()=>$dnsOpen($after)->getOriginalContent()->getData()['page']);
+same(['','shop'],array_column(array_column($confirmed->list,'row'),'name'),'The reload includes the confirmed addition');
+same(['open'=>['GetDomainInfo','GetHosts','GetDomainSRVHosts'],'add'=>[],'edit'=>[],'post'=>[],'pending'=>[],'poll'=>[],
+    'save'=>['GetDomainInfo','GetHosts','SetHosts','GetDomainInfo','GetHosts'],'reload'=>[]],$trace,'One inventory read per edit session. Only the save checks and replaces the list');
+// Neither a bookmark for the latest save nor the time of that save can extend the sibling's life.
+$srvRecord=['service'=>'sip','protocol'=>'tcp','priority'=>10,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.'];
+$state->srv=[$srvRecord];$clock->instant=$clock->now()->modify('+5 minutes');
+$long=$dnsOpen()->getOriginalContent()->getData()['page'];
+$clock->instant=$clock->now()->modify('+6 minutes');$state->srv[0]['port']=5070;
+$dnsSend(['live'=>'0','digest'=>$long->digest,'record'=>['type'=>'A','name'=>'later','value'=>'198.51.100.21']]);$finish();
+$after=['sent'=>$last()->id];$state->calls=[];$long=$dnsOpen($after)->getOriginalContent()->getData()['page'];
+same([['GetDomainInfo','GetHosts','GetDomainSRVHosts'],'5070'],[array_column($state->calls,0),collect($long->list)->firstWhere('row.type','SRV')['row']['port']],'A DNS save cannot bring back an expired SRV list');
+$state->fault='GetDomainInfo';Cache::flush();
+same(302,$dnsOpen(['switch'=>1])->getStatusCode(),'A total failure never falls back to the previous lists');
+$state->fault='';$state->calls=[];Cache::flush();$dnsOpen($after);
+same(['GetDomainInfo','GetHosts','GetDomainSRVHosts'],array_column($state->calls,0),'A previous save link cannot bypass a later failed read');
+ObservationRecords::failPrimary($d->fresh(),$clock->now());
+$state->fault='GetDomainInfo';$state->calls=[];Cache::flush();
+same([302,['GetDomainInfo']],[$dnsOpen($after)->getStatusCode(),array_column($state->calls,0)],'A later ownership failure bars reuse even with a recent save id');
+// A form opened while the records were only saved, on other nameservers, is not applied once they answer: not by the customer, not by staff.
 [$d,$driver]=$holding(placeholderComFixtureName('record-switch-placeholder.com'),NameserverEvidence::observed($theirs,'enom_getdns',$clock->now()));
 $state->dns=[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10]];$state->srv=[];$state->ds=[];
 same('refreshed',$observer->run($d->id),'Records are read on other nameservers too');Cache::flush();
-app()->instance(DomainObservation::class,$observer);
-$state->calls=[];$state->dns[]=['name'=>'old','type'=>'MX','address'=>'mail','mx_pref'=>20];
+$dnsOpen();$state->calls=[];
+$clock->instant=$clock->now()->modify('+299 seconds');
+same([1,[]],[count($dnsOpen()->getOriginalContent()->getData()['page']->list),array_column($state->calls,0)],'A recent complete observation opens without another read');
+$clock->instant=$clock->now()->modify('+1 second');
+$state->dns[]=['name'=>'old','type'=>'MX','address'=>'mail','mx_pref'=>20];
 $opened=$dnsOpen()->getOriginalContent()->getData()['page'];
 same([['GetDomainInfo','GetHosts','GetDomainSRVHosts'],2],[array_column($state->calls,0),count($opened->list)],'Opening the saved records reads the whole list, including an old mail target');
+$clock->instant=$clock->now()->modify('+5 minutes');
 $state->dns[]=['name'=>'legacy','type'=>'OLD','address'=>'saved & private','mx_pref'=>10];
 Cache::flush();$response=$dnsOpen();$opened=$response->getOriginalContent()->getData()['page'];
 $removals=storefrontDom($response->getContent())->query('//details[.//input[@value="remove_unsupported"]]//li');
@@ -127,6 +170,7 @@ $dnsSend(['digest'=>$edit['page']->digest,'key'=>$edit['form']['key'],'record'=>
 same([$hostsBefore,[5223]],[$state->dns,array_column($state->srv,'port')],'Adding and editing SRV leaves unsupported hosts intact');
 $dnsSend(['do'=>'remove_unsupported']);$finish();
 same(['A'],array_column($state->dns,'type'),'Explicit removal preserves every supported record');
+$clock->instant=$clock->now()->modify('+5 minutes');
 $state->fault='GetDomainSRVHosts';Cache::flush();
 $hosts=$dnsOpen();
 same(200,$hosts->getStatusCode(),'The saved hosts list still opens when SRV is unread');
@@ -139,6 +183,8 @@ $services=$services->getOriginalContent()->getData()['page'];
 same(['SRV'],array_keys($services->types(null)),'A failed hosts read offers only SRV');
 $dnsSend(['live'=>'0','digest'=>$services->digest,'record'=>['type'=>'SRV','service'=>'sip','protocol'=>'tcp','name'=>'','priority'=>'1','weight'=>'2','port'=>'5060','value'=>'sip.example.com']]);$finish();
 same([1,2],[count($state->dns),count($state->srv)],'Saving SRV preserves unread hosts');
+$state->calls=[];$savedSrv=$dnsOpen(['sent'=>$last()->id])->getOriginalContent()->getData()['page'];
+same([['GetDomainInfo','GetHosts','GetDomainSRVHosts'],true,2],[array_column($state->calls,0),$savedSrv->hostsUnread(),count($savedSrv->list)],'The saved SRV list still shows unread hosts when the next read is partial');
 $state->fault='GetDomainInfo';Cache::flush();
 expect($dnsOpen()->getSession()->get('errors')?->has('owner_action')===true,'A failed open explains the unread list instead of offering cached records');
 $state->fault='GetDomainSRVHosts';Cache::flush();
@@ -153,11 +199,35 @@ same(OwnerRecords::NOW_LIVE,$answer->getOriginalContent()->getData()['form']['sa
 try{[$action,$input]=$later->change(null,$typed['record']);(new ManagementForms($management,$ports))->submit($manager,$d->fresh(),$action,$input+['confirmed'=>'1'],bin2hex(random_bytes(32)));expect(false,'Staff are refused too');}
 catch(DomainException $error){same(ManagementForms::RECORDS_REQUIRED,$error->getMessage(),'Staff are refused too');}
 same($before,Operation::count(),'Nothing prepared for the saved list is sent');
-// A second domain keeps the stale preimage hold independent from the switch above.
+// The switch is a deliberate review. Read the lists on the way in and compare again before queueing it.
+[$d,$driver]=$holding(placeholderComFixtureName('saved-review-placeholder.com'),NameserverEvidence::observed($theirs,'enom_getdns',$clock->now()));
+$observation->nameservers=$state->ns=$theirs;
+$state->dns=[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10]];
+Cache::flush();$observer->run($d->id);Cache::flush();$open=$dnsOpen();
+$inventory=['GetDomainInfo','GetHosts','GetDomainSRVHosts'];
+$controller->manage($post('nameservers',['nameservers'=>"ns1.third.example\nns2.third.example"]),$d->id,'nameservers');$finish();
+$state->calls=[];$open=$dnsOpen();
+same($inventory,array_column($state->calls,0),'Different outside nameservers invalidate the last read, even in the same second');
+same(1,storefrontDom($open->getContent())->query('//a[contains(@href,"?switch=1") and not(@data-dialog-open)]')->length,'The switch link requests the current list even with script');
+$question=static fn()=>$dnsOpen(['switch'=>1]);
+$state->calls=[];$review=$question()->getOriginalContent()->getData();
+same([$inventory,'ask'],[array_column($state->calls,0),$review['switch']],'Opening the switch asks for both lists even when just read');
+$state->srv=[$srvRecord];$state->calls=[];$before=Operation::count();
+$change=static fn($review)=>$dnsSend(['do'=>'switch','digest'=>$review['page']->digest,'confirmed'=>'1']);
+$answer=$change($review);$new=$answer->getOriginalContent()->getData();
+same([422,$before,$inventory,2],[$answer->getStatusCode(),Operation::count(),array_column($state->calls,0),count($new['page']->list)],'An outside SRV edit stops the switch and shows the changed list');
+$notice=storefrontDom($answer->getContent())->query('//*[@data-piece="notice"]');
+same([1,true],[$notice->length,str_contains($notice->item(0)->textContent,OwnerRecords::SWITCH_CHANGED)],'The customer must review the new records before another switch');
+$review=$question()->getOriginalContent()->getData();$state->fault='GetDomainSRVHosts';Cache::flush();
+$answer=$change($review);
+same([422,true,$before],[$answer->getStatusCode(),$answer->getOriginalContent()->getData()['page']->partial,Operation::count()],'A partial confirmation cannot activate unchecked records');
+$state->fault='';Cache::flush();$review=$question()->getOriginalContent()->getData();$state->calls=[];
+same([302,'nameservers',$inventory],[$change($review)->getStatusCode(),$last()->action,array_column($state->calls,0)],'Only matching lists queue the nameserver change');
+// A separate domain keeps the stale preimage hold independent from the switch above.
 [$d,$driver]=$holding(placeholderComFixtureName('saved-stale-placeholder.com'),NameserverEvidence::observed($theirs,'enom_getdns',$clock->now()));
 $state->calls=[];$dnsSend(['live'=>'0','record'=>['type'=>'A','name'=>'blog','value'=>'192.0.2.31']]);
 $state->dns[]=['name'=>'new','type'=>'TXT','address'=>'other changes','mx_pref'=>10];
-Cache::flush();$management->run($last()->id,$driver);
+Cache::flush();$state->calls=[];$management->run($last()->id,$driver);
 expect(in_array('GetHosts',array_column($state->calls,0),true)&&!in_array('SetHosts',array_column($state->calls,0),true),'A fresh pre-send read protects a change to the saved list');
 Cache::flush();
 $nativeSuccessful=true;echo "DNS records page: edit, add, delete, a changed list and another customer passed.\n";

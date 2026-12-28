@@ -23,7 +23,16 @@
 <x-slot:actions>@if (!$form && !$blocked && $page->types(null) && ($page->editable || $stopped))<a class="domains-btn domains-btn--{{ $saved && !$busy ? 'primary' : 'secondary' }} domains-btn--sm" @if ($page->editable && !$page->full) href="{{ $here }}?add=1" @else aria-disabled="true" aria-describedby="dns-stopped" @endif>Add record</a>@endif</x-slot:actions>
 </x-domains::customer.head>
 @if ($saved && !$moving && !$blocked)
-<x-domains::customer.notice tone="warn" :action="$form || !$saved['ready'] && $saved['wait'] === null && !$stopped ? null : ['label' => 'Change nameservers', 'url' => $saved['ready'] ? $here.'?switch=1#confirm-nameservers' : null, 'button' => true, 'tone' => 'secondary', 'dialog' => true]">{{ OwnerRecords::SAVED_EFFECT }}</x-domains::customer.notice>
+<x-domains::customer.notice tone="warn" :action="$form || !$saved['ready'] && $saved['wait'] === null && !$stopped ? null : ['label' => 'Change nameservers', 'url' => $saved['ready'] ? $here.'?switch=1'.(empty($saved['readOnSwitch']) ? '#confirm-nameservers' : '') : null, 'button' => true, 'tone' => 'secondary', 'dialog' => empty($saved['readOnSwitch'])]">{{ $switch === 'changed' ? OwnerRecords::SWITCH_CHANGED : OwnerRecords::SAVED_EFFECT }}</x-domains::customer.notice>
+@endif
+@if (($saved['ready'] ?? false) && (empty($saved['readOnSwitch']) || $switch === 'ask'))
+{{-- The same confirm step as the Nameservers editor on the domain page. --}}
+<form method="POST" action="{{ $here }}" data-confirm data-dns-switch>
+@include('domains::partials.form-key', ['action' => 'dns'])
+<input type="hidden" name="do" value="switch"><input type="hidden" name="digest" value="{{ $page->digest }}">
+@include('domains::management.owner-confirm', ['id' => 'nameservers', 'open' => $switch === 'ask', 'cancel' => $here, 'title' => 'Change nameservers?', 'tone' => 'primary', 'button' => 'Change nameservers',
+    'facts' => [['label' => 'Current', 'value' => $saved['now']], ['label' => 'New', 'value' => $saved['new']]], 'risk' => ManagementForms::ownRisk($count)])
+</form>
 @endif
 <div class="domains-sheet" data-piece="sheet">
 <section class="domains-panel" aria-label="DNS records">
@@ -44,15 +53,6 @@
 </div>
 @if ($page->hostsUnread())<p class="domains-dns-none">{{ OwnerRecords::HOSTS_UNREAD }}</p>
 @elseif ($page->partial)<p class="domains-dns-none">We couldn’t check SRV records. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</p>@endif
-@if ($saved['ready'] ?? false)
-{{-- The same confirm step as the Nameservers editor on the domain page. --}}
-<form method="POST" action="{{ $here }}" data-confirm>
-@include('domains::partials.form-key', ['action' => 'dns'])
-<input type="hidden" name="do" value="switch"><input type="hidden" name="digest" value="{{ $page->digest }}">
-@include('domains::management.owner-confirm', ['id' => 'nameservers', 'open' => $switch === 'ask', 'cancel' => $here, 'title' => 'Change nameservers?', 'tone' => 'primary', 'button' => 'Change nameservers',
-    'facts' => [['label' => 'Current', 'value' => $saved['now']], ['label' => 'New', 'value' => $saved['new']]], 'risk' => ManagementForms::ownRisk($count)])
-</form>
-@endif
 @isset($said)<p class="domains-dns-none" role="alert"><span class="domains-tone-text-err">{{ $said }}</span></p>@endisset
 {{-- A new record, or one whose row now shows a change that is not finished. --}}
 @if ($form && !in_array($form['key'], array_column($page->list, 'key'), true))@include('domains::management.dns-form')@endif

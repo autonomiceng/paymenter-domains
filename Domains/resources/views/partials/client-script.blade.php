@@ -197,7 +197,7 @@
         });
     });
     document.querySelectorAll('[data-dialog-close]').forEach(button => button.addEventListener('click', () => button.closest('dialog')?.close()));
-    document.querySelectorAll('dialog.domains-edit[open]').forEach(dialog => {
+    document.querySelectorAll('dialog.domains-edit[open], [data-dns-switch] dialog[open]').forEach(dialog => {
         if (typeof dialog.showModal !== 'function' || dialog.querySelector('dialog[open]')) return;
         dialog.close(); dialog.showModal();
     });

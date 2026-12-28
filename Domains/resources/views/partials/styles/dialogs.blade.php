@@ -5,6 +5,7 @@
     background: var(--e-panel); color: var(--e-fg); box-shadow: 0 24px 60px rgb(0 0 0 / .35); overflow: auto; }
 .domains .domains-confirm::backdrop { background: rgb(0 0 0 / .55); }
 .domains .domains-confirm:not(:modal) { position: static; width: auto; max-width: 38rem; margin: .25rem 0 0; box-shadow: none; border-color: var(--e-warn); }
+.domains [data-dns-switch] .domains-confirm[open]:not(:modal) { margin-block: 1.5rem; }
 .domains :is(.domains-confirm, .domains-confirm > form) > p { margin-top: .75rem; font-size: .875rem; }
 .domains .domains-confirm__facts { display: grid; gap: .625rem; margin-top: .75rem; font-size: .875rem; }
 .domains .domains-confirm__facts dt { font-size: .8125rem; color: var(--e-muted); }

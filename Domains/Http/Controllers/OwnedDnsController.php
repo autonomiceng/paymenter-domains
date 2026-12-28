@@ -25,15 +25,17 @@ final readonly class OwnedDnsController
     public function show(Request $request,int $domain)
     {
         $d=$this->owners->owned($request->user(),$domain);
-        if (Profiles::of($d->registrar_key)?->readsSavedDnsOnEdit && RegistrationDns::registrarDns($d)===false
-            && isset($this->owners->present($d)->management['dns']['actions']['dns'])) {
-            try { app(DomainObservation::class)->savedDns($d,CallConsumer::CustomerManagement); }
+        $sent=$request->integer('sent');
+        $saved=Profiles::of($d->registrar_key)?->readsSavedDnsOnEdit && RegistrationDns::registrarDns($d)===false;
+        $section=$saved ? $this->owners->present($d)->management['dns']??[] : [];
+        if (isset($section['actions']['dns']) && empty($section['progress']['pending'])) {
+            try { app(DomainObservation::class)->savedDns($d,CallConsumer::CustomerManagement,fresh:$request->boolean('switch')); }
             catch (\Throwable $error) {
                 UnexpectedError::log($error,'saved DNS',$domain,false);
                 return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>OwnerRecords::SAVED_UNAVAILABLE]);
             }
         }
-        $page=DnsFacts::page($this->owners,$d,$request->integer('sent'));
+        $page=DnsFacts::page($this->owners,$d,$sent);
         // No list to show, or it is not the one in use: the domain page says why.
         if (!$page) { return redirect()->route('domains.domains.show',$domain); }
         $entry=$page->entry($request->query('edit'));
@@ -108,7 +110,20 @@ final readonly class OwnedDnsController
     {
         FormKeys::consume($request,'owner:'.$d->id.':dns');
         try {
-            if (!$page->saved||$page->digest!==($in['digest']??null)) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
+            if (!($page->saved['ready']??false)) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
+            if ($page->saved['readOnSwitch']) {
+                try { app(DomainObservation::class)->savedDns($d,CallConsumer::CustomerManagement,fresh:true); }
+                catch (\Throwable $error) {
+                    UnexpectedError::log($error,'saved DNS',$d->id,false);
+                    return redirect()->route('domains.domains.show',$d->id)->withErrors(['owner_action'=>OwnerRecords::SAVED_UNAVAILABLE]);
+                }
+                $page=DnsFacts::page($this->owners,$d);
+                if (!$page) { return redirect()->route('domains.domains.show',$d->id)->withErrors(['owner_action'=>OwnerRecords::SAVED_UNAVAILABLE]); }
+                if (!($page->saved['ready']??false)) { return $this->page($request,$d,$page,null,422); }
+            }
+            if ($page->digest!==($in['digest']??null)) {
+                return $this->page($request,$d,$page,null,422,'changed');
+            }
             $op=(new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,'nameservers',['set'=>'registrar','confirmed'=>'1'],$nonce);
             return redirect()->route('domains.domains.dns',[$d->id,'sent'=>$op->id]);
         } catch (HttpExceptionInterface $error) { throw $error; } catch (\Throwable $error) {

@@ -192,6 +192,15 @@ are only the previous ones. `OwnerRecords::left` names the records a
 request has still to take away and write, so a save that ended halfway comes back in the form with only what is missing.
 The form says how it ended (`DnsPage::ending`), and names the registrar only for a recorded refusal.
 
+For Enom records saved on other nameservers, the customer and staff editors reuse a complete DNS and SRV
+read for five minutes. That covers moving between records during a short edit. Each save still compares the
+registrar's current list before writing. Its confirmed result replaces that list without extending the time
+on the other one. A change of nameservers, a failed read or either list missing ends reuse. The next open
+then reads both lists again, even on the return from a long edit.
+
+The switch on this page reads both saved lists when it opens and again at confirmation. A partial read
+keeps the switch closed. If the lists changed, the customer sees the new records before asking again.
+
 Enom's SRV list can be unread while the DNS list is there. The page then says so and never calls the list empty or whole.
 
 ## Immediate controls
@@ -208,7 +217,7 @@ earlier change finishes, or a new save can replace it because its rest can never
 request has definitely failed, an explicit retry may create a new operation.
 
 Both pages show stored progress on the control. Staff Livewire and the owner-only read endpoint
-poll every two seconds, then every ten seconds after thirty seconds. Polls never call a provider.
+poll every two seconds, then every ten seconds after thirty seconds. The owner page checks first after half a second. Polls never call a provider.
 Completion restores controls and reads confirmed facts; Saved does not mean DNS propagation.
 NameSilo uses one contact Save. The same transaction freezes a prerequisite profile operation
 and its association request. Each enters the engine with its own deadline, current
