@@ -327,7 +327,7 @@ final class DomainDecisions
      * owner: the owner's contact step (DomainStatus::CONTACT), kept out of the status line because it is no staff step. */
     public static function status(Domain $d, ?array $inputs=null): array
     {
-        $inputs??=self::inputs($d); $op=$d->latestAcquisition;
+        $page=$inputs===null; $inputs??=self::inputs($d); $op=$d->latestAcquisition;
         // Staff read the same clock as the customer pages, so both agree on the expiry day.
         // Saved request data that can't be read must not break the list.
         // The customer reads an unpaid cancel as plain Cancelled. Staff still check the closed order until it is retired,
@@ -341,7 +341,7 @@ final class DomainDecisions
             $shared=[...$shared,'owner'=>$shared['reason'],'reason'=>null,'deadline_unknown'=>$unknown];
         }
         if ($inputs['late']) { return StaffDomainStatus::late($shared); }
-        return StaffDomainStatus::for($shared,$state,$d,$op,$inputs['alerts'],$inputs['renewal'],$inputs['waiting'],$inputs['orders_off']??false,$inputs['accounts']??null,$inputs['release']??null);
+        return StaffDomainStatus::for($shared,$state,$d,$op,$inputs['alerts'],$inputs['renewal'],$inputs['waiting'],$inputs['orders_off']??false,$inputs['accounts']??null,$inputs['release']??null,$page);
     }
     /** The domain's own state word, the same in the list's Status column and the domain page head (P-STA-11, P-JOB-1).
      * A sync problem or a missing account is a job: the Note and the page notice say it, never the state. */

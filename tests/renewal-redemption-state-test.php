@@ -115,12 +115,12 @@ same('review',$redemptionInvoice($d,'2027-10-25')['state'],'A held payment stays
 require_once __DIR__.'/Support/staff-panel.php';
 $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.refund','admin.domains.operations.credit','admin.domains.operations.replacement','admin.invoices.update','admin.domains.holdings.restored','admin.domains.holdings.stop']);Auth::setUser($staff);staffPanel();
 same([],array_filter(HoldingActions::make($d->fresh()),static fn($action)=>$action->isVisible()),'In redemption staff can\'t turn Auto-renew off');
-// Without an expiry date the held request is still what staff open first, in the lists and on the service page.
+// Without an expiry date the held request is still what staff open first, on the service page. The lists read no request, so they give the missing date.
 $dated=$d->fresh()->getRawOriginal('provider_expires_at');
 DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>null]);
 $holding=DomainEditActions::for($d->fresh())['request'];$told=Reads::staffServiceNotice((int)$d->service_id);$note=Reads::staffServiceStatuses([(int)$d->service_id],notes:true)[$d->service_id]['note'];
 expect($holding!==null&&str_ends_with($told['link']['url']??'','/'.$holding),'The service page links the request that holds changes: '.json_encode($told));
-expect($note!==null&&$note!==DomainStatus::STATES['active_no_expiry'][1],'The lists name the request to check, not only the missing date: '.$note);
+same(DomainStatus::STATES['active_no_expiry'][1],$note,'The lists say the date is missing');
 DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>$dated]);
 $act=static fn(string $action)=>(new StaffOperations($clock))->run($staff,(int)$d->id,(int)$op->id,$action,
     StaffOperationReview::ticket((int)$staff->id,(int)$d->id,(int)$op->id,$action,StaffOperationReview::stamp($op->fresh(),$d->fresh()),$clock),'Registrar reports redemption.');

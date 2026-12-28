@@ -100,6 +100,10 @@ ObligationAlerts::record($retrying[0],'observation_review',$instant->getTimestam
 $needStaff=array_map(fn()=>$domain('b','active','transfer','succeeded'),range(1,3));
 foreach ($needStaff as $d) { $stopped($d,'read_unavailable'); }
 $later=array_map(fn()=>$domain('b','active','transfer','succeeded'),range(1,5));
+// No expiry date: one has an unconfirmed request, for which the list reads its account's paid orders once. The others get an open request later.
+$undated=array_map(fn()=>$domain('b','active','transfer','succeeded'),range(1,5));
+$request($undated[0],'nameservers','uncertain');
+DB::table('domains_domains')->whereIn('id',array_map(fn(Domain $d)=>$d->id,$undated))->update(['provider_expires_at'=>null]);
 // The rest of the page: ordinary active domains.
 while ($domains<200) { $domain('z','active','transfer','succeeded'); }
 $page=static fn()=>Domain::where('domain','like','batch-%')->with(['latestAcquisition'=>fn($q)=>$q->withAcquisitionStep()])->orderBy('id')->get();
@@ -134,9 +138,10 @@ $measure=static function() use ($count,$batch,$notes,$list,$attention): array {
 };
 
 $short=$measure();
-// Longer histories and more daily retries: every request tried again ten times, five more syncs stopped and retrying.
+// Longer histories and more daily retries: every request tried again ten times, five more syncs stopped and retrying, four open requests on domains without an expiry date.
 foreach ($histories as $op) { $retried($op,10); }
 foreach ($later as $d) { $stopped($d,'read_failed'); ObligationAlerts::record($d,'observation_review',$instant->getTimestamp()); }
+foreach ([['renew','queued'],['renew','held'],['nameservers','queued'],['nameservers','uncertain']] as $i=>[$action,$state]) { $request($undated[$i+1],$action,$state); }
 $long=$measure();
 $queries=static fn(array $m)=>array_map(fn(array $r)=>$r[0],$m);
 echo 'Staff status batch queries for 200 domains: '.json_encode(['short history'=>$queries($short),'long history'=>$queries($long),'contact step reads'=>$long['batch'][2]])."\n";
@@ -157,9 +162,10 @@ expect($long['batch'][2]<=2*count($contacts),'Each order\'s contact step is read
 // What is left is read per open request (its holding and account for the release check), never per domain or per attempt.
 expect($long['batch'][0]<=140,'Staff status for 200 domains reads at most 140 queries, actual: '.$long['batch'][0]);
 
-// The batch says what each domain's own read says.
+// The batch says what each domain's own read says. Without an expiry date only its own page names the request.
 $fresh=[]; foreach ($page() as $d) { $fresh[$d->id]=DomainDecisions::status($d->fresh()); }
-same($fresh,$long['batch'][1],'The page batch gives each domain the status its own read gives');
+$open=array_flip($ids($undated));
+same(array_diff_key($fresh,$open),array_diff_key($long['batch'][1],$open),'The page batch gives each domain the status its own read gives');
 // A request's send history read for the page decides as a read of that request alone.
 $requests=Operation::withAcquisitionStep()->whereIn('id',array_map(fn(Operation $op)=>$op->id,[...$histories,...$contacts]))->get()->all();
 Operation::loadAcquisitionAttempts($requests,sends:true);

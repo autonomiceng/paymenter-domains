@@ -7,7 +7,7 @@ use Illuminate\Support\Collection;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, State};
+use Paymenter\Extensions\Servers\Domains\Presentation\State;
 /** What a domain needs, for staff, as one short line under its status. The Domains list and a host's service lists (Contracts\Reads)
  * both take it from here, so they read the same. Pages have the full sentences from PageNotice. */
 final class DomainNote
@@ -25,8 +25,8 @@ final class DomainNote
             $read=$inputs[$d->id]['reads']->of($d);
             $sync=StaffDomainSync::sync($d,$account,$read->stopped,accountLoaded:true);
             $status=DomainDecisions::status($d,$inputs[$d->id]);
-            // The short note shows one clause. A general reason like “Order cancelled” or “Expiry missing” would hide the open review or the request to check.
-            $noted=in_array($status['alert']??null,['departure_review','acquisition_late_money'],true)||$status['request']&&$status['reason']===DomainStatus::STATES['active_no_expiry'][1]?[...$status,'reason'=>null]:$status;
+            // The short note shows one clause. A general reason like “Order cancelled” would hide the open review.
+            $noted=in_array($status['alert']??null,['departure_review','acquisition_late_money'],true)?[...$status,'reason'=>null]:$status;
             return [$d->id=>['account'=>$account,'status'=>$status,'sync'=>$sync,'read'=>$read,'note'=>DomainDecisions::note($noted,$sync,$account===null,$d,$read)]];
         })->all();
     }
