@@ -139,7 +139,10 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     same(null,$invoiceLine($old,$oldItemId)->renewalDue,'Another pending invoice with the same due date is not the current cycle');
     same('2027-10-11',$invoiceLine($invoice,$renew->invoice_item_id)->renewalDue,'Other retained debt does not hide the current pending line');
     DB::table('domains_operations')->where('id',$oldDebtId)->delete();DB::table('invoice_items')->where('id',$oldItemId)->delete();DB::table('invoices')->where('id',$oldInvoiceId)->delete();
-    $clock->instant=new DateTimeImmutable('2027-10-11T12:00:00Z');expect(app(Reminders::class)->remind($d->id),'Installed issued-invoice notice sends');$mail=Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last();$mailPairs[$i][]=str_replace([$d->domain,route('invoices.show',$invoice),url('/domains/'.$d->id)],['example.com','INVOICE_URL','DOMAIN_URL'],$mail->render());
+    $clock->instant=new DateTimeImmutable('2027-10-11T12:00:00Z');expect(app(Reminders::class)->remind($d->id),'Installed issued-invoice notice sends');$mail=Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last();
+    // These two holders have different registrar deadlines. Compare every other part of both messages.
+    $mailPairs[$i][]=str_replace([$d->domain,route('invoices.show',$invoice),url('/domains/'.$d->id),$mail->data['last_payment']],
+        ['example.com','INVOICE_URL','DOMAIN_URL','PAYMENT_DEADLINE'],$mail->render());
     $clock->instant=new DateTimeImmutable('2027-10-21T12:00:00Z');expect(app(Reminders::class)->remind($d->id),'Installed expired notice sends');$mail=Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last();$mailPairs[$i][]=str_replace([$d->domain,url('/domains/'.$d->id)],['example.com','DOMAIN_URL'],$mail->render());
 }
 same($mailPairs[0],$mailPairs[1],'Actual installed holder planners produce identical normalized renewal/expired emails');

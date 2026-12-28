@@ -35,8 +35,9 @@ final readonly class DomainSheet
             'glue' => self::known($records[$row]) || $actions['glue'] !== null,
             default => true,
         };
-        return new self(['status' => null, ($renewal['ended'] ?? false) ? 'returned' : 'expires' => null, ...(($renewal['by'] ?? false) && $head !== null && $head !== 'keep_support' ? ['renew_by' => null] : []), ...($redemption ? ['restore_fee' => null] : ($priced ? ['renewal_price' => null] : [])),
-            ...($invoice === null ? [] : ['invoice' => $invoice['action']]), ...(($invoice['action'] ?? null) === 'pay' ? ['due' => null] : []), ...(isset($invoice['covers']) ? ['auto_pay' => null] : [])],
+        return new self(['status' => null, ($renewal['ended'] ?? false) ? 'returned' : 'expires' => null, ...(($renewal['by'] ?? false) && $head === 'renew' ? ['renew_by' => null] : []), ...($redemption ? ['restore_fee' => null] : ($priced ? ['renewal_price' => null] : [])),
+            ...($invoice === null ? [] : ['invoice' => $invoice['action']]), ...(($invoice['action'] ?? null) === 'pay' ? ['due' => null] : []),
+            ...($head === 'pay' && ($renewal['by'] ?? false) ? ['renew_by' => null] : []), ...(isset($invoice['covers']) ? ['auto_pay' => null] : [])],
             array_filter(array_map(fn (array $rows) => array_intersect_key($actions, array_flip(array_filter($rows, $shows))), self::SECTIONS)), $actions, $head, ($renewal['ending'] ?? false) ? State::Ending : null, []);
     }
     /** The editor a row opens. While we answer, the DNS records row opens the reader's way to the hosting ($have['panel']), else support. Its other places keep their own buttons (RecordFamilies::places). */

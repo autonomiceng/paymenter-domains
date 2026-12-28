@@ -6,7 +6,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\{Hidden, TagsInput, TextInput};
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
-use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\{Html, Text};
 use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\Auth;
@@ -47,14 +47,18 @@ final class SiteRuleActions
     {
         $saved=fn(string $day)=>SiteRules::read('renewal_billing')[$day]??null;
         return self::form('renewal_billing',[self::scope(),
-            self::number('issue_days','Issue (days before expiry)',BillingCalendar::MIN_DUE+1,BillingCalendar::MAX_ISSUE,fn()=>$saved('issue'))
+            self::number('issue_days','Issue (days before expiry)',BillingCalendar::MIN_DUE+1,BillingCalendar::MAX_ISSUE,fn()=>$saved('issue'))->live(debounce:350)
                 ->helperText('Before the due date, up to '.BillingCalendar::MAX_ISSUE.' days before expiry. Default '.BillingCalendar::DEFAULT_ISSUE.'.')
                 ->rule(fn(Get $get)=>FieldRules::rule(static function(mixed $value,\Closure $fail)use($get):void {
                     $due=filter_var($get('due_days'),FILTER_VALIDATE_INT);
                     if($due!==false&&filter_var($value,FILTER_VALIDATE_INT)!==false&&(int)$value<=$due){$fail('Must be more than the due days ('.$due.').');}
                 })),
-            self::number('due_days','Due (days before expiry)',BillingCalendar::MIN_DUE,BillingCalendar::MAX_ISSUE-1,fn()=>$saved('due'))
-                ->helperText('At least '.BillingCalendar::MIN_DUE.' days before expiry. Default '.BillingCalendar::DEFAULT_DUE.'.')],'Invoices already issued keep their dates.');
+            self::number('due_days','Due (days before expiry)',BillingCalendar::MIN_DUE,BillingCalendar::MAX_ISSUE-1,fn()=>$saved('due'))->live(debounce:350)
+                ->helperText('At least '.BillingCalendar::MIN_DUE.' days before expiry. Default '.BillingCalendar::DEFAULT_DUE.'.'),
+            Html::make(function(Get $get) {
+                $preview=config('domains.renewal_preview');
+                return is_callable($preview) ? $preview((int)$get('issue_days'),(int)$get('due_days')) : null;
+            })->key('renewal_preview')],'Invoices already issued keep their dates.');
     }
     public static function reminders(): Action
     {

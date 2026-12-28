@@ -16,6 +16,9 @@ final class RenewalPayment
             return ['text' => rtrim('Online renewal is closed. '.$text.' '.($ticket['label'] ?? '')), 'link' => $ticket['label'] ?? null, 'url' => $ticket['url'] ?? null];
         }
         if ($on && !$domain->invoicesScheduled) { return ['text' => self::PAUSED, 'link' => null]; }
+        if ($domain->autoPayCovers && ($line = $domain->invoiceLink['collection']['card']['service'] ?? null)) {
+            return ['text' => $line, 'link' => null];
+        }
         // An issued invoice says in its own slots how it is paid.
         if (!$on || $domain->complimentary || DomainPage::invoiceState($domain) !== null) { return ['text' => '', 'link' => null]; }
         $pays = isset($domain->actions['autoPay']);
@@ -56,7 +59,7 @@ final class RenewalPayment
     private static function method(string $method, string $whose): string
     {
         if (preg_match('/^link\b/i', $method)) { return $whose.' Link wallet'; }
-        return preg_match('/^(?:card|visa|mastercard|amex|american express|discover|jcb|diners(?: club)?|unionpay|cartes bancaires|eftpos(?: au)?) (?:(?:\*{4}|•{4})\h+|ending )([0-9]{4})$/iuD', $method, $last)
-            ? 'the card ending in '.$last[1] : $whose.' saved payment method';
+        return preg_match('/^(card|visa|mastercard|amex|american express|discover|jcb|diners(?: club)?|unionpay|cartes bancaires|eftpos(?: au)?) (?:(?:\*{4}|•{4})\h+|ending (?:in )?)([0-9]{4})$/iuD', $method, $last)
+            ? (strtolower($last[1]) === 'card' ? 'the card' : $last[1]).' ending in '.$last[2] : $whose.' saved payment method';
     }
 }

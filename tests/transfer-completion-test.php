@@ -502,6 +502,9 @@ foreach(['two orders'=>'7.00','wrong cost'=>'9.95'] as $case=>$charge){
         DB::table('domains_read_budgets')->delete();
         try{$settings->run($review($row->fresh()),$named($number),$clock->now());return null;}catch(DomainException $e){return $e->getMessage();}
     };
+    $observe->fault='conflicting-expiry';
+    expect($record('9001')!==null,'An empty field cannot hide conflicting expiries on the named transfer order');
+    $observe->fault='';
     $observe->orderExpiry='13/45/2028 1:00:00 AM';expect($record('9001')!==null,'A named order with an unreadable expiry is refused: '.$case);unset($observe->orderExpiry);
     $wrong=$record('9002');
     same([true,null,true],[str_contains((string)$wrong,'9002'),$row->fresh()->acquisitionAttempt()->answer(),\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::eligible($row->fresh(),$clock->now())],'Another domain\'s order is refused and saves nothing: '.$case);

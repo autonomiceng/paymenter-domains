@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDispatch, RuntimeWork};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{LiveActivation, CallReservations};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, RequestFacts, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
@@ -220,7 +220,10 @@ foreach (['calls', 'price', 'next day'] as $limitCase) {
     same(['held', 0, null], [$order->state, $purchases(), AcquisitionResult::continuation($order)->deadlineAt],
         'A call limit sends nothing and starts no refund clock');
     Auth::setUser($staff);
-    $waitingFacts = \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($order);
+    $waitingFacts = RequestFacts::for($order);
+    $counts = OperationQueries::statusCounts(Operation::whereKey($order->id), ['queued','on_hold','under_review','in_progress']);
+    same(['queued'=>1,'on_hold'=>0,'under_review'=>0,'in_progress'=>0], $counts, 'Only the queued filter finds an order waiting for the daily limit');
+    same(RequestFacts::STATUSES['queued'][0], RequestFacts::status($order)['label'], 'The filter matches the displayed status');
     expect(isset($waitingFacts['cost']) && $waitingFacts['cost_sub'] === null,
         'A paid order waiting for capacity shows the saved estimate as its cost without a read failure');
     if ($limitCase !== 'next day') { config([$cap => $allowed]); }

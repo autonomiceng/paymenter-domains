@@ -212,9 +212,10 @@ final class DomainBilling
     {
         $d = $l['domain'];
         $dates = $timing && $d->provider_expires_at ? BillingCalendar::dates($d->provider_expires_at, ...$timing) : null;
-        return new NextInvoice($dates, match (true) { $owned => NoInvoice::Owned,
+        $scheduled = $dates ? BillingCalendar::scheduled($dates, $d->registrar_key, $now, $d->price_mode === 'complimentary') : null;
+        return new NextInvoice($scheduled ?? $dates, match (true) { $owned => NoInvoice::Owned,
             RenewalStop::stopped($l) || AdoptionRenewalEligibility::unproven($d) => NoInvoice::Off, $dates === null => NoInvoice::Undated, self::refuses($l, $now, $bindings) => NoInvoice::Refused,
-            BillingCalendar::reached($dates['due'], $now) => NoInvoice::Late, !$sends => NoInvoice::Paused, default => null });
+            $scheduled === null => NoInvoice::Late, !$sends => NoInvoice::Paused, default => null });
     }
 
     /** invoice()'s own checks for a new annual renewal, on the rows the caller read. Without the catalogue rows none is asked.
@@ -325,7 +326,11 @@ final class DomainBilling
         if (Accounts::holdsRenewalInvoices(AccountBindings::binding($l['account']))) { throw new RuntimeIneligible(RuntimeReason::BillingOff); }
         $now = $this->clock->now();
         $today = $now->format('Y-m-d');
-        if (!$late && ($today > BillingCalendar::lastDay($l['domain'], $now->getTimezone()) || !$manual && ($today < $calendar['issue'] || $today >= $calendar['due']))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
+        if (!$manual && !$late) {
+            $calendar = BillingCalendar::scheduled($calendar, $l['domain']->registrar_key, $now, $l['domain']->price_mode === 'complimentary')
+                ?? throw new RuntimeIneligible(RuntimeReason::OutsideCalendar);
+        }
+        if (!$late && ($today > BillingCalendar::lastDay($l['domain'], $now->getTimezone()) || !$manual && $today < $calendar['issue'])) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
         $term = $years ?? 1;
         if (!TermSupport::valid($term) || TermSupport::beyondHorizon(TermSupport::extend($expiry, $term), $now)) {
             throw new \DomainException(self::HORIZON_EXCEEDED);

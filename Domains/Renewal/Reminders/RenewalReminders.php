@@ -10,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\{Catalogue\OfferState, Presentation\StaffTime, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
+use App\Enums\InvoiceTransactionStatus;
+use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay,StripeGateway};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
@@ -103,7 +104,12 @@ final class RenewalReminders
             if($ops->count()!==1||$op->state!=='waiting'||$invoice->status!=='pending'||!$invoice->due_at){$alert('invalid_invoice',(int)$op->id);return null;}
             // Nothing asks for a payment the invoice page refuses now, or one already on its way. The notices ICANN requires still go out.
             if($offset===null||DomainStates::renewalHold($op,$d,$now)!==null||DomainStateInputs::processing($l['transactions'],$invoice)){return null;}
-            $data=[...$data,'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice($op->amount),
+            $failed=$l['transactions']->where('invoice_id',$invoice->id)->contains('status',InvoiceTransactionStatus::Failed);
+            $collection=isset($op->policy['renewal_auto_pay']) ? rescue(fn()=>DomainStates::collection($invoice)) : null;
+            $data=[...$data,'payment_failed'=>$failed,'last_payment'=>StripeGateway::customerTime($invoice,DomainStates::lastPayment($op,$d,$now))->format('M j, Y, g:i A T'),
+                'charge_line'=>$collection['card']['mail']??null,'card_warning'=>isset($collection['card']['warning']),
+                'charge_day'=>isset($collection['day']) ? StaffTime::day($collection['day']) : null,
+                'retry_at'=>StaffTime::day($collection['retry_day'] ?? null),'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice($op->amount),
                 'due'=>StaffTime::day($invoice->due_at),'overdue'=>StaffTime::pastDue($invoice->due_at,$now),'invoice_url'=>route('invoices.show',$invoice)];
         }elseif($renewOn&&!$complimentary){
             if($offset!==30){return null;}

@@ -113,7 +113,16 @@ same(['MX','OLD'],collect($opened->list)->pluck('row')->where('unsupported',true
 $before=Operation::count();
 $refused($dnsSend(['digest'=>$opened->digest,'record'=>['type'=>'A','name'=>'www','value'=>'198.51.100.20']]),'Other edits cannot discard unsupported records');
 same($before,Operation::count(),'No implicit removal');
-$dnsSend(['digest'=>$opened->digest,'do'=>'remove_unsupported']);$finish();
+$hostsBefore=$state->dns;
+$service=['type'=>'SRV','service'=>'chat','protocol'=>'tcp','name'=>'','priority'=>'1','weight'=>'2','port'=>'5222','value'=>'chat.example.com'];
+$add=$dnsOpen(['add'=>1])->getOriginalContent()->getData();
+same(['SRV'],array_keys($add['page']->types(null)),'Only the separate SRV list accepts new records');
+same('SRV',$add['form']['row']['type'],'Add opens the SRV form');
+$dnsSend(['digest'=>$add['page']->digest,'record'=>$service]);$finish();
+$edit=$dnsOpen(['edit'=>$dnsKey('SRV')])->getOriginalContent()->getData();
+$dnsSend(['digest'=>$edit['page']->digest,'key'=>$edit['form']['key'],'record'=>['port'=>'5223']+$service]);$finish();
+same([$hostsBefore,[5223]],[$state->dns,array_column($state->srv,'port')],'Adding and editing SRV leaves unsupported hosts intact');
+$dnsSend(['do'=>'remove_unsupported']);$finish();
 same(['A'],array_column($state->dns,'type'),'Explicit removal preserves every supported record');
 $state->fault='GetDomainSRVHosts';Cache::flush();
 $hosts=$dnsOpen();
@@ -126,7 +135,7 @@ same(200,$services->getStatusCode(),'The saved SRV list still opens when hosts a
 $services=$services->getOriginalContent()->getData()['page'];
 same(['SRV'],array_keys($services->types(null)),'A failed hosts read offers only SRV');
 $dnsSend(['live'=>'0','digest'=>$services->digest,'record'=>['type'=>'SRV','service'=>'sip','protocol'=>'tcp','name'=>'','priority'=>'1','weight'=>'2','port'=>'5060','value'=>'sip.example.com']]);$finish();
-same([1,1],[count($state->dns),count($state->srv)],'Saving SRV preserves unread hosts');
+same([1,2],[count($state->dns),count($state->srv)],'Saving SRV preserves unread hosts');
 $state->fault='GetDomainInfo';Cache::flush();
 expect($dnsOpen()->getSession()->get('errors')?->has('owner_action')===true,'A failed open explains the unread list instead of offering cached records');
 $state->fault='GetDomainSRVHosts';Cache::flush();

@@ -36,6 +36,8 @@ final readonly class DnsPage
         usort($list,fn($a,$b)=>strnatcmp(DnsRecord::owner($a['row']),DnsRecord::owner($b['row']))?:strcmp($a['row']['type'],$b['row']['type']));
         $hosts=isset($dns['records']);
         $types=$hosts?array_filter($dns['types'],fn($type)=>$type!=='SRV'||!$partial):['SRV'];
+        // Unsupported hosts block replacement of their list, but not a separate, complete SRV list.
+        if (array_column($dns['records']??[],'unsupported')) { $types=$oneList?[]:array_intersect($types,['SRV']); }
         $allowed=$hosts?isset($dns['actions']['dns']):isset($srv['actions']['srv']);
         return new self($page,array_values($list),$confirmed,hash('sha256',($dns['digest']??'').($srv['digest']??'')),$types,$oneList,!$sending&&!$facts['moving']&&empty($dns['blocked'])&&$allowed,$sending,$full,$failed,$facts['saved'],$facts['moving'],$partial||!$hosts);
     }

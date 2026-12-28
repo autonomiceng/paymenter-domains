@@ -33,6 +33,14 @@ same('succeeded', $reconcile->run($original->id)->state, 'Provider evidence alon
 $d->refresh(); same('active', $s->fresh()->status, 'Confirmed registration active');
 same(['expiry' => '2027-10-18', 'issue' => '2027-09-27', 'due' => '2027-10-11'], BillingCalendar::dates($d->provider_expires_at), '21/7 calendar uses confirmed expiry');
 commerceReject(fn () => BillingCalendar::dates($d->provider_expires_at, 7, 7));
+foreach ([[21,14],[21,7],[10,7],[4,3],[365,364]] as [$issue,$due]) {
+    $dates = BillingCalendar::dates($d->provider_expires_at, $issue, $due);
+    $onTime = new DateTimeImmutable($dates['issue'].'T12:00:00Z');
+    same($dates, BillingCalendar::scheduled($dates, $d->registrar_key, $onTime, false), "A valid $issue/$due calendar always bills on schedule");
+    $later = $onTime->modify('+1 day');
+    same(max($dates['due'], BillingCalendar::shift($later, min(7, $issue - $due))),
+        BillingCalendar::scheduled($dates, $d->registrar_key, $later, false)['due'] ?? null, "A missed run keeps up to a week of notice for $issue/$due");
+}
 $server = $product->server; $setting = static fn ($key, $value) => fixtureRules($server, [$key => $value]);
 $setting('early_renewal', false);
 commerceReject(fn () => $billing->invoice($d->id)); // too early for scheduled issue
@@ -53,6 +61,11 @@ $debtBeforeLonger=serialize([DB::table('invoices')->get(),DB::table('invoice_ite
 commerceReject(fn () => $billing->invoice($d->id, $user, 3));
 same($debtBeforeLonger,serialize([DB::table('invoices')->get(),DB::table('invoice_items')->get(),DB::table('domains_operations')->get()]),'No exact quote means no new longer debt');
 $renewal = $billing->invoice($d->id, $user, 1); $op = Operation::where('invoice_id', $renewal->id)->sole();
+// An account that stopped new sales still renews the domains it holds.
+foreach ($tlds as $tld) { $bindings->setSales($tld->server_id, false); }
+same(strtotime('2027-10-17T00:00:00Z'), \Paymenter\Extensions\Servers\Domains\Contracts\Reads::renewalAutoPayCutoff('2027-10-18'),
+    'Existing annual renewals keep their registrar in the settings preview');
+foreach ($tlds as $tld) { $bindings->setSales($tld->server_id, true); }
 // Calendar changes after issue apply to later invoices only.
 require_once __DIR__.'/Support/staff-panel.php';
 $staff = staffUser(['admin.domains.view', 'admin.domains.manage-policy', StaffSettingsReview::permission('renewal_billing')]);

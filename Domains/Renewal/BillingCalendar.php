@@ -34,11 +34,27 @@ final class BillingCalendar
     public static function requireTiming(int $issue, int $due): void
     { if ($issue <= $due || $due < self::MIN_DUE || $issue > self::MAX_ISSUE) { throw new \DomainException(self::INVALID); } }
 
+    /** Late issue preserves the configured notice up to one week. On-time bills keep their due day. */
+    public static function scheduled(array $dates, string $registrar, \DateTimeImmutable $now, bool $complimentary): ?array
+    {
+        if ($complimentary) { return self::reached($dates['due'], $now) ? null : $dates; }
+        $issue = new \DateTimeImmutable($dates['issue'], $now->getTimezone());
+        $due = new \DateTimeImmutable($dates['due'], $now->getTimezone());
+        $notice = min(7, $issue->diff($due)->days);
+        $dates['due'] = max($dates['due'], self::shift($now, $notice));
+        return $dates['due'] <= self::last($registrar, $dates['expiry'], $now->getTimezone()) ? $dates : null;
+    }
+
     /** The last whole day a new ordinary renewal can be ordered: before expiry, and while its registrar still takes one. */
     public static function lastDay(Domain $d, \DateTimeZone $zone): string
     {
-        $until = RegistrarRegistry::renewalUntil($d->registrar_key, $d->provider_expires_at->format('Y-m-d'))->setTimezone($zone);
-        return min(self::shift($d->provider_expires_at, -1), self::shift($until, -1));
+        return self::last($d->registrar_key, $d->provider_expires_at->format('Y-m-d'), $zone);
+    }
+
+    private static function last(string $registrar, string $expiry, \DateTimeZone $zone): string
+    {
+        $until = RegistrarRegistry::renewalUntil($registrar, $expiry)->setTimezone($zone);
+        return min(self::shift(new \DateTimeImmutable($expiry, $zone), -1), self::shift($until, -1));
     }
 
     public static function shift(\DateTimeImmutable $day, int $days): string

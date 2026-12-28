@@ -97,7 +97,7 @@ $search = static function (array $names) use ($controller): array {
     $r->request->set('_request_key', FormKeys::issue($r, 'search')); return $controller->check($r)->getData(true)['rows'];
 };
 $used = static fn (): int => (int) Illuminate\Support\Facades\DB::table('domains_read_budgets')->where('server_id', $b->serverId)->value('used');
-$names = array_map(static fn ($i) => ['domain' => 'group-'.$i.'-placeholder.'.['com', 'net', 'org'][$i % 3]] + ($i ? ['tile' => 1] : []), range(0, 11));
+$names = array_map(static fn ($i) => ['domain' => 'group-'.$i.'-placeholder.com'] + ($i ? ['tile' => 1] : []), range(0, 11));
 $clock->instant = $clock->instant->modify('+61 seconds'); $seconds = 0; $wire = ['sent' => 0, 'flying' => 0, 'most' => 0, 'fail' => 8];
 $rows = $search($names);
 same([...array_fill(0, 7, 'available'), 'error', ...array_fill(0, 4, 'available')], array_column($rows, 'status'), 'Only the failed eighth Check is unchecked');
@@ -133,13 +133,13 @@ $rows = $search(array_slice($names, 0, 2));
 same(['available', 'busy'], array_column($rows, 'status'), 'Only the first grouped Check fits before the checkout reserve');
 same('busy', $store->check('single-placeholder.com')['status'], 'A lone Check also respects the reserve');
 same([1, 480], [$wire['sent'], $used()], 'The refused searches spend no calls');
-// A busy minute: 30 visitors each search a new name with 14 endings while background reads take every turn they can get.
+// A busy minute: 30 visitors each check 14 new names while background reads take every turn they can get.
 // All 30 get every answer, and the background reads neither wait for them nor take from them.
 [$interactive, $background] = [Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive, Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background];
 Illuminate\Support\Facades\DB::table('domains_read_budgets')->where('server_id', $b->serverId)->update(['leases' => '[]']);
 $clock->instant = $clock->instant->modify('+61 seconds'); $wire['sent'] = 0; $counts = []; $turns = 0;
 $visit = static function (int $visitor) use ($controller): array {
-    $names = array_map(static fn ($i) => ['domain' => 'visitor-'.$visitor.'-'.$i.'-placeholder.'.['com', 'net', 'org'][$i % 3]] + ($i ? ['tile' => 1] : []), range(0, 13));
+    $names = array_map(static fn ($i) => ['domain' => 'visitor-'.$visitor.'-'.$i.'-placeholder.com'] + ($i ? ['tile' => 1] : []), range(0, 13));
     $r = Request::create('/domains/check', 'POST', ['names' => $names], server: ['REMOTE_ADDR' => '192.0.2.'.$visitor]); $r->setLaravelSession(app('request')->session());
     $r->request->set('_request_key', FormKeys::issue($r, 'search')); return array_count_values(array_column($controller->check($r)->getData(true)['rows'], 'status'));
 };

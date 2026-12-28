@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Money;
 use App\Helpers\ExtensionHelper;
 use App\Models\{Gateway, Invoice, User};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Gateways\AeStripe\{Contracts\ReceiptOwner, ReceiptPresence};
+use Paymenter\Extensions\Gateways\AeStripe\{Contracts\ReceiptOwner, Contracts\RenewalCalendar, ReceiptPresence};
 /** The configured receipt owner, not a gateway capability protocol. */
 final readonly class StripeGateway
 {
@@ -42,6 +42,9 @@ final readonly class StripeGateway
         return $gateway instanceof ReceiptOwner ? new self($gateway)
             : throw new \RuntimeException('Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before retrying.');
     }
+    /** A gateway without due-date collection keeps its immediate dispatch. */
+    public function timing(Invoice $invoice): ?array
+    { return method_exists($this->gateway,'autoPayTiming') ? $this->gateway->autoPayTiming($invoice) : null; }
     public function generation($user): int { return $this->gateway->autoPayGeneration($user); }
     public function dispatch($invoice): void { $this->gateway->chargeDomainsRenewal($invoice); }
     /** Outside transactions: true only when no payment remains open on the invoice. False defers, even after a success. */
@@ -83,6 +86,24 @@ final readonly class StripeGateway
     /** Whether the gateway still plans to charge this open invoice: false once it won't, null when it has no answer. */
     public static function covers(Invoice $invoice): ?bool
     { $gateway=self::installed();return $gateway&&method_exists($gateway,'autoPayCoversInvoice')?$gateway->autoPayCoversInvoice($invoice):null; }
+    /** A saved grant alone cannot promise collection. Use the invoice's live first charge and retry reads. */
+    public static function collection(Invoice $invoice): ?array
+    {
+        $gateway = self::installed();
+        if (!$gateway) { return null; }
+        if (method_exists($gateway,'autoPayFirstCharge') && ($first = $gateway->autoPayFirstCharge($invoice))) {
+            return ['day'=>$first['day'],'retry'=>false,'charge'=>$first];
+        }
+        $retry = method_exists($gateway,'autoPayRetryAt') ? $gateway->autoPayRetryAt($invoice) : null;
+        return $retry ? ['retry_day'=>self::customerTime($invoice,$retry)->format('Y-m-d'),'retry'=>true] : null;
+    }
+    /** The host's invoice calendar also owns retries and payment deadlines. Keep UTC on hosts without it. */
+    public static function customerTime(Invoice $invoice, int $at): \DateTimeImmutable
+    {
+        $instant = new \DateTimeImmutable('@'.$at);
+        $calendar = app()->bound(RenewalCalendar::class) ? app(RenewalCalendar::class) : null;
+        return $instant->setTimezone(new \DateTimeZone($calendar?->timeZone($invoice) ?? 'UTC'));
+    }
     public static function disputeReadAvailable(): bool
     {
         try { $row=self::discover()[0]??null;return !$row||method_exists(self::checked($row)->gateway,'accountDisputes'); }

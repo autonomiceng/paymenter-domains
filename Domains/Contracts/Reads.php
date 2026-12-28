@@ -3,8 +3,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
 use App\Models\{Service,User};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Profiles,RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates,OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
@@ -19,6 +22,34 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 /** Published reads for native consumers: native keys in, plain values out. No tables, models or policy cross this line. */
 final class Reads
 {
+    /** @return array{issue:int,due:int} Days before the end of the paid term. */
+    public static function invoiceDays(): array
+    { return \Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar::timing(); }
+
+    /** Earliest grant deadline among accounts selling or retaining scheduled renewals. */
+    public static function renewalAutoPayCutoff(string $expiry): ?int
+    {
+        $stops = [];
+        foreach (Account::all() as $account) {
+            $key = $account->registrar_key;
+            if (isset($stops[$key]) || !Profiles::of($key)) { continue; }
+            if (Accounts::salesStop($account) && !self::hasRenewals($account)) { continue; }
+            $stops[$key] = RenewalRetries::autoPayUntil(RegistrarRegistry::renewalUntil($key, $expiry))->getTimestamp();
+        }
+        return $stops ? min($stops) : null;
+    }
+
+    private static function hasRenewals(Account $account): bool
+    {
+        $held = Domain::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
+            ->where('billing_managed',true)->whereIn('status',Domain::REGISTERED)
+            ->whereHas('service',fn($q)=>$q->where('status','active')->whereDoesntHave('cancellation'));
+        foreach ($held->lazyById() as $domain) {
+            if (!RenewalStop::stopped(['domain'=>$domain,'policy'=>RenewalStop::policy($domain),'cancel'=>collect()])) { return true; }
+        }
+        return false;
+    }
+
     /** SQL for a native services row: the registrar expiry Domains holds, else the service's own. */
     public static function effectiveExpirySql(): string
     { return 'COALESCE((SELECT provider_expires_at FROM '.(new Domain)->getTable().' WHERE service_id = services.id), services.expires_at)'; }
@@ -27,6 +58,17 @@ final class Reads
     { return Domain::where('service_id',$service->id)->first(['provider_expires_at'])?->provider_expires_at?->format('Y-m-d') ?? $service->expires_at?->toDateString(); }
     /** An issued Domains request is bound to this invoice. */
     public static function ownsInvoice(int $invoiceId): bool { return Operation::where('invoice_id',$invoiceId)->exists(); }
+    /** Open renewal only. The last payable second is the same one enforced by the invoice gate. */
+    public static function renewalPayment(int $invoiceId, int $ownerId): ?array
+    {
+        $op = Operation::where(['invoice_id'=>$invoiceId,'action'=>'renew','state'=>'waiting'])->first();
+        if (!$op) { return null; }
+        $domain = $op->domain()->nativeOwner($ownerId)->first();
+        $now = app(Clock::class)->now();
+        if (!$domain || DomainStates::renewalHold($op,$domain,$now) !== null) { return null; }
+        return ['domain'=>$domain->domain,'last_payment'=>DomainStates::lastPayment($op,$domain,$now)];
+    }
+
     /** Any of these native services is a Domains holding, whatever its state. */
     public static function hasHoldingForServices(array $serviceIds): bool { return Domain::whereIn('service_id',$serviceIds)->exists(); }
     /** A live registrar account exists, enabled or not. */

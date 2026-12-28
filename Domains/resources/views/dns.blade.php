@@ -15,7 +15,7 @@
 <div class="container mt-14"><div class="domains">
 @include('domains::partials.styles')
 <x-domains::customer.head :title="$title" :crumbs="[['Domains', route('domains.domains.index')], [$domain->name, $domain->actions['show']]]" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode">
-<x-slot:actions>@unless ($form || $blocked || $page->unsupported())<a class="domains-btn domains-btn--{{ $saved && !$busy ? 'primary' : 'secondary' }} domains-btn--sm" @if ($page->editable && !$page->full) href="{{ $here }}?add=1" @else aria-disabled="true" @endif>Add record</a>@endunless</x-slot:actions>
+<x-slot:actions>@unless ($form || $blocked || !$page->types(null))<a class="domains-btn domains-btn--{{ $saved && !$busy ? 'primary' : 'secondary' }} domains-btn--sm" @if ($page->editable && !$page->full) href="{{ $here }}?add=1" @else aria-disabled="true" @endif>Add record</a>@endunless</x-slot:actions>
 </x-domains::customer.head>
 @if ($saved && !$moving && !$blocked)
 <x-domains::customer.notice tone="warn" :action="$form ? null : ['label' => 'Change nameservers', 'url' => $saved['ready'] ? $here.'?switch=1#confirm-nameservers' : null, 'button' => true, 'tone' => 'secondary', 'dialog' => true]">{{ OwnerRecords::SAVED_EFFECT }}</x-domains::customer.notice>
@@ -61,16 +61,16 @@
 <span role="cell">@if ($owner !== ''){{ $owner }}<span class="domains-muted">.{{ $domain->name }}</span>@else{{ $domain->name }}@endif</span>
 <span role="cell">{{ $item['row']['type'] }}</span>
 <span role="cell">{{ $value }}@if ($detail)<span class="domains-sub">{{ $detail }}</span>@endif @if ($sending)<span class="domains-sub">@include('domains::management.pending', ['setting' => 'dns', 'progress' => $page->sending])</span>@endif</span>
-<span role="cell">@if (!$page->unsupported() && !$blocked && $item['action'] && !$sending)<a class="domains-btn domains-btn--secondary domains-btn--sm" @if ($page->editable) href="{{ $here }}?edit={{ $item['key'] }}#record" @else aria-disabled="true" @endif aria-label="Edit {{ $item['row']['type'] }} record {{ $owner === '' ? $domain->name : $owner }}">Edit</a>@endif</span>
+<span role="cell">@if ((!$page->unsupported() || $item['action'] === 'srv') && !$blocked && $item['action'] && !$sending)<a class="domains-btn domains-btn--secondary domains-btn--sm" @if ($page->editable) href="{{ $here }}?edit={{ $item['key'] }}#record" @else aria-disabled="true" @endif aria-label="Edit {{ $item['row']['type'] }} record {{ $owner === '' ? $domain->name : $owner }}">Edit</a>@endif</span>
 </div>
 @endforeach
 </div>
 @elseif (!$page->partial)
 <p class="domains-dns-none">No records.</p>
 @endif
-@if ($page->unsupported() && $page->editable)
+@if ($page->unsupported() && $page->editable && !$form)
 <details><summary>{{ OwnerRecords::REMOVE }}</summary>
-<p>Enom replaces the whole list. Remove all records marked unsupported before editing the others. The other records will stay.</p>
+<p>Enom saves SRV records separately. To edit other records, remove those marked unsupported. All supported records will stay.</p>
 <form method="POST" action="{{ $here }}">
 @include('domains::partials.form-key', ['action' => 'dns'])
 <input type="hidden" name="do" value="remove_unsupported"><input type="hidden" name="digest" value="{{ $page->digest }}">

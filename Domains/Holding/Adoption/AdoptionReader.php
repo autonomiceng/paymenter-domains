@@ -68,7 +68,7 @@ final class AdoptionReader
             'retail' => $before['retail'], 'calendar' => $calendar, 'renewal_eligibility' => $renewalEligibility, 'existing_do_not_renew' => $before['existing_do_not_renew'], 'prior_generation' => $before['prior_generation'], 'prior_revision' => $before['prior_revision'],
             'domain_id' => $before['domain_id'], 'resulting_generation' => $before['prior_generation'] + 1, 'resulting_revision' => $before['prior_revision'] + 1,
             'actor_id' => $staff->actorId, 'reason' => $staff->reason, 'requested_do_not_renew' => $staff->doNotRenew, 'do_not_renew' => $doNotRenew, 'refusal' => $code === 'ready' ? null : $code];
-        if (BillingCalendar::reached($calendar['due'] ?? null, $this->clock->now())) { $calendar = null; }
+        if ($calendar) { $calendar = BillingCalendar::scheduled($calendar, $before['binding']->registrarKey, $this->clock->now(), $before['complimentary']); }
         return new Review($code, ['name' => $target->name, 'customer_id' => $target->customerId, 'service_id' => $target->serviceId,
             'environment' => $environment, 'test_only' => $environment === 'test', 'expiry' => $expiry?->value,
             'complimentary' => $before['complimentary'], 'calendar' => $calendar, 'gross' => $before['retail']['annual_gross'],

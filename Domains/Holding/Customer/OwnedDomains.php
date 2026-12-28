@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord, OwnerRec
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent, Operations};
 use App\Models\User;
+use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,Support};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
@@ -143,19 +144,28 @@ final readonly class OwnedDomains
         $test=$in->account($d)?->environment==='test';
         // Auto Pay is one account setting on the native Payment methods page.
         if ($service) { $actions['autoPay']=route('account.payment-methods'); }
-        if (OwnerAutoRenew::canKeep($renewalState,$state->next?->dates,$this->clock->now())) { $actions['keep']=route('domains.domains.keep',$d->id); }
+        if (OwnerAutoRenew::canKeep($renewalState,$in->timing(),$this->clock->now())) { $actions['keep']=route('domains.domains.keep',$d->id); }
         // Nothing but a restore helps in redemption: every row keeps its value and loses its change and its transfer date.
         if ($redemption=$state->status[0]==='redemption') { foreach ($management as &$section) { $section['actions']=[];unset($section['waiting'],$section['resumes'],$section['transferOutDate']); } unset($section,$actions['keep']); }
         try { $dnsCorrection=RegistrationDns::pending($op,$d); } catch (\Throwable) { $dnsCorrection=false; }
         if($d->price_mode==='complimentary'){$price=ComplimentaryAccounts::LABEL;}
         $last=$renewal!==''&&BillingCalendar::expiryWarning($state->daysLeft)?BillingCalendar::lastDay($d,$this->clock->now()->getTimezone()):null;
         $invoiceLink=$state->invoiceLink;
+        if (isset($invoiceLink['last_payment'])) {
+            $limit=StripeGateway::customerTime($in->invoice($invoiceLink['id'],$d),$invoiceLink['last_payment']);
+            $last=$limit->format('Y-m-d');
+            $invoiceLink['pay_by']=$limit->format('M j, Y, g:i A T');
+        }
         if ($forms&&($order['state']??null)==='unpaid') {
             $invoiceLink=['id'=>$bill->id,'name'=>CustomerValues::invoiceLink($bill)[0],'url'=>$order['invoice'],'status'=>$order['processing']?'processing':'pending','action'=>$order['processing']?'open':'pay'];
             $renewalDue=$bill->due_at?->format('Y-m-d');
             if (!$order['processing']) { $invoiceLink['left']=$in->left($bill);$invoiceLink['shared']=AcquisitionRetirement::shared($bill); }
             if (!in_array($bill->id,$in->paying(),true)) { $actions['cancel']=route('domains.domains.cancel-order',$d->id); }
-        } elseif ($forms&&($invoiceLink['action']??null)==='pay') { $invoiceLink['left']=$in->left($in->invoice($invoiceLink['id'],$d)); }
+        } elseif ($forms&&($invoiceLink['action']??null)==='pay') {
+            $open=$in->invoice($invoiceLink['id'],$d);
+            $invoiceLink['left']=$in->left($open);
+            if (RenewalAutoPay::ready($service)) { $invoiceLink['collection']=rescue(fn()=>DomainStates::collection($open)); }
+        }
         $rejected=$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null;
         $page=new OwnedDomain($d->domain,$pill['label'],$pill['tone'],$d->provider_expires_at?->format('Y-m-d'),$renewal,$price,
             $actions,$setup,$transfer,$management,$test,$unavailable,$renewalDue, changesRefused:$unavailable?$refused:null, history:$forms?self::history($d,$in):[], renewalInvoice:$renewalInvoice, renewalPastDue:StaffTime::pastDue($renewalDue,$this->clock->now()),
