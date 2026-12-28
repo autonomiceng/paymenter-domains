@@ -51,14 +51,14 @@ final class DomainEditActions
         DomainManagement::UNSUPPORTED=>"This registrar doesn't support this change.",
     ];
     /** @return array{rows:array<string,list<Action>>,autoPay?:?bool,reads?:DomainStateInputs,authCode:bool,authCodeRoute?:?string,held:?string,note:string|HtmlString|null,request:?int} Edits by Registration row, why none can run now as plain words and as the section note, and the request behind that when one is. autoPay: the owner page's answer, absent when that page wasn't read. reads: that page's reader, for the facts and Activity beside it. authCodeRoute: where that page says the code goes, read once for the row and the dialog. */
-    public static function for(Domain $d): array
+    public static function for(Domain $d, bool $editor = false): array
     {
         if (!Staff::can('admin.domains.manage')) { return ['rows'=>[],'authCode'=>false,'held'=>null,'note'=>null,'request'=>null]; }
         try { $page=app(OwnedDomains::class)->present($d,in:$reads=DomainStateInputs::one($d)); }
         catch (\Throwable $error) { Log::warning('Domains staff edit forms failed.',['domain_id'=>$d->id,'exception_class'=>$error::class]);
             $held="Changes can't load right now. Reload this page. If it keeps happening, check the alerts on this page."; return ['rows'=>[],'authCode'=>false,'held'=>$held,'note'=>$held,'request'=>null]; }
         $m=$page->management; $rows=[];
-        if (!empty($m['contacts']['actions'])) { $rows['Contacts']=self::contacts($d,$m['contacts']); }
+        if (!empty($m['contacts']['actions'])) { $rows['Contacts']=self::contacts($d,$m['contacts'],$editor); }
         if (isset($m['nameservers']['actions']['nameservers'])) { $rows['Nameservers']=[self::nameservers($d,$m['nameservers'])]; }
         if (isset($m['lock']['actions']['lock'])) { $rows['Transfer lock']=[self::lock($d,$m['lock']['state'])]; }
         $private=$m['privacy']['state']??null;
@@ -73,7 +73,7 @@ final class DomainEditActions
             }
         }
         // One button on the row: SRV records open from inside its dialog.
-        if (isset($records[1])) { $records[0]->extraModalFooterActions([array_pop($records)->cancelParentActions()]); }
+        if (!$editor && isset($records[1])) { $records[0]->extraModalFooterActions([array_pop($records)->cancelParentActions()]); }
         if ($records) { $rows['DNS records']=$records; }
         if (isset($m['auth_code_email']) && $m['auth_code_email']['actions']) { $rows['Email auth code']=[self::edit($d,'auth_code_email','Email code','Email the auth code?',[],fn(array $data)=>[],$m['auth_code_email']['route'],submit:'Email code')]; }
         $progress=ManagementProgress::for($d);
@@ -118,11 +118,23 @@ final class DomainEditActions
             fn(array $data)=>['locked'=>(string)($data['locked']??'')],$state===false?null:ManagementForms::lockRisk($d->domain),$state===null?[]:['locked'=>$state?'0':'1'],$state===null?'Save':self::lockLabel($state),bound:['opened'=>json_encode($state)]);
     }
     /** @return list<Action> One save freezes all contact steps for either registrar. */
-    private static function contacts(Domain $d, array $m): array
+    private static function contacts(Domain $d, array $m, bool $editor): array
     {
         if (!isset($m['actions']['contacts'])) { return []; }
         $observed=\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteOwner($d);
         $form=array_map(fn(string $field)=>TextInput::make($field)->label(self::CONTACT[$field])->maxLength($m['limits'][$field]),array_keys($m['limits']));
+        if ($editor) {
+            $fields=array_combine(array_keys($m['limits']),$form);
+            $owner=array_intersect_key($fields,array_flip(['first_name','last_name','organization_name','email_address']));
+            $address=array_diff_key($fields,$owner);
+            foreach (['organization_name','email_address','address1','address2','phone'] as $wide) { $fields[$wide]?->columnSpanFull(); }
+            $form=[
+                Text::make('Used for every contact on this domain.'),
+                Grid::make(['default'=>2])->schema(array_values($owner)),
+                Text::make(ManagementForms::CONTACTS_RISK),
+                Grid::make(['default'=>2])->schema([$address['phone'],...array_values(array_diff_key($address,['phone'=>true]))]),
+            ];
+        }
         return [self::edit($d,'contacts','Edit','Edit contacts',[...$form,Hidden::make('opened_contacts_digest'),Hidden::make('opened_owner_digest')],
             fn(array $data)=>['role'=>'all','contact'=>array_map(fn($value)=>(string)($value??''),array_intersect_key($data,$m['limits']))],
             'Used for every contact on this domain. '.ManagementForms::CONTACTS_RISK,
@@ -157,6 +169,15 @@ final class DomainEditActions
         $formRows=static fn(array $list)=>array_map(fn(array $row,int $i)=>[...DnsRecord::row($row),'_source'=>(string)$i],$list,array_keys($list));
         $rows=$formRows($m['records']??[]);
         $records=Repeater::make('records')->hiddenLabel()->schema([...$fields,Hidden::make('_source')])->columns(4)->defaultItems(0)->maxItems(50)->addActionLabel('Add record');
+        $records->collapsible()->collapsed(fn(Schema $item)=>isset($item->getRawState()['_source']))
+            ->itemLabel(static function(array $state): string {
+                if (!isset($state['type'])) { return ''; }
+                $row=$state+['value'=>'','priority'=>'','weight'=>'','port'=>'','flags'=>'','tag'=>''];
+                [$value,$note]=DnsPage::value($row);
+                return implode(' · ',array_filter([$row['type'],($row['name']??'')?:'@',$value,$note],fn($part)=>$part!==null&&$part!==''));
+            })->live(onBlur:true)
+            ->expandAction(fn(Action $action)=>$action->link()->icon(null)->label('Edit'))
+            ->collapseAction(fn(Action $action)=>$action->link()->icon(null)->label('Done'));
         $saved=static fn(array $arguments,Repeater $component)=>$rows[$component->getRawState()[$arguments['item']]['_source']??'']??null;
         $isCaa=fn(array $arguments,Repeater $component)=>($saved($arguments,$component)['type']??null)==='CAA';
         $records->deleteAction(fn(Action $action)=>$action->modal($isCaa)->modalWidth('md')->modalFooterActionsAlignment(Alignment::End)

@@ -196,7 +196,7 @@ class ViewDomain extends RecordDetailPage
     protected function actions(): array
     {
         $d=$this->getRecord(); $this->cacheHoldingActions();
-        return [...array_filter([($this->cachedActions['restored']??null)?->extraAttributes(['data-domains-key'=>'restored'])]),\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::action($d),$this->approveComplimentaryCost($d),ComplimentaryRenewal::complimentaryRenewal($d),...(($this->notice()['sync']??false)?[]:[$this->sync_nowAction()]),...AcquisitionActions::make($d),...AcquisitionPaymentReview::actions($d),$this->customerView($d)];
+        return [...array_filter([($this->cachedActions['restored']??null)?->extraAttributes(['data-domains-key'=>'restored'])]),\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::action($d),$this->approveComplimentaryCost($d),...(($this->notice()['sync']??false)?[]:[$this->sync_nowAction()]),...AcquisitionActions::make($d),...AcquisitionPaymentReview::actions($d),$this->customerView($d),Sheet::more([ComplimentaryRenewal::complimentaryRenewal($d)])->iconButton()->icon('heroicon-m-ellipsis-horizontal')];
     }
     /** A held order's Release hold and Cancel and refund, the same actions as its request page. They act on that request,
      * so they sit on its own row under the Registration notice, which keeps its one link. */
@@ -650,6 +650,12 @@ class ViewDomain extends RecordDetailPage
         if ($label==='Open alerts') { return $review?[$review]:[]; }
         if ($this->departureSuspected()&&in_array($label,['Transfer lock','Email auth code','Contacts','Nameservers'],true)) { $this->blocked[$label]=true; return [Sheet::button(Action::make('paused_'.md5($label))->label(self::blockedLabel($label,$fact)))]; }
         $side=array_map(fn(Action $action)=>in_array($action->getLabel(),['Edit','Change'],true)?Sheet::edit($action,$label):Sheet::button($action),$this->sheet()->action(self::ROWS[$label]??'')!==null?$edits['rows'][$label]??[]:[]);
+        if (in_array($label,['Contacts','DNS records'],true)) {
+            foreach ($side as $edit) {
+                $url=Facts::url(fn()=>DomainResource::getUrl('settings',['record'=>$this->getRecord(),'kind'=>substr($edit->getName(),5)]));
+                if ($url) { $edit->url($url); }
+            }
+        }
         if ($side===[]&&$edits['held']&&in_array($label,self::BLOCKED,true)) { $side[]=Sheet::button(Action::make('held_'.md5($label))->label(self::blockedLabel($label,$fact))); $this->blocked[$label]=true; }
         if ($fact['url']&&isset(DomainDecisions::LINKS[$label])) { $side[]=Sheet::button(Sheet::link('open_'.md5($label),'View',$fact['url']))->extraAttributes(['aria-label'=>DomainDecisions::LINKS[$label]]); }
         return $side;

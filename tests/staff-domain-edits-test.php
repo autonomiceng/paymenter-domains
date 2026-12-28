@@ -76,24 +76,24 @@ $edit('WHOIS privacy','privacy_disable')->assertNotified(ManagementForms::REQUES
 same(false,$state->enabled,"Turn a customer's WHOIS privacy on and off.");
 
 // Contacts: one contact for every role, with the owner's warning and messages.
-$contacts=$open('Contacts','contacts')->assertMountedActionModalSee(ManagementForms::CONTACTS_RISK);
+$contacts=$open('Contacts','contacts')->assertSee(ManagementForms::CONTACTS_RISK);
 $saved=$owners->present($d->fresh())->management['contacts']['saved'];
 // The editor shows the saved phone as people write it, as the customer form does.
 $readablePhone=\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::readablePhone($saved['phone'],$saved['country']);
 expect(preg_match('/^\+[0-9]{1,3}\.[0-9]+$/D',$saved['phone'])===1&&preg_match('/^\+[0-9]{1,3} /',$readablePhone)===1,'The saved phone is in registry form and reads with a space: '.$readablePhone);
-$contacts->assertActionDataSet(['phone'=>$readablePhone]);
+$contacts->assertFormSet(['phone'=>$readablePhone]);
 $count=$d->operations()->where('action','contacts')->count();
 submitStaffAction($contacts, [...$saved,'email_address'=>'not-an-email'])->assertNotified("Couldn't save this change");
 same($count,$d->operations()->where('action','contacts')->count(),'Rejected contact queues nothing');
 // A modal opened before a completed contact change must not restore the old owner email.
 $staleContacts=$open('Contacts','contacts');
 $newContact=[...$saved,'first_name'=>'Changed','email_address'=>'new-owner@example.com'];
-$freshContacts=$open('Contacts','contacts')->setActionData($newContact);$contactReplay=clone $freshContacts;
-$freshContacts->callMountedAction()->assertNotified(ManagementForms::REQUESTED);
+$freshContacts=$open('Contacts','contacts')->fillForm($newContact);$contactReplay=clone $freshContacts;
+$freshContacts->call('save')->assertNotified(ManagementForms::REQUESTED);
 $op=$last('contacts');same(['all',$newContact],[$op->payload['role'],$op->payload['contact']],'staff.contacts: Only editable contact fields reach the request');$finish($op);
-$before=Operation::count();$contactReplay->callMountedAction()->assertNotified(ManagementForms::REQUESTED);
+$before=Operation::count();$contactReplay->call('save')->assertNotified(ManagementForms::REQUESTED);
 same($before,Operation::count(),'A finished contact save stays idempotent after saved contacts change');
-$staleContacts->callMountedAction();same($before,Operation::count(),'An old contact modal cannot queue the former owner email');
+$staleContacts->call('save');same($before,Operation::count(),'An old contact modal cannot queue the former owner email');
 $staleContacts->assertNotified(Filament\Notifications\Notification::make()->danger()->title("Couldn't save this change")->body('This changed after you opened it. Reload the page and try again.'));
 
 // ICANN's transfer policy: a payment dispute, or a failed read of disputes, never withholds the unlock or the auth code.

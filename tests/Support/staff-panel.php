@@ -28,7 +28,8 @@ function staffPanel(): void
 // Submit the mounted form fields and action in the same Livewire request as the browser.
 function submitStaffAction(\Livewire\Features\SupportTesting\Testable $page, array $data): \Livewire\Features\SupportTesting\Testable
 {
-    $schema = $page->instance()->getMountedActionSchemaName();
+    $editor = $page->instance() instanceof \Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\EditDomainSettings;
+    $schema = $editor ? 'form' : $page->instance()->getMountedActionSchemaName();
     $page->assertSchemaExists($schema);
     $path = $page->instance()->{$schema}->getStatePath();
     $updates = [];
@@ -36,7 +37,7 @@ function submitStaffAction(\Livewire\Features\SupportTesting\Testable $page, arr
         $updates[$path.'.'.$field] = $value;
     }
 
-    return $page->update(calls: [['method' => 'callMountedAction', 'params' => [[]], 'path' => '']], updates: $updates);
+    return $page->update(calls: [['method' => $editor ? 'save' : 'callMountedAction', 'params' => $editor ? [] : [[]], 'path' => '']], updates: $updates);
 }
 
 /** Starts the next request, for a test that calls page code directly: what the last one read is gone. */

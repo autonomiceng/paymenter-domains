@@ -52,8 +52,8 @@ activeCommerceCostObservations($clock->now(),$clock->now()->modify('+1 day'),$po
 // An automatic balance hold offers no release or Check status outside More, and only Cancel and refund in More.
 $balanceHeld=$claims->holdUnclaimed($new(placeholderComFixtureName('staff-hold-balance-placeholder.com'))->id,'usd_balance_required');
 same(['held','usd_balance_required'],[$balanceHeld->state,$balanceHeld->safe_code],'Native automatic balance hold');
-// Both pages also offer the sheet's Open domain and Open invoice links (ViewOperation::linked names them by label and row).
-$sheetLinks=['open_205a37a2','open_ee0167ae'];
+// The domain value is a direct link. The invoice still has an action.
+$sheetLinks=['open_ee0167ae'];
 same(['header'=>['More: refund'],'content'=>$sheetLinks],$actionSet(Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$balanceHeld->id])),
     'An unsent automatic balance hold offers no release and only Cancel and refund in More');
 $op=$new(placeholderComFixtureName('staff-hold-release-placeholder.com'));
