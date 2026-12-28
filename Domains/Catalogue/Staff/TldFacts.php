@@ -154,8 +154,8 @@ final class TldFacts
     public static function pageSnapshot(Tld $t, StaffGrants $grants): array
     { return self::accountsPage($t,$grants)[1][$t->id]??self::snapshot($t,$grants); }
     /** One entry per registrar account that offers this TLD: the facts the page's price sections show. Each price is
-     * {value, money, cost, costMoney}: a money text, or a word that explains why there is none. Transfer is null while transfers are off.
-     * @return list<array{name:string,url:?string,demo:bool,pricing:string,holders:int,note:string,fix:?array{label:string,url:string},register:array,renew:array,transfer:?array}> */
+     * Each term has a price or the reason it is missing. Cost and profit need the costs grant. Transfer is null while transfers are off.
+     * @return list<array{seller:bool,selling:bool,name:string,url:?string,demo:bool,pricing:string,holders:int,note:string,fix:?array{label:string,url:string},register:array,renew:array,transfer:?array}> */
     public static function accounts(Tld $t, StaffGrants $grants): array
     {
         [$rows,$facts]=self::accountsPage($t,$grants);
@@ -339,7 +339,7 @@ final class TldFacts
             }
             if(str_ends_with($phase,'_requested')){$change.=' started';}elseif(str_ends_with($phase,'_refused')){$change.=': refused';}elseif($phase==='publication_completed'){$change.=': publishing finished';}
             $reason=(string)($r['reason']??''); // Catalogue observation audits have no staff-entered reason.
-            if($change==='Registrar requests turned on'&&$reason==='Turned on'||$change==='Registrar requests turned off'&&$reason==='Turned off'){$reason='';}
+            if(in_array($reason,['Turned on','Turned off'],true)&&$change==='Registrar requests '.lcfirst($reason)){$reason='';}
             return ['time'=>$at($r),'change'=>$change,'reason'=>implode('. ',[...$detail,...($reason===''?[]:[$reason])]),'by'=>$by($r),...(isset($r['tld'])?['tld'=>(string)$r['tld']]:[])];
         };
         return array_map(static function($r)use($line,$by,$at){

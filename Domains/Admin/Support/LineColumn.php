@@ -8,9 +8,9 @@ use Filament\Tables\Columns\Column;
 final class LineColumn extends Column implements HasEmbeddedView
 {
     private ?\Closure $marked=null;
+    private ?\Closure $phoneKeys=null;
     /** Which line, by its place, stands out in every cell of the row. */
     public function marked(\Closure $line): static {$this->marked=$line;return $this;}
-    private ?\Closure $phoneKeys=null;
     /** The lines that carry this amount's row heading on a phone. */
     public function phoneKeys(\Closure $keys): static {$this->phoneKeys=$keys;return $this;}
     public function toEmbeddedHtml(): string

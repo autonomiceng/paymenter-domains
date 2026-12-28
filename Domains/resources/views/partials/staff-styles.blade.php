@@ -66,12 +66,11 @@
 .domains-price-dialog .fi-modal-icon-ctn{display:none}
 .domains-price-dialog .fi-modal-content .fi-sc{row-gap:12px}
 .domains-price-dialog .fi-modal-content .fi-fo-field{gap:6px}
-.domains-price-dialog .fi-modal-content textarea{min-height:54px}
 .domains-price-dialog .fi-modal-content .fi-fo-field-label{font-size:13px}
 .domains-price-dialog .fi-modal-content .domains-price-terms summary{padding-block:8px}
 .domains-fee-pair>.fi-sc{align-items:end}
 .domains-price-preview .domains-help-beside>.fi-icon-btn.domains-help{min-width:22px;width:22px;height:22px;min-height:22px;margin:0}
-.domains-price-preview .domains-help-beside{display:inline-flex;gap:4px;align-items:center}
+.domains-price-preview .domains-help-beside{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;padding:0}
 .domains-price-preview table .domains-price-account .fi-link{min-height:0}
 .domains-price-preview table .domains-price-account .domains-sub{margin-top:3px}
 .fi-modal-window.domains-dialog.domains-price-dialog .fi-modal-footer .fi-modal-footer-actions>*{width:auto}
@@ -349,7 +348,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-template-editor .domains-form-end{margin-top:0;align-items:center}
 .domains-template-editor .domains-price-review{border-top:1px solid var(--panel-line-soft,currentColor);padding-top:6px}
 .domains-template-editor .domains-form-end>.domains-sub{margin-inline-end:auto}
-.domains-template-editor .domains-sales-actions>.fi-sc{gap:8px}
+.domains-template-editor .domains-sales-actions>.fi-sc{gap:12px}
 .domains-template-editor .domains-space+.domains-form-end{margin-top:16px}
 .domains-price-fields .fi-sc,.domains-template-editor .fi-sc{row-gap:12px}
 .domains-page-history .fi-ta-cell-change .fi-ta-text{font-weight:500}
@@ -358,7 +357,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
     :is(.domains-price-fields,#template-editor,.domains-price-dialog) .fi-fo-field:not(.fi-fo-checkbox-wrp,.domains-sales-actions *,.domains-fee-pair *){display:grid;grid-template-columns:156px minmax(0,1fr);gap:12px 16px;align-items:center}
     :is(.domains-price-fields,#template-editor,.domains-price-dialog) .fi-fo-field>.fi-fo-field-content-ctn{grid-column:2}
     .domains-sales-actions{display:grid;grid-template-columns:156px minmax(0,1fr);gap:16px;align-items:center}
-    .domains-sales-actions>.fi-sc{display:flex;gap:20px}
+    .domains-template-editor .domains-sales-actions>.fi-sc{display:flex;gap:24px}
     .domains-sales-actions::before{content:"What to sell";color:var(--panel-fg-2,inherit)}
 }
 @media(max-width:39.99rem){

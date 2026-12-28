@@ -16,7 +16,7 @@
                         @if ($band['url'])<x-filament::link :href="$band['url']">{{ $band['name'] }}</x-filament::link>
                         @else {{ $band['name'] }} @endif
                         @if ($band['demo']) (demo data) @endif
-                        @if ($band['seller'])<span class="domains-price-seller">New orders</span>@endif
+                        @if ($band['seller'])<span class="domains-price-seller">{{ $band['selling'] ? 'New orders' : 'Selected' }}</span>@endif
                         <div class="domains-sub">{{ $band['pricing'] }} · {{ number_format($band['holders']) }} {{ $band['holders'] === 1 ? 'domain' : 'domains' }}</div>
                         @if ($band['note'])<div class="domains-sub">{{ $band['note'] }}</div>@endif
                         @if ($band['fix'])<x-filament::link :href="$band['fix']['url']">{{ $band['fix']['label'] }}</x-filament::link>@endif

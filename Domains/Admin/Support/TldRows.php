@@ -8,8 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Rea
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{SellTable, TldFacts};
-/** What the TLD page's sections say about prices: one section per registrar account that offers the TLD, and the
- * Activity trace. Facts come from TldFacts; this only places them. */
+/** What the TLD page's sections say about prices: one table for all registrar accounts and the
+ * latest change. Facts come from TldFacts. */
 final class TldRows
 {
     /** Keep one set of column headings across accounts. Compare only matching terms. */
@@ -47,7 +47,7 @@ final class TldRows
             'bands'=>$bands, 'costs'=>$costs, 'compare'=>false, 'caption'=>'Registrar prices',
         ])])];
     }
-    /** The rail: the newest changes, with the History tab holding the rest. */
+    /** The History tab holds all earlier changes. */
     public static function activity(Tld $t): Section
     {
         $rows = TldFacts::history((int) $t->server_id, (int) $t->id);
