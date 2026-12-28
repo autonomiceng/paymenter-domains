@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, RegistrarDown};
-use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, Dispatch\RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, CurlGroup, Dispatch\RegistrarRegistry};
 /**
  * Our own ceiling on an account's reads, by the minute and at once. NameSilo publishes its pace, so its searches and
  * background reads share 60 a minute. Enom publishes none: shoppers and staff get the account's Calls per minute, and
@@ -168,7 +168,7 @@ final class AccountReadBudget implements ReadLimiter
             $delay = $e->retryAfterMicros;
             if ($delay === null || $delay >= 1_000_000) { throw $e; }
             // Only NameSilo interactive pacing supplies a delay. Recheck all limits once after releasing the locks.
-            usleep($delay);
+            CurlGroup::pause($delay);
             $token = DB::transaction($claim);
         }
         // Thrown after commit, so a waiting search keeps its marker.

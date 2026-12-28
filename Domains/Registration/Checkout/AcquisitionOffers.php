@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, CatalogueActivation, OfferState, Query};
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\SalesPolicy, Models\Tld, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, RetailLine};
@@ -39,8 +39,8 @@ final class AcquisitionOffers
     public function lines(array $mappings): array
     { return $this->admission->lines($mappings); }
 
-    public function checkoutSelection(string $name, string $ending, string $action, int $term, ?SaleSelection $previous, CheckoutRefreshBudget $batch, int $serverId, string $fingerprint): SaleSelection
-    { return $this->admission->checkoutSelection($name, $ending, $action, $term, $previous, $batch, $serverId, $fingerprint); }
+    public function checkoutSelection(string $name, string $ending, string $action, int $term, ?SaleSelection $previous, CheckoutRefreshBudget $batch, int $serverId, string $fingerprint, ?ReadLimiter $limiter = null): SaleSelection
+    { return $this->admission->checkoutSelection($name, $ending, $action, $term, $previous, $batch, $serverId, $fingerprint, $limiter); }
 
     public function paymentSelection(SaleSelection $frozen, string $name, string $ceiling, string $total): SaleSelection
     { return $this->admission->paymentSelection($frozen, $name, $ceiling, $total); }

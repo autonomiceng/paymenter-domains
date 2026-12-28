@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\ReadDeferred, CurlGroup};
 
 /** One monotonic deadline shared by pacing, coalescing and every read in a cart batch. */
 final class CheckoutRefreshBudget
@@ -28,7 +28,7 @@ final class CheckoutRefreshBudget
     private function wait(int $microseconds): void
     {
         if ($microseconds > $this->remainingMilliseconds() * 1000) { throw new CheckoutRefreshTimeout; }
-        usleep($microseconds);
+        CurlGroup::pause($microseconds);
         $this->remainingMilliseconds();
     }
 }

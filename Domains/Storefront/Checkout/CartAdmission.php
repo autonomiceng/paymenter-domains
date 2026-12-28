@@ -10,7 +10,7 @@ use App\Models\{Cart, CartItem, Order, Product, Service, User};
 use Illuminate\Support\Facades\{Auth, DB, Event, Log};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
-use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
+use Paymenter\Extensions\Servers\Domains\{Catalogue\CallerRouting, Contracts\ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\AccountMoneyHolds;
@@ -150,26 +150,33 @@ class CartAdmission
         if (!$cart = $this->ownCart()) { return; }
         $batch = new CheckoutRefreshBudget; $lines = $this->saleLines($cart);
         $quoted = $this->eligibility->quoted(array_map(fn ($line) => [self::token($line['item']), $line['name'], $this->identity($line['item'])], $lines));
-        $complimentary = $lines && ComplimentaryAccounts::authorization((int) Auth::id());
-        $register = $transfer = [];
+        $complimentary = $lines && ComplimentaryAccounts::authorization((int) Auth::id()); $checks = [];
         foreach ($lines as $id => ['item' => $item, 'mapping' => $mapping, 'name' => $name, 'selection' => $selection]) {
-            $batch->remainingMilliseconds(); $tld = $mapping['tld'];
-            if (isset($quoted[$id]) || $selection === null) {
-                $selection = $batch->paced(fn () => $this->catalogue()->checkoutSelection($name, $tld->tld, $mapping['action'], $mapping['term'],
-                    $quoted[$id] ?? null, $batch, (int) $tld->server_id, $tld->account_fingerprint));
-                if ($selection->serverId !== (int) $tld->server_id || $selection->fingerprint !== $tld->account_fingerprint) { throw new \DomainException('Registrar changed.'); }
-                if (isset($selection->catalogue['order_quote'])) { self::overrideRetail($item, $selection->catalogue['retail']); }
+            $charge = static function (SaleSelection $selection) use ($item, $complimentary): void {
+                if ($complimentary) { self::overrideRetail($item, '0.00'); }
+                elseif (isset($selection->catalogue['order_quote'])) { self::overrideRetail($item, $selection->catalogue['retail']); }
+            };
+            $tld = $mapping['tld'];
+            if (isset($quoted[$id]) && $quoted[$id]->serverId === (int) $tld->server_id && $quoted[$id]->fingerprint === $tld->account_fingerprint) {
+                try { $this->catalogue()->validate($quoted[$id], name: $name); $selection = $quoted[$id]; }
+                catch (\DomainException) { /* An expired or changed quote gives way to the price on sale now. */ }
             }
-            if ($complimentary) { self::overrideRetail($item, '0.00'); }
-            $line = ['token' => self::token($item), 'name' => $name, 'selection' => $selection, 'identity' => $this->identity($item)];
-            if ($selection->action === 'register') { $register[$id] = $line; } else { $transfer[$id] = $line; }
+            if ($selection) { $charge($selection); }
+            $checks[$id] = ['token' => self::token($item), 'name' => $name, 'identity' => $this->identity($item), 'server' => (int) $tld->server_id, 'selection' => $selection,
+                'price' => function (?ReadLimiter $limiter) use ($name, $mapping, $tld, $batch, $charge): SaleSelection {
+                    $selection = $this->catalogue()->checkoutSelection($name, $tld->tld, $mapping['action'], $mapping['term'], null, $batch,
+                        (int) $tld->server_id, $tld->account_fingerprint, $limiter);
+                    $charge($selection); return $selection;
+                }];
         }
+        $outcomes = $this->eligibility->refreshAll($checks, $batch); $refused = [];
         // What was confirmed is kept beside a refusal, so the next click asks only about the rest.
-        foreach ($this->eligibility->refreshAll($register, $batch, $refused) as $id => $token) { $this->saveCheck($lines[$id]['item'], $token); }
-        if ($refused) { throw $refused; }
-        foreach ($transfer as $id => $line) {
-            $this->saveCheck($lines[$id]['item'], $batch->paced(fn () => $this->eligibility->refresh($line['token'], $line['name'], $line['selection'], $line['identity'], $batch)));
+        foreach ($checks as $id => ['name' => $name]) {
+            $outcome = $outcomes[$id];
+            try { is_string($outcome) ? $this->saveCheck($lines[$id]['item'], $outcome) : throw $outcome; }
+            catch (\Throwable $error) { $refused[$name] = $error; }
         }
+        if ($refused) { throw new CartLinesUnconfirmed($refused); }
     }
 
     private function ownCart(): ?Cart

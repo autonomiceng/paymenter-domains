@@ -242,10 +242,14 @@ final class CartCheckoutRefresh
 
     private static function unavailable(Cart $component, \Throwable $e): void
     {
-        Log::warning('Domains checkout check unavailable.', CartHandoffFailure::context($e,'checkout_check'));
+        $refused = $e instanceof CartLinesUnconfirmed ? $e->refused : [$e];
+        foreach ($refused as $error) { Log::warning('Domains checkout check unavailable.', CartHandoffFailure::context($error,'checkout_check')); }
+        $e = reset($refused);
         if ($e instanceof \App\Exceptions\DisplayException) { $component->notify($e->getMessage(), 'error'); return; }
         // The cart's own notice, so the reason stays above the lines; Checkout runs this check again before any payment.
-        $names = self::domainNames();
+        // It names the domains its words are true for. A name refused for another reason follows on the next try.
+        $names = array_is_list($refused) ? self::domainNames()
+            : array_keys(array_filter($refused, static fn ($error) => self::reason($error) === self::reason($e)));
         if ($e instanceof CheckoutRefreshTimeout || $e instanceof ReadDeferred) {
             $text = $e instanceof ReadDeferred && $e->today()
                 ? rtrim(Storefront::LIMIT_REACHED, '.').' or remove '.(count($names) > 1 ? 'these domains' : 'this domain').' from your cart.'
@@ -257,6 +261,17 @@ final class CartCheckoutRefresh
         $registrar = $e instanceof EligibilityUnconfirmed;
         $text = self::unchecked($names, $registrar);
         CartNotice::set($component, self::UNCHECKED_TITLE, $text, $text, 'error', $names);
+    }
+
+    /** Refusals with the same reason read the same in the notice. */
+    private static function reason(\Throwable $e): string
+    {
+        return match (true) {
+            $e instanceof ReadDeferred => $e->today() ? 'today' : 'price',
+            $e instanceof CheckoutRefreshTimeout => 'price',
+            $e instanceof EligibilityUnconfirmed => 'registrar',
+            default => $e instanceof \App\Exceptions\DisplayException ? 'own words' : 'store',
+        };
     }
 
     public const UNCHECKED_TITLE = 'We couldn’t confirm your domain';

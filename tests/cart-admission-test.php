@@ -72,10 +72,14 @@ $cases['basics']=static function()use($fixed,&$diverge):void{extract($fixed);$pi
     same(3, Order::count(), 'Expired eligibility refreshes without sending the customer back');
     same($beforeReads + 1, $reads->calls, 'Expired check costs one unlocked registrar read');
     same($stock - 1, $hosting->fresh()->stock, 'Mixed checkout continues normally');
-    $refreshed = (activeFixtureEligibility($bindings, $clock, $offers))->refresh($line->checkout_config['domains_check'], $line->checkout_config['domain'], $offers->selection('com', 'register', 1), [(int)$cart->id, (int)$line->product_id, (int)$line->plan_id]);
+    $selection = $offers->selection('com', 'register', 1);
+    $stale = [['token' => $line->checkout_config['domains_check'], 'name' => $line->checkout_config['domain'], 'identity' => [(int)$cart->id, (int)$line->product_id, (int)$line->plan_id],
+        'server' => $selection->serverId, 'selection' => $selection, 'price' => static fn () => $selection]];
+    $refreshed = activeFixtureEligibility($bindings, $clock, $offers)->refreshAll($stale, new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutRefreshBudget);
+    expect(is_string($refreshed[0]), 'The stale line gets the check that stands');
     // Two requests can still hold the expired token. Both must join the already refreshed read.
     foreach ([activeFixtureEligibility($bindings, $clock, $offers), activeFixtureEligibility($bindings, $clock, $offers)] as $otherTab) {
-        same($refreshed, $otherTab->refresh($line->checkout_config['domains_check'], $line->checkout_config['domain'], $offers->selection('com', 'register', 1), [(int)$cart->id, (int)$line->product_id, (int)$line->plan_id]), 'Stale tabs coalesce on the same receipt');
+        same($refreshed, $otherTab->refreshAll($stale, new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutRefreshBudget), 'Stale tabs coalesce on the same receipt');
     }
     same($beforeReads + 1, $reads->calls, 'Repeated requests cost no extra registrar reads');
 

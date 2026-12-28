@@ -6,11 +6,11 @@ namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
-use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Registrars\Dispatch\CallConsumer};
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter, RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, CurlGroup, Dispatch\CallConsumer};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 /** Short-lived server-side read evidence. A receipt never replaces locked seller admission. */
@@ -25,76 +25,105 @@ class CheckoutEligibility
 
     public function __construct(private readonly AccountBindings $bindings, private readonly Clock $clock, private readonly ?TransferPrecheck $transfers = null) {}
 
-    /** Registration refreshes share one bounded read per cart/name/account/offer. */
-    public function refresh(string $token, string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch = null): string
-    {
-        if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
-        $batch?->remainingMilliseconds();
-        $receipt = Cache::get('domains.checkout.'.$token);
-        if (is_array($receipt) && !EligibilityReceipt::matches($receipt, $name, $identity)) {
-            throw new \DomainException('Domain check does not match this cart.');
-        }
-        if ($this->reusable($token, $name, $selection, $identity)) { return $token; }
-        return $this->observe($name, $selection, $identity, batch: $batch);
-    }
-
     /**
-     * refresh() for the registrations of one cart. The names whose check no longer stands are asked together, so ten
-     * wait about as long as one. Every confirmed name returns its token, also beside a refused one, so a retry asks
-     * only what is still open; $refused is the first refusal in cart order.
+     * Confirms the domain lines of one cart for checkout. The accounts go side by side within one deadline, so a slow or refusing
+     * one never keeps another's names from being checked. Every line gets its own outcome, and what was confirmed is
+     * kept, so a retry asks only about the rest.
      *
-     * @param array<int, array{token: string, name: string, selection: SaleSelection, identity: array}> $lines by cart line
-     * @return array<int, string>
+     * @param array<int, array{token: string, name: string, identity: array, server: int, selection: ?SaleSelection, price: \Closure(?ReadLimiter): SaleSelection}> $lines
+     *     by cart line; `price` asks the registrar for the price of a line without a selection
+     * @return array<int, string|\Throwable> the token of a confirmed line, or why it is not confirmed
      */
-    public function refreshAll(array $lines, CheckoutRefreshBudget $batch, ?\Throwable &$refused = null): array
+    public function refreshAll(array $lines, CheckoutRefreshBudget $batch): array
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
-        $receipts = $this->receipts(array_column($lines, 'token'));
-        foreach ($lines as ['token' => $token, 'name' => $name, 'identity' => $identity]) {
+        $outcomes = []; $receipts = $this->receipts(array_column($lines, 'token'));
+        foreach ($lines as $id => ['token' => $token, 'name' => $name, 'identity' => $identity]) {
             if (is_array($receipts[$token]) && !EligibilityReceipt::matches($receipts[$token], $name, $identity)) {
-                throw new \DomainException('Domain check does not match this cart.');
+                $outcomes[$id] = new \DomainException('Domain check does not match this cart.');
             }
         }
-        $tokens = $this->standing(array_map(static fn ($line) => $line['token'], $lines), $lines);
-        if (!$open = array_diff_key($lines, $tokens)) { return $tokens; }
+        $outcomes += $this->standing(array_filter(array_diff_key($lines, $outcomes), static fn ($line) => $line['selection'] !== null));
+        if (!$open = array_diff_key($lines, $outcomes)) { return $outcomes; }
         // Two tabs of one cart ask once: the second finds what the first learned.
         $lock = 'domains.checkout.refresh.cart.'.reset($open)['identity'][0].'.lock';
-        try {
-            return $tokens + Cache::lock($lock, 30)->block(min(12, $batch->remainingMilliseconds() / 1000), function () use ($open, $batch, &$refused): array {
-                return $this->observeAll($open, $batch, $refused);
-            });
-        } catch (LockTimeoutException) { throw new CheckoutRefreshTimeout; }
+        try { return $outcomes + Cache::lock($lock, 30)->block(min(12, $batch->remainingMilliseconds() / 1000), fn (): array => $this->askAccounts($open, $batch)); }
+        catch (LockTimeoutException|CheckoutRefreshTimeout) { return $outcomes + array_fill_keys(array_keys($open), new CheckoutRefreshTimeout); }
     }
 
-    private function observeAll(array $lines, CheckoutRefreshBudget $batch, ?\Throwable &$refused): array
+    private function askAccounts(array $lines, CheckoutRefreshBudget $batch): array
     {
-        $batch->remainingMilliseconds();
-        $keys = array_map(static fn ($line) => self::refreshKey($line['name'], $line['selection'], $line['identity']), $lines);
-        $saved = Cache::many(array_values($keys)); $saved = array_map(static fn ($key) => $saved[$key], $keys);
-        $tokens = $this->standing(array_filter($saved, is_string(...)), $lines);
-        if (!$open = array_diff_key($lines, $tokens)) { return $tokens; }
-        foreach (array_intersect_key($saved, $open) as $kept) {
-            if ($refused = self::keptRefusal($kept)) { return $tokens; }
+        $accounts = $outcomes = [];
+        foreach ($lines as $id => $line) { $accounts[$line['server']][$id] = $line; }
+        if (count($accounts) === 1) { return $this->askAccount($lines, $batch); }
+        $reads = array_map(fn (array $own) => fn (): array => $this->askAccount($own, $batch), $accounts);
+        foreach (CurlGroup::run($reads, count($reads)) as $answers) { $outcomes += $answers; }
+        return $outcomes;
+    }
+
+    /** The lines whose saved price stands go first, so a price that never comes takes no time from them. */
+    private function askAccount(array $lines, CheckoutRefreshBudget $batch): array
+    {
+        $outcomes = []; $driver = null; $server = reset($lines)['server'];
+        // Built only when a name must be asked, so an account that is off refuses none that are already confirmed.
+        $reader = function () use (&$driver, $server): RegistrarDriver { return $driver ??= $this->bindings->reader($server); };
+        try {
+            $ready = array_filter($lines, static fn ($line) => $line['selection'] !== null);
+            $outcomes = $this->ask($ready, $reader, $batch);
+            if (!$unpriced = array_diff_key($lines, $ready)) { return $outcomes; }
+            $prices = RegistrationAvailability::each(array_map(static fn ($line) => $line['price'], $unpriced), $reader(), $this->clock, $batch); $ready = [];
+            foreach ($prices as $id => $price) {
+                if ($price instanceof SaleSelection) { $ready[$id] = ['selection' => $price] + $unpriced[$id]; } else { $outcomes[$id] = $price; }
+            }
+            return $outcomes + $this->ask($ready, $reader, $batch);
+        } catch (\Throwable $error) { return $outcomes + array_fill_keys(array_keys($lines), $error); }
+    }
+
+    /** @param \Closure(): RegistrarDriver $reader */
+    private function ask(array $lines, \Closure $reader, CheckoutRefreshBudget $batch): array
+    {
+        $outcomes = $this->standing($lines);
+        $register = array_filter(array_diff_key($lines, $outcomes), static fn ($line) => $line['selection']->action === 'register');
+        $transfer = array_diff_key($lines, $outcomes, $register);
+        $keys = array_map(static fn ($line) => self::refreshKey($line['name'], $line['selection'], $line['identity']), $register);
+        $saved = $keys ? Cache::many(array_values($keys)) : []; $saved = array_map(static fn ($key) => $saved[$key], $keys);
+        $found = [];
+        foreach (array_filter($saved, is_string(...)) as $id => $token) { $found[$id] = ['token' => $token] + $register[$id]; }
+        $outcomes += $this->standing($found);
+        $outcomes += array_filter(array_map(self::keptRefusal(...), $saved));
+        $register = array_diff_key($register, $outcomes);
+        if (!$register && !$transfer) { return $outcomes; }
+        $driver = $reader();
+        foreach ($register as $id => $line) {
+            if ($driver->binding()->fingerprint !== $line['selection']->fingerprint) { $outcomes[$id] = new \DomainException(self::ACCOUNT_CHANGED); }
         }
-        $byName = array_column($open, 'selection', 'name'); $accounts = $answers = [];
-        foreach ($byName as $name => $selection) { $accounts[$selection->serverId][$name] = $selection; }
-        $this->catalogue()->validateAll($byName);
-        $started = $this->clock->now();
-        foreach ($accounts as $serverId => $names) {
-            try {
-                $driver = $this->bindings->reader($serverId);
-                foreach ($names as $selection) { if ($driver->binding()->fingerprint !== $selection->fingerprint) { throw new \DomainException(self::ACCOUNT_CHANGED); } }
-                $answers += RegistrationAvailability::checkAll($names, $driver, CallConsumer::shopper(), $this->clock, $batch);
-            } catch (\Throwable $error) { $answers += array_fill_keys(array_keys($names), $error); }
+        $outcomes += $this->changed(array_diff_key($register, $outcomes));
+        $started = $this->clock->now(); $register = array_diff_key($register, $outcomes);
+        $answers = RegistrationAvailability::checkAll($register, $driver, CallConsumer::shopper(), $this->clock, $batch);
+        foreach ($answers as $id => $answer) {
+            if ($answer instanceof EligibilityUnconfirmed) { self::keepRefusal($keys[$id], $answer); }
+            if ($answer instanceof \Throwable) { $outcomes[$id] = $answer; }
         }
-        $this->catalogue()->validateAll($byName);
-        foreach ($open as $line => ['name' => $name, 'selection' => $selection, 'identity' => $identity]) {
-            $answer = $answers[$name] ?? null;
-            if (is_array($answer)) { $tokens[$line] = $this->keep($keys[$line], $name, $selection, $identity, $started, $answer); continue; }
-            if ($answer instanceof EligibilityUnconfirmed) { self::keepRefusal($keys[$line], $answer); }
-            $refused ??= $answer;
+        $outcomes += $this->changed($register = array_diff_key($register, $outcomes));
+        foreach (array_diff_key($register, $outcomes) as $id => ['name' => $name, 'selection' => $selection, 'identity' => $identity]) {
+            $outcomes[$id] = $this->issue(EligibilityReceipt::issue($name, $selection, $identity, null, $started), $answers[$id]);
+            Cache::put($keys[$id], $outcomes[$id], EligibilityReceipt::LIFETIME_SECONDS);
         }
-        return $tokens;
+        return $outcomes + RegistrationAvailability::each(array_map(fn ($line) => fn (?ReadLimiter $limiter): string =>
+            $this->observeFresh($line['name'], $line['selection'], $line['identity'], $batch, CallConsumer::Cart, $limiter, $driver), $transfer), $driver, $this->clock, $batch);
+    }
+
+    /** The lines whose offer moved, each with its reason. One set of reads while every offer stands. @return array<int, \Throwable> */
+    private function changed(array $lines): array
+    {
+        if (!$lines) { return []; }
+        try { $this->catalogue()->validateAll(array_column($lines, 'selection', 'name')); return []; }
+        catch (\DomainException $error) { if (count($lines) === 1) { return [array_key_first($lines) => $error]; } }
+        $changed = [];
+        foreach ($lines as $id => ['name' => $name, 'selection' => $selection]) {
+            try { $this->catalogue()->validate($selection, name: $name); } catch (\DomainException $error) { $changed[$id] = $error; }
+        }
+        return $changed;
     }
 
     /** One cache read for any number of checks. @return array<string, mixed> */
@@ -105,12 +134,15 @@ class CheckoutEligibility
         return $receipts;
     }
 
-    /** The tokens that still cover their line. */
-    private function standing(array $tokens, array $lines): array
+    /** The lines whose saved check still covers what they buy now. @return array<int, string> their tokens */
+    private function standing(array $lines): array
     {
-        $receipts = $this->receipts(array_values($tokens));
-        return array_filter($tokens, fn (string $token, int $line) => EligibilityReceipt::covers($receipts[$token], $lines[$line]['name'],
-            $lines[$line]['selection'], $lines[$line]['identity'], $this->clock), ARRAY_FILTER_USE_BOTH);
+        $receipts = $this->receipts(array_column($lines, 'token'));
+        // A transfer check also depends on the transfer rules, which reusable() reads.
+        $standing = array_filter($lines, fn ($line) => $line['selection']->action === 'transfer'
+            ? $this->reusable($line['token'], $line['name'], $line['selection'], $line['identity'])
+            : EligibilityReceipt::covers($receipts[$line['token']], $line['name'], $line['selection'], $line['identity'], $this->clock));
+        return array_map(static fn ($line) => $line['token'], $standing);
     }
 
     /**
@@ -158,30 +190,22 @@ class CheckoutEligibility
         } catch (\DomainException) { return false; }
     }
 
-    public function observe(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch = null, CallConsumer $consumer = CallConsumer::Cart): string
+    /** Registration reads share one read per cart/name/account/offer. */
+    public function observe(string $name, SaleSelection $selection, array $identity, CallConsumer $consumer = CallConsumer::Cart): string
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
-        $fresh = fn () => $this->observeFresh($name, $selection, $identity, $batch, $consumer);
+        $fresh = fn () => $this->observeFresh($name, $selection, $identity, null, $consumer);
         if ($selection->action !== 'register') { return $fresh(); }
         $key = self::refreshKey($name, $selection, $identity);
-        $read = function () use ($key, $name, $selection, $identity, $batch, $fresh): string {
-            $batch?->remainingMilliseconds();
+        return Cache::lock($key.'.lock', 30)->block(12, function () use ($key, $name, $selection, $identity, $fresh): string {
             $token = Cache::get($key);
             if (is_string($token) && $this->reusable($token, $name, $selection, $identity)) { return $token; }
             if ($refused = self::keptRefusal($token)) { throw $refused; }
             try { $token = $fresh(); }
-            catch (\DomainException $e) {
-                if ($e instanceof EligibilityUnconfirmed) { self::keepRefusal($key, $e); }
-                throw $e;
-            }
+            catch (EligibilityUnconfirmed $e) { self::keepRefusal($key, $e); throw $e; }
             Cache::put($key, $token, EligibilityReceipt::LIFETIME_SECONDS);
             return $token;
-        };
-        try { return Cache::lock($key.'.lock', 30)->block($batch ? min(12, $batch->remainingMilliseconds() / 1000) : 12, $read); }
-        catch (LockTimeoutException $e) {
-            if ($batch) { throw new CheckoutRefreshTimeout; }
-            throw $e;
-        }
+        });
     }
 
     private static function refreshKey(string $name, SaleSelection $selection, array $identity): string
@@ -194,13 +218,6 @@ class CheckoutEligibility
     private static function keptRefusal(mixed $kept): ?EligibilityUnconfirmed
     { return is_array($kept) && ($kept['refusal'] ?? null) === 'eligibility_unconfirmed' ? new EligibilityUnconfirmed($kept['registrar_code'] ?? null) : null; }
 
-    private function keep(string $key, string $name, SaleSelection $selection, array $identity, \DateTimeImmutable $started, array $terms): string
-    {
-        $token = $this->issue(EligibilityReceipt::issue($name, $selection, $identity, null, $started), $terms);
-        Cache::put($key, $token, EligibilityReceipt::LIFETIME_SECONDS);
-        return $token;
-    }
-
     private function issue(array $receipt, array $terms): string
     {
         $token = bin2hex(random_bytes(32));
@@ -208,12 +225,12 @@ class CheckoutEligibility
         return $token;
     }
 
-    private function observeFresh(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch, CallConsumer $consumer): string
+    private function observeFresh(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch, CallConsumer $consumer, ?ReadLimiter $limiter = null, ?RegistrarDriver $driver = null): string
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
         if (!in_array($selection->action, ['register', 'transfer'], true)) { throw new \DomainException(self::ACTION_UNAVAILABLE); }
         $this->catalogue()->validate($selection, name: $name);
-        $driver = $this->bindings->reader($selection->serverId);
+        $driver ??= $this->bindings->reader($selection->serverId);
         if ($driver->binding()->fingerprint !== $selection->fingerprint) { throw new \DomainException(self::ACCOUNT_CHANGED); }
         $started = $this->clock->now(); $caller = $consumer === CallConsumer::Cart ? CallConsumer::shopper() : $consumer;
         $transfer = null;
@@ -221,7 +238,7 @@ class CheckoutEligibility
         if ($selection->action === 'transfer') {
             $deadline = $started->modify('+'.min(25000, $batch?->remainingMilliseconds() ?? 25000).' milliseconds');
             $transfer = ($this->transfers ?? throw new \DomainException(self::TRANSFERS_UNCONFIGURED))->check($name, $selection, $driver,
-                new RequestContext($driver->binding(), $caller, RequestOrigin::Interactive, $deadline, new RequestBudget(3), $this->clock, Runtime::limiter($consumer)));
+                new RequestContext($driver->binding(), $caller, RequestOrigin::Interactive, $deadline, new RequestBudget(3), $this->clock, $limiter ?? Runtime::limiter($consumer)));
             $batch?->remainingMilliseconds();
         } else {
             $terms = RegistrationAvailability::check($name, $selection, $driver, $caller, $this->clock, $started, $batch);

@@ -162,7 +162,10 @@ $cases['handoff'] = static function () use (&$registry, &$environment, &$credent
     App\Classes\Cart::add($product, $line->plan, [], $changed->checkout_config, 1, $line->id);
     same($line->plan_id, $line->fresh()->plan_id, 'An expired observation does not block saving Years');
     try { $admission->refresh(); expect(false, 'Checkout must recheck expired availability before proceeding'); }
-    catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) { same([], $GLOBALS['enomWire']['forms'], 'Checkout still respects the registrar budget'); }
+    catch (\Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartLinesUnconfirmed $busy) {
+        expect($busy->getPrevious() instanceof \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred, 'The full budget is the reason');
+        same([], $GLOBALS['enomWire']['forms'], 'Checkout still respects the registrar budget');
+    }
     $fillReadBudget(59);
     $admission->refresh();
     same(1, count($GLOBALS['enomWire']['forms']), 'Checkout rechecks with the last read of the minute');

@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, Pri
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\CallConsumer};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
-use Paymenter\Extensions\Servers\Domains\Contracts\{AcquisitionPriceReader, Clock};
+use Paymenter\Extensions\Servers\Domains\Contracts\{AcquisitionPriceReader, Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{
     Action, Query as OrderQuery, RequestBudget, RequestContext, RequestOrigin,
 };
@@ -70,7 +70,7 @@ final readonly class OfferAdmission
     }
 
     /** Checkout alone may repair stale prices. Public/search offers remain daily-table only. */
-    public function checkoutSelection(string $name, string $ending, string $action, int $term, ?SaleSelection $previous, CheckoutRefreshBudget $batch, int $serverId, string $fingerprint): SaleSelection
+    public function checkoutSelection(string $name, string $ending, string $action, int $term, ?SaleSelection $previous, CheckoutRefreshBudget $batch, int $serverId, string $fingerprint, ?ReadLimiter $limiter = null): SaleSelection
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Order quotes require unlocked reads.'); }
         if (!in_array($action, ['register', 'transfer'], true) || $action === 'transfer' && $term !== 1) { throw new \DomainException('Acquisition term unavailable.'); }
@@ -117,7 +117,7 @@ final readonly class OfferAdmission
                     $deadline = $clock->now()->modify('+'.min(10000, $batch->remainingMilliseconds()).' milliseconds');
                     $context = new RequestContext($b, $this->ports->issuedInvoice ? CallConsumer::Cart : CallConsumer::shopper(),
                         RequestOrigin::Interactive, $deadline,
-                        new RequestBudget(3), $clock, Runtime::limiter());
+                        new RequestBudget(3), $clock, $limiter ?? Runtime::limiter());
                     $result = $driver instanceof AcquisitionPriceReader ? $driver->acquisitionQuote($q, $context) : $driver->quote($q, $context);
                     $batch->remainingMilliseconds();
                     $fresh = Cost::advisory($result, $b, $q, $ending, $clock->now());

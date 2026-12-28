@@ -11,6 +11,10 @@ namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout {
     }
     function usleep(int $microseconds): void { $GLOBALS['checkout_fake_tick'] += $microseconds * 1000; }
 }
+namespace Paymenter\Extensions\Servers\Domains\Registrars {
+    function hrtime(bool $asNumber = false): int|array { return \Paymenter\Extensions\Servers\Domains\Registration\Checkout\hrtime($asNumber); }
+    function usleep(int $microseconds): void { \Paymenter\Extensions\Servers\Domains\Registration\Checkout\usleep($microseconds); }
+}
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts {
     function usleep(int $microseconds): void { \Paymenter\Extensions\Servers\Domains\Registration\Checkout\usleep($microseconds); }
 }

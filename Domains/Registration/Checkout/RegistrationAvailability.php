@@ -23,44 +23,54 @@ final class RegistrationAvailability
     }
 
     /**
-     * check() for several names at one account: one call where the registrar takes a list, else a few calls at once in
-     * one read place, each charged to the account's minute. Each name keeps its own answer.
+     * check() for several names at one account: one call where the registrar takes a list, else each().
      *
-     * @param array<string, SaleSelection> $byName
-     * @return array<string, list<int>|\Throwable> the years, or why the name is not confirmed; a name never asked is left out
+     * @param array<int, array{name: string, selection: SaleSelection}> $lines
+     * @return array<int, list<int>|\Throwable> the years, or why the name is not confirmed
      */
-    public static function checkAll(array $byName, RegistrarDriver $driver, CallConsumer $consumer, Clock $clock, CheckoutRefreshBudget $batch): array
+    public static function checkAll(array $lines, RegistrarDriver $driver, CallConsumer $consumer, Clock $clock, CheckoutRefreshBudget $batch): array
     {
-        $names = array_map(strval(...), array_keys($byName)); $answers = []; $budget = Runtime::limiter();
-        $one = static fn (string $name, ?ReadLimiter $limiter = null): array => self::check($name, $byName[$name], $driver, $consumer, $clock, $clock->now(), $batch, $limiter);
-        if (count($names) > 1 && $driver instanceof AvailabilityList) {
-            try {
-                [$list, $context, $started] = $batch->paced(static function () use ($names, $driver, $consumer, $clock, $batch): array {
-                    $started = $clock->now(); $context = self::context($driver, $consumer, $clock, $started, $batch);
-                    return [$driver->availabilityList($names, $context), $context, $started];
-                });
-            } catch (\Throwable $error) { return array_fill_keys($names, $error); }
-            foreach ($names as $name) {
-                try { $answers[$name] = self::terms($list[$name], $byName[$name], $context, $clock, $started, $batch); }
-                catch (\Throwable $error) { $answers[$name] = $error; }
-            }
-            return $answers;
+        if (count($lines) < 2 || !$driver instanceof AvailabilityList) {
+            return self::each(array_map(static fn (array $line) => static fn (?ReadLimiter $limiter): array =>
+                self::check($line['name'], $line['selection'], $driver, $consumer, $clock, $clock->now(), $batch, $limiter), $lines), $driver, $clock, $batch);
         }
-        if (count($names) > 1 && $budget instanceof AccountReadBudget) {
+        try {
+            [$list, $context, $started] = $batch->paced(static function () use ($lines, $driver, $consumer, $clock, $batch): array {
+                $started = $clock->now(); $context = self::context($driver, $consumer, $clock, $started, $batch);
+                return [$driver->availabilityList(array_column($lines, 'name'), $context), $context, $started];
+            });
+        } catch (\Throwable $error) { return array_fill_keys(array_keys($lines), $error); }
+        return array_map(static function (array $line) use ($list, $context, $started, $clock, $batch): array|\Throwable {
+            try { return self::terms($list[$line['name']], $line['selection'], $context, $clock, $started, $batch); }
+            catch (\Throwable $error) { return $error; }
+        }, $lines);
+    }
+
+    /**
+     * Several reads at one account, each with its own outcome. NameSilo spaces its calls, so there they go one after
+     * another. Elsewhere a few go at once in one read place, each call charged to the account's minute.
+     *
+     * @param array<int, \Closure(?ReadLimiter): mixed> $reads
+     * @return array<int, mixed> what each read returned, or the \Throwable it threw
+     */
+    public static function each(array $reads, RegistrarDriver $driver, Clock $clock, CheckoutRefreshBudget $batch): array
+    {
+        $answers = []; $budget = Runtime::limiter();
+        if (count($reads) > 1 && !$driver instanceof AvailabilityList && $budget instanceof AccountReadBudget) {
             $binding = $driver->binding();
             // The lease ends a little after the last read could, so a crashed request frees the place on its own.
             try { $token = $budget->reserve($binding, RequestOrigin::Interactive, 0, $clock->now()->modify('+'.($batch->remainingMilliseconds() + 5000).' milliseconds')); }
-            catch (\Throwable $error) { return array_fill_keys($names, $error); }
+            catch (\Throwable $error) { return array_fill_keys(array_keys($reads), $error); }
             try {
-                $limiter = $budget->group($token); $reads = [];
-                foreach ($names as $name) { $reads[$name] = static fn (): array => $one($name, $limiter); }
-                foreach (CurlGroup::run($reads, CurlGroup::PAGE_READS) as $name => $answer) { $answers[$name] = $answer; }
+                $limiter = $budget->group($token);
+                $group = array_map(static fn (\Closure $read) => static fn (): mixed => $read($limiter), $reads);
+                foreach (CurlGroup::run($group, CurlGroup::PAGE_READS) as $key => $answer) { $answers[$key] = $answer; }
             } finally { $budget->release($binding, RequestOrigin::Interactive, $token); }
             return $answers;
         }
-        foreach ($names as $name) {
-            try { $answers[$name] = $batch->paced(static fn (): array => $one($name)); }
-            catch (\Throwable $error) { $answers[$name] = $error; break; }
+        foreach ($reads as $key => $read) {
+            try { $answers[$key] = $batch->paced(static fn (): mixed => $read(null)); }
+            catch (\Throwable $error) { $answers[$key] = $error; }
         }
         return $answers;
     }
