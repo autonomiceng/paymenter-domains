@@ -9,7 +9,7 @@ final class AccountStatus
     /** key => [label, tone] */
     public const SET = [
         'active' => ['Active', 'success'], 'orders_paused' => ['Requests off', 'warning'], 'not_selling' => ['Not for sale', 'warning'], 'sales_off' => ['Not selling', 'gray'],
-        'search_paused' => ['Domain search paused', 'warning'], 'calls_paused' => ['Paused', 'gray'],
+        'search_paused' => ['Domain search paused', 'warning'], 'calls_paused' => ['All calls paused', 'warning'],
         'not_connected' => ['Not connected', 'gray'], 'connection_failed' => ['Connection failed', 'danger'],
     ];
     /** AccountBindings::configurationStatus() => [status key, default reason line] */

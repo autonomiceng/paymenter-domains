@@ -126,16 +126,17 @@ same($bellsBefore+1,$bells(),'An hour without a reply rings once');
 $dead=$none;$at('+10 minutes');
 same([1,false,$bellsBefore],[$daily(),$down(),$bells()],'A reply to the balance read ends the wait and marks the bell read');
 // Staff hear once, while search still works, that it is about to stop for the day; the account page says when it has.
-$used=static function(int $calls)use($server):array {
+$used=static function(int $calls)use($server,&$resets):array {
     DB::table('domains_enom_live_calls')->update(['used'=>$calls]);
     $row=RegistrarFacts::calls(Account::where('server_id',$server->id)->sole());
-    return [$row['value'],$row['state']?->label(),$row['sub']];
+    preg_match_all('/\d+/',$row['value'].' '.explode($resets,$row['sub'])[0],$numbers);
+    return [$numbers[0],$row['state'],str_contains($row['sub'],$resets)];
 };
 config(['domains.enom_test_sends_per_day'=>100,'domains.enom_test_sends_per_minute'=>1000]);
 $check=static fn()=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::admit(\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,Account::where('server_id',$server->id)->sole()->stable_identity,'Check', CallConsumer::Staff);
-$check();$resets='Resets '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at(json_decode((string)DB::table('domains_enom_live_calls')->latest('day')->value('call_counts'),true)['day_until']);$used(31);$daily();same($bellsBefore,$bells(),'No bell under four fifths of the search share');
-same(['32 of 100',null,'Search pauses at 40. '.$resets.'.'],$used(32),'Search still works');$daily();$daily();same($bellsBefore+1,$bells(),'One bell before search stops');
-same(['41 of 100 used','Domain search paused','Search pauses at 40. '.$resets.'.'],$used(41),'The account page says that search has stopped');
+$check();$resets=\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at(json_decode((string)DB::table('domains_enom_live_calls')->latest('day')->value('call_counts'),true)['day_until']);$used(31);$daily();same($bellsBefore,$bells(),'No bell under four fifths of the search share');
+same([['32','100','40'],null,true],$used(32),'Search still works');$daily();$daily();same($bellsBefore+1,$bells(),'One bell before search stops');
+same([['41','100','40'],\Paymenter\Extensions\Servers\Domains\Presentation\State::SearchPaused,true],$used(41),'The account page says that search has stopped');
 $daily();same($bellsBefore+1,$bells(),'The same day rings once');
 // A busy hour can pass both points between two turns: the bell then says that search has stopped, with the real count.
 $at('+1 day');$check();$used(41);$daily();

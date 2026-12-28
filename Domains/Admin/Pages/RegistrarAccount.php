@@ -128,9 +128,10 @@ class RegistrarAccount extends DetailPage
     protected function head(): Head
     {
         $failing = count($this->checks()['failing']);$head = $this->accountHead();
-        if (in_array($this->headState(), [State::SearchPaused, State::Paused], true)) { $head->link('API calls', '#domains-panel-content-sheet-api-row-api-calls', phone: true); }
+        $waits = in_array($this->headState(), [State::SearchPaused, State::CallsPaused], true);
+        if ($waits) { $head->link('API calls', '#domains-panel-content-sheet-api-row-api-calls', phone: true); }
         return $failing === 0 ? $head
-            : $head->link('Review '.$failing.' '.($failing === 1 ? 'check' : 'checks'), '#content.system_checks', phone: true);
+            : $head->link('Review '.$failing.' '.($failing === 1 ? 'check' : 'checks'), '#content.system_checks', phone: true, beside: $waits);
     }
     /** System checks for this account, failing first, without what the page's connection notice already says. @return array{failing:list<array>,passing:list<array>} */
     public function checks(): array
@@ -195,7 +196,7 @@ class RegistrarAccount extends DetailPage
         $out = [];$copy = ($a = $this->record()) !== null && LiveActivation::copyOf($a) !== null;
         foreach ($rows as $r) {
             // On a copy of another site the switch row says whose copy it is and Site setup where to go. A row the copy stops keeps its word and its time, with nothing to press.
-            if ($copy && ($r['value'] === RegistrarFacts::CALLS_UNREAD || in_array(RegistrarRows::value($r)->state, [State::CouldntRead, State::Failed, State::Paused, State::ConnectionFailed], true))) {
+            if ($copy && ($r['value'] === RegistrarFacts::CALLS_UNREAD || in_array(RegistrarRows::value($r)->state, [State::CouldntRead, State::Failed, State::Paused, State::CallsPaused, State::ConnectionFailed], true))) {
                 $r = [...$r, 'cause' => $r['when'] ?? null, 'help' => null, 'action' => null, 'buttons' => []];
             }
             $isSwitch = in_array($r['value'], ['On', 'Off'], true) && (!empty($r['buttons']) || $r['action'] || $r['cause']);
@@ -284,7 +285,7 @@ class RegistrarAccount extends DetailPage
         if ($calls['value'] === RegistrarFacts::CALLS_UNREAD && AccountChecklist::unlisted($a)) { $calls['sub'] = null; }
         $row = [...self::fact('API calls', $calls['value'], $calls['sub'], $calls['help']), 'tone' => $calls['tone'], 'state' => $calls['state']];
         $editable = Profiles::of($a->registrar_key)?->editableCallLimits;
-        $edit = $this->limits('API calls', match (true) { $calls['state'] === State::SearchPaused => 'search', $editable && $calls['state'] === State::Paused => 'day', default => null });
+        $edit = $this->limits('API calls', match (true) { $calls['state'] === State::SearchPaused => 'search', $editable && $calls['state'] === State::CallsPaused => 'day', default => null });
         if ($editable) {
             $minute = RegistrarFacts::minute($a); $waited = $minute['waited'] ?? null;
             return [[...$row, 'buttons' => [$edit]], ...($minute === null ? [] : [[...self::fact('Calls this minute', $minute['value'], $waited),

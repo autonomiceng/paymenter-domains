@@ -38,8 +38,9 @@ final class Head
     /** A fact or a setting's word on the line, after its short label: "Expires Mar 4, 2027". $beside keeps it with the item before it. */
     public function fact(string $label, Fact|Plain $fact, bool $beside = false): self
     { $item = ['label' => $label, 'fact' => $fact]; if ($beside && $this->items) { $this->items[array_key_last($this->items)][] = $item; } else { $this->items[] = [$item]; } return $this; }
-    /** A link on the line, such as the registrar account. $phone: only on a phone, where what it opens sits far down the page; there it is a button. $title: its slot's name, when it is one. */
-    public function link(string $label, string $url, bool $phone = false, ?string $title = null): self { $this->items[] = [['label' => $label, 'url' => $url, 'phone' => $phone, 'title' => $title]]; return $this; }
+    /** A link on the line, such as the registrar account. $phone: only on a phone, where what it opens sits far down the page; there it is a button. $title: its slot's name, when it is one. $beside keeps it with the item before it. */
+    public function link(string $label, string $url, bool $phone = false, ?string $title = null, bool $beside = false): self
+    { $item = ['label' => $label, 'url' => $url, 'phone' => $phone, 'title' => $title]; if ($beside && $this->items) { $this->items[array_key_last($this->items)][] = $item; } else { $this->items[] = [$item]; } return $this; }
     /** Names the last fact or link as the customer page does (DomainSheet::SLOTS), with its state and its calendar date. */
     public function named(string $key, ?string $state = null, ?string $date = null): self
     { $group = array_key_last($this->items); $item = array_key_last($this->items[$group]); $this->items[$group][$item] += ['named' => ['data-domains-key' => $key, 'data-domains-state' => $state], 'date' => $date]; return $this; }

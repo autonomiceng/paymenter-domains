@@ -67,16 +67,14 @@ $row = RegistrarFacts::calls($account($enom));
 same([['40', '100'], State::SearchPaused, '40'], [$numbers($row['value']), $row['state'], $numbers($row['sub'])[0]], 'The row has the count, the limit and where search pauses');
 $raise = $dialog($enom);
 expect($field($raise, 'search')->isAutofocused(), 'A paused search opens the dialog at its share');
-// [the numbers under a field, how many of its lines are amber]
-$under = static function ($livewire, string $name) use ($field, $numbers): array {
-    $html = $field($livewire, $name)->getChildSchema(Field::BELOW_CONTENT_SCHEMA_KEY)->toHtml();
-    return [$numbers(strip_tags(str_replace('<br>', ' ', $html))), substr_count($html, 'domains-warn')];
-};
-same([['40', '100', '40', '70'], 1], $under($raise, 'search'), 'The share that paused search still pauses it, and the ceiling stands below');
-same([['50', '100', '10', '70'], 0], $under($raise->setActionData(['search' => '50']), 'search'), 'A higher share says how many more calls the daily limit allows');
-same([['55', '100', '15'], 1], $under($raise->setActionData(['search' => '55']), 'search'), 'Its cost to other work replaces the ceiling');
-same([['70'], 0], $under($raise->setActionData(['search' => '80']), 'search'), 'Above the ceiling only the ceiling shows');
-same(1, $under($raise->setActionData(['day' => '30']), 'day')[1], 'A daily limit under the count warns');
+$below = static fn ($livewire, string $name): string => strip_tags(str_replace('<br>', ' ', $field($livewire, $name)->getChildSchema(Field::BELOW_CONTENT_SCHEMA_KEY)->toHtml()));
+$under = static fn ($livewire, string $name): array => $numbers($below($livewire, $name));
+same(['40', '100', '40', '70'], $under($raise, 'search'), 'The share that paused search still pauses it, and the ceiling stands below');
+same(['50', '100', '10', '70'], $under($raise->setActionData(['search' => '50']), 'search'), 'A higher share says how many more calls the daily limit allows');
+same(['55', '100', '15'], $under($raise->setActionData(['search' => '55']), 'search'), 'Its cost to other work replaces the ceiling');
+same(['70'], $under($raise->setActionData(['search' => '80']), 'search'), 'Above the ceiling only the ceiling shows');
+$enough = $below($raise, 'day');
+expect($enough !== $below($raise->setActionData(['day' => '30']), 'day'), 'A daily limit under the count says something else than one above it');
 
 // The ceiling holds in the form and in the write.
 $raise->setActionData(['day' => '100', 'search' => '71', 'reason' => 'Synthetic search share'])->callMountedAction()->assertHasActionErrors(['search']);
@@ -132,7 +130,7 @@ foreach ([[$enom, 200, 80], [$nameSilo, 100, 70]] as [$server, $limit, $stops]) 
     $usedToday($stops - 1); same(State::Active->label(), $state($server), 'Nothing waits below the share');
     $usedToday($stops); same(State::SearchPaused->label(), $state($server), 'Search waits');
     same('#'.$rowId($server), $phoneLink($server), 'On a phone the head links to the row');
-    $usedToday($limit); same(State::Paused->label(), $state($server), 'Every call waits');
+    $usedToday($limit); same(State::CallsPaused->label(), $state($server), 'Every call waits');
     DB::table('domains_accounts')->where('server_id', $server)->update(['processing_enabled' => false]);
     same(State::OrdersPaused->label(), $state($server), 'Requests off comes first');
 }

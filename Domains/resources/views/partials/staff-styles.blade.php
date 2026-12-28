@@ -14,7 +14,7 @@
 .domains-mono,.domains-wrap,.domains-panel-head-title,.domains-row .fi-in-entry-content-col{overflow-wrap:anywhere}
 {{-- The invoice keeps its due date beside it; on a phone what follows the head's link has its own line. --}}
 .domains-panel-head-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 12px}@media(max-width:639px){.domains-panel-head-group:has(.domains-panel-link)~.domains-panel-head-group{display:flex;flex-basis:100%}}
-.domains-panel-head-group:has([data-domains-phone]),[data-domains-wide]+[data-domains-phone]{display:none}@media(max-width:639px){.domains-panel-head-group:has([data-domains-phone]){display:inline-flex}.domains-panel-head-group:has(.fi-btn[data-domains-phone]){margin-top:8px}[data-domains-wide]{display:none}[data-domains-wide]+[data-domains-phone]{display:inline}}
+.domains-panel-head-group:has([data-domains-phone]),[data-domains-wide]+[data-domains-phone]{display:none}@media(max-width:639px){.domains-panel-head-group:has([data-domains-phone]){display:inline-flex}.domains-panel-head-group:has(.fi-btn[data-domains-phone]){margin-top:8px}.domains-panel-head-group:has([data-domains-phone]~[data-domains-phone]){display:flex}[data-domains-wide]{display:none}[data-domains-wide]+[data-domains-phone]{display:inline}}
 {{-- Named domain facts sit above their values, with the instruction on its own line. --}}
 @media(min-width:640px){.domains-panel-page-head>div:has(.domains-panel-strip){flex:1;min-width:0}}
 .fi-header-subheading:has(>.domains-panel-strip){max-width:none}
@@ -250,10 +250,10 @@ td.domains-history-detail{min-width:20rem}
 @media(max-width:39.99rem){.domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns),:has(>.domains-panel-row-a a.fi-ac-link-action[href])):has(>.domains-panel-row-a:not(:empty))>.domains-panel-row-k{grid-column:1}
 .domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns),:has(>.domains-panel-row-a a.fi-ac-link-action[href]))>.domains-panel-row-a:not(:empty){grid-area:1/2/span 2;align-self:center}}
 {{-- Two actions on a phone: their own line under the value, from the left. Real specificity, so a skin's end alignment can't put them back beside the value. --}}
-{{-- Beside its checks on a small laptop a sheet has no room for a value and two buttons, so the buttons stand under the value. --}}
-@media(min-width:68.75rem) and (max-width:79.99rem){.domains-split .domains-panel-row[data-domains-actions]:not([data-domains-row=notice]){row-gap:8px}
-.domains-split .domains-panel-row[data-domains-actions]:not([data-domains-row=notice])>:is(.domains-panel-row-v,.domains-panel-row-a){grid-column:2/-1}
-.domains-split .domains-panel-row[data-domains-actions]:not([data-domains-row=notice])>.domains-panel-row-a,.domains-split .domains-panel-row[data-domains-actions]:not([data-domains-row=notice])>.domains-panel-row-a .fi-ac{justify-content:flex-start}}
+{{-- Beside its checks on a small laptop a sheet has no room for a value and two buttons, or for the long API calls line and one, so the buttons stand under the value. --}}
+@media(min-width:68.75rem) and (max-width:79.99rem){.domains-split .domains-panel-row:is([data-domains-actions],[id$=row-api-calls]):not([data-domains-row=notice]){row-gap:8px}
+.domains-split .domains-panel-row:is([data-domains-actions],[id$=row-api-calls]):not([data-domains-row=notice])>:is(.domains-panel-row-v,.domains-panel-row-a){grid-column:2/-1}
+.domains-split .domains-panel-row:is([data-domains-actions],[id$=row-api-calls]):not([data-domains-row=notice])>.domains-panel-row-a,.domains-split .domains-panel-row:is([data-domains-actions],[id$=row-api-calls]):not([data-domains-row=notice])>.domains-panel-row-a .fi-ac{justify-content:flex-start}}
 @media(max-width:39.99rem){.domains-panel-row[data-domains-actions]>.domains-panel-row-a,.domains-panel-row[data-domains-actions]>.domains-panel-row-a .fi-ac{grid-column:1/-1;justify-content:flex-start}}
 :where(.domains-panel-nw){white-space:nowrap}:where(.domains-panel-nw .domains-help){display:inline-flex;vertical-align:middle}
 :where(.domains-panel-blocked){cursor:not-allowed}

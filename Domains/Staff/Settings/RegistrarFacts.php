@@ -80,7 +80,7 @@ final class RegistrarFacts
     public static function waiting(Account $account): ?array
     {
         $calls=self::calls($account);
-        $key=match($calls['state']??null){State::SearchPaused=>'search_paused',State::Paused=>'calls_paused',default=>null};
+        $key=match($calls['state']??null){State::SearchPaused=>'search_paused',State::CallsPaused=>'calls_paused',default=>null};
         return $key===null?null:AccountStatus::waiting($key,'API calls: '.$calls['value'].'. '.$calls['sub']);
     }
     /** What the registrar refused, the step when the fix is in its own account, and the refusal in a few words. @return array{string,?string,string} */
@@ -172,7 +172,7 @@ final class RegistrarFacts
             AccountStatus::SET['not_connected'][0] => State::NotConnected,
             AccountStatus::SET['connection_failed'][0] => State::ConnectionFailed,
             AccountStatus::SET['search_paused'][0] => State::SearchPaused,
-            AccountStatus::SET['calls_paused'][0] => State::Paused,
+            AccountStatus::SET['calls_paused'][0] => State::CallsPaused,
             default => State::Active,
         };
     }
@@ -234,7 +234,7 @@ final class RegistrarFacts
     }
 
     private const LIMIT_UNSET='Daily call limit not set.';
-    /** Each Enom login shares our saved cap; TEST uses a 24-hour window and Live resets at UTC midnight, which staff read in their own time. A reached limit reads Paused,
+    /** Each Enom login shares our saved cap; TEST uses a 24-hour window and Live resets at UTC midnight, which staff read in their own time. A reached limit reads All calls paused,
      * because calls resume by themselves; a missing or 0 limit stays Failed, because staff must fix it.
      * @return ?array{value:?string,tone:?string,state:?State,sub:?string,help:?string} */
     public static function calls(Account $account): ?array
@@ -258,7 +258,7 @@ final class RegistrarFacts
         $full = $usage['used'] >= $usage['limit']; $stops = $full ? null : CallLimits::searchStops($usage['limit'], (int) $account->server_id);
         $search = !$full && $usage['used'] >= $stops;
         return ['value'=>number_format($usage['used']).' of '.number_format($usage['limit']).($full || $search ? ' used' : ''), 'tone'=>null,
-            'state'=>$full ? State::Paused : ($search ? State::SearchPaused : null),
+            'state'=>$full ? State::CallsPaused : ($search ? State::SearchPaused : null),
             'sub'=>implode(' ', array_filter([$full ? 'Orders wait too.' : 'Search pauses at '.number_format($stops).'.', $usage['resets'] === null ? null : $usage['resets'].'.'])), 'help'=>$help];
     }
     /** What the account has called against its daily limit, and when that count starts again. 'off' is a TEST limit of 0. Null when a part can't be read.
