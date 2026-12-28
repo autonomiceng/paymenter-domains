@@ -527,7 +527,7 @@ class ViewDomain extends RecordDetailPage
             'not_registered'=>Value::fact($fact::entered('Not registered')),null=>Value::state(State::NotReadYet,Reader::Staff),default=>Value::state(State::CouldntRead,Reader::Staff,'The public registry got no clear answer.')};
         // The next step stays after the automatic recheck: only a person can look at the registrar and settle it (phase B).
         // Once staff may confirm, the page notice has that step. Until then the row says what blocks it.
-        $open=Sheet::go('departure_registrar',\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN,\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::url(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::accountUrl((int)$d->server_id)));
+        $open=Sheet::link('departure_registrar',\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN,\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::url(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::accountUrl((int)$d->server_id)));
         $rows=[Row::make('Departure check',Value::fact($fact::entered('Next step: look for the domain at '.$registrar),'Then use Check again.'))->actions($open)->key('row-departure-next-step'),
             Row::make('First read',$first)->key('row-first-read')];
         if (\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()) {
