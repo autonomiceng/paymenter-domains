@@ -3,6 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\ReadDeferred, CurlGroup};
+
 /** One monotonic deadline shared by pacing, coalescing and every read in a cart batch. */
 final class CheckoutRefreshBudget
 {
@@ -14,10 +16,19 @@ final class CheckoutRefreshBudget
         if ($remaining < 1) { throw new CheckoutRefreshTimeout; }
         return $remaining;
     }
-    public function wait(int $microseconds): void
+    /** Runs a guarded read again after our own pacing delay. A deferred read was never sent, and its reservation has
+     * unwound, so the whole read is repeated and no guard is skipped. */
+    public function paced(\Closure $read): mixed
+    {
+        while (true) {
+            try { return $read(); }
+            catch (ReadDeferred $deferred) { $this->wait($deferred->retryAfterMicros ?? throw $deferred); }
+        }
+    }
+    private function wait(int $microseconds): void
     {
         if ($microseconds > $this->remainingMilliseconds() * 1000) { throw new CheckoutRefreshTimeout; }
-        usleep($microseconds);
+        CurlGroup::pause($microseconds);
         $this->remainingMilliseconds();
     }
 }

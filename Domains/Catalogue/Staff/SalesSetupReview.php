@@ -169,7 +169,7 @@ final class SalesSetupReview
                 'cost'=>$costs ? Fact::money($price['cost'] ?? null)?->text : null,
                 'now'=>Fact::money($now)?->text, 'price'=>$amount,
                 'missing'=>$amount !== null ? null : (in_array($reason, ['unsupported_term','provider_disabled'], true) ? 'Not offered' : self::missingDraft($row, $price)),
-                'profit'=>$costs ? ($price['profit'] ?? null) : null, 'note'=>implode(' ', $notes),
+                'profit'=>$costs ? ($price['profit'] ?? null) : null, 'loss'=>$costs && ($price['loss'] ?? false), 'note'=>implode(' ', $notes),
             ];
         }
         return $items;

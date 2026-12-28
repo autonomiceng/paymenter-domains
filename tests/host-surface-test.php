@@ -144,7 +144,7 @@ same([$bill->id => $payCheck->held($bill->fresh())], $payCheck->heldAmong(App\Mo
 $cart = commerceCart($user);
 app('request')->cookies->set('cart', $cart->ulid);
 Once::flush();
-CartCheckoutRefresh::boot(new class($native, $eligibility) extends CartAdmission { public function refresh(): void { throw new ReadDeferred; } });
+CartCheckoutRefresh::boot(new class($native, $eligibility) extends CartAdmission { public function open(): void { throw new ReadDeferred; } });
 $listeners = (new ReflectionProperty(Livewire\EventBus::class, 'listeners'))->getValue(app(Livewire\EventBus::class));
 end($listeners['mount'])($component = new App\Livewire\Cart);
 same(true, CartNotice::priceMissing($component), 'priceMissing() sees the failed price check');

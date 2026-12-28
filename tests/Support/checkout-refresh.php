@@ -27,12 +27,14 @@ $wire = new class($clock) implements DeadlineTransport {
     public array $timeouts = [];
     public int $delayMs = 0;
     public ?string $slowName = null;
+    public ?string $takenName = null;
+    public array $asked = [];
     public function __construct(private Clock $clock) {}
     public function send($environment, $context, RegistrarRequest $request, string $apiKey): TransportResponse { throw new LogicException('Use deadline transport'); }
     public function sendWithin($environment, $context, RegistrarRequest $request, string $apiKey, int $timeoutMs): TransportResponse {
         same(0, DB::transactionLevel(), 'Every physical read runs outside database locks');
         same('checkRegisterAvailability', $request->command, 'Only registration checks dispatched');
-        $name = $request->parameters()['domains'];
+        $names = $this->asked = explode(',', $request->parameters()['domains']);
         $this->calls[] = (int)DB::table('domains_read_budgets')->value('next_api_at');
         $this->timeouts[] = $timeoutMs;
         if ($this->delayMs > 0) {
@@ -41,8 +43,11 @@ $wire = new class($clock) implements DeadlineTransport {
             else { usleep($delay); }
             if ($timeoutMs < $this->delayMs) { return new TransportResponse(200, '{}'); }
         }
-        if ($name === $this->slowName) { $this->clock->advance(2); }
-        return new TransportResponse(200, json_encode(['request' => ['operation' => $request->command], 'reply' => ['code' => 300, 'detail' => 'success', 'available' => [['domain' => $name, 'price' => 6, 'premium' => 0, 'duration' => 1]]]], JSON_THROW_ON_ERROR));
+        if (in_array($this->slowName, $names, true)) { $this->clock->advance(2); }
+        $free = array_values(array_diff($names, [$this->takenName])); $taken = array_values(array_intersect($names, [$this->takenName]));
+        return new TransportResponse(200, json_encode(['request' => ['operation' => $request->command], 'reply' => ['code' => 300, 'detail' => 'success',
+            ...$free ? ['available' => array_map(static fn ($name) => ['domain' => $name, 'price' => 6, 'premium' => 0, 'duration' => 1], $free)] : [],
+            ...$taken ? ['unavailable' => $taken] : []]], JSON_THROW_ON_ERROR));
     }
 };
 $registry = new RegistrarRegistry;

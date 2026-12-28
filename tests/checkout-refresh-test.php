@@ -13,11 +13,14 @@ $cases = [];
 $cases['refresh'] = static function () use (&$cart, &$user, &$i, &$product, &$clock, &$page, &$mount, &$before, &$wire, &$click, &$a, &$b, &$line, &$expireDuringAdmission, &$event, &$params): void {
     $cart = commerceCart($user);
     for ($i = 0; $i < 3; $i++) { commerceAdd($cart, $product, placeholderComFixtureName('paced-'.$i.'-placeholder.com')); $clock->advance(1); }
-    $page = $mount($cart); $before = count($wire->calls); $clock->advance(301); $click($page);
+    $page = $mount($cart); $before = count($wire->calls); $clock->advance(301); $page = $mount($cart);
+    same($before, count($wire->calls), 'Opening a cart with expired checks asks the registrar nothing');
+    $paced = (int)$clock->now()->format('U') * 1000000 + (int)$clock->now()->format('u') + 400000;
+    DB::table('domains_read_budgets')->update(['next_api_at' => $paced]); $click($page);
     same(1, App\Models\Order::count(), 'One checkout click automatically refreshes all expired NameSilo lines');
-    same($before + 3, count($wire->calls), 'One guarded physical read per expired line');
-    for ($i = $before + 1; $i < count($wire->calls); $i++) { expect($wire->calls[$i] - $wire->calls[$i - 1] >= 1000000, 'One-second pacing remains enforced between real reservations'); }
-    same(3, (int)DB::table('domains_read_budgets')->value('used'), 'Real limiter charges every refresh');
+    same($before + 1, count($wire->calls), 'One guarded physical read asks for every expired line');
+    expect(end($wire->calls) - 1000000 >= $paced, 'The read waits for the account pacing between real reservations');
+    same(1, (int)DB::table('domains_read_budgets')->value('used'), 'Real limiter charges the refresh once');
     // A valid line with one second left must not expire behind a slower sibling.
     $clock->advance(1); $cart = commerceCart($user);
     $a = commerceAdd($cart, $product, placeholderComFixtureName('headroom-a-placeholder.com')); $clock->advance(1);
@@ -36,6 +39,19 @@ $cases['refresh'] = static function () use (&$cart, &$user, &$i, &$product, &$cl
     $page->assertDispatched('notify', static fn($event, $params) => str_contains(strtolower($params[0]['message']), 'try checkout again') && !str_contains(strtolower($params[0]['message']), 'remove'));
     $click($page); same(3, App\Models\Order::count(), 'Next checkout repairs TTL rollback without a new search');
      echo "Real-limiter checkout pacing, receipt headroom and TTL rollback passed.\n";
+};
+// A name taken since it joined the cart stops the order, and what the same answer confirmed is not asked again.
+$cases['taken'] = static function () use (&$cart, &$user, &$product, &$clock, &$mount, &$wire, &$click): void {
+    $orders = App\Models\Order::count(); $clock->advance(61); $cart = commerceCart($user); $lines = [];
+    foreach (['free-a', 'gone', 'free-b'] as $label) { $lines[$label] = commerceAdd($cart, $product, placeholderComFixtureName($label.'-placeholder.com')); $clock->advance(1); }
+    $clock->advance(301); $wire->takenName = $lines['gone']->checkout_config['domain']; $page = $mount($cart);
+    $before = count($wire->calls); $click($page);
+    same([$orders, $before + 1, 3], [App\Models\Order::count(), count($wire->calls), $cart->items()->count()], 'A taken name stops the whole order and keeps the cart');
+    $changed = array_map(static fn ($line) => $line->fresh()->checkout_config['domains_check'] !== $line->checkout_config['domains_check'], $lines);
+    same(['free-a' => true, 'gone' => false, 'free-b' => true], $changed, 'The names confirmed beside it keep their check');
+    $lines['gone']->delete(); $clock->advance(11); $page = $mount($cart); $click($page);
+    same([$orders + 1, $before + 1], [App\Models\Order::count(), count($wire->calls)], 'Without the taken name the rest is bought and nothing is asked twice');
+    $wire->takenName = null; echo "A taken name in a batch passed.\n";
 };
 // Full native checkout refresh contracts.
 $cases['hard-caps'] = static function () use (&$initialOrders, &$initialInvoices, &$clock, &$cart, &$user, &$line, &$product, &$page, &$mount, &$micros, &$before, &$wire, &$click, &$event, &$params, &$binding, &$tlds, &$limiter, &$e): void {

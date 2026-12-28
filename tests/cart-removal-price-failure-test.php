@@ -12,7 +12,7 @@ $missing=App\Models\Gateway::create(['name'=>'Synthetic missing gateway','type'=
 // Exercise the extension listener with real native prices, gateway lookup and dispatch storage.
 // Admission's removal result is already covered by the reload/removal checkout matrices.
 $admission=new class($native,$eligibility) extends CartAdmission {
-    public function refresh():void {throw new CartLinesRemoved(['removed-price-placeholder.com']);}
+    public function open():void {throw new CartLinesRemoved(['removed-price-placeholder.com']);}
 };
 CartCheckoutRefresh::boot($admission);
 $listeners=(new ReflectionProperty(Livewire\EventBus::class,'listeners'))->getValue(app(Livewire\EventBus::class));

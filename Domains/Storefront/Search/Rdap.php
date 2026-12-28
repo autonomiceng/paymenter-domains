@@ -4,7 +4,7 @@
 namespace Paymenter\Extensions\Servers\Domains\Storefront\Search;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
-use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, SendFailure};
+use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, CurlGroup, SendFailure};
 use DateTimeImmutable;
 use DateTimeZone;
 use RuntimeException;
@@ -20,7 +20,6 @@ final class Rdap
     private ?array $bootstrap = null;
     /** What this reader last failed to read: the registry 'list' or an 'answer'. A sweep then stops asking. */
     public ?string $failed = null;
-    private ?\Paymenter\Extensions\Servers\Domains\Data\RequestContext $context = null;
 
     /** Transport receives URL and remaining milliseconds; returns status/body without redirects. */
     public function __construct(private $transport = null)
@@ -30,12 +29,11 @@ final class Rdap
 
     public function precheck(string $domain, int $creationDays = 60, int $transferDays = 60, ?DateTimeImmutable $today = null, ?\Paymenter\Extensions\Servers\Domains\Data\RequestContext $context = null): array
     {
-        $this->context = $context;
         $unknown = ['allowed' => true, 'code' => null, 'warning' => self::UNCHECKED, 'expires_at' => null];
         try {
             if (strlen($domain) > 253 || !preg_match('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,63}\z/D', $domain)
                 || $creationDays < 0 || $creationDays > 365 || $transferDays < 0 || $transferDays > 365) { return $unknown; }
-            $bootstrap = $this->bootstrap ??= $this->request(self::BOOTSTRAP);
+            $bootstrap = $this->bootstrap ??= $this->request(self::BOOTSTRAP, $context);
             $ending = substr($domain, strrpos($domain, '.') + 1);
             $endpoint = null;
             foreach ($bootstrap['services'] ?? [] as $service) {
@@ -47,7 +45,7 @@ final class Rdap
             }
             // A TLD without a public lookup lists no nameservers, and asking again can't change that.
             if ($endpoint === null) { return $unknown + (($bootstrap['services'] ?? []) ? ['nameservers' => []] : []); }
-            $data = $this->request($endpoint.'/domain/'.rawurlencode($domain), true);
+            $data = $this->request($endpoint.'/domain/'.rawurlencode($domain), $context, true);
             if ($data === null) { return ['allowed' => false, 'code' => 'transfer_not_registered', 'warning' => null, 'expires_at' => null]; }
             if (($data['objectClassName'] ?? null) !== 'domain' || !is_string($data['ldhName'] ?? null)
                 || strtolower($data['ldhName']) !== $domain) { return $unknown; }
@@ -122,11 +120,11 @@ final class Rdap
     }
 
     /** A null result means an empty or RDAP-shaped 404 from the bootstrap-selected domain endpoint. */
-    private function request(string $url, bool $domainObject = false): ?array
+    private function request(string $url, ?\Paymenter\Extensions\Servers\Domains\Data\RequestContext $context, bool $domainObject = false): ?array
     {
         if (!$this->safeUrl($url)) { throw new RuntimeException('Lookup endpoint is unavailable.'); }
-        $timeout = min(8000, $this->context?->claimRead($this->context->binding) ?? 8000);
-        $response = $this->transport !== null ? ($this->transport)($url, $timeout) : $this->send($url, $timeout);
+        $timeout = min(8000, $context?->claimRead($context->binding) ?? 8000);
+        $response = $this->transport !== null ? ($this->transport)($url, $timeout) : $this->send($url, $timeout, context: $context);
         if (!is_array($response) || !is_string($response['body'] ?? null)
             || strlen($response['body']) > self::BODY_LIMIT) { throw new RuntimeException('Lookup response is unavailable.'); }
         if ($domainObject && ($response['status'] ?? null) === 404) {
@@ -166,18 +164,18 @@ final class Rdap
         return $ok || ($errno === CURLE_RECV_ERROR && $status === 404 && $body !== '' && self::missing($body)) ? $status : null;
     }
 
-    private function send(string $url, int $timeout, ?array $pins = null): array
+    private function send(string $url, int $timeout, ?array $pins = null, ?\Paymenter\Extensions\Servers\Domains\Data\RequestContext $context = null): array
     {
         $headers = ['Accept: application/rdap+json, application/json'];
         try {
             return CurlExchange::exchange($url, null, $headers, $timeout, self::BODY_LIMIT,
-                fn () => $this->curl($url, $timeout, $pins, $headers));
+                fn () => $this->curl($url, $timeout, $pins, $headers, $context), account: false);
         } catch (SendFailure) {
             throw new RuntimeException('Lookup response is unavailable.');
         }
     }
 
-    private function curl(string $url, int $timeout, ?array $pins, array $headers): array
+    private function curl(string $url, int $timeout, ?array $pins, array $headers, ?\Paymenter\Extensions\Servers\Domains\Data\RequestContext $context): array
     {
         $host = parse_url($url, PHP_URL_HOST);
         $records = $pins === null ? dns_get_record($host, DNS_A | DNS_AAAA) : array_map(static fn($ip) => ['ip' => $ip], $pins);
@@ -190,8 +188,8 @@ final class Rdap
             $addresses[] = str_contains($address, ':') ? '['.$address.']' : $address;
         }
         if (!$addresses || getenv('SSLKEYLOGFILE')) { throw new RuntimeException('Lookup endpoint is unavailable.'); }
-        if ($pins === null && $this->context) {
-            $now = $this->context->now(); $deadline = $this->context->deadline;
+        if ($pins === null && $context) {
+            $now = $context->now(); $deadline = $context->deadline;
             $timeout = min($timeout, ($deadline->getTimestamp() - $now->getTimestamp()) * 1000
                 + intdiv((int) $deadline->format('u') - (int) $now->format('u'), 1000));
             if ($timeout < 1) { throw new RuntimeException('Lookup deadline reached.'); }
@@ -213,7 +211,7 @@ final class Rdap
                 return strlen($chunk);
             }]);
         try {
-            $ok = curl_exec($curl) !== false;
+            $ok = (CurlGroup::send($curl) ?? curl_exec($curl)) !== false;
             $status = self::completedStatus($ok, curl_errno($curl), curl_getinfo($curl, CURLINFO_RESPONSE_CODE), $body);
             if ($status === null) { throw new RuntimeException('Lookup response is unavailable.'); }
             return ['status' => $status, 'body' => $body, 'retry_after' => $retryAfter];

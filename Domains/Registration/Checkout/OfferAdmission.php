@@ -9,12 +9,13 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, Pri
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\CallConsumer};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
-use Paymenter\Extensions\Servers\Domains\Contracts\{AcquisitionPriceReader, Clock};
+use Paymenter\Extensions\Servers\Domains\Contracts\{AcquisitionPriceReader, Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{
     Action, Query as OrderQuery, RequestBudget, RequestContext, RequestOrigin,
 };
 use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy, Tld};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 
 /** Registration and transfer share the same seller, quote and price checks. Native checkout takes its locks
  * before admit() locks the catalogue for the whole batch. */
@@ -27,8 +28,49 @@ final readonly class OfferAdmission
     public function selection(string $ending, string $action, int $term): SaleSelection
     { return $this->offers([[$ending, $action, $term]])[0]['selection']; }
 
+    /**
+     * What each cart line buys now, from one set of local reads for all of them. `closed`: staff took the sale away.
+     * `selection`: the offer at the saved prices, null while a cost is out of date (checkoutSelection() asks for that
+     * price) or when any line is closed, because the caller removes those first.
+     *
+     * @param array<array-key, array{tld: Tld, action: string, term: int}> $mappings
+     * @return array<array-key, array{closed: bool, selection: ?SaleSelection}>
+     */
+    public function lines(array $mappings): array
+    {
+        if (DB::transactionLevel() !== 0) { throw new \LogicException('Cart offers require unlocked reads.'); }
+        if (!$mappings) { return []; }
+        return AccountPageReads::during(function () use ($mappings): array {
+            $tlds = array_column($mappings, 'tld'); $queries = $lines = $seeds = [];
+            $accounts = Account::whereIn('server_id', array_column($tlds, 'server_id'))->get()->keyBy('server_id');
+            $policies = SalesPolicy::whereIn('tld', array_column($tlds, 'tld'))->get()->keyBy('tld');
+            foreach ($mappings as ['tld' => $tld, 'action' => $action, 'term' => $term]) {
+                $queries[] = new Query(AccountBindings::binding($accounts[$tld->server_id]), [$tld->tld], $action, $term);
+            }
+            $rows = $this->ports->loadBatch($queries, Context::Public);
+            foreach (array_keys($mappings) as $i => $key) { $lines[$key] = ['closed' => $rows[$i][0]->closed(), 'selection' => null]; }
+            if (in_array(true, array_column($lines, 'closed'), true)) { return $lines; }
+            $now = app(Clock::class)->now();
+            foreach (array_keys($mappings) as $i => $key) {
+                ['tld' => $tld, 'action' => $action, 'term' => $term] = $mappings[$key]; $b = $queries[$i]->binding; $policy = $policies[$tld->tld];
+                if ((int) $policy->server_id !== $b->serverId || $policy->account_fingerprint !== $b->fingerprint
+                    || $policy->registrar_key !== $b->registrarKey) { throw new \DomainException('Seller changed.'); }
+                foreach ($rows[$i][0]->pricingInputs() as $cost) { if (!$cost?->fresh($now)) { continue 2; } }
+                $seeds[$key] = new SaleSelection($tld->tld, $b->serverId, $b->registrarKey, $b->fingerprint, $policy->revision, $action, $term, 'USD', 0, 0);
+            }
+            if (!$seeds) { return $lines; }
+            $native = $this->native->displayBatch($tlds);
+            foreach (array_combine(array_keys($seeds), $this->load(array_values($seeds), false, false)) as $key => ['selection' => $selection]) {
+                ['product' => $product, 'plans' => $plans] = $native[$mappings[$key]['tld']->id][$selection->action] ?? ['product' => null, 'plans' => []];
+                if (AcquisitionOffers::nativePriceMismatch($product, $plans[$selection->term] ?? null) !== null) { throw new \DomainException(self::OFFER_UNAVAILABLE); }
+                $lines[$key]['selection'] = $selection;
+            }
+            return $lines;
+        });
+    }
+
     /** Checkout alone may repair stale prices. Public/search offers remain daily-table only. */
-    public function checkoutSelection(string $name, string $ending, string $action, int $term, ?SaleSelection $previous, CheckoutRefreshBudget $batch, int $serverId, string $fingerprint): SaleSelection
+    public function checkoutSelection(string $name, string $ending, string $action, int $term, ?SaleSelection $previous, CheckoutRefreshBudget $batch, int $serverId, string $fingerprint, ?ReadLimiter $limiter = null): SaleSelection
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Order quotes require unlocked reads.'); }
         if (!in_array($action, ['register', 'transfer'], true) || $action === 'transfer' && $term !== 1) { throw new \DomainException('Acquisition term unavailable.'); }
@@ -75,7 +117,7 @@ final readonly class OfferAdmission
                     $deadline = $clock->now()->modify('+'.min(10000, $batch->remainingMilliseconds()).' milliseconds');
                     $context = new RequestContext($b, $this->ports->issuedInvoice ? CallConsumer::Cart : CallConsumer::shopper(),
                         RequestOrigin::Interactive, $deadline,
-                        new RequestBudget(3), $clock, Runtime::limiter());
+                        new RequestBudget(3), $clock, $limiter ?? Runtime::limiter());
                     $result = $driver instanceof AcquisitionPriceReader ? $driver->acquisitionQuote($q, $context) : $driver->quote($q, $context);
                     $batch->remainingMilliseconds();
                     $fresh = Cost::advisory($result, $b, $q, $ending, $clock->now());
@@ -187,18 +229,30 @@ final readonly class OfferAdmission
     /** Receipt reuse and post-provider reads validate locally, without another provider call. */
     public function validate(SaleSelection $selection, bool $locked = false, ?string $name = null): void
     {
-        if ($name !== null && isset($selection->catalogue['order_quote']) && $this->orderQuote($selection)['name'] !== $name) {
+        if ($name !== null) { $this->requireQuoteName($selection, $name); }
+        $this->load([$selection], $locked, true);
+    }
+
+    /** validate() outside locks for the names of one cart, from one set of reads. @param array<string, SaleSelection> $byName */
+    public function validateAll(array $byName): void
+    {
+        foreach ($byName as $name => $selection) { $this->requireQuoteName($selection, (string) $name); }
+        $this->load(array_values($byName), false, true);
+    }
+
+    private function requireQuoteName(SaleSelection $selection, string $name): void
+    {
+        if (isset($selection->catalogue['order_quote']) && $this->orderQuote($selection)['name'] !== $name) {
             throw new \DomainException('Order quote name changed.');
         }
-        $this->load([$selection], $locked, true);
     }
 
     private function load(array $selections, bool $locked, bool $expected): array
     {
         if (!$selections || count($selections) > 250) { throw new \DomainException('Invalid acquisition batch.'); }
-        $queries = []; $bindings = [];
+        $queries = $bindings = $accounts = $credentials = [];
         foreach ($selections as $s) {
-            $a = Account::where('server_id', $s->serverId)->sole(); $b = AccountBindings::binding($a);
+            $b = $accounts[$s->serverId] ??= AccountBindings::binding(Account::where('server_id', $s->serverId)->sole());
             if ($b->fingerprint !== $s->fingerprint || $b->registrarKey !== $s->registrar) { throw new \DomainException(OfferReader::BINDING_CHANGED); }
             $bindings[] = $b;
             $revision = $expected ? new Revision(...($s->catalogue['revision'] ?? throw new \DomainException('Refresh the domain offer.'))) : null;
@@ -211,10 +265,11 @@ final readonly class OfferAdmission
         $generation = CatalogueActivation::generation(); $result = [];
         foreach ($selections as $i => $s) {
             $acquire = $loaded[2*$i][0]; $renew = $loaded[2*$i+1][0];
+            $credential = $credentials[$s->serverId] ??= $this->bindings->offerCredentialRevision($bindings[$i]);
             $quote = isset($s->catalogue['order_quote']) ? $this->orderQuote($s) : null;
             if ($quote !== null) {
                 $tld = Tld::where(['server_id' => $s->serverId, 'tld' => $s->tld])->sole();
-                if ($quote['generation'] !== $generation || $quote['credential'] !== $this->bindings->offerCredentialRevision($bindings[$i])
+                if ($quote['generation'] !== $generation || $quote['credential'] !== $credential
                     || $quote['revision'] !== get_object_vars($acquire->decision->revision)
                     || $quote['prices'] !== [$acquire->identity(), $renew->identity()]
                     || $quote['rule'] !== Pricing::rule($tld)) {
@@ -226,7 +281,7 @@ final readonly class OfferAdmission
                 $renew = $renew->forOrder($costs, $quote['retail'], $now);
             }
             $price = $acquire->price(); $annual = $renew->price();
-            $fence = ['generation' => $generation, 'credential' => $this->bindings->offerCredentialRevision($bindings[$i]),
+            $fence = ['generation' => $generation, 'credential' => $credential,
                 'revision' => get_object_vars($acquire->decision->revision), 'retail' => $price->retail,
                 'renewal' => $annual->retail, ...($quote === null ? [] : ['order_quote' => $s->catalogue['order_quote']])];
             if ($expected && ($s->catalogue !== $fence || $s->priceId !== $price->id || $s->priceRevision !== $price->revision

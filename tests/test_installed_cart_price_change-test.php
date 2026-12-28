@@ -66,7 +66,7 @@ $mixedLoadNet = commerceAdd($mixedLoad, $second['product'], 'example.net');
 $mixedCart = commerceCart($user); $mixedCom = commerceAdd($mixedCart, $com, 'mixed-checkout-placeholder.com', 3);
 $mixedNet = commerceAdd($mixedCart, $second['product'], 'example.net');
 $mixedPage = $open($mixedCart);
-// A later local mapping/read failure must not commit an earlier off-sale removal without its notice.
+// A line that can't be read must not keep an off-sale removal beside it from being reported.
 $scanCart = commerceCart($user); $scanCom = commerceAdd($scanCart, $com, 'scan-placeholder.com', 3);
 $scanNet = commerceAdd($scanCart, $second['product'], 'example.net');
 $raceCart = commerceCart($user); $raceLine = commerceAdd($raceCart, $com, 'race-placeholder.com', 3);
@@ -92,11 +92,14 @@ $netRow = Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id', $s
 $savedIntent = $netRow->catalogue_intent;
 Illuminate\Support\Facades\DB::table('domains_tlds')->where('id', $netRow->id)->update(['catalogue_intent' => '{']);
 Illuminate\Support\Once::flush(); app('request')->cookies->set('cart', $scanCart->ulid);
-$scanFailed = false;
-try { $admission->refresh(); } catch (Throwable) { $scanFailed = true; }
-expect($scanFailed, 'A malformed later offer aborts the local scan');
-same([$scanCom->id, $scanNet->id], $scanCart->items()->orderBy('id')->pluck('id')->all(),
-    'A failed local scan preserves every cart line until a removal can be reported');
+$scanned = [];
+foreach (['removal', 'refusal'] as $step) {
+    try { $admission->refresh(); }
+    catch (\Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartLinesRemoved $removed) { $scanned[$step] = $removed->names; }
+    catch (\Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartLinesUnconfirmed $refused) { $scanned[$step] = array_keys($refused->refused); }
+}
+same([['removal' => ['scan-placeholder.com'], 'refusal' => ['example.net']], [$scanNet->id]], [$scanned, $scanCart->items()->pluck('id')->all()],
+    'Beside a line that cannot be read, a removal is reported by name, and the next check reports that line');
 Illuminate\Support\Facades\DB::table('domains_tlds')->where('id', $netRow->id)->update(['catalogue_intent' => $savedIntent]);
 // Simulate another tab replacing the observed line between mapping and the removal write.
 $raceNative = new class extends Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue {
@@ -170,7 +173,7 @@ $noticeCart = commerceCart($user); commerceAdd($noticeCart, $replacement, 'unuse
 Illuminate\Support\Once::flush(); app('request')->cookies->set('cart', $noticeCart->ulid);
 $missingGateway = App\Models\Gateway::create(['name' => 'Synthetic missing gateway', 'type' => 'gateway', 'extension' => 'MissingFixtureGateway', 'enabled' => true]);
 $noticeAdmission = new class($native, $eligibility) extends \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission {
-    public function refresh(): void { throw new \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartLinesRemoved(['notice-placeholder.com']); }
+    public function open(): void { throw new \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartLinesRemoved(['notice-placeholder.com']); }
 };
 \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartCheckoutRefresh::boot($noticeAdmission);
 $listeners = (new ReflectionProperty(Livewire\EventBus::class, 'listeners'))->getValue(app(Livewire\EventBus::class));

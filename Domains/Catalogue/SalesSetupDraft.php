@@ -310,7 +310,9 @@ final readonly class SalesSetupDraft
             if ($showCosts) {
                 $cost = $after->costs[$key]->total ?? null; $current = StaffCatalogue::currentCost($after->costs[$key] ?? null);
                 $row['prices'][$key]['cost'] = $cost;
-                $row['prices'][$key]['profit'] = $current === null || $term['retail'] === null ? null : CardFee::profit($term['retail'], $current, $fee);
+                $margin = StaffCatalogue::margin($term['retail'], $current, $fee);
+                $row['prices'][$key]['profit'] = $margin['profit'];
+                $row['prices'][$key]['loss'] = $margin['loses_money'];
             }
         }
         if ($block !== null) { return [$row, null]; }

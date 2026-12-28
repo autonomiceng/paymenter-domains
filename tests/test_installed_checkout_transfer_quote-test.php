@@ -32,7 +32,10 @@ $bounded = new class($boundedBindings, $clock, $transfer) extends \Paymenter\Ext
 $bounded->fixtureOffers = $offers;
 $selected = $offers->selection('com', 'transfer', 1);
 foreach ([null, new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutRefreshBudget] as $budget) {
-    try { $bounded->observe('deadline-placeholder.com', $selected, [1, 2, 3], batch: $budget); }
+    try {
+        if ($budget === null) { $bounded->observe('deadline-placeholder.com', $selected, [1, 2, 3]); }
+        else { throw $bounded->refreshAll([['token' => '', 'name' => 'deadline-placeholder.com', 'identity' => [1, 2, 3], 'server' => $selected->serverId, 'selection' => $selected, 'price' => static fn () => $selected]], $budget)[0]; }
+    }
     catch (RuntimeException $error) { same('Captured transfer deadline', $error->getMessage(), 'Only the synthetic deadline probe aborts'); }
     expect($deadline->value !== null, 'Transfer reaches the guarded registrar boundary');
     if ($budget === null) { same($now->modify('+25 seconds')->format(DATE_ATOM), $deadline->value->format(DATE_ATOM), 'Standalone transfer retains its 25-second deadline'); }

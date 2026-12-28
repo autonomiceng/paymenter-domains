@@ -2,7 +2,7 @@
 // Adapted from Enom Api/RegistrarClient.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api;
-use Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange;
+use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, CurlGroup};
 
 final class CurlTransport implements DeadlineTransport
 {
@@ -54,7 +54,7 @@ final class CurlTransport implements DeadlineTransport
             $options=array_replace($options,CurlExchange::limits($remaining));
             if (!curl_setopt_array($handle,$options)) { throw new \RuntimeException('Registrar transport incomplete.'); }
             $started = true; CurlExchange::$answered ??= false;
-            if (curl_exec($handle) === false) {
+            if ((CurlGroup::send($handle) ?? curl_exec($handle)) === false) {
                 throw new \RuntimeException('Registrar transport incomplete.');
             }
             $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);

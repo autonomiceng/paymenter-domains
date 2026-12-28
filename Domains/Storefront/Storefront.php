@@ -56,7 +56,7 @@ class Storefront
     /** The transfer entry also needs endings sold only by request. */
     public function catalogueEndings(): array
     {
-        return $this->cache()->remember(fn () => AccountPageReads::during($this->catalogueRows(...)));
+        return AccountPageReads::get(__METHOD__, '', fn () => $this->cache()->remember(fn () => AccountPageReads::during($this->catalogueRows(...))));
     }
 
     /** Display-only existence check with the same warm projection and eligibility as endings(). */
@@ -107,19 +107,37 @@ class Storefront
      * @return array{facts: ?TermFacts, failed: bool, persistent: bool}
      */
     public function termFacts(\App\Models\Product $product): array
+    { return AccountPageReads::get(__METHOD__, (int) $product->id, fn () => $this->readTermFacts($product)); }
+
+    private function readTermFacts(\App\Models\Product $product): array
     {
-        try {
-            $mapping = $this->native->mapping($product);
-            if ($mapping === null) { return ['facts'=>null, 'failed'=>false, 'persistent'=>false]; }
-            $ending = $mapping['tld']->tld;
-            $offers = ($this->catalogue() ?? throw new \DomainException(FreshInstallation::MESSAGE))->display([$ending]);
-            $own = array_filter($offers[$ending] ?? [], static fn ($offer) => $offer['product']->id === $product->id);
-            return ['facts'=>TermFacts::of($own), 'failed'=>false, 'persistent'=>false];
-        } catch (\Throwable $error) {
+        try { return $this->termFactsOf($product->newCollection([$product])->keyBy('id'))[$product->id]; }
+        catch (\Throwable $error) {
             // Invalid saved activation state survives a reload.
             $cause = self::unavailable($error, 'cart term choices', ['product_id' => (int) $product->id]);
             return ['facts'=>null, 'failed'=>true, 'persistent'=>in_array($cause, CartHandoffFailure::PERSISTENT, true)];
         }
+    }
+
+    /** Reads the terms and endings of a cart's lines together, for termFacts() and PolicyEndings while its page is drawn. */
+    public function shareTerms(\Illuminate\Database\Eloquent\Collection $products, array $names): void
+    {
+        PolicyEndings::share($names);
+        try { $facts = $this->termFactsOf($products->keyBy('id')); }
+        catch (\PDOException $error) { throw $error; } catch (\Throwable) { return; /* Each line then reads and reports its own. */ }
+        foreach ($facts as $id => $read) { AccountPageReads::get(self::class.'::termFacts', $id, static fn () => $read); }
+    }
+
+    /** @return array<int, array{facts: ?TermFacts, failed: bool, persistent: bool}> by product */
+    private function termFactsOf(\Illuminate\Database\Eloquent\Collection $products): array
+    {
+        $endings = array_map(static fn ($mapping) => $mapping['tld']->tld, array_filter($this->native->mappings($products)));
+        $offers = !$endings ? [] : ($this->catalogue() ?? throw new \DomainException(FreshInstallation::MESSAGE))->display(array_values(array_unique($endings)));
+        return $products->toBase()->map(static function ($product) use ($endings, $offers): array {
+            if (!isset($endings[$product->id])) { return ['facts'=>null, 'failed'=>false, 'persistent'=>false]; }
+            $own = array_filter($offers[$endings[$product->id]] ?? [], static fn ($offer) => $offer['product']->id === $product->id);
+            return ['facts'=>TermFacts::of($own), 'failed'=>false, 'persistent'=>false];
+        })->all();
     }
 
     /** Logs a failed customer read once a minute per cause. Allowlisted cause and place only; never exception text. */
@@ -366,7 +384,7 @@ class Storefront
     }
 
     /**
-     * Full checks, up to GROUP_WIDTH at once in page order (the typed name first), while one account lease holds the
+     * Full checks, up to CurlGroup::PAGE_READS at once in page order (the typed name first), while one account lease holds the
      * shared read slot. Each wire is charged to the account's minute budget as it starts; a refused charge leaves its
      * row busy. The lease ends a little after the search deadline, so a crashed request frees the slot on its own.
      */
@@ -386,7 +404,7 @@ class Storefront
                 catch (ReadDeferred $deferred) { return $deferred->today() ? $deferred : null; }
             };
         }
-        try { yield from CurlGroup::run($reads, self::GROUP_WIDTH); }
+        try { yield from CurlGroup::run($reads, CurlGroup::PAGE_READS); }
         finally { $budget->release($binding, RequestOrigin::Interactive, $token); }
     }
 
@@ -536,8 +554,6 @@ class Storefront
     /** Admission waits for one search: up to 25 short waits and 4 seconds, leaving the rest of the search deadline for the read. */
     private const ADMISSION_WAITS = 25;
     private const ADMISSION_SECONDS = 4;
-    /** Full checks one search sends at once to one account. */
-    private const GROUP_WIDTH = 6;
     /** Short pause while another read holds the slot; no provider call or lock is held. */
     protected function waitForRead(): void { usleep(150000); }
 

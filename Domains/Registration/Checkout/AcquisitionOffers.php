@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 
 use Illuminate\Support\Facades\{Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, CatalogueActivation, Context, OfferState, Query};
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, CatalogueActivation, OfferState, Query};
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\SalesPolicy, Models\Tld, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, RetailLine};
@@ -35,16 +35,12 @@ final class AcquisitionOffers
     public function offer(string $ending, string $action, int $term): array
     { return $this->offers([[$ending, $action, $term]])[0]; }
 
-    /** Local reads only: true when staff took this account's sale of the ending off sale. */
-    public function offSale(int $serverId, string $ending, string $action, int $term): bool
-    {
-        if (DB::transactionLevel() !== 0) { throw new \LogicException('Sale checks require unlocked reads.'); }
-        $b = AccountBindings::binding(Account::where('server_id', $serverId)->sole());
-        return $this->ports->loadBatch([new Query($b, [$ending], $action, $term)], Context::Public)[0][0]->closed();
-    }
+    /** Local reads only, the same number for any cart. */
+    public function lines(array $mappings): array
+    { return $this->admission->lines($mappings); }
 
-    public function checkoutSelection(string $name, string $ending, string $action, int $term, ?SaleSelection $previous, CheckoutRefreshBudget $batch, int $serverId, string $fingerprint): SaleSelection
-    { return $this->admission->checkoutSelection($name, $ending, $action, $term, $previous, $batch, $serverId, $fingerprint); }
+    public function checkoutSelection(string $name, string $ending, string $action, int $term, ?SaleSelection $previous, CheckoutRefreshBudget $batch, int $serverId, string $fingerprint, ?ReadLimiter $limiter = null): SaleSelection
+    { return $this->admission->checkoutSelection($name, $ending, $action, $term, $previous, $batch, $serverId, $fingerprint, $limiter); }
 
     public function paymentSelection(SaleSelection $frozen, string $name, string $ceiling, string $total): SaleSelection
     { return $this->admission->paymentSelection($frozen, $name, $ceiling, $total); }
@@ -63,6 +59,10 @@ final class AcquisitionOffers
 
     public function validate(SaleSelection $selection, bool $locked = false, ?string $name = null): void
     { $this->admission->validate($selection, $locked, $name); }
+
+    /** @param array<array-key, SaleSelection> $byName */
+    public function validateAll(array $byName): void
+    { $this->admission->validateAll($byName); }
 
     /** Per-invocation display only. Shared evaluator and batched native mapping, never cart authority. */
     public function display(array $endings, ?array &$transferOpen = null): array

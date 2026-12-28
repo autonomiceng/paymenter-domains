@@ -40,7 +40,7 @@ function commerceFixture(bool $eligible = false, ?Closure $activation = null, En
         Category::create(['name' => 'Domains', 'slug' => 'domains', 'description' => 'Domains']);
     }
     $registry = new RegistrarRegistry;
-    $reads = (object) ['calls' => 0, 'premium' => false, 'available' => true, 'transferable' => false];
+    $reads = (object) ['calls' => 0, 'premium' => false, 'available' => true, 'transferable' => false, 'before' => null];
     $verifier = new class implements AccountVerifier {
         public function verify(Environment $env, #[SensitiveParameter] array $credentials): string { return $credentials['token']; }
     };
@@ -50,6 +50,7 @@ function commerceFixture(bool $eligible = false, ?Closure $activation = null, En
             $driver = new FakeRegistrar($b, new Capabilities($b, []), $eligible
                 ? new DriverResult($b, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged, new Evidence(premium: $reads->premium, available: $reads->available))
                 : new DriverResult($b, Disposition::Unknown, SendState::PossiblySent, ResultReason::Unverified));
+            $driver->beforeRead = $reads->before;
             if ($reads->transferable) { $driver->transferable = new DriverResult($b, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged, new Evidence(premium: false, available: true)); }
             return $driver;
         };

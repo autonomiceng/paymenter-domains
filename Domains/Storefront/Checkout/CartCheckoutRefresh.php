@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     CheckoutRefreshTimeout, EligibilityUnconfirmed, RegistryInputs,
 };
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 
 /** Scoped to the native Cart, before its transaction. No native replacement or global request hook. */
 final class CartCheckoutRefresh
@@ -24,9 +25,8 @@ final class CartCheckoutRefresh
         Livewire::listen('mount', static function ($component) use ($admission): void {
             if ($component::class !== Cart::class) { return; }
             try {
-                $admission->refresh();
+                $admission->open();
                 CartNotice::clearCheck($component);
-                \Livewire\store($component)->set('domains.refreshed', true);
             } catch (CartLinesRemoved $e) {
                 self::removed($component, $e);
             } catch (\Throwable $e) {
@@ -101,6 +101,7 @@ final class CartCheckoutRefresh
         // so log it and finish this response: a failed response would drop the badge update with it.
         Livewire::listen('exception',static function($component,$error,$stopPropagation):void {
             if($component::class!==Cart::class){return;}
+            AccountPageReads::end();
             $before=\Livewire\store($component)->get('domains.removal');
             \Livewire\store($component)->set('domains.removal',null);
             if(!is_array($before)){return;}
@@ -150,7 +151,12 @@ final class CartCheckoutRefresh
             }
             // Render listeners run after Livewire copies the component properties into the view.
             $view->with('total', $component->total);
+            // Each line of the page reads its own terms and ending; they are read together once, for this draw only.
+            AccountPageReads::begin();
+            try { app(Storefront::class)->shareTerms(NativeCart::items()->map->product->unique('id'), array_column($offers ?? [], 0)); }
+            catch (\Throwable) { /* Each line then reads its own. */ }
             return static function ($html) use ($component, $store, $admission, $quote, $remember, $before) {
+                AccountPageReads::end();
                 $store->set('domains.quote', $quote);
                 foreach ($remember as [$item, $price]) {
                     try { $admission->rememberPrice($item, $price); }
@@ -236,32 +242,69 @@ final class CartCheckoutRefresh
 
     private static function unavailable(Cart $component, \Throwable $e): void
     {
-        Log::warning('Domains checkout check unavailable.', CartHandoffFailure::context($e,'checkout_check'));
+        $refused = $e instanceof CartLinesUnconfirmed ? $e->refused : null;
+        foreach ($refused ?? [$e] as $error) { Log::warning('Domains checkout check unavailable.', CartHandoffFailure::context($error,'checkout_check')); }
         if ($e instanceof \App\Exceptions\DisplayException) { $component->notify($e->getMessage(), 'error'); return; }
         // The cart's own notice, so the reason stays above the lines; Checkout runs this check again before any payment.
-        $names = self::domainNames();
-        if ($e instanceof CheckoutRefreshTimeout || $e instanceof ReadDeferred) {
-            $text = $e instanceof ReadDeferred && $e->today()
-                ? rtrim(Storefront::LIMIT_REACHED, '.').' or remove '.(count($names) > 1 ? 'these domains' : 'this domain').' from your cart.'
-                : 'We could not get the price for '.($names ? implode(', ', $names) : 'your domain').'. Try again shortly. You can also remove '
-                    .(count($names) > 1 ? 'them' : 'it').' from your cart.';
+        // It names every domain that isn't confirmed, or all of them when the check failed before it reached any.
+        $reasons = $refused ? array_map(self::reason(...), $refused) : array_fill_keys(self::domainNames() ?: [''], self::reason($e));
+        $text = self::refusal($reasons); $names = self::named($reasons);
+        if (array_intersect($reasons, ['price', 'today'])) {
             CartNotice::set($component, CartNotice::MISSING_PRICE, $text, CartNotice::MISSING_PRICE.'. '.$text, 'error', $names);
-            return;
+        } else { CartNotice::set($component, self::UNCHECKED_TITLE, $text, $text, 'error', $names); }
+    }
+
+    private static function reason(\Throwable $e): string
+    {
+        return match (true) {
+            $e instanceof ReadDeferred => $e->today() ? 'today' : 'price',
+            $e instanceof CheckoutRefreshTimeout => 'price',
+            $e instanceof EligibilityUnconfirmed => $e->taken ? 'taken' : 'registrar',
+            default => 'store',
+        };
+    }
+
+    /** Lists every refused name. A reason gets its own sentence only where it changes what the customer does; the names
+     * that may pass shortly share one. @param non-empty-array<string, string> $reasons by domain name, '' for a line without one */
+    private static function refusal(array $reasons): string
+    {
+        $text = [];
+        if ($taken = array_intersect($reasons, ['taken'])) {
+            $names = self::named($taken);
+            $text[] = self::listed($names).(count($names) > 1 ? ' are already registered. Replace them or remove them from your cart.'
+                : ' is already registered. Replace it or remove it from your cart.');
         }
-        $registrar = $e instanceof EligibilityUnconfirmed;
-        $text = self::unchecked($names, $registrar);
-        CartNotice::set($component, self::UNCHECKED_TITLE, $text, $text, 'error', $names);
+        if ($today = array_intersect($reasons, ['today'])) {
+            $text[] = rtrim(Storefront::LIMIT_REACHED, '.').' or remove '.self::listed(self::named($today)).' from your cart.';
+        }
+        if ($rest = array_diff($reasons, ['taken', 'today'])) {
+            $names = self::named($rest); $only = count(array_unique($rest)) === 1 ? reset($rest) : null;
+            $text[] = $only === 'price'
+                ? 'We could not get the price for '.($names ? implode(', ', $names) : 'your domain').'. Try again shortly. You can also remove '
+                    .(count($names) > 1 ? 'them' : 'it').' from your cart.'
+                : self::unchecked($names, $only === 'registrar');
+        }
+        return implode(' ', $text);
+    }
+
+    /** @return list<string> */
+    private static function named(array $reasons): array
+    { return array_values(array_filter(array_map(strval(...), array_keys($reasons)), static fn (string $name) => $name !== '')); }
+
+    private static function listed(array $names): string
+    {
+        $last = array_pop($names);
+        return $last === null ? 'your domain' : ($names === [] ? $last : implode(', ', $names).' and '.$last);
     }
 
     public const UNCHECKED_TITLE = 'We couldn’t confirm your domain';
     /** Why checkout waits and what the customer can do, naming each domain line. */
     public static function unchecked(array $names, bool $registrar = true): string
     {
-        $last = array_pop($names);
-        $list = $last === null ? 'your domain' : ($names === [] ? $last : implode(', ', $names).' and '.$last);
+        $list = self::listed($names);
         return ($registrar ? 'We couldn’t confirm the price and term for '.$list.' with the registrar' : 'Ordering is temporarily unavailable for '.$list)
             .', so checkout is paused. Try again in a few minutes, or remove'
-            .($names === [] ? ' it from your cart.' : ' them from your cart.');
+            .(count($names) > 1 ? ' them from your cart.' : ' it from your cart.');
     }
 
     /** @return list<string> */
