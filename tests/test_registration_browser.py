@@ -219,6 +219,9 @@ const localUrl = path => new URL(path, localOrigin).href;
         await tiles.getByRole('button', {name: 'Remove example.org from the cart'}).click();
         await tiles.getByRole('button', {name: 'Add to cart, example.org'}).waitFor();
         assert.deepEqual([[...inCart], await typed.getAttribute('data-state')], [['example.net'], 'in_cart'], 'Only the removed name left the cart');
+        await typed.getByRole('button', {name: 'Remove example.net from the cart'}).click();
+        await typed.getByRole('button', {name: 'Add to cart, example.net'}).waitFor();
+        assert.deepEqual([...inCart], [], 'shop.remove: The large card takes its name out too');
         // A refused name opens the page that says why.
         const refusedPage = page.waitForURL(searchSubmission('example.invalid'));
         await tiles.getByRole('button', {name: 'Add to cart, retry.test'}).click();

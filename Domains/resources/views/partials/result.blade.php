@@ -41,7 +41,7 @@
     if (!$registration && in_array($state, ['error', 'busy', 'transfer_unconfirmed'], true)) { $statusClass = 'domains-result-label'; }
     if ($state === 'idle') { $statusClass = 'domains-checking'; }
 @endphp
-<li class="domains-result" data-domains-result data-domain="{{ $result['domain'] }}" data-state="{{ $state }}" @if ($result['locked'] ?? false) data-locked @endif @if ($state === 'idle' && isset($result['term'])) data-term="{{ $result['term'] }}" @endif>
+<li class="domains-result" data-domains-result data-domain="{{ $result['domain'] }}" data-state="{{ $state }}" @if ($result['locked'] ?? false) data-locked @endif @if (in_array($state, ['idle', 'in_cart'], true) && isset($result['term'])) data-term="{{ $result['term'] }}" @endif>
     <div class="domains-result__what">
         <div class="domains-result__name"><span>{{ $result['sld'] }}</span><wbr><span class="domains-tld">.{{ $result['tld'] }}</span>
             @if (\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::tagged($result, $testEnvironment ?? false))
@@ -52,7 +52,7 @@
                 @endif
             @endif
         </div>
-        <div class="domains-result__status">@if ($label !== '')<span class="{{ $statusClass }}">{{ $label }}</span>@endif</div>
+        <div class="domains-result__status">@if ($label !== '')<span class="{{ $statusClass }}">{{ $label }}</span>@endif @if ($state === 'in_cart' && $registration && !$replace)@include('domains::storefront.remove')@endif</div>
         <p class="domains-result__note domains-small domains-muted">{{ $result['message'] ?? match (true) { $state === 'premium' => 'Not sold here', $state === 'busy' => $registration ? 'Domain search is busy. Try again in a few minutes.' : 'Couldn’t check whether this domain can be transferred. Try again shortly.', default => '' } }}@if ($result['register'] ?? false) <a class="domains-a" href="{{ route('domains.domains.search', ['name' => $result['domain']]) }}">Register this domain</a>@endif@if ($state === 'taken' && isset($result['transfer'])) @include('domains::storefront.yours')@endif
 @if ($result['support'] ?? false)@php($support = \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl())@if ($support) <a class="domains-a" href="{{ $support }}">Contact support</a>@endif @endif</p>
     </div>
@@ -80,8 +80,8 @@
             @elseif ($state === 'in_account')
                 <a class="domains-a domains-a--alone domains-tap" href="{{ $result['url'] }}">Go to domain</a>
             @elseif ($state === 'in_cart' && !$current)
-                <a class="domains-btn domains-btn--primary" href="{{ route('cart') }}">Go to cart</a>
-                {{-- A host theme may offer what goes with the domain here, such as its hosting plans. --}}
+                {{-- A host theme's cart strip leads to the cart from these pages (cart-strip). It may also offer what goes with the domain here, such as its hosting plans. --}}
+                @unless (!$replace && view()->exists('components.cart-strip'))<a class="domains-btn domains-btn--primary" href="{{ route('cart') }}">Go to cart</a>@endunless
                 @if (view()->exists('components.domain-in-cart'))<x-dynamic-component component="domain-in-cart" :domain="$result['domain']" />@endif
             @elseif (in_array($state, ['error', 'busy', 'transfer_unconfirmed'], true) && !($result['today'] ?? false))
                 <button type="button" class="domains-btn domains-btn--secondary" data-domains-retry aria-label="Retry {{ $result['domain'] }}">Retry</button>

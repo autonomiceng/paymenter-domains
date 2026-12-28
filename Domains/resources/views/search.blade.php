@@ -76,6 +76,7 @@
             </section>
         @endif
     @endif
+    @includeWhen($results && !$replace, 'domains::storefront.cart-strip')
 </div>
 </div>
 @include('domains::partials.client-script')
