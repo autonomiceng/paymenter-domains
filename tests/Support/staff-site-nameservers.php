@@ -10,7 +10,7 @@ fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Management\Records\S
 $nsAction=\Filament\Actions\Testing\TestAction::make('edit_nameservers')->schemaComponent('sheet','content');
 $nsModal=\Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->mountAction($nsAction);
 $nsRegistrar=$d->registrar_key==='enom'?'Enom':'NameSilo';
-$nsModal->assertMountedActionModalSee('Registrar: '.$nsRegistrar.'.')->assertMountedActionModalSee('Use site default nameservers');
+$nsModal->assertMountedActionModalSee($d->domain)->assertMountedActionModalSee($nsRegistrar);
 $schema=$nsModal->instance()->getSchema('mountedActionSchema0');
 same(null,$schema->getComponentByStatePath('use_default'),'Staff nameserver editor has no registrar-reset toggle');
 $count=$d->operations()->count();

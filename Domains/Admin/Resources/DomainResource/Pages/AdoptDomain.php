@@ -203,6 +203,8 @@ class AdoptDomain extends Page
     private static function line(string $key, string $text, ?Action $action = null): Row
     { return Row::noticeText($key, Value::fact(Fact::words($text)), $action); }
 
+    public string $domainSearch = '';
+
     public function content(Schema $schema): Schema
     {
         if ($this->ticket) { return $schema->components([Sheet::single($this->summary())]); }
@@ -215,16 +217,26 @@ class AdoptDomain extends Page
         elseif (!$pending && !array_filter($this->rows) && !array_column($this->accounts, 'error')) {
             $sections[] = self::line('empty', 'No domains to import from '.collect($this->accounts)->pluck('label')->join(', ', ' or ').'.');
         } else {
+            $query = $this->target ? '' : strtolower(trim($this->domainSearch));
+            $found = false;
+            if (!$this->target) {
+                $sections[] = TextInput::make('domainSearch')->label('Search domains to import')->hiddenLabel()
+                    ->placeholder('Search domains to import')->prefixIcon('heroicon-m-magnifying-glass')
+                    ->live(debounce: 250)->extraFieldWrapperAttributes(['class'=>'domains-import-search']);
+            }
             foreach ($this->accounts as $id => $group) {
                 $rows = [];
                 if (isset($pending[$id])) { $rows[] = Row::notice('loading-'.$id, Value::state(State::Checking, Reader::Staff)); }
                 if ($error = $group['error'] ?? null) {
                     $rows[] = self::line('failed-'.$id, $error, $this->target ? null : Sheet::button(Action::make('retry'.$id)->label('Try again')->action(fn () => $this->scan($id))))->named('inventory-retry');
                 }
+                $index = 0;
                 foreach ($this->rows[$id] ?? [] as $name => $row) {
+                    $key = 'choose'.$id.'_'.($index++);
+                    if ($query !== '' && !str_contains(strtolower($name), $query)) { continue; }
+                    $found = true;
                     $open = ($this->target['account'] ?? null) === $id && $this->target['name'] === $name;
                     $label = $row['service'] ? 'Check domain' : 'Choose customer';
-                    $key = 'choose'.$id.'_'.count($rows);
                     $button = $pending || $this->target || $row['problem'] ? null : Sheet::button(Action::make($key)->label($label)
                         ->extraAttributes(['aria-label' => $label.' for '.$name])->action(fn () => $this->choose($id, $name)));
                     $expiry = $row['day'] ? 'Expires '.Fact::day($row['day'])->text : null;
@@ -237,7 +249,12 @@ class AdoptDomain extends Page
                     }
                     if ($open) { array_push($rows, ...$this->fields()); }
                 }
+                if (!$rows && $query !== '') { continue; }
                 $sections[] = Sheet::section($group['label'], $rows ?: [self::line('empty'.$id, 'No domains to import.')], key: 'account'.$id);
+            }
+            if (!$found && $query !== '' && !$pending) {
+                $missing = collect($this->accounts)->filter(fn ($a) => !empty($a['error']))->pluck('label')->join(', ', ' and ');
+                $sections[] = self::line('no-matches', 'No domains match.'.($missing ? ' The list from '.$missing.' is incomplete.' : ''));
             }
         }
         return $schema->components([Sheet::single($sections)]);

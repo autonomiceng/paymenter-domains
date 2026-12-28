@@ -36,8 +36,13 @@ class ViewOperation extends RecordDetailPage
         Staff::requireView(); $op=$this->getRecord();
         $domain=$op->domain;
         try { $test=$domain!==null&&DomainDecisions::test($domain); } catch (DecryptException) { $test=false; }
-        return Head::make('Request #'.$op->id,Reader::Staff)->tag(OperationResource::demo($op),$test)
+        $head=Head::make(Labels::action($op->action).' request #'.$op->id,Reader::Staff)->tag(OperationResource::demo($op),$test)
             ->state(RequestRows::state(RequestFacts::status($op,true,$op->domain),$op),'request-'.$op->id);
+        if ($op->action==='auth_code_email' && $op->safe_code==='management_staff_failed') {
+            $name=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::displayName($op->registrar_key)??'The registrar';
+            $head->detail($name.' didn’t confirm the email. Ask the customer if it arrived.');
+        }
+        return $head;
     }
     public function getBreadcrumbs(): array { return [$this->getResourceUrl()=>'Registrar requests',$this->getTitle()]; }
     #[\Livewire\Attributes\Locked]
@@ -181,11 +186,10 @@ class ViewOperation extends RecordDetailPage
                 // An unreadable snapshot cannot establish whether this is an offline fixture.
             }
         }
-        $request[]=Row::make('Type',RequestRows::text(Labels::action($op->action)));
-        $request[]=self::linked(Row::make('Domain', $domainValue),'Open domain',$domainUrl);
+        $request[]=Row::make('Domain', $domainValue->linked($domainUrl));
         $name ??= $domain?->user_id ? Staff::customerNumber((int) $domain->user_id) : null;
-        $request[]=self::linked(Row::make('Customer',RequestRows::text($name,$name===$email?null:$email,'Customer account not found.')),'Open customer',$customerUrl);
-        $request[]=self::linked(Row::make('Registrar account',RequestRows::text($account['value'],$account['sub'])),$accountLabel,$accountUrl);
+        $request[]=Row::make('Customer',RequestRows::text($name,$name===$email?null:$email,'Customer account not found.')->linked($customerUrl));
+        $request[]=Row::make('Registrar account',RequestRows::text($account['value'],$account['sub'])->linked($accountUrl));
         // History opens with Request created and its time, so the sheet says it only when History can't be read.
         if ($this->history===null) { $request[]=Row::make('Created',RequestRows::time($op->created_at,Missing::NO_TIME)); }
         // A renewal waiting out Enom's repeat refusal goes at a fixed time; the notice says why, this row says when.
@@ -241,7 +245,7 @@ class ViewOperation extends RecordDetailPage
         $retryOnly=isset($notice['next_try']) && !$lead && !$transferChecks && count($review)===1 && Section::isNotice($review[0]);
         return [
             ...($review===[]?[]:[$retryOnly?Section::notice($review[0]):Section::make($transferChecks!==null?'Registrar checks':'Review',$review)]),
-            Section::make('Request',$request),
+            Section::body('request',$request),
             ...($payment===[]?[]:[Section::make('Payment',$payment)]),
         ];
     }

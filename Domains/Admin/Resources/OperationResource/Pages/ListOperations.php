@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{NavigationCount, StaffTa
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, OperationQueries, PaidUncertainty, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, SettingsRow, Value};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, SettingsRow, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage, Section};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
@@ -52,20 +52,30 @@ class ListOperations extends RecordListPage
         });
     }
     protected function rowUrl(\Illuminate\Database\Eloquent\Model $record): ?string { return OperationResource::getUrl('view', ['record' => $record]); }
+    private function heldPaid(Builder $query): Builder
+    {
+        return OperationQueries::status($query->where('funding_basis','paid_invoice'), ['on_hold'], $this->off());
+    }
+    protected function notices(): array
+    {
+        $count=$this->heldPaid(OperationResource::getEloquentQuery())->count();
+        if (!$count) { return []; }
+        $url=OperationResource::getUrl('index',['filters'=>['paid_hold'=>['isActive'=>true]]]);
+        $label=$count===1?'1 paid order on hold':number_format($count).' paid orders on hold';
+        return [Section::notice(Row::notice('paid-hold', Value::state(State::NeedsReview,Reader::Staff),
+            \Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet::link('held_orders',$label,$url)))];
+    }
     protected function columns(): array
     {
         $servers = \App\Models\Server::pluck('name', 'id')->all();
         return [
-            Column::value('id', 'Request', fn (Operation $o): Value => Value::fact(Fact::names(['Request #'.$o->id]))
+            Column::value('id', 'Request', fn (Operation $o): Value => Value::fact(Fact::names([Labels::action($o->action).' #'.$o->id]))
                 ->tagged(DemoData::label(OperationResource::demo($o), (bool)$o->test_account, inline: true, store: $this->store($o))))->sortable(),
-            // Status sits beside the request number so a 390px phone shows both before the table scrolls.
-            Column::value('state', 'Status', fn (Operation $o): Value => Value::state(RequestFacts::state($this->status($o)), Reader::Staff, null, 'request-'.$o->id)),
             Column::domain('domain.domain', 'Domain', false)->searchable(),
-            Column::text('action', 'Type', fn (Operation $o): string => Labels::action($o->action)),
+            Column::value('created_at', 'Created', fn (Operation $o): Value => Value::fact(Fact::date($o->created_at->getTimestamp(), Reader::Staff)))->sortable(),
+            Column::value('state', 'Status', fn (Operation $o): Value => Value::state(RequestFacts::state($this->status($o)), Reader::Staff, null, 'request-'.$o->id)),
             Column::note('note', 'Note', fn (Operation $o): ?string => isset($this->rowStatus[$o]) ? $this->rowStatus[$o]['reason']
                 : RequestFacts::reason($o, OperationQueries::ordersOff($o, $this->off()), $this->grants(), $this->off())),
-            // Created and Registrar account start under Columns so the Note fits at 1280px.
-            Column::value('created_at', 'Created', fn (Operation $o): Value => Value::fact(Fact::date($o->created_at->getTimestamp(), Reader::Staff)))->sortable()->optional(),
             Column::value('server_id', 'Registrar account', static fn (Operation $o): Value => isset($servers[$o->server_id])
                 ? Value::fact(Fact::names([$servers[$o->server_id]]))
                 : Value::state(State::NotConnected, Reader::Staff, 'Registrar account not found. Check Registrars.'))->optional(),
@@ -83,6 +93,7 @@ class ListOperations extends RecordListPage
             ...($holding === 0 ? [] : [Filter::select('domain', 'Domain', Domain::whereKey($holding)->pluck('domain', 'id')->all())
                 ->query(fn (Builder $q, array $data): Builder => filled($data['value'] ?? null) ? $q->where('domain_id', (int) $data['value']) : $q)]),
             // Every request the customer is billed for, paid or not. Complimentary requests carry a $0 receipt; DNS or nameserver changes carry none.
+            Filter::toggle('paid_hold', 'Paid orders on hold', fn (Builder $query): Builder => $this->heldPaid($query)),
             Filter::toggle('paid', 'Billed to customer', fn (Builder $q): Builder => $q->where('funding_basis','paid_invoice')),
             Filter::toggle('paid_uncertainty', 'No registrar result yet', fn (Builder $q): Builder => OperationQueries::status(OperationQueries::paidUncertainty($q), PaidUncertainty::REQUEST_STATUSES, $this->off())),
             Filter::select('action', 'Type', collect(Operation::query()->distinct()->pluck('action'))->mapWithKeys(fn ($a) => [$a => Labels::action($a)])->sort()->all())->multiple()

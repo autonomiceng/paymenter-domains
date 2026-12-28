@@ -50,17 +50,15 @@ class ListDomains extends RecordListPage
         if (Staff::canViewCustomers()) { $customer->searchable(self::customerSearch(...)); }
         return [
             Column::domain('domain', 'Domain')->searchable()->sortable(),
-            // The status follows the name, so a phone shows both.
-            Column::value('status', 'Status', fn (Domain $d): Value => Value::state(DomainDecisions::state($this->status($d)), Reader::Staff, null, 'domain-'.$d->id)),
             $customer,
+            Column::value('status', 'Status', fn (Domain $d): Value => Value::state(DomainDecisions::state($this->status($d)), Reader::Staff, null, 'domain-'.$d->id)),
+            Column::note('note', 'Note', fn (Domain $d): ?string => $this->note($d)['text'])->actWhen(fn (Domain $d): bool => $this->note($d)['act'])->names(fn (Domain $d): ?int => $this->status($d)['request'] ?? null)->link(fn (Domain $d): ?string => DomainNotices::requestUrl($this->status($d))),
             Column::value('provider_expires_at', 'Expires', fn (Domain $d): ?Value => $this->expires($d))
                 ->sortable(fn (Builder $query, string $direction): Builder => $query->orderBy('provider_expires_at', $direction)),
             Column::value('auto_renew', 'Auto-renew', fn (Domain $d): ?Value => $this->renewal($d)),
             Column::value('server_id', 'Registrar', fn (Domain $d): Value => $d->server
                 ? Value::fact(Fact::names([$d->server->name.' #'.$d->server_id]), Accounts::displayName($d->registrar_key))
                 : Value::state(State::NotConnected, Reader::Staff, DomainDecisions::NO_ACCOUNT))->optional(),
-            // Last, in the room left. The step comes first, so a cut note still shows it, amber when staff must act. A step that names a request opens it.
-            Column::note('note', 'Note', fn (Domain $d): ?string => $this->note($d)['text'])->actWhen(fn (Domain $d): bool => $this->note($d)['act'])->names(fn (Domain $d): ?int => $this->status($d)['request'] ?? null)->link(fn (Domain $d): ?string => DomainNotices::requestUrl($this->status($d))),
         ];
     }
     protected function filters(): array
@@ -92,8 +90,8 @@ class ListDomains extends RecordListPage
     public function rendering(): void
     {
         parent::rendering();
-        // On a phone the domain stays in view when the Note scrolls away.
-        $this->getTable()->getColumn('domain')->description(function (Domain $record): ?HtmlString {
+        // The next step belongs under the status on narrow screens.
+        $this->getTable()->getColumn('status')->description(function (Domain $record): ?HtmlString {
             $owner=$this->note($record)['owner'];
             return $owner ? new HtmlString('<span class="domains-owner-step">'.implode('<br>',array_map('e',$owner)).'</span>') : null;
         });
