@@ -6,6 +6,7 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-tlds.php';
 require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/offer-commerce.php';
+require_once __DIR__.'/Support/notification-fixture.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
@@ -67,9 +68,27 @@ same('7.99',Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalog
 expect(str_contains(TldFacts::history($binding->serverId)[0]['change'], '.'.$t->tld),'A price edit names its ending in searchable account history');
 
 // Sync prices makes the account's next read due now, as asked by staff.
-Livewire::actingAs($actor)->test(WhatYouSell::class)->callAction('sync_prices_'.$binding->serverId)->assertHasNoActionErrors();
+$sync=Livewire::actingAs($actor)->test(WhatYouSell::class)->callAction('sync_prices_'.$binding->serverId)->assertHasNoActionErrors();
 $work=OfferState::decode(DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('offer_work'));
 same(['interactive',$clock->now()->getTimestamp()],[$work['origin']??null,$work['feed_due']??null],'sale.sync: Sync prices asks for the registrar costs now');
+
+expect(str_contains($sync->html(),'wire:poll.'),'The open list follows the price read it queued');
+
+$sync->call('pollPrices')->assertSuccessful();
+expect(str_contains($sync->html(),'wire:poll.'),'A queued feed stays under observation');
+fixtureNotifications();
+pinStaffClock($now->modify('+121 seconds'));
+$sync->call('pollPrices')->assertSuccessful();
+same(['warning'],array_column(fixtureNotifications(),'status'),'A slow read warns once');
+$sync->call('pollPrices')->assertSuccessful();
+same([],fixtureNotifications(),'No repeated warning while waiting');
+pinStaffClock($now);
+$work['catalogue_generation']=\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation();
+$work['origin']='background';$work['feed_due']=$clock->now()->getTimestamp()+86400;
+DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['offer_work'=>OfferState::json($work),'offer_feed_succeeded_at'=>$clock->now()->getTimestamp()]);
+$sync->call('pollPrices')->assertSuccessful();
+same(['success'],array_column(fixtureNotifications(),'status'),'The initiating list reports a successful feed');
+expect(!str_contains($sync->html(),'wire:poll.'),'After the read finishes the list is idle');
 
 // Changing the markup unit clears the old markup, and a blank one cannot be saved.
 $probe->setValue(null,[StaffCatalogue::class=>$source]);

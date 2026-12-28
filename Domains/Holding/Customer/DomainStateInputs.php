@@ -115,10 +115,11 @@ final class DomainStateInputs
                 $invoices = $ops->pluck('invoice_id')->filter()->all();
                 $chunk = ['invoices' => Invoice::whereIn('id', $invoices)->get()->keyBy('id'), 'items' => InvoiceItem::whereIn('invoice_id', $invoices)->get(),
                     'transactions' => InvoiceTransaction::whereIn('invoice_id', $invoices)->get()];
+                $shared = ['invoice_peers' => InvoiceMoney::peers($invoices)]; // Read once here, or each proof reads its own.
                 foreach ($ops->groupBy('domain_id') as $id => $group) {
                     $d = $domains[$id]; $group = $group->filter(fn ($op) => (int) $op->authority_generation === (int) $d->authority_generation)->values();
                     if ($group->isEmpty() || isset($owned[$id])) { continue; }
-                    try { RenewalCycles::next(self::slice($d, $services[$d->service_id] ?? null, $group, $chunk) + ['credit' => $credits->get($d->user_id)]); }
+                    try { RenewalCycles::next(self::slice($d, $services[$d->service_id] ?? null, $group, $chunk) + $shared + ['credit' => $credits->get($d->user_id)]); }
                     catch (MissingAttributeException $bug) { throw $bug; } // A caller that read too few columns, not an answer about the domain.
                     catch (\Throwable) { $owned[$id] = true; }
                 }

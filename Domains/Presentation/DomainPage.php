@@ -104,6 +104,7 @@ final class DomainPage
             $d->recordNotice !== null && !$d->changesUnavailable => ['tone' => 'prog', 'text' => $d->recordNotice, 'action' => self::checkHeld($d) ? Missing::ticket($support) : null],
             $d->dnsCorrection => $nameservers,
             self::initialRead($d) => ['tone'=>'prog','text'=>self::INITIAL_READ,'action'=>null],
+            $d->statusReasonKey === 'contacts_incomplete' && !$d->changesUnavailable => self::contactsNotice($d, $contact),
             $d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF => ['tone' => 'prog', 'text' => 'Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.', 'action' => $contact],
             $d->changesUnavailable => self::ours($changeReason ?? 'Changes to this domain are paused while we check it with the registrar.', $contact),
             default => null,
@@ -121,6 +122,15 @@ final class DomainPage
         $change = self::sheet($d)->action('nameservers') === 'nameservers' ? ['label' => 'Change nameservers', 'url' => $d->actions['show'].'?edit=nameservers#edit-nameservers'] : null;
         if (!$d->dnsCorrection) { return null; }
         return ['tone'=>'prog','text'=>'The registered nameservers do not match the registration settings. '.($change?'Set up DNS with your provider, then change nameservers.':($contact?'Set up DNS with your provider, then contact support to change nameservers.':'Set up DNS with your provider. Nameserver changes are currently unavailable.')),'action'=>$change ?? $contact,'asks'=>true];
+    }
+    /** The owner's missing details, with the form that takes them, or support where this domain has none. Null beside a payment to make, which has a last day, and
+     * while another change runs: the status and the Contacts row still say it. */
+    private static function contactsNotice(OwnedDomain $d, ?array $contact): ?array
+    {
+        $sheet = self::sheet($d); $edits = $sheet->action('contacts') === 'contacts';
+        if ((self::payNotice($d, $sheet)['tone'] ?? null) === 'warn' || !$edits && isset($d->management['contacts']['waiting'])) { return null; }
+        return ['covers' => ['contacts_incomplete'], 'tone' => 'warn', 'text' => 'The registrar is missing some of this domain’s contact details.',
+            'action' => $edits ? self::editContacts($d, 'Complete details') : $contact];
     }
     /** Why changes wait, in the customer's words, by the refusal reason DomainManagement gives. */
     public const HELD = [
@@ -263,8 +273,23 @@ final class DomainPage
             $deadline = $state === ContactCheck::DeadlineUnknown ? ' '.self::UNKNOWN_DEADLINE.'.' : '';
             return 'Ask the owner to follow the verification link'.$sent.'.'.$deadline;
         }
-        return 'Look for the verification email'.$sent.' and follow the link. Check spam too.';
+        return $sent !== '' ? 'Look for the verification email'.$sent.' and follow the link. Check spam too.'
+            : 'The domain owner needs to follow the link in the registrar’s verification email.';
     }
+    /** The customer's notice for that step. Unless it names the address, the contacts can be what to change: it opens their form, or support where this domain has none. */
+    public static function verificationNotice(OwnedDomain $d, DomainSheet $sheet, ?array $support): ?array
+    {
+        $text = self::verification($d->verification, Reader::Customer);
+        if ($text === null) { return null; }
+        $edit = !isset($d->verification['email']) && $sheet->action('contacts') === 'contacts' ? self::editContacts($d, 'Edit contacts') : null;
+        if (!isset($d->verification['email']) && ContactCheck::of($d->verification) !== ContactCheck::UpdateContacts) {
+            $text .= ' If the address is out of date, '.($edit ? 'update the contacts.' : 'open a ticket.');
+        }
+        return ['text' => $text, 'action' => $edit ?? $support];
+    }
+    /** A notice's button that opens the contacts form. */
+    private static function editContacts(OwnedDomain $d, string $label): array
+    { return ['label' => $label, 'url' => $d->actions['show'].'?edit=contacts#edit-contacts', 'button' => true, 'dialog' => true, 'key' => 'edit_contacts']; }
     /** The slots under the title, including Status when a payment is processing. Each has a value or is missing with its cause, and may carry its state, its date, a note, a time in it, a link and Contact support. */
     public static function slots(OwnedDomain $d, ?DomainSummary $s, ?string $support, ?DomainSheet $sheet = null): array
     {

@@ -304,16 +304,21 @@ class Storefront
         }, $names, $endings, array_keys($names));
     }
 
-    /** Follow a taken result with the independent transfer precheck, without repeating the registration lookup. */
+    /**
+     * Follow a taken result with the independent transfer precheck, without repeating the registration lookup.
+     * Every answer has a `label`, the words the transfer page shows for it. Only `transferable` can be ordered: a `price`
+     * with another status is what the transfer costs once the customer has done what `message` says.
+     */
     public function transferForRegistered(string $name): array
     {
         [$name, $ending] = self::named($name);
         $row = $this->prepare($name, $ending, $this->shop([$ending]), true, false);
-        return match (true) {
+        $row = match (true) {
             $row instanceof \Closure => $row(),
             isset($row['read']) => $this->transferResult($name, $row['read']['transfer'], $row['read']['base'], true),
             default => $row,
         };
+        return $row + ['label' => TransferWay::label($row)];
     }
 
     /** @return array{string, string} the name as we keep it, and its ending */
@@ -497,18 +502,18 @@ class Storefront
                 $reason = $error instanceof WriteHeld ? $error->reason : ($error instanceof TransferRestriction ? $error->getMessage()
                     : ($error::class === \DomainException::class && $error->getMessage() === TransferPrecheck::ENDING_REFUSED ? 'ending' : null));
                 return $this->transferRefusal($base, $reason, $error instanceof TransferRestriction ? ($error->appliedDays ?? [60, 60]) : [60, 60],
-                    $error instanceof TransferRestriction ? $error->retryAt : null, $error instanceof TransferRestriction && $error->registrarLocked);
+                    $error instanceof TransferRestriction ? $error->retryAt : null, $error instanceof TransferRestriction && $error->registrarLocked, $transfer['price']);
             }
         }
         return $base;
     }
 
     /** Fixed public wording; an unknown refusal remains unknown and offers a safe next step. */
-    private function transferRefusal(array $base, ?string $reason = null, array $days = [60, 60], ?\DateTimeImmutable $retryAt = null, bool $registrarLocked = false): array
+    private function transferRefusal(array $base, ?string $reason = null, array $days = [60, 60], ?\DateTimeImmutable $retryAt = null, bool $registrarLocked = false, ?string $price = null): array
     {
         $until = $retryAt ? ' Try transferring it after '.StaffTime::day(StaffTime::local($retryAt->getTimestamp())).'.' : ' Wait for the transfer lock to end.';
         $message = match ($reason) {
-            'transfer_locked' => 'This domain is locked. Unlock this domain at your current registrar, then try again.',
+            'transfer_locked' => 'Unlock this domain at your current registrar.',
             'transfer_creation_lock' => 'This domain was registered less than '.$days[0].' days ago.'.$until,
             'transfer_previous_lock' => 'This domain was transferred less than '.$days[1].' days ago.'.$until,
             'transfer_not_registered' => 'This domain isn’t registered. Check the spelling, or register it here.',
@@ -528,15 +533,19 @@ class Storefront
             'local_unavailable', 'ending', TransferPrecheck::ENDING_REFUSED, 'transfer_pending', 'transfer_redemption', 'transfer_pending_delete',
             'transfer_maximum_term', 'premium', 'premium_name'], true);
         $wait = in_array($reason, ['transfer_creation_lock', 'transfer_previous_lock', 'transfer_pending'], true);
+        // The customer or the calendar ends these, and the transfer then costs this.
+        $later = $price !== null && in_array($reason, ['transfer_locked', 'transfer_creation_lock', 'transfer_previous_lock'], true);
         $action = in_array($reason, ['transfer_locked', 'transfer_redemption', 'transfer_pending_delete'], true);
         return [...$base, 'status' => !$known ? 'transfer_unconfirmed' : ($wait ? 'transfer_wait' : 'transfer_refused'),
             'refusalTone' => $reason === 'transfer_pending' ? 'prog' : (($action || $wait) ? 'warn' : 'off'), 'message' => $message, 'locked' => $dated || $reason === 'transfer_locked', 'register' => $reason === 'transfer_not_registered',
-            'support' => !$known || in_array($reason, ['local_unavailable', 'ending', TransferPrecheck::ENDING_REFUSED, 'transfer_maximum_term', 'premium', 'premium_name'], true)];
+            'support' => !$known || in_array($reason, ['local_unavailable', 'ending', TransferPrecheck::ENDING_REFUSED, 'transfer_maximum_term', 'premium', 'premium_name'], true),
+            ...($later ? ['price' => $price, 'term' => 1] : [])];
     }
 
     /** A name nobody was asked about. The page asks again by itself, except once the day's checks are used up. */
     private function busy(array $base, ?ReadDeferred $deferred): array
-    { return [...$base, 'status' => 'busy', ...($deferred?->today() ? ['today' => true, 'message' => self::LIMIT_REACHED] : [])]; }
+    { return [...$base, 'status' => 'busy', ...($deferred?->today() ? ['today' => true, 'message' => self::LIMIT_REACHED]
+        : (($base['transferPage'] ?? false) ? ['message' => TransferWay::UNCHECKED] : []))]; }
 
     /** A failed registrar check always says why and what to do next. */
     /** $answered: the registrar replied in time but left out whether the name is premium or free. */

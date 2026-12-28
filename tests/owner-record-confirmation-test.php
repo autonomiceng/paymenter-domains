@@ -34,6 +34,7 @@ same(['198.51.100.8'],array_column(array_filter($was,fn($r)=>$r['type']==='A'),'
 same(['  <spaces> & more  '],array_values(array_column(array_filter($was,fn($r)=>$r['type']==='TXT'),'address')),'An untouched text keeps its spaces');same(3,count($was),'No record is lost');same('dns',$last()->action,'SRV is not part of this save');
 // While it is being sent nothing else can be changed.
 expect(str_contains(implode("\n",$rows()),'198.51.100.8'),'The new value shows while it is being sent');same(0,storefrontDom($dnsOpen(['edit'=>$dnsKey('TXT')])->getContent())->query('//form')->length,'No second form while sending');
+$sending=storefrontDom($dnsOpen()->getContent());$why=$sending->evaluate('string(//header//a[@aria-disabled="true"]/@aria-describedby)');expect($why!==''&&trim($sending->evaluate('string(//*[@id="'.$why.'"])'))!=='','Add record is off while sending and points at its reason');
 $finish();same(4,count($rows()),'The list is whole after the save');
 // Saving a record as it was sends nothing.
 $before=Operation::count();same(302,$dnsSend(['key'=>$dnsKey('MX'),'record'=>['type'=>'MX','name'=>'','value'=>'mail.example.com','priority'=>'10']])->getStatusCode(),'An unchanged record goes back to the list');same($before,Operation::count(),'An unchanged record sends nothing');

@@ -13,7 +13,7 @@ final readonly class ManagementForms
     public const REQUESTED='Sending to the registrar…';
     public const REGISTRAR_BUSY='The registrar is busy. Try again in a few seconds.';
     public const NAMESERVERS_RISK='If the new nameservers aren’t set up, your website and email stop working.';
-    public const CONTACTS_RISK='Changing the owner’s name, organization or email can block transfers for 60 days.';
+    public const CONTACTS_RISK='Changing the owner’s name, organization or email can block transfers for 60 days. The registrar may email the owner a link to confirm the change, and can suspend the domain if nobody follows it.';
     public const RECORDS_RISK='Anything that uses these records, like your website or email, can stop working.';
     public const RECORDS_REQUIRED='Current records required.';
     /** The warning before the registrar's own nameservers answer, by how many records it keeps. Null: nobody could count them. */

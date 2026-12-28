@@ -28,7 +28,7 @@ same('partial',$r['settings']['contacts']['state'],'Encrypted partial contacts s
 $view=ObservationProjection::recordStatus($d->fresh(),$clock->now());
 same('complete',$view['families']['dns']['state'],'Supported complete empty remains complete');
 same('partial',$view['settings']['contacts']['state'],'Staff can identify failed contact family');
-$state->contacts=array_fill_keys(['registrant','admin','tech','auxbilling'],['FirstName'=>'Synthetic','LastName'=>'Person','Address1'=>'1 Example Street','City'=>'Portland','PostalCode'=>'97201','Country'=>'US','EmailAddress'=>'synthetic@example.com','Phone'=>'+1.5035550123']);
+$state->contacts=array_fill_keys(['registrant','admin','tech','auxbilling'],['FirstName'=>'Synthetic','LastName'=>'Person','Address1'=>'1 Example Street','City'=>'Portland','StateProvince'=>'OR','PostalCode'=>'97201','Country'=>'US','EmailAddress'=>'synthetic@example.com','Phone'=>'+1.5035550123']);
 // A successful reply can include all owner fields with some values explicitly blank.
 $normal=$state->contacts;
 $state->contacts['registrant']=array_replace($normal['registrant'],['FirstName'=>'','LastName'=>'','EmailAddress'=>'','Phone'=>'','OrganizationName'=>'Synthetic Org']);
@@ -49,6 +49,10 @@ foreach (['US'=>['state_province'],'DE'=>null] as $country=>$expected) {
 $state->contacts['registrant']=array_replace($normal['registrant'],['EmailAddress'=>'']);
 unset($state->contacts['registrant']['Phone']);
 same('partial',$ns15->discover($request,$ctx())['settings']['contacts']['state'],'An absent contact field is not an explicit blank');
+foreach (['US'=>'partial','DE'=>'complete'] as $country=>$expected) {
+    $state->contacts['registrant']=array_replace($normal['registrant'],['Country'=>$country]);unset($state->contacts['registrant']['StateProvince']);
+    same($expected,$ns15->discover($request,$ctx())['settings']['contacts']['state'],'An absent state in '.$country.' leaves the read unfinished only where a save would ask for it');
+}
 $state->contacts=[];
 same('contacts',$ns15->discover($request,$ctx())['failed_family']??null,'An unreadable contacts reply still fails');
 $state->contacts=$normal;

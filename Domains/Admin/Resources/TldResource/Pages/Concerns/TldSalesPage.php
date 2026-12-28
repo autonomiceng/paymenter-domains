@@ -23,6 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** What both TLD tabs share: the sales actions, the head and the tab bar. The Overview and History pages each keep their own body. */
 trait TldSalesPage
 {
+    use \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Concerns\FollowsPrices;
     public string $reviewStamp='';
     /** Page names for the shared settings actions. Default pricing is edited in Domains > Settings, and saving prices publishes them. */
     private const LABELS=['seller'=>'Change registrar','override'=>'Edit prices'];
@@ -36,6 +37,10 @@ trait TldSalesPage
             $target=$seller===null?null:\Paymenter\Extensions\Servers\Domains\Models\Tld::where('tld',$t->tld)->where('server_id',$seller)->value('id');
             if($target!==null&&(int)$target!==(int)$t->id){$this->redirect(TldResource::getUrl('view',['record'=>$target]));return;}
         }
+        $this->refreshPrices();
+    }
+    protected function refreshPrices(): void
+    {
         // Writers load their own models. Rebuild the page so the next change needs no reload.
         $t=$this->getRecord()->refresh();$this->reviewStamp=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::stamp((int)$t->server_id,(int)$t->id);
         $this->sales=null;$this->snap=null;$this->start=null;$this->registrarChoices=null;$this->redraw();

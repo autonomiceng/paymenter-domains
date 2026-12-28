@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+    @include('domains::components.panel.page-poll', ['poll' => $this->poll()])
     <style>
         .domains-sell{display:grid;gap:1.5rem}
         .domains-sell-add{display:flex;gap:.75rem;align-items:center;max-width:24rem}.domains-sell-add .fi-input-wrp{flex:1}

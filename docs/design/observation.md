@@ -75,7 +75,8 @@ domain and record reads together; the runtime schedule (`Installation/Runtime/Ru
 CheckNSStatus parsers. NameSilo (`Registrars/NameSilo/ObservationReader::discover`) reads
 nameservers, flags, contacts and its complete registered nameserver list (`listRegisteredNameServers`); it reads
 DNS records (`dnsListRecords`) and DS records (`dnsSecListRecords`) on any nameservers, since NameSilo keeps both
-while others answer (measured on OTE). At both registrars one family's answer says nothing about another: an
+while others answer (measured on OTE). A contact field returned blank is an answer at both registrars: the read is
+finished, and `SavedContacts::missing` names the field to the customer and staff. A field or role left out is not. At both registrars one family's answer says nothing about another: an
 answer we can't use leaves only that family unread, holds the domain with the first such failure, and the other
 families are still read and kept (`ReadFailure::family`). A lost connection, a refused account or a used up budget
 ends the read. CAA records at Enom keep DNS unread until they are gone, so another family's failure, which is retried,

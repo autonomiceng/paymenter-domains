@@ -28,6 +28,7 @@ final class DomainStatus
         'awaiting_payment' => ['awaiting_payment', 'Invoice not paid'], 'awaiting_code' => ['action_required', 'Auth code needed'],
         'setup_required' => ['action_required', 'Finish setup'],
         'verify_email' => ['action_required', 'Verify contact email'], 'suspended' => ['suspended', null],
+        'contacts_incomplete' => ['action_required', 'Contact details missing'],
         'departure_suspected' => ['under_review', 'Not in our registrar account'],
         'needs_review' => ['under_review', null], 'adoption_pending' => ['under_review', 'Import not confirmed'],
         'held' => ['under_review', null], 'uncertain' => ['under_review', null], 'active_no_expiry' => ['under_review', 'Expiry missing'],
@@ -38,9 +39,9 @@ final class DomainStatus
         // A confirmed departure: the saved departure record gives the reason (DomainStates::managed).
         'departed' => ['transferred_away', null], 'departed_deleted' => ['deleted', null],
     ];
-    /** States whose reason is the owner's contact step from the registrar's saved check. Each domain page says that step in full under its head,
+    /** States whose reason is the owner's contact step from the registrar's saved check or contacts. Each domain page says that step in full under its head,
      * and the staff list leads its Note with it (DomainDecisions::note). */
-    public const CONTACT = ['verify_email', 'suspended'];
+    public const CONTACT = ['verify_email', 'suspended', 'contacts_incomplete'];
     /** A registrar suspension's saved cause (the read's verification.suspension) => the step its reason line names. Another cause has none. */
     public const SUSPENDED = ['email' => self::STATES['verify_email'][1], 'contacts' => 'Update contact details'];
     /** Ended domains: the customer list keeps them under Ended, outside the default list. */

@@ -10,6 +10,7 @@ require __DIR__.'/Support/offer-commerce.php';
 require_once __DIR__.'/Support/storefront.php';
 use App\Models\Order;
 use Illuminate\Support\Facades\{DB, View};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Edit, Intent, Query};
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
@@ -136,7 +137,7 @@ $slow = null; echo "Transfer beside a refusal passed.\n";
 
 // Names refused for different reasons are all in the notice, on every try.
 $cart = commerceCart($user); $names = [placeholderComFixtureName('taken-placeholder.com'), reservedFixtureName('late.test')];
-commerceAdd($cart, $com, $names[0]); commerceAdd($cart, $second['product'], $names[1]); $moves = commerceAdd($cart, $transfer, placeholderComFixtureName('mixed-placeholder.com'));
+commerceAdd($cart, $com, $names[0]); $late = commerceAdd($cart, $second['product'], $names[1]); $moves = commerceAdd($cart, $transfer, placeholderComFixtureName('mixed-placeholder.com'));
 $clock->instant = $clock->instant->modify('+6 minutes'); $page = $open($cart); $reads->available = false;
 $during = static function (int $server) use ($other): void { if ($server === $other->serverId) { throw new CheckoutRefreshTimeout; } };
 $prices = DB::table('domains_prices')->where('server_id', $other->serverId)->get();
@@ -151,8 +152,34 @@ foreach (['first', 'second'] as $try) {
     same([CartCheckoutRefresh::PAUSED_TITLE, true], [$notice['title'], CartNotice::priceMissing($page->instance())], "The $try notice has the shared title, and the totals stay hidden without a price");
 }
 same(['move'], $kept(['move' => $moves]), 'The third name is confirmed');
+$page->call('removeProduct', $late->id); $notice = CartNotice::get($page->instance());
+same([[$names[0]], false], [$notice['names'], CartNotice::priceMissing($page->instance())], 'Without the unpriced name the totals return, and the taken name is still refused');
 foreach ($prices as $row) { DB::table('domains_prices')->where('id', $row->id)->update((array) $row); }
 $reads->available = true; $during = null; echo "Mixed reasons passed.\n";
+
+// The hosting beside a domain line can keep its name when that line goes. It has its own price.
+$cart = commerceCart($user); $name = placeholderComFixtureName('hosted-placeholder.com');
+$moves = commerceAdd($cart, $transfer, $name); $hosted = commerceAdd($cart, commerceHosting(), $name);
+$clock->instant = $clock->instant->modify('+6 minutes'); $page = $open($cart);
+$late = static function (): void { throw new CheckoutRefreshTimeout; }; $during = $late; $notice = $click($cart, $page); $during = null;
+same([[$name], true], [$notice['names'], CartNotice::priceMissing($page->instance())], 'A transfer without a price hides the totals');
+$page->call('removeProduct', $moves->id);
+same([null, false, 5.0, [$hosted->id]], [CartNotice::get($page->instance()), CartNotice::priceMissing($page->instance()), (float) $page->get('total')->total, $cart->items()->pluck('id')->all()],
+    'Without the transfer the hosting on its name shows its total');
+echo "Hosting on a removed name passed.\n";
+
+// Checkout stops at a line that went off sale before it asks for prices, so a name still waits for its own.
+$cart = commerceCart($user); $names = [placeholderComFixtureName('closed-placeholder.com'), reservedFixtureName('waits.test')];
+commerceAdd($cart, $com, $names[0]); commerceAdd($cart, $second['product'], $names[1]);
+$clock->instant = $clock->instant->modify('+6 minutes'); $page = $open($cart); $during = $late; $click($cart, $page);
+$q = new Query($binding, ['com'], 'register');
+$sell = static fn (bool $on) => $ports->apply(Edit::override($binding, 'com', new Intent(sell: $on, longest: 3, transfers: true)),
+    offerCommerceAsStaff(static fn () => $ports->readOffers($q, Context::Staff)[0]->revision));
+$sell(false); $notice = $click($cart, $page);
+same(['warning', [$names[0]], true], [$notice['type'], $notice['names'], CartNotice::priceMissing($page->instance())], 'The removal is told, and the totals stay hidden');
+$page->call('$refresh'); $notice = CartNotice::get($page->instance());
+same([[$names[1]], true], [$notice['names'] ?? [], CartNotice::priceMissing($page->instance())], 'Then the notice names the domain that still waits');
+$sell(true); $during = null; echo "Removal beside a missing price passed.\n";
 
 // A taken name, or several names that fail, have the shared title. The totals stay: every line has its price.
 foreach (['one taken' => [1, false, true], 'two unsure' => [2, true, true], 'one unsure' => [1, true, false]] as $why => [$count, $unsure, $shared]) {

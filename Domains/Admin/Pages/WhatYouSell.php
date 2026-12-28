@@ -40,6 +40,7 @@ use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** One row per TLD, with a line for each registrar account that lists it. */
 class WhatYouSell extends Page implements HasTable
 {
+    use \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Concerns\FollowsPrices;
     use InteractsWithTable {
         handleTableFilterUpdates as private filamentFilterUpdates;
         getFilteredTableQuery as private filteredOffers;
@@ -174,7 +175,7 @@ class WhatYouSell extends Page implements HasTable
         return $this->reads??=new SellTable(
             $this->bindings(),$this->years(),$this->canSeeCosts(),fn()=>$this->getTableRecords()->items(),
             $this->catalogue(),fn()=>$this->warningQuery(),
-            queueRecovery:$this->account!==self::ALL&&$this->switchedOn('for_sale'),accounts:$this->allBindings(),
+            queueRecovery:!$this->priceRefresh&&$this->account!==self::ALL&&$this->switchedOn('for_sale'),accounts:$this->allBindings(),
         );
     }
     public function getFilteredTableQuery(): ?Builder
@@ -188,6 +189,12 @@ class WhatYouSell extends Page implements HasTable
     {
         $filters=is_array($this->tableFilters)?$this->tableFilters:[];$this->tableFilters=[...$filters,'for_sale'=>['isActive'=>false]];$this->warningCandidates=true;
         try{return $this->getFilteredTableQuery();}finally{$this->tableFilters=$filters;$this->warningCandidates=false;}
+    }
+    private bool $priceRefresh=false;
+    protected function refreshPrices(): void
+    {
+        $this->priceRefresh=true;
+        $this->reload();
     }
     private function reload(): void
     {
@@ -264,7 +271,7 @@ class WhatYouSell extends Page implements HasTable
     {
         if(!$this->canSync()){return;}
         try{$actor=(int)Auth::id();$server=(int)$this->account;
-            SettingsActions::syncPrices($server,Review::ticket($actor,$server,null,'import',$this->reviewStamp));
+            SettingsActions::syncPrices($server,Review::ticket($actor,$server,null,'import',$this->reviewStamp),$this);
         }catch(\Throwable $error){
             Notification::make()->danger()->title("Couldn't start sync")->body(UnexpectedError::explain($error,'price sync request',$server,'Check the registrar account under Registrars, then try again.'))->send();
         }
@@ -347,7 +354,7 @@ class WhatYouSell extends Page implements HasTable
                 $scope=['account'=>$server];
                 if($this->switchedOn('for_sale')){$scope['filters']=['for_sale'=>['isActive'=>1]];}
                 $components[]=Callout::make($all?'Prices for '.$name.' are out of date':'Prices are out of date')->warning()->columnSpanFull()
-                    ->description(new HtmlString(e($cause).(!isset($progress['succeeded_at'])?'No prices have been read yet.':Sheet::moment((int)$progress['succeeded_at'],'Prices updated')->toHtml().'.')
+                    ->description(new HtmlString(e($cause).(!isset($progress['succeeded_at'])?'No prices have been read yet.':Sheet::moment((int)$progress['succeeded_at'],'Last successful update')->toHtml().'.')
                         .(isset($progress['due_at'])?' '.Sheet::moment((int)$progress['due_at'],'Next update')->toHtml().'.':'')))
                     ->footer($all&&!$readerFailed?$button('Show this account',TldResource::getUrl('index',$scope)):null);
             }elseif(!$readerFailed&&isset($this->table)&&($feed=$this->feeds()[$server]??null)){

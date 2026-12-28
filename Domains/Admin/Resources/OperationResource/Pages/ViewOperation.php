@@ -8,7 +8,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, OperationResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts, ListNote, RequestRows, Sheet, SupportDetails};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\{EnomAnswerAction, HistoryRecovery, OperationActions};
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{RegistrarAnswers, SavedReconciliation};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{RegistrarAnswers, SavedCheck, SavedReconciliation};
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
@@ -18,9 +18,9 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalProof};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
-    Labels, PaidUncertainty, RequestFacts, RequestNotice, RequestOffers, RequestReads, StaffReviewHistory, TransferChecks,
+    Labels, OperationQueries, PaidUncertainty, RequestFacts, RequestNotice, RequestOffers, RequestReads, StaffReviewHistory, TransferChecks,
 };
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Reader, RequestStatus, State};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
@@ -42,6 +42,9 @@ class ViewOperation extends RecordDetailPage
         if ($op->action==='auth_code_email' && $op->state==='rejected' && $op->safe_code===ManagementEvidence::STAFF_FAILED) {
             $name=PaidUncertainty::registrar($op);
             $head->detail($name.' didn’t confirm the email. Ask the customer if it arrived.');
+        }
+        if ($this->checkStarted !== null && app(Clock::class)->now()->getTimestamp() >= $this->checkStarted + 120) {
+            $head->detail('This request is taking longer than usual.');
         }
         return $head;
     }
@@ -98,9 +101,49 @@ class ViewOperation extends RecordDetailPage
         }
         return !hash_equals($this->reviewStamp,StaffOperationReview::stamp($op,$op->domain))||!RequestOffers::relevant($name,$op);
     }
+    #[\Livewire\Attributes\Locked]
+    public ?int $checkStarted = null;
+
     protected function afterActionCalled(Action $action): void
     {
         parent::afterActionCalled($action);
+        $this->getRecord()->refresh();
+        $this->checkStarted = $this->awaitingWorker() ? app(Clock::class)->now()->getTimestamp() : null;
+        $this->reloadRequest();
+    }
+
+    /** Follow the work this action started, not later scheduled checks of a pending transfer. */
+    private function awaitingWorker(): bool
+    {
+        $op = $this->getRecord();
+        if ($op->state === 'queued') { return !OperationQueries::ordersOff($op); }
+        if (!in_array($op->state, ['pending', 'uncertain'], true)) { return false; }
+        $clock = app(Clock::class);
+        if (StaffOperationReview::liveLease($op, $clock)) { return true; }
+        if ($op->action === 'transfer') {
+            $check = TransferChecks::transferChecks($op);
+            return ($check['manual_queued'] ?? false) || ($check['checking'] ?? false);
+        }
+        // Booking the read replaces Scheduled before the registrar has answered.
+        if (SavedCheck::outcome($op) === 'scheduled') { return true; }
+        return $op->action === 'renew' ? RenewalProof::running($op, $clock->now())
+            : ($op->acquisitionAttemptFacts()?->reading($clock->now()) ?? false);
+    }
+
+    protected function poll(): ?array
+    {
+        if ($this->checkStarted === null) { return null; }
+        $elapsed = app(Clock::class)->now()->getTimestamp() - $this->checkStarted;
+        return $elapsed >= 900 ? ['pollRequest', 60] : ['pollRequest', $elapsed >= 120 ? 10 : 2, true];
+    }
+
+    public function pollRequest(): void
+    {
+        Staff::requireView();
+        // An open confirmation must keep the revision staff saw when they opened it.
+        if ($this->checkStarted === null || $this->mountedActions) { $this->skipRender(); return; }
+        // The last refresh must follow the worker's release of its read or send.
+        if (!$this->awaitingWorker()) { $this->checkStarted = null; }
         $this->reloadRequest();
     }
     private function reloadRequest(): void

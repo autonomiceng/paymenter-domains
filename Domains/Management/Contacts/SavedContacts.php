@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Contacts;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ChangeRequest;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, ManagementProgress};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 /** A domain's contacts as last stored: the registration request, then its confirmed contact changes. The customer and
  * staff pages show them, and the editors refuse a save made on details that changed. */
@@ -42,29 +42,52 @@ final class SavedContacts
             && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->first();
         return hash('sha256', json_encode([self::contactsDigest(self::contacts($d, $operations)), $latest?->id], JSON_THROW_ON_ERROR));
     }
-    /** Required fields explicitly returned blank on collected contacts. Never use an old read after a confirmed correction. Staff only.
-     * Null for a registrar whose read doesn't say which contacts it collected. */
+    /** Required fields explicitly returned blank on collected contacts. Never use an old read after a confirmed correction. owner is the registrar's own answer, so staff only. */
     public static function incompleteContacts(Domain $d): ?array
     {
-        $inventory = ObservationRecords::current($d);
-        $read = $inventory['settings']['contacts'] ?? [];
-        $owner = $read['facts']['contacts']['registrant'] ?? null;
         $profile = Profiles::of($d->registrar_key);
-        if (($read['state'] ?? null) !== 'complete' || !is_array($owner) || !$profile) { return null; }
-        $missing = [];
-        foreach ($read['facts']['contacts'] as $role => $contact) {
-            if (!($read['facts']['collected'][$role] ?? false)) { continue; }
-            if ($blank = ContactDetails::blank($profile, $contact)) { $missing[$role] = $blank; }
-        }
-        if (!$missing) { return null; }
+        $blank = static function (?array $records) use ($profile): array {
+            $facts = $records['settings']['contacts']['facts'] ?? []; $missing = [];
+            foreach ($profile ? $facts['contacts'] ?? [] : [] as $role => $contact) {
+                if (is_array($contact) && ($facts['collected'][$role] ?? false) && ($fields = ContactDetails::blank($profile, $contact))) { $missing[$role] = $fields; }
+            }
+            return $missing;
+        };
+        // Lists ask this for every row, so a domain with nothing blank stops before its whole inventory is checked.
+        if (!$blank($d->observation['records'] ?? null)) { return null; }
+        $inventory = ObservationRecords::current($d); $read = $inventory['settings']['contacts'] ?? [];
+        $owner = $read['facts']['contacts']['registrant'] ?? null; $missing = $blank($inventory);
+        if (($read['state'] ?? null) !== 'complete' || !is_array($owner) || !$missing) { return null; }
         foreach (ObservationProjection::confirmedReads($d, $inventory)[0] as $item) {
             if ($item['op']->action === 'contacts' && ($item['read']['sequence'] ?? 0) > $inventory['sequence']) { return null; }
         }
-        return ['owner'=>$owner, 'missing'=>$missing];
+        return ['owner' => $owner, 'missing' => $missing];
+    }
+    /** The blank fields by role, names only, for every page's status and Contacts row. Null while a contact change is on its way: its answer decides. */
+    public static function missing(Domain $d): ?array
+    {
+        try { $missing = self::incompleteContacts($d)['missing'] ?? null; }
+        catch (\Illuminate\Contracts\Encryption\DecryptException) { return null; }
+        return $missing === null || (ManagementProgress::for($d)['contacts']['pending'] ?? false) ? null : $missing;
+    }
+    /** What the customer's form opens with: the owner saved here, else their own account's details, as for a new registration. Never the registrar's, which can be an earlier owner's. */
+    public static function customerForm(Domain $d, array $saved): array
+    {
+        $user = $d->service?->user; $account = empty($saved['registrant']) && $user;
+        return ['contact' => $account ? ContactDetails::collect($user)['registrant'] : $saved['registrant'] ?? [], 'account' => $account];
     }
     /** The incompleteContacts() a staff form opened on. The save is refused when they no longer match. */
     public static function observedDigest(?array $incomplete): string
     { return hash('sha256', json_encode($incomplete, JSON_THROW_ON_ERROR)); }
+    /** The registrar's contact check for the customer's page and email. The registrar's owner can be an earlier one, so a customer never sees
+     * the details it holds, only those saved here: its address stays when it is the saved owner's. */
+    public static function customerVerification(Domain $d, ?array $saved = null): array
+    {
+        $check = ObservationRecords::verification($d);
+        if (!isset($check['email'])) { return $check; }
+        try { $own = self::owner($saved ?? self::contacts($d))['email'] ?? null; } catch (\Throwable) { $own = null; }
+        return ['email' => $own !== null && strcasecmp($own, $check['email']) === 0 ? $own : null] + $check;
+    }
     /** The owner's name and email from contacts(), or null. */
     public static function owner(array $contacts): ?array
     {

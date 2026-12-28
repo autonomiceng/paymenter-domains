@@ -65,6 +65,12 @@ final readonly class OwnedDomains
         if (!filled($address)) { return $admin?'the admin contact’s email address':'the domain owner’s email address'; }
         return $address;
     }
+    /** What to add before the registrar can email the code: the contact it goes to has no email there. */
+    private static function authCodeNeeds(Domain $d, ?array $missing): ?string
+    {
+        $role=Profiles::of($d->registrar_key)?->authCodeTo??'registrant';
+        return in_array('email_address',$missing[$role]??[],true)?'Add the '.($role==='admin'?'admin contact’s':'domain owner’s').' email first.':null;
+    }
     /** Where the code goes, in the same words on the customer's row and the staff's. */
     public static function authCodeRoute(string $recipient): string { return 'By email to '.$recipient; }
     /** The day transfers out open, while a completed registration or transfer in is inside the registry's 60 days. The lock dialog says it, and the lock row does while the lock is off and no dialog opens. */
@@ -130,6 +136,8 @@ final readonly class OwnedDomains
         $management=self::settingLinks($d,$management);
         $unavailable=$forms && $d->status==='active' && $service?->status==='active'; $refused=null;
         if ($management && $forms) { ['management'=>$management,'unavailable'=>$unavailable,'refused'=>$refused]=$this->allowedChanges($d,$management,$progressBySetting,$caps); }
+        $missing=$forms?SavedContacts::missing($d):null;
+        if (isset($management['auth_code_email'])&&($needs=self::authCodeNeeds($d,$missing))) { $management['auth_code_email']=['actions'=>[],'recipient'=>$needs]+$management['auth_code_email']; }
         // DNS and SRV records share one setting and one row, so both follow its newest change. A blocked row shows its value and nothing else; History tells how its last change ended.
         foreach ($management as $key=>&$section) { $row=$progressBySetting[ManagementProgress::setting($key)]??null; $section['progress']=($row['settled']??false)||isset($section['waiting'])?null:self::askUs($row,(bool)$section['actions']); } unset($section);
         // Only the exact retained issued renewal invoice supplies a due date.
@@ -177,9 +185,9 @@ final readonly class OwnedDomains
             renewalPaused:$state->paused(), renewalMissing:$state->invoiceMissing($this->clock->now()), autoPayCovers:$covers, autoPayMethod:$policy!==null&&RenewalAutoPay::ready($service)?$service->billingAgreement->name:null, order:$order, autoPay:$policy!==null&&RenewalAutoPay::ready($service), autoPayAccount:$policy!==null&&$service!==null&&RenewalAutoPay::account($service->user), renewNow:$policy===null?[]:$renewNow,
             renewalOff:$renewal==='Off'?RenewalStop::offReason($renewalState):null,
             autoRenew:$forms&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState),'invoice'=>($state->invoiceLink['open']??false)?rescue(fn()=>RenewalCycles::offEffect($in->cycle($d),$in->ledger($d,collect([$in->cycle($d)]))),null,false):null]:[],
-            verification:$forms && in_array($state->status[0],['verify_email','suspended'],true)?ObservationRecords::verification($d):[],
+            verification:$forms && in_array($state->status[0],['verify_email','suspended'],true)?SavedContacts::customerVerification($d,$contacts):[],
             dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], rejectedAcquisition:$rejected, statusReasonKey:DomainStates::reasonKey($state->status[0],$order,$rejected), demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:SavedContacts::owner($contacts??[]),
-            departureSuspected:DepartureChecks::suspected($d), restoreFee:$forms?AfterExpiry::fee($d):null, redemption:$redemption, invoiceLink:$invoiceLink, registrar:$renewal===''?null:Accounts::displayName($d->registrar_key), renewBy:BillingCalendar::passed($last,$this->clock->now())?null:$last, complimentary:$d->price_mode==='complimentary', dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
+            departureSuspected:DepartureChecks::suspected($d), restoreFee:$forms?AfterExpiry::fee($d):null, redemption:$redemption, invoiceLink:$invoiceLink, registrar:$renewal===''?null:Accounts::displayName($d->registrar_key), renewBy:BillingCalendar::passed($last,$this->clock->now())?null:$last, complimentary:$d->price_mode==='complimentary', dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft, missingContacts:$missing);
         return \Paymenter\Extensions\Servers\Domains\Presentation\DsState::owner($page,$d,$forms&&$caps!==null);
     }
     /** What the owner must still set up before the order goes to the registrar: contacts, nameservers or the transfer's hosts. */
@@ -350,10 +358,10 @@ final readonly class OwnedDomains
         $unavailable=!array_filter($management,fn($section)=>$section['actions']) && !array_filter($progressBySetting,fn($row)=>$row['pending']);
         return ['management'=>$management,'unavailable'=>$unavailable,'refused'=>$refused];
     }
-    /** The editor: one form for the whole domain, prefilled from the owner, the role every registrar reads back. */
+    /** The editor: one form for the whole domain, prefilled from the owner, the role every registrar reads back. saved is what we hold; form is what the customer's opens with. */
     private static function contactForm(Domain $d, array $saved): array
     {
-        return ['staged' => Profiles::of($d->registrar_key)?->stateRequired??false, 'limits' => ContactDetails::limits($d->registrar_key), 'saved' => $saved['registrant'] ?? []];
+        return ['staged' => Profiles::of($d->registrar_key)?->stateRequired??false, 'limits' => ContactDetails::limits($d->registrar_key), 'saved' => $saved['registrant'] ?? [], 'form' => SavedContacts::customerForm($d, $saved)];
     }
     /** Existing cycle visibility is independent of eligibility to request a new invoice. The form replaces a settled invoice's status. */
     private function renewNow(Domain $d, bool $forms, DomainState $state, DomainStateInputs $in): array

@@ -83,7 +83,7 @@ foreach (['enom','namesilo'] as $registrar) {
             };
             return json_encode(['request'=>['operation'=>$cmd],'reply'=>$reply]);
         }
-        $contact='<firstname>Synthetic</firstname>'.($thin?'':'<lastname>Person</lastname><address1>1 Example Street</address1><city>Portland</city><postalcode>97201</postalcode><country>US</country><emailaddress>synthetic@example.com</emailaddress><phone>+1.5035550123</phone>');
+        $contact='<firstname>Synthetic</firstname>'.($thin?'':'<lastname>Person</lastname><address1>1 Example Street</address1><city>Portland</city><stateprovince>OR</stateprovince><postalcode>97201</postalcode><country>US</country><emailaddress>synthetic@example.com</emailaddress><phone>+1.5035550123</phone>');
         $body=match($cmd) {
             'GetDomainInfo'=>'<GetDomainInfo><DomainName DomainNameID="456">example.com</DomainName><Status><Belongs-To>synthetic-account</Belongs-To></Status></GetDomainInfo>',
             'GetHosts'=>'<DomainServices><HostRecords>true</HostRecords></DomainServices>',

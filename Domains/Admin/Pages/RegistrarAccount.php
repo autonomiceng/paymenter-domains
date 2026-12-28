@@ -33,6 +33,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader
  * what it controls; a link that came for a switch lands on it. A cause the head used to say opens the section it concerns. */
 class RegistrarAccount extends DetailPage
 {
+    use \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Concerns\FollowsPrices;
     use RegistrarPage { mount as private openAccount; afterActionCalled as private accountActionCalled; head as private accountHead; }
     public const BALANCE_UNCHECKED='Couldn’t check balance';
     /** Read projections shared by the sheet and rail within this request; never in a Livewire snapshot. */
@@ -57,6 +58,13 @@ class RegistrarAccount extends DetailPage
 
     /** Rebuild the page after a System checks action changed what it shows. */
     private function resetContent(): void { $this->checklist = null; $this->balance = null; $this->sales = null; $this->checks = null; unset($this->cachedSchemas['content']); }
+    protected function refreshPrices(): void
+    {
+        $this->resetContent();
+        $this->status = null;
+        $this->reviewStamp = \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::stamp($this->account, null);
+        $this->redraw();
+    }
     protected function afterActionCalled(Action $action): void
     { $this->resetContent(); $this->accountActionCalled($action); }
     protected function saleSnapshots(Account $account): ?array
