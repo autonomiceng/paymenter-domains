@@ -337,8 +337,9 @@ final class TldFacts
                 if($phase==='connection_verified'){$detail[]='Passed';}
                 if($phase==='connection_unverified'){$detail[]='Failed';}
             }
-            if(str_ends_with($phase,'_requested')){$change.=': started';}elseif(str_ends_with($phase,'_refused')){$change.=': refused';}elseif($phase==='publication_completed'){$change.=': publishing finished';}
+            if(str_ends_with($phase,'_requested')){$change.=' started';}elseif(str_ends_with($phase,'_refused')){$change.=': refused';}elseif($phase==='publication_completed'){$change.=': publishing finished';}
             $reason=(string)($r['reason']??''); // Catalogue observation audits have no staff-entered reason.
+            if($change==='Registrar requests turned on'&&$reason==='Turned on'||$change==='Registrar requests turned off'&&$reason==='Turned off'){$reason='';}
             return ['time'=>$at($r),'change'=>$change,'reason'=>implode('. ',[...$detail,...($reason===''?[]:[$reason])]),'by'=>$by($r),...(isset($r['tld'])?['tld'=>(string)$r['tld']]:[])];
         };
         return array_map(static function($r)use($line,$by,$at){

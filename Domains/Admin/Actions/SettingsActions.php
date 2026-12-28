@@ -475,7 +475,7 @@ final class SettingsActions
         $registrarRequirement=self::cached(fn()=>self::previewRegistrarRequirement($t));
         $costs=Staff::can(Staff::COSTS);
         try{$fee=$costs?CardFee::read():null;}catch(\InvalidArgumentException|\DomainException){$fee=null;}
-        $notices=$steps=$annual=$longer=[];$changes=0;$compare=false;
+        $notices=$steps=$annual=$longer=$years=[];$changes=0;$compare=false;
         foreach($rows as $row){
             $note=self::previewNote($row,$t,$registrarRequirement,$steps);
             $action=$row['action'];$term=$row['term'];
@@ -486,9 +486,9 @@ final class SettingsActions
                 'profit'=>$fee&&$row['synced']?StaffCatalogue::margin($row['new'],$row['cost'],$fee)['profit']:null];
             $changed=($item['now']??'None')!==$item['price'];
             if($term===1){$annual[]=$item;$compare=$compare||$changed;}
-            else{$longer[self::PRICES[$action]][]=$item;$changes+=(int)$changed;}
+            else{$years[$term]=$term;$longer[self::PRICES[$action]][]=$item;$changes+=(int)$changed;}
         }
-        $html=view('domains::admin.price-preview',compact('annual','longer','costs','compare','changes'))->render();
+        $html=view('domains::admin.price-preview',compact('annual','longer','costs','compare','changes','years'))->render();
         $summary='';
         foreach($notices as $note=>$actions){
             $affected=[];

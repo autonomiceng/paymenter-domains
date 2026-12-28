@@ -114,7 +114,7 @@ trait TldSalesPage
         $selling=$a!==null&&($this->snap()['seller']??null)===(int)$t->server_id;
         $head=Head::make('.'.$t->tld.($selling?' on '.$a:''),Reader::Staff)->tag((bool)($this->snap()['demo']??false),false)
             ->state($this->saleState(),'tld-'.$t->id);
-        if($selling&&!$this->snap()['unreadable']){$head->fact('Terms',\Paymenter\Extensions\Servers\Domains\Presentation\Fact::entered(TldFacts::terms($t)));}
+        if(!$this->snap()['unreadable']){$head->fact('Terms',\Paymenter\Extensions\Servers\Domains\Presentation\Fact::entered(TldFacts::terms($t)));}
         if($a!==null&&!$selling){$head->fact('Registrar account',\Paymenter\Extensions\Servers\Domains\Presentation\Fact::entered($a));}
         if($s['label']==='For sale'||$this->staffStop()){return $head;}
         if($url=$this->accountFix()??($reason===TldFacts::SALES_OFF?RegistrarFacts::accountUrl((int)$t->server_id,'sales'):null)){return $head->link(RegistrarFacts::OPEN,$url);}

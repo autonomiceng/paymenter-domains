@@ -68,9 +68,7 @@
 .domains-price-dialog .fi-modal-content .fi-fo-field{gap:6px}
 .domains-price-dialog .fi-modal-content textarea{min-height:54px}
 .domains-price-dialog .fi-modal-content .fi-fo-field-label{font-size:13px}
-.domains-price-dialog .fi-modal-content .fi-modal-description{margin:0}
 .domains-price-dialog .fi-modal-content .domains-price-terms summary{padding-block:8px}
-.domains-price-dialog .fi-modal-content .fi-sc-component:has(>.domains-fee-pair){align-items:end}
 .domains-fee-pair>.fi-sc{align-items:end}
 .domains-price-preview .domains-help-beside>.fi-icon-btn.domains-help{min-width:22px;width:22px;height:22px;min-height:22px;margin:0}
 .domains-price-preview .domains-help-beside{display:inline-flex;gap:4px;align-items:center}
@@ -79,6 +77,12 @@
 .fi-modal-window.domains-dialog.domains-price-dialog .fi-modal-footer .fi-modal-footer-actions>*{width:auto}
 @media(max-width:639px){
     .domains-panel-partial>.domains-price-preview{padding-inline:12px}
+    .domains-price-dialog .domains-price-preview{margin-inline:-12px}
+    .domains-price-dialog .domains-price-preview table :is(th,td){padding-inline:2px;font-size:12.5px}
+    .domains-price-dialog .fi-modal-content>.fi-sc{row-gap:10px}
+    .domains-price-dialog .fi-modal-content .fi-fo-field{gap:4px}
+    .domains-price-dialog .fi-modal-header{padding-block-start:16px}
+    .domains-price-dialog .fi-modal-content .fi-fo-field .fi-fo-radio{gap:8px}
     .domains-price-preview table :is(th,td){padding-inline:3px;font-size:13px}
     .domains-price-preview table th,.domains-price-preview table td[colspan]{white-space:normal}
     .domains-price-preview table .domains-price-head th{font-size:12px}
@@ -341,11 +345,10 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-price-review>section{padding-block:12px;border-top:1px solid var(--panel-line-soft,currentColor)}
 .domains-price-review :is(h3,p:not(:empty)){margin-block:6px}
 .domains-price-review h3{font-weight:600}
-.domains-form-end>.domains-sub{margin-inline-end:auto}
 .domains-template-editor:has(.domains-form-end){padding-top:0}
 .domains-template-editor .domains-form-end{margin-top:0;align-items:center}
 .domains-template-editor .domains-price-review{border-top:1px solid var(--panel-line-soft,currentColor);padding-top:6px}
-.domains-template-editor .domains-form-end>.domains-sub{margin-right:auto}
+.domains-template-editor .domains-form-end>.domains-sub{margin-inline-end:auto}
 .domains-template-editor .domains-sales-actions>.fi-sc{gap:8px}
 .domains-template-editor .domains-space+.domains-form-end{margin-top:16px}
 .domains-price-fields .fi-sc,.domains-template-editor .fi-sc{row-gap:12px}
@@ -362,7 +365,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
     .domains-template-editor .domains-form-end>.domains-sub{width:100%}
     .domains-template-editor .domains-form-end{flex-direction:row;flex-wrap:wrap;justify-content:flex-end}
     .domains-template-editor .domains-price-preview{margin-inline:-5px}
-    .domains-template-editor .domains-price-preview table :is(td,th){padding-inline:2px}
+    .domains-template-editor .domains-price-preview table :is(td,th){padding-inline:2px;font-size:12.5px}
     .domains-page-history .fi-ta-table>thead>tr{align-items:center}
     .domains-dialog.domains-template-dialog .fi-modal-footer .fi-modal-footer-actions{flex-direction:column;align-items:stretch}
     :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table,

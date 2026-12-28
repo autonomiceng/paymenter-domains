@@ -36,19 +36,18 @@ class ViewTld extends RecordDetailPage
             $seller!==null,$this->headFix()==='seller'=>null,
             $this->registrarBlocked()=>TldRegistrar::none(),
             default=>$this->settings()['seller']->isVisible()?self::CHOOSE_SELLER:TldFacts::ASK_SELLER};
-        $sales=[...($reason===null?[]:[Row::noticeText('sales',Value::fact(Fact::entered($reason)))]),
-            Row::make('Registrar for new orders',$seller?Value::fact(Fact::entered((string)(TldFacts::accountRows($t)->firstWhere('server_id',$sellerId)?->server?->name??\App\Models\Server::whereKey($sellerId)->value('name')))??Fact::count((int)$sellerId)):Value::state(State::NotSet,$staff,$choose))
-                ->actions(...($this->headFix()==='seller'?[Sheet::button($this->sellerAction())]:[])),
-            Row::make('Terms',$snapshot['unreadable']?Value::state(State::CouldntRead,$staff,"Saved settings can't be read."):Value::fact(Fact::entered(TldFacts::terms($t))))];
+        $sales=$reason===null?[]:[Row::noticeText('sales',Value::fact(Fact::entered($reason)))];
+        if($seller===null||$sellerId!==(int)$t->server_id||$this->headFix()==='seller'||$this->registrarBlocked()){
+            $registrar=$seller?Value::fact(Fact::entered((string)(TldFacts::accountRows($t)->firstWhere('server_id',$sellerId)?->server?->name??\App\Models\Server::whereKey($sellerId)->value('name')))??Fact::count((int)$sellerId)):Value::state(State::NotSet,$staff,$choose);
+            $sales[]=Row::make('Registrar for new orders',$registrar)->actions(...($this->headFix()==='seller'?[Sheet::button($this->sellerAction())]:[]));
+        }
+        if($snapshot['unreadable']){$sales[]=Row::make('Terms',Value::state(State::CouldntRead,$staff,"Saved settings can't be read."));}
         if($this->registrarBlocked()){
             foreach(TldRegistrar::priceRecovery($this->registrarChoices()) as $id=>$price){
                 $row=Row::make($price['label'],Value::fact(Fact::entered($price['reason']),$price['updated']?'Prices updated':null,$price['updated']))->key('registrar-price-'.$id);
                 if($price['url']!==null){$row->actions(Sheet::link('recheck_registrar_prices_'.$id,'Open '.$price['label'],$price['url']));}
                 $sales[]=$row;
             }
-        }
-        if($seller!==null&&$sellerId===(int)$t->server_id&&$this->headFix()!=='seller'&&!$this->registrarBlocked()&&!$snapshot['unreadable']){
-            $sales=$reason===null?[]:[$sales[0]];
         }
         return [...($sales?[Section::make('Sales',$sales)]:[]),...TldRows::accounts(TldFacts::accounts($t,$grants),(bool)$grants->costs,$this->accountFix())];
     }
