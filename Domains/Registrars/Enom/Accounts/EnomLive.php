@@ -5,13 +5,14 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings,AccountFacts};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SiteSettingMissing;
 /** The site's list is the authority for the built-in live composition: one entry per Live login. No implicit account. */
 final class EnomLive
 {
     public static function site(): string
     {
         try{return AccountBindings::site();}
-        catch(\DomainException){throw new \DomainException('Live sales are not set up on this site yet. Ask your site admin.');}
+        catch(\DomainException){throw new SiteSettingMissing('Live accounts need an https address in app.url in the server config.');}
     }
     public static function deployment(AccountBinding $b): bool
     {return $b->registrarKey==='enom'&&$b->environment===Environment::Live&&config('domains.enom_identity.environment')==='live';}
@@ -20,7 +21,7 @@ final class EnomLive
     public static function entry(#[\SensitiveParameter] string $uid,?AccountFacts $facts=null): array
     {
         self::site();$row=config('domains.enom_live.accounts',[])[$uid]??null;
-        if(!is_array($row)){throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::UNLISTED);}
+        if(!is_array($row)){throw SiteSettingMissing::unlisted('enom');}
         return [...$row,'daily_call_cap'=>ApiCallLimits::read(Environment::Live,$uid,$facts)['day']];
     }
     public static function account(AccountBinding $b,?AccountFacts $facts=null): array
@@ -30,7 +31,7 @@ final class EnomLive
         }
         $accounts=$facts?->accounts??Account::query();
         $a=(clone $accounts)->where('server_id',$b->serverId)->sole();$uid=(string)$a->stable_identity;$row=self::entry($uid,$facts);
-        if(($row['fingerprint']??null)!==$b->fingerprint){throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::UNLISTED);}
+        if(($row['fingerprint']??null)!==$b->fingerprint){throw SiteSettingMissing::unlisted('enom');}
         $b->requireMatch(AccountBindings::binding($a));
         if(($a->live_site??self::site())!==self::site()){throw new \DomainException('This account belongs to another site.');}
         if($accounts->where('registrar_key','enom')->where('environment','test')->pluck('stable_identity')->containsStrict($uid)){

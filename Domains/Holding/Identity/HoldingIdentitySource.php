@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
-use Paymenter\Extensions\Servers\Domains\{Models\Domain, Registrars\Dispatch\Profiles};
+use Paymenter\Extensions\Servers\Domains\{Holding\Adoption\AdoptionSite, Models\Domain, Registrars\Dispatch\Profiles};
 
 /** Derives provenance from retained locked rows, never a caller-provided identity. */
 final class HoldingIdentitySource
@@ -29,7 +29,8 @@ final class HoldingIdentitySource
             || ($h['version'] ?? null) !== 1 || ($h['name'] ?? null) !== $d->domain
             || ($h['native_identity'] ?? null) !== $native || $native['route_action'] !== 'register'
             || ($h['registrar_key'] ?? null) !== $d->registrar_key || ($h['account_fingerprint'] ?? null) !== $d->account_fingerprint
-            || $d->account_fingerprint !== $account->account_fingerprint || ($h['environment'] ?? null) !== 'live' || $account->environment !== 'live'
+            || $d->account_fingerprint !== $account->account_fingerprint || ($h['environment'] ?? null) !== $account->environment
+            || !AdoptionSite::allows($account->environment)
             || ($h['generation'] ?? null) !== $d->authority_generation || $d->authority_generation < 1
             || !is_int($h['confirmed_revision'] ?? null) || $h['confirmed_revision'] < 1
             || !is_bool($h['do_not_renew'] ?? null) || !array_key_exists('cancellation_id', $h)

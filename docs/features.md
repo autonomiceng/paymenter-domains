@@ -188,7 +188,7 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 - registrar.add-funds: Open the registrar's page for adding money.
 - registrar.funds: A warning when the balance is too low for a coming renewal.
 - registrar.requests-off: Turn Registrar requests off, and no order, renewal or change is sent meanwhile.
-- registrar.call-limit: Set how many calls we make to Enom in a day, and in a minute with a test account.
+- registrar.call-limit: Set how many calls we make to Enom in a day and in a minute, and how much of the day domain search may use at each registrar.
 - registrar.calls: See how many calls we made to a registrar today, and what for at NameSilo. (no test yet)
 - setting.suggested-tlds: Choose the TLDs checked beside a search, and their order.
 - setting.price-age: Set after how many hours a price that was not read again is no longer sold.
@@ -224,3 +224,5 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 A line above that is gone, reworded or now without a test needs its own new entry here, on the same branch:
 
     - 2026-12-24 dns.add: what changed. Owner: "their words" Why: the reason
+
+- 2026-12-28 registrar.call-limit: Staff can now also set how much of the day's calls domain search may use. Setting the daily and the per-minute limit stays. Owner: "why is search limit not configuable? it gives me no way to fix search if I wanted to" Why: search paused at a fixed share of the daily limit, and staff could not raise it.

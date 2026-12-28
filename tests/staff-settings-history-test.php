@@ -54,4 +54,17 @@ try{$failed->local(static fn()=>throw new DomainException('Synthetic write failu
 catch(DomainException $e){same('Synthetic write failure',$e->getMessage(),'Write failure retained');}
 tldRefusal(fn()=>$inFlight($failed),'Verified in-flight review required.');
 $failed->local(static fn()=>null); // Failed local transaction rolls key consumption back too.
+// A connection test is audited when it starts, when it has a result and when it ends. Staff read one row for each test.
+$tester=staffUser([Staff::VIEW,Staff::POLICY,Review::permission('probe')]);Auth::setUser($tester);
+$testRows=static function(?string $result,?string $end)use($tester,$server):array {
+    $before=count(TldFacts::accountHistory($server->id));
+    $r=new Review($tester->id,$server->id,null,'probe',Review::ticket($tester->id,$server->id,null,'probe',Review::stamp($server->id,null)),'');
+    $r->local(static fn()=>null,'connection_requested');
+    if($result!==null){DB::transaction(static function()use($r,$result):void {$r->lockActor();$r->lockAccounts();$r->check(true);$r->record($result);});}
+    if($end!==null){$r->finish($end);}
+    $rows=TldFacts::accountHistory($server->id);
+    return [count($rows)-$before,$rows[0]['reason']!==''];
+};
+same([[1,true],[1,true],[1,true],[1,false]],[$testRows('connection_verified','connection_finished'),$testRows('connection_unverified','connection_refused'),$testRows(null,'connection_refused'),$testRows(null,null)],
+    'One row for each test: passed, failed, no answer, and one that never ended');
 echo "Review keys, staff names, reinstall retention and rollback passed.\n";$nativeSuccessful=true;

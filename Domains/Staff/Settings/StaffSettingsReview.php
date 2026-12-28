@@ -7,8 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
 use App\Models\{Role,Server,User};
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Price,SalesPolicy,Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallLimits, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRules, RestoreCost};
@@ -69,7 +68,7 @@ final class StaffSettingsReview
         $locked=static fn($q)=>DB::transactionLevel()>0?$q->lockForUpdate():$q;
         $account=$locked(Account::where('server_id',$server))->first(Account::AUTHORITY_COLUMNS);
         return 'account:'.hash('sha256',json_encode([CatalogueActivation::generation(),$locked(Server::whereKey($server)->toBase())->first(),
-            $account===null?null:[array_diff_key($account->authorityStampAttributes(),['catalogue_defaults'=>true]),ApiCallLimits::forAccount($account)],
+            $account===null?null:[array_diff_key($account->authorityStampAttributes(),['catalogue_defaults'=>true]),RegistrarRegistry::callLimits($account)],
             $locked(self::serverSettings($server))->get()],JSON_THROW_ON_ERROR));
     }
     /** The server's saved settings without its history. */
@@ -208,7 +207,7 @@ final class StaffSettingsReview
                 return $v?['timezone'=>$v->timezone,'lag'=>$v->lagSeconds,'retention'=>$v->retentionSeconds,'vocabulary'=>$v->vocabulary,...(HistoryAcceptances::builtIn($b,$action)?['source'=>'built_in']:[])]:null;}catch(\Throwable){return 'unavailable';}},[\Paymenter\Extensions\Servers\Domains\Data\Action::Register,\Paymenter\Extensions\Servers\Domains\Data\Action::Renew,\Paymenter\Extensions\Servers\Domains\Data\Action::Transfer]),
             'sellers'=>SalesPolicy::when($t,fn($q)=>$q->where('tld',$t->tld))->limit($t?1:0)->lockForUpdate()->get()->map(fn($p)=>['tld'=>$p->tld,'server'=>$p->server_id,'revision'=>$p->revision,'register'=>$p->register_enabled,'transfer'=>$p->transfer_enabled])->all(),
             'prices'=>Price::where('server_id',$server)->when($t,fn($q)=>$q->where('tld',$t->tld))->orderBy('id')->limit($t?12:0)->lockForUpdate()->get()->map(fn($p)=>['id'=>$p->id,'revision'=>$p->revision])->all(),
-            ...($this->action==='call_limits'?['call_limits'=>$a?ApiCallLimits::forAccount($a):null]:[]),
+            ...($this->action==='call_limits'?['call_limits'=>$a?[...(RegistrarRegistry::callLimits($a)??[]),'search'=>CallLimits::search($server)]:null]:[]),
             ...($this->action==='restore_cost'?['restore_cost'=>RestoreCost::read($server)]:[]),
             'live_activation'=>$live,
             'snapshot'=>$this->stampNow()];

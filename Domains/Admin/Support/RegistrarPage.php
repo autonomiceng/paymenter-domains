@@ -46,21 +46,19 @@ trait RegistrarPage
     /** Overview supplies its request's sales snapshot. Other tabs read only what their status needs. */
     protected function saleSnapshots(Account $account): ?array { return null; }
 
-    /** The account and its own state only: Active, Requests off, Not connected or Connection failed. A sale problem
-     * is a notice, never the head. */
+    /** The account and its own state only: Active, Requests off, Not connected or Connection failed, or what a used-up daily limit stopped.
+     * A sale problem is a notice, never the head. */
     protected function head(): Head
     {
         $a = $this->record();
-        $head = Head::make((string) $this->server()->name, Reader::Staff)->tag($a !== null && DemoData::is($a), false)->state(self::headState($this->status()['label']), 'registrar-'.$this->account);
+        $head = Head::make((string) $this->server()->name, Reader::Staff)->tag($a !== null && DemoData::is($a), false)->state($this->headState(), 'registrar-'.$this->account);
         // The registrar and the mode in one badge, always: an account's name may say neither.
         return $a === null ? $head : $head->badge(TldFacts::registrar($a->registrar_key).', '.RegistrarFacts::mode($a), RegistrarFacts::MODE_HELP);
     }
-    private static function headState(string $label): State
+    private function headState(): State
     {
-        return match ($label) {
-            AccountStatus::SET['orders_paused'][0] => State::OrdersPaused, AccountStatus::SET['not_connected'][0] => State::NotConnected,
-            AccountStatus::SET['connection_failed'][0] => State::ConnectionFailed, AccountStatus::SET['sales_off'][0] => State::NotSelling, default => State::Active,
-        };
+        $state = RegistrarFacts::state($this->status());
+        return $state === State::NotForSale ? RegistrarFacts::state(RegistrarFacts::waiting($this->record()) ?? AccountStatus::for('matched')) : $state;
     }
     /** Why a connected account sells nothing, then the hold on its paid orders. */
     protected function notices(): array

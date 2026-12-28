@@ -35,6 +35,7 @@ final class SettingsInventory
     public const LIVE_ACTIVATION = 'domains_live_activation';
     public const BILL_ZONE = 'domains_enom_bill_zone';
     public const RESTORE_COST = 'domains_restore_cost';
+    public const SEARCH_SHARE = 'domains_search_share';
 
     public const HISTORY = 'domains_history_acceptance';
     public const HISTORY_RENEWAL = self::HISTORY.'_renewal';
@@ -79,6 +80,7 @@ final class SettingsInventory
         self::LIVE_ACTIVATION => ['owner'=>'LiveActivation', 'type'=>'encrypted-json', 'default'=>null],
         self::BILL_ZONE => ['owner'=>'EnomBillZones', 'type'=>'encrypted-json', 'default'=>['counts'=>[], 'orders'=>[]]],
         self::RESTORE_COST => ['owner'=>'RestoreCost', 'type'=>'decimal-string', 'default'=>null],
+        self::SEARCH_SHARE => ['owner'=>'CallLimits', 'type'=>'integer-string', 'default'=>40],
     ];
     private const PRODUCT = [
         self::CATALOGUE => ['owner'=>'Projection', 'type'=>'string', 'default'=>null],

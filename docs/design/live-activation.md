@@ -67,7 +67,9 @@ Other calls stop as the day's calls run out, so paid orders, renewals and their 
 always have some left. Counting every call made that day, search and guests' cart checks stop at 40% of the limit, price
 reads at 50%, scheduled refreshes and imports at 60%, signed-in customers' cart checks, price quotes and unpaid invoices
 at 80%. With 20,000 calls that is 8,000, 10,000, 12,000 and 16,000; with 5,000 it is
-2,000, 2,500, 3,000 and 4,000. The bell warns staff at four fifths of the search share. Usage follows the account's
+2,000, 2,500, 3,000 and 4,000. The bell warns staff at four fifths of the search share. Staff set search's share for each
+account in Edit call limits, from 1% to 70% (`CallLimits`). The others are fixed: a search share above 50% or 60% takes the
+calls of price reads or refreshes on a busy day, and 70% still leaves signed-in checkout and paid orders theirs. Usage follows the account's
 stable identity, so a new key gets no fresh calls.
 
 Evidence carries `fingerprint`, `site`, `confirmed_on` (YYYY-MM-DD, not future),

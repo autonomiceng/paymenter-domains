@@ -31,7 +31,7 @@ final class HistoryTable
                 TextColumn::make('change')->label('Change')->wrap(),
                 TextColumn::make('reason')->label('Detail')->wrap()
                     ->extraCellAttributes(['class'=>'domains-history-detail']),
-                TextColumn::make('by')->label('By')->wrap(),
+                OneLine::apply(TextColumn::make('by')->label('By')->tooltip(fn(?string $state)=>OneLine::tip($state,OneLine::PERSON[1])),OneLine::PERSON),
                 OneLine::apply(TextColumn::make('time')->label('Time')->sortable()->default(Missing::LABEL)
                     ->formatStateUsing(fn(string $state)=>$state===Missing::LABEL?$state:Sheet::moment($state))
                     ->color(fn($state)=>$state===Missing::LABEL?Missing::color(Missing::NO_TIME):'gray')->icon(fn($state)=>$state===Missing::LABEL?Missing::icon(Missing::NO_TIME):null)

@@ -19,9 +19,11 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveActivation, RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SiteSettingMissing;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\ImportInventory;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, RegistrarFacts, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{DetailPage,Section};
@@ -95,7 +97,7 @@ class RegistrarAccount extends DetailPage
         if (!$a) {
             // A new server has nothing to show yet: the head's Connect account is the page. What stops connecting is a notice.
             $cause = app(StaffSettingsWrites::class)->connectionAvailable() ? []
-                : [Row::notice('connection-checks', Value::state(State::NotConnected, Reader::Staff, 'Ask your site admin to enable registrar connection checks.'))];
+                : [Row::notice('connection-checks', Value::state(State::NotConnected, Reader::Staff, SiteSettingMissing::registrars()->getMessage()))];
             return array_map(Section::notice(...), [...$this->notice('account'), ...$cause]);
         }
         $this->pause = ($this->status()['paused'] ?? false) ? $this->pauseNotice() : null;
@@ -123,12 +125,14 @@ class RegistrarAccount extends DetailPage
         $checks = $this->checks();
         return [Section::make('System checks', [RegistrarRows::checks([...$checks['failing'], ...$checks['passing']])], null, 'system_checks')];
     }
-    /** On a phone the System checks sit under the whole page, so the head links to them while one needs staff. */
+    /** On a phone the API calls row and the System checks sit far down the page, so the head links to them while one needs staff. */
     protected function head(): Head
     {
-        $failing = count($this->checks()['failing']);
-        return $failing === 0 ? $this->accountHead()
-            : $this->accountHead()->link('Review '.$failing.' '.($failing === 1 ? 'check' : 'checks'), '#content.system_checks', phone: true);
+        $failing = count($this->checks()['failing']);$head = $this->accountHead();
+        $waits = in_array($this->headState(), [State::SearchPaused, State::CallsPaused], true);
+        if ($waits) { $head->link('API calls', '#domains-panel-content-sheet-api-row-api-calls', phone: true); }
+        return $failing === 0 ? $head
+            : $head->link('Review '.$failing.' '.($failing === 1 ? 'check' : 'checks'), '#content.system_checks', phone: true, beside: $waits);
     }
     /** System checks for this account, failing first, without what the page's connection notice already says. @return array{failing:list<array>,passing:list<array>} */
     public function checks(): array
@@ -193,7 +197,7 @@ class RegistrarAccount extends DetailPage
         $out = [];$copy = ($a = $this->record()) !== null && LiveActivation::copyOf($a) !== null;
         foreach ($rows as $r) {
             // On a copy of another site the switch row says whose copy it is and Site setup where to go. A row the copy stops keeps its word and its time, with nothing to press.
-            if ($copy && ($r['value'] === RegistrarFacts::CALLS_UNREAD || in_array(RegistrarRows::value($r)->state, [State::CouldntRead, State::Failed, State::Paused, State::ConnectionFailed], true))) {
+            if ($copy && ($r['value'] === RegistrarFacts::CALLS_UNREAD || in_array(RegistrarRows::value($r)->state, [State::CouldntRead, State::Failed, State::Paused, State::CallsPaused, State::ConnectionFailed], true))) {
                 $r = [...$r, 'cause' => $r['when'] ?? null, 'help' => null, 'action' => null, 'buttons' => []];
             }
             $isSwitch = in_array($r['value'], ['On', 'Off'], true) && (!empty($r['buttons']) || $r['action'] || $r['cause']);
@@ -247,7 +251,7 @@ class RegistrarAccount extends DetailPage
         $rows = [];
         if ($a->environment === 'live') {
             try { $fingerprint = AccountBindings::binding($a)->fingerprint; } catch (\Throwable) { $fingerprint = null; }
-            // The site admin copies it into the site's list of Live accounts.
+            // It goes into the site's list of Live accounts (SiteSettingMissing).
             $copy = $fingerprint === null ? [] : [Sheet::button(Action::make('copy_live_account_id')->label('Copy'))
                 ->extraAttributes(['data-copy' => e($fingerprint)])
                 ->alpineClickHandler('window.navigator.clipboard.writeText($el.dataset.copy)')];
@@ -256,10 +260,20 @@ class RegistrarAccount extends DetailPage
         try { $domains = DomainResource::getUrl('index', ['filters' => ['server_id' => ['value' => (string) $s->id]]]); } catch (\Throwable) { $domains = null; }
         $count = Domain::where('server_id', $s->id)->count();
         $buttons = $count === 0 ? [] : [self::named(Sheet::go('view_domains', 'View', $domains), 'View domains')];
+        $value = $count.' in the shop';
+        $when = null;
         if ($domains !== null && Staff::can(Staff::ADOPT_PREVIEW)) {
+            $check = ImportInventory::lastCheck($a);
+            $left = $check['count'] ?? null;
+            if ($left !== null) {
+                $value .= $left ? ' · '.$left.' to import' : ($check['blocked'] ? ' · '.$check['blocked'].' blocked' : ' · Nothing to import');
+                $when = 'Checked '.StaffTime::at($check['at']).'.';
+            } else {
+                $when = $check ? 'Couldn’t check for imports.' : 'Imports haven’t been checked yet.';
+            }
             $buttons[] = Sheet::go('adopt', 'Import domains', DomainResource::getUrl('adopt', ['account'=>$s->id]));
         }
-        return [...$rows, [...self::fact('Domains', (string) $count), 'buttons' => $buttons], ...$requests];
+        return [...$rows, [...self::fact('Domains', $value, $when), 'buttons' => $buttons], ...$requests];
     }
     private function balanceRows(Account $a): array
     {
@@ -273,7 +287,7 @@ class RegistrarAccount extends DetailPage
             self::fact('Renewal costs', $b['due'], RegistrarFacts::dueLine(RegistrarFacts::dueGap($a, $b)) ?? 'Next 30 days plus unsent renewals'),
         ];
     }
-    /** NameSilo's calls open as a breakdown; Enom's daily limits are edited here. @return list<array> */
+    /** Today's calls with their limits, and for NameSilo the breakdown. A paused row opens the limits at the one that stopped it. @return list<array> */
     private function calls(Account $a): array
     {
         if (!($calls = RegistrarFacts::calls($a))) { return []; }
@@ -281,12 +295,12 @@ class RegistrarAccount extends DetailPage
         // An unlisted Live account has no limits to read, and Site setup says so.
         if ($calls['value'] === RegistrarFacts::CALLS_UNREAD && AccountChecklist::unlisted($a)) { $calls['sub'] = null; }
         $row = [...self::fact('API calls', $calls['value'], $calls['sub'], $calls['help']), 'tone' => $calls['tone'], 'state' => $calls['state']];
-        if (Profiles::of($a->registrar_key)?->editableCallLimits) {
-            $minute = RegistrarFacts::minute($a);
-            // One dialog holds both limits. This row opens it at Calls per minute.
-            $edit = SettingsActions::setup($this->account, $this->reviewStamp, 'call_limits', 'minute'); $waited = $minute['waited'] ?? null;
-            return [[...$row, 'edit' => true, 'buttons' => [$this->setup('call_limits')]], ...($minute === null ? [] : [[...self::fact('Calls this minute', $minute['value'], $waited),
-                'edit' => $waited === null, 'buttons' => [$waited === null ? $edit : Sheet::button($edit->label('Raise limit'))]]])];
+        $editable = Profiles::of($a->registrar_key)?->editableCallLimits;
+        $edit = $this->limits('API calls', match (true) { $calls['state'] === State::SearchPaused => 'search', $editable && $calls['state'] === State::CallsPaused => 'day', default => null });
+        if ($editable) {
+            $minute = RegistrarFacts::minute($a); $waited = $minute['waited'] ?? null;
+            return [[...$row, 'buttons' => [$edit]], ...($minute === null ? [] : [[...self::fact('Calls this minute', $minute['value'], $waited),
+                'buttons' => [$this->limits('Calls this minute', $waited === null ? null : 'minute', 'minute')]]])];
         }
         return [[...$row, 'buttons' => [self::short(Action::make('api_calls')->label('View calls')->modalWidth('md')
             ->modalHeading('API calls, today (UTC)')
@@ -294,7 +308,13 @@ class RegistrarAccount extends DetailPage
                 Staff::requireView();
                 return view('domains::admin.api-calls', ['calls'=>RegistrarFacts::nameSiloCalls($this->record())]);
             })
-            ->modalSubmitAction(false)->modalCancelActionLabel('Close'), 'View')]]];
+            ->modalSubmitAction(false)->modalCancelActionLabel('Close'), 'View'), $edit]]];
+    }
+    /** Edit call limits, opened at $at. $reached is the limit that stopped calls, which the button then offers to raise. */
+    private function limits(string $row, ?string $reached, ?string $at = null): Action
+    {
+        $edit = SettingsActions::setup($this->account, $this->reviewStamp, 'call_limits', $reached ?? $at);
+        return $reached === null ? Sheet::edit($edit, $row) : self::named(Sheet::button($edit->label('Raise limit')), 'Raise limit: '.$row);
     }
     /** The switch row's count of open requests, a button to exactly those rows of the list. Null with none open. */
     private function openRequests(): ?Action

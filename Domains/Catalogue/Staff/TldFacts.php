@@ -279,7 +279,7 @@ final class TldFacts
         }
         if(!Staff::can(Staff::COSTS)){$rows=array_filter($rows,static fn($r)=>$r['action']!=='Edit restore cost');}
         // One row per sync, not one per TLD it wrote.
-        $rows=array_filter($rows,fn($r)=>$r['phase']!=='catalogue_imported');
+        $rows=self::outcomes(array_filter($rows,fn($r)=>$r['phase']!=='catalogue_imported'));
         $names=Staff::can('admin.users.view')?\App\Models\User::whereIn('id',array_column($rows,'actor_id'))->get(['id','first_name','last_name','email'])->mapWithKeys(fn($u)=>[$u->id=>trim($u->first_name.' '.$u->last_name)?:$u->email])->all():[];
         $by=static fn($r)=>$r['actor_id']===null?'System':($names[$r['actor_id']]??'Staff #'.$r['actor_id']);
         $at=static fn($r):string=>\Carbon\CarbonImmutable::parse($r['at'])->toIso8601String();
@@ -296,9 +296,9 @@ final class TldFacts
             if($r['action']==='catalogue_feed'){$detail[]='.'. $r['tld'].': Registrar costs checked.';}
             if($r['action']==='catalogue_facts'){$detail[]='.'. $r['tld'].': Registrar terms and requirements checked.';}
             if($r['action']==='Edit call limits'){
-                foreach(['day'=>'Daily calls','minute'=>'Calls per minute'] as $key=>$label){
+                foreach(['day'=>['Daily calls',''],'search'=>['Domain search','%'],'minute'=>['Calls per minute','']] as $key=>[$label,$unit]){
                     $old=$r['before']['call_limits'][$key]??null;$new=$r['after']['call_limits'][$key]??null;
-                    if($old!==$new){$detail[]=$label.': '.($old??'Missing').' → '.($new??'Missing');}
+                    if($old!==$new){$detail[]=$label.': '.($old===null?'Missing':$old.$unit).' → '.($new===null?'Missing':$new.$unit);}
                 }
             }
             if($r['action']==='Edit restore cost'){
@@ -346,7 +346,7 @@ final class TldFacts
             if($r['action']==='Test connection'){
                 if($phase==='connection_requested'){$change='Connection test';}
                 if($phase==='connection_verified'){$detail[]='Passed';}
-                if($phase==='connection_unverified'){$detail[]='Failed';}
+                if(in_array($phase,['connection_unverified','connection_refused'],true)){$detail[]='Failed';$phase='connection_unverified';}
             }
             if(str_ends_with($phase,'_requested')){$change.=' started';}elseif(str_ends_with($phase,'_refused')){$change.=': refused';}elseif($phase==='publication_completed'){$change.=': publishing finished';}
             $reason=(string)($r['reason']??''); // Catalogue observation audits have no staff-entered reason.
@@ -357,6 +357,17 @@ final class TldFacts
             try{if(!isset($r['unreadable'])){return $line($r);}}catch(\PDOException $e){throw $e;}catch(\Throwable $e){report($e);}
             return ['time'=>$at($r),'change'=>HistoryWords::UNREADABLE,'reason'=>'','by'=>$by($r)];
         },array_reverse(array_values($rows)));
+    }
+    /** A change that asks the registrar first is audited when it starts, when it has a result and when it ends. Staff read one row: the result,
+     * or the last thing known when there is none. */
+    private static function outcomes(array $rows): array
+    {
+        $asked='/^(?:connection|processing|authentication|verification)_(requested|finished|refused)$/D';$results=[];$ends=[];
+        foreach($rows as $r){
+            if(!isset($r['key'])){continue;}
+            if(!preg_match($asked,(string)$r['phase'],$m)){$results[$r['key']]=true;}elseif($m[1]!=='requested'){$ends[$r['key']]=true;}
+        }
+        return array_filter($rows,static fn($r)=>!isset($r['key'])||!preg_match($asked,(string)$r['phase'],$m)||!isset($results[$r['key']])&&($m[1]!=='requested'||!isset($ends[$r['key']])));
     }
     /** Account history: settings and price changes, newest first. Back-to-back system runs of one kind read as one
      * row with a count, so they don't push staff changes off the first page. */
@@ -406,7 +417,7 @@ final class TldFacts
         'encryption_unavailable'=>'Ask your site admin to check the encryption key.',
         'catalogue_acceptance_unavailable'=>'Open TLDs & pricing and save the TLDs for sale for this account.',
         'catalogue_evidence_invalid'=>'Open TLDs & pricing and check the terms for this account.',
-        'catalogue_call_capacity'=>'Ask your site admin to raise our call limit using Edit on API calls.'];
+        'catalogue_call_capacity'=>'Raise the daily call limit with Edit on API calls.'];
     public static function syncStep(?string $code): ?string { return self::SYNC_STEPS[$code]??null; }
     public static function syncCause(?string $code): string { return self::CAUSES[$code]??self::CAUSES['read_exception']; }
     /** The current price sync failure: an active hold, or a retained failure newer than the latest saved prices.

@@ -40,12 +40,13 @@ enum CallConsumer: string
     }
 
     /** One rule for every registrar: a consumer stops once all of the account's calls today reach this percentage, so each keeps
-     * a part the ones before it can't touch. The last part belongs to the calls without a share: paid orders, renewals and
-     * their results, and what customers and staff do on a domain. */
-    private function share(): ?int
+     * a part the ones before it can't touch. Staff set search's own (CallLimits), and one above the fixed shares below costs them
+     * theirs on a busy day. The last part belongs to the calls without a share: paid orders, renewals and their results, and
+     * what customers and staff do on a domain. */
+    private function share(\Closure $search): ?int
     {
         return match ($this) {
-            self::Storefront => 40,
+            self::Storefront => $search(),
             self::Catalogue => 50,
             self::Holding, self::Discovery => 60,
             self::Cart => 80,
@@ -55,8 +56,10 @@ enum CallConsumer: string
         };
     }
 
-    /** The calls of the day at which this consumer stops, or null when only the whole limit stops it. */
-    public function limit(int $daily): ?int { return ($share = $this->share()) === null ? null : intdiv($daily, 100) * $share + intdiv($daily % 100 * $share, 100); }
+    /** The calls of the day at which this consumer stops, or null when only the whole limit stops it. $search gives the account's
+     * saved share and is asked for search alone, so no other call waits for that setting.
+     * @param \Closure(): int $search */
+    public function limit(int $daily, \Closure $search): ?int { return ($share = $this->share($search)) === null ? null : intdiv($daily, 100) * $share + intdiv($daily % 100 * $share, 100); }
 
     /** Whether to start this work now. Only advice: the reservation of each call decides. An unreadable count lets the work start. */
     public function open(AccountBinding $binding): bool

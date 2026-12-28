@@ -12,22 +12,15 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SiteSettingMissing;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 /** Local readiness and retained receipts only. No transport, feature writes or processing authority. */
 final class LiveActivation
 {
     public const KEY=SettingsInventory::LIVE_ACTIVATION;
     public const FEATURES=['registration','renewal','management','transfer'];
-    /** The site lists this account without a daily call or spend limit. */
-    public const LIMITS='Ask your site admin to set this account’s daily limits.';
     public const LOGIN_REFUSED='API credentials rejected.';
     public const LOGIN_MISSING='No API credentials saved.';
-    /** The site's list has no row for this Live account. The page and a refused write say the same. */
-    public const UNLISTED='Ask your site admin to add this Live account and set its daily limits.';
-    /** The registrar's dated reply is missing or says nothing about what is asked. The page and a refused write say the same.
-     * $about names the subject where no heading does. */
-    public static function replyMissing(string $registrar,?string $about=null): string
-    {return 'Ask your site admin to record '.$registrar.'’s reply'.($about===null?'':' about '.$about).' and its date.';}
     private const HISTORY='order history';
     /** The one question about a copied site: the host this Live account was connected on, when this site is another. Null on its own site. */
     public static function copyOf(Account $a): ?string
@@ -49,7 +42,7 @@ final class LiveActivation
         $e=$this->provider->account($b)['evidence']??null;
         if(!is_array($e)||($e['fingerprint']??null)!==$b->fingerprint||($e['site']??null)!==$this->provider->site()||!$this->dated($e)
             ||($e['currency']??null)!=='USD'||($e['complete_history']??null)!==true){
-            throw new \DomainException(self::replyMissing($this->provider->label(),self::HISTORY));
+            throw SiteSettingMissing::reply($b->registrarKey,$this->provider->label(),self::HISTORY);
         }
         $this->provider->requireControls($e);
         return $e;
@@ -67,7 +60,7 @@ final class LiveActivation
         try{
             if(!is_array($h)||!is_string($h['timezone']??null)||!is_int($h['lag']??null)||!is_int($h['retention']??null)){throw new \DomainException;}
             return new HistoryAcceptance($b,$h['timezone'],$h['lag'],$h['retention'],$b->registrarKey.'_'.$feature.'_v1');
-        }catch(\Throwable){throw new \DomainException(self::replyMissing($this->provider->label(),self::HISTORY));}
+        }catch(\Throwable){throw SiteSettingMissing::reply($b->registrarKey,$this->provider->label(),self::HISTORY);}
     }
     /** Whether the site's dated answer covers this feature. Transfers ask at every send. */
     public function answered(AccountBinding $b,string $feature): bool
@@ -85,7 +78,7 @@ final class LiveActivation
         if(!$this->provider->deployment($h->binding)){return;} // Standalone driver contracts do not grant managed Live authority.
         $feature=match($h->vocabulary){$h->binding->registrarKey.'_registration_v1'=>'registration',$h->binding->registrarKey.'_renewal_v1'=>'renewal',$h->binding->registrarKey.'_transfer_v1'=>'transfer',default=>throw new \DomainException('Live registrar history required.')};
         $expected=$this->history($h->binding,$this->evidence($h->binding),$feature);
-        if([$h->timezone,$h->lagSeconds,$h->retentionSeconds]!==[$expected->timezone,$expected->lagSeconds,$expected->retentionSeconds]){throw new \DomainException('Live history changed. Ask your site admin to check the dated '.$this->provider->label().' answer before saving.');}
+        if([$h->timezone,$h->lagSeconds,$h->retentionSeconds]!==[$expected->timezone,$expected->lagSeconds,$expected->retentionSeconds]){throw new \DomainException('Live history changed. Check '.$this->provider->label().'’s dated reply in the server config before saving.');}
     }
     /** The saved approval still names this account, mode, login and site. A change to any of them reads as off,
      * and so does an account outside the site's Live runtime or one whose daily limits can't be read: it could send nothing. */
@@ -123,7 +116,7 @@ final class LiveActivation
     public function limits(AccountBinding $b): void
     {
         $c=$this->provider->account($b);$calls=$c['daily_call_cap']??null;$spend=$c['daily_spend_limit_usd']??null;
-        if(!is_int($calls)||$calls<1||!is_string($spend)||!preg_match('/^(?:0|[1-9][0-9]{0,8})\.[0-9]{1,6}$/D',$spend)||(float)$spend<=0){throw new \DomainException(self::LIMITS);}
+        if(!is_int($calls)||$calls<1||!is_string($spend)||!preg_match('/^(?:0|[1-9][0-9]{0,8})\.[0-9]{1,6}$/D',$spend)||(float)$spend<=0){throw SiteSettingMissing::limits($b->registrarKey);}
     }
     /** Rechecked inside the review mutex. This also drives the page, so every refusal has a next step. */
     public function problems(Account $a,array $features,\Closure $priceReadiness): array
@@ -138,12 +131,12 @@ final class LiveActivation
         if($status!=='matched'){$missing[]=$status==='credentials_missing'?self::LOGIN_MISSING:self::LOGIN_REFUSED;}
         $check(function()use($a,$b):void {
             // An account the site's list doesn't hold is already named by its limits above.
-            if($this->provider->enabled($b,'catalogue')&&!app(RuntimePorts::class)->accepted($a)){throw new \DomainException('Your site admin must finish Site setup.');}
+            if($this->provider->enabled($b,'catalogue')&&!app(RuntimePorts::class)->accepted($a)){throw new \DomainException('Site setup isn’t finished. See System checks.');}
         });
         if(StaffSettingsWrites::workerBlocker()!==null||!$this->workerReady()){
-            $missing[]='The background worker is not running. Your site admin can start it.';
+            $missing[]='The background worker is not running. Start the scheduler and the queue worker.';
         }
-        if(NativePaidHooks::serviceMissing()!==[]){$missing[]='Payment updates aren’t reaching Domains. Ask your site admin to check the worker.';}
+        if(NativePaidHooks::serviceMissing()!==[]){$missing[]='Payment updates aren’t reaching Domains. Check the queue worker.';}
         if(!Currency::where('code','USD')->exists()){$missing[]='Add USD in Currencies.';}
         $balance=$this->balance($a);
         if(!$balance||$balance->currency!=='USD'||$balance->amount===null||$balance->last_error_code!==null||!$balance->read_at||(int)$balance->read_at>$now->getTimestamp()||(int)$balance->read_at<$now->getTimestamp()-86400){$missing[]='Couldn’t read the balance. Try again.';}

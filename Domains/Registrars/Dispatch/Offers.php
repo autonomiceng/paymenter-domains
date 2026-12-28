@@ -70,7 +70,7 @@ final class Offers
 
     public static function enomTestFacts(?Account $account, ?string $login = null): string
     {
-        return TestReservationPolicy::facts($account ? TestReservationPolicy::login($account) : $login);
+        return TestReservationPolicy::facts($account ? TestReservationPolicy::login($account) : $login, $account !== null);
     }
 
     /** The daily call and spend limits that reserve this account's sends. */

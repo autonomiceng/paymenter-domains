@@ -89,12 +89,6 @@
   "Registrars\\Enom\\Accounts\\EnomSendRefused",
   "Registrars\\Enom\\Accounts\\EnomWriteSend"
  ],
- "Staff/Settings/StaffSettingsReview.php": [
-  "Registrars\\Enom\\Accounts\\ApiCallLimits"
- ],
- "Staff/Settings/StaffSettingsWrites.php": [
-  "Registrars\\Enom\\Accounts\\ApiCallLimits"
- ],
  "Storefront/Checkout/CartHandoffFailure.php": [
   "Registrars\\Enom\\Accounts\\EnomSendRefused"
  ],

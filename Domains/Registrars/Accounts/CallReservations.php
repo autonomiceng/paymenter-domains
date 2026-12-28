@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CallRefused,Dispatch\CallConsumer};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CallRefused,Dispatch\CallConsumer,Dispatch\CallLimits};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,CallReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,Money};
@@ -60,7 +60,8 @@ final class CallReservations
      * its account will use. */
     public static function reserveLogin(string $provider, #[\SensitiveParameter] string $identity, array $limits, CallConsumer $consumer, Environment $environment = Environment::Live): string
     {
-        return self::take($consumer, static fn (): array => [$limits, self::key($provider, $identity, $environment), self::windowed($provider, $environment)], null)[0];
+        return self::take($consumer, static fn (): array => [$limits, self::key($provider, $identity, $environment), self::windowed($provider, $environment),
+            static fn (): int => CallLimits::loginSearch($provider, $identity, $environment)], null)[0];
     }
 
     /** The return callback owns only this unsent call's usage, including its original day's spend and share. */
@@ -74,23 +75,24 @@ final class CallReservations
     private function allocate(AccountBinding $binding, CallConsumer $consumer, ?Money $cost, ?string $command = null): array
     {
         return self::take($consumer, fn (): array => [$this->policy->limits($binding), $this->account($binding),
-            self::windowed($binding->registrarKey, $binding->environment)], $cost, $command);
+            self::windowed($binding->registrarKey, $binding->environment), static fn (): int => CallLimits::search($binding->serverId)], $cost, $command);
     }
 
-    /** One conditional update takes the call from the limits and the counter $entry names: [limits, counter key, first-use windows].
+    /** One conditional update takes the call from the limits and the counter $entry names: [limits, counter key, first-use windows,
+     * search's share].
      * The consumer's share of the day is held here and nowhere else, so no path to a registrar can pass it. */
     private static function take(CallConsumer $consumer, \Closure $entry, ?Money $cost, ?string $command = null): array
     {
         try {
             OperationClaims::outside();
-            [$row,$key,$windowed]=$entry();$limit=$row['daily_call_cap']??0;$spend=$row['daily_spend_limit_usd']??'0.00';
+            [$row,$key,$windowed,$search]=$entry();$limit=$row['daily_call_cap']??0;$spend=$row['daily_spend_limit_usd']??'0.00';
             if(!is_int($limit)||$limit<1||!is_string($spend)||$cost!==null&&$cost->currency!=='USD'){throw new CallRefused;}
             $ceiling=self::micros($spend);$amount=$cost?self::micros($cost->amount):0;
             if($amount>$ceiling){throw new CallRefused(spend:true,aboveCeiling:true);}
             $minute=$row['reserve_minute']??null;
             if ($windowed !== ($minute instanceof \Closure) || ($windowed && $command !== null)) { throw new CallRefused; } // First-use windows never refund attempts.
             $day=$windowed ? CallWindows::day() : self::day();
-            $share=$consumer->limit($limit);$limit=$share??$limit;
+            $share=$consumer->limit($limit,$search);$limit=$share??$limit;
             DB::table(EnomLiveCallSchema::TABLE)->insertOrIgnore(['account'=>$key,'day'=>$day,'used'=>0,'spend_micros'=>0]);
             $row = DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>$key, 'day'=>$day]);
             $query = (clone $row)->where('used','<',$limit)->where('spend_micros','<=',$ceiling-$amount);
@@ -156,10 +158,12 @@ final class CallReservations
         return CallWindows::read($locked->first(static fn ($row) => $row->used));
     }
 
-    /** As for reserveLogin(), the first credential check may predate the account. */
-    public static function loginUsage(string $provider, #[\SensitiveParameter] string $identity, Environment $environment): int
+    /** As for reserveLogin(), the first credential check may predate the account. 'until' is when a started 24-hour window ends.
+     * @return array{used:int,until:?int} */
+    public static function loginUsage(string $provider, #[\SensitiveParameter] string $identity, Environment $environment): array
     {
-        return (int)(self::counts(self::key($provider, $identity, $environment), self::windowed($provider, $environment))->used ?? 0);
+        $counts = self::counts(self::key($provider, $identity, $environment), self::windowed($provider, $environment));
+        return ['used'=>(int)($counts->used ?? 0), 'until'=>$counts instanceof CallWindows && $counts->used > 0 ? $counts->dayUntil : null];
     }
 
     private static function counts(string $key, bool $windowed): ?object
@@ -183,7 +187,7 @@ final class CallReservations
             if($windowed && $limit===0){return 0;}
             if(!is_int($limit)||$limit<1){throw new CallRefused;}
             $row=self::counts($this->account($binding), $windowed);
-            return max(0,($consumer->limit($limit)??$limit)-(int)($row->used??0));
+            return max(0,($consumer->limit($limit,static fn():int=>CallLimits::search($binding->serverId))??$limit)-(int)($row->used??0));
         }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new CallRefused;}
     }
     /** @return array{used:int,spend_micros:int} Current counters, with no write or new send authority. */

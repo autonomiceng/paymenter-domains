@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
-use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionReader};
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionReader, ImportInventory};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver, NameSiloAdoptionReader};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext, TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
@@ -21,7 +21,13 @@ use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 
-extract(adoptionCommitFixture(nameSiloLocal:false)); staffPanel();
+$render = isset($argv[1]) && is_dir($argv[1]);
+$environment = $render ? Environment::Test : Environment::Live;
+extract(adoptionCommitFixture($environment, nameSiloLocal:false));
+if ($render) {
+    require_once __DIR__.'/Support/staff-tlds.php';
+    tldPanel();
+} else { staffPanel(); }
 app()->instance(AdoptionReader::class, $reader); app()->instance(AdoptionCommit::class, $commit); app()->instance(Clock::class, $clock);
 app()->instance(AccountBindings::class, $bindings);
 $ns = Account::where('registrar_key','namesilo')->sole()->server_id;
@@ -48,7 +54,7 @@ $otherWire = new class implements DeadlineTransport {
 $registry->register('namesilo',['token'],new class implements AccountVerifier {
     public function verify(Environment $environment, array $credentials): string { return $credentials['token']; }
 },fn () => throw new LogicException,adoptionReaderFactory:NameSiloAdoptionReader::factory(fn ($b)=>new Driver(new Client($b,'placeholder-import-key',$otherWire),clock:$clock)));
-$bindings->configure($ns,'namesilo',Environment::Live,['token'=>'account-namesilo']);
+$bindings->configure($ns,'namesilo',$environment,['token'=>'account-namesilo']);
 foreach ([$enom=>'Enom',$ns=>'NameSilo'] as $id=>$label) { App\Models\Server::whereKey($id)->update(['name'=>$label]); }
 $list = static function (array $names) use ($wire): void {
     $rows = ''; $count = count($names);
@@ -60,7 +66,7 @@ $list(['example','studio-placeholder']);
 $draw = fn ($user) => Livewire::actingAs($user)->test(AdoptDomain::class);
 $open = fn ($user) => $draw($user)->call('scan')->call('scan');
 $full = staffUser([...$permissions,'admin.orders.create','admin.services.create','admin.users.view']);
-if (isset($argv[1]) && is_dir($argv[1])) {
+if ($render) {
     require_once __DIR__.'/Support/panel-render.php';
     require_once __DIR__.'/Support/render-artifacts.php';
     panelTheme(getenv('PAYMENTER_TEST_FIXTURE'));
@@ -71,9 +77,21 @@ if (isset($argv[1]) && is_dir($argv[1])) {
         if (!$states || in_array($name, explode(',', $states), true)) { writePanelPage($argv[1].'/'.$name.'.html', $page); }
     };
     config(['domains.adoption.enabled'=>false]);
+    $otherWire->down = false;
+    $otherWire->names = ['garden.com','studio-placeholder.com'];
+    foreach (['paid','cancelled'] as $status) {
+        $invoice = App\Models\Invoice::create(['user_id'=>$owner->id,'currency_code'=>'USD','status'=>$status]);
+        App\Models\InvoiceItem::create(['invoice_id'=>$invoice->id,'reference_type'=>$service->getMorphClass(),'reference_id'=>$service->id,
+            'description'=>'Historical registration','quantity'=>1,'price'=>'10.00']);
+    }
     $preview = $open(staffUser([Staff::VIEW,Staff::ADOPT_PREVIEW,'admin.users.view']));
-    $capture('preview',$preview->call('choose',$enom,'example.com')->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready'));
-    config(['domains.adoption.enabled'=>true]);
+    $capture('existing-list',$preview);
+    $otherWire->names = ['garden.com'];
+    $otherWire->down = true;
+    $capture('existing',$preview->call('choose',$enom,'example.com'));
+    $capture('preview',$preview->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready'));
+    config(['domains.adoption.enabled'=>true,'domains.test_payments'=>true]);
+    $capture('history',$open($full)->call('choose',$enom,'example.com')->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready'));
     DB::table('properties')->where('id',$property->id)->update(['key'=>'other']);
     DB::table('domains_prices')->where('action','renew')->update(['cost_enabled'=>null]);
     $offline = $open($full);
@@ -82,13 +100,22 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     $otherWire->down = false;
     $page = $draw($full); $capture('loading',$page);
     $capture('list',$page->call('scan')->call('scan'));
-    $page->call('choose',$ns,'garden.com')->set('customer',(string)$owner->id);
+    $capture('choose',$page->call('choose',$ns,'garden.com'));
+    $page->set('customer',(string)$owner->id)->set('originalOrderDate','2022-04-12');
     $capture('check',$page);
     $page->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready');
     $capture('review',$page); $capture('priced',$page->set('standard',true));
     $show = fn () => $open($full)->call('choose',$enom,'example.com')->set('customer',(string)$owner->id)
         ->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready');
+    config(['domains.test_payments'=>false]);
+    $capture('blocked',$show());
+    config(['domains.test_payments'=>true]);
     $capture('enom',$show());
+    $capture('stopped',$show()->call('cancel')->set('stop',true)->call('check'));
+    $wire->payloads['GetRenew'] = '<auto-renew>true</auto-renew>';
+    $capture('refused',$open($full)->call('choose',$enom,'example.com')->set('customer',(string)$owner->id)
+        ->set('reason','Matched the original order.')->call('check'));
+    $wire->payloads['GetRenew'] = '<auto-renew>false</auto-renew>';
     App\Models\Server::whereKey($enom)->update(['name'=>'Enom annual registrations']);
     $capture('long',$show());
     App\Models\Server::whereKey($enom)->update(['name'=>'Enom']);
@@ -102,6 +129,8 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     app()->instance(OwnedDomains::class, new OwnedDomains($clock, new OwnerPorts()));
     $capture('notice',Livewire::actingAs($full)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,
         ['record'=>$late->get('adoptedId')])->assertSuccessful());
+    $viewer = staffUser([...$permissions, Staff::POLICY]);
+    $capture('account',Livewire::actingAs($viewer)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$enom])->assertSuccessful());
     $list([]); $otherWire->names = [];
     $capture('empty',$open($full));
     $nativeSuccessful=true; return;
@@ -109,6 +138,8 @@ if (isset($argv[1]) && is_dir($argv[1])) {
 $draw(staffUser([Staff::VIEW]))->assertForbidden();
 $draw(staffUser([Staff::ADOPT_PREVIEW]))->assertForbidden();
 same([], $wire->calls, 'No discovery without view and preview');
+$last = fn ($id) => ImportInventory::lastCheck(Account::where('server_id',$id)->sole());
+same(null, $last($enom), 'No inventory known before a scan');
 $first = $draw($staff)->assertSuccessful();
 same([0,0], [count($wire->calls),$otherWire->calls], 'Opening the import page reads neither registrar');
 $first->call('scan');
@@ -133,6 +164,7 @@ $before = [count($wire->calls), $otherWire->calls];
 $page->call('scan')->assertSuccessful()->assertDontSee($owner->email)->assertDontSee('PRIVATE');
 same([$before[0], $before[1]+1], [count($wire->calls), $otherWire->calls], 'Second load reads only NameSilo');
 expect(isset($page->get('accounts')[$ns]['error']), 'One account down');
+same([2,null], [$last($enom)['count'],$last($ns)['count']], 'Count only actionable registrar rows, with no count on a failed scan');
 same($service->id, $page->get('rows')[$enom]['example.com']['service'], 'import.list: Matching service on the other account is usable');
 same($listed+1, $used(), 'List charged to the background reads');
 $callsBeforeSearch = [count($wire->calls), $otherWire->calls];
@@ -171,15 +203,20 @@ $usage->update(['used'=>1,'leases'=>'[]']);
 same([], AdoptDomain::customerOptions($owner->email), 'No user access finds nothing by email');
 same([], AdoptDomain::customerOptions($owner->first_name), 'No user access finds nothing by name');
 same([$owner->id => 'Customer #'.$owner->id], AdoptDomain::customerOptions((string) $owner->id), 'ID lookup hides details');
+// A local service can be reviewed even if the registrar's inventory omitted its name.
+$list(['studio-placeholder']);
 $withUsers = $open($full)->assertSee($owner->email);
 expect(str_contains(AdoptDomain::customerOptions($owner->email)[$owner->id], $owner->email), 'User access finds the email');
 $withUsers->call('mountAction',"choose{$ns}_0",[],['schemaComponent'=>"content.account$ns.notice-choose$ns-0.notice-choose$ns-0-actions"])
-    ->assertSet('target.name','garden.com')->set('customer',(string)$owner->id)->assertSee($owner->email)->set('reason','Matched order')
+    ->assertSet('target.name','garden.com')->assertDontSee('example.com')->set('customer',(string)$owner->id)->assertSee($owner->email)->set('reason','Matched order')
+    ->set('originalOrderDate','2030-01-01')->call('check')->assertHasErrors('originalOrderDate')
+    ->set('originalOrderDate','2025-02-29')->call('check')->assertHasErrors('originalOrderDate')
+    ->set('originalOrderDate','2021-03-04')
     ->call('mountAction','check',[],['schemaComponent'=>"content.account$ns.importActions"])
     ->assertSet('review.code','ready')->assertSet('standard',false)->set('standard',true)->call('mountAction','cancel',[],['schemaComponent'=>'content.importActions'])
-    ->assertSet('reason','Matched order')->assertSet('customer',(string)$owner->id)->assertSet('ticket',null)->assertSet('standard',false);
+    ->assertSet('originalOrderDate','2021-03-04')->assertSet('reason','Matched order')->assertSet('customer',(string)$owner->id)->assertSet('ticket',null)->assertSet('standard',false);
 Livewire::actingAs($staff);
-$page->call('choose',$enom,'example.com')->call('check')->assertHasErrors(['reason']);
+$page->call('choose',$enom,'example.com')->set('originalOrderDate','2021-03-04')->call('check')->assertHasErrors(['reason','originalOrderDate'])->set('originalOrderDate',null);
 $page->set('reason','<script>alert(1)</script> Verified native service')->set('stop',true)->call('check')->assertHasNoErrors()->assertSet('review.details.do_not_renew',true);
 $html = $page->html(); $a = decrypt($page->get('ticket'));
 expect(!str_contains($html, '<script>alert(1)</script>'), 'Entered reason is escaped in the staff review');
@@ -202,6 +239,7 @@ $page->call('check')->assertSet('review.code','ready');
 $calls = count($wire->calls); $money = scenarioMoney();
 $page->call('mountAction','confirm',[],['schemaComponent'=>'content.importActions'])->assertHasNoErrors()->assertSet('ticket',null);
 $d=Domain::sole();
+same(1,$last($enom)['count'],'Import of an unlisted service leaves the other available name in the count');
 same([$service->id,$d->id], [$d->service_id,$page->get('adoptedId')], 'Reuses the matching service');
 expect(!isset($page->get('rows')[$enom]['example.com']), 'Completed domain removed');
 same($calls+4, count($wire->calls), 'Confirmation checks registrar again'); same($money, scenarioMoney(), 'No money moves');

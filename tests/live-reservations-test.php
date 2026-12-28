@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,Money}
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer, CallLimits};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{ApiCallLimits, EnomLive, EnomSendRefused};
@@ -85,7 +85,8 @@ DB::table(EnomLiveCallSchema::TABLE)->insert(['account'=>hash('sha256',"namesilo
 $restored=$account('namesilo','restored-local-account');$restoredCalls=new CallReservations($policy);
 same(['used'=>3,'spend_micros'=>900000],$restoredCalls->usage($restored),'A new local binding retains prior usage by stable identity');
 $restoredCalls->reserve($restored, CallConsumer::Staff, new Money('0.10','USD'));$refuses(fn()=>$restoredCalls->reserve($restored, CallConsumer::Staff));
-same([4,5534023222112865484],[CallConsumer::Holding->limit(7),CallConsumer::Holding->limit(PHP_INT_MAX)],'A share is exact for any limit');
+$unasked=static fn():int=>throw new LogicException('Only search asks for its saved share');
+same([null,4,5534023222112865484],[CallConsumer::Registration->limit(7,$unasked),CallConsumer::Holding->limit(7,$unasked),CallConsumer::Holding->limit(PHP_INT_MAX,$unasked)],'A share is exact for any limit, and paid orders have none to read');
 // Each kind of read stops at its own point of one day's calls, for either provider, and orders keep the rest.
 $sharePolicy=new class implements CallReservationPolicy {
     public function limits(AccountBinding $binding):array {return ['daily_call_cap'=>100,'daily_spend_limit_usd'=>'1.00'];}
@@ -120,13 +121,13 @@ Account::withVerifiedBindingWrite(fn()=>Account::where('server_id',$capped->serv
 config(['domains.enom_live.accounts.live-cap-uid'=>['fingerprint'=>$capped->fingerprint,'daily_call_cap'=>6,'daily_spend_limit_usd'=>'25.00']]);
 EnomLiveCalls::reserve($capped, CallConsumer::Staff);EnomLiveCalls::reserve($capped, CallConsumer::Staff);
 $ticket=Review::ticket($staff->id,$capped->serverId,null,'call_limits',Review::stamp($capped->serverId,null));
-ApiCallLimits::save(new Review($staff->id,$capped->serverId,null,'call_limits',$ticket,'Adjust our Live runaway guard'),['day'=>1,'minute'=>3]);
+CallLimits::save(new Review($staff->id,$capped->serverId,null,'call_limits',$ticket,'Adjust our Live runaway guard'),['day'=>1,'minute'=>3]);
 $limit=null;try{EnomLiveCalls::reserve($capped, CallConsumer::Staff);}catch(EnomSendRefused $error){$limit=$error->cause();}
 same('call_cap_reached:1',$limit,'A lowered Live cap counts for the next reservation and names itself');
 $row=static fn()=>Account::where('server_id',$capped->serverId)->sole();
 same([['day'=>1,'minute'=>3],true],[ApiCallLimits::forAccount($row()),RegistrarFacts::minute($row())!==null],'A Live account has its own calls per minute, and the page shows them');
-$save=static function(array $limits)use($staff,$capped):void {ApiCallLimits::save(new Review($staff->id,$capped->serverId,null,'call_limits',Review::ticket($staff->id,$capped->serverId,null,'call_limits',Review::stamp($capped->serverId,null)),'Adjust our Live runaway guard'),$limits);};
-$save(['day'=>1,'minute'=>600]);
+$save=static function(array $limits)use($staff,$capped):void {CallLimits::save(new Review($staff->id,$capped->serverId,null,'call_limits',Review::ticket($staff->id,$capped->serverId,null,'call_limits',Review::stamp($capped->serverId,null)),'Adjust our Live runaway guard'),$limits);};
+$save(['day'=>1,'minute'=>600,'search'=>70]);
 same(['{"day":1}',['day'=>1,'minute'=>600]],[json_encode(json_decode((string)DB::table('domains_accounts')->where('server_id',$capped->serverId)->value('call_limits'),true)),ApiCallLimits::forAccount($row())],'The default is not saved, so the version before can read the row');
 same(['25.00',2],[EnomLive::account($capped)['daily_spend_limit_usd'],(int)DB::table(EnomLiveCallSchema::TABLE)->where('account',hash('sha256','live-cap-uid'))->value('used')],
     'Lowering keeps the spend ceiling and never resets reservations');

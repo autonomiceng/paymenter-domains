@@ -12,13 +12,13 @@ use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Price};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
-use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus, StaffTime};
+use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus, StaffTime, State};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, CallReservations, RegistrarBalances};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, SiteSettingMissing};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, CallConsumer, Offers, Profiles, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, CallLimits, Offers, Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
@@ -59,13 +59,16 @@ final class RegistrarFacts
         return Account::where('server_id',$server)->addSelect(['login_refused'=>DB::table('domains_read_budgets')->select('login_refused')
             ->whereColumn('server_id','domains_accounts.server_id')])->first();
     }
+    public static function off(string $registrar): string
+    { return TldFacts::registrar($registrar).' is off on this site.'; }
+
     /** The account's own state. A request that needs review shows on the Registrar requests row, not here.
      * @return array{label:string,tone:string,reason:?string} */
     public static function status(Server $server, ?Account $account, ?\Closure $sales = null): array
     {
         $configuration=app(AccountBindings::class)->configurationStatus((int)$server->id);
         if ($configuration==='configuration_unavailable'&&$account&&!app(AccountBindings::class)->hasRegistrar($account->registrar_key)) {
-            return AccountStatus::paused(TldFacts::registrar($account->registrar_key).' is off in this site’s configuration.','Your site admin can turn it on.','Off in site settings', false);
+            return AccountStatus::paused(self::off($account->registrar_key),'Set '.SiteSettingMissing::environmentKey($account->registrar_key).' to '.$account->environment.' in the server config.','Off in site settings', false);
         }
         if ($configuration!=='matched'||!$account) { return AccountStatus::for($configuration); }
         $refusal=array_key_exists('login_refused',$account->getAttributes())?$account->login_refused:AccountReadBudget::loginRefused((int)$server->id);
@@ -74,7 +77,14 @@ final class RegistrarFacts
         if (DemoData::paused($account)) { return AccountStatus::for($configuration,false,AccountStatus::DEMO_PAUSED); }
         if (Accounts::salesStop($account)===RuntimeReason::SalesOff) { return AccountStatus::salesOff(); }
         if ($account->processing_enabled&&($why=self::notSelling($account, $sales))!==null) { return AccountStatus::notSelling($why); }
-        return AccountStatus::for($configuration,(bool)$account->processing_enabled);
+        return ($account->processing_enabled?self::waiting($account):null)??AccountStatus::for($configuration,(bool)$account->processing_enabled);
+    }
+    /** The status of an account whose search, or every call, waits for the daily limit to reset. Null while calls go out. */
+    public static function waiting(Account $account): ?array
+    {
+        $calls=self::calls($account);
+        $key=match($calls['state']??null){State::SearchPaused=>'search_paused',State::CallsPaused=>'calls_paused',default=>null};
+        return $key===null?null:AccountStatus::waiting($key,'API calls: '.$calls['value'].'. '.$calls['sub']);
     }
     /** What the registrar refused, the step when the fix is in its own account, and the refusal in a few words. @return array{string,?string,string} */
     public static function refusedLogin(string $registrar, ?string $refusal): array
@@ -156,15 +166,17 @@ final class RegistrarFacts
     }
     /** Add funds and balance checks apply once the account is set up and its server is on. */
     /** The state word for an account's status, from the words the account status carries. */
-    public static function state(array $status): \Paymenter\Extensions\Servers\Domains\Presentation\State
+    public static function state(array $status): State
     {
         return match ($status['label']) {
-            AccountStatus::SET['orders_paused'][0] => \Paymenter\Extensions\Servers\Domains\Presentation\State::OrdersPaused,
-            AccountStatus::SET['sales_off'][0] => \Paymenter\Extensions\Servers\Domains\Presentation\State::NotSelling,
-            AccountStatus::SET['not_selling'][0] => \Paymenter\Extensions\Servers\Domains\Presentation\State::NotForSale,
-            AccountStatus::SET['not_connected'][0] => \Paymenter\Extensions\Servers\Domains\Presentation\State::NotConnected,
-            AccountStatus::SET['connection_failed'][0] => \Paymenter\Extensions\Servers\Domains\Presentation\State::ConnectionFailed,
-            default => \Paymenter\Extensions\Servers\Domains\Presentation\State::Active,
+            AccountStatus::SET['orders_paused'][0] => State::OrdersPaused,
+            AccountStatus::SET['sales_off'][0] => State::NotSelling,
+            AccountStatus::SET['not_selling'][0] => State::NotForSale,
+            AccountStatus::SET['not_connected'][0] => State::NotConnected,
+            AccountStatus::SET['connection_failed'][0] => State::ConnectionFailed,
+            AccountStatus::SET['search_paused'][0] => State::SearchPaused,
+            AccountStatus::SET['calls_paused'][0] => State::CallsPaused,
+            default => State::Active,
         };
     }
     public static function connected(?Account $account, array $status): bool
@@ -172,7 +184,7 @@ final class RegistrarFacts
     public static function mode(?Account $account): ?string
     { return $account?($account->environment==='live'?'Live':'Test'):null; }
     /** The balance facts every page reads; 'missing' is the State for a balance it can't show (RegistrarBalances::facts).
-     * @return array{value:?string,checked:?int,attempted:?int,low:bool,missing:?\Paymenter\Extensions\Servers\Domains\Presentation\State,cause:?string,due:string,without_cost:int,funds:?string} */
+     * @return array{value:?string,checked:?int,attempted:?int,low:bool,missing:?State,cause:?string,due:string,without_cost:int,funds:?string} */
     public static function balance(Account $account,array $status=[]): array
     {
         $f=RegistrarBalances::facts($account,app(Clock::class)->now(),$status['paused']??false);
@@ -225,44 +237,53 @@ final class RegistrarFacts
     }
 
     private const LIMIT_UNSET='Daily call limit not set.';
-    /** Each Enom login shares our saved cap; TEST uses a 24-hour window and Live resets at UTC midnight. A reached limit reads Paused,
+    /** Each Enom login shares our saved cap; TEST uses a 24-hour window and Live resets at UTC midnight, which staff read in their own time. A reached limit reads All calls paused,
      * because calls resume by themselves; a missing or 0 limit stays Failed, because staff must fix it.
-     * @return ?array{value:?string,tone:?string,state:?\Paymenter\Extensions\Servers\Domains\Presentation\State,sub:?string,help:?string} */
+     * @return ?array{value:?string,tone:?string,state:?State,sub:?string,help:?string} */
     public static function calls(Account $account): ?array
     {
         $profile = Profiles::of($account->registrar_key);
         if (!$profile) { return null; }
-        if ($profile->editableCallLimits && $account->environment !== 'live') {
-            $u=Offers::enomTestUsage($account);
-            if ($u===null||$u['day_limit']===null||$u['minute_limit']===null||$u['day']===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>Offers::enomTestFacts($account),'help'=>null]; }
-            $full=$u['day']>=$u['day_limit'];
-            $off=$u['day_limit']===0||$u['minute_limit']===0;$search=$full?null:self::searchPaused($u['day'],$u['day_limit']);
-            return ['value'=>number_format($u['day']).' of '.number_format($u['day_limit']).($search===null?'':' used'),'tone'=>$off?'danger':null,'state'=>$search!==null?\Paymenter\Extensions\Servers\Domains\Presentation\State::SearchPaused:($full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null),'sub'=>$off?Offers::enomTestFacts($account):($full?'Limit reached. Try again later.':$search??'Current 24-hour window'),
-                'help'=>'Failed calls count.'];
+        $usage = self::usage($account); $test = $profile->editableCallLimits && $account->environment !== 'live';
+        if ($test && ($usage === null || $usage['off'])) {
+            // The site's own TEST limit is 0 or invalid, or the count can't be read. The text says which.
+            return ['value'=>$usage === null ? null : number_format($usage['used']).' of '.number_format($usage['limit']), 'tone'=>$usage === null ? null : 'danger', 'state'=>null,
+                'sub'=>Offers::enomTestFacts($account), 'help'=>null];
         }
-        if ($profile->editableCallLimits) {
-            try {
-                $binding = AccountBindings::binding($account);
-                $limit = Offers::reservations($binding)->limits($binding)['daily_call_cap'] ?? 0;
-                $used = CallReservations::loginUsage($binding->registrarKey, $account->stable_identity, $binding->environment);
-                $counts = ['used'=>$used, 'limit'=>$limit];
-            } catch (\Throwable) { $counts = null; }
-        } else {
-            $counts = self::nameSiloCalls($account);
-        }
-        if ($counts === null) {
+        if ($usage === null) {
             $sub = $profile->editableCallLimits ? 'Check the API credentials and Live account setup.' : null;
             return ['value'=>self::CALLS_UNREAD, 'tone'=>null, 'state'=>null, 'sub'=>$sub, 'help'=>null];
         }
-        $help = $profile->editableCallLimits ? 'Failed and unsent calls count.' : null;
-        if (!is_int($counts['limit']) || $counts['limit'] < 1) {
-            return ['value'=>null, 'tone'=>'danger', 'state'=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Failed, 'sub'=>self::LIMIT_UNSET, 'help'=>$help];
+        $help = match (true) { $test => 'Failed calls count.', $profile->editableCallLimits => 'Failed and unsent calls count.', default => null };
+        if (!is_int($usage['limit']) || $usage['limit'] < 1) {
+            return ['value'=>null, 'tone'=>'danger', 'state'=>State::Failed, 'sub'=>self::LIMIT_UNSET, 'help'=>$help];
         }
-        $full = $counts['used'] >= $counts['limit'];
-        $search = $full ? null : self::searchPaused($counts['used'], $counts['limit']);
-        return ['value'=>number_format($counts['used']).' of '.number_format($counts['limit']).($search === null ? '' : ' used'), 'tone'=>null,
-            'state'=>$full ? \Paymenter\Extensions\Servers\Domains\Presentation\State::Paused : ($search === null ? null : \Paymenter\Extensions\Servers\Domains\Presentation\State::SearchPaused),
-            'sub'=>($full ? 'Limit reached. ' : ($search === null ? '' : $search.' ')).'Resets at midnight UTC', 'help'=>$help];
+        $full = $usage['used'] >= $usage['limit']; $stops = $full ? null : CallLimits::searchStops($usage['limit'], (int) $account->server_id);
+        $search = !$full && $usage['used'] >= $stops;
+        return ['value'=>number_format($usage['used']).' of '.number_format($usage['limit']).($full || $search ? ' used' : ''), 'tone'=>null,
+            'state'=>$full ? State::CallsPaused : ($search ? State::SearchPaused : null),
+            'sub'=>implode(' ', array_filter([$full ? 'Orders wait too.' : 'Search pauses at '.number_format($stops).'.', $usage['resets'] === null ? null : $usage['resets'].'.'])), 'help'=>$help];
+    }
+    /** What the account has called against its daily limit, and when that count starts again. 'off' is a TEST limit of 0. Null when a part can't be read.
+     * @return ?array{used:int,limit:?int,resets:?string,off:bool} */
+    public static function usage(Account $account): ?array
+    {
+        $midnight = static fn (): string => 'Resets '.StaffTime::at(app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))->modify('tomorrow')->getTimestamp());
+        if (!Profiles::of($account->registrar_key)?->editableCallLimits) {
+            $calls = self::nameSiloCalls($account);
+            return $calls === null ? null : ['used'=>$calls['used'], 'limit'=>$calls['limit'], 'resets'=>$midnight(), 'off'=>false];
+        }
+        if ($account->environment !== 'live') {
+            $u = Offers::enomTestUsage($account);
+            if ($u === null || $u['day_limit'] === null || $u['minute_limit'] === null || $u['day'] === null) { return null; }
+            // The 24 hours start with the first call.
+            return ['used'=>$u['day'], 'limit'=>$u['day_limit'], 'resets'=>$u['day_until'] === null ? null : 'Resets '.StaffTime::at($u['day_until']), 'off'=>$u['day_limit'] === 0 || $u['minute_limit'] === 0];
+        }
+        try {
+            $binding = AccountBindings::binding($account);
+            $limit = Offers::reservations($binding)->limits($binding)['daily_call_cap'] ?? 0;
+            return ['used'=>CallReservations::loginUsage($binding->registrarKey, $account->stable_identity, $binding->environment)['used'], 'limit'=>$limit, 'resets'=>$midnight(), 'off'=>false];
+        } catch (\PDOException $error) { throw $error; } catch (\Exception) { return null; }
     }
     /** This minute's use of Calls per minute, and when a full minute last made visitors wait for search. Null where staff can't set it.
      * @return ?array{value:string,waited:?HtmlString} */
@@ -276,9 +297,6 @@ final class RegistrarFacts
         return ['value' => number_format($minute['used']).' of '.number_format($limit),
             'waited' => $reached === null ? null : self::warn('Visitors waited for search results · '.StaffTime::at($reached))];
     }
-    /** Why customers can't search although calls are left (CallConsumer). */
-    private static function searchPaused(int $used, int $limit): ?string
-    { return $used < ($share = CallConsumer::Storefront->limit($limit)) ? null : 'Search limit '.number_format($share).'.'; }
     public static function nameSiloCalls(Account $account): ?array
     {
         try {

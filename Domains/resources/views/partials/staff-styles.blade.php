@@ -14,7 +14,7 @@
 .domains-mono,.domains-wrap,.domains-panel-head-title,.domains-row .fi-in-entry-content-col{overflow-wrap:anywhere}
 {{-- The invoice keeps its due date beside it; on a phone what follows the head's link has its own line. --}}
 .domains-panel-head-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 12px}@media(max-width:639px){.domains-panel-head-group:has(.domains-panel-link)~.domains-panel-head-group{display:flex;flex-basis:100%}}
-.domains-panel-head-group:has([data-domains-phone]),[data-domains-wide]+[data-domains-phone]{display:none}@media(max-width:639px){.domains-panel-head-group:has([data-domains-phone]){display:inline-flex}.domains-panel-head-group:has(.fi-btn[data-domains-phone]){margin-top:8px}[data-domains-wide]{display:none}[data-domains-wide]+[data-domains-phone]{display:inline}}
+.domains-panel-head-group:has([data-domains-phone]),[data-domains-wide]+[data-domains-phone]{display:none}@media(max-width:639px){.domains-panel-head-group:has([data-domains-phone]){display:inline-flex}.domains-panel-head-group:has(.fi-btn[data-domains-phone]){margin-top:8px}.domains-panel-head-group:has([data-domains-phone]~[data-domains-phone]){display:flex}[data-domains-wide]{display:none}[data-domains-wide]+[data-domains-phone]{display:inline}}
 {{-- Named domain facts sit above their values, with the instruction on its own line. --}}
 @media(min-width:640px){.domains-panel-page-head>div:has(.domains-panel-strip){flex:1;min-width:0}}
 .fi-header-subheading:has(>.domains-panel-strip){max-width:none}
@@ -179,7 +179,9 @@ td.domains-history-detail{min-width:20rem}
    These neutral fallbacks also work without a panel skin. --}}
 .domains-sec .domains{min-width:0}
 .domains-sec .domains-card{margin:0}
-.domains-sec .domains-card>div{display:grid;grid-template-columns:156px minmax(0,1fr);gap:16px;align-items:start;min-height:44px;padding:8px 24px;border-top:1px solid var(--panel-line-soft,color-mix(in srgb,currentColor 20%,transparent))}
+{{-- The label column of every row and of the fields under it: its longest label with a "?" fits on a full sheet, and a narrow sheet leaves the room to the values. A skin can set it. --}}
+:where(:root){--panel-label:clamp(160px,28%,188px)}
+.domains-sec .domains-card>div{display:grid;grid-template-columns:var(--panel-label) minmax(0,1fr);gap:16px;align-items:start;min-height:44px;padding:8px 24px;border-top:1px solid var(--panel-line-soft,color-mix(in srgb,currentColor 20%,transparent))}
 .domains-sec .domains-card dt{font-weight:400;color:var(--panel-fg-2,inherit)}
 .domains-sec .domains-card dd{color:var(--panel-fg,inherit);margin:0;min-width:0;overflow-wrap:anywhere}
 .domains-sec .domains-card .domains-mono{font-family:var(--panel-font-mono,ui-monospace,monospace);font-weight:600}
@@ -248,10 +250,15 @@ td.domains-history-detail{min-width:20rem}
 @media(max-width:39.99rem){.domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns),:has(>.domains-panel-row-a a.fi-ac-link-action[href])):has(>.domains-panel-row-a:not(:empty))>.domains-panel-row-k{grid-column:1}
 .domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns),:has(>.domains-panel-row-a a.fi-ac-link-action[href]))>.domains-panel-row-a:not(:empty){grid-area:1/2/span 2;align-self:center}}
 {{-- Two actions on a phone: their own line under the value, from the left. Real specificity, so a skin's end alignment can't put them back beside the value. --}}
-@media(max-width:39.99rem){.domains-panel-row[data-domains-actions]>.domains-panel-row-a,.domains-panel-row[data-domains-actions]>.domains-panel-row-a .fi-ac{grid-column:1/-1;justify-content:flex-start}}
+{{-- Beside its checks on a small laptop a sheet has no room for a value and two buttons, or for the long API calls line and one, so the buttons stand under the value. --}}
+@media(min-width:68.75rem) and (max-width:79.99rem){.domains-split .domains-panel-row:is([data-domains-actions],[id$=row-api-calls]):not([data-domains-row=notice]){row-gap:8px}
+.domains-split .domains-panel-row:is([data-domains-actions],[id$=row-api-calls]):not([data-domains-row=notice])>:is(.domains-panel-row-v,.domains-panel-row-a){grid-column:2/-1}
+.domains-split .domains-panel-row:is([data-domains-actions],[id$=row-api-calls]):not([data-domains-row=notice])>.domains-panel-row-a,.domains-split .domains-panel-row:is([data-domains-actions],[id$=row-api-calls]):not([data-domains-row=notice])>.domains-panel-row-a .fi-ac{justify-content:flex-start}}
+@media(max-width:39.99rem){.domains-panel-row[data-domains-actions]>.domains-panel-row-a,.domains-panel-row[data-domains-actions]>.domains-panel-row-a .fi-ac{grid-column:1/-1;justify-content:flex-start}
+.domains-panel-row[data-domains-actions]:not([data-domains-row=notice])>.domains-panel-row-a{margin-top:6px}}
 :where(.domains-panel-nw){white-space:nowrap}:where(.domains-panel-nw .domains-help){display:inline-flex;vertical-align:middle}
 :where(.domains-panel-blocked){cursor:not-allowed}
-@media(min-width:40rem){:where(.domains-panel-row){grid-template-columns:156px minmax(0,1fr) auto}:where(.domains-panel-row-k){grid-column:auto}}
+@media(min-width:40rem){:where(.domains-panel-row){grid-template-columns:var(--panel-label) minmax(0,1fr) auto}:where(.domains-panel-row-k){grid-column:auto}}
 :where(.domains-panel-row[data-domains-row=notice]){grid-template-columns:minmax(0,1fr) auto}
 {{-- A hold on the whole page is one notice under the page head: its state mark and a 1px edge in the state's tone, no
    tint. The edge replaces the row's divider. Real specificity, so a skin's notice divider can't draw inside it. --}}
@@ -268,27 +275,31 @@ td.domains-history-detail{min-width:20rem}
 :where(.domains-panel-row[data-domains-row=notice]:has(.domains-panel-st)>.domains-panel-row-a){padding-inline-start:21px}
 .domains-sheet .domains-panel-row[data-domains-row=notice]>.domains-panel-row-a{justify-self:end}}
 {{-- On narrow screens the expiry sits under the name, leaving room for the action. --}}
-.domains-sheet .domains-panel-row[data-domains-key=inventory]{grid-template-columns:minmax(0,1fr) auto;align-items:center;min-height:52px;border-top:1px solid var(--panel-line-soft);border-bottom:0;padding-block:10px}
-.domains-sheet [data-domains-key=inventory]>.domains-panel-row-a{grid-column:2;align-self:center}
+.domains-sheet .domains-panel-row[data-domains-key=inventory]{grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:center;min-height:52px;border-top:1px solid var(--panel-line-soft);border-bottom:0;padding-block:10px}
+.domains-sheet [data-domains-key=inventory]>.domains-panel-row-a{grid-column:2;grid-row:1;align-self:center}
 .domains-import-pair>.fi-grid{gap:0}
 .domains-sheet :is([data-domains-key=import-info],[data-domains-key=import-price]) .domains-panel-sub{font-size:13px;line-height:18px}
-.domains-sheet :is([data-domains-key=import-price] .domains-panel-sub,[data-domains-key=import-cutoff] :is(.domains-panel-fact,.domains-panel-extra)){color:var(--panel-warn,var(--warning-500))}
-.domains-import-fields,.domains-import-actions{padding:16px 24px;border-top:1px solid var(--panel-line-soft)}
+.domains-sheet :is([data-domains-key=import-price] .domains-panel-sub,[data-domains-key=import-warning] :is(.domains-panel-fact,.domains-panel-extra)){color:var(--panel-warn,var(--warning-500))}
+.domains-import-fields,.domains-import-footer{border-top:1px solid var(--panel-line-soft)}
+.domains-import-footer>.fi-grid{gap:0}
+.domains-sheet .domains-import-footer .domains-panel-row[data-domains-row=notice]{border:0;padding-bottom:0;min-height:0}
+.domains-import-fields,.domains-import-actions{padding:16px 24px}
+.domains-sheet [data-domains-key=inventory] .domains-panel-fact{font-family:var(--panel-font-mono,ui-monospace,monospace);font-size:.95em;letter-spacing:-.01em}
+.domains-sheet [data-domains-key=inventory] .domains-panel-fact li+li{font:13px/18px var(--font-sans, sans-serif);color:var(--panel-fg-2);margin-top:2px}
 .domains-import-fields .fi-grid{align-items:start;row-gap:16px}
-.domains-import-actions .fi-ac{flex-direction:row;justify-content:flex-end}
-.domains-import-footer{border-top:1px solid var(--panel-line-soft)}
-.domains-import-footer>.fi-grid{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0}
-.domains-import-footer .domains-panel-row[data-domains-row=notice]{border:0;color:var(--panel-fg-2);font-size:13px}
-.domains-import-footer>.fi-grid>.fi-grid-col:last-child{margin-left:auto}
-.domains-import-footer .domains-import-actions{border:0}
+.domains-split:has(.domains-import-actions){max-width:48rem}
+.domains-split:has(.domains-import-actions) .fi-section-header-heading{overflow-wrap:anywhere}
+.domains-import-actions .fi-ac{flex-direction:row;justify-content:flex-start}
+.domains-import-fields .fi-fo-field:has(input[type=checkbox]) .fi-fo-field-content-col{padding-inline-start:28px}
 @media(min-width:40rem){
+.domains-import-date{max-width:50%}
 .domains-panel-row[data-domains-key=inventory] .domains-panel-val{display:grid;grid-template-columns:minmax(0,1fr) 220px;align-items:center;gap:16px}
 .domains-panel-row[data-domains-key=inventory] .domains-panel-sub{color:var(--panel-fg-2);font:inherit;margin:0}
-.domains-panel-row[data-domains-key=inventory] .domains-panel-row-a{min-width:158px}
+.domains-panel-row[data-domains-key=inventory] .domains-panel-row-a{min-width:80px}
+.domains-sheet .domains-panel-row[data-domains-key=inventory]{grid-template-columns:minmax(0,1fr) 80px}
 }
 @media(max-width:39.99rem){
 .domains-import-fields,.domains-import-actions{padding:16px}
-.domains-import-fields .fi-fo-field:has(input[type=checkbox]) .fi-fo-field-content-col{padding-inline-start:28px}
 .domains-sheet .domains-panel-row[data-domains-key=inventory-retry]{row-gap:8px}
 .domains-sheet .domains-panel-row[data-domains-key=inventory-retry]>.domains-panel-row-a{justify-self:start}
 .domains-import-pair>.fi-grid{display:flex;flex-wrap:wrap;column-gap:16px;padding-inline:16px;border-top:1px solid var(--panel-line-soft)}
@@ -298,7 +309,6 @@ td.domains-history-detail{min-width:20rem}
 .domains-import-pair .domains-panel-row-a{display:none}
 .domains-import-actions .fi-btn{min-height:44px}
 .domains-import-fields .fi-fo-field:has(input[type=checkbox]){min-height:44px}
-.domains-import-footer .domains-import-actions{padding-top:0}
 }
 {{-- A setting's switch sits right before its On or Off, and the line under them starts at the switch (Ilya, Nov 14, 2026).
    Real specificity: a skin that puts toggles in the action column must not pull it away from its word. --}}
@@ -334,9 +344,9 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .fi-modal-window.domains-template-dialog .fi-modal-footer-actions{justify-content:flex-end}
 .domains-template-editor{padding:clamp(1rem,2vw,1.5rem)}
 .domains-template-editor-footer{padding:1rem clamp(1rem,2vw,1.5rem)}
-{{-- Template names end where the New registrations value starts (24px padding + 156px label + 16px gap = 196px, less
-   the cells' 20px and 6px padding), so Nameservers lines up under it. Long names wrap. Enabled keeps a gutter. --}}
-.domains-template-list .fi-ta-row>td:first-child .domains-panel-val{width:164px;white-space:normal;overflow-wrap:anywhere}
+{{-- Template names end where the New registrations value starts (24px padding + the label column + 16px gap, less
+   the cells' padding, so 8px more than the full 188px column), so Nameservers lines up under it. Long names wrap. Enabled keeps a gutter. --}}
+.domains-template-list .fi-ta-row>td:first-child .domains-panel-val{width:196px;white-space:normal;overflow-wrap:anywhere}
 .domains-template-list .fi-ta-header-cell-enabled,.domains-template-list .fi-ta-cell-enabled .fi-ta-text{padding-inline-start:24px}
 .domains-cell-details{white-space:normal;overflow-wrap:anywhere}
 .domains-cell-details summary{cursor:pointer}
@@ -352,9 +362,9 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-page-history .fi-ta-cell-change .fi-ta-text{font-weight:500}
 .domains-page-history .fi-ta-cell-reason .fi-ta-text{overflow-wrap:anywhere}
 @media(min-width:40rem){
-    :is(.domains-price-fields,#template-editor,.domains-price-dialog) .fi-fo-field:not(.fi-fo-checkbox-wrp,.domains-sales-actions *,.domains-fee-pair *){display:grid;grid-template-columns:156px minmax(0,1fr);gap:12px 16px;align-items:center}
+    :is(.domains-price-fields,#template-editor,.domains-price-dialog) .fi-fo-field:not(.fi-fo-checkbox-wrp,.domains-sales-actions *,.domains-fee-pair *){display:grid;grid-template-columns:var(--panel-label) minmax(0,1fr);gap:12px 16px;align-items:center}
     :is(.domains-price-fields,#template-editor,.domains-price-dialog) .fi-fo-field>.fi-fo-field-content-ctn{grid-column:2}
-    .domains-sales-actions{display:grid;grid-template-columns:156px minmax(0,1fr);gap:16px;align-items:center}
+    .domains-sales-actions{display:grid;grid-template-columns:var(--panel-label) minmax(0,1fr);gap:16px;align-items:center}
     .domains-template-editor .domains-sales-actions>.fi-sc{display:flex;gap:24px}
     .domains-sales-actions::before{content:"What to sell";color:var(--panel-fg-2,inherit)}
 }
@@ -368,7 +378,8 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
     :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table>tbody{display:block;width:100%;min-width:0}
     :is(.domains-template-list,.domains-registrar-list) .fi-ta-table>thead{position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}
     .domains-page-history .fi-ta-table>thead,.domains-page-history .fi-ta-table>thead>tr{display:flex;justify-content:space-between;width:100%}
-    .domains-page-history thead tr>:is(.fi-ta-header-cell-reason,.fi-ta-header-cell-by){display:none}
+    .domains-page-history thead tr>.fi-ta-header-cell{display:flex;align-items:center;padding-block:0;line-height:20px}
+    .domains-page-history thead tr>.fi-ta-header-cell:is(.fi-ta-header-cell-reason,.fi-ta-header-cell-by){display:none}
     :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table .fi-ta-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px 16px;align-items:center}
     :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table .fi-ta-row>td.fi-ta-cell{position:static;min-width:0;width:auto!important;height:auto!important;padding:0!important;grid-column:1/-1;white-space:normal;animation:none}
     :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table .fi-ta-row>td .fi-ta-text{min-height:0;white-space:normal;overflow-wrap:anywhere;padding:0;line-height:21px}
@@ -396,12 +407,12 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-editor .fi-grid{row-gap:16px}
 .domains-contact-heading{font-size:16px;line-height:24px;font-weight:600;color:var(--panel-fg,inherit)}
 .domains-editor .fi-grid-col:has(.domains-contact-address){border-top:1px solid var(--panel-line-soft);padding-top:20px;margin-top:4px}
-.domains-renewal-years.fi-fo-field{padding-inline:24px;grid-template-columns:156px minmax(0,1fr);column-gap:16px}
+.domains-renewal-years.fi-fo-field{padding-inline:24px;grid-template-columns:var(--panel-label) minmax(0,1fr);column-gap:16px}
 .domains-renewal-years.fi-fo-field .fi-fo-field-content-col{grid-column:auto}
 .domains-panel-row a.domains-link:not(:hover,:focus-visible){text-decoration:none}
-{{-- The auth code and registrar warnings are sentences. The skin normally keeps a short state on one line. --}}
-.domains-panel-row:is([data-domains-key=auth_code_email],[data-domains-key=auto_renew],[data-domains-key=registrar]) .domains-panel-st[data-domains-tone=warn]{white-space:normal;align-items:flex-start}
-.domains-panel-row:is([data-domains-key=auth_code_email],[data-domains-key=auto_renew],[data-domains-key=registrar]) .domains-panel-st[data-domains-tone=warn]::before{margin-top:2px}
+{{-- The skin keeps a state on one line. A row's warning may be a sentence, or stand in a narrow sheet, so it wraps before it reaches the buttons. --}}
+.domains-panel-row:not([data-domains-row=notice])>.domains-panel-row-v .domains-panel-st[data-domains-tone=warn]{white-space:normal;align-items:flex-start}
+.domains-panel-row:not([data-domains-row=notice])>.domains-panel-row-v .domains-panel-st[data-domains-tone=warn]::before{margin-top:2px}
 .domains-panel-row[data-domains-key=refund]{row-gap:0}
 .domains-panel-row[data-domains-key=refund] .domains-panel-row-a .fi-ac-link-action{min-height:0;padding:0}
 .domains-editor-fields{position:relative}
@@ -426,10 +437,6 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 @media(max-width:639px){
 .domains-import-search,.domains-editor{padding:16px}
 .domains-renewal-years.fi-fo-field{padding-inline:16px;grid-template-columns:minmax(0,1fr)}
-.domains-sheet .domains-panel-row[data-domains-key=inventory]{grid-template-columns:minmax(0,1fr) auto;gap:0 4px}
-.domains-sheet .domains-panel-row[data-domains-key=inventory] :is(.domains-panel-row-v,.domains-panel-val){display:contents}
-.domains-sheet .domains-panel-row[data-domains-key=inventory] .domains-panel-val>:first-child{grid-column:1/-1}
-.domains-sheet .domains-panel-row[data-domains-key=inventory]>.domains-panel-row-a{grid-area:2/2;justify-self:end}
 .domains-record-head{display:none}
 .domains-editor .fi-fo-repeater-item-header{display:grid;grid-template-columns:minmax(0,1fr);gap:4px 12px;padding:12px 0}
 .domains-editor .fi-fo-repeater-item-header-label{grid-template-columns:auto minmax(0,1fr);gap:4px 12px}

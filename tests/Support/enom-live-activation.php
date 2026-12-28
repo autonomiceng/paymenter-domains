@@ -33,8 +33,8 @@ App\Models\Setting::updateOrCreate(['key'=>'tickets_disabled','settingable_type'
 $accountConfig['evidence']=$syntheticEvidence;config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig],'settings.tickets_disabled'=>true,'domains.support_url'=>null]);
 same(1,$problems(),'Only the support contact is missing');$refused('No support contact');
 config(['domains.support_url'=>'https://support.example.com']);same(0,$problems(),'The account is ready');
-// Missing daily limits need no call. With no current balance either, the row, the dialog and the refusal all give the site admin's step, and no balance is read.
-$limits=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::LIMITS;$observed=DB::table('domains_accounts')->where('server_id',$server->id)->value('balance_observation');
+// Missing daily limits need no call. With no current balance either, the row, the dialog and the refusal all name the missing setting, and no balance is read.
+$limits='Set daily_call_cap and daily_spend_limit_usd for this account in domains.enom_live.accounts in the server config.';$observed=DB::table('domains_accounts')->where('server_id',$server->id)->value('balance_observation');
 config(['domains.enom_live.accounts.live-uid.daily_call_cap'=>null]);DB::table('domains_accounts')->where('server_id',$server->id)->update(['balance_observation'=>null]);$limitWire=count($GLOBALS['enomWire']['forms']);
 $refused('Missing daily limits',static function()use($write,$on,$server,&$said):void {
     try{$write('processing',$on);}catch(DomainException $e){$said=Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals::refusal($e,'processing',[],(int)$server->id);throw $e;}

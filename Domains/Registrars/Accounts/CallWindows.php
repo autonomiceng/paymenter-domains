@@ -11,7 +11,7 @@ final readonly class CallWindows
 {
     private const DAY = 'day_until';
 
-    private function __construct(public int $used, private int $dayUntil) {}
+    private function __construct(public int $used, public int $dayUntil) {}
 
     /** Use the same wall clock as the minute throttle, also on a first login with no bound account. */
     public static function day(): string { return Carbon::now('UTC')->toDateString(); }
