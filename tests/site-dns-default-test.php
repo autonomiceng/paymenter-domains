@@ -62,7 +62,11 @@ $form = $button?->hasAttribute('form') ? $document->getElementById($button->getA
     : ($button ? $xpath->query('ancestor::form[1]', $button)->item(0) : null);
 same('save', $form?->getAttribute('wire:submit'), 'The visible submit button submits the editor form');
 $draft->set('data.nameservers', "ns1.preview.test\nns2.preview.test");
-same('Yes', panelRowValue($draft->html(),'New registrations'), 'Editing the default nameservers affects new registrations');
+$effect = 'normalize-space(//*[@data-domains-row]//*[@data-piece="sub"])';
+$rename = $xpath->evaluate($effect);
+@$document->loadHTML($draft->html());
+$change = (new DOMXPath($document))->evaluate($effect);
+expect($rename !== '' && $change !== '' && $change !== $rename, 'The preview distinguishes a rename from changing the default nameservers for new registrations');
 $edit($default)->set('data.nameservers', "ns1.edited.test\nns2.edited.test")->call('save')->assertHasNoErrors();
 same(['ns1.edited.test','ns2.edited.test'],SiteDnsDefault::profile()->nameservers,'Editing the selected default changes its nameservers');
 $stale = $edit($default)->set('data.nameservers', "ns1.stale.test\nns2.stale.test");
