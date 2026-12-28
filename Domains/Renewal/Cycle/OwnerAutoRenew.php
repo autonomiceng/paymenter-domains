@@ -28,7 +28,7 @@ final readonly class OwnerAutoRenew
     public static function canKeep(array $l,?array $calendar,\DateTimeImmutable $now): bool
     {
         $d=$l['domain'];
-        return $calendar!==null && !BillingCalendar::reached($calendar['due'],$now) && $d->status==='active' && ($l['service']??$d->service)?->status==='active'
+        return $calendar!==null && BillingCalendar::scheduled($calendar,$d->registrar_key,$now,$d->price_mode==='complimentary')!==null && $d->status==='active' && ($l['service']??$d->service)?->status==='active'
             && RenewalStop::offReason($l)==='cancellation' && !RenewalStop::blocksRenewal($l) && !DepartureChecks::suspected($d);
     }
     public function keep(User $owner,int $id): void

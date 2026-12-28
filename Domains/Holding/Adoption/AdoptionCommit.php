@@ -102,7 +102,7 @@ final class AdoptionCommit
             $d->attachAdoption($lock, $e, $digest, $cancellation);
             NativeDomainGuard::adopt($lock, $d, $e);
             if ($standardPrice) { self::recordPrice($d, $rows['staff'], $now->getTimestamp()); }
-            $near = BillingCalendar::reached($e['calendar']['due'], $now);
+            $near = BillingCalendar::scheduled($e['calendar'], $e['registrar_key'], $now, $e['complimentary']) === null;
             $insideIssueWindow = !$near && BillingCalendar::reached($e['calendar']['issue'], $now);
             $price = $e['retail']['staff_alert'] === 'below_cost' ? 'below_cost' : null;
             if ($near || $insideIssueWindow || $price !== null) {

@@ -110,6 +110,8 @@
     .domains .domains-slots { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); column-gap: 1rem; }
     .domains .domains-slots > div::before { content: none; }
     .domains .domains-slots > [data-domains-key="invoice"]:nth-child(odd):last-child { grid-column: 1 / -1; overflow-wrap: anywhere; }
+    .domains .domains-slots:has([data-domains-key="due"] + [data-domains-key="renew_by"]) > [data-domains-key="auto_pay"] { grid-area: 2 / 2; }
+    .domains .domains-slots > [data-domains-key="due"]:has(+ [data-domains-key="renew_by"]) { grid-column: 1; }
     .domains .domains-slots-actions { order: 1; flex-wrap: wrap; margin-top: .5rem; }
     .domains .domains-ns-list .domains-ns-ip { display: block; margin: 0; }
     .domains .domains-ns-list > span:has(.domains-ns-ip) + span { margin-top: .5rem; }

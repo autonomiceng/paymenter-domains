@@ -34,6 +34,10 @@ final class RenewalRetries
         $next=$now->modify('+'.BalanceRetry::wait($now<$near?$tries:0).' seconds');
         return ['read_tries'=>$tries+1,'eligible_at'=>min($next,$now<$near?$near:$until)->format(DATE_ATOM)];
     }
+    /** Leave two days for the registrar after the last possible card attempt. */
+    public static function autoPayUntil(\DateTimeImmutable $sendUntil): \DateTimeImmutable
+    { return $sendUntil->modify('-48 hours'); }
+
     /** A late renewal has its own frozen cutoff. Enom's last read may have saved the exact expiry time beside the date. */
     public static function sendUntil(Operation $op,Domain $d): \DateTimeImmutable
     {

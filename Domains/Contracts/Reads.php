@@ -19,6 +19,17 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 /** Published reads for native consumers: native keys in, plain values out. No tables, models or policy cross this line. */
 final class Reads
 {
+    /** @return array{issue:int,due:int} Days before the end of the paid term. */
+    public static function invoiceDays(): array
+    { return \Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar::timing(); }
+
+    /** Earliest Auto Pay stop for a date-only expiry across the supported registrars. */
+    public static function renewalAutoPayCutoff(string $expiry): int
+    {
+        $until = fn ($key) => \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::renewalUntil($key, $expiry);
+        return \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries::autoPayUntil(min($until('enom'),$until('namesilo')))->getTimestamp();
+    }
+
     /** SQL for a native services row: the registrar expiry Domains holds, else the service's own. */
     public static function effectiveExpirySql(): string
     { return 'COALESCE((SELECT provider_expires_at FROM '.(new Domain)->getTable().' WHERE service_id = services.id), services.expires_at)'; }

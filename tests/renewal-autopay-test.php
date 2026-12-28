@@ -287,7 +287,9 @@ expect(!str_contains(serialize(MoneyFacts::evidence($failOp)), 'private gateway'
 $scheduled = $holder('due-date');
 DomainRenewalGateway::$mode = 'missed';
 DomainRenewalGateway::$onDueDate = true;
+fixtureRules($server, ['due_days'=>14]);
 $waiting = $billing->invoice($scheduled->id);
+fixtureRules($server, ['due_days'=>7]);
 DomainRenewalGateway::$onDueDate = false;
 $authority = DomainRenewalGateway::authority();
 $grant = $authority->renewalAutoPayContext($waiting->id);
@@ -305,9 +307,6 @@ app()->instance($calendar, new class {
 DomainRenewalGateway::$retry = strtotime('2027-01-06 21:00 UTC');
 same('2027-01-07', $collection()['retry_day'] ?? null, 'The invoice owner already sees tomorrow at retry time');
 same('2027-01-07 06:00', \Paymenter\Extensions\Servers\Domains\Money\StripeGateway::customerTime($waiting, DomainRenewalGateway::$retry)->format('Y-m-d H:i'), 'The payment deadline uses the same calendar');
-$lastDay = fn ($at) => \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::lastFullDay(new DateTimeImmutable($at));
-same('2027-01-06',$lastDay('2027-01-07 06:00 Asia/Tokyo'),'A short final morning cannot promise the whole payment day');
-same('2027-01-07',$lastDay('2027-01-07 23:59:59 Asia/Tokyo'),'An entire final day is available for payment');
 DomainRenewalGateway::$retry = null;
 app()->forgetInstance($calendar);
 DomainRenewalGateway::$covers=true;
@@ -316,7 +315,9 @@ same($grant, $authority->renewalAutoPayContext($waiting->id), 'The same grant al
 same(true, DB::transaction(fn () => $authority->renewalAutoPayStillAllowed($waiting->id, $grant)), 'Confirmation checks the same due-date authority');
 $clock->instant = new DateTimeImmutable('@'.$grant['cutoff']);
 same(null, $authority->renewalAutoPayContext($waiting->id), 'The deadline excludes late dispatch');
-expect($grant['cutoff'] <= strtotime($day.' +5 days UTC'), 'Collection stops before expiry');
+same(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries::sendUntil($operation($waiting),$scheduled)->modify('-48 hours')->getTimestamp(),
+    $grant['cutoff'], 'The registrar reserve sets the collection deadline');
+expect($grant['cutoff'] > $first + 10 * 86400, 'Two five-day retries fit on a bill due fourteen days before expiry');
 
 // Gateway retries get current Domains authority, never an inferred native service reference.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);

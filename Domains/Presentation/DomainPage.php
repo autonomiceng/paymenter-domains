@@ -263,7 +263,7 @@ final class DomainPage
             'expires' => $expires['missing'] || $date !== null || isset($expires['value'])
                 ? ['label' => self::expiryLabel($date === null ? null : $d->daysLeft ?? $s?->daysLeft), 'value' => $expires['value'] ?? $date, 'date' => $d->expiry, 'support' => isset($expires['value']) && ($expires['support'] ?? true)] + $expires : null,
             'returned' => self::returned($d->order['money'] ?? null),
-            'renew_by' => isset($d->invoiceLink['pay_by']) ? ['label' => 'Last day to pay', 'value' => StaffTime::day($d->invoiceLink['pay_by']), 'date' => $d->invoiceLink['pay_by']]
+            'renew_by' => isset($d->invoiceLink['pay_by']) ? ['label' => 'Last day to pay', 'value' => $d->invoiceLink['pay_by']]
                 : ($d->renewBy === null ? null : ['value' => StaffTime::day($d->renewBy), 'date' => $d->renewBy]),
             'renewal_price' => $renews && $d->renewalPrice ? ['value' => $d->complimentary ? $d->renewalPrice : MoneyDisplay::perYear($d->renewalPrice)] : null,
             'restore_fee' => $d->restoreFee === null ? null : ['value' => $d->restoreFee],

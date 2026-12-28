@@ -127,7 +127,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
         $timing=$saved['timing']??null;
         unset($saved['timing'],$saved['stop_at']);
         if($permission===null||$permission!==$saved||$cutoff<=$this->clock->now()){return null;}
-        if($timing && RenewalRetries::sendUntil($op,$l['domain'])->modify('-48 hours') <= $this->clock->now()){return null;}
+        if($timing && RenewalRetries::autoPayUntil(RenewalRetries::sendUntil($op,$l['domain'])) <= $this->clock->now()){return null;}
         return ['service_id'=>(int)$op->service_id,'agreement_id'=>$permission['agreement_id'],'operation_id'=>(int)$op->id,
             'operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'cutoff'=>$cutoff->getTimestamp()]
             + ($timing ? ['timing'=>$timing] : []);
@@ -151,8 +151,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
             $permission = ['agreement_id'=>(int)$agreement->id,'gateway_id'=>(int)$gateway->id,
                 'generation'=>$stripe->generation($s->user)];
             if ($issuing && ($timing = $stripe->timing($invoice))) {
-                $day = new \DateTimeImmutable($op->policy['calendar']['due'], new \DateTimeZone($timing['zone']));
-                $until = min($day->modify('+5 days'), RenewalRetries::sendUntil($op,$d)->modify('-48 hours'));
+                $until = RenewalRetries::autoPayUntil(RenewalRetries::sendUntil($op,$d));
                 if ($until->getTimestamp() <= $timing['first_at']) { return null; }
                 $permission += ['timing'=>$timing, 'stop_at'=>$until->getTimestamp()];
             }

@@ -153,7 +153,8 @@ final readonly class OwnedDomains
         $invoiceLink=$state->invoiceLink;
         if (isset($invoiceLink['last_payment'])) {
             $limit=StripeGateway::customerTime($in->invoice($invoiceLink['id'],$d),$invoiceLink['last_payment']);
-            $last=$invoiceLink['pay_by']=DomainStates::lastFullDay($limit);
+            $last=$limit->format('Y-m-d');
+            $invoiceLink['pay_by']=$limit->format('M j, Y, g:i A T');
         }
         if ($forms&&($order['state']??null)==='unpaid') {
             $invoiceLink=['id'=>$bill->id,'name'=>CustomerValues::invoiceLink($bill)[0],'url'=>$order['invoice'],'status'=>$order['processing']?'processing':'pending','action'=>$order['processing']?'open':'pay'];
