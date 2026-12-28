@@ -188,7 +188,7 @@ $cases['receipt-status']=static function()use($fixed):void {extract($fixed);
 
 // The email asks for DNS at the new provider only when the domain has one.
 foreach(['other_registrar'=>'registrar','deleted'=>null] as $reason=>$dns){
-$cases['dns-'.$reason]=static function()use($fixed,$reason,$dns):void {extract($fixed);
+$cases['dns-'.$reason]=static function()use($fixed,$fixture,$reason,$dns):void {extract($fixed);
     $pin();
     require __DIR__.'/Support/reminder-mail.php';restore_exception_handler();
     $p=$d->fresh()->observation;$hosts=['dns1.name-services.com','dns2.name-services.com'];
