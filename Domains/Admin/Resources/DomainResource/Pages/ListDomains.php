@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage, Section};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
-use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Reader, State};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, Fact, Missing, Plain, Reader, State};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
@@ -95,6 +95,8 @@ class ListDomains extends RecordListPage
     public function rendering(): void
     {
         parent::rendering();
+        // A phone card says Expired before a day that is over.
+        $this->getTable()->getColumn('provider_expires_at')->extraAttributes(fn(Domain $record): array=>DomainPage::past(BillingCalendar::daysLeft($record->provider_expires_at?->format('Y-m-d'),app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()))?['class'=>'domains-past']:[],merge:true);
         $this->getTable()->getColumn('note')->extraAttributes(['class'=>'domains-note-two'],merge:true)->formatStateUsing(function(?string $state,Domain $record) {
             $line=DomainNote::short($record,$note=$this->note($record));
             return DomainNote::suspected($record)!==false||$note['next']===null?$line:new HtmlString(e($line).'. '.view('domains::components.panel.fact',['fact'=>Fact::next($note['next'],'Next check')])->render());
