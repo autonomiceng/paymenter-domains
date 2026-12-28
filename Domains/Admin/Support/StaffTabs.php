@@ -13,7 +13,7 @@ final class StaffTabs
     /** @return list<NavigationItem> */
     public static function domains(string $active): array
     {
-        return self::items($active,['All domains'=>[DomainResource::canViewAny(),fn()=>DomainResource::getUrl('index')],
+        return self::items($active,['Domains'=>[DomainResource::canViewAny(),fn()=>DomainResource::getUrl('index')],
             'Registrar requests'=>[OperationResource::canViewAny(),fn()=>OperationResource::getUrl('index'),OperationResource::getNavigationBadge(...)]]);
     }
     /** The rules every account shares open first. @return list<NavigationItem> */
