@@ -15,7 +15,7 @@ final class RequestStatus
         'completed' => ['Completed', 'success'], 'failed' => DomainStatus::SET['failed'], 'cancelled' => DomainStatus::SET['cancelled'],
     ];
     /** The registrar said no. Customers and staff read this same sentence, each with their own next step. */
-    public const NAMESERVERS_REFUSED = 'The registrar refused these nameservers. Check that they exist, then send them again.';
+    public const NAMESERVERS_REFUSED = 'The registrar refused these nameservers. Check the spelling, then try again.';
     public const REFUSED = 'The registrar did not take this change.';
     /** The result of a change that may have reached the registrar is not known yet. */
     public const UNCONFIRMED = 'Registrar has not confirmed the result';
