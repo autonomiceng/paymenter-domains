@@ -5,7 +5,7 @@
     use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartNotice};
     use Paymenter\Extensions\Servers\Domains\Support\DemoData;
     $notice = CartNotice::get($__livewire ?? null);
-    $https = RegistryInputs::httpsLines(app(CartAdmission::class)->contactLines());
+    $https = RegistryInputs::httpsLines(app(CartAdmission::class)->drawnContactLines());
 @endphp
 @if ($notice)
 <section class="domains" {{ CartNotice::MARKER }} wire:key="domains-cart-notice">

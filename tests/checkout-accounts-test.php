@@ -9,7 +9,7 @@ require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/offer-commerce.php';
 require_once __DIR__.'/Support/storefront.php';
 use App\Models\Order;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB, View};
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, CurlGroup, Transport};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutRefreshTimeout, EligibilityUnconfirmed};
-use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartNotice;
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartNotice};
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 
@@ -42,6 +42,11 @@ $reads->before = static function (string $method, $context) use (&$slow, &$secon
         throw new EligibilityUnconfirmed('500');
     });
 };
+// A theme that draws the lines with the notice above them and the contact form below.
+$views = getenv('PAYMENTER_TEST_FIXTURE').'/resources/views/accounts-cart'; mkdir($views, 0700, true);
+file_put_contents($views.'/cart.blade.php', "<div>@include('domains::cart-notice')@foreach (\App\Classes\Cart::items() as \$item)<p data-line>{{ \$item->checkout_config['domain'] }}</p>@endforeach @include('domains::checkout-contact')</div>");
+View::getFinder()->prependLocation($views); View::addNamespace('domains', dirname(__DIR__).'/Domains/resources/views');
+app()->instance(CartAdmission::class, $admission);
 $open = static function ($cart) use ($user) {
     Illuminate\Support\Once::flush();
     return Livewire\Livewire::actingAs($user)->withCookies(['cart' => $cart->ulid])->test(App\Livewire\Cart::class)->set('use_credits', false);
@@ -111,7 +116,10 @@ $stops = [
 ];
 foreach ($stops as $why => $stop) {
     $label = 'stop'.array_search($why, array_keys($stops), true); [$cart, $lines] = $fill(2, $label); $stop(true); $page = $open($cart);
-    $opened = CartNotice::get($page->instance()); $notice = $click($cart, $page);
+    $opened = CartNotice::get($page->instance()); $html = $page->html();
+    same([true, 3, true], [str_contains($html, e($opened['title'])) && str_contains($html, "$label.net</span>"), substr_count($html, 'data-line'), str_contains($html, 'domains-checkout-contact')],
+        "The cart with $why still shows the notice, every line and the contact form");
+    $notice = $click($cart, $page);
     same([["$label.net"], ["$label.net"], 2, [1, 2], $orders + 1], [$opened['names'], $notice['names'], count(array_keys($asked, [$binding->serverId, 'availability'])), $kept($lines), Order::count()],
         "The others are checked beside $why, and the notice names that domain alone");
     $stop(false);

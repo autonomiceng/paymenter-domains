@@ -21,7 +21,7 @@ final class CheckoutContact
      */
     public function data(#[\SensitiveParameter] ?User $owner): ?array
     {
-        $lines = $this->cart->contactLines();
+        $lines = $this->cart->drawnContactLines();
         if (!$lines || !$owner) { return null; }
         $contacts = ContactDetails::collect($owner);
         $values = $contacts['registrant'];

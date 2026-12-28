@@ -7,7 +7,7 @@ use App\Admin\Resources\OrderResource\Pages\CreateOrder;
 use App\Admin\Resources\UserResource;
 use App\Classes\Cart as NativeCart;
 use App\Models\{Cart, CartItem, Order, Product, Service, User};
-use Illuminate\Support\Collection;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\{Auth, DB, Event, Log};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
@@ -120,10 +120,10 @@ class CartAdmission
     }
 
     /** One fresh mapping batch per cart pass. A product can have lines with different plans.
-     * @param ?Collection $reload lines whose products are read again, instead of the cart's lines as they are loaded */
-    private function mappedLines(?Collection $reload = null): \Generator
+     * @param ?Collection $items these lines, or the whole cart. $reload reads their products again. */
+    private function mappedLines(?Collection $items = null, bool $reload = false): \Generator
     {
-        $items = $reload ?? NativeCart::items();
+        $items ??= NativeCart::items();
         if ($items->isEmpty()) { return; }
         $products = ($reload ? Product::findOrFail($items->pluck('product_id')->all())
             : $items->map(static fn (CartItem $item): Product => $item->product))->keyBy('id');
@@ -244,7 +244,7 @@ class CartAdmission
     private function readLines(array $items): array
     {
         $lines = [];
-        foreach ($this->mappedLines(collect($items)) as [$item, $mapping, $product]) {
+        foreach ($this->mappedLines(new Collection($items), reload: true) as [$item, $mapping, $product]) {
             $lines[$item->id] = compact('item', 'mapping', 'product') + ['name' => $this->name($item, $mapping), 'refused' => null];
         }
         if (!$lines) { return []; }
@@ -340,9 +340,20 @@ class CartAdmission
 
     /** Local contact schemas for every domain line, including transfers. No availability reads. */
     public function contactLines(): array
+    { return $this->contacts(NativeCart::items()); }
+
+    /** contactLines() for drawing the cart, without the lines that can't be read. The customer has to see the page to remove
+     * those, and the cart notice names them. Checkout itself needs every line. */
+    public function drawnContactLines(): array
+    {
+        $items = NativeCart::items()->keyBy('id')->all();
+        return !$items ? [] : array_filter(SharedRead::perLine($items, fn (array $some) => $this->contacts(new Collection($some))), is_array(...));
+    }
+
+    private function contacts(Collection $items): array
     {
         $lines = [];
-        foreach ($this->mappedLines() as [$item, $mapping]) {
+        foreach ($this->mappedLines($items) as [$item, $mapping]) {
             $tld = $this->catalogue()->contactTld($mapping['tld']);
             $named = $tld->tld === 'us' || in_array($tld->tld, CanonicalName::HTTPS_REQUIRED, true);
             $lines[$item->id] = ['tld'=>$tld, 'action'=>$mapping['action'], 'name'=>$named ? $this->name($item, $mapping) : null];
