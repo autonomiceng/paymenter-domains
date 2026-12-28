@@ -72,6 +72,10 @@ $rows=[
 ];
 $page=new LengthAwarePaginator(array_column($rows,0),count($rows),25);
 $html=view('domains::index',['domains'=>$page,'filterCounts'=>[''=>count($rows),'inactive'=>1]])->render(); $dom=storefrontDom($html);
+same(0,$dom->query('//*[@data-piece="pager"]')->length,'One page needs no pagination');
+$many=storefrontDom(view('domains::index',['domains'=>new LengthAwarePaginator(array_column($rows,0),29,25,2)])->render());
+same(1,$many->query('//*[@data-piece="pager"]//select[@name="per_page"]')->length,'Keep the page size on a short final page');
+same(1,$many->query('//*[@data-piece="pager"]//nav')->length,'A short final page still links back');
 same(4,$dom->query('//thead/tr/th')->length,'Four columns, no Actions column');
 same(0,$dom->query('//*[contains(@class,"domains-lede")]')->length,'No lede: the All tab shows the count');
 same(0,$dom->query('//form[contains(@class,"domains-filter")]//button')->length,'No Apply button: search runs on Enter');
