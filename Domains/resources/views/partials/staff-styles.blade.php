@@ -4,7 +4,7 @@
 {{-- Filament reverses end-aligned footers. Keep the configured Cancel-first DOM and keyboard order visible. --}}
 .domains-dialog .fi-modal-footer:is(.fi-align-end,.fi-align-right) .fi-modal-footer-actions{flex-direction:row;justify-content:flex-end}
 {{-- Leave space for the sticky actions when the browser reveals a required field. --}}
-.fi-modal-has-sticky-footer .domains-dialog{scroll-padding-block-end:7rem}
+.fi-modal-has-sticky-footer .domains-dialog{scroll-padding-block:3rem 7rem}
 @media(max-width:639px){.fi-modal-has-sticky-footer .domains-dialog:not(.domains-price-dialog){scroll-padding-block-end:11rem}}
 {{-- A full-screen form reads as one column, with its buttons under the fields. Filament gives it no scrolling of its own. --}}
 .fi-width-screen>.fi-modal-window-ctn>.domains-dialog{overflow-y:auto}

@@ -193,7 +193,7 @@ final class SettingsActions
             }
             if($name==='configure'){array_push($fields,...self::connectionFields($server));}
             if($name==='call_limits'){array_push($fields,...self::callLimitFields($server,$at));}
-            if($name!=='default_pricing'&&!in_array($name,Review::NO_REASON,true)){$fields[]=FieldRules::reason()->visible($sellerSubmit);}
+            if(!in_array($name,['default_pricing','override',...Review::NO_REASON],true)){$fields[]=FieldRules::reason()->visible($sellerSubmit);}
             if(($help=self::details($name))!==null){(collect($fields)->last(fn($f)=>$f instanceof Checkbox&&in_array($f->getName(),['verified','confirmed'],true))
                 ??collect($fields)->first(fn($f)=>$f instanceof Select||$f instanceof Textarea))?->hintAction(HelpHint::make($help));}
             $processing=fn()=>(bool)Account::where('server_id',$server)->first()?->processing_enabled;
@@ -293,6 +293,7 @@ final class SettingsActions
                 TextInput::make('fee_fixed')->label('Fixed fee')->prefix('$')->default(fn()=>$saved()['fixed']??null)->required()->maxLength(12)->live(debounce:500),
             ])->columns(['default'=>2])->extraAttributes(['class'=>'domains-fee-pair']);
         }
+        $fields[]=FieldRules::reason();
         $newFee=static fn($get)=>CardFee::validate(['percent'=>$get('fee_percent'),'fixed'=>$get('fee_fixed')]);
         $entered=static function($get)use($name,$default,$saved,$newFee,$rule):?array{
             if($name==='override'&&$get('pricing')==='default'){return $default();}
@@ -302,7 +303,7 @@ final class SettingsActions
                 ...($get('mode')==='markup_fee_percent'?['card_fee'=>$name==='override'?$saved():$newFee($get)]:[])]);}
             catch(\Exception){return null;}
         };
-        $pays=fn($get,string $before='')=>($r=$entered($get))!==null?$before.PricingRule::describe($r,true)
+        $pays=fn($get)=>($r=$entered($get))!==null?PricingRule::describe($r,true)
             :($get('mode')!=='fixed'&&($bad=self::margin($get('markup'),$rule()['markup']??null,$get('mode'),$rule()['mode']??null))!==null?$bad:'Enter prices to see what customers pay.');
         if($name==='override'){$fields[]=\Filament\Schemas\Components\Text::make(fn($get)=>$pays($get))->key('formula');$fields[]=\Filament\Schemas\Components\Html::make(fn($get)=>self::preview($tld,$entered($get)))->key('preview');}
         else{
@@ -317,7 +318,6 @@ final class SettingsActions
                     return new \Illuminate\Support\HtmlString(view('domains::admin.price-example',compact('cost','price','charge','profit'))->render());
                 }catch(\InvalidArgumentException){return '';}
             })->key('example');
-            $fields[]=FieldRules::reason();
             $fields[]=\Filament\Schemas\Components\Text::make(fn()=>self::reachDefault($reach()))->key('reach');
             $fields[]=\Filament\Schemas\Components\Text::make(fn()=>$reach()['own'].' '.($reach()['own']===1?'TLD':'TLDs').' with '.($reach()['own']===1?'its':'their').' own pricing '.($reach()['own']===1?'counts':'count').' the card fee and also '.($reach()['own']===1?'changes':'change').'.')->key('reach_own')->visible(fn($get)=>$reach()['own']>0&&$feeMoves($get));
             $fields[]=\Filament\Schemas\Components\Text::make(fn()=>'Off in Paymenter, so skipped: '.implode(', ',$reach()['off']).'. Prices there catch up once it is back on.')->key('reach_off')->visible(fn()=>$reach()['off']!==[]);
