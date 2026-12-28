@@ -203,7 +203,7 @@ class ViewDomain extends RecordDetailPage
     protected function actions(): array
     {
         $d=$this->getRecord(); $this->cacheHoldingActions();
-        return [...array_filter([($this->cachedActions['restored']??null)?->extraAttributes(['data-domains-key'=>'restored'])]),\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::action($d),$this->approveComplimentaryCost($d),...(($this->notice()['sync']??false)?[]:[$this->sync_nowAction()]),...AcquisitionActions::make($d),...AcquisitionPaymentReview::actions($d),$this->customerView($d),Sheet::more([ComplimentaryRenewal::complimentaryRenewal($d)])->iconButton()->icon('heroicon-m-ellipsis-horizontal')];
+        return [...array_filter([($this->cachedActions['restored']??null)?->extraAttributes(['data-domains-key'=>'restored'])]),\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::action($d),$this->approveComplimentaryCost($d),...(($this->notice()['sync']??false)?[]:[$this->sync_nowAction()]),...AcquisitionActions::make($d),...AcquisitionPaymentReview::actions($d),$this->customerView($d),Sheet::more([ComplimentaryRenewal::complimentaryRenewal($d)])];
     }
     /** Only the current registrar account's rejected purchase can explain this domain. Keep the
      * staff reason here and use the request page's payment facts and permissions. */

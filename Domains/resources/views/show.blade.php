@@ -36,9 +36,6 @@
 @include('domains::partials.client-script')
 @else
 <x-domains::customer.head :title="$domain->name" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" :crumbs="[['Domains', route('domains.domains.index')]]">
-@if ($verification = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::verification($domain->verification, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer))
-<x-slot:detail>{{ $verification }} @include('domains::partials.contact-support')</x-slot:detail>
-@endif
 <x-slot:slots>@include('domains::management.owner-slots')</x-slot:slots>
 <x-slot:actions>
 @isset($domain->actions['cancel'])<button class="domains-btn domains-btn--outline-danger domains-btn--sm" type="submit" form="cancel-order" data-domains-key="cancel_order">Cancel order</button>@endisset
@@ -49,6 +46,9 @@
 </x-domains::customer.head>
 @if ($domain->departureSuspected)<p class="domains-hint" id="departure-pause">Renewal and changes are paused while we check whether this domain moved. @include('domains::partials.contact-support')</p>@endif
 @include('domains::partials.notices', ['fieldKeys'=>['target','nameservers','contact','dns','srv','ds','glue']])
+@if ($verification = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::verification($domain->verification, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer))
+<x-domains::customer.notice tone="warn" :action="\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket($support)">{{ $verification }}</x-domains::customer.notice>
+@endif
 @if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']" :state="$notice['state'] ?? null">{{ $notice['text'] }}</x-domains::customer.notice>@endif
 @if ($payNotice)<x-domains::customer.notice :tone="$payNotice['tone']" :action="$payNotice['action']">{{ $payNotice['text'] }}</x-domains::customer.notice>@endif
 <x-domains::customer.split>

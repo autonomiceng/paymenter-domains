@@ -10,12 +10,14 @@
     $title = $saved ? 'Saved DNS records' : 'DNS records'; $busy = $page->sending || $moving; $blocked = $domain->management['dns']['blocked'] ?? false;
     // A change that may have reached the registrar leaves nobody sure which nameservers answer.
     $sent = isset($moving['new']);
+    // Why Add record is off, in one line under the state.
+    $stopped = $form || $blocked ? null : ($busy ? OwnerRecords::BUSY : collect($domain->management)->pluck('resumes')->filter()->first() ?? ($page->full ? OwnerRecords::FULL : null));
 @endphp
 @component('layouts.app', ['title' => $domain->name.' - '.$title, 'sidebar' => true])
 <div class="container mt-14"><div class="domains">
 @include('domains::partials.styles')
 <x-domains::customer.head :title="$title" :crumbs="[['Domains', route('domains.domains.index')], [$domain->name, $domain->actions['show']]]" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode">
-<x-slot:actions>@unless ($form || $blocked || !$page->types(null))<a class="domains-btn domains-btn--{{ $saved && !$busy ? 'primary' : 'secondary' }} domains-btn--sm" @if ($page->editable && !$page->full) href="{{ $here }}?add=1" @else aria-disabled="true" @endif>Add record</a>@endunless</x-slot:actions>
+<x-slot:actions>@unless ($form || $blocked || !$page->types(null))<a class="domains-btn domains-btn--{{ $saved && !$busy ? 'primary' : 'secondary' }} domains-btn--sm" @if ($page->editable && !$page->full) href="{{ $here }}?add=1" @else aria-disabled="true" @if ($stopped) aria-describedby="dns-stopped" @endif @endif>Add record</a>@endunless</x-slot:actions>
 </x-domains::customer.head>
 @if ($saved && !$moving && !$blocked)
 <x-domains::customer.notice tone="warn" :action="$form ? null : ['label' => 'Change nameservers', 'url' => $saved['ready'] ? $here.'?switch=1#confirm-nameservers' : null, 'button' => true, 'tone' => 'secondary', 'dialog' => true]">{{ OwnerRecords::SAVED_EFFECT }}</x-domains::customer.notice>
@@ -32,7 +34,7 @@
 @elseif ($state === 'failed')<p><span class="domains-tone-text-err" role="alert">The nameservers weren’t changed. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</span></p>
 @elseif ($state === 'unconfirmed')<p><span class="domains-tone-text-err" role="alert">{{ RequestStatus::NOT_CONFIRMED.ManagementProgress::CHECK_FIRST }}</span></p>
 @endif
-@if (!$form && !$busy && ($waits = collect($domain->management)->pluck('resumes')->filter()->first()))<p data-management-waiting="dns">{{ $waits }}</p>@endif
+@if ($stopped)<p id="dns-stopped" data-management-waiting="dns">{{ $stopped }}</p>@endif
 @if ($sent)
 <dl class="domains-dns-servers">@foreach (array_filter(['Previous nameservers' => $moving['now'], $moving['free'] ? 'New nameservers, free' : 'New nameservers' => $moving['new']]) as $label => $names)<div><dt>{{ $label }}</dt><dd>@include('domains::management.nameserver-list', ['servers' => $names])</dd></div>@endforeach</dl>
 @endif
@@ -88,7 +90,6 @@
 </div>
 </details>
 @endif
-@if ($page->full)<p class="domains-dns-none">{{ OwnerRecords::FULL }}</p>@endif
 </section>
 </div>
 @include('domains::partials.client-script')

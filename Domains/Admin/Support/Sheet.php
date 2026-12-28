@@ -38,9 +38,9 @@ final class Sheet
         if($key!==null){$section->key($key);}
         return $after?$section->afterHeader($after):$section;
     }
-    /** The one More menu a page head holds: gray, small, behind the kebab. Null items are left out. @param list<Action|null> $actions */
+    /** The one More menu a page head holds: a gray, small button with three dots, named More for screen readers. Null items are left out. @param list<Action|null> $actions */
     public static function more(array $actions): ActionGroup
-    { return ActionGroup::make(array_values(array_filter($actions)))->label('More')->button()->color('gray')->size('sm')->dropdownTeleport(); }
+    { return ActionGroup::make(array_values(array_filter($actions)))->label('More')->hiddenLabel()->icon('heroicon-o-ellipsis-horizontal')->iconSize('md')->button()->color('gray')->size('sm')->dropdownTeleport(); }
     /** Quiet by default. Pass danger for a stop. */
     public static function button(Action $action,string $color='gray'): Action
     { return $action->button()->outlined()->color($color)->size('sm'); }
