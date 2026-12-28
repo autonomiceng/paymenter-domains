@@ -47,6 +47,7 @@
 .domains-missing--calm{color:var(--panel-fg-3,var(--gray-500));font-weight:500}
 .domains-missing__cause{margin-inline-start:.5rem;color:var(--panel-fg-2,var(--gray-500))}
 .domains-note{min-width:14rem;max-width:24rem;overflow-wrap:anywhere}
+.domains-reasons{display:grid;gap:.5rem;overflow-wrap:anywhere}
 .domains-price-notices{display:grid;gap:.5rem;margin-block-end:.75rem;white-space:normal;overflow-wrap:anywhere}
 .domains-sell-table .fi-ta-table td .fi-ta-text-has-descriptions{display:flex;flex-direction:row;align-items:center;gap:6px;padding-block-end:9px}
 .domains-sell-table .fi-ta-table td .fi-ta-text-has-descriptions.fi-align-end{justify-content:end}

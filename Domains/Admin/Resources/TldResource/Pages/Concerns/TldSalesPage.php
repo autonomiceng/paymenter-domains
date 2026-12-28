@@ -69,7 +69,7 @@ trait TldSalesPage
     public function sellerAction(): Action
     {
         $verb=match(true){$this->registrarBlocked()&&$this->snap()['seller']===null=>'Registrar choices',$this->sales()['reason']===TldFacts::NO_SELLER=>'Choose registrar',default=>'Change registrar'};
-        return $this->settings()['seller']->label($verb)->modalHeading($verb);
+        return $this->settings()['seller']->label($verb)->modalHeading(fn(Action $action)=>($does=$action->getModalSubmitActionLabel()).($does===SettingsActions::REMOVE_SELLER?'?':''));
     }
     /** @return array{label:string,tone:string,reason:?string,invalid:bool,kind:?string} */
     private function sales(): array
