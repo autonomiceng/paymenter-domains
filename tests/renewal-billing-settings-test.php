@@ -104,7 +104,7 @@ same(['issue'=>40,'due'=>10],BillingCalendar::timing(),'A save of another rule l
 
 // Reminders that are on while the site sends no mail say so on their own line. Only staff who can open the mail settings get the link.
 $warned=static function(App\Models\User $reader,bool $on,bool $mailOff)use($u): array {
-    fixtureSaveRule($u,'reminders',['on'=>$on]);config(['settings.mail_disable'=>$mailOff,'mail.from.address'=>'shop@example.test']);
+    if(SiteRules::on('reminders')!==$on){fixtureSaveRule($u,'reminders',['on'=>$on]);}config(['settings.mail_disable'=>$mailOff,'mail.from.address'=>'shop@example.test']);
     $page=new DOMDocument;@$page->loadHTML('<?xml encoding="utf-8" ?>'.Livewire::actingAs($reader)->test(DomainSettings::class)->html());$row=new DOMXPath($page);
     return [$row->query('//*[@data-piece="warning"][@data-domains-tone="warn"]')->length,$row->evaluate('string(//*[@data-piece="warning"]//a/@href)')];
 };
