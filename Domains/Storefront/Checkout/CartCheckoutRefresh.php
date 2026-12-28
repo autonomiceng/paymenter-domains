@@ -270,8 +270,9 @@ final class CartCheckoutRefresh
     {
         $text = [];
         if ($taken = array_intersect($reasons, ['taken'])) {
-            $names = self::named($taken); $many = count($names) > 1;
-            $text[] = self::listed($names).($many ? ' are' : ' is').' already registered. Remove '.($many ? 'them' : 'it').' from your cart.';
+            $names = self::named($taken);
+            $text[] = self::listed($names).(count($names) > 1 ? ' are already registered. Replace them or remove them from your cart.'
+                : ' is already registered. Replace it or remove it from your cart.');
         }
         if ($today = array_intersect($reasons, ['today'])) {
             $text[] = rtrim(Storefront::LIMIT_REACHED, '.').' or remove '.self::listed(self::named($today)).' from your cart.';
