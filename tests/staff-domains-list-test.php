@@ -7,6 +7,7 @@ require_once __DIR__.'/Support/accounts.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
+use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
@@ -108,6 +109,21 @@ $domain->update(['observation'=>$observation]);
 $domain=$records[$active->id];
 $status=DomainDecisions::status($domain);
 same(['action_required',null,false],[$status['key'],$status['step'],$status['act']],'An unpaid renewal cannot take the contact step or create a staff task');
+// The list, the domain page and a host's service pages say the same: one note, one sentence, and nothing for staff who can't view domains.
+$told=static function() use ($list,$active): array {
+    [$columns,$records]=$list(); $row=$records[$active->id];
+    $cell=trim(html_entity_decode(strip_tags((string)$columns['note']->record($row)->formatState($columns['note']->record($row)->getState())),ENT_QUOTES));
+    $page=\Livewire\Livewire::test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$row->id])->assertSuccessful()->html();
+    $dom=new DOMDocument();@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$page);$notice=(new DOMXPath($dom))->query('//*[@data-piece="page-notice"]')->item(0);
+    return [$cell,Reads::staffServiceStatuses([$row->service_id],notes:true)[$row->service_id]['note'],preg_replace('/\s+/u',' ',trim((string)$notice?->textContent)),Reads::staffServiceNotice($row->service_id)];
+};
+[$cell,$note,$page,$notice]=$told();
+same([$status['owner'],$status['owner']],[$cell,$note],'A service list gets the words of the Domains list');
+expect($page!==''&&str_starts_with($notice['text'],$page),'The service page opens with the domain page’s sentence: '.json_encode([$page,$notice]));
+expect(str_contains($notice['text'],'Jan 4, 2027'),'Away from the domain page the sentence says until when');
+$staff=auth()->user(); auth()->setUser(staffUser([]));
+same([[],null],[Reads::staffServiceStatuses([$active->service_id],notes:true),Reads::staffServiceNotice($active->service_id)],'Staff who can’t view domains learn nothing');
+auth()->setUser($staff);
 $stopped=DomainDecisions::note($status,'failed');
 expect($stopped['act'] && str_starts_with($stopped['text'],$status['owner']),'The owner action stays first while a failed sync needs staff');
 $flagged=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries::alerting(Domain::whereKey($domain->id))->exists();
@@ -118,4 +134,5 @@ same(true,$flagged(),'A pending suspension without a readable date appears in th
 $observation['facts']['verification']=['required'=>false,'suspension'=>null];
 $domain->update(['observation'=>$observation]);
 same(false,$flagged(),'Plain Unverified adds no staff task');
+same(null,$told()[3],'A domain that needs nobody has no notice on its service');
 echo "Staff Domains list: Auto-renew on every state, one demo-paused definition and a fixed query count passed.\n";$nativeSuccessful=true;

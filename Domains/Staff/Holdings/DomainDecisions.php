@@ -352,8 +352,8 @@ final class DomainDecisions
     { return implode(' ',array_map(StaffDomainStatus::sentence(...),array_filter([$status['reason'],$status['step']])))?:null; }
     /** The Note in the Domains list: the status line, or what a sync problem needs. $act: staff have a job here, so the note is amber.
      * 'next': when the automatic check this note waits on runs (a failed read's daily retry, or the request's registrar check), a time the list shows after it.
-     * An owner step leads even when staff have a separate task. $read: the domain's read state, else read here.
-     * @return array{text:?string,owner:list<string>,task:?string,act:bool,next:?int} */
+     * An owner step leads even when staff have a separate task. $read: the domain's read state, else read here. step: the staff part in full, task: its one clause.
+     * @return array{text:?string,owner:list<string>,step:?string,task:?string,act:bool,next:?int} */
     public static function note(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadState $read=null): array
     {
         $line=self::statusLine($status); $retry=self::retry($sync,$noAccount,$d,$read);
@@ -369,7 +369,7 @@ final class DomainDecisions
         $task=ListNote::clause($text,$status['request']??null);
         if ($owner && $task==='The registrar read failed') { $task='Sync failed'; }
         $note=implode(' · ',array_filter([...$owner,$text]));
-        return ['text'=>$note?:null,'owner'=>$owner,'task'=>$task,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:$status['next']??null];
+        return ['text'=>$note?:null,'owner'=>$owner,'step'=>$text,'task'=>$task,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:$status['next']??null];
     }
     /** Whether the Note asks staff to act (note()'s act), without its words: the Needs attention filter and count read only this. */
     public static function act(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadState $read=null): bool

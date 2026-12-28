@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccoun
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, PaidUncertainty};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{
-    DomainDecisions, DomainNotices, DomainQueries, StaffDomainInputs, StaffDomainSync,
+    DomainDecisions, DomainNote, DomainNotices, DomainQueries, StaffDomainInputs, StaffDomainSync,
 };
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage, Section};
@@ -96,15 +96,9 @@ class ListDomains extends RecordListPage
     {
         parent::rendering();
         $this->getTable()->getColumn('note')->extraAttributes(['class'=>'domains-note-two'],merge:true)->formatStateUsing(function(?string $state,Domain $record) {
-            $suspected=self::suspected($record);
-            if ($suspected===null) { return DomainDecisions::UNREADABLE; }
-            if (!$suspected) {
-                ['owner'=>$owner,'task'=>$task,'next'=>$next]=$this->note($record);
-                if (!$owner && $next===null) { return $task; }
-                if ($owner && !$task && $next===null) { return $state; }
-                $prefix=$owner ? e(implode(' · ',$owner)).($task?' · ':'') : '';
-                $when=$next===null?'':'. '.view('domains::components.panel.fact',['fact'=>Fact::next($next,'Next check')])->render();
-                return new HtmlString($prefix.e($task).$when);
+            if (!($suspected=DomainNote::suspected($record))) {
+                $line=DomainNote::short($record,$note=$this->note($record));
+                return $suspected===null||$note['next']===null?$line:new HtmlString(e($line).'. '.view('domains::components.panel.fact',['fact'=>Fact::next($note['next'],'Next check')])->render());
             }
             $cause=DomainDecisions::alertCause('departure_review',$record);$delayed=\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::attention($record,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp())['state']==='delayed';
             return new \Illuminate\Support\HtmlString(($delayed?Value::state(State::Delayed,Reader::Staff,'Check the departure. Expires '.(Fact::day($record->provider_expires_at)?->text??'unknown').'.'):Value::fact(Fact::entered($cause)))->toHtml());
@@ -130,14 +124,11 @@ class ListDomains extends RecordListPage
         $cause = StaffDomainSync::unread($d, $this->row($d)['sync'], $this->row($d)['read']);
         return Value::state(Missing::needsNothing($cause) ? State::NotReadYet : State::CouldntRead, Reader::Staff);
     }
-    /** Whether the domain may have left the registrar account, or null when its saved registrar data can't be read: one such row must not close the list. */
-    private static function suspected(Domain $d): ?bool
-    { try { return \Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d); } catch (\Illuminate\Contracts\Encryption\DecryptException) { return null; } }
     /** Renewal applies until the domain has ended, so pending and under-review rows show it too. A pending import bills nothing until import. */
     private function renewal(Domain $d): ?Value
     {
         if (DomainDecisions::ended($d)) { return null; }
-        $auto = self::suspected($d) === null ? null : $this->row($d)['autoRenew'];
+        $auto = DomainNote::suspected($d) === null ? null : $this->row($d)['autoRenew'];
         // Why it is paused or off is on the domain page. On would hide that an invoice is missing.
         if ($auto !== null && $this->row($d)['invoiceMissing']) { return Value::state(State::NoRenewalInvoice, Reader::Staff); }
         return match ($auto) { null => Value::state(State::CouldntRead, Reader::Staff), 'Paused' => Value::state(State::Paused, Reader::Staff),
@@ -160,21 +151,13 @@ class ListDomains extends RecordListPage
     /** row() for every domain on the page. */
     private function read(\Illuminate\Support\Collection $page): array
     {
-        $accounts = Account::whereIn('server_id', $page->pluck('server_id')->unique()->values()->all())->get()->keyBy('server_id');
-        $inputs = StaffDomainInputs::for($page, $this->orders());
+        $inputs = StaffDomainInputs::for($page, $this->orders()); $rows = DomainNote::rows($page, $inputs);
         $timing = SiteRules::read('renewal_billing'); $now = app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now();
-        return $page->mapWithKeys(function (Domain $d) use ($accounts, $inputs, $timing, $now): array {
-            $in = $inputs[$d->id]; $account = $accounts->get($d->server_id); $account = $d->registeredWith($account) ? $account : null;
-            $next = $in['off'] === null ? null : DomainBilling::nextInvoice(['domain' => $d, 'account' => $account, ...array_intersect_key($in, ['service' => 1, 'cancel' => 1])], $in['owned'], $timing, $now);
-            $read = $in['reads']->of($d);
-            $sync = StaffDomainSync::sync($d, $account, $read->stopped, accountLoaded: true);
-            $status = DomainDecisions::status($d, $in);
-            // The short Note shows one clause. A general reason like “Order cancelled” would hide the open review.
-            $noted = in_array($status['alert'] ?? null, ['departure_review', 'acquisition_late_money'], true)
-                ? [...$status, 'reason' => null] : $status;
+        return $page->mapWithKeys(function (Domain $d) use ($rows, $inputs, $timing, $now): array {
+            $in = $inputs[$d->id]; $row = $rows[$d->id];
+            $next = $in['off'] === null ? null : DomainBilling::nextInvoice(['domain' => $d, 'account' => $row['account'], ...array_intersect_key($in, ['service' => 1, 'cancel' => 1])], $in['owned'], $timing, $now);
             $auto = $in['off'] === null ? null : DomainStates::autoRenew($d, $in['off'], $next);
-            return [$d->id => ['autoRenew' => $auto, 'invoiceMissing' => $auto === 'On' && DomainStates::invoiceMissing($d, $next, $now), 'sync' => $sync, 'read' => $read, 'noAccount' => $account === null, 'status' => $status,
-                'note' => DomainDecisions::note($noted, $sync, $account === null, $d, $read)]];
+            return [$d->id => ['autoRenew' => $auto, 'invoiceMissing' => $auto === 'On' && DomainStates::invoiceMissing($d, $next, $now), 'noAccount' => $row['account'] === null, ...$row]];
         })->all();
     }
 }

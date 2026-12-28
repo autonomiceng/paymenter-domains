@@ -144,6 +144,10 @@ same([$bill->id => $payCheck->held($bill->fresh())], $payCheck->heldAmong(App\Mo
 // Reads: a host's failed-job list asks whether the request was done after the failure.
 $done = static fn () => Reads::requests([(int) $setup->id])[$setup->id]['completed_at'];
 $has('requests()', Reads::requests([(int) $setup->id])[$setup->id], 'domain', 'action', 'label', 'completed_at');
+Auth::setUser(staffUser([Staff::VIEW]));
+$has('staffServiceStatuses()', Reads::staffServiceStatuses([(int) $setup->service_id], notes: true)[$setup->service_id] ?? null, 'label', 'tone', 'tooltip', 'note');
+$has('staffServiceNotice()', Reads::staffServiceNotice((int) $setup->service_id), 'text', 'link');
+Auth::setUser($user);
 same(null, $done(), 'A request that still waits has not completed');
 $store = static fn (array $values) => DB::table('domains_operations')->where('id', $setup->id)->update(['completed_at' => '2026-10-01 12:00:00', ...$values]);
 $store(['state' => 'rejected', 'safe_code' => null]);

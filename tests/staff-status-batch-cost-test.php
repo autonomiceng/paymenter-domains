@@ -17,6 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry, 
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, OperationEvent, Operations, OperationWriter, StepKey, Transition};
+use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainQueries, StaffDomainInputs, StaffDomainSync};
@@ -110,7 +111,7 @@ $count=static function(Closure $run): array {
     try { $out=$run(); $log=DB::getQueryLog(); return [count($log),$out,count(array_filter($log,fn(array $q)=>in_array('contact_profile',$q['bindings'],true)))]; }
     finally { DB::disableQueryLog(); DB::flushQueryLog(); }
 };
-// As Reads::staffServiceStatuses and DomainQueries read it: the page's inputs once, then each domain's status.
+// As DomainQueries reads it: the page's inputs once, then each domain's status.
 $batch=static function() use ($page): array {
     $domains=$page(); $inputs=StaffDomainInputs::for($domains); $out=[];
     foreach ($domains as $d) { $out[$d->id]=DomainDecisions::status($d,$inputs[$d->id]); }
@@ -124,9 +125,12 @@ $list=static function() use ($viewer): array {
     return $out;
 };
 $attention=static fn()=>DomainQueries::alerting(Domain::query()->where('domain','like','batch-%'))->orderBy('id')->pluck('id')->all();
-$measure=static function() use ($count,$batch,$list,$attention): array {
-    $batch(); // Warm framework caches once, as a page draw does.
-    return ['batch'=>$count($batch),'list'=>$count($list),'attention'=>$count($attention)];
+// A host's services list: the same page by service, with the short note.
+$services=$page()->pluck('service_id')->all();
+$notes=static fn()=>Reads::staffServiceStatuses($services,notes:true);
+$measure=static function() use ($count,$batch,$notes,$list,$attention): array {
+    $batch(); $notes(); // Warm framework caches once, as a page draw does.
+    return ['batch'=>$count($batch),'notes'=>$count($notes),'list'=>$count($list),'attention'=>$count($attention)];
 };
 
 $short=$measure();
@@ -136,6 +140,8 @@ foreach ($later as $d) { $stopped($d,'read_failed'); ObligationAlerts::record($d
 $long=$measure();
 $queries=static fn(array $m)=>array_map(fn(array $r)=>$r[0],$m);
 echo 'Staff status batch queries for 200 domains: '.json_encode(['short history'=>$queries($short),'long history'=>$queries($long),'contact step reads'=>$long['batch'][2]])."\n";
+same(count(array_unique($services)),count($long['notes'][1]),'Fixture: every service has its status and note');
+expect($long['notes'][0]<=$long['batch'][0]+4,'Notes cost a few reads a batch, not one a row: '.$long['notes'][0].' beside '.$long['batch'][0]);
 same(100,count($long['list'][1]),'Fixture: the list draws a page of 100');
 $ids=static fn(array $domains)=>array_map(fn(Domain $d)=>$d->id,$domains); $daily=$ids([...$retrying,...$later]);
 $own=[]; foreach ($page() as $d) { $own[$d->id]=HoldingReadRetry::status($d)['read_retry_at']; }
