@@ -17,7 +17,7 @@
     @include('domains::partials.styles')
     @include('domains::partials.test-banner', ['test' => $testEnvironment])
     <div class="domains-store-head domains-register-head" @if ($replace) data-domains-replacing @endif>
-        @if ($replace)<a class="domains-a domains-a--alone domains-tap" href="{{ route('cart') }}">Back to order</a>@endif
+        @if ($replace)<a class="domains-a domains-a--alone domains-tap" href="{{ route('cart') }}">Back to cart</a>@endif
         <x-domains::customer.head :title="$title" :crumbs="$crumbs" :test="Storefront::tagged($cartEnding, $testEnvironment)" />
         @if ($replace)
             <div class="domains-lede">
