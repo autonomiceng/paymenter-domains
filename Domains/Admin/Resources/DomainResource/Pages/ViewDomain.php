@@ -59,6 +59,7 @@ class ViewDomain extends RecordDetailPage
         // If it already finished, the refresh below includes its commit, even on the last poll.
         $this->reading = $this->readPending();
         $d = $this->getRecord()->refresh();
+        if (!$this->reading) { $this->resumeStarted = null; }
         if (!$this->reading && $this->syncStarted !== null) {
             $this->syncStarted = null;
             $result = SyncDomainRecords::result($d);
@@ -77,7 +78,7 @@ class ViewDomain extends RecordDetailPage
     private function readPending(): bool
     {
         $now=app(Clock::class)->now()->getTimestamp();
-        if ($this->resumeStarted!==null&&$now<$this->resumeStarted+self::FOLLOW_SECONDS) {
+        if ($this->resumeStarted !== null) {
             $job=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($this->getRecord(),true)->first();
             if ($job&&($job->safe_code===null||\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::reading($job,$now))) { return true; }
         }
@@ -113,6 +114,8 @@ class ViewDomain extends RecordDetailPage
         $now=app(Clock::class)->now()->getTimestamp();
         $this->followStarted=$pending?($this->followStarted??$now):null;
         if ($this->syncStarted !== null || $this->syncPending()) {
+            $start = $this->syncStarted ?? $this->resumeStarted;
+            if ($start !== null && $now >= $start+self::FOLLOW_SECONDS) { return ['pollManagement', 60]; }
             return ['pollManagement', $this->slowSync($now) ? 10 : 2, true];
         }
         if ($pending) {
@@ -368,7 +371,11 @@ class ViewDomain extends RecordDetailPage
     { return Sheet::button(Action::make('check_departure')->label('Check again')->visible(fn()=>Staff::can('admin.domains.manage')&&$this->departureSuspected())
         ->disabled(fn()=>SyncDomainRecords::pending($this->getRecord()))->action(function():void{
             Staff::requireView();abort_unless(Staff::can('admin.domains.manage'),403);
-            try{SyncDomainRecords::enqueue((int)Auth::id(),$this->getRecord()->refresh(),true);}
+            try {
+                if (SyncDomainRecords::enqueue((int) Auth::id(), $this->getRecord()->refresh(), true)) {
+                    $this->syncStarted = app(Clock::class)->now()->getTimestamp();
+                }
+            }
             catch(\DomainException $error){\Filament\Notifications\Notification::make()->warning()->title($error->getMessage())->send();}
         })); }
     /** Resume sync sits in the page notice and is mounted as a page action. */

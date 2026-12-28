@@ -230,7 +230,10 @@ same('scheduled',$resume->fresh()->policy['status_check']['outcome'],'Resume cle
 $resumedPage->call('pollRequest')->assertSuccessful();
 expect(str_contains($resumedPage->html(),'wire:poll.'),'The request follows its pending check');
 // Registration confirmation makes record sync eligible and queues its initial work.
-$resumedPage->callAction('recheck')->assertNotified('Registrar checked');$resume=$resume->fresh();
+Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$resume->id])->callAction('recheck')->assertNotified('Registrar checked');
+$resume=$resume->fresh();
+$resumedPage->call('pollRequest')->assertSuccessful();
+same($resume->state,$resumedPage->instance()->getRecord()->state,'The original tab shows the completed request');
 expect(!str_contains($resumedPage->html(),'wire:poll.'),'A completed check leaves the request page idle');
 $jobKey=['domain_id'=>$resume->domain_id,'generation'=>$resume->authority_generation,'phase'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::phase($resume->domain->fresh())];
 DB::table('domains_observation_work')->updateOrInsert($jobKey,['server_id'=>$resume->server_id,'account_fingerprint'=>$resume->account_fingerprint,'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>5]);

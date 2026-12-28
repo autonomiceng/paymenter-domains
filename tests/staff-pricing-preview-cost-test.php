@@ -75,9 +75,10 @@ expect(str_contains($sync->html(),'wire:poll.'),'The open list follows the price
 
 $sync->call('pollPrices')->assertSuccessful();
 expect(str_contains($sync->html(),'wire:poll.'),'A queued feed stays under observation');
+$work['catalogue_generation']=\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation();
 $work['origin']='background';$work['feed_due']=$clock->now()->getTimestamp()+86400;
 DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['offer_work'=>OfferState::json($work),'offer_feed_succeeded_at'=>$clock->now()->getTimestamp()]);
-$sync->call('pollPrices')->assertSuccessful();
+$sync->call('pollPrices')->assertSuccessful()->assertNotified('Prices updated');
 expect(!str_contains($sync->html(),'wire:poll.'),'After the read finishes the list is idle');
 
 // Changing the markup unit clears the old markup, and a blank one cannot be saved.

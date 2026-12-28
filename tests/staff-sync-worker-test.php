@@ -26,6 +26,8 @@ $page=Livewire\Livewire::actingAs($actor)->test(ViewDomain::class,['record'=>$d-
 $page->assertSee('Not read');
 $clock->instant=$clock->now()->modify('+61 seconds');
 $page->callAction('sync_now')->assertNotified('Sync queued')->assertSee('Sync in progress')->assertActionDisabled('sync_now');
+$clock->instant=$clock->now()->modify('+31 seconds');
+$page->call('pollManagement')->assertSee('Sync is taking longer than usual.')->assertActionDisabled('sync_now');
 same(1,DB::table('jobs')->count(),'One queued job');
 // Sync now locks the account before the read work, the order scheduler discovery uses, so the two cannot deadlock.
 $connection=DB::connection();$grammar=$connection->getQueryGrammar();$transactions=0;
@@ -50,8 +52,7 @@ same(0,DB::table('jobs')->count(),'Worker consumes the job');
 same(0,DB::table('failed_jobs')->count(),'No failed queue job');
 same(0,App\Models\Notification::where('user_id',$actor->id)->count(),'A first successful read only confirms records and stays out of the bell');
 same($clock->now()->format(DATE_ATOM),$d->fresh()->last_synced_at->format(DATE_ATOM),'staff.sync: Worker advances saved domain facts');
-$page->call('pollManagement')->assertSee('0 records')->assertNotified('Domain synced');
-$page->call('pollManagement')->assertNotNotified('Domain synced');
+$page->call('pollManagement')->assertSee('0 records');
 // The real queued sync retains its staff identity.
 $saved=$d->fresh()->observation;
 same([[$actor->id,'Alex Admin'],[$actor->id,'Alex Admin']],array_map(fn(array $entry)=>[$entry['actor_id'],$entry['actor_name']??null],$saved['sync_history']),'Sync request and completion retain the acting staff member');
@@ -78,7 +79,7 @@ same('departure_registry',DB::table('domains_observation_work')->where('id',$wor
 $observation->fault='';$observation->expiryYears=2;$clock->instant=$clock->now()->modify('+61 seconds');
 $page->call('pollManagement')->callAction('sync_now')->assertNotified('Sync queued');
 Artisan::call('queue:work',['--stop-when-empty'=>true,'--sleep'=>0,'--tries'=>1]);
-$page->call('pollManagement')->assertSee('Sync needs a check')->assertDontSee('Sync in progress')->assertActionEnabled('sync_now');
+$page->call('pollManagement')->assertNotified('Sync needs a check')->assertSee('Sync needs a check')->assertDontSee('Sync in progress')->assertActionEnabled('sync_now');
 same('Sync needs a check',SyncDomainRecords::result($d->fresh())['title'],'Unresolved registrar facts cannot claim Domain synced');
 $check=App\Models\Notification::where('title','Sync needs a check')->where('url',route('filament.admin.resources.domains.view',['record'=>$d->id]))->sole();
 // An owned read with no expiry cannot settle the expiry mismatch.
@@ -116,4 +117,6 @@ same('Domain synced',SyncDomainRecords::result($d->fresh())['title'],'The read s
 if (str_contains($page->html(),'wire:poll.')) { $page->call('pollManagement'); }
 expect(!str_contains($page->html(),'wire:poll.'),'A finished read leaves no idle poll');
 same($clock->now()->getTimestamp(),$page->instance()->getRecord()->last_synced_at->getTimestamp(),'The final render has the worker’s saved facts');
+$page->assertNotified('Domain synced');
+$page->call('pollManagement')->assertNotNotified('Domain synced');
 $nativeSuccessful=true;echo "Native database worker refreshes saved facts and the open staff page.\n";

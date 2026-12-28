@@ -62,7 +62,7 @@ class RegistrarAccount extends DetailPage
     {
         $this->resetContent();
         $this->status = null;
-        $this->pause = null;
+        $this->reviewStamp = \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::stamp($this->account, null);
         $this->redraw();
     }
     protected function afterActionCalled(Action $action): void
