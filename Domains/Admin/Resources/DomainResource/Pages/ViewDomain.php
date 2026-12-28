@@ -392,7 +392,7 @@ class ViewDomain extends RecordDetailPage
             $at=$proof['at']??$read['last_complete_at']??null;
             $when=$late&&$at?'was on when last read '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day($at):'is on';
             $registrar=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::displayName($d->registrar_key)??'The registrar';
-            if (isset($facts[$slot])) { $facts[$slot]['registrarWarning']="Registrar auto-renew $when. $registrar could renew and charge us before the customer pays. Turn it off there, then use Sync now."; }
+            if (isset($facts[$slot])) { $facts[$slot]['registrarWarning']=Value::warning("Registrar auto-renew $when.", "$registrar could renew and charge us before the customer pays. Turn it off there, then use Sync now."); }
         }
         unset($facts['Registrar auto-renew']);
         // Reminder issues sit on Renewal, then on Open alerts, which they open when neither row exists.

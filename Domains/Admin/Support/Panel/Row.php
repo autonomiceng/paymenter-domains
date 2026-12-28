@@ -18,6 +18,7 @@ class Row extends Component implements HasEmbeddedView
     protected ?string $help = null;
     protected ?Value $live = null;
     protected ?Value $result = null;
+    protected ?Value $resultLink = null;
     protected ?string $blocked = null;
     protected ?Row $blockedBy = null;
     /** @var list<Action> */
@@ -79,7 +80,7 @@ class Row extends Component implements HasEmbeddedView
     /** A change running in place: its state takes the action's place until it finishes, and nothing else moves. */
     public function running(Value $state): static { $this->live = self::needsState($state); return $this; }
     /** What the last change did, under the value, such as Failed with what failed. The value itself stays true. */
-    public function result(Value $state): static { $this->result = self::needsState($state); return $this; }
+    public function result(Value $state, ?Value $link = null): static { $this->result = self::needsState($state); $this->resultLink = $link; return $this; }
     /** Only this row's actions are blocked: $reason says so and how to clear it. It shows at the attempt (hover, focus or
      * tap), never as a standing line. */
     public function blocked(string $reason): static { $this->blocked = $reason; $this->holdBlocked(); return $this; }
@@ -146,7 +147,7 @@ class Row extends Component implements HasEmbeddedView
         return view('domains::components.panel.row', [
             'kind' => $this->kind, 'name' => $this->name, 'opens' => $why === null && $shown !== [] ? $this->opens : null, 'id' => $this->anchor(), 'linked' => $this->linked, 'label' => $this->rowLabel, 'value' => $places ?? $this->rowValue,
             'help' => $tip === null ? null : HelpHint::make($tip, 'About '.$this->rowLabel)->toHtml(),
-            'live' => $this->live, 'result' => $this->result, 'waits' => $this->waits(),
+            'live' => $this->live, 'result' => $this->result, 'resultLink' => $this->resultLink, 'waits' => $this->waits(),
             'blocked' => $this->blocked, 'why' => $this->blocked !== null ? $why : null,
             'inline' => $inline, 'actions' => $actions,
             // Two actions don't fit beside a value on a phone, so the row says how many it shows and the styles stack them.

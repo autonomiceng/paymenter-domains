@@ -22,11 +22,8 @@ final class DomainRows
         if ($alert) { $row->result(Value::state($fact['tone'] === 'danger' ? State::Failed : State::NeedsReview, Reader::Staff, $sub)); }
         $progress = $fact['progress'] ?? null;
         $request = ($progress['waiting'] ?? false) && $progress['text'] === ManagementProgress::SLOW && ($url = \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request' => $progress['delayed'] ?? null])) !== null ? Sheet::link('row_request', 'Open request #'.$progress['delayed'], $url) : null;
-        if (isset($progress['emailRequest']) && ($url = \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request'=>$progress['emailRequest']]))) {
-            $request = Sheet::link('code_request', 'Request #'.$progress['emailRequest'], $url);
-        }
         if (is_array($progress)) { self::progress($row, $progress, $alert, $besideAction, $request !== null); }
-        if (isset($fact['registrarWarning'])) { $row->result(Value::state(State::NeedsReview, Reader::Staff, $fact['registrarWarning'])); }
+        if (isset($fact['registrarWarning'])) { $row->result($fact['registrarWarning']); }
         $actions = array_values(array_filter([...$actions, $link, $request]));
         $actions = array_slice($actions, 0, Row::MAX_ACTIONS);
         if ($actions !== []) { $row->actions(...$actions); }
@@ -42,7 +39,11 @@ final class DomainRows
             $state = Value::state(($progress['delayed'] ?? false) ? State::Delayed : (($progress['tone'] ?? null) === 'warning' ? State::NeedsReview : ($progress['state'] ?? State::Checking)), Reader::Staff, $linked || $progress['text'] === State::Checking->label() ? null : $text);
             return $besideAction || $linked ? $row->result($state) : $row->running($state);
         }
-        if (!$alert && isset($progress['emailRequest'])) { return $row->result(Value::warning($text)); }
+        if (!$alert && isset($progress['emailRequest'])) {
+            $url = \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request' => $progress['emailRequest']]);
+            $link = $url ? Value::fact(Fact::entered('Request #'.$progress['emailRequest']))->linked($url) : null;
+            return $row->result(Value::warning($text), $link);
+        }
         return $alert ? $row : $row->result(Value::state(match ($progress['tone'] ?? null) { 'danger' => State::Failed, 'warning' => State::NeedsReview, default => State::Completed }, Reader::Staff, $progress['text'] === ManagementProgress::SAVED ? null : $text));
     }
     /** A fact's value. $sub is the sentence under it. */
