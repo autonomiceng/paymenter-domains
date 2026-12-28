@@ -92,8 +92,6 @@ if ($render) {
     $capture('preview',$preview->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready'));
     config(['domains.adoption.enabled'=>true,'domains.test_payments'=>true]);
     $capture('history',$open($full)->call('choose',$enom,'example.com')->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready'));
-    $viewer = staffUser([...$permissions, Staff::POLICY]);
-    $capture('account',Livewire::actingAs($viewer)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$enom])->assertSuccessful());
     DB::table('properties')->where('id',$property->id)->update(['key'=>'other']);
     DB::table('domains_prices')->where('action','renew')->update(['cost_enabled'=>null]);
     $offline = $open($full);
@@ -131,6 +129,8 @@ if ($render) {
     app()->instance(OwnedDomains::class, new OwnedDomains($clock, new OwnerPorts()));
     $capture('notice',Livewire::actingAs($full)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,
         ['record'=>$late->get('adoptedId')])->assertSuccessful());
+    $viewer = staffUser([...$permissions, Staff::POLICY]);
+    $capture('account',Livewire::actingAs($viewer)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$enom])->assertSuccessful());
     $list([]); $otherWire->names = [];
     $capture('empty',$open($full));
     $nativeSuccessful=true; return;
