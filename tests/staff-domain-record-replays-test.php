@@ -15,6 +15,19 @@ $add=['name'=>'www','type'=>'A','value'=>'8.8.4.4'];
 $state->dns=[['name'=>'www','type'=>'A','address'=>'8.8.4.4','mx_pref'=>10]];
 $state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>'1','weight'=>'2','port'=>'5060','target'=>'sip.example.com.']];
 $observe=static function(string $message)use($readBindings,$clock,$ports,$d):void{Cache::flush();same('refreshed',(new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports))->run($d->id),$message);};
+if (isset($argv[1]) && is_dir($argv[1])) {
+    require_once __DIR__.'/Support/panel-render.php';
+    require_once __DIR__.'/Support/render-artifacts.php';
+    panelTheme(getenv('PAYMENTER_TEST_FIXTURE'));
+    $state->dns[]=['name'=>'@','type'=>'MX','address'=>'mail.example.com.','mx_pref'=>10];
+    $state->dns[]=['name'=>'_policy','type'=>'TXT','address'=>'v=spf1 mx include:mail.example.com -all','mx_pref'=>10];
+    $observe('Read records before the staff edit');
+    foreach (['contacts'=>'Contacts','dns'=>'DNS records','nameservers'=>'Nameservers'] as $kind=>$label) {
+        writePanelPage($argv[1].'/editor-'.$kind.'.html',$open($label,$kind));
+    }
+    $nativeSuccessful=true;
+    return;
+}
 $observe('Observe the independent record fixture');
 $page=$open('DNS records','dns')->fillForm(['records'=>[['value'=>'8.8.8.8']+$add]]);$state->dns[]=['name'=>'mail','type'=>'A','address'=>'8.8.8.8','mx_pref'=>10];
 $observe('A new DNS record is observed');$before=Operation::count();
