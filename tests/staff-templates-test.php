@@ -23,7 +23,7 @@ $cases=[];
 $cases['templates']=static function()use($fixture):void{extract($fixture);
 // Nameserver templates.
 $templates=Livewire::actingAs($manager)->test(ListTemplates::class)->assertCanSeeTableRecords([$profile])->assertActionVisible('save');$clean($templates->html(),'Nameserver templates');staffRowsStandard($templates);
-expect(str_ends_with((string)$templates->instance()->getTitle(),' - '.RoutingProfileResource::getNavigationLabel()),'The browser title names the open tab after the page');
+expect(str_starts_with((string)$templates->instance()->getTitle(),RoutingProfileResource::getNavigationLabel()),'The browser title starts with the open tab');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\Plain::On->label(), $column($templates, 'enabled')->record($profile)->getState(), 'The template list shows whether the template is enabled');
 Livewire::actingAs($manager)->test(ListTemplates::class)->callAction('save',['name'=>'Normalized template','nameservers'=>"NS1.new.test.\nns1.new.test"])->assertHasNoActionErrors();
 same(['ns1.new.test'],DnsTemplate::where('name','Normalized template')->sole()->nameservers,'setting.templates: Keep templates of nameservers.');

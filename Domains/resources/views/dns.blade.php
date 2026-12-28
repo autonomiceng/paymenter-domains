@@ -11,7 +11,7 @@
     // A change that may have reached the registrar leaves nobody sure which nameservers answer.
     $sent = isset($moving['new']);
 @endphp
-@component('layouts.app', ['title' => $title, 'sidebar' => true])
+@component('layouts.app', ['title' => $domain->name.' - '.$title, 'sidebar' => true])
 <div class="container mt-14"><div class="domains">
 @include('domains::partials.styles')
 <x-domains::customer.head :title="$title" :crumbs="[['Domains', route('domains.domains.index')], [$domain->name, $domain->actions['show']]]" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode">

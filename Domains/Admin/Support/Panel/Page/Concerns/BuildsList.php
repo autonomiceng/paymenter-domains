@@ -17,6 +17,7 @@ trait BuildsList
 {
     use RendersType;
     use InteractsWithTable;
+    final protected function tabNamesPage(): bool { return true; }
     /** @return list<Column> */
     abstract protected function columns(): array;
     /** @return list<Filter> */

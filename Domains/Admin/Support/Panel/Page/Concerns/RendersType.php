@@ -53,9 +53,13 @@ trait RendersType
         $title = $this->browserTitle() ?? $this->head()->title;
         $tabs = array_values(array_filter($this->getSubNavigation(), static fn ($item): bool => $item->isVisible()));
         $active = array_keys(array_filter($tabs, static fn ($item): bool => $item->isActive()));
-        // The name comes first, where a narrow browser tab still shows it. The first tab is the page itself, so it adds nothing.
-        return count($active) === 1 && $active[0] !== 0 ? $title.' - '.$tabs[$active[0]]->getLabel() : $title;
+        // The first tab is the page itself, so it adds nothing.
+        if (count($active) !== 1 || $active[0] === 0) { return $title; }
+        $name = [$title, $tabs[$active[0]]->getLabel()];
+        return implode(' - ', $this->tabNamesPage() ? array_reverse($name) : $name);
     }
+    /** What a narrow browser tab still shows comes first: the record's name, or on a list the open tab, since the lists of one section share its title. */
+    protected function tabNamesPage(): bool { return false; }
     final public function getHeading(): string|Htmlable|null { return $this->head()->heading(); }
     final public function getSubheading(): string|Htmlable|null { return $this->head()->line(); }
     final protected function getHeaderActions(): array
