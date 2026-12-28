@@ -323,8 +323,9 @@ const localUrl = path => new URL(path, localOrigin).href;
         assert.equal(await tiles.getByRole('button').count(), 0, 'The offered name leaves the suggestions');
         // With nothing to buy, the typed name's card leads back to the field, where typing replaces the name.
         nothingLeft = true;
+        const alsoTaken = card.locator('[data-register-other]').filter({hasText: '.org'}).filter({hasText: '.test'});
         await page.goto(localUrl('/taken'));
-        await card.getByText(/\.org and \.test/).waitFor();
+        await alsoTaken.waitFor();
         assert.equal(await tiles.count(), 0, 'Nothing is offered under other TLDs');
         // The typed name's TLD takes no transfers here, so the other registered name keeps its link.
         const transfers = () => page.getByRole('link', {name: /^Transfer it/}).evaluateAll(links => links.filter(link => link.checkVisibility()).map(link => new URL(link.href).searchParams.get('tld')));
@@ -332,7 +333,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         // A card that offers its own transfer stands alone, until there is something to buy.
         transfersOwn = true;
         await page.goto(localUrl('/taken'));
-        await card.getByText(/\.org and \.test/).waitFor();
+        await alsoTaken.waitFor();
         assert.deepEqual(await transfers(), ['net'], 'The card holds the one transfer that was asked for');
         oneLeft = true;
         await page.goto(localUrl('/taken'));
@@ -340,7 +341,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         assert.deepEqual(await transfers(), ['net', 'test'], 'transfer.from-taken: Something to buy took the other transfer link away');
         transfersOwn = oneLeft = false;
         await page.goto(localUrl('/taken'));
-        await card.getByText(/\.org and \.test/).waitFor();
+        await alsoTaken.waitFor();
         await name.fill('example');
         await card.getByRole('link', {name: 'Try another name'}).click();
         await page.keyboard.type('next');

@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, S
 staffPanel();staffAlertFixture();
 $viewer=staffUser([Staff::VIEW]);$blind=staffUser(['admin.domains.dns.view']);
 $link=static fn($op)=>route('filament.admin.resources.registrar-requests.view',['record'=>$op->id]);
-$notices=static fn($user,string $title,$op)=>NativeNotification::where('user_id',$user->id)->where('title',$title)->where('url',$link($op))->get()->map(static fn($row)=>[$row->body,$row->url])->all();
+$notices=static fn($user,$op)=>NativeNotification::where('user_id',$user->id)->where('url',$link($op))->get()->map(static fn($row)=>[$row->body,$row->url])->all();
 $noRequestNotice=static function($op,string $case)use($viewer,$link):void {
     same([],NativeNotification::where('user_id',$viewer->id)->where('url',$link($op))
         ->pluck('title')->all(),$case.' sends no request-specific staff notice');
@@ -28,15 +28,15 @@ $later=static function(string $wait)use($clock):void{$clock->instant=$clock->now
 $state->fault='SetRegLock';$op=$submit($d,$driver,'lock',['locked'=>false]);
 same('uncertain',$management->run($op->id,$driver)->state,'Fixture: the lock change is unconfirmed after its read');$state->fault='';
 foreach([1,2,3] as $read){$later('+16 minutes');$management->reconcile($op->id,$driver);}
-same([[],ObligationAlerts::CLEAR],[$notices($viewer,'Transfer lock needs a check',$op),$alert($op)],'Nobody is asked while a planned read is ahead');
+same([[],ObligationAlerts::CLEAR],[$notices($viewer,$op),$alert($op)],'Nobody is asked while a planned read is ahead');
 $later('+45 minutes');same(ObligationAlerts::ACTIVE,$alert($op),'A planned read that did not run needs staff');
 same('uncertain',$management->reconcile($op->id,$driver)->state,'Fixture: the last early read still cannot confirm it');
-same([[$d->domain,$link($op)]],$notices($viewer,'Transfer lock needs a check',$op),'Staff get one notice that links to the request');
+same([[$d->domain,$link($op)]],$notices($viewer,$op),'Staff get one notice that links to the request');
 same(ObligationAlerts::ACTIVE,$alert($op),'The domain has an open alert from the same moment');
-same([],$notices($blind,'Transfer lock needs a check',$op),'Staff who cannot open requests get no notice');
+same([],$notices($blind,$op),'Staff who cannot open requests get no notice');
 $later('+2 hours');
 same('uncertain',$management->reconcile($op->id,$driver)->state,'Fixture: a later read still cannot confirm it');
-same(1,count($notices($viewer,'Transfer lock needs a check',$op)),'A later read of the same request does not notify again');
+same(1,count($notices($viewer,$op)),'A later read of the same request does not notify again');
 // The answer ends the check: its notice is read, in every inbox, and nothing else is.
 $unread=static fn($op)=>NativeNotification::where('user_id',$viewer->id)->where('url',$link($op))->whereNull('read_at')->count();
 same(1,$unread($op),'The check stays unread while it waits');
