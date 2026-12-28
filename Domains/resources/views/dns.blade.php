@@ -71,9 +71,9 @@
 @if ($page->unsupported() && $page->editable && !$form)
 @php $remove = array_filter($page->list, static fn(array $item) => $item['action'] === 'dns' && !empty($item['row']['unsupported'])); @endphp
 <details class="domains-dns-removal">
-<summary>{{ OwnerRecords::REMOVE }}</summary>
+<summary>Remove unsupported records to edit the others</summary>
 <div>
-<p>@if (isset($page->types(null)['SRV']))You can edit SRV records separately. @endif{{ count($remove) === 1 ? 'To edit other records, remove this one first.' : 'To edit other records, remove these first.' }}</p>
+@if (isset($page->types(null)['SRV']))<p>You can edit SRV records separately.</p>@endif
 <ul>
 @foreach ($remove as $item)
 <li>{{ $item['row']['type'] }} <span>{{ ltrim(DnsRecord::owner($item['row']).'.'.$domain->name, '.') }}</span></li>
