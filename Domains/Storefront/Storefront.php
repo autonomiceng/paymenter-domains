@@ -513,7 +513,7 @@ class Storefront
     {
         $until = $retryAt ? ' Try transferring it after '.StaffTime::day(StaffTime::local($retryAt->getTimestamp())).'.' : ' Wait for the transfer lock to end.';
         $message = match ($reason) {
-            'transfer_locked' => 'This domain is locked. Unlock this domain at your current registrar, then try again.',
+            'transfer_locked' => 'Unlock this domain at your current registrar, then try again.',
             'transfer_creation_lock' => 'This domain was registered less than '.$days[0].' days ago.'.$until,
             'transfer_previous_lock' => 'This domain was transferred less than '.$days[1].' days ago.'.$until,
             'transfer_not_registered' => 'This domain isn’t registered. Check the spelling, or register it here.',
