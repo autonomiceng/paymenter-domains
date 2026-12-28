@@ -103,6 +103,7 @@ $cases['preview'] = static function () use (&$now, &$rows, &$tlds, &$long, &$row
         foreach((new DOMXPath($dom))->query('//tr[@data-price]/td[@data-retail]') as $cell){
             $out[$cell->parentNode->getAttribute('data-price')]=trim($cell->textContent);
         }
+        ksort($out);
         return $out;};
     // Fixed prices below cost (register $6, renew $8) show as entered; three years is one registration and two renewals.
     $page=\Livewire\Livewire::actingAs(Illuminate\Support\Facades\Auth::user())->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld::class,['record'=>$tlds[0]->id])->mountAction('override')
