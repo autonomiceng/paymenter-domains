@@ -277,7 +277,7 @@ td.domains-history-detail{min-width:20rem}
 .domains-import-footer>.fi-grid{gap:0}
 .domains-sheet .domains-import-footer .domains-panel-row[data-domains-row=notice]{border:0;padding-bottom:0;min-height:0}
 .domains-import-fields,.domains-import-actions{padding:16px 24px}
-.domains-sheet [data-domains-key=inventory] .domains-panel-fact li:first-child{font-family:var(--panel-font-mono,ui-monospace,monospace)}
+.domains-sheet [data-domains-key=inventory] .domains-panel-fact{font-family:var(--panel-font-mono,ui-monospace,monospace);font-size:.95em;letter-spacing:-.01em}
 .domains-sheet [data-domains-key=inventory] .domains-panel-fact li+li{font:13px/18px var(--font-sans, sans-serif);color:var(--panel-fg-2);margin-top:2px}
 .domains-import-fields .fi-grid{align-items:start;row-gap:16px}
 .domains-split:has(.domains-import-actions){max-width:48rem}
