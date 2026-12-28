@@ -52,7 +52,7 @@ its callers, and keep this list and that test together.
 | `Money/Returns/StaffRefund` | `quote`, `decide` |
 | `Money/Native/InvoiceTotals` | `noteRefusal`: why staff can add no credit or debit note now, or null. The save refuses with the same words |
 | `Storefront/Checkout/CartNotice` | `priceMissing`: some domain line has no price, so show no totals. `clear`: call it after changing a cart line. It drops the last message, but `priceMissing` stays true until those lines leave the cart or a check gets their price |
-| `Contracts/Reads` | `requests`: whether the request of a failed job completed, and when. `staffServiceStatuses`: the staff status of domain services, and with `notes` the short note the Domains list shows. `staffServiceNotice`: what one needs now, in full, with the link that settles it. `autoPayPaused`: whether only a payment pause keeps Auto Pay from a renewal invoice. `earlyRenewal`: the domain and expiry of an unpaid renewal its owner ordered early |
+| `Contracts/Reads` | `requests`: whether the request of a failed job completed, and when. `staffServiceStatuses`: the staff status of domain services, and with `notes` the short note the Domains list shows. `staffServiceNotice`: the words of its domain page’s notice, with the link that settles it. `autoPayPaused`: whether only a payment pause keeps Auto Pay from a renewal invoice. `earlyRenewal`: the domain and expiry of an unpaid renewal its owner ordered early |
 | `Catalogue/Publication/PolicyEndings` | `parse` |
 | `Presentation/StaffTime` | `at` reads the config `domains.display_zone`: a callable that returns the zone this reader sees times in, or null for the site's. Due days and cutoffs stay on `domains.time_zone` |
 | `Management/Contacts/PhoneNumber` | `read`: the `number` and `extension` of a typed phone, or the `refusal` to show. `callingCodes`. A phone saved to the account keeps its extension in the property `phone_ext`, as `+1.2065550100 ext 123`: it counts only while `phone` is that number |
@@ -109,7 +109,7 @@ null until there is one, so it can stand beside `pending`: neither is a refund p
 | `Storefront/Search` | Public DNS and RDAP lookups, quotas and suggestions |
 | `Staff/Access` | Staff permissions and grants |
 | `Staff/Alerts` | Alerts to staff about requests and obligations |
-| `Staff/Holdings` | Staff reads and reviews of a domain. `DomainNote` is why it has its status, for the list, its page and a host's service pages |
+| `Staff/Holdings` | Staff reads and reviews of a domain. `DomainNote` is the short reason under its status in a list. `PageNotice` decides what its page and a host’s service page say it needs |
 | `Staff/Release` | Releasing held work |
 | `Staff/Requests` | Staff reads, reviews, reasons and writes for a request |
 | `Staff/Settings` | Settings inventory, reviews, writes, site-wide choices and account checklists |
