@@ -105,7 +105,14 @@ same([true,[]],[str_contains($sync->html(),'wire:poll.'),fixtureNotifications()]
 $offerWork(['tries'=>2,'feed_due'=>$at+651]+$booked,['offer_feed_tried_at'=>$at+51,'offer_feed_failed_at'=>$at+51]);
 $sync->call('pollPrices')->assertSuccessful();
 same([false,['warning']],[str_contains($sync->html(),'wire:poll.'),array_column(fixtureNotifications(),'status')],'When it fails too, the page says so and stops');
-pinStaffClock($clock->instant=$now);$offerWork($work,['offer_feed_tried_at'=>$at,'offer_feed_failed_at'=>null,'offer_feed_failure'=>null]);
+// A read that is due at once can fail in the second it was asked for.
+pinStaffClock($clock->instant=$now);
+$offerWork(['tries'=>1,'feed_due'=>$at+480]+$work,['offer_feed_tried_at'=>$at-120,'offer_feed_failed_at'=>$at-120]);
+$sync=Livewire::actingAs($actor)->test(WhatYouSell::class)->callAction('sync_prices_'.$binding->serverId)->assertHasNoActionErrors();fixtureNotifications();
+$offerWork(['tries'=>2,'feed_due'=>$at+600]+$booked,['offer_feed_tried_at'=>$at,'offer_feed_failed_at'=>$at]);
+$sync->call('pollPrices')->assertSuccessful();
+same([false,['warning']],[str_contains($sync->html(),'wire:poll.'),array_column(fixtureNotifications(),'status')],'A read that fails at once is told at once');
+$offerWork($work,['offer_feed_tried_at'=>$at,'offer_feed_failed_at'=>null,'offer_feed_failure'=>null]);
 
 // Changing the markup unit clears the old markup, and a blank one cannot be saved.
 $probe->setValue(null,[StaffCatalogue::class=>$source]);

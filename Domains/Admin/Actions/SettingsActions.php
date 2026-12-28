@@ -440,7 +440,7 @@ final class SettingsActions
         $failure=$progress['failure']??null;
         $due=$progress['due_at']??null;
         $now=app(Clock::class)->now()->getTimestamp();
-        if($due!==null||$failure===null){$page->priceReads[$server]=['started'=>$now];}
+        if($due!==null||$failure===null){$page->priceReads[$server]=['started'=>$now,'failed'=>$progress['failed_at']??null];}
         if($failure!==null&&($due===null||$due>$now)){
             $next=$due===null?(TldFacts::syncStep($failure)?:'Check this registrar account on Registrars.'):'Next update '.StaffTime::at((int)$due).'.';
             $cause=strtok(TldFacts::currentCause($server,$failure),'.');

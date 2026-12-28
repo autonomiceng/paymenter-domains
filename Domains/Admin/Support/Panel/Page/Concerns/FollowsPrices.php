@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 /** Only the tab that requested a price read follows it. The list can start reads on several accounts. */
 trait FollowsPrices
 {
-    /** @var array<int,array{started:int,slow?:bool,foreground?:bool}> One entry per account. */
+    /** @var array<int,array{started:int,failed:?int,slow?:bool,foreground?:bool}> One entry per account; failed is the last failure before this read. */
     #[Locked]
     public array $priceReads = [];
 
@@ -48,7 +48,7 @@ trait FollowsPrices
             // A second click inside the account's one-minute limit can still say Ready
             // for the previous feed. Follow the new read and all of its local saves.
             // A read booked for later still shows the failure before it, until its own turn.
-            $booked = $state === 'retrying' && isset($progress['due_at']) && ($progress['failed_at'] ?? 0) <= $read['started'];
+            $booked = $state === 'retrying' && isset($progress['due_at']) && ($progress['failed_at'] ?? null) === $read['failed'];
             if ($booked || in_array($state, ['running', 'queued'], true) || ($state === 'ready' && !empty($progress['interactive']))) {
                 if (empty($read['slow']) && $now >= $read['started'] + 120) {
                     Notification::make()->warning()->title('Price sync is taking longer than usual')->body(Server::find($server)?->name)->send();
