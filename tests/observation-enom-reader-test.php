@@ -39,7 +39,7 @@ ObservationRecords::save($d->fresh(),$blank,$clock->now(),$ns15->observationCapa
 same(null,\Paymenter\Extensions\Servers\Domains\Management\Records\RecordInventory::firstIncomplete(ObservationRecords::current($d->fresh())),'Blank owner fields do not put the daily read on hold');
 $observed=ObservationProjection::recordStatus($d->fresh(),$clock->now())['settings']['contacts']['facts']['contacts']['registrant'];
 same(['Synthetic Org','1 Example Street',''],[$observed['organization_name'],$observed['address1'],$observed['email_address']],'Keep the returned organisation and address without inventing an email');
-same(['first_name','last_name','email_address','phone'],\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteOwner($d->fresh())['missing']??null,'The staff editor identifies exactly the blank fields');
+same(['first_name','last_name','email_address','phone'],\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteContacts($d->fresh())['missing']['registrant']??null,'The staff editor identifies exactly the blank fields');
 unset($state->contacts['registrant']['Phone']);
 same('partial',$ns15->discover($request,$ctx())['settings']['contacts']['state'],'An absent contact field is not an explicit blank');
 $state->contacts=[];

@@ -651,9 +651,14 @@ class ViewDomain extends RecordDetailPage
     private function familyRow(array $family, ?array $fact, array $side): Row
     {
         if ($family['kind']==='contacts' && $family['state']==='complete' && !$family['read_failed']
-            && ($incomplete=\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteOwner($this->getRecord()))) {
-            $labels=array_map(fn($field)=>strtolower(DomainEditActions::CONTACT[$field]),$incomplete['missing']);
-            $fact['value']=Value::state(State::NeedsReview,Reader::Staff,'Missing '.implode(', ', $labels).'.');
+            && ($incomplete=\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteContacts($this->getRecord()))) {
+            $roles=['registrant'=>'Owner','admin'=>'Administrative contact','tech'=>'Technical contact','auxbilling'=>'Billing contact'];
+            $lines=[];
+            foreach ($incomplete['missing'] as $role=>$fields) {
+                $labels=array_map(fn($field)=>strtolower(DomainEditActions::CONTACT[$field]),$fields);
+                $lines[]=$roles[$role].' is missing '.implode(', ', $labels).'.';
+            }
+            $fact['value']=Value::state(State::NeedsReview,Reader::Staff,implode(' ',$lines));
         }
         if ($family['moving']??false) { return DomainRows::row($family['label'],['value'=>Value::state(State::Checking,Reader::Staff)])->named('dns'); }
         // With nothing saved yet, a read on its way says Checking, as the customer's row does. Saved data that can't be read keeps its next step, and a change that failed keeps its text.

@@ -41,8 +41,8 @@ final class SavedContacts
             && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->first();
         return hash('sha256', json_encode([self::contactsDigest(self::contacts($d, $operations)), $latest?->id], JSON_THROW_ON_ERROR));
     }
-    /** Owner fields explicitly returned blank. Never use an old read after a confirmed correction. Staff only. */
-    public static function incompleteOwner(Domain $d): ?array
+    /** Required fields explicitly returned blank on collected contacts. Never use an old read after a confirmed correction. Staff only. */
+    public static function incompleteContacts(Domain $d): ?array
     {
         if ($d->registrar_key !== 'enom') { return null; }
         $inventory = ObservationRecords::current($d);
@@ -50,8 +50,11 @@ final class SavedContacts
         $owner = $read['facts']['contacts']['registrant'] ?? null;
         if (($read['state'] ?? null) !== 'complete' || !is_array($owner)) { return null; }
         $missing = [];
-        foreach (['first_name','last_name','address1','city','postal_code','country','email_address','phone'] as $field) {
-            if (is_string($owner[$field] ?? null) && trim($owner[$field]) === '') { $missing[] = $field; }
+        foreach ($read['facts']['contacts'] as $role => $contact) {
+            if (!($read['facts']['collected'][$role] ?? false)) { continue; }
+            foreach (['first_name','last_name','address1','city','postal_code','country','email_address','phone'] as $field) {
+                if (is_string($contact[$field] ?? null) && trim($contact[$field]) === '') { $missing[$role][] = $field; }
+            }
         }
         if (!$missing) { return null; }
         foreach (ObservationProjection::confirmedReads($d, $inventory)[0] as $item) {

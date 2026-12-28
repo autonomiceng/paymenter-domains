@@ -6,6 +6,7 @@ require __DIR__.'/bootstrap.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Cost;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Expiry;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Action, AttemptEvidence, CostUnit, Discrepancy, Disposition, DriverResult, Environment,
@@ -213,6 +214,12 @@ $attempt = fn (Action $action = Action::Register, ?Money $expected = null, Execu
 $header = ['orderid' => '9001', 'result' => 'true', 'orderbillamount' => '$8.95', 'billdate' => '11/7/2026 5:40:05 AM',
     'orderdetail' => ['description' => 'example.com', 'producttype' => 'Register', 'quantity' => '1', 'status' => 'Successful', 'orderstatus' => 'Closed', 'amountpaid' => '8.95', 'expirydatetime' => '11/7/2027 5:37:00 AM']];
 $order = fn (array $h) => new ProtocolResult('success', data: ['order' => $h]);
+$instant=$header['orderdetail']['expirydatetime'];
+$info=new ProtocolResult('success',data:['getdomaininfo'=>['status'=>['expiration'=>$instant]]]);
+foreach ([$header['orderdetail'],[$header['orderdetail']]] as $detail) {
+    $extend=new ProtocolResult('success',data:['expiration'=>$instant,'order'=>['orderdetail'=>$detail]]);
+    same(null,Expiry::reconcile($extend,Expiry::read($info),$info),'An order expiry is never the scalar GetExtendInfo reply');
+}
 $candidate = OrderCharge::read($attempt(), $execution, $order($header));
 same('8.95', $candidate?->charge?->amount, 'Single exact closed item proves actual USD charge');
 same('2026-11-07T12:40:05+00:00', $candidate?->processedAt?->value, 'Enom TEST BillDate is read as Mountain time');

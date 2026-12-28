@@ -26,10 +26,14 @@ $ctx=fn()=>requestContext($b, CallConsumer::Staff, $clock, stopOnReadFailure:tru
 $request=new ManagementRequest($b,'ns15-enom',$d->domain,'discovery',[],$d->provider_domain_id,domainId:$d->id);
 $state->contacts=array_fill_keys(['registrant','admin','tech','auxbilling'],['FirstName'=>'Synthetic','LastName'=>'Person','Address1'=>'1 Example Street','City'=>'Portland','PostalCode'=>'97201','Country'=>'US','EmailAddress'=>'synthetic@example.com','Phone'=>'+1.5035550123']);
 $normal=$state->contacts;
+$state->contacts['admin']['EmailAddress']='';
+ObservationRecords::save($d->fresh(),$ns15->discover($request,$ctx()),$clock->now(),$ns15->observationCapabilities());
+$view()->assertSee('Administrative contact is missing email.');
+$state->contacts=$normal;
 $state->contacts['registrant']=array_replace($normal['registrant'],['FirstName'=>'','LastName'=>'','EmailAddress'=>'','Phone'=>'','OrganizationName'=>'Synthetic Org']);
 $blank=$ns15->discover($request,$ctx());
 ObservationRecords::save($d->fresh(),$blank,$clock->now(),$ns15->observationCapabilities());
-$view()->assertSee('Missing first name, last name, email, phone.')->assertDontSee('ObservationReader.php');
+$view()->assertSee('Owner is missing first name, last name, email, phone.')->assertDontSee('ObservationReader.php');
 $contacts=$open('Contacts','contacts')->assertFormSet(['organization_name'=>'Synthetic Org','address1'=>'1 Example Street','email_address'=>'']);
 $state->contacts['registrant']['OrganizationName']='Changed Org';
 $changed=$ns15->discover($request,$ctx());

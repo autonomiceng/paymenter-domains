@@ -122,7 +122,7 @@ final class DomainEditActions
     private static function contacts(Domain $d, array $m, bool $editor): array
     {
         if (!isset($m['actions']['contacts'])) { return []; }
-        $observed=\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteOwner($d);
+        $observed=\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteContacts($d);
         $form=array_map(fn(string $field)=>TextInput::make($field)->label(self::CONTACT[$field])->maxLength($m['limits'][$field]),array_keys($m['limits']));
         if ($editor) {
             $fields=array_combine(array_keys($m['limits']),$form);
