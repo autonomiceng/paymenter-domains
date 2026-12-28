@@ -38,7 +38,7 @@ final class DsState
     {
         return match($wait) {
             true=>$staff?self::REMOVE_STAFF:self::REMOVE,false=>$staff?self::UNREAD_STAFF:self::UNREAD,
-            default=>($staff?'The customer can switch on ':'You can switch on ').StaffTime::local($wait->getTimestamp())->format('M j, Y \a\t g:i A T').'.',
+            default=>($staff?'The customer can switch on ':'You can switch on ').($staff?StaffTime::shown($wait->getTimestamp()):StaffTime::local($wait->getTimestamp()))->format('M j, Y \a\t g:i A T').'.',
         };
     }
     public static function owner(OwnedDomain $page,Domain $d,bool $eligible=false): OwnedDomain

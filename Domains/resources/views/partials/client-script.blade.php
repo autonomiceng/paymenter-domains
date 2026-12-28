@@ -71,6 +71,12 @@
         };
         country.addEventListener('change', update); update();
     });
+    // Try another name: the last one stands selected in the field, so typing replaces it.
+    document.addEventListener('click', event => {
+        const field = event.target.closest?.('a[href="#domains-name"]') && document.getElementById('domains-name');
+        if (!field) return;
+        event.preventDefault(); field.focus(); field.select();
+    });
     document.querySelectorAll('.domains form').forEach(form => {
         form.addEventListener('invalid', event => {
             const field = event.target;
@@ -295,6 +301,7 @@
         const retryable = () => ended ? [] : unchecked().filter(row => !row.dataset.ended);
         // The cards under the large one: the first names to buy in the list's order, in full rows only. Registered ones share a line below.
         const grid = list.querySelector('[data-register-cards]');
+        const others = list.parentElement?.querySelector('[data-register-others]');
         const fit = () => {
             if (!grid) return;
             const rows = [...grid.children];
@@ -304,10 +311,11 @@
             const shown = cards.length < columns ? cards.length : cards.length - cards.length % columns;
             rows.forEach(row => { row.hidden = !cards.slice(0, shown).includes(row); });
             grid.hidden = !shown;
-            // The line offers the transfer of registered names, once every name has its answer.
+            // The line offers the transfer of registered names, once every name has its answer. With nothing to buy, a card that
+            // offers its own name's transfer stands alone: a transfer of every other TLD would only bury the way on.
             const linked = rows.filter(row => row.querySelector('[data-registered-link]'));
             const line = list.querySelector('[data-registered]');
-            line.hidden = !linked.length || [...list.querySelectorAll('[data-domains-result]')].some(row => ['idle', 'busy', 'error'].includes(row.dataset.state));
+            line.hidden = !linked.length || (!shown && Boolean(list.querySelector('.domains-result[data-state="taken"] [data-yours]'))) || [...list.querySelectorAll('[data-domains-result]')].some(row => ['idle', 'busy', 'error'].includes(row.dataset.state));
             if (linked.length < 2) { line.replaceChildren(...(linked[0]?.querySelector('[data-registered-one]').cloneNode(true).childNodes ?? [])); return; }
             line.replaceChildren(list.querySelector('[data-registered-several]').content.cloneNode(true));
             linked.forEach((row, index) => {
@@ -320,7 +328,13 @@
         };
         const summary = () => {
             const states = [...list.querySelectorAll('[data-domains-result]')].map(row => row.dataset.state);
-            if (none) none.hidden = !states.length || !states.every(state => ['taken', 'premium', 'held'].includes(state));
+            const gone = states.length > 0 && states.every(state => ['taken', 'premium', 'held'].includes(state));
+            const card = gone && list.querySelector('.domains-result');
+            if (none) none.hidden = !gone || Boolean(card);
+            if (card) {
+                const note = card.querySelector('.domains-result__note');
+                if (others && !card.querySelector('[data-register-other]')) note[card.dataset.state === 'taken' ? 'before' : 'after'](others.content.cloneNode(true));
+            }
             if (states.includes('idle') || list.querySelector('[data-busy]')) return;
             if (list.dataset.mode === 'transfer') {
                 const row = list.querySelector('[data-domains-result]');

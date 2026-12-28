@@ -74,7 +74,7 @@ final class HistoryWords
             'sent' => $kind === 'transfer' ? 'Waiting for the current registrar to release it.' : 'Waiting for '.$this->registrar.' to confirm.',
             'review' => 'Support is checking with '.$this->registrar.'.',
             'queued', 'held' => $facts['reason'] ?? 'Not sent yet.',
-            'refused' => $last && $kind === 'nameservers' ? 'Check that they exist and try again.' : null,
+            'refused' => $last && $kind === 'nameservers' ? 'Check the spelling, then try again.' : null,
             'unsent' => match ($facts['code'] ?? null) {
                 'name_unavailable' => ucfirst($this->registrar).' says the name is taken.', 'premium_name' => 'We don’t sell premium names.',
                 'order_not_supported' => ucfirst($this->registrar).' doesn’t take this order.', 'transfer_code_timeout' => 'The auth code didn’t arrive in time.',

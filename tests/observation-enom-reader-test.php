@@ -40,6 +40,13 @@ same(null,\Paymenter\Extensions\Servers\Domains\Management\Records\RecordInvento
 $observed=ObservationProjection::recordStatus($d->fresh(),$clock->now())['settings']['contacts']['facts']['contacts']['registrant'];
 same(['Synthetic Org','1 Example Street',''],[$observed['organization_name'],$observed['address1'],$observed['email_address']],'Keep the returned organisation and address without inventing an email');
 same(['first_name','last_name','email_address','phone'],\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteContacts($d->fresh())['missing']['registrant']??null,'The staff editor identifies exactly the blank fields');
+// A blank state is missing only where a save would ask for it.
+foreach (['US'=>['state_province'],'DE'=>null] as $country=>$expected) {
+    $state->contacts['registrant']=array_replace($normal['registrant'],['Country'=>$country,'StateProvince'=>'']);
+    ObservationRecords::save($d->fresh(),$ns15->discover($request,$ctx()),$clock->now(),$ns15->observationCapabilities());
+    same($expected,\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteContacts($d->fresh())['missing']['registrant']??null,'Blank state in '.$country);
+}
+$state->contacts['registrant']=array_replace($normal['registrant'],['EmailAddress'=>'']);
 unset($state->contacts['registrant']['Phone']);
 same('partial',$ns15->discover($request,$ctx())['settings']['contacts']['state'],'An absent contact field is not an explicit blank');
 $state->contacts=[];

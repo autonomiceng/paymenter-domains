@@ -46,10 +46,10 @@ $result=$confirm();
 same(MoneyOutcome::Applied,$result->outcome,'Confirmation applies');
 same(1,$sent(),'The departure email is sent once after the decision commits');
 $mail=Mail::queued(DomainNotice::class)->first();$owner=$d->fresh()->user;
-same([true,$d->domain.' transferred away'],[$mail->hasTo($owner->email),$mail->envelope()->subject],'The email goes to the owner with the reason in its subject');
+same([true,'Domain transferred away: '.$d->domain],[$mail->hasTo($owner->email),$mail->envelope()->subject],'The email goes to the owner with the reason in its subject');
 same(['notice_accepted',1],[$deliveries()->first()?->kind,$deliveries()->count()],'Its delivery is recorded as accepted');
 $entry=DepartedHistory::entry($d->fresh());
-same([$d->domain.' transferred away',$owner->email],[$entry['email']['subject']??null,$entry['email']['to']??null],'The confirmation history keeps the email fact');
+same(['Domain transferred away: '.$d->domain,$owner->email],[$entry['email']['subject']??null,$entry['email']['to']??null],'The confirmation history keeps the email fact');
 
 // A repeated confirmation is refused and sends nothing more.
 same(MoneyOutcome::Failed,$departure->confirm($staff,(int)$d->id,'','other_registrar','Checked the registrar account.')->outcome,'A departed holding cannot be confirmed again');

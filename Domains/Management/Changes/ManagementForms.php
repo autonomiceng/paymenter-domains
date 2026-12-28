@@ -31,7 +31,7 @@ final readonly class ManagementForms
     /** Whether this exact form save is already a request. */
     public static function accepted(User $actor, Domain $d, string $action, string $nonce): bool
     { return $d->operations()->where('operation_key','manage:'.$d->id.':'.$nonce)->where('action',$action)->where('authorized_by',$actor->id)->exists(); }
-    public function submit(User $actor, Domain $d, string $action, #[\SensitiveParameter] array $p, string $nonce, ?string $contactsDigest = null): Operation
+    public function submit(User $actor, Domain $d, string $action, #[\SensitiveParameter] array $p, string $nonce, ?string $contactsDigest = null, ?string $observedDigest = null): Operation
     {
         $records=in_array($action,['dns','srv'],true);
         if (in_array($action,['privacy_enable','privacy_disable'],true) && !\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::offersPrivacy($d)) {
@@ -65,7 +65,7 @@ final readonly class ManagementForms
         };
         if ($risky&&($p['confirmed']??null)!=='1') { throw new OwnerConfirmRequired; }
         $engine=Runtime::management($d,$this->management); $driver=$this->ports->forDomain($d);
-        $op=$engine->request($actor,(int)$d->id,$action,$payload,$nonce,$driver,recordIdentity:$records?[ObservationRecords::identity($d),$p['preimage_digest']]:null,contactsDigest:$contactsDigest);
+        $op=$engine->request($actor,(int)$d->id,$action,$payload,$nonce,$driver,recordIdentity:$records?[ObservationRecords::identity($d),$p['preimage_digest']]:null,contactsDigest:$contactsDigest,observedDigest:$observedDigest);
         if (in_array($action,['lock','privacy_enable','privacy_disable','nameservers','contacts','contact_profile','dns','srv','forwarding','auth_code_email'],true)) { ManagementStart::afterResponse($op,$engine,$driver); }
         return $op;
     }

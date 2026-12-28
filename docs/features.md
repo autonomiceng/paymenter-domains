@@ -10,6 +10,7 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 
 - shop.search: Search for a name and learn whether it can be registered.
 - shop.other-tlds: See the same name under other TLDs, with a typed one first.
+- shop.another-name: When a name is taken and nothing else is free, go straight back to the field and type another.
 - shop.years: See the total price for each number of years on sale.
 - shop.other-years: Choose the years of each other name found, and put it in the cart.
 - shop.renewal-price: See the yearly renewal price when it differs from the first year.
@@ -109,6 +110,7 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 
 - staff.attention: Find the domains that need staff.
 - staff.attention-count: See in the menu how many domains need staff.
+- staff.needs: Read from another extension what holds up paid work at a registrar, and when it is over.
 - staff.rights: Staff see domains only with the right for it.
 - staff.costs: Staff see registrar costs only with the right for it.
 - staff.auth-code: Staff never see an auth code.

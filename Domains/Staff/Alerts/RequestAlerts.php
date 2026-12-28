@@ -14,11 +14,14 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 /** Staff bell notice when a domain change request starts to need staff: Failed, or Under review once its first registrar
  * reads have not confirmed it, or held with no automatic retry left. The receipt key is the request and its status word, so later
- * reads of the same request never notify again. A paid order held with no automatic retry notifies once per hold, and
- * its notice is marked read when the hold ends. */
+ * reads of the same request never notify again. A paid order held with no automatic retry notifies once per hold. A notice
+ * that asks for a check is marked read once the answer is known: the change is confirmed, or it was refused or never sent.
+ * Staff who close an unconfirmed change as failed leave it unread for the others, since the setting still needs that check. */
 final class RequestAlerts
 {
-    private const WORDS=['under_review'=>['Registrar request needs a check',' is under review.'],'failed'=>['Registrar request failed',' failed.']];
+    private const WORDS=['under_review'=>' needs a check','failed'=>' failed'];
+    /** The title of a check before notices named the work. */
+    private const EARLIER='Registrar request needs a check';
     private const ROUTE='filament.admin.resources.registrar-requests.view';
     public static function changed(Operation $op): void
     {
@@ -43,8 +46,10 @@ final class RequestAlerts
     private static function notify(Operation $op): void
     {
         try{
+            if(!ChangeRequest::is($op)){return;}
+            if($op->state==='succeeded'||ManagementEvidence::unchanged(ManagementEvidence::outcome($op))){self::checked($op);}
             // Staff who mark a change as failed already know; History says who and why.
-            if(!ChangeRequest::is($op)||ManagementEvidence::staffFailed($op)){return;}
+            if(ManagementEvidence::staffFailed($op)){return;}
             $status=RequestStatus::key(RequestStatus::readsAs($op->state,$op->safe_code));
             if(!isset(self::WORDS[$status])){return;}
             // Automatic checks and retries are still working on these, so staff have nothing to do yet.
@@ -64,7 +69,7 @@ final class RequestAlerts
     {
         try{
             $id=(int)$op->id;
-            if(($op->getPrevious()['state']??null)==='held'){StaffAlert::clear(self::WORDS['under_review'][0],self::ROUTE,['record'=>$id]);}
+            if(($op->getPrevious()['state']??null)==='held'){self::checked($op);}
             if(!$op->wasChanged('state')||$op->state!=='held'){return;}
             StaffAlert::afterCommit(static function()use($id):void{
                 $op=Operation::find($id);
@@ -76,8 +81,11 @@ final class RequestAlerts
 
     private static function send(Operation $op,string $status,string $key): void
     {
-        [$title,$end]=self::WORDS[$status];
-        $body=Labels::action($op->action).' for '.($op->domain()->value('domain')??'a domain').$end;
-        StaffAlert::send($title,$body,self::ROUTE,Staff::VIEW,$key,['record'=>(int)$op->id]);
+        StaffAlert::send(self::title($op,$status),$op->domain()->value('domain')??'A domain',self::ROUTE,Staff::VIEW,$key,['record'=>(int)$op->id]);
     }
+    /** What the request was for leads, so a list of notices tells them apart. */
+    private static function title(Operation $op,string $status): string { return Labels::action($op->action).self::WORDS[$status]; }
+    /** The request got its answer, so the notice that asked for a check has nothing left to ask. A failure stays unread. */
+    private static function checked(Operation $op): void
+    { StaffAlert::clear([self::title($op,'under_review'),self::EARLIER],self::ROUTE,['record'=>(int)$op->id]); }
 }

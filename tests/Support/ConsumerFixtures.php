@@ -460,7 +460,8 @@ final class ConsumerFixtures
         if ($scenario === 'transfer_with_code') { return self::saveTransferCode($holdingRef, $invoiceItemId); }
         $states = self::REQUESTS;
         $notice = match ($scenario) {
-            'renewed' => ['renew', 'succeeded', null], 'renewal_cancelled' => ['renew', 'rejected', 'renewal_cancelled_unpaid'],
+            'renewed' => ['renew', 'succeeded', null], 'transferred' => ['transfer', 'succeeded', null],
+            'renewal_cancelled' => ['renew', 'rejected', 'renewal_cancelled_unpaid'],
             'lock_off', 'lock_on' => ['lock', 'succeeded', null],
             'nameservers_refused' => ['nameservers', 'rejected', 'management_provider_refused'],
             'nameservers_retired' => ['nameservers', 'rejected', 'management_retired'],
@@ -505,7 +506,7 @@ final class ConsumerFixtures
             if ($state === OperationEvent::Wait) { Operations::apply($op, OperationEvent::Wait, ['safe_code' => $code]); }
             if (in_array($state, self::TERMINAL, true)) {
                 $op->update(['state' => $state, 'safe_code' => $code, 'completed_at' => app(Clock::class)->now(),
-                    'confirmed_expires_at' => $scenario === 'renewed' ? $domain->provider_expires_at?->addYear() : null]);
+                    'confirmed_expires_at' => in_array($scenario, ['renewed', 'transferred'], true) ? $domain->provider_expires_at?->addYear() : null]);
             }
             return [(int) $op->id, $op->state, $op->safe_code];
         });

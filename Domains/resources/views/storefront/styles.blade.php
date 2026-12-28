@@ -13,6 +13,9 @@
 .domains .domains-result__name { font-size: clamp(1.375rem, 4.5cqi, 2.5rem); font-weight: 700; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .domains .domains-result:is([data-state="taken"], [data-state="premium"], [data-state="held"]) .domains-result__name { color: var(--e-muted); }
 .domains .domains-result__status:not(:empty) { margin-top: .5rem; }
+{{-- Remove stands beside "In your cart" at full touch size, without making the card higher. --}}
+.domains .domains-result__status:has(form) { display: flex; align-items: center; gap: 1.125rem; }
+.domains .domains-result__status form { margin: -.6875rem 0; }
 .domains .domains-result .domains-checking { font-size: inherit; animation: domains-late .1s .4s backwards; }
 @keyframes domains-late { from { opacity: 0; } } {{-- an answer that comes at once never says Checking --}}
 .domains .domains-result__note { max-width: 64ch; margin: .5rem 0 0; line-height: 1.5; }

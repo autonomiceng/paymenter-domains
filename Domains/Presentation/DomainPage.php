@@ -300,9 +300,9 @@ final class DomainPage
         $day = $plan['retry'] ? $plan['retry_day'] : $plan['day'];
         return ['value' => StaffTime::day($day), 'date' => $day];
     }
-    /** Whether Auto Pay collects this invoice. $paused: only a payment pause keeps it from that (DomainStates::autoPay). */
+    /** Whether Auto Pay collects this invoice. $paused: the gateway takes no payments now, which says nothing about a later try (DomainStates::autoPay). */
     public static function autoPayWord(?bool $covers, bool $paused = false): string
-    { return match ($covers) { true => 'On', false => $paused ? 'Paused' : 'Off for this invoice', null => 'Off' }; }
+    { return match ($covers) { true => 'On', false => $paused ? 'Payments paused' : 'Off for this invoice', null => 'Off' }; }
     /** The invoice by its number with where it stands. Its action (DomainStates::renewalInvoice): pay and open link it, support asks for help unless the notice already does. */
     private static function invoice(OwnedDomain $d, DomainSheet $sheet): ?array
     {

@@ -32,10 +32,13 @@ final class Missing
     { return $cause !== null && (str_starts_with($cause, self::FILLS) || in_array($cause, self::CALM, true)); }
     public static function color(?string $cause = null): string { return self::needsNothing($cause) ? 'gray' : self::COLOR; }
     public static function icon(?string $cause = null): ?HtmlString { return self::needsNothing($cause) ? null : new HtmlString(self::ICON); }
+    /** The ticket form, or null while tickets are off. */
+    public static function ticketUrl(): ?string
+    { return !config('settings.tickets_disabled', false) && Route::has('tickets.create') ? route('tickets.create') : null; }
     /** Where "Contact support" goes: the ticket form, else config `domains.support_url` (an http:, https:, mailto: or tel: link with a real destination), else nowhere, and System checks tells staff. */
     public static function supportUrl(): ?string
     {
-        if (!config('settings.tickets_disabled', false) && Route::has('tickets.create')) { return route('tickets.create'); }
+        if (($ticket = self::ticketUrl()) !== null) { return $ticket; }
         $url = trim((string) config('domains.support_url'));
         $web = in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true);
         $usable = $web ? (string) parse_url($url, PHP_URL_HOST) !== '' : preg_match('#^(mailto:[^@\s]+@[^@\s]|tel:\+?[0-9])#i', $url) === 1;

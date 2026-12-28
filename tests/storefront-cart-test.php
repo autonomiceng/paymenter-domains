@@ -318,9 +318,17 @@ $cases['replace'] = static function () use (&$clock, &$now, &$eligibility, &$bin
     $result = $check($first)->getData(true);
     same('in_cart', $result['status'], 'A name in the cart has its own state');
     $dom = storefrontDom($result['html']);
-    same('In your cart', trim($dom->query('//*[contains(@class,"domains-result__status")]')->item(0)->textContent), 'Badge says In your cart');
+    same('In your cart', trim($dom->query('//*[contains(@class,"domains-result__status")]/span')->item(0)->textContent), 'Badge says In your cart');
     same(1, $dom->query('//a[@href="'.route('cart').'"][normalize-space()="Go to cart"]')->length, 'Row links to the cart');
-    same([0, '$33.00'], [$dom->query('//form')->length, $dom->evaluate('string(//*[@data-register-total])')], 'A name in the cart shows what its line costs and sells nothing');
+    same([$first], array_map(static fn ($field) => $field->getAttribute('value'), iterator_to_array($dom->query('//form[@action="'.route('domains.domains.remove').'"]//input[@name="domain"]'))), 'shop.remove: The card takes its own name out');
+    same([1, '$33.00'], [$dom->query('//form')->length, $dom->evaluate('string(//*[@data-register-total])')], 'A name in the cart shows what its line costs and sells nothing');
+    // A host theme with a strip to the cart shows one button to it, not two. The replace page has no strip.
+    $strip = getenv('PAYMENTER_TEST_FIXTURE').'/resources/views/domains-harness/components/cart-strip.blade.php';
+    is_dir(dirname($strip)) || mkdir(dirname($strip), 0700, true); file_put_contents($strip, '');
+    $toCart = static fn (array $with = []) => storefrontDom($check($first, $with)->getData(true)['html'])->query('//a[@href="'.route('cart').'"]')->length;
+    same(0, $toCart(), 'The card leaves the way to the cart to the theme');
+    unlink($strip); app('view')->flushFinderCache();
+    same(1, $toCart(), 'Without the strip the card has it again');
     same($calls, $reads->calls, 'In-cart state is decided before any registrar read');
     $result = $check($second)->getData(true);
     same('available', $result['status'], 'Other names still check normally');

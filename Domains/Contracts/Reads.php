@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
 use App\Models\{Service,User};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Profiles,RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates,OwnedDomains};
@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffDomainInputs};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -70,6 +71,11 @@ final class Reads
         return ['domain'=>$domain->domain,'last_payment'=>$last,'near'=>DomainStates::near($last,$now),'agreement_id'=>$domain->service?->billing_agreement_id];
     }
 
+    /** Whether only a payment pause keeps Auto Pay from this renewal invoice, as the domain page says. False for a renewal it may not collect,
+     * such as one the customer asked for. The whole permission check runs, so ask only while the gateway takes no payments. */
+    public static function autoPayPaused(int $invoiceId): bool
+    { return (new AutoPayAuthorization(app(Clock::class)))->answer($invoiceId)['paused']; }
+
     /** Any of these native services is a Domains holding, whatever its state. */
     public static function hasHoldingForServices(array $serviceIds): bool { return Domain::whereIn('service_id',$serviceIds)->exists(); }
     /** A live registrar account exists, enabled or not. */
@@ -125,7 +131,21 @@ final class Reads
         $op=Operation::where('service_id',$service->id)->where('action','transfer')->latest('id')->first(['id','state','payload']);
         return $op!==null&&in_array($op->state,OperationEvent::UNSENT,true)&&!TransferInputs::validCode($op->payload['epp']??null);
     }
+    /** Requests by id, for a host's own list of failed jobs. completed_at is when the registrar's work was confirmed, or null while it is not
+     * confirmed or still needs a correction. A failure after that time belongs to a later check, not to the request itself.
+     * @param list<int> $ids @return array<int,array{domain:?string,action:string,label:string,completed_at:?int}> */
+    public static function requests(array $ids): array
+    {
+        return Operation::whereIntegerInRaw('id',$ids)->with('domain:id,domain')->get(['id','domain_id','action','state','safe_code','completed_at'])
+            ->mapWithKeys(static fn(Operation $op)=>[(int)$op->id=>['domain'=>$op->domain?->domain,'action'=>$op->action,'label'=>Labels::action($op->action),
+                'completed_at'=>$op->state==='succeeded'&&$op->safe_code!=='registration_correction_required'?$op->completed_at?->getTimestamp():null]])->all();
+    }
     /** The stock notification templates Domains installs, as template key => field => default value. Needs no database.
      * @return array<string,array<string,mixed>> */
     public static function stockTemplates(): array { return ReminderTemplates::definitions(); }
+    /** What staff must do now at a registrar, in general terms: a row while the problem lasts, none after. 'code' is one of the StaffNeeds
+     * constants, 'key' names the problem for as long as it lasts, 'count' is the paid requests that wait and 'since' when it began, if known.
+     * It reads saved rows only and asks for no staff grant, so a scheduled check can use it: show it only to staff.
+     * @return list<array{code:string,key:string,server:int,account:string,registrar:string,count:int,since:?int,url:string}> */
+    public static function needsStaff(): array { return \Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffNeeds::read(); }
 }

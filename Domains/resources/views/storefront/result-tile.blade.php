@@ -35,13 +35,7 @@
             @else
                 <div class="domains-tile__in">
                     <span class="domains-badge domains-status domains-tone-ok">In cart</span>
-                    @unless ($replace ?? null)
-                        <form method="POST" action="{{ route('domains.domains.remove') }}" data-register-remove>
-                            @csrf
-                            <input type="hidden" name="domain" value="{{ $result['domain'] }}">
-                            <button type="submit" class="domains-tile__remove" aria-label="Remove {{ $result['domain'] }} from the cart">Remove</button>
-                        </form>
-                    @endunless
+                    @unless ($replace ?? null)@include('domains::storefront.remove')@endunless
                 </div>
             @endif
         </div>

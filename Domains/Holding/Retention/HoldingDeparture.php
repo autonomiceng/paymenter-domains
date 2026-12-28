@@ -168,13 +168,16 @@ final class HoldingDeparture
                 if(!in_array($o['outcome'],['cancelled_unpaid','credited'],true)){continue;}
                 $invoice=$l['invoices']->firstWhere('id',$o['invoice_id']);$credited=$o['outcome']==='credited';$card=$credited?$o['card_minor']:0;
                 $amount=$credited?PricingRule::decimal($card+$o['credit_minor']):$l['operations']->firstWhere('id',$o['operation_id'])->amount;
-                $renewals[]=['invoice'=>(string)($invoice?->number??$o['invoice_id']),'credited'=>$credited,
+                $number=(string)($invoice?->number??$o['invoice_id']);
+                $renewals[]=['invoice'=>$number,'name'=>ucfirst(Reminders::named($number)),'credited'=>$credited,
                     'amount'=>MoneyDisplay::notice($amount,allowZero:true),
                     'card'=>$card>0?MoneyDisplay::charge($card):null,'credit'=>$credited&&$o['credit_minor']>0?MoneyDisplay::charge($o['credit_minor']):null];
             }
             $zone=StaffTime::zone();
             $data=['domain'=>$d->domain,'deleted'=>$record['reason']==='deleted','same_registrar'=>$record['reason']==='other_account',
-                'date'=>StaffTime::day($now->setTimezone($zone)),'renewals'=>$renewals,'dns'=>$record['dns_case'],
+                'date'=>StaffTime::day($now->setTimezone($zone)),'renewals'=>$renewals,
+                // A deleted domain has no new provider to set up DNS at.
+                'dns'=>$record['reason']==='deleted'?null:$record['dns_case'],
                 'domain_url'=>url('/domains/'.$d->id),
                 'support_url'=>\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()??'','company'=>\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company()];
             $claim=ReminderDelivery::reserve((int)$d->id,$identity,'domains_domain_departed',$data,$user,$now->getTimestamp());

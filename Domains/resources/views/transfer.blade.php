@@ -66,6 +66,7 @@
 <p class="domains-small domains-muted domains-fine">Domains registered or transferred in the last 60 days can’t be transferred yet. Most transfers finish within 5 to 7 days.</p></div>
 </x-domains::customer.section>
 </div>
+@includeWhen($results, 'domains::storefront.cart-strip')
 @endif
 </div></div>
 @include('domains::partials.client-script')

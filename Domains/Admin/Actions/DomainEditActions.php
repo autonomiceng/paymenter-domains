@@ -140,7 +140,7 @@ final class DomainEditActions
             fn(array $data)=>['role'=>'all','contact'=>array_map(fn($value)=>(string)($value??''),array_intersect_key($data,$m['limits']))],
             'Used for every contact on this domain. '.ManagementForms::CONTACTS_RISK,
             self::contactFill($observed['owner']??$m['saved'],$m['limits']),'Save',
-            bound:['opened_contacts_digest'=>$m['digest'],'opened_owner_digest'=>hash('sha256',json_encode($observed,JSON_THROW_ON_ERROR))])];
+            bound:['opened_contacts_digest'=>$m['digest'],'opened_owner_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::observedDigest($observed)])];
     }
     /** The saved details, with the phone as people write it, as on the customer form. Saving it stores the same value. */
     private static function contactFill(array $saved, array $limits): array
@@ -242,7 +242,8 @@ final class DomainEditActions
                     if (!ManagementForms::accepted($actor,$d,$name,$key)) {
                         if (array_diff_assoc($bound,$data)) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
                         $p=$input($data);
-                        app(ManagementForms::class)->submit($actor,$d->fresh(),$name,[...$p,'confirmed'=>'1'],$key,contactsDigest:$name==='contacts'?$data['opened_contacts_digest']:null);
+                        app(ManagementForms::class)->submit($actor,$d->fresh(),$name,[...$p,'confirmed'=>'1'],$key,
+                            contactsDigest:$data['opened_contacts_digest']??null,observedDigest:$data['opened_owner_digest']??null);
                     }
                     Notification::make()->info()->title(ManagementForms::REQUESTED)->send();
                 } catch (\Throwable $error) {

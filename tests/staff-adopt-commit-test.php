@@ -56,7 +56,7 @@ $list = static function (array $names) use ($wire): void {
     $wire->payloads['GetDomains'] = "<GetDomains><tab>IOwn</tab><Result>True</Result><domain-list>$rows</domain-list>
         <StartPosition>1</StartPosition><EndPosition>$count</EndPosition><NextRecords>0</NextRecords><DomainCount>$count</DomainCount></GetDomains>";
 };
-$list(['example','studio']);
+$list(['example','studio-placeholder']);
 $draw = fn ($user) => Livewire::actingAs($user)->test(AdoptDomain::class);
 $open = fn ($user) => $draw($user)->call('scan')->call('scan');
 $full = staffUser([...$permissions,'admin.orders.create','admin.services.create','admin.users.view']);
@@ -113,8 +113,8 @@ $first = $draw($staff)->assertSuccessful();
 same([0,0], [count($wire->calls),$otherWire->calls], 'Opening the import page reads neither registrar');
 $first->call('scan');
 same([1,0], [count($wire->calls),$otherWire->calls], 'First load reads only Enom');
-expect(isset($first->get('rows')[$enom]['studio.com']), 'First list is available while another account is pending');
-$first->call('choose',$enom,'studio.com')->assertStatus(422);
+expect(isset($first->get('rows')[$enom]['studio-placeholder.com']), 'First list is available while another account is pending');
+$first->call('choose',$enom,'studio-placeholder.com')->assertStatus(422);
 $scoped=Livewire::actingAs($full)->withQueryParams(['account'=>(string)$enom])->test(AdoptDomain::class)->assertSuccessful();
 same([$enom],array_keys($scoped->get('accounts')),'Import from a registrar opens that account alone');
 $scoped->call('scan')->callAction('refreshList')->call('scan');
@@ -136,17 +136,17 @@ expect(isset($page->get('accounts')[$ns]['error']), 'One account down');
 same($service->id, $page->get('rows')[$enom]['example.com']['service'], 'import.list: Matching service on the other account is usable');
 same($listed+1, $used(), 'List charged to the background reads');
 $callsBeforeSearch = [count($wire->calls), $otherWire->calls];
-$page->set('domainSearch','STUDIO')->assertSee('studio.com')->assertDontSee('example.com');
-$page->set('domainSearch','absent.example')->assertDontSee('studio.com')->assertSee('NameSilo');
+$page->set('domainSearch','STUDIO')->assertSee('studio-placeholder.com')->assertDontSee('example.com');
+$page->set('domainSearch','absent.example')->assertDontSee('studio-placeholder.com')->assertSee('NameSilo');
 $page->set('domainSearch','')->assertSee('example.com');
 same($callsBeforeSearch,[count($wire->calls), $otherWire->calls],'Filtering the loaded inventory never reads the registrar');
 $otherWire->down = false; $calls = count($wire->calls);
 $page->call('scan',$ns);
 same($calls, count($wire->calls), 'Retry only the failed account');
 expect(isset($page->get('rows')[$ns]['garden.com']), 'Second account recovered');
-$otherWire->names = ['garden.com','STUDIO.com.'];
+$otherWire->names = ['garden.com','STUDIO-PLACEHOLDER.com.'];
 $page->call('scan',$ns);
-foreach ([$ns,$enom] as $id) { expect($page->get('rows')[$id]['studio.com']['problem'] !== null, 'Competing account claims blocked'); }
+foreach ([$ns,$enom] as $id) { expect($page->get('rows')[$id]['studio-placeholder.com']['problem'] !== null, 'Competing account claims blocked'); }
 $otherWire->names = ['garden.com'];
 $inventory = app(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\ImportInventory::class);
 $accounts = $inventory->accounts();

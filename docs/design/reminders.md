@@ -2,8 +2,10 @@
 
 Customer copy and data are registrar-neutral. Native notification templates remain
 staff-editable and use Paymenter's template audit and customer channel preferences.
-Installation creates missing keys and updates the previous unedited expiry reminder.
-Customized fields stay intact.
+Installation creates missing keys. An upgrade renews a subject or text only when it is
+one an earlier release installed (`ReminderTemplates::EARLIER`), so text staff wrote
+stays. A change to a shipped text adds the hash of the old one to that list. An open renewal with a refused payment warns that
+the website and email will stop working if the domain goes unpaid.
 
 The minute runtime runs the worker (`Operations/Work/RuntimeWork`); it sends nothing to a registrar.
 One schedule covers the whole site (`ReminderSchedules`, **Domains → Settings → Expiry reminder emails**): on by
@@ -25,6 +27,9 @@ after it. While we hold the name and know its expiry, the 30 day, 7 day and afte
 notices go out in every state. Without invoice or auto-renew facts to show, the plain
 notice goes out instead. Nothing goes out before expiry while a paid renewal is
 unfinished or unconfirmed.
+Both rules are in ICANN's Expired Registration Recovery Policy, sections 2.1.1 and 2.1.2. It asks only
+the notice after expiry to include how to renew, so the ones before it can be short: what to pay, by
+when, and what happens otherwise.
 
 A delivery key binds domain, generation, expiry and reminder window, or the exact
 transfer/refund operation. Template render failures are retryable before a keyed domain event claim.

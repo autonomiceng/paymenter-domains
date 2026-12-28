@@ -5,13 +5,13 @@ require __DIR__.'/Support/reminders.php';
 use App\Models\NotificationTemplate;
 use Illuminate\Support\Facades\Blade;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderTemplates,RenewalReminders};
-// Every stock text, oldest first. Changed one? Add its new hash at the end here, and the one it replaces to ReminderTemplates::PREVIOUS.
+// Every stock text, oldest first. Changed one? Add its new hash at the end here, and the one it replaces to ReminderTemplates::EARLIER.
 $shipped=json_decode(file_get_contents(__DIR__.'/fixtures/reminder-template-hashes.json'),true,flags:JSON_THROW_ON_ERROR);
-$previous=(new ReflectionClassConstant(ReminderTemplates::class,'PREVIOUS'))->getValue();
+$earlier=(new ReflectionClassConstant(ReminderTemplates::class,'EARLIER'))->getValue();
 foreach(ReminderTemplates::definitions() as $key=>$template){foreach(['subject','body','in_app_title','in_app_body'] as $field){
     $hashes=$shipped[$key][$field]??[];
-    same(end($hashes),hash('sha256',$template[$field]),"The stock $field of $key changed. Its hash goes last in tests/fixtures/reminder-template-hashes.json");
-    foreach(array_slice($hashes,0,-1) as $hash){expect(in_array($hash,$previous[$key][$field]??[],true),"An earlier stock $field of $key is missing from ReminderTemplates::PREVIOUS: $hash");}
+    same(end($hashes),ReminderTemplates::fingerprint($template[$field]),"The stock $field of $key changed. Its hash goes last in tests/fixtures/reminder-template-hashes.json");
+    foreach(array_slice($hashes,0,-1) as $hash){expect(in_array($hash,$earlier["$key.$field"]??[],true),"An earlier stock $field of $key is missing from ReminderTemplates::EARLIER: $hash");}
 }}
 // An unedited field moves to the current text beside one that staff edited.
 $row=NotificationTemplate::where('key','domains_domain_expiring')->sole();$earlier=<<<'BLADE'

@@ -248,9 +248,13 @@ final class CartCheckoutRefresh
         // The cart's own notice, so the reason stays above the lines; Checkout runs this check again before any payment.
         // It names every domain that isn't confirmed, or all of them when the check failed before it reached any.
         $reasons = $refused ? array_map(self::reason(...), $refused) : array_fill_keys(self::domainNames() ?: [''], self::reason($e));
-        $text = self::refusal($reasons); $names = self::named($reasons);
-        if (array_intersect($reasons, ['price', 'today'])) {
-            CartNotice::set($component, CartNotice::MISSING_PRICE, $text, CartNotice::MISSING_PRICE.'. '.$text, 'error', $names);
+        $names = self::named($reasons); $unpriced = array_intersect($reasons, ['price', 'today']) !== [];
+        // A taken name needs a change and several names have several causes, so the title says only what they share.
+        $paused = in_array('taken', $reasons, true) || count($names) > 1;
+        $text = self::refusal($reasons, $paused);
+        if ($paused || $unpriced) {
+            $title = $paused ? self::PAUSED_TITLE : CartNotice::MISSING_PRICE;
+            CartNotice::set($component, $title, $text, $title.'. '.$text, 'error', $names, unpriced: $unpriced);
         } else { CartNotice::set($component, self::UNCHECKED_TITLE, $text, $text, 'error', $names); }
     }
 
@@ -265,8 +269,9 @@ final class CartCheckoutRefresh
     }
 
     /** Lists every refused name. A reason gets its own sentence only where it changes what the customer does; the names
-     * that may pass shortly share one. @param non-empty-array<string, string> $reasons by domain name, '' for a line without one */
-    private static function refusal(array $reasons): string
+     * that may pass shortly share one. @param non-empty-array<string, string> $reasons by domain name, '' for a line without one
+     * @param bool $paused the title already says that checkout is paused */
+    private static function refusal(array $reasons, bool $paused): string
     {
         $text = [];
         if ($taken = array_intersect($reasons, ['taken'])) {
@@ -282,7 +287,7 @@ final class CartCheckoutRefresh
             $text[] = $only === 'price'
                 ? 'We could not get the price for '.($names ? implode(', ', $names) : 'your domain').'. Try again shortly. You can also remove '
                     .(count($names) > 1 ? 'them' : 'it').' from your cart.'
-                : self::unchecked($names, $only === 'registrar');
+                : self::unchecked($names, $only === 'registrar', $paused);
         }
         return implode(' ', $text);
     }
@@ -298,12 +303,13 @@ final class CartCheckoutRefresh
     }
 
     public const UNCHECKED_TITLE = 'We couldn’t confirm your domain';
-    /** Why checkout waits and what the customer can do, naming each domain line. */
-    public static function unchecked(array $names, bool $registrar = true): string
+    public const PAUSED_TITLE = 'Checkout paused';
+    /** Why checkout waits and what the customer can do, naming each domain line. $paused: the title says that it waits. */
+    public static function unchecked(array $names, bool $registrar = true, bool $paused = false): string
     {
         $list = self::listed($names);
         return ($registrar ? 'We couldn’t confirm the price and term for '.$list.' with the registrar' : 'Ordering is temporarily unavailable for '.$list)
-            .', so checkout is paused. Try again in a few minutes, or remove'
+            .($paused ? '' : ', so checkout is paused').'. Try again in a few minutes, or remove'
             .(count($names) > 1 ? ' them from your cart.' : ' it from your cart.');
     }
 

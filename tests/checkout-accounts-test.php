@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, CurlGroup, Transport};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutRefreshTimeout, EligibilityUnconfirmed};
-use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartNotice};
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartCheckoutRefresh, CartNotice};
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 
@@ -148,10 +148,23 @@ foreach ($prices as $row) {
 foreach (['first', 'second'] as $try) {
     $notice = $click($cart, $page);
     same([$names, true, true], [$notice['names'], str_contains($notice['text'], $names[0]), str_contains($notice['text'], $names[1])], "The $try notice lists both refused names");
+    same([CartCheckoutRefresh::PAUSED_TITLE, true], [$notice['title'], CartNotice::priceMissing($page->instance())], "The $try notice has the shared title, and the totals stay hidden without a price");
 }
 same(['move'], $kept(['move' => $moves]), 'The third name is confirmed');
 foreach ($prices as $row) { DB::table('domains_prices')->where('id', $row->id)->update((array) $row); }
 $reads->available = true; $during = null; echo "Mixed reasons passed.\n";
+
+// A taken name, or several names that fail, have the shared title. The totals stay: every line has its price.
+foreach (['one taken' => [1, false, true], 'two unsure' => [2, true, true], 'one unsure' => [1, true, false]] as $why => [$count, $unsure, $shared]) {
+    $cart = commerceCart($user);
+    for ($i = 1; $i <= $count; $i++) { commerceAdd($cart, $com, placeholderComFixtureName(strtok($why, ' ').($unsure ? '-unsure' : '-taken')."-$i-placeholder.com")); }
+    $clock->instant = $clock->instant->modify('+6 minutes'); $page = $open($cart); $reads->available = false;
+    $during = $unsure ? static function (): void { throw new EligibilityUnconfirmed('500'); } : null;
+    $notice = $click($cart, $page);
+    same([$count, $shared, false], [count($notice['names']), $notice['title'] === CartCheckoutRefresh::PAUSED_TITLE, CartNotice::priceMissing($page->instance())], "The title for $why");
+    $reads->available = true; $during = null;
+}
+echo "Shared title passed.\n";
 
 // Transfers also ask a public service. Its answer says nothing about an account that is down.
 app()->bind(Transport::class, static fn () => new class implements Transport {

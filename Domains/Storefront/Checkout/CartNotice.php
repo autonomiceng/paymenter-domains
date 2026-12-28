@@ -14,10 +14,11 @@ final class CartNotice
     public const MISSING_PRICE = 'We could not get your price';
 
     /** @param list<string> $names domains to set in mono inside the sentence
-     *  @param array<int, string> $was amount the line showed before the change, by cart item id */
-    public static function set(object $component, string $title, string $text, string $toast, string $type, array $names = [], array $was = []): void
+     *  @param array<int, string> $was amount the line showed before the change, by cart item id
+     *  @param bool $unpriced a line has no price, under a title that doesn't say so */
+    public static function set(object $component, string $title, string $text, string $toast, string $type, array $names = [], array $was = [], bool $unpriced = false): void
     {
-        \Livewire\store($component)->set($type === 'error' ? 'domains.check_notice' : 'domains.cart_notice', compact('title', 'text', 'toast', 'type', 'names', 'was'));
+        \Livewire\store($component)->set($type === 'error' ? 'domains.check_notice' : 'domains.cart_notice', compact('title', 'text', 'toast', 'type', 'names', 'was') + ($unpriced ? ['unpriced' => true] : []));
     }
 
     public static function restore(object $component, ?array $notice): void
@@ -34,9 +35,9 @@ final class CartNotice
 
     /** The cart has no price to show, so a theme hides its totals. */
     public static function priceMissing(?object $component): bool
-    { return (self::get($component)['title'] ?? null) === self::MISSING_PRICE; }
+    { $notice = self::get($component); return ($notice['unpriced'] ?? false) || ($notice['title'] ?? null) === self::MISSING_PRICE; }
 
-    /** @return array{title: string, text: string, toast: string, type: string, names: list<string>, was: array<int, string>}|null */
+    /** @return array{title: string, text: string, toast: string, type: string, names: list<string>, was: array<int, string>, unpriced?: true}|null */
     public static function get(?object $component): ?array
     {
         if (!$component) { return null; }

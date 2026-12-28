@@ -52,7 +52,9 @@ its callers, and keep this list and that test together.
 | `Money/Returns/StaffRefund` | `quote`, `decide` |
 | `Money/Native/InvoiceTotals` | `noteRefusal`: why staff can add no credit or debit note now, or null. The save refuses with the same words |
 | `Storefront/Checkout/CartNotice` | `priceMissing`, `clear` |
+| `Contracts/Reads` | `requests`: whether the request of a failed job completed, and when. `autoPayPaused`: whether only a payment pause keeps Auto Pay from a renewal invoice |
 | `Catalogue/Publication/PolicyEndings` | `parse` |
+| `Presentation/StaffTime` | `at` reads the config `domains.display_zone`: a callable that returns the zone this reader sees times in, or null for the site's. Due days and cutoffs stay on `domains.time_zone` |
 | `Storefront/Checkout/CartLineRemoving` | an event, sent before the search removes cart line `line`: a host that offers Undo keeps the line then |
 
 A theme can also draw the domain search with `@include('domains::storefront.search-field')`: once per page, with no

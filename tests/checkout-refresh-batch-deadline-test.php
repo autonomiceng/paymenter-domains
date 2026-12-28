@@ -17,7 +17,9 @@ same($initialOrders, App\Models\Order::count(), 'Batch deadline leaves payment a
 same(3, $cart->items()->count(), 'Batch deadline keeps all cart lines');
 foreach ($lines as $line) { same($line->checkout_config['domains_check'], $line->fresh()->checkout_config['domains_check'], 'A timed-out line keeps its previous receipt for retry'); }
 expect(end($wire->timeouts) <= 6000, 'The physical read receives only the remaining batch timeout');
-$page->assertDispatched('notify', static fn($event, $params) => str_contains($params[0]['message'], 'We could not get your price') && str_contains($params[0]['message'], 'Try again shortly.'));
+$notice = \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartNotice::get($page->instance());
+same([3, true], [count($notice['names'] ?? []), \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartNotice::priceMissing($page->instance())], 'The notice names every line, and the totals stay hidden without a price');
+$page->assertDispatched('notify', static fn($event, $params) => $params[0]['message'] === $notice['toast']);
 $wire->delayMs = 0; $clock->advance(1); $before = count($wire->calls); $click($page);
 same([$initialOrders,$initialInvoices], [App\Models\Order::count(),App\Models\Invoice::count()], 'A recovered retry presents prices before checkout');
 same($before + 1, count($wire->calls), 'Retry asks for every line in one read');

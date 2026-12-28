@@ -88,7 +88,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         const refusals = [];
         let retryCount = 0, suggestionFailures = 0, expired = false, unsure = false;
         const failures = {}, inCart = new Set(), adds = [];
-        let answerAdd = null;
+        let answerAdd = null, nothingLeft = false, transfersOwn = false, oneLeft = false;
         const dnsTypes = JSON.parse(readFileSync(join(fixture, 'dns-types.json'))), dnsPosts = [];
         const dnsForm = {...JSON.parse(readFileSync(join(fixture, 'dns-form.json'))), ...dnsTypes};
         let failDns = false, answerDns, dnsAnswer = new Promise(resolve => { answerDns = resolve; });
@@ -145,6 +145,9 @@ const localUrl = path => new URL(path, localOrigin).href;
                 if (domain === 'retry.test' && suggestionFailures++ < 4) return {status: 'error', message: 'Couldn’t check this name.'};
                 if (mode === 'transfer' && unsure) { unsure = false; return answers['transfer-unsure:' + domain]; }
                 if (inCart.has(domain)) return answers['cart:' + domain];
+                if (transfersOwn && domain === 'example.net') return answers['own:' + domain];
+                if (oneLeft && domain === 'example.org') return answers['tile:' + domain];
+                if (nothingLeft && domain !== 'taken.test') return answers['gone:' + domain];
                 if (names.some(row => row.domain === 'taken.test')) return answers['taken:' + domain];
                 const answer = answers[(mode === 'transfer' ? 'transfer:' : replace === '41' ? 'replace:' : tile ? 'tile:' : '') + domain];
                 assert.ok(answer, 'Lookup asks for a rendered name: ' + domain);
@@ -216,6 +219,9 @@ const localUrl = path => new URL(path, localOrigin).href;
         await tiles.getByRole('button', {name: 'Remove example.org from the cart'}).click();
         await tiles.getByRole('button', {name: 'Add to cart, example.org'}).waitFor();
         assert.deepEqual([[...inCart], await typed.getAttribute('data-state')], [['example.net'], 'in_cart'], 'Only the removed name left the cart');
+        await typed.getByRole('button', {name: 'Remove example.net from the cart'}).click();
+        await typed.getByRole('button', {name: 'Add to cart, example.net'}).waitFor();
+        assert.deepEqual([...inCart], [], 'shop.remove: The large card takes its name out too');
         // A refused name opens the page that says why.
         const refusedPage = page.waitForURL(searchSubmission('example.invalid'));
         await tiles.getByRole('button', {name: 'Add to cart, retry.test'}).click();
@@ -315,6 +321,32 @@ const localUrl = path => new URL(path, localOrigin).href;
         await card.getByRole('button', {name: 'Add example.org'}).waitFor();
         assert.deepEqual(await card.getByRole('listitem').evaluateAll(rows => rows.map(row => row.dataset.domain)), ['example.net', 'example.org']);
         assert.equal(await tiles.getByRole('button').count(), 0, 'The offered name leaves the suggestions');
+        // With nothing to buy, the typed name's card leads back to the field, where typing replaces the name.
+        nothingLeft = true;
+        const alsoTaken = card.locator('[data-register-other]').filter({hasText: '.org'}).filter({hasText: '.test'});
+        await page.goto(localUrl('/taken'));
+        await alsoTaken.waitFor();
+        assert.equal(await tiles.count(), 0, 'Nothing is offered under other TLDs');
+        // The typed name's TLD takes no transfers here, so the other registered name keeps its link.
+        const transfers = () => page.getByRole('link', {name: /^Transfer it/}).evaluateAll(links => links.filter(link => link.checkVisibility()).map(link => new URL(link.href).searchParams.get('tld')));
+        assert.deepEqual(await transfers(), ['test'], 'transfer.from-taken: A registered name lost the only transfer link');
+        // A card that offers its own transfer stands alone, until there is something to buy.
+        transfersOwn = true;
+        await page.goto(localUrl('/taken'));
+        await alsoTaken.waitFor();
+        assert.deepEqual(await transfers(), ['net'], 'The card holds the one transfer that was asked for');
+        oneLeft = true;
+        await page.goto(localUrl('/taken'));
+        await tiles.getByRole('button', {name: 'Add to cart, example.org'}).waitFor();
+        assert.deepEqual(await transfers(), ['net', 'test'], 'transfer.from-taken: Something to buy took the other transfer link away');
+        transfersOwn = oneLeft = false;
+        await page.goto(localUrl('/taken'));
+        await alsoTaken.waitFor();
+        await name.fill('example');
+        await card.getByRole('link', {name: 'Try another name'}).click();
+        await page.keyboard.type('next');
+        assert.equal(await name.inputValue(), 'next', 'shop.another-name: The next name replaces the last one');
+        nothingLeft = false;
 
         expired = true;
         await page.goto(localUrl('/'));
