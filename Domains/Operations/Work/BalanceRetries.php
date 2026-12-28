@@ -63,7 +63,7 @@ final class BalanceRetries
     }
     public static function candidate(Operation $op): bool
     { return self::pending($op)&&AcquisitionRetryProof::balanceAdmissionReason($op)===null; }
-    /** A failed read, or our rate guard during its retry, retries on the read schedule. */
+    /** A local pause keeps a failed read on its automatic retry, including for transfers. */
     private static function readHold(Operation $op): bool
     { return in_array($op->safe_code,self::READ_CODES,true)||self::reads($op)>0&&$op->safe_code==='write_rate_limited'; }
     /** Transfers retry failed reads and local daily limits, except Enom TEST transfers, which also wait for TEST funds. */
@@ -81,17 +81,20 @@ final class BalanceRetries
                 && !self::acceptanceHold($op))
             || !self::supported($op) || !AcquisitionRetryProof::balanceRefusalRetryable($op)) { return false; }
         $retry=BalanceRetry::held($op,$now,$cost);
-        // Tries cannot bound reads: a long balance wait says nothing about read health, and a balance answer proves it.
-        // Any other hold ends a failed-read streak (Operations::apply), so its count and start are its own.
-        $read=self::readHold($op);$reads=self::reads($op)+($read?1:0);
-        $quick=!$read||$reads<self::READ_LIMIT||self::slowReads($op,$reads);
+        // A local pause preserves the streak (Operations::apply) and uses the normal backoff.
+        // Only a failed registrar check can advance the count or schedule a daily retry.
         $policy=[...$op->policy,'balance_retry'=>$retry->record];
-        if($read){$policy['read_retries']=$reads;if($reads===1){$policy['read_since']=$now->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM);}}
+        $delay=$retry->delay();
+        if(in_array($op->safe_code,self::READ_CODES,true)){
+            $reads=$policy['read_retries']=self::reads($op)+1;
+            if($reads===1){$policy['read_since']=$now->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM);}
+            if($reads>=self::READ_LIMIT&&!self::slowReads($op,$reads)){$delay=self::DAILY_WAIT;}
+        }
         Operations::apply($op, OperationEvent::Note, ['policy'=>$policy]);
-        AcquisitionResult::schedule($op, AcquisitionLane::BalanceWait, $now->getTimestamp() + ($quick ? $retry->delay() : self::DAILY_WAIT),
+        AcquisitionResult::schedule($op, AcquisitionLane::BalanceWait, $now->getTimestamp() + $delay,
             $confirmedShortfall ? $now : null);
         // A read that keeps retrying asks nothing of staff; the request page shows what failed, its tries and the next try.
-        if($read||$retry->cost===null&&$op->safe_code!=='registrar_balance_insufficient'){return true;} // A stored check alone proves no shortfall.
+        if(self::readHold($op)||$retry->cost===null&&$op->safe_code!=='registrar_balance_insufficient'){return true;} // A stored check alone proves no shortfall.
         // One durable alert for this hold, regardless of retry count.
         ObligationAlerts::record($op->domain,'operation_review',$now->getTimestamp(),(int)$op->id);
         // One bell for the account, once for this order: when it starts to wait for funds and no other order of the account does.

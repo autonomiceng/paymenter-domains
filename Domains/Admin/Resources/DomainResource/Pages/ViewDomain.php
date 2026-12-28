@@ -435,10 +435,14 @@ class ViewDomain extends RecordDetailPage
         $recordsHeld=isset($placed[self::HELD_SECTION]);unset($placed[self::HELD_SECTION]);
         // One notice says what staff have to do. A hold whose checks still run is its own notice only when nothing else asks for staff: its next check is a time, on the line under the reason.
         $hold=$this->waits()->hold(); $lead=null;
-        if (($said=$this->waits()->notice())!==null) { $lead=Row::noticeText('status',Value::fact(Fact::entered($said['text'])),...array_map(fn(Action $action)=>Sheet::button($action),$said['actions'])); }
+        if (($said=$this->waits()->notice())!==null) {
+            $next=$said['next'];
+            $value=Value::fact(Fact::entered($said['text']),$next?PageNotice::NEXT:null,$next);
+            $lead=Row::noticeText('status',$value,$said['action']?Sheet::button($said['action']):null);
+        }
         elseif ($hold!==null) {
             [$state,$line,$link,$next]=$hold; $value=Value::state($state,Reader::Staff,$line,'domain-'.$d->id.'-hold');
-            $lead=Row::notice('request-hold',$next?$value->next((int)$next,'Next request check'):$value,$link);
+            $lead=Row::notice('request-hold',$next?$value->next((int)$next,PageNotice::NEXT):$value,$link);
         }
         $this->heldNotice=$hold===null?null:$lead;
         $heldIn=$this->heldNotice?null:($recordsHeld?self::HELD_SECTION:array_key_first($placed));

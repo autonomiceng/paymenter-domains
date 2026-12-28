@@ -124,6 +124,36 @@ same([[], (int) $op->id], [$management->available($user, $d, $driver, $actions, 
 same(ObligationAlerts::ACTIVE, $alert($op), 'And needs staff at once');
 $op->update(['policy' => [...$op->fresh()->policy, 'status_check' => ['outcome' => 'deferred', 'reason' => 'scheduled', 'at' => $clock->now()->getTimestamp(), 'next_at' => $clock->now()->getTimestamp() + 3600]]]);
 same(ObligationAlerts::ACTIVE, $alert($op), 'Also while its next check is planned');
+// A payment review beside a scheduled check keeps its invoice link and the time of the check.
+require_once __DIR__.'/Support/staff-panel.php';
+require __DIR__.'/Support/owner-pages.php';
+app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
+staffPanel();auth()->setUser(staffUser(['admin.domains.view','admin.domains.manage','admin.invoices.update']));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::class,$owners);
+// The late acknowledgement names the order, but the renewal is still uncertain.
+$acceptance=['query'=>['name'=>$d->domain,'years'=>1],'order_reference'=>'9002'];
+sealRenewal($op->fresh(),reply:RenewalReply::reply(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent,'accepted',['acceptance'=>$acceptance]),at:$clock->now());
+DB::table('domains_observation_work')->where('domain_id',$d->id)->update(['due_at'=>$clock->now()->getTimestamp()+7200]);
+$original=$d->fresh()->latestAcquisition;
+ObligationAlerts::record($d,'acquisition_late_money',$clock->now()->getTimestamp(),(int)$original->id,'late');
+$service=\Paymenter\Extensions\Servers\Domains\Contracts\Reads::staffServiceNotice((int)$d->service_id);
+$page=\Livewire\Livewire::test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->assertSuccessful()->html();
+$dom=new DOMDocument();@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$page);
+$xpath=new DOMXPath($dom);$notice=$xpath->query('//*[@data-piece="page-notice"]')->item(0);
+expect($notice!==null,'The combined notice appears on the domain');
+$next=$op->fresh()->policy['status_check']['next_at'];
+$links=$xpath->query('.//a|.//button',$notice);
+same([1,$service['link']['url'],true,true],
+    [$links->length,$links->item(0)?->getAttribute('href'),
+        str_contains($service['text'],\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($next)),
+        strtotime($xpath->evaluate('string(.//time/@datetime)',$notice))===$next],
+    'Both pages keep one invoice action and the scheduled renewal check');
+expect(str_contains($service['link']['url'],'invoices/'.$original->invoice_id.'/'),'Staff open the invoice that needs review');
+DB::table('domains_observation_work')->where('domain_id',$d->id)->update(['due_at'=>0,'safe_code'=>'records_incomplete','tries'=>5]);
+$stopped=\Paymenter\Extensions\Servers\Domains\Contracts\Reads::staffServiceNotice((int)$d->service_id);
+expect(str_contains($stopped['text'],\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::cause('records_incomplete')),'Staff see the stopped sync on the service');
+same([$service['link'],true],[$stopped['link'],str_contains($stopped['text'],\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($next))],
+    'A stopped sync keeps the invoice link and the scheduled renewal check');
 echo "PASS changes beside a waiting renewal\n";
 if ($failures) { throw new RuntimeException(implode("\n", $failures)); }
 $nativeSuccessful = true;

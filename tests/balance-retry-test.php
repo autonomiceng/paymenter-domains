@@ -346,7 +346,18 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
         $state->query=OperationClaims::query($op,$op->domain);$state->funds='100.00';$state->price='6.00';$noticeBefore=$notices();$before=$state->sends;
         try {
         $state->$edge=$broken;$worker->operation($op->id);$readAt=$clock->now()->getTimestamp();
-        foreach(range(2,BalanceRetries::READ_LIMIT) as $count){$advance(21600);$worker->operation($op->id);same($count,$retried($op),$case.': each failed read counts');}
+        foreach(range(2,BalanceRetries::READ_LIMIT) as $count){
+            $advance(21600);
+            if($case==='price'&&$count===BalanceRetries::READ_LIMIT){
+                // Our limit blocks the balance probe before the sixth price check reaches the registrar.
+                $reads=$readCount();$state->cap=true;$worker->operation($op->id);$state->cap=false;
+                same(['write_rate_limited',$reads,$before,$count-1,21600],
+                    [$op->fresh()->safe_code,$readCount(),$state->sends,$retried($op),$due($op)-$clock->now()->getTimestamp()],
+                    'A local pause keeps the failed reads and the six-hour retry');
+                $advance(21600);
+            }
+            $worker->operation($op->id);same($count,$retried($op),$case.': each failed read counts');
+        }
         same(['held',$code,true],[$op->fresh()->state,$op->fresh()->safe_code,BalanceRetries::pending($op->fresh())],$case.': past the quick retries the read keeps its cause and retries');
         same($clock->now()->getTimestamp()+BalanceRetries::DAILY_WAIT,$due($op),$case.': the next try is a day later');
         $advance(BalanceRetries::DAILY_WAIT);$worker->operation($op->id);

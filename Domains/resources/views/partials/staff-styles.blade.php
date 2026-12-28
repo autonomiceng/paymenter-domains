@@ -13,7 +13,7 @@
 @media (max-width:639px){.domains-dialog .fi-modal-footer .fi-modal-footer-actions,.domains-dialog .fi-modal-footer:is(.fi-align-end,.fi-align-right) .fi-modal-footer-actions{display:flex;flex-direction:column-reverse;align-items:stretch}.domains-dialog .fi-modal-footer-actions>*{width:100%}}
 .domains-mono,.domains-wrap,.domains-panel-head-title,.domains-row .fi-in-entry-content-col{overflow-wrap:anywhere}
 {{-- The invoice keeps its due date beside it; on a phone what follows the head's link has its own line. --}}
-.domains-panel-head-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 12px}@media(max-width:639px){.domains-panel-head-group:has(.domains-panel-link)~.domains-panel-head-group{display:flex;flex-basis:100%}}
+.domains-panel-head-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 12px}@media(max-width:639px){.domains-panel-head-group:has(.domains-panel-link)~.domains-panel-head-group{flex-basis:100%}}
 .domains-panel-head-group:has([data-domains-phone]),[data-domains-wide]+[data-domains-phone]{display:none}@media(max-width:639px){.domains-panel-head-group:has([data-domains-phone]){display:inline-flex}.domains-panel-head-group:has(.fi-btn[data-domains-phone]){margin-top:8px}.domains-panel-head-group:has([data-domains-phone]~[data-domains-phone]){display:flex}[data-domains-wide]{display:none}[data-domains-wide]+[data-domains-phone]{display:inline}}
 {{-- Named domain facts sit above their values, with the instruction on its own line. --}}
 @media(min-width:640px){.domains-panel-page-head>div:has(.domains-panel-strip){flex:1;min-width:0}}
@@ -401,7 +401,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 }
 {{-- Staff holdings and requests use the full sheet for editors. A short sheet ends at its last row. --}}
 .domains-split>.fi-grid{align-items:start}
-.domains-panel-strip .domains-panel-head-fact:is([data-domains-key=customer],:has(>[data-domains-key=customer])){order:-1}
+.domains-panel-strip .domains-panel-head-fact:is([data-domains-key=customer],:has(>[data-domains-key=customer])){order:-1;grid-column:1/-1}
 .domains-holdings-list .domains-panel-row[data-domains-row=notice] a.domains-link .domains-panel-st{color:var(--panel-cyan,var(--primary-500))}
 .domains-import-search{padding:16px 24px;max-width:24rem}
 .domains-sheet .domains-panel-row[data-domains-key=inventory]>.domains-panel-row-a{justify-content:flex-end;justify-self:end}
