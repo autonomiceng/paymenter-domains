@@ -214,7 +214,7 @@ final class DomainPage
         if (isset($d->order['reviewInvoice'])) { $invoice = ['action' => 'order']; }
         if (($invoice['action'] ?? null) === 'pay' && !$d->autoPay) { $invoice['covers'] ??= false; }
         return DomainSheet::of($d->redemption, $records, $invoice, [
-            'offered' => isset($d->renewNow['url']) && !$d->departureSuspected, 'expired' => $d->status === State::Expired->label(), 'by' => $d->renewBy !== null, 'ended' => self::ended($d),
+            'offered' => isset($d->renewNow['url']) && !$d->departureSuspected, 'expired' => $d->status === State::Expired->label(), 'by' => $d->renewBy !== null || isset($d->invoiceLink['pay_by']), 'ended' => self::ended($d),
             // Cancelled at the end of its term: a status that says more keeps its own word.
             'ending' => $d->renewalOff === 'cancellation' && in_array($d->status, [State::Active->label(), State::ExpiresToday->label()], true)]);
     }
@@ -263,12 +263,13 @@ final class DomainPage
             'expires' => $expires['missing'] || $date !== null || isset($expires['value'])
                 ? ['label' => self::expiryLabel($date === null ? null : $d->daysLeft ?? $s?->daysLeft), 'value' => $expires['value'] ?? $date, 'date' => $d->expiry, 'support' => isset($expires['value']) && ($expires['support'] ?? true)] + $expires : null,
             'returned' => self::returned($d->order['money'] ?? null),
-            'renew_by' => $d->renewBy === null ? null : ['value' => StaffTime::day($d->renewBy), 'date' => $d->renewBy],
+            'renew_by' => isset($d->invoiceLink['pay_by']) ? ['label' => 'Pay by', 'value' => $d->invoiceLink['pay_by']]
+                : ($d->renewBy === null ? null : ['value' => StaffTime::day($d->renewBy), 'date' => $d->renewBy]),
             'renewal_price' => $renews && $d->renewalPrice ? ['value' => $d->complimentary ? $d->renewalPrice : MoneyDisplay::perYear($d->renewalPrice)] : null,
             'restore_fee' => $d->restoreFee === null ? null : ['value' => $d->restoreFee],
             'invoice' => self::invoice($d, $sheet),
             'due' => ($due = $d->renewalDue ?? $d->renewalInvoice['due'] ?? null) === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'date' => $due, 'state' => $d->renewalPastDue ? 'past_due' : null],
-            'auto_pay' => ['value' => self::autoPayWord($d->autoPayCovers), 'note' => self::collection($d), 'state' => $d->autoPayCovers ? 'on' : 'off', 'url' => $d->actions['autoPay'] ?? null],
+            'auto_pay' => ['value' => self::collection($d) ?? self::autoPayWord($d->autoPayCovers), 'state' => $d->autoPayCovers ? 'on' : 'off', 'url' => $d->actions['autoPay'] ?? null],
         ];
         $shown=array_filter(array_replace($sheet->slots, array_intersect_key($slots, $sheet->slots)));
         if ($due=$d->verification['due']??null) { $shown['verify_by']=['label'=>self::VERIFY_BY,'date'=>$due,'value'=>StaffTime::day($due)]; }
@@ -283,8 +284,7 @@ final class DomainPage
     {
         $plan = $d->invoiceLink['collection'] ?? null;
         if (!$plan || !$d->autoPayCovers) { return null; }
-        if ($plan['retry']) { return 'Next try on '.StaffTime::day($plan['retry_day']).'.'; }
-        return $d->invoiceLink['left'].' on '.StaffTime::day($plan['day']).($d->autoPayMethod ? ' with '.$d->autoPayMethod : '').'.';
+        return $plan['retry'] ? 'Next try '.StaffTime::day($plan['retry_day']) : StaffTime::day($plan['day']);
     }
     public static function autoPayWord(?bool $covers): string { return match ($covers) { true => 'On', false => 'Not for this invoice', null => 'Off' }; }
     /** The invoice by its number with where it stands. Its action (DomainStates::renewalInvoice): pay and open link it, support asks for help unless the notice already does. */
@@ -297,8 +297,7 @@ final class DomainPage
         $goes = $d->renewNow['goes'] ?? $d->renewalInvoice['goes'] ?? null; $word = self::invoiceWord($state); $name = $d->invoiceLink['name'] ?? null;
         if (($d->order['state'] ?? null) === 'unpaid') { return ['label' => 'Invoice', 'state' => $state, 'value' => CustomerValues::invoice($name), 'url' => $d->invoiceLink['url']]; }
         return ['state' => $state, 'value' => $name === null ? $word : CustomerValues::invoice($name).' ('.$word.')', 'url' => in_array($action, ['pay', 'open'], true) ? $d->invoiceLink['url'] : null, 'support' => $action === 'support' && !self::late($d, $sheet) && !self::renewalClosed($d, $sheet), ...match ($state) {
-            'pending' => $action === 'pay' && isset($d->invoiceLink['pay_by']) ? ['note' =>
-                (($d->renewNow['declined'] ?? false) ? self::DECLINED.' ' : '').'Pay by '.$d->invoiceLink['pay_by'].'.'] : [],
+            'pending' => $action === 'pay' && ($d->renewNow['declined'] ?? false) ? ['note' => self::DECLINED] : [],
             'processing', 'closed', 'cancelled' => [],
             'paid' => $goes ? ['note' => RenewalRepeatWait::GOES, 'at' => $goes] : [],
             'returned' => ['note' => $d->renewNow['note'] ?? $d->renewalInvoice['note'] ?? null],

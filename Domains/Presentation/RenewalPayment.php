@@ -56,7 +56,7 @@ final class RenewalPayment
     private static function method(string $method, string $whose): string
     {
         if (preg_match('/^link\b/i', $method)) { return $whose.' Link wallet'; }
-        return preg_match('/^(?:card|visa|mastercard|amex|american express|discover|jcb|diners(?: club)?|unionpay|cartes bancaires|eftpos(?: au)?) (?:(?:\*{4}|•{4})\h+|ending )([0-9]{4})$/iuD', $method, $last)
-            ? 'the card ending in '.$last[1] : $whose.' saved payment method';
+        return preg_match('/^(card|visa|mastercard|amex|american express|discover|jcb|diners(?: club)?|unionpay|cartes bancaires|eftpos(?: au)?) (?:(?:\*{4}|•{4})\h+|ending (?:in )?)([0-9]{4})$/iuD', $method, $last)
+            ? (strtolower($last[1]) === 'card' ? 'the card' : $last[1]).' ending in '.$last[2] : $whose.' saved payment method';
     }
 }
