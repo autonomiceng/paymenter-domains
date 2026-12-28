@@ -26,6 +26,12 @@ final class Section
         }
         return new self($title, $rows, $note, $key ?? 'sec-'.(trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($title)), '-') ?: substr(md5($title), 0, 8)), null);
     }
+    /** A page that already names its only section in the heading. */
+    public static function body(string $key, array $rows): self
+    {
+        $section = self::make($key, $rows);
+        return new self('', $section->rows, null, $key, null);
+    }
     /** The one link beside the title, such as "View all 12" on an Activity rail. */
     public function link(Action $link): self { return new self($this->title, $this->rows, $this->note, $this->key, $link); }
     /** A leading job notice without a second heading above its state. */

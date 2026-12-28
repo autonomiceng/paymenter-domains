@@ -49,10 +49,28 @@
 .domains-sell-table .fi-ta-table td .fi-ta-text-has-descriptions.fi-align-end{justify-content:end}
 .domains-sell-table .fi-ta-text-description{white-space:nowrap;font-size:13px}
 .domains-sell-table .domains-demo-tag{margin-inline-start:.375rem;padding:1px 4px;border-radius:.25rem;font-size:.75rem}
-.domains-price-preview table{width:100%;font-variant-numeric:tabular-nums}
-.domains-price-preview table :is(th,td){text-align:end;white-space:nowrap;padding:.375rem .5rem}
-.domains-price-preview table th:first-child{text-align:start}
-@media(max-width:639px){.domains-price-preview table :is(th,td){padding-inline:.25rem}.domains-price-preview table th{white-space:normal}}
+.domains-price-preview{overflow-x:auto}
+.domains-price-preview table{width:100%;font-variant-numeric:tabular-nums;font-size:14px;line-height:20px}
+.domains-price-preview table :is(th,td){text-align:end;white-space:nowrap;padding:9px 6px;border-block-start:1px solid var(--panel-line-soft,color-mix(in srgb,currentColor 14%,transparent));font-weight:400}
+.domains-price-preview table tr>:first-child{text-align:start;padding-inline-start:2px}
+.domains-price-preview .domains-price-head th{font-size:13px;color:var(--panel-fg-2,inherit)}
+.domains-price-preview table .domains-price-value,.domains-price-preview table .domains-price-gain{font-weight:600}
+.domains-price-preview .domains-price-gain{color:var(--panel-ok,var(--success-600))}
+.domains-price-preview table :is(.domains-price-account,.domains-price-note){white-space:normal;overflow-wrap:anywhere;padding-block:12px}
+.domains-price-preview table .domains-price-note{font-size:13px;padding-block-start:0;border:0}
+.domains-price-seller{float:inline-end;font-size:13px}
+.domains-price-terms summary{cursor:pointer;padding-block:12px;border-top:1px solid var(--panel-line-soft,currentColor)}
+.domains-price-terms summary:focus-visible{outline:2px solid var(--primary-500)}
+.domains-panel-partial>.domains-price-preview{padding-inline:24px}
+.domains-dialog:has(.domains-price-preview) .fi-modal-footer-actions{flex-direction:row;justify-content:flex-end}
+.domains-dialog:has(.domains-price-preview) .fi-modal-footer-actions>*{width:auto}
+@media(max-width:639px){
+    .domains-panel-partial>.domains-price-preview{padding-inline:12px}
+    .domains-price-preview table :is(th,td){padding-inline:3px;font-size:13px}
+    .domains-price-preview table th,.domains-price-preview table td[colspan]{white-space:normal}
+    .domains-price-preview table .domains-price-head th{font-size:12px}
+    .domains-price-preview table .domains-help-beside{gap:2px;white-space:nowrap}
+}
 {{-- Columns size to content. Values and people's names stay whole on one line, and only a linked
    name or note shortens with "..." (the record it opens shows it in full). --}}
 .domains-line{display:block;white-space:nowrap}

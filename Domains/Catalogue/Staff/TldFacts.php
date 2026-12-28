@@ -2,7 +2,8 @@
 // Adapted from Enom 444f31c TldResource price preview; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Intent;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Intent, StaffCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CardFee;
 use Paymenter\Extensions\Servers\Domains\Holding\History\HistoryWords;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
@@ -160,6 +161,7 @@ final class TldFacts
         [$rows,$facts]=self::accountsPage($t,$grants);
         if($rows->isEmpty()){return [];}
         $out=[];
+        try{$fee=$grants->costs?CardFee::read():null;}catch(\DomainException|\InvalidArgumentException){$fee=null;}
         $said=$facts[$t->id]['sales']['reason']??null;
         foreach($rows as $row){
             $fact=$facts[$row->id];$prices=$fact['prices'];$own=(int)$row->id===(int)$t->id;$causes=[];$gap=false;
@@ -170,9 +172,13 @@ final class TldFacts
                 $gap=$gap||($state['cause']!==null&&in_array($state['value'],[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL,'Not for sale'],true));
                 return $state;
             };
-            $both=static function(string $action)use($price,$first,$grants):array{
+            $both=static function(string $action)use($price,$first,$grants,$fact,$fee):array{
                 $retail=$price($action);$cost=$grants->costs?$price($action,'cost'):null;
-                return ['value'=>(string)$retail['value'],'money'=>$retail['money'],'cost'=>$cost['value']??null,'costMoney'=>$cost['money']??false,'below'=>self::costNote($first($action))!==null];
+                $term=$first($action)['term']??1;
+                $offer=$fact['offers'][$action.':'.$term]??null;
+                $profit=$fee&&$retail['money']&&($cost['money']??false)&&$offer
+                    ?StaffCatalogue::margin($offer->staffRetail(),StaffCatalogue::currentCost($offer->observation()),$fee)['profit']:null;
+                return ['term'=>$term,'profit'=>$profit,'value'=>(string)$retail['value'],'money'=>$retail['money'],'cost'=>$cost['value']??null,'costMoney'=>$cost['money']??false,'below'=>self::costNote($first($action))!==null];
             };
             $transfers=Intent::transfersOn($fact['intent']??[],$fact['intent']??[]);
             $transfer=$first('transfer');$off=!($fact['unreadable']??false)&&!($fact['invalid_rule']??false)&&!$transfers&&($transfer['retail']??null)===null;
@@ -187,7 +193,8 @@ final class TldFacts
                     $url=match($kind){'default'=>\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::at(\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::PRICING),'account_defaults'=>\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::salesUrl(['account'=>(int)$row->server_id]),default=>\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource::getUrl('view',['record'=>$row])};
                     $fix=['label'=>$label,'url'=>$url];}catch(\Throwable){}
             }
-            $out[]=['name'=>(string)$row->server?->name,'url'=>RegistrarFacts::accountUrl((int)$row->server_id),'demo'=>(bool)$fact['demo'],
+            $out[]=['seller'=>($fact['seller']??null)===(int)$row->server_id,'selling'=>$fact['sales']['label']==='For sale',
+                'name'=>(string)$row->server?->name,'url'=>RegistrarFacts::accountUrl((int)$row->server_id),'demo'=>(bool)$fact['demo'],
                 'pricing'=>(string)$fact['pricing'],'holders'=>(int)$fact['holders'],'note'=>$note,'fix'=>$fix,'register'=>$register,'renew'=>$renew,'transfer'=>$transfer];
         }
         return $out;

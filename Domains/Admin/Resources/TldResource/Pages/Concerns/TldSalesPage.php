@@ -46,7 +46,7 @@ trait TldSalesPage
         $out=[];
         foreach(SettingsActions::make((int)$this->getRecord()->server_id,(int)$this->getRecord()->id,$this->reviewStamp) as $action){
             $label=self::LABELS[$action->getName()]??null;
-            $out[$action->getName()]=$label?$action->label($label)->modalHeading($label)
+            $out[$action->getName()]=$label?$action->label($label)->modalHeading($action->getName()==='override'?'Edit .'.$this->getRecord()->tld.' prices':$label)
                 ->stickyModalFooter()->modalFooterActionsAlignment(\Filament\Support\Enums\Alignment::End):$action;
         }
         return $out;
@@ -114,6 +114,7 @@ trait TldSalesPage
         $selling=$a!==null&&($this->snap()['seller']??null)===(int)$t->server_id;
         $head=Head::make('.'.$t->tld.($selling?' on '.$a:''),Reader::Staff)->tag((bool)($this->snap()['demo']??false),false)
             ->state($this->saleState(),'tld-'.$t->id);
+        if($selling&&!$this->snap()['unreadable']){$head->fact('Terms',\Paymenter\Extensions\Servers\Domains\Presentation\Fact::entered(TldFacts::terms($t)));}
         if($a!==null&&!$selling){$head->fact('Registrar account',\Paymenter\Extensions\Servers\Domains\Presentation\Fact::entered($a));}
         if($s['label']==='For sale'||$this->staffStop()){return $head;}
         if($url=$this->accountFix()??($reason===TldFacts::SALES_OFF?RegistrarFacts::accountUrl((int)$t->server_id,'sales'):null)){return $head->link(RegistrarFacts::OPEN,$url);}

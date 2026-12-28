@@ -47,7 +47,14 @@ class ViewTld extends RecordDetailPage
                 $sales[]=$row;
             }
         }
-        $refresh=$snapshot['refresh']??[];
+        if($seller!==null&&$sellerId===(int)$t->server_id&&$this->headFix()!=='seller'&&!$this->registrarBlocked()&&!$snapshot['unreadable']){
+            $sales=$reason===null?[]:[$sales[0]];
+        }
+        return [...($sales?[Section::make('Sales',$sales)]:[]),...TldRows::accounts(TldFacts::accounts($t,$grants),(bool)$grants->costs,$this->accountFix())];
+    }
+    protected function rail(): array
+    {
+        $t=$this->getRecord();$staff=Reader::Staff;$refresh=$this->snap()['refresh']??[];
         $schedule=isset($refresh['due_at'])?null:'No update scheduled. Check Site setup on the Registrar account page, and the background worker.';
         $sync=[Row::make('Last updated',isset($refresh['succeeded_at'])?Value::fact(Fact::date((int)$refresh['succeeded_at'],$staff),$schedule):Value::state(State::NotReadYet,$staff,$schedule))
             ->actions(Sheet::button($this->syncPricesAction()->label('Sync prices')))];
@@ -56,7 +63,6 @@ class ViewTld extends RecordDetailPage
             $failed=Value::state(State::Failed,$staff,(string)$failure['cause']);
             $sync[]=Row::make('Last refresh failure',isset($failure['timestamp'])?$failed->when((int)$failure['timestamp']):$failed);
         }
-        return [Section::make('Sales',$sales),Section::make('Price sync',$sync),...TldRows::accounts(TldFacts::accounts($t,$grants),(bool)$grants->costs,$this->accountFix())];
+        return [Section::make('Price sync',$sync),TldRows::activity($t)];
     }
-    protected function rail(): array {return [TldRows::activity($this->getRecord())];}
 }

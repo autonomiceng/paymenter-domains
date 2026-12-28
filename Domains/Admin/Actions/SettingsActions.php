@@ -20,7 +20,6 @@ use Filament\Forms\Components\{Checkbox,Hidden,Radio,Select,Textarea,TextInput};
 use Filament\Schemas\Components\{Text,View};
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
-use Filament\Support\Enums\Width;
 use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
@@ -163,12 +162,12 @@ final class SettingsActions
                 }
                 $set('last_markup_unit', $unit);
             });
-        $fields[]=TextInput::make('markup')->label(fn($get)=>$get('mode')==='markup_amount'?'Markup (USD)':'Markup (%)')->default(fn()=>$rule()['markup']??null)->required()->maxLength(12)->live(debounce:500)
+        $fields[]=TextInput::make('markup')->label('Markup')->prefix(fn($get)=>$get('mode')==='markup_amount'?'$':null)->suffix(fn($get)=>$get('mode')==='markup_amount'?null:'%')->default(fn()=>$rule()['markup']??null)->required()->maxLength(12)->live(debounce:500)
             ->rule(static fn($get):\Closure=>static function(string $attribute,mixed $value,\Closure $fail)use($rule,$get):void{if(($error=self::margin($value,$rule()['markup']??null,$get('mode'),$rule()['mode']??null))!==null){$fail($error);}})
             ->visible(fn($get)=>$own($get)&&$get('mode')!=='fixed');
         $fields[]=Select::make('round_up')->label('Rounding')->options(PricingRule::ROUNDING_LABELS)->default(fn()=>$rule()['round_up']??null)->required()->live()
             ->visible(fn($get)=>$own($get)&&$get('mode')!=='fixed');
-        foreach(['register'=>'Register','renew'=>'Renew','transfer'=>'Transfer'] as $key=>$label){$fields[]=TextInput::make('fixed_'.$key)->label($key==='register'?'First registration year (USD)':$label.' price per year (USD)')->default(fn()=>$rule()['fixed'][$key]??null)->maxLength(14)->required($requireFixed)->live(debounce:500)
+        foreach(['register'=>'Register','renew'=>'Renew','transfer'=>'Transfer'] as $key=>$label){$fields[]=TextInput::make('fixed_'.$key)->label($key==='register'?'First registration year':$label.' price per year')->prefix('$')->default(fn()=>$rule()['fixed'][$key]??null)->maxLength(14)->required($requireFixed)->live(debounce:500)
             ->visible(fn($get)=>$own($get)&&$get('mode')==='fixed');}
         return $fields;
     }
@@ -214,6 +213,7 @@ final class SettingsActions
             $description=match(true){
                 $switch=>$warning,
                 $name==='probe'=>$probeWarning,
+                $name==='override'=>fn()=>$target().'. Issued invoices keep their prices.',
                 $name==='configure'=>static function(Action $action): ?string {
                     $key=$action->getRawData()['registrar']??null;
                     return is_string($key)?Profiles::of($key)?->connectionWarning:null;
@@ -222,7 +222,7 @@ final class SettingsActions
                 default=>self::description($name),
             };
             $confirm=match(true){$name==='call_limits'=>false,$switch=>$on,$name==='probe'=>fn()=>$probeWarning()!==null,default=>self::description($name)!==null};
-            $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()||$name==='sales'&&$on()?'danger':'gray')->modalWidth(match($name){'call_limits'=>null,'default_pricing'=>Width::Screen,'sales'=>'2xl',default=>'lg'})
+            $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()||$name==='sales'&&$on()?'danger':'gray')->modalWidth(match($name){'call_limits'=>null,'default_pricing','override','sales'=>'2xl',default=>'lg'})
                 ->visible(fn()=>!($setup&&$blocked())&&(!in_array($name,Review::PUBLISHES,true)||self::canSee(Review::permission('publish')))&&self::canSee(Staff::POLICY)&&(collect(Review::rights($name))->every(fn($right)=>self::canSee($right))||($name==='override'&&self::canSee(Review::permission('remove_override')))))
                 ->requiresConfirmation($confirm)->modalAlignment($switch?\Filament\Support\Enums\Alignment::Center:null)->modalFooterActionsAlignment($switch?\Filament\Support\Enums\Alignment::Center:null)->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHeading($setup?fn()=>$switch?$turn().($name==='sales'?' new sales?':' registrar requests?'):self::setupHeading($name,$registrar()!==null):$label)
                 ->modalHidden(fn()=>$name==='sales'&&$warning()===null)->modalDescription($description)
@@ -278,17 +278,19 @@ final class SettingsActions
         if($name==='override'){
             // "Use Default pricing" saves as remove_override, so it keeps that permission and history label.
             $fields[]=Hidden::make('default_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,$tld,'remove_override',value($stamp)));
-            $fields[]=Radio::make('pricing')->hiddenLabel()->live()->required()
-                ->options(fn()=>array_filter(['default'=>'Use Default pricing'.($default()===null?' (not readable)':''),'custom'=>'Set prices for this TLD only'],
+            $fields[]=Radio::make('pricing')->label('Pricing')->inline()->live()->required()
+                ->options(fn()=>array_filter(['default'=>'Default'.($default()===null?' (not readable)':''),'custom'=>'Custom'],
                     fn($key)=>self::canSee(Review::permission($key==='default'?'remove_override':'override')),ARRAY_FILTER_USE_KEY))
                 ->default(fn()=>(SettingsCatalogue::usesDefault($tld)&&self::canSee(Review::permission('remove_override')))||!self::canSee(Review::permission('override'))?'default':'custom');
         }
-        array_push($fields,...self::pricingRuleFields($rule,$own,allowFixed:$name!=='default_pricing'));
+        array_push($fields,...self::pricingRuleFields($rule,$own,allowFixed:$name!=='default_pricing',methodLabel:'Pricing method'));
         $saved=self::cached(static function():?array{try{return CardFee::read();}catch(\Exception){return null;}});
         if($name==='default_pricing'){
-            $fields[]=TextInput::make('fee_percent')->label('Card fee (%)')->default(fn()=>$saved()['percent']??null)->required()->maxLength(6)->live(debounce:500);
-            $fields[]=TextInput::make('fee_fixed')->label('Fixed fee per payment (USD)')->default(fn()=>$saved()['fixed']??null)->required()->maxLength(12)->live(debounce:500)
-                ->helperText('Estimated per payment. International cards and refunds can cost more.');
+            $fields[]=\Filament\Schemas\Components\Group::make([
+                TextInput::make('fee_percent')->label('Card fee')->suffix('%')->default(fn()=>$saved()['percent']??null)->required()->maxLength(6)->live(debounce:500)
+                    ->hintAction(HelpHint::make('Estimated per payment. International cards and refunds can cost more.')),
+                TextInput::make('fee_fixed')->label('Fixed fee per payment')->prefix('$')->default(fn()=>$saved()['fixed']??null)->required()->maxLength(12)->live(debounce:500),
+            ])->columns(2)->extraAttributes(['class'=>'domains-fee-pair']);
         }
         $newFee=static fn($get)=>CardFee::validate(['percent'=>$get('fee_percent'),'fixed'=>$get('fee_fixed')]);
         $entered=static function($get)use($name,$default,$saved,$newFee,$rule):?array{
@@ -301,10 +303,19 @@ final class SettingsActions
         };
         $pays=fn($get,string $before='')=>($r=$entered($get))!==null?$before.PricingRule::describe($r,true)
             :($get('mode')!=='fixed'&&($bad=self::margin($get('markup'),$rule()['markup']??null,$get('mode'),$rule()['mode']??null))!==null?$bad:'Enter prices to see what customers pay.');
-        if($name==='override'){$fields[]=\Filament\Schemas\Components\Text::make(fn($get)=>$pays($get,'Customer pays: '))->key('formula');$fields[]=\Filament\Schemas\Components\Html::make(fn($get)=>self::preview($tld,$entered($get)))->key('preview');}
+        if($name==='override'){$fields[]=\Filament\Schemas\Components\Text::make(fn($get)=>$pays($get))->key('formula');$fields[]=\Filament\Schemas\Components\Html::make(fn($get)=>self::preview($tld,$entered($get)))->key('preview');}
         else{
             $reach=self::cached(static fn()=>self::reach());
             $feeMoves=static function($get)use($saved,$newFee):bool{try{return $newFee($get)!==$saved();}catch(\Exception){return false;}};
+            $fields[]=\Filament\Schemas\Components\Html::make(static function($get)use($entered,$newFee){
+                try{
+                    if(!($rule=$entered($get))||!Staff::can(Staff::COSTS)){return '';}
+                    $fee=$newFee($get);$cost='8.95';$price=\Paymenter\Extensions\Servers\Domains\Catalogue\Retail::marked($cost,$rule);
+                    $profit=CardFee::profit($price,$cost,$fee);
+                    $charge=bcsub($price,CardFee::profit($price,'0',$fee),4);
+                    return new \Illuminate\Support\HtmlString(view('domains::admin.price-example',compact('cost','price','charge','profit'))->render());
+                }catch(\InvalidArgumentException){return '';}
+            })->key('example');
             $fields[]=TextEntry::make('customer_pays')->label('Customer pays')->state(fn($get)=>$pays($get))->helperText(fn()=>self::reachDefault($reach()));
             $fields[]=\Filament\Schemas\Components\Text::make(fn()=>$reach()['own'].' '.($reach()['own']===1?'TLD':'TLDs').' with '.($reach()['own']===1?'its':'their').' own pricing '.($reach()['own']===1?'counts':'count').' the card fee and also '.($reach()['own']===1?'changes':'change').'.')->key('reach_own')->visible(fn($get)=>$reach()['own']>0&&$feeMoves($get));
             $fields[]=\Filament\Schemas\Components\Text::make(fn()=>'Off in Paymenter, so skipped: '.implode(', ',$reach()['off']).'. Prices there catch up once it is back on.')->key('reach_off')->visible(fn()=>$reach()['off']!==[]);
@@ -460,20 +471,22 @@ final class SettingsActions
         try{$rows=SettingsCatalogue::preview($t,$rule);}catch(\Throwable){$rows=[];}
         if($rows===[]){return new \Illuminate\Support\HtmlString('<p>Exact registrar costs missing. '.e(TldFacts::refreshText(TldFacts::snapshot($t)['refresh']??[])).'</p>');}
         $registrarRequirement=self::cached(fn()=>self::previewRegistrarRequirement($t));
-        $costs=Staff::can(Staff::COSTS);$charge=static fn(?string $v)=>$v===null?'None':MoneyDisplay::charge($v);
-        $cell=static fn(string $html)=>'<td>'.$html.'</td>';
-        $html='<div class="domains-preview domains-price-preview"><table cellpadding="6"><thead><tr>';
-        foreach(['Price',...($costs?['Cost']:[]),'Now','After saving'] as $label){$html.='<th scope="col">'.e($label).'</th>';}
-        $html.='</tr></thead><tbody>';
-        $notices=$steps=[];
+        $costs=Staff::can(Staff::COSTS);
+        try{$fee=$costs?CardFee::read():null;}catch(\InvalidArgumentException|\DomainException){$fee=null;}
+        $notices=$steps=$annual=$longer=[];$changes=0;$compare=false;
         foreach($rows as $row){
             $note=self::previewNote($row,$t,$registrarRequirement,$steps);
-            if($note!==null){$notices[$note][$row['action']][]=$row['term'];}
-            $html.='<tr data-price="'.e($row['action'].':'.$row['term']).'"><th scope="row">'.e(self::PRICES[$row['action']].', '.self::years([$row['term']])).'</th>'
-                .($costs?$cell(e(MoneyDisplay::exact($row['cost'])??'None')):'').$cell(e($charge($row['current'])))
-                .$cell(e($charge($row['new']))).'</tr>';
+            $action=$row['action'];$term=$row['term'];
+            if($note!==null){$notices[$note][$action][]=$term;}
+            $item=['key'=>$action.':'.$term,'label'=>$term===1?self::PRICES[$action]:$term.' years',
+                'cost'=>$costs?MoneyDisplay::exact($row['cost']):null,'now'=>Fact::money($row['current'])?->text,
+                'price'=>Fact::money($row['new'])?->text??'None',
+                'profit'=>$fee&&$row['synced']?StaffCatalogue::margin($row['new'],$row['cost'],$fee)['profit']:null];
+            $changed=($item['now']??'None')!==$item['price'];
+            if($term===1){$annual[]=$item;$compare=$compare||$changed;}
+            else{$longer[self::PRICES[$action]][]=$item;$changes+=(int)$changed;}
         }
-        $html.='</tbody></table></div>';
+        $html=view('domains::admin.price-preview',compact('annual','longer','costs','compare','changes'))->render();
         $summary='';
         foreach($notices as $note=>$actions){
             $affected=[];
