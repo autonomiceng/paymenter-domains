@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
-use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceScope, MoneyOutcome, MoneyRequest, MoneyScope};
+use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, InvoiceScope, MoneyOutcome, MoneyRequest, MoneyScope};
 /** Lost bank disputes apply only unused returned credit to their bill. */
 final readonly class DisputeRecoveries
 {
@@ -121,7 +121,7 @@ final readonly class DisputeRecoveries
         if(DB::transactionLevel()<1||($l['advisory']??true)){throw new \LogicException('Dispute recovery requires holding locks.');}
         InvoiceScope::cover($l,$invoiceId);
         $id=self::dispute($entry)??throw new \DomainException('Lost dispute required.');
-        $peers=Operation::where('invoice_id',$invoiceId)->orderBy('id')->lockForUpdate()->get();$op=$peers->firstOrFail();
+        $peers=HoldingNativeLocks::rows(Operation::where('invoice_id',$invoiceId));$op=$peers->firstOrFail();
         $invoice=$l['invoices']->firstWhere('id',$invoiceId);
         if(!$invoice||(int)$invoice->user_id!==(int)$entry['user_id']||strtoupper($entry['currency'])!==$invoice->currency_code){throw new \DomainException('Dispute invoice identity changed.');}
         $money??=InvoiceMoney::lockedRecord($l,$invoiceId,$peers);

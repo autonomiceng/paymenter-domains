@@ -195,7 +195,7 @@ foreach(['delivered','retained','removed','sequential','released-removed'] as $m
     $equal($before+match($mode){'removed'=>900,'released-removed'=>800,default=>1000},$balance(),'Release retries preserve the exact credited total');
 });}
 $prefix=['on'=>false,'takes'=>0,'begins'=>0];
-DB::listen(static function($q)use(&$prefix):void{if($prefix['on']&&preg_match('/from "users" where "users"\."id" in \(.*\) order by "id" asc/',$q->sql)){$prefix['takes']++;}});
+DB::listen(static function($q)use(&$prefix):void{if($prefix['on']&&str_contains($q->sql,'from "users" where "id" = ?')){$prefix['takes']++;}});
 \Illuminate\Support\Facades\Event::listen(\Illuminate\Database\Events\TransactionBeginning::class,static function($event)use(&$prefix):void{if($prefix['on']&&$event->connection->transactionLevel()===1){$prefix['begins']++;}});
 $case('released receipt coverage',function()use($make,$pending,$void,$poll,$observe,$releaseHold,$equal,$balance,$present,$locked,$clock,&$prefix):void{
     $op=$make('coverage');$a=$pending($op);$before=$balance();$sends=MoneyReceiptGateway::$sends;$minor=$a['amount_minor']-100;

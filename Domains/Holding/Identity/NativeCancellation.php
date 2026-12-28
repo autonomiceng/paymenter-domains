@@ -103,8 +103,8 @@ final class NativeCancellation
             $service=$services->firstWhere('id',$seed->id);
             if(!$service){self::refuse('This domain changed while you were saving. Reload the page and try again.',(int)$seed->id,$kind);}
             DB::table('domains_native_intents')->where('service_id',$seed->id)->lockForUpdate()->get();
-            $domains=Domain::where('service_id',$seed->id)->orderBy('id')->lockForUpdate()->get();
-            $ops=Operation::where('service_id',$seed->id)->orderBy('id')->lockForUpdate()->get();
+            $domains=HoldingNativeLocks::rows(Domain::where('service_id',$seed->id));
+            $ops=HoldingNativeLocks::rows(Operation::where('service_id',$seed->id));
             // Payment rows of the locked invoices, last (HoldingNativeLocks::transactions).
             $money=HoldingNativeLocks::transactions($invoiceIds);
             if($ops->whereNotNull('invoice_id')->pluck('invoice_id')->diff($invoiceIds)->isNotEmpty()){

@@ -7,8 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeCancellation, NativeUserDeletion};
 
-use App\Models\{AdjustmentNote, Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Product, Service, ServiceCancellation, TaxRate, User};
-use Illuminate\Database\Eloquent\{Builder, ModelNotFoundException};
+use App\Models\{AdjustmentNote, ConfigOptionProduct, Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Product, ProductUpgrade, Property, Service, ServiceCancellation, Setting, TaxRate, User};
+use Illuminate\Database\Eloquent\{Builder, Model, ModelNotFoundException};
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -36,13 +36,13 @@ final class HoldingNativeLocks
         // Adoption and unpaid retirement must see even a foreign-owner invoice referencing this service. Discover keys before invoices.
         $related = $adoption && $serviceId !== null ? InvoiceItem::where('reference_type', (new Service)->getMorphClass())->where('reference_id', $serviceId)->pluck('invoice_id') : collect();
         $owner = !$advisory;
-        $users = User::whereKey(array_filter([$ownerId, $staffId]))->orderBy('id')->when($owner,fn($q)=>$q->lockForUpdate())->get();
+        $users = self::matching(User::class, 'id', array_filter([$ownerId, $staffId]), $advisory);
         if (!$advisory) { NativeUserDeletion::requireOwner($ownerId); }
         $user = $users->firstWhere('id', $ownerId) ?? throw new \DomainException('Missing owner.');
         $staff = $staffId === null ? null : $users->firstWhere('id', $staffId);
         if ($staff) { $staff->setRelation('role', $staff->role()->when($owner,fn($q)=>$q->lockForUpdate())->first()); }
-        $user->setRelation('properties', $user->properties()->orderBy('id')->when($owner,fn($q)=>$q->lockForUpdate())->get());
-        $credit = $user->credits()->where('currency_code', 'USD')->when($owner,fn($q)=>$q->lockForUpdate())->first();
+        $user->setRelation('properties', self::rows($user->properties()->getQuery(), $advisory));
+        $credit = self::rows($user->credits()->getQuery(), $advisory)->firstWhere('currency_code', 'USD');
         // Invoice scope locks one invoice by key; an invoice that moved to another owner ends the attempt.
         $invoices = match (true) {
             $advisory => self::rows(Invoice::where(fn ($q) => $q->where('user_id', $user->id)->when($adoption, fn ($q) => $q->orWhereIn('id', $related)))->whereIn('id', $invoiceIds->merge($related)), true),
@@ -57,7 +57,7 @@ final class HoldingNativeLocks
                 ->when(!$completeInvoices, fn ($q) => $q->where(fn ($q) => $q->whereIn('id', $itemIds)->when($adoption, fn ($q) => $q->orWhere($references)))), true);
         } else {
             $itemIds = self::each(InvoiceItem::class, 'invoice_id', $ids, ['id'])->pluck('id');
-            if ($adoption && $serviceId !== null) { $itemIds = $itemIds->merge($references(InvoiceItem::query())->lockForUpdate()->pluck('id')); }
+            if ($adoption && $serviceId !== null) { $itemIds = $itemIds->merge(self::keys($references(InvoiceItem::query()))); }
             $items = self::each(InvoiceItem::class, 'id', $itemIds);
         }
         $notes = $ids->isEmpty() ? collect() : self::matching(AdjustmentNote::class, 'invoice_id', $ids, $advisory)->groupBy('invoice_id');
@@ -71,13 +71,16 @@ final class HoldingNativeLocks
         $products = $checkout->products; $plans = $checkout->plans; $cancel = $checkout->cancellations;
         $service = $services->firstWhere('id', $serviceId) ?? throw new \DomainException('Missing holding service.');
         $product = $products->firstWhere('id', $service->product_id); $plan = $plans->firstWhere('id', $service->plan_id);
-        $configs = $service->configs()->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
-        $relatedProperties = \App\Models\Property::where('model_type', $service->getMorphClass())->whereIn('model_id', $additionalServices)->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
-        $properties = $service->properties()->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
+        $configs = self::rows($service->configs()->getQuery(), $advisory);
+        $related = Property::where('model_type', $service->getMorphClass());
+        $relatedProperties = $advisory ? $related->whereIn('model_id', $additionalServices)->orderBy('id')->get()
+            : collect($additionalServices)->flatMap(fn ($id) => self::rows((clone $related)->where('model_id', $id)));
+        $properties = self::rows($service->properties()->getQuery(), $advisory);
         if (!$product || !$plan) { throw new \DomainException('Missing holding route.'); }
-        $markers = $product->settings()->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
-        $upgrades = DB::table('product_upgrades')->where('product_id', $product->id)->orWhere('upgrade_id', $product->id)->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
-        $links = DB::table('config_option_products')->where('product_id', $product->id)->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
+        $markers = self::settings($product, $advisory);
+        $upgrades = $advisory ? ProductUpgrade::where('product_id', $product->id)->orWhere('upgrade_id', $product->id)->get()
+            : self::rows(ProductUpgrade::where('product_id', $product->id))->merge(self::rows(ProductUpgrade::where('upgrade_id', $product->id)));
+        $links = self::rows(ConfigOptionProduct::where('product_id', $product->id), $advisory);
         $tax = self::tax($user, $advisory);
         return compact('user', 'staff', 'credit', 'invoices', 'items', 'orders', 'services', 'products', 'plans', 'service', 'product', 'plan', 'cancel', 'configs', 'properties', 'markers', 'upgrades', 'links', 'tax', 'opIds', 'relatedProperties');
     }
@@ -93,20 +96,33 @@ final class HoldingNativeLocks
     /** A receipt starts at the invoice and never adds an owner lock behind it. */
     public static function receipt(int $invoiceId): ReceiptLocks
     {
-        $invoice = self::rows(Invoice::whereKey($invoiceId))->first()
+        $invoice = self::each(Invoice::class, 'id', [$invoiceId])->first()
             ?? throw (new ModelNotFoundException)->setModel(Invoice::class, [$invoiceId]);
         $items = self::matching(InvoiceItem::class, 'invoice_id', [$invoiceId]);
-        self::notes($invoice);
+        $invoice->setRelation('adjustmentNotes', self::matching(AdjustmentNote::class, 'invoice_id', [$invoiceId]));
         return new ReceiptLocks($invoice, $items, self::checkout($items));
     }
 
-    private static function notes(Invoice $invoice, bool $advisory = false): void
+    /** The rows of one parent, by key. A lock takes them as matching() does, so the filter must be the front of an index.
+     * $as gives the locked rows more columns than the filter's own query. */
+    public static function rows(Builder $query, bool $advisory = false, ?Builder $as = null): Collection
     {
-        $invoice->setRelation('adjustmentNotes', self::rows($invoice->adjustmentNotes()->getQuery(), $advisory));
+        if ($advisory) { return $query->orderBy('id')->get(); }
+        return self::each($as ?? $query->getModel()::class, $query->getModel()->getKeyName(), self::keys($query));
     }
 
-    public static function rows(Builder $query, bool $advisory = false): Collection
+    /** Locks a filter's index entries. Whole rows in key order would be read from the table when one parent has many. */
+    private static function keys(Builder $query): \Illuminate\Support\Collection
     {
+        return (clone $query)->lockForUpdate()->pluck($query->getModel()->getKeyName());
+    }
+
+    /** All settings of a product or server the caller holds locked. Core has no index by owner, so a locking read waits on
+     * everyone's settings. A FreshTransaction finds the keys plainly; an older read view needs the locking read. */
+    public static function settings(Model $owner, bool $advisory = false): Collection
+    {
+        $query = $owner->settings()->getQuery();
+        if (!$advisory && FreshTransaction::active()) { return self::matching(Setting::class, 'id', $query->pluck('id')); }
         return $query->orderBy('id')->when(!$advisory, fn ($q) => $q->lockForUpdate())->get();
     }
 
@@ -121,14 +137,15 @@ final class HoldingNativeLocks
     /** Locks the rows with these values and no others: one index lookup per value, fifty to a statement. Given a list or an
      * OR, the database may read the whole table instead, and a locking read waits on every row it reads, whoever owns it.
      * Ask for the key alone unless the column is the key: whole rows by another index can turn into a table read as well. */
-    private static function each(string $model, string $column, iterable $values, array $columns = ['*']): Collection
+    private static function each(string|Builder $model, string $column, iterable $values, array $columns = []): Collection
     {
-        $rows = (new $model)->newCollection();
+        $base = is_string($model) ? $model::query() : $model;
+        $rows = $base->getModel()->newCollection();
         foreach (collect($values)->filter()->map(fn ($value) => (int) $value)->unique()->sort()->chunk(50) as $some) {
-            $lookups = $some->map(fn (int $value) => $model::select($columns)->where($column, $value)->lockForUpdate());
+            $lookups = $some->map(fn (int $value) => (clone $base)->when($columns, fn ($q) => $q->select($columns))->where($column, $value)->lockForUpdate());
             $rows = $rows->concat($lookups->reduce(fn (?Builder $all, Builder $one) => $all?->unionAll($one) ?? $one)->get());
         }
-        return $rows->sortBy((new $model)->getKeyName())->values();
+        return $rows->sortBy($base->getModel()->getKeyName())->values();
     }
 
     /** The ids of this customer's invoices and the related ones, locked. The caller holds the customer, so none can be added. */
@@ -169,7 +186,9 @@ final class HoldingNativeLocks
         $read = static function () use ($user, $advisory): TaxRate|int {
             $country = $user->properties->where('key', 'country')->value('value');
             if ($country) { $country = array_search($country, config('app.countries')) ?: $country; }
-            return TaxRate::whereIn('country', [$country, 'all'])->orderByRaw('country = ? desc', [$country])->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->first() ?? 0;
+            if ($advisory) { return TaxRate::whereIn('country', [$country, 'all'])->orderByRaw('country = ? desc', [$country])->orderBy('id')->first() ?? 0; }
+            $rate = static fn (string $for) => TaxRate::where('country', $for)->lockForUpdate()->first();
+            return ($country ? $rate($country) : null) ?? $rate('all') ?? 0;
         };
         return $advisory ? AccountPageReads::get(__METHOD__, (int) $user->id, $read) : $read();
     }

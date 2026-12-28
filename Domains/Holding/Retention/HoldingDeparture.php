@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\{AccountMoneyHolds, Recei
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
-use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope};
+use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent, Operations};
@@ -82,7 +82,7 @@ final class HoldingDeparture
             if(!DepartureChecks::suspected($d)){throw new \DomainException(StaffHoldingReview::CHANGED);}
             $now=$this->clock->now();$records=[];
             // Every affected invoice's peers in invoice id order before the first receipt-ledger read; later loads reuse them.
-            foreach(self::invoiceIds($l) as $id){Operation::where('invoice_id',$id)->orderBy('id')->lockForUpdate()->get();}
+            foreach(self::invoiceIds($l) as $id){HoldingNativeLocks::rows(Operation::where('invoice_id',$id));}
             // Locked authority. An unreadable record is line 1; any block below rolls back what a load wrote.
             $money=function(int $id)use($l,&$records):?array{
                 if(array_key_exists($id,$records)){return $records[$id];}
@@ -115,7 +115,7 @@ final class HoldingDeparture
             foreach($a['kept'] as $op){$outcomes[]=['operation_id'=>(int)$op->id,'invoice_id'=>(int)$op->invoice_id,'outcome'=>'kept'];}
             // Nothing stays free on any closed invoice, from fresh locked rows. A card return just reserved is still being sent.
             foreach(array_unique(array_map(fn($op)=>(int)$op->invoice_id,[...$a['close'],...$a['credit']])) as $id){
-                $r=InvoiceMoney::lockedRecord($l,$id,Operation::where('invoice_id',$id)->orderBy('id')->lockForUpdate()->get());
+                $r=InvoiceMoney::lockedRecord($l,$id,HoldingNativeLocks::rows(Operation::where('invoice_id',$id)));
                 if($r['T']!==0||$r['pool']!==0||$r['pending']||$r['invalidDebt']||$r['ownerHold']){throw new DepartureBlocked(['line'=>self::RENEWAL_REVIEW,'invoice'=>$id,'operation'=>null,'hold_domain'=>null]);}
                 foreach($a['credit'] as $op){$told+=array_diff_key(Reminders::credits($op,$r),Reminders::credits($op,$money($id)));}
             }

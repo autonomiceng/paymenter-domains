@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
-use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
+use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, InvoiceScope};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceProjection;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use App\Models\{Invoice, InvoiceTransaction, Service, ServiceCancellation, User};
@@ -234,7 +234,7 @@ final readonly class AcquisitionRetirement
             $locked=Domain::whereKey($d->id)->lockForUpdate()->firstOrFail();
             // A concurrent closure may have released the name between discovery and the holding lock.
             try{
-                if($locked->reservation_name===null&&($closed=self::releasedClosure($locked,$locked->operations()->orderBy('id')->lockForUpdate()->get()))){
+                if($locked->reservation_name===null&&($closed=self::releasedClosure($locked,HoldingNativeLocks::rows($locked->operations()->getQuery())))){
                     $this->resolveReview($locked);
                     return $closed;
                 }

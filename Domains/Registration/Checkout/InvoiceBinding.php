@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
-use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceDescription;
+use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, InvoiceDescription};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\NewDomainDns;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
@@ -122,7 +122,7 @@ final class InvoiceBinding
         // domain after operations for an earlier cart line. Global unique name arbitrates absence.
         OrderContact::saveRequested($order->user, $firstContact);
         $domains = Domain::whereIn('reservation_name', array_column($lines, 'name'))->orderBy('id')->lockForUpdate()->get();
-        Operation::whereIn('domain_id', $domains->pluck('id'))->orderBy('id')->lockForUpdate()->get();
+        HoldingNativeLocks::matching(Operation::class, 'domain_id', $domains->pluck('id'));
     }
 
     public function bind(InvoiceItem $item): void

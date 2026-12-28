@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
+use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, InvoiceScope};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
@@ -52,7 +52,7 @@ final class RefundRepairs
         InvoiceScope::cover($l,(int)$op->invoice_id);
         $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
         if(!$invoice||(int)$invoice->user_id!==(int)$l['user']->id){throw new \DomainException('Invoice owner changed.');}
-        $peers=Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->lockForUpdate()->get();
+        $peers=HoldingNativeLocks::rows(Operation::where('invoice_id',$op->invoice_id));
         return InvoiceMoney::lockedRecord($l,(int)$op->invoice_id,$peers);
     }
 }

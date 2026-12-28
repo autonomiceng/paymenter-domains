@@ -29,9 +29,10 @@ $wait=static function(string $step)use($root):void {
 // inversion-retry and inversion-deferred: the same contracts when the holder locks invoice before customer.
 // funds: two deadlocks in the funds wait closure, queued with no staff review, next sweep closes it.
 // own-invoice: the customer's invoice stays busy in the first step, so staff are told to try again and nothing changes.
+// receipt: one invoice with 30 of the shop's 100 notes. Every other invoice's notes and every other owner's settings are held and nothing waits.
 // neighbours: a shop of 3,000 invoices, 400 of them this customer's. Every other customer's rows are held and nothing waits.
 // busy: a lock wait timeout in the renewal authority read is the named retryable error, with nothing changed or queued.
-$cases=['retry'=>1,'deferred'=>2,'timeout'=>2,'inversion-retry'=>1,'inversion-deferred'=>2,'funds'=>2,'busy'=>1,'own-invoice'=>1,'neighbours'=>1];
+$cases=['retry'=>1,'deferred'=>2,'timeout'=>2,'inversion-retry'=>1,'inversion-deferred'=>2,'funds'=>2,'busy'=>1,'own-invoice'=>1,'receipt'=>1,'neighbours'=>1];
 Queue::fake();
 if($role==='holder'){
     DB::statement('SET SESSION innodb_lock_wait_timeout=10');
@@ -40,9 +41,22 @@ if($role==='holder'){
         $inversion=str_starts_with($case,'inversion-');$customer=(int)file_get_contents($root.'/'.$case.'-customer');
         if($case==='busy'){DB::beginTransaction();Domain::whereKey($domain)->lockForUpdate()->first();$signal('busy-locked-1');$wait('busy-done');DB::rollBack();continue;}
         if($case==='own-invoice'){DB::beginTransaction();DB::table('invoices')->where('user_id',$customer)->lockForUpdate()->get();$signal($case.'-locked');$wait($case.'-done');DB::rollBack();continue;}
+        if($case==='receipt'){
+            $own=(int)DB::table('domains_operations')->where('domain_id',$domain)->value('invoice_id');$server=(int)Domain::findOrFail($domain)->server_id;
+            $others=['adjustment_notes'=>DB::table('adjustment_notes')->where('invoice_id','<>',$own)->pluck('id'),
+                'settings'=>DB::table('settings')->whereNot(fn($q)=>$q->where(['settingable_type'=>(new App\Models\Server)->getMorphClass(),'settingable_id'=>$server]))->pluck('id')];
+            DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');DB::beginTransaction();
+            foreach($others as $table=>$ids){expect($ids->isNotEmpty(),'Others have rows in '.$table);foreach($ids as $id){expect(DB::table($table)->where('id',$id)->lockForUpdate()->value('id')!==null,'Neighbour row held');}}
+            $signal($case.'-locked');$wait($case.'-done');DB::rollBack();continue;
+        }
         if($case==='neighbours'){
             $others=['invoices'=>DB::table('invoices')->where('user_id','<>',$customer)->pluck('id')];
             foreach(['invoice_items','adjustment_notes'] as $table){$others[$table]=DB::table($table)->whereIn('invoice_id',DB::table('invoices')->where('user_id','<>',$customer)->select('id'))->pluck('id');}
+            $d=Domain::findOrFail($domain);$service=(new App\Models\Service)->getMorphClass();$user=(new App\Models\User)->getMorphClass();
+            $others+=['credits'=>DB::table('credits')->where('user_id','<>',$customer)->pluck('id'),'domains_operations'=>DB::table('domains_operations')->where('domain_id','<>',$domain)->pluck('id'),
+                'properties'=>DB::table('properties')->whereNot(fn($q)=>$q->where(['model_type'=>$user,'model_id'=>$customer]))->whereNot(fn($q)=>$q->where(['model_type'=>$service,'model_id'=>$d->service_id]))->pluck('id'),
+                'users'=>DB::table('users')->where('id','<>',$customer)->whereNull('role_id')->pluck('id')];
+            foreach($others as $table=>$ids){expect($ids->isNotEmpty(),'Another customer has rows in '.$table);}
             DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');DB::beginTransaction();
             // One row a statement: a list of keys may read, and keep, the customer's own rows as well.
             foreach($others as $table=>$ids){foreach($ids as $id){expect(DB::table($table)->where('id',$id)->lockForUpdate()->value('id')!==null,'Neighbour row held');}}
@@ -166,6 +180,18 @@ foreach($cases as $case=>$rounds){
         $patience(20);$signal($case.'-done');
         same($before,$state($op),$case.': nothing changed');
         $proofs[]=$case;continue;
+    }
+    if($case==='receipt'){
+        $invoice=(int)$op->invoice_id;$rest=DB::table('invoices')->where('id','<>',$invoice)->pluck('id')->all();$at=now();DB::table('adjustment_notes')->delete();
+        DB::table('adjustment_notes')->insert(array_map(static fn(int $i)=>['invoice_id'=>$i%10<3?$invoice:$rest[$i%count($rest)],'type'=>'credit','amount'=>'0.00','created_at'=>$at,'updated_at'=>$at],range(0,99)));
+        DB::statement('ANALYZE TABLE '.DB::getTablePrefix().'adjustment_notes');
+        $signal($case.'-ready');$wait($case.'-locked');$patience(1);
+        $take=static fn()=>Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks::receipt($invoice)->invoice->adjustmentNotes->pluck('invoice_id')->all();
+        same(array_fill(0,30,$invoice),Paymenter\Extensions\Servers\Domains\Support\FreshTransaction::run($take),$case.': a receipt holds the notes of its own invoice alone');
+        same(array_fill(0,30,$invoice),DB::transaction($take),$case.': so does a receipt in a repeatable read');
+        $server=App\Models\Server::findOrFail(Domain::findOrFail($op->domain_id)->server_id);
+        same($server->settings()->orderBy('id')->pluck('id')->all(),Paymenter\Extensions\Servers\Domains\Support\FreshTransaction::run(static fn()=>Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks::settings($server)->pluck('id')->all()),$case.': a decision holds the settings of its own server alone');
+        $patience(20);$signal($case.'-done');$proofs[]=$case;continue;
     }
     if($case==='neighbours'){
         $customer=(int)Domain::findOrFail($op->domain_id)->user_id;$first=(int)DB::table('invoices')->max('id')+1;

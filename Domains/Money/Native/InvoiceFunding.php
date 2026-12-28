@@ -61,7 +61,7 @@ final class InvoiceFunding
     public function lockPayments(): void
     {
         $this->requireLive();
-        $this->peers ??= Operation::where('invoice_id',$this->receipt->invoice->id)->orderBy('id')->lockForUpdate()->get();
+        $this->peers ??= HoldingNativeLocks::rows(Operation::where('invoice_id',$this->receipt->invoice->id));
         $this->transactions ??= HoldingNativeLocks::transactions([$this->receipt->invoice->id]);
     }
 
@@ -209,7 +209,7 @@ final class InvoiceFunding
         $invoice->setRelation('items', $items);
         try {
             $locked=DB::transactionLevel()>0&&!($l['advisory']??false);
-            if ($spending&&$locked) { $spendingPeers??=Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get(); }
+            if ($spending&&$locked) { $spendingPeers??=HoldingNativeLocks::rows(Operation::where('invoice_id',$invoice->id)); }
             $money=$spending?InvoiceMoney::project($invoice,$transactions,$spendingPeers,locked:$locked):InvoiceMoney::nativeEvidence($invoice,$transactions);
             if ($spending) { InvoiceMoney::requireCoverage($money); }
         } catch (\PDOException $e) { throw $e; } catch (\Throwable $e) { throw new OperationRefused(OperationFailure::FundingChanged); }

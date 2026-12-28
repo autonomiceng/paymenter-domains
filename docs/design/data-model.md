@@ -166,8 +166,10 @@ Holding writers (`HoldingLocks::take`):
 
 Without the pay check's step 2, this sequence takes no sales policy row.
 
-Lock native rows through `HoldingNativeLocks::matching`: one index lookup per value. For a list or an `OR`, MariaDB may
-read the whole table, and a locking read waits on every row it reads, also another customer's.
+Lock the rows of a customer, invoice, service or domain through `HoldingNativeLocks::matching` (a list of values) or
+`rows` (one parent). Both find the keys in the index and then take each row by its key. For a list, an `OR` or
+`where parent = ? order by id`, MariaDB may read the whole table, and a locking read waits on every row it reads, also
+another customer's.
 
 Reviewed catalogue publication (`Catalogue/Publication/ReviewedPublication::locks`):
 

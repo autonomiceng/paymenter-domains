@@ -76,7 +76,7 @@ final readonly class AcquisitionLateMoney
         FreshTransaction::run(function()use($seed):void {
             $l=HoldingNativeLocks::take((int)$seed->user_id,(int)$seed->service_id,seed:$seed);
             $d=Domain::whereKey($seed->id)->lockForUpdate()->firstOrFail();
-            $ops=$d->operations()->orderBy('id')->lockForUpdate()->get();
+            $ops=HoldingNativeLocks::rows($d->operations()->getQuery());
             $l['transactions']=HoldingNativeLocks::transactions($l['invoices']->pluck('id'));
             $service=$l['service']->status;$cancelled=$l['cancel']->where('service_id',$d->service_id)->isNotEmpty();
             foreach($ops->whereIn('action',['register','transfer'])as$op){

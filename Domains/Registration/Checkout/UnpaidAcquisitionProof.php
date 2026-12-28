@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerm
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
-use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
+use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, InvoiceScope};
 final class UnpaidAcquisitionProof
 {
     public const CODE='acquisition_cancelled_unpaid';
@@ -67,7 +67,7 @@ final class UnpaidAcquisitionProof
         if(!$moving->contains(self::deposit(...))||$moving->contains(fn($t)=>$t->amount==0)){return false;}
         if($moving->every(self::deposit(...))){return true;}
         // A gateway or peer may return payment before this closure. Reconcile all other movements with their owner.
-        $peers=Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get();
+        $peers=HoldingNativeLocks::rows(Operation::where('invoice_id',$invoice->id));
         $money=InvoiceMoney::lockedRecord($l,$invoice->id,$peers);
         // Native bulk cancellation skips the exact offset and its note fence. The closure repairs that debt, not the postings.
         $bulk=$money['T']>0&&!$invoice->properties()->where('key','domains_pre_cancel_note_id')->exists();

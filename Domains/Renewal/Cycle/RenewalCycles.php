@@ -2,7 +2,7 @@
 // Enom d1392a8 DomainBilling::complimentary/retireUnpaidRenewals; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
-use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
+use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, InvoiceScope};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyLockContext;
 use App\Enums\InvoiceTransactionStatus;
@@ -124,7 +124,7 @@ final readonly class RenewalCycles
         $advisory = $l['advisory'] ?? true;
         $peers = $advisory
             ? ($l['invoice_peers'] ?? InvoiceMoney::peers([$invoice->id]))->where('invoice_id', $invoice->id)
-            : Operation::where('invoice_id', $invoice->id)->orderBy('id')->lockForUpdate()->get();
+            : HoldingNativeLocks::rows(Operation::where('invoice_id', $invoice->id));
         if ($peers->count() !== 1 || $peers->first()->id !== $op->id) {
             throw new \DomainException('Early renewal invoice has another obligation.');
         }

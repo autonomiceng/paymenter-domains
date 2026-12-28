@@ -63,7 +63,7 @@ final class AcquisitionPaymentReviews
         $d=Domain::whereKey($seed->id)->when(!$advisory,fn($q)=>$q->lockForUpdate())->firstOrFail();
         if($d->user_id!==$seed->user_id||$d->service_id!==$seed->service_id||$d->account_fingerprint!==$seed->account_fingerprint
             ||$d->authority_generation!==$seed->authority_generation||$l['service']->user_id!==$d->user_id){throw new \DomainException('Payment review identity changed. Reload this page.');}
-        $ops=$d->operations()->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
+        $ops=HoldingNativeLocks::rows($d->operations()->getQuery(),$advisory);
         $alerts=DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','acquisition_late_money')->whereNull('resolved_at')
             ->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
         if($alerts->isEmpty()){throw new \DomainException('No late payment alerts need review.');}
