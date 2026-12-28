@@ -121,6 +121,10 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
     // The owner unlocks the name. The Check button asks live, and the older answer goes with it.
     $public->states = ['client transfer prohibited']; $check(false); $public->states = ['active'];
     same(['transfer_refused', 'transferable', 'transferable'], [$open(['kept' => 1])['status'], $open()['status'], $open(['kept' => 1])['status']], 'Check asks live and replaces the kept answer');
+    // So it does when the registrar fails at the first read, before the transfer is looked at.
+    $public->states = ['client transfer prohibited']; $check(false); $public->states = ['active'];
+    $state->fail = true; $failed = $open()['status']; $state->fail = false;
+    same([true, 'transferable'], [!in_array($failed, ['transferable', 'transfer_refused'], true), $open(['kept' => 1])['status']], 'A failed live check leaves no older answer');
     $reads = $state->calls;
     same('taken', $store->check('transfer-placeholder.com',false,true)['status'], 'Hosting can use the name before the transfer check');
     same($reads + 1, $state->calls, 'The hosting lookup only reads registration');
