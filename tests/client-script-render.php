@@ -52,6 +52,7 @@ $gone = [...$suggested[1], 'domain' => 'taken.test', 'tld' => 'test'];
 writeRenderArtifact($out.'/taken.html', view('domains::search', [...$registration, 'results' => array_map(static fn (array $row) => [...$row, 'status' => 'idle'], [$taken, $suggested[0], $gone])])->render());
 $answers['taken:example.net'] = ['status' => 'taken', 'html' => view('domains::partials.result', ['result' => $taken, 'asked' => true])->render()];
 $answers['gone:example.net'] = ['status' => 'taken', 'html' => view('domains::partials.result', ['result' => $taken])->render()];
+$answers['own:example.net'] = ['status' => 'taken', 'html' => view('domains::partials.result', ['result' => [...$taken, 'transfer' => ['price' => '$11.00']]])->render()];
 $answers['gone:example.org'] = ['status' => 'taken', 'html' => view('domains::partials.result', ['result' => [...$suggested[0], 'status' => 'taken'], 'tile' => true])->render()];
 $answers['taken:example.org'] = ['status' => 'available', 'offer' => true, 'html' => view('domains::partials.result', ['result' => $suggested[0], 'instead' => true])->render()];
 $answers['taken:taken.test'] = ['status' => 'taken', 'html' => view('domains::partials.result', ['result' => $gone, 'tile' => true])->render()];

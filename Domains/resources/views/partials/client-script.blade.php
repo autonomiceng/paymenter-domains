@@ -311,11 +311,11 @@
             const shown = cards.length < columns ? cards.length : cards.length - cards.length % columns;
             rows.forEach(row => { row.hidden = !cards.slice(0, shown).includes(row); });
             grid.hidden = !shown;
-            // The line offers the transfer of registered names, once every name has its answer. Beside a taken name's card, which
-            // offers its own, a transfer of every other TLD would only bury the way on.
+            // The line offers the transfer of registered names, once every name has its answer. With nothing to buy, a card that
+            // offers its own name's transfer stands alone: a transfer of every other TLD would only bury the way on.
             const linked = rows.filter(row => row.querySelector('[data-registered-link]'));
             const line = list.querySelector('[data-registered]');
-            line.hidden = !linked.length || Boolean(list.querySelector('.domains-result[data-state="taken"]')) || [...list.querySelectorAll('[data-domains-result]')].some(row => ['idle', 'busy', 'error'].includes(row.dataset.state));
+            line.hidden = !linked.length || (!shown && Boolean(list.querySelector('.domains-result[data-state="taken"] [data-yours]'))) || [...list.querySelectorAll('[data-domains-result]')].some(row => ['idle', 'busy', 'error'].includes(row.dataset.state));
             if (linked.length < 2) { line.replaceChildren(...(linked[0]?.querySelector('[data-registered-one]').cloneNode(true).childNodes ?? [])); return; }
             line.replaceChildren(list.querySelector('[data-registered-several]').content.cloneNode(true));
             linked.forEach((row, index) => {
