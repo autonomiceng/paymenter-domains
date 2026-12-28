@@ -215,7 +215,7 @@ final class DomainBilling
         $scheduled = $dates ? BillingCalendar::scheduled($dates, $d->registrar_key, $now, $d->price_mode === 'complimentary') : null;
         $hold = array_key_exists('service', $l) ? RenewalHold::of($l) : null;
         return new NextInvoice($scheduled ?? $dates, match (true) { $owned => NoInvoice::Owned,
-            RenewalStop::stopped($l) || AdoptionRenewalEligibility::unproven($d) => NoInvoice::Off, $dates === null => NoInvoice::Undated, self::refuses($l, $now, $bindings) => NoInvoice::Refused,
+            RenewalStop::stopped($l) || AdoptionRenewalEligibility::unproven($d) => NoInvoice::Off, $dates === null => $hold !== null ? NoInvoice::Held : NoInvoice::Undated, self::refuses($l, $now, $bindings) => NoInvoice::Refused,
             $scheduled === null => NoInvoice::Late, $hold !== null => NoInvoice::Held, default => null }, $hold);
     }
 

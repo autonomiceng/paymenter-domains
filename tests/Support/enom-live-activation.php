@@ -69,7 +69,7 @@ same(60,HistoryAcceptances::load($binding,Action::Register)->lagSeconds,'Turning
 // Changes and renewals follow the switch. Transfers stay off without their own dated answer.
 expect((new Accounts($binding))->featureAccepted('management'),'With Registrar requests on, changes are sent with nothing else asked');
 $account=static fn()=>Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole();
-same([true,true,false],[(new Accounts($binding))->featureAccepted('renewal'),Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::billsRenewals($account()),(new Accounts($binding))->featureAccepted('transfer')],
+same([true,true,false],[(new Accounts($binding))->featureAccepted('renewal'),Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::renewalHold($account())===null,(new Accounts($binding))->featureAccepted('transfer')],
     'Renewals and their invoices turn on with requests, transfers stay off');
 // The approval can't be read: that is a failure, not a paused account.
 $failRead=false;DB::connection()->beforeExecuting(static function(string $sql)use(&$failRead):void {if($failRead){throw new PDOException('Synthetic lost connection');}});
@@ -77,7 +77,7 @@ $row=$account();$hold=static fn()=>Paymenter\Extensions\Servers\Domains\Registra
 same(null,$hold(),'A sending account holds no renewal invoice');
 $failRead=true;try{$answer=$hold();}catch(PDOException){$answer='thrown';}finally{$failRead=false;}
 same('thrown',$answer,'A database error is thrown, never read as Paused');
-config(['domains.enom_live.accounts'=>[]]);same(Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalHold::Approval,$hold(),'Requests saved on without a standing approval: the approval is the reason, not the switch');
+config(['domains.enom_live.accounts'=>[]]);same(Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalHold::Connection,$hold(),'Requests saved on without a standing approval: the approval is the reason, not the switch');
 config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 same(60,HistoryAcceptances::load($binding,Action::Renew)->lagSeconds,'Turning on saves the renewal history rule from the dated answer');
 same(0,$server->settings()->whereIn('key',['domains_enom_live_renewal','domains_billing_enabled'])->count(),'Nothing else is saved for renewals');

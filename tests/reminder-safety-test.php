@@ -26,11 +26,11 @@ $counted=static fn():int=>array_sum(array_map(static function(bool $managed)use(
 $plan=static function()use($d,$caps,$clock,$bindings):array {
     $alerts=[];$notice=DB::transaction(function()use($d,$caps,$clock,$bindings,&$alerts):?array {
         return \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\RenewalReminders::plan(\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d->fresh(),catalogue:$caps),ReminderSchedules::read(),$clock->now(),$alerts,$bindings);});
-    return [$notice['data']['invoice_on'],$notice['data']['plain']??false,$notice['data']['paused']??false];
+    return [$notice['data']['invoice_on'],$notice['data']['plain']??false];
 };
-same([1,[\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day('2027-09-27'),false,false]],[$counted(),$plan()],'Fixture: a renewal on sale is forecast and its invoice day promised');
+same([1,[\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day('2027-09-27'),false]],[$counted(),$plan()],'Fixture: a renewal on sale is forecast and its invoice day promised');
 $rate->update(['cost_enabled'=>false,'wholesale'=>null]);
-same([0,[null,true,false]],[$counted(),$plan()],'A renewal billing will not issue is neither forecast nor promised');
+same([0,[null,true]],[$counted(),$plan()],'A renewal billing will not issue is neither forecast nor promised');
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');same(null,$billing->invoice($d->id),'Billing issues none on its day');
 $rate->update($onSale);
 // While we hold renewal invoices for the registrar account, staff get the missing invoice alert from the day it would have been issued, and it stays open.

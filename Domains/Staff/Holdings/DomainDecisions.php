@@ -133,15 +133,15 @@ final class DomainDecisions
                 RenewalStop::blocksExisting($renewal)=>'Service cancellation pending',$cancel=>'Cancels at period end',
                 (bool)($policy['renewals_stopped']??false)=>'Stopped by staff',RenewalStop::ownerOff($renewal)=>self::OWNER_OFF,
                 AdoptionRenewalEligibility::unproven($d)=>AdoptionRenewalEligibility::STAFF,default=>null};
-            // The value the customer reads. Paused: billing issues no invoice, and the line says why.
-            $hold=$state?->next?->hold; $value=$renewal===null?null:DomainStates::autoRenew($d,$off!==null,$hold);
-            if ($value==='Paused') { $off=self::held($hold); }
-            $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread):Facts::row($value,sub:$off);
+            // The value the customer reads. The line says why no invoice goes out, also beside one already issued.
+            $value=$renewal===null?null:DomainStates::autoRenew($d,$off!==null,$state?->next);
+            $why=$off??(($hold=$state?->next?->hold)===null?null:self::held($hold));
+            $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread):Facts::row($value,sub:$why);
             $f['Renewal price']=self::price($d,$service,$observation);
             if ($renewal !== null) {
                 $autoPay = \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay::ready($service);
                 // Off: the line gives the reason. On: the customer's words.
-                $f['Renewal']['sub'] = $off ?: (\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting($account!==null&&Accounts::renewalHold($account)===null, $d->price_mode === 'complimentary', $autoPay ? (string) $service->billingAgreement->name : null) ?: null);
+                $f['Renewal']['sub'] = $why ?: (\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting($d->price_mode === 'complimentary', $autoPay ? (string) $service->billingAgreement->name : null) ?: null);
                 // Use the same calendar as the renewal worker. An issued or missed invoice has its own row.
                 $next=$state?->next;
                 if (!$off && !$invoice && $next && $next->none===null && $next->dates && !RenewalOwnership::blocked($d)) {
@@ -155,8 +155,6 @@ final class DomainDecisions
             }
             $expired=BillingCalendar::reached($d->provider_expires_at?->format('Y-m-d'), app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC')));
             $fenced=RenewalOwnership::blocked($d);
-            // It renews again once the account sends and the domain is known to be ours.
-            $f['Renewal']['waits']=$value==='Paused'&&($hold===RenewalHold::Ownership||$hold->resumes());
             $f['Renewal']['ownerOff']=!$fenced&&$off===self::OWNER_OFF;
             if ($fenced) { $f['Renewal']['sub']=ObligationAlerts::LABELS[RenewalOwnership::REVIEW]; $f['Renewal']['help']=null; }
             // An ownership fence pauses collection too; existing debt stays accessible in Open invoice.
@@ -265,20 +263,16 @@ final class DomainDecisions
         }; }
         return null;
     }
-    public const ACCOUNT_RENEWALS_OFF='Registrar requests are off. No renewal invoice goes out.';
+    public const ACCOUNT_RENEWALS_OFF='Registrar requests are off. Turn them on in Registrars.';
     /** The switch is on, but this site or a missing approval holds the account's renewals. */
-    public const ACCOUNT_CANT_RENEW='This registrar account can’t send renewals. No renewal invoice goes out.';
-    /** Why Auto-renew is Paused, for staff. */
-    public static function held(RenewalHold $hold): string
+    public const ACCOUNT_CANT_RENEW='This registrar account can’t send renewals. Check it in Registrars.';
+    /** What holds the renewal invoice, and where to fix it. */
+    private static function held(RenewalHold $hold): string
     {
         return match ($hold) {
-            RenewalHold::Requests=>self::ACCOUNT_RENEWALS_OFF, RenewalHold::Approval,RenewalHold::Site=>self::ACCOUNT_CANT_RENEW,
-            RenewalHold::Account=>'No registrar account matches this domain. No renewal invoice goes out.',
-            RenewalHold::Unreadable=>'The registrar account’s saved record can’t be read. No renewal invoice goes out.',
+            RenewalHold::Account=>self::NO_ACCOUNT, RenewalHold::Requests=>self::ACCOUNT_RENEWALS_OFF, RenewalHold::Connection=>self::ACCOUNT_CANT_RENEW,
+            RenewalHold::Service=>'The service isn’t active. Check the Services page.', RenewalHold::Spending=>'Orders are paused for this domain. Check the alerts on this page.',
             RenewalHold::Ownership=>ObligationAlerts::LABELS[RenewalOwnership::REVIEW],
-            RenewalHold::Service=>'The service isn’t active. No renewal invoice goes out.',
-            RenewalHold::Funding=>'This customer’s domains are no longer complimentary. No renewal invoice goes out.',
-            RenewalHold::Spending=>'Orders are paused for this domain. No renewal invoice goes out.',
         };
     }
     /** Safe cause text shared by the domain page and the list. Unknown saved kinds still need review. With the domain, a stopped sync names the control these staff have. */

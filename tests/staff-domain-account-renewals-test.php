@@ -22,6 +22,7 @@ DB::table('domains_domains')->where('id',$active->id)->update(['billing_managed'
 $service=static fn(string $status)=>Illuminate\Support\Facades\Schema::withoutForeignKeyConstraints(static fn()=>DB::table('services')->updateOrInsert(['id'=>$active->service_id],
     ['user_id'=>$active->user_id,'product_id'=>1,'plan_id'=>1,'price'=>'14.99','currency_code'=>'USD','quantity'=>1,'status'=>$status]));
 $service('active');
+fixtureLogin((int)$active->server_id);
 $switch(true);
 same('On',DomainDecisions::for($active->fresh())['Renewal']['value'],'Requests on: the domain renews, with nothing else saved');
 same(['On',null],$cell(),'Requests on: the list says On');

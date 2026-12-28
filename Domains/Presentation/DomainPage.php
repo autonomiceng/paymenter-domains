@@ -219,7 +219,7 @@ final class DomainPage
         // A nameserver change on its way, or nameservers nobody could read: nobody knows who answers, so the DNS records row opens nothing.
         if (isset($records['dns']) && ($records['dns']['family']['places'] ?? null) === []) { $records['dns']['held'] = true; }
         if ($d->renewal !== '' && !$d->setupPending) {
-            $records['auto_renew'] = ['held' => $d->departureSuspected || RenewalPayment::turnOnPaused($d), 'actions' => array_filter(['auto_renew' => $d->autoRenew !== [],
+            $records['auto_renew'] = ['held' => $d->departureSuspected, 'actions' => array_filter(['auto_renew' => $d->autoRenew !== [],
                 'keep' => isset($d->actions['keep']), 'support' => $d->renewal === 'Off' && $support !== null])];
         }
         if ($d->registrar !== null && !$d->setupPending) { $records['registrar'] = []; }

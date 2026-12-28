@@ -29,12 +29,11 @@ $fenced=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$d->id])-
 $fenced->assertActionHidden('sync_now');
 same('paused',domainPage($fenced->html())['due']['state'],'The invoice schedule stays visible as paused during departure review');
 same('Paused',DomainDecisions::for($d->fresh())['Renewal']['value'],'Billing sends no invoice while the domain may have left, so Auto-renew is not On');
-$auto=static function()use($d,$viewer):?string{$page=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$d->id])->instance();return (fn()=>$this->facts())->call($page)['Renewal']['sub'];};
 $listed=static fn():string=>(static fn($page)=>$page->getTable()->getColumn('auto_renew')->record($page->getTableRecords()->firstWhere('id',$d->id))->getState())(Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($d->domain)->instance());
 $kept=$d->fresh()->renewal_policy;$states=[$listed()];$d->fresh()->update(['renewal_policy'=>[...$kept??[],'owner_auto_renew'=>false]]);$states[]=$listed();$d->fresh()->update(['renewal_policy'=>$kept]);
+$late=Illuminate\Support\Facades\DB::table('domains_domains')->where('id',$d->id);$until=$late->value('provider_expires_at');$late->update(['provider_expires_at'=>app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->modify('+2 days')->format('Y-m-d H:i:s')]);
+same(['Paused','Paused'],[$listed(),DomainDecisions::for($d->fresh())['Renewal']['value']],'Too late for an invoice, a suspected departure still pauses Auto-renew');$late->update(['provider_expires_at'=>$until]);
 same(['Paused','Off'],$states,'A suspected departure pauses Auto-renew in the list and leaves Off as it is');
-$sends=$auto();$server=Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id);$on=$server->toBase()->value('processing_enabled');
-$server->update(['processing_enabled'=>!$on]);expect($sends!==$auto(),'What the domain waits for also names an account that sends nothing');$server->update(['processing_enabled'=>$on]);
 same($money,$nativeMoney(),'The preceding staff list and detail preserve all native money records');
 // Pausing collection keeps the issued invoice's name and exact total, listed once, and staff who may open it get its link.
 $shown=domainPage($fenced->html());$line=$shown['due']['text'];

@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Api\ReadCommand as EnomRead, CataloguePreview, Profile as EnomProfile};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\AccountGuard;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Profile as NameSiloProfile;
@@ -85,21 +85,16 @@ final readonly class Accounts
         return $this->featureEnabled($feature) && ($b->environment !== Environment::Live || LiveApproval::accepts($b, $feature));
     }
 
-    /** Whether renewal invoices go out by themselves for this account: Registrar requests are on and nothing holds them. */
-    public static function billsRenewals(Account $account): bool
-    { return $account->processing_enabled && !self::holdsRenewalInvoices(AccountBindings::binding($account)); }
-    /** billsRenewals() with the reason, read once per page. A database error is not an answer. */
+    /** Why no renewal invoice goes out for this account, or null: billing's own checks, read once per page. A database error is thrown. */
     public static function renewalHold(Account $account): ?RenewalHold
     {
         return \Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account): ?RenewalHold {
             try {
-                $binding = AccountBindings::binding($account); $site = self::siteEnvironment($binding);
-                return match (true) {
-                    self::billsRenewals($account) => null,
-                    $site !== null && $site !== $binding->environment => RenewalHold::Site,
-                    default => $account->getRawOriginal('processing_enabled') ? RenewalHold::Approval : RenewalHold::Requests,
-                };
-            } catch (\PDOException $error) { throw $error; } catch (\Exception|\ValueError) { return RenewalHold::Unreadable; }
+                $binding = AccountBindings::binding($account);
+                app(AccountBindings::class)->requireProcessing($binding, account: $account);
+                return self::holdsRenewalInvoices($binding) ? RenewalHold::Connection : null;
+            } catch (RuntimeIneligible) { return $account->getRawOriginal('processing_enabled') ? RenewalHold::Connection : RenewalHold::Requests;
+            } catch (\PDOException $error) { throw $error; } catch (\Exception|\ValueError) { return RenewalHold::Connection; }
         });
     }
 
@@ -107,11 +102,9 @@ final readonly class Accounts
      * would sit with no renewal behind it. That includes an account from the other environment, which never sends. */
     public static function holdsRenewalInvoices(AccountBinding $binding): bool
     {
-        return self::siteEnvironment($binding) !== null && !(new self($binding))->featureAccepted('renewal');
+        $site = config($binding->registrarKey === 'enom' ? 'domains.enom_identity.environment' : 'domains.namesilo_account.environment');
+        return Environment::tryFrom((string) $site) !== null && !(new self($binding))->featureAccepted('renewal');
     }
-    /** The environment this site names for the registrar, or null when it names none. */
-    private static function siteEnvironment(AccountBinding $binding): ?Environment
-    { return Environment::tryFrom((string) config($binding->registrarKey === 'enom' ? 'domains.enom_identity.environment' : 'domains.namesilo_account.environment')); }
 
     /** Built-in Enom discovery needs management acceptance. Other runtimes supply their own reader. */
     public function recordDiscoveryAccepted(): bool

@@ -18,7 +18,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage, Section};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Reader, State};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalHold;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** Domains > Domains, a List page: every domain with its status, next step, customer, expiry, renewal and registrar. */
 class ListDomains extends RecordListPage
@@ -136,9 +137,9 @@ class ListDomains extends RecordListPage
     private function renewal(Domain $d): ?Value
     {
         if (DomainDecisions::ended($d)) { return null; }
-        $suspected = self::suspected($d); $auto = $suspected === null ? null : $this->row($d)['autoRenew'];
-        // Why it is paused or off is on the domain page. A suspected departure pauses what is On.
-        return match ($suspected && $auto === 'On' ? 'Paused' : $auto) { null => Value::state(State::CouldntRead, Reader::Staff), 'Paused' => Value::state(State::Paused, Reader::Staff),
+        $auto = self::suspected($d) === null ? null : $this->row($d)['autoRenew'];
+        // Why it is paused or off is on the domain page.
+        return match ($auto) { null => Value::state(State::CouldntRead, Reader::Staff), 'Paused' => Value::state(State::Paused, Reader::Staff),
             'On' => Value::plain(Plain::On), default => Value::plain(Plain::Off) };
     }
     /** 'autoRenew': DomainStates::autoRenew(), null when its saved data cannot be read. 'sync': StaffDomainSync::sync(). 'read': its ReadState. 'noAccount': no registrar account matches. 'status' and 'note': DomainDecisions::status() and note(). */
@@ -160,18 +161,17 @@ class ListDomains extends RecordListPage
     {
         $accounts = Account::whereIn('server_id', $page->pluck('server_id')->unique()->values()->all())->get()->keyBy('server_id');
         $inputs = StaffDomainInputs::for($page, $this->orders());
-        $free = $page->where('price_mode', 'complimentary')->pluck('user_id')->unique()->all();
-        $free = $free ? ComplimentaryAccounts::among($free) : [];
-        return $page->mapWithKeys(function (Domain $d) use ($accounts, $inputs, $free): array {
+        $timing = SiteRules::read('renewal_billing'); $now = app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now();
+        return $page->mapWithKeys(function (Domain $d) use ($accounts, $inputs, $timing, $now): array {
             $in = $inputs[$d->id]; $account = $accounts->get($d->server_id); $account = $d->registeredWith($account) ? $account : null;
-            $hold = RenewalHold::of(['domain' => $d, 'service' => $in['service'], 'account' => $account, 'complimentary' => isset($free[(int) $d->user_id])]);
+            $next = $in['off'] === null ? null : DomainBilling::nextInvoice(['domain' => $d, 'account' => $account, ...array_intersect_key($in, ['service' => 1, 'cancel' => 1])], $in['owned'], $timing, $now);
             $read = $in['reads']->of($d);
             $sync = StaffDomainSync::sync($d, $account, $read->stopped, accountLoaded: true);
             $status = DomainDecisions::status($d, $in);
             // The short Note shows one clause. A general reason like “Order cancelled” would hide the open review.
             $noted = in_array($status['alert'] ?? null, ['departure_review', 'acquisition_late_money'], true)
                 ? [...$status, 'reason' => null] : $status;
-            return [$d->id => ['autoRenew' => $in['off'] === null ? null : DomainStates::autoRenew($d, $in['off'], $hold), 'sync' => $sync, 'read' => $read, 'noAccount' => $account === null, 'status' => $status,
+            return [$d->id => ['autoRenew' => $in['off'] === null ? null : DomainStates::autoRenew($d, $in['off'], $next), 'sync' => $sync, 'read' => $read, 'noAccount' => $account === null, 'status' => $status,
                 'note' => DomainDecisions::note($noted, $sync, $account === null, $d, $read)]];
         })->all();
     }

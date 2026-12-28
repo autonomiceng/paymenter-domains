@@ -120,7 +120,7 @@ final class RenewalReminders
         }elseif($renewOn&&!$complimentary){
             if($offset!==30){return null;}
             // Without an invoice to promise, the plain notice goes out. Staff get the alert once its issue day is here.
-            if($next->none===NoInvoice::Held){$data=['plain'=>true,'paused'=>$next->hold->resumes()];}
+            if($next->none===NoInvoice::Held){$data=['plain'=>true];}
             elseif($next->none!==null){return null;}
             else{$data['invoice_on']=StaffTime::day($next->dates['issue']);}
         }
