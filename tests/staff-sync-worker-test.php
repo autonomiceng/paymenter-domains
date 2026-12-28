@@ -96,7 +96,7 @@ $reader=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationRea
 $observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),observationReader:fn()=>$reader);
 app()->instance(DomainObservation::class,$observer);
 $observation->nameservers=$state->ns;
-$state->contacts=array_fill_keys(['registrant','admin','tech','auxbilling'],['FirstName'=>'Synthetic','LastName'=>'Staff','Address1'=>'1 Example Street','City'=>'Portland','PostalCode'=>'97201','Country'=>'US','EmailAddress'=>'synthetic@example.com','Phone'=>'+1.5035550123']);
+$state->contacts=array_fill_keys(['registrant','admin','tech','auxbilling'],['FirstName'=>'Synthetic','LastName'=>'Staff','Address1'=>'1 Example Street','City'=>'Portland','StateProvince'=>'OR','PostalCode'=>'97201','Country'=>'US','EmailAddress'=>'synthetic@example.com','Phone'=>'+1.5035550123']);
 $state->contacts['registrant']['EmailAddress']='';
 // Finish the real job after the poll starts, just as the page checks whether it can stop.
 // The response that removes the poll must already include the new facts.
