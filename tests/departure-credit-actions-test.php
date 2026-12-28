@@ -263,7 +263,7 @@ $cases['zero-credit']=static function()use($fixed,$fixture,$staff):void {extract
     same(1,Mail::queued(DomainNotice::class)->count(),'The departure email is sent once');
     $mail=Mail::queued(DomainNotice::class)->first();
     same([true,false],[$mail->hasTo(User::findOrFail($owner)->email),$mail->hasTo($staff->email)],'The departure email goes to the owner, not the staff member who confirmed');
-    same([['invoice'=>(string)($invoice->fresh()->number??$invoice->id),'credited'=>true,'amount'=>'$0.00','card'=>null,'credit'=>null]],$mail->data['renewals'],'The email data holds the zero credit');
+    same([['invoice'=>(string)($invoice->fresh()->number??$invoice->id),'credited'=>true,'amount'=>'$0.00','card'=>null,'credit'=>null]],array_map(static fn($row)=>array_diff_key($row,['name'=>1]),$mail->data['renewals']),'The email data holds the zero credit');
     expect(!str_contains($mail->render(),'$0.00'),'The email says nothing about a payment that already went back');
     same([],domainHistory($held,kind:'refund'),'History has no entry for a credit that was not made');
 };

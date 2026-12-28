@@ -2,6 +2,7 @@
 // Adapted from Enom 444f31c Services/{Reminders,TransferNotifications}.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Reminders;
+use App\Models\Invoice;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ContactCheck, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Missing, StaffTime};
@@ -15,7 +16,6 @@ use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\Disp
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferNotifications;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\AccountMoneyHolds;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
@@ -92,7 +92,7 @@ final readonly class Reminders
             $day = StaffTime::calendarDay($check['due']);
             if (!$day || ($days = BillingCalendar::daysLeft($check['due'], $now)) <= 0) { return null; }
             $stage = $days <= 3 ? 'last' : 'first';
-            $deadline = $day->format('F j, Y');
+            $deadline = $day->format('M j, Y');
         } elseif ($state === ContactCheck::Suspended) {
             $stage = 'suspended';
         } else { return null; }
@@ -146,10 +146,21 @@ final readonly class Reminders
                 if($unreadable||$at===null||$at<$now->getTimestamp()-3600){$alerts[]=ObligationAlerts::record($l['domain'],'credit_notice_overdue',$now->getTimestamp(),(int)$op->id);}
                 $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
                 $notice??=['identity'=>$identity,'template'=>$billId===null?'domains_credit_removed':'domains_dispute_credit_applied','data'=>['amount'=>MoneyDisplay::notice(PricingRule::decimal($minor)),
-                    'invoice_number'=>$invoice?->number??$op->invoice_id,'bill_number'=>$billId===null?null:AccountMoneyHolds::invoiceName($billId),'domain_url'=>url('/domains/'.$l['domain']->id),'support_url'=>\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()??'']];
+                    'invoice_number'=>$invoice?->number??$op->invoice_id,'invoice_name'=>self::named((string)($invoice?->number??$op->invoice_id)),...self::bill($billId),'domain_url'=>url('/domains/'.$l['domain']->id),'support_url'=>$support=Missing::supportUrl()??'','support_label'=>$support!==''&&$support===Missing::ticketUrl()?'Open a ticket':'Contact support']];
             }
         }
         return $notice;
+    }
+    /** "invoice INV-26" or "invoice #26", for a sentence. */
+    public static function named(string $number): string { return 'invoice '.(ctype_digit($number)?'#':'').$number; }
+    /** The dispute invoice the credit went to: its name, its page and what is still open on it. @return array<string,string|bool|null> */
+    private static function bill(?int $id): array
+    {
+        $bill=$id===null?null:Invoice::find($id);
+        if(!$bill){return ['bill_number'=>null];}
+        $open=$bill->status===Invoice::STATUS_PENDING&&(float)$bill->remaining>0;
+        return ['bill_number'=>self::named((string)($bill->number?:$bill->id)),'bill_url'=>route('invoices.show',$bill),'bill_paid'=>$bill->status===Invoice::STATUS_PAID,
+            'bill_due'=>$open?MoneyDisplay::notice((string)$bill->remaining):null,'bill_by'=>$open&&$bill->due_at?StaffTime::day($bill->due_at):null];
     }
     /** A closed order can credit more than once. Each credit is told once, by its own delivery identity. @return array<string,array{int,int,string}> */
     public static function credits(\Paymenter\Extensions\Servers\Domains\Models\Operation $op,array $money):array

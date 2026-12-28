@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Contracts\Notices;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand};
@@ -155,6 +156,10 @@ same('7.00',$r->cost['actual']['amount'],'Exact charged USD amount'); same('2028
 same('active',$r->domain->status,'Active only after proof'); same('2028-01-01',$r->domain->renewal_policy['billing_anchor']['expiry'],'Transfer billing anchor');
 same(['ns1.provider.example','ns2.provider.example'],$r->domain->fresh()->observation['nameservers']['nameservers']??null,'Enom GetDNS values are saved on completed transfer');
 same('observed',$r->domain->fresh()->observation['nameservers']['state']??null,'Enom transfer nameservers retain observed provenance');
+// The customer waits for this news: the finished transfer gives the shop one notice with the new expiry. An open one gives none.
+$notice=static fn(int $serviceId,int $ref):?array=>DB::transaction(static fn()=>Notices::noticeFacts(App\Models\Service::findOrFail($serviceId),'transferred',$ref));
+same(['key'=>(int)$r->id,'domain'=>$r->domain->domain,'domain_id'=>(int)$r->domain_id,'notice'=>'transferred','expires'=>'Jan 1, 2028'],$notice((int)$r->service_id,(int)$r->id),'A finished transfer gives its notice facts');
+$open=$prepare(placeholderComFixtureName('open-transfer-notice-placeholder.com'));same(null,$notice((int)$open->service_id,(int)$open->id),'An open transfer claims nothing');
 same(null,App\Models\Service::find($r->service_id)->expires_at,'Native expiry disabled'); expect(RenewalAuthority::completed($r,$r->domain,$binding),'Transfer anchor accepted by renewal consumers');
 $completed=$r; $calls=$observe->calls; $reconcile->run($r->id); same($calls,$observe->calls,'Completion refresh sends nothing');
 $restoreProof = changeAcquisitionEvidence($r, 'settlement', static function (array $facts): array {

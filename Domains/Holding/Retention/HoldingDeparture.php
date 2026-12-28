@@ -168,7 +168,8 @@ final class HoldingDeparture
                 if(!in_array($o['outcome'],['cancelled_unpaid','credited'],true)){continue;}
                 $invoice=$l['invoices']->firstWhere('id',$o['invoice_id']);$credited=$o['outcome']==='credited';$card=$credited?$o['card_minor']:0;
                 $amount=$credited?PricingRule::decimal($card+$o['credit_minor']):$l['operations']->firstWhere('id',$o['operation_id'])->amount;
-                $renewals[]=['invoice'=>(string)($invoice?->number??$o['invoice_id']),'credited'=>$credited,
+                $number=(string)($invoice?->number??$o['invoice_id']);
+                $renewals[]=['invoice'=>$number,'name'=>ucfirst(Reminders::named($number)),'credited'=>$credited,
                     'amount'=>MoneyDisplay::notice($amount,allowZero:true),
                     'card'=>$card>0?MoneyDisplay::charge($card):null,'credit'=>$credited&&$o['credit_minor']>0?MoneyDisplay::charge($o['credit_minor']):null];
             }

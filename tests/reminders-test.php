@@ -48,6 +48,22 @@ $siblings=NotificationTemplate::where('key','!=','domains_domain_expiring')->ord
 foreach($siblings as $sibling){$sibling->update(['body'=>'Custom sibling email','in_app_body'=>'Custom sibling app']);}
 $before=$siblings->map(fn($row)=>$row->fresh()->getAttributes())->all();ReminderTemplates::ensure();
 same($before,$siblings->map(fn($row)=>$row->fresh()->getAttributes())->all(),'Other managed templates retain custom content and settings');
+// Text an earlier release installed is renewed field by field, also after the admin form changed its line ends. Text staff wrote stays.
+$credit=NotificationTemplate::where('key','domains_credit_removed')->sole();$fresh=ReminderTemplates::definitions()['domains_credit_removed'];
+$credit->update(['subject'=>"Account credit removed after a bank dispute\r\n",'body'=>'Written by staff']);ReminderTemplates::ensure();
+same([$fresh['subject'],'Written by staff'],[$credit->fresh()->subject,$credit->fresh()->body],'setting.email-text: An upgrade renews only text it installed itself');
+// An old subject that staff put in the title is their edit, though an earlier release once installed that text as a subject.
+$applied=NotificationTemplate::where('key','domains_dispute_credit_applied')->sole();$title=$applied->in_app_title;
+$applied->update(['subject'=>'Account credit applied to dispute invoice','in_app_title'=>'Account credit applied to dispute invoice']);ReminderTemplates::ensure();
+same([ReminderTemplates::definitions()['domains_dispute_credit_applied']['subject'],'Account credit applied to dispute invoice'],
+    [$applied->fresh()->subject,$applied->fresh()->in_app_title],'setting.email-text: An old text counts only in the field it was installed in');
+$applied->update(['in_app_title'=>$title]);
+// A default listed as earlier would be replaced for ever, and a changed default whose old text is not listed never reaches a shop.
+$earlier=(new ReflectionClassConstant(ReminderTemplates::class,'EARLIER'))->getValue();
+foreach(ReminderTemplates::definitions() as $key=>$fields){foreach(['subject','body','in_app_title','in_app_body'] as $field){
+    expect(!in_array(ReminderTemplates::fingerprint($fields[$field]),$earlier["$key.$field"]??[],true),"$key $field is a current text, not an earlier one");
+}}
+$credit->update(['subject'=>$fresh['subject'],'body'=>$fresh['body']]);
 
 $row=fixtureReminders();
 $saves=static fn()=>array_values(array_filter(\Paymenter\Extensions\Servers\Domains\Audit\Audit::recent($d->server_id,'staff_settings'),static fn($entry)=>isset($entry['after']['reminders'])));

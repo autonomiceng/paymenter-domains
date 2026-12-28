@@ -18,6 +18,8 @@ $base=['domain'=>'example.com','expires'=>'October 18, 2027','days'=>7,'invoice'
 $cases=[
     'renew-invoice'=>['domains_domain_expiring',['invoice'=>true,'years'=>3,'amount'=>'$36.00']],
     'renew-overdue'=>['domains_domain_expiring',['invoice'=>true,'years'=>3,'amount'=>'$36.00','days'=>1,'overdue'=>true]],
+    'renew-failed'=>['domains_domain_expiring',['invoice'=>true,'payment_failed'=>true,'retry_at'=>'October 13, 2027','last_payment'=>'Oct 16, 2027, 11:59 PM UTC']],
+    'renew-auto-pay'=>['domains_domain_expiring',['invoice'=>true,'charge_day'=>'October 11, 2027','card_name'=>'Visa ending in 4242']],
     'renew-planned'=>['domains_domain_expiring',['days'=>30,'invoice_on'=>'September 27, 2027']],
     'renew-complimentary'=>['domains_domain_expiring',['days'=>30,'complimentary'=>true]],
     'renew-off'=>['domains_domain_expiring',[]],
@@ -35,6 +37,11 @@ foreach($cases as $name=>[$key,$values]){
     foreach(['enom','namesilo'] as $holder){writeRenderArtifact($out.'/'.$name.'-'.$holder.'.html',$html);writeRenderArtifact($out.'/'.$name.'-'.$holder.'.txt',$text);}
     writeRenderArtifact($out.'/'.$name.'-text.html','<!doctype html><html><meta name="viewport" content="width=device-width"><title>Plain text part</title><body style="margin:24px"><pre style="font:16px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere">'.e($text).'</pre></body></html>');
     expect(!preg_match('/enom|namesilo|PRIVATE-/i',$html.$text),'Neutral customer parts');
+    // An inbox shows the subject, so the heading repeats it exactly. Bold is only for the day or the amount to act on.
+    $words=static fn(string $part): string=>trim(preg_replace('/\s+/u',' ',html_entity_decode(strip_tags($part),ENT_QUOTES|ENT_HTML5,'UTF-8')));
+    preg_match_all('/<h1[^>]*>(.*?)<\/h1>/s',$html,$headings);preg_match_all('/<strong[^>]*>(.*?)<\/strong>/s',$html,$bold);
+    same([$words($mail->envelope()->subject)],array_map($words,$headings[1]),$name.': the heading is the subject');
+    foreach($bold[1] as $part){expect(preg_match('/\d/',$words($part))===1,$name.': bold is a day or an amount, not '.$words($part));}
 }
 [$d,$bill,$op]=$make(placeholderComFixtureName('staff-held-renewal-placeholder.com'));$op->update(['state'=>'held']);$enable();$reminders->remind($d->id);
 [$unknown]=$make(placeholderComFixtureName('staff-unknown-price-placeholder.com'));$rate=\Paymenter\Extensions\Servers\Domains\Models\Price::where('server_id',$unknown->server_id)->where('action','renew')->sole();$rate->update(['revision'=>$rate->revision+1,'retail'=>null]);$reminders->remind($unknown->id);
@@ -51,4 +58,4 @@ foreach(['staff-held'=>[ViewDomain::class,['record'=>$d->id]],'staff-unknown'=>[
 }
 $strings['staff']=ObligationAlerts::LABELS;$strings['setup']=\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::describe('reminders',\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::read('reminders'));
 writeRenderArtifact($out.'/strings.json',json_encode($strings,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE));
-echo "Ten native customer cases HTML/text both holders and three native staff surfaces rendered.\n";$nativeSuccessful=true;
+echo "Twelve native customer cases HTML/text both holders and three native staff surfaces rendered.\n";$nativeSuccessful=true;
