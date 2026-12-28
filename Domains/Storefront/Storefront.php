@@ -318,7 +318,7 @@ class Storefront
             isset($row['read']) => $this->transferResult($name, $row['read']['transfer'], $row['read']['base'], true),
             default => $row,
         };
-        return $row + ['label' => TransferWay::label($row), 'message' => TransferWay::UNCHECKED];
+        return $row + ['label' => TransferWay::label($row)];
     }
 
     /** @return array{string, string} the name as we keep it, and its ending */
@@ -544,7 +544,8 @@ class Storefront
 
     /** A name nobody was asked about. The page asks again by itself, except once the day's checks are used up. */
     private function busy(array $base, ?ReadDeferred $deferred): array
-    { return [...$base, 'status' => 'busy', ...($deferred?->today() ? ['today' => true, 'message' => self::LIMIT_REACHED] : [])]; }
+    { return [...$base, 'status' => 'busy', ...($deferred?->today() ? ['today' => true, 'message' => self::LIMIT_REACHED]
+        : (($base['transferPage'] ?? false) ? ['message' => TransferWay::UNCHECKED] : []))]; }
 
     /** A failed registrar check always says why and what to do next. */
     /** $answered: the registrar replied in time but left out whether the name is premium or free. */
