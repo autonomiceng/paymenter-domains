@@ -155,6 +155,16 @@ same(['register:1' => '$'.$retail['register:1'], 'register:3' => null, 'transfer
 same(['register:1' => null, 'register:3' => null, 'transfer:1' => null, 'renew:1' => '$'.$retail['renew:1']],
     $currentPrices([]), 'Pausing new sales leaves the current renewal for existing domains');
 
+// A small markup covers the cost and still loses money to the card fee.
+$losses = static function (string $markup) use ($singlePage, $draft): array {
+    $page = $singlePage();
+    $page->set('draft', [...$page->get('draft'), ...$draft, 'markup' => $markup, 'round_up' => 'none'])->call('reviewChanges')->assertHasNoErrors();
+    $row = $page->get('review.rows.com');
+    $marked = static fn(bool $costs) => SalesSetupReview::priceRows($row, ['register:1'], [], false, $costs, false)[0]['loss'];
+    return [$row['prices']['register:1']['reason'], $marked(true), $marked(false)];
+};
+same([[null, true, false], [null, false, false]], [$losses('0.10'), $losses('5.00')], 'The review marks a loss after the card fee, only for staff who see costs');
+
 $facts = OfferState::decode($target->fresh()->catalogue_facts);
 $facts['autoRenewOnly'] = true;
 DB::table('domains_tlds')->where('id', $target->id)->update(['catalogue_facts' => OfferState::json($facts)]);

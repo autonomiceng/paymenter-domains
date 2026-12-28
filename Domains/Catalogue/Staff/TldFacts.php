@@ -176,9 +176,9 @@ final class TldFacts
                 $retail=$price($action);$cost=$grants->costs?$price($action,'cost'):null;
                 $term=$first($action)['term']??1;
                 $offer=$fact['offers'][$action.':'.$term]??null;
-                $profit=$fee&&$retail['money']&&($cost['money']??false)&&$offer
-                    ?StaffCatalogue::margin($offer->staffRetail(),StaffCatalogue::currentCost($offer->observation()),$fee)['profit']:null;
-                return ['term'=>$term,'profit'=>$profit,'value'=>(string)$retail['value'],'money'=>$retail['money'],'cost'=>$cost['value']??null,'costMoney'=>$cost['money']??false,'below'=>self::costNote($first($action))!==null];
+                $margin=$fee&&$retail['money']&&($cost['money']??false)&&$offer
+                    ?StaffCatalogue::margin($offer->staffRetail(),StaffCatalogue::currentCost($offer->observation()),$fee):null;
+                return ['term'=>$term,'profit'=>$margin['profit']??null,'loss'=>$margin['loses_money']??false,'value'=>(string)$retail['value'],'money'=>$retail['money'],'cost'=>$cost['value']??null,'costMoney'=>$cost['money']??false,'below'=>self::costNote($first($action))!==null];
             };
             $transfers=Intent::transfersOn($fact['intent']??[],$fact['intent']??[]);
             $transfer=$first('transfer');$off=!($fact['unreadable']??false)&&!($fact['invalid_rule']??false)&&!$transfers&&($transfer['retail']??null)===null;

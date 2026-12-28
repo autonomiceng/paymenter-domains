@@ -34,7 +34,7 @@ final class TldRows
                 $rows[] = [
                     'key'=>$action.':'.$term, 'label'=>$label.($term === 1 ? '' : ', '.$term.' years'),
                     'cost'=>($price['costMoney'] ?? false) ? $price['cost'] : null,
-                    'price'=>$price['value'] ?? null, 'missing'=>$missing, 'profit'=>$price['profit'] ?? null,
+                    'price'=>$price['value'] ?? null, 'missing'=>$missing, 'profit'=>$price['profit'] ?? null, 'loss'=>$price['loss'] ?? false,
                     'gain'=>!$account['seller'] && ($current['term'] ?? null) === $term
                         && SellTable::tone($price['profit'] ?? null, $current['profit']) === 'success',
                     'note'=>($price['below'] ?? false) ? TldFacts::BELOW_COST : null,

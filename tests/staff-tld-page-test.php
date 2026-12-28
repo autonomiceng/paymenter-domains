@@ -38,6 +38,19 @@ Livewire::actingAs($u)->test(WhatYouSell::class)->assertSuccessful()->assertSee(
 $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);
 $list=Livewire::actingAs($viewer)->test(WhatYouSell::class)->assertSuccessful()->assertDontSee('$8.00');
 $page=Livewire::actingAs($viewer)->test(ViewTld::class,['record'=>$silo->id])->assertSuccessful()->assertDontSee('$8.00')->assertDontSee('Restore fee');
+Auth::setUser($u);
+// The price table marks a loss, also one the card fee makes of a price above the cost, and leaves a gain alone.
+saveDefaultRule(['mode'=>'fixed','markup'=>'0','round_up'=>'none','fixed'=>['register'=>'6.10','renew'=>'12.00','transfer'=>'7.10']],static fn($ending)=>activeFixtureRepublish($fixturePorts,$fixtureClock,$ending));
+$prices=TldFacts::accounts($enom,$grants)[0];
+same([[true,false],[false,false]],array_map(static fn(string $action)=>[$prices[$action]['loss'],$prices[$action]['below']],['register','renew']),'A price above its cost can still lose money');
+$marked=static function(string $html):array{
+    $dom=new DOMDocument();$dom->loadHTML($html,LIBXML_NOERROR|LIBXML_NOWARNING);$x=new DOMXPath($dom);$rows=[];
+    foreach($x->query('//tr[@data-price]') as $row){$rows[$row->getAttribute('data-price')][]=$x->query('td[contains(@class,"domains-price-loss")]',$row)->length;}
+    return array_map(array_unique(...),$rows);
+};
+$rows=$marked(Livewire::actingAs($u)->test(ViewTld::class,['record'=>$enom->id])->html());
+same([[1],[0]],[$rows['register:1'],$rows['renew:1']],'The page marks the loss and not the gain');
+Auth::setUser($viewer);
 // A price below its cost tells staff why the TLD is not for sale.
 saveDefaultRule(['mode'=>'fixed','markup'=>'0','round_up'=>'none','fixed'=>array_fill_keys(['register','renew','transfer'],'1.00')],static fn($ending)=>activeFixtureRepublish($fixturePorts,$fixtureClock,$ending));
 same(['label'=>'Not for sale','tone'=>'gray','reason'=>'Below cost'],TldFacts::snapshot($enom->fresh())['sales'],'sale.below-cost: Below cost is not for sale');
