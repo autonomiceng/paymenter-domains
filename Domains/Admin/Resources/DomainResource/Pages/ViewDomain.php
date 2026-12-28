@@ -7,7 +7,6 @@ use Filament\Forms\Components\{Checkbox, Hidden};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionMapping, AdoptionRenewalEligibility};
 use App\Admin\Resources\{InvoiceResource, OrderResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows;
-use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffReviewHistory};
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
@@ -211,13 +210,14 @@ class ViewDomain extends RecordDetailPage
         $grants=Staff::requireView();
         $facts=RequestFacts::for($op,$grants,$d);
         $why=$facts['reason']??null;
-        $by=null;
+        $by=$when=null;
         foreach (StaffReviewHistory::rows($op,$grants)??[] as $event) {
             if ($event['event']!==StaffReviewHistory::EVENTS['refund']) { continue; }
             $why=$event['sub'];
-            $by='Cancelled by '.$event['by'].($event['time']?', '.StaffTime::at(strtotime($event['time'])):'');
+            $when=$event['time']?Fact::date(strtotime($event['time']),Reader::Staff):null;
+            $by='Cancelled by '.$event['by'].($when?',':'');
         }
-        $rows=[Row::make('Reason',RequestRows::text($why?:'No reason recorded',$by))];
+        $rows=[Row::make('Reason',Value::fact(Fact::entered($why?:'No reason recorded'),$by,$when))];
         if (!isset($facts['unreadable']) && $grants->costs && array_key_exists('refund',$facts)) {
             $refund=Row::make($facts['refund_label']??'Credit',RequestRows::text($facts['refund'],$facts['refund_sub']??null));
             if (isset($facts['invoice']) && $op->invoice_id && ($url=Facts::invoiceUrl((int)$op->invoice_id))) {
