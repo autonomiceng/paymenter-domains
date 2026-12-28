@@ -294,6 +294,8 @@ class AdoptDomain extends Page
         $this->updatedCustomer();
     }
 
+    public function updatedDomainSearch(): void { unset($this->cachedSchemas['content']); }
+
     public function updatedCustomer(): void { unset($this->cachedSchemas['content']); }
 
     public function updatedStandard(): void { unset($this->cachedSchemas['content']); }
