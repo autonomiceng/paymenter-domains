@@ -26,7 +26,9 @@ final class ReadStates
         // Each saved read is opened once and only these answers are kept: an opened page of them would fill the memory. Null can't be read.
         $facts=$this->domains->map(static function(Domain $d): ?array {
             try { $saved=$d->observation?:[]; } catch (DecryptException) { return null; }
-            return ['phase'=>HoldingObservationWork::phase($d,$saved),'held'=>ObservationRecords::held($d,$saved),'absent'=>HoldingReadRetry::absent($d,$saved)];
+            $check=ContactCheck::visible($saved['facts']['verification']??[]);
+            return ['deadline'=>ContactCheck::of($check)===ContactCheck::DeadlineUnknown,
+                'phase'=>HoldingObservationWork::phase($d,$saved),'held'=>ObservationRecords::held($d,$saved),'absent'=>HoldingReadRetry::absent($d,$saved)];
         });
         // A holding has one work row per generation and phase, so the current row is the one that matches its binding.
         $jobs=DB::table('domains_observation_work')->whereIn('domain_id',$this->domains->keys())->orderBy('id')->get()
@@ -44,7 +46,7 @@ final class ReadStates
             $job=$jobs->get($d->id); $ops=$operations->get($d->id,collect());
             try {
                 $workStopped=$stopped->has($d->id)&&ObservationEligibility::allows($d,$ops);
-                if (!$workStopped) { return new ReadState($job,stopped:$held&&self::unscheduled($d,$job,$absent),absent:$absent); }
+                if (!$workStopped) { return new ReadState($job,stopped:$held&&self::unscheduled($d,$job,$absent),absent:$absent,deadlineUnknown:$facts[$d->id]['deadline']); }
                 $next=in_array($job->safe_code,HoldingReadRetry::TRANSIENT,true)&&in_array($d->status,HoldingObservationWork::READ_STATUSES,true)
                     &&!$d->adoptionPending()&&!TransferPolling::ownsObservation($d,$ops)
                     ?HoldingObservationWork::nextReadFrom($d,$accounts->get($d->server_id),fn():bool=>$on->has($d->server_id),fn():object=>$job):null;

@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueDiscoveryLimit, GlueRecords, RecordInventory};
 use Paymenter\Extensions\Servers\Domains\Holding\{History\RegistrarChanges, Retention\DepartureChecks};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementRequest,OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, ReadDeferred, ReadFailed, ReadFailure, ReadRefusal};
@@ -14,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AttemptEvidence, RequestBudget, RequestContext, RequestOrigin, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalOwnership, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Read-only refresh. The financial reconciliation/completion services are never called. */
@@ -59,7 +61,7 @@ final class DomainObservation
                     if (!$port instanceof \Paymenter\Extensions\Servers\Domains\Contracts\ObservationReader || !$port->bindsTo($binding)) { throw new \DomainException('Observation reader binding changed.'); }
                     if ($dedicated!==null) { $capabilities=$port->observationCapabilities(); }
                     if (Profiles::of($binding->registrarKey)?->glueByHost) { $knownGlue=GlueRecords::known($seed,$knownGlue,$snapshot?->nameservers?->nameservers??[]); }
-                    $r=new \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest($binding,'observation:'.$seed->id,$seed->domain,'discovery',[],$seed->provider_domain_id,domainId:(int)$seed->id);
+                    $r=new ManagementRequest($binding,'observation:'.$seed->id,$seed->domain,'discovery',['nameservers'=>$snapshot->nameservers?->nameservers??[]],$seed->provider_domain_id,domainId:(int)$seed->id);
                     if ($scheduled) { $ctx->readsFor(CallConsumer::Discovery); }
                     $records = $port->discover($r, $ctx, $knownGlue);
                     // A family the current delegation does not use is not expected, so it never holds the domain.
@@ -86,7 +88,7 @@ final class DomainObservation
             }
             if ($snapshot || $transfer!==TransferStatus::Unknown) {
                 RenewalOwnership::observe($l['domain'],$snapshot,$this->clock->now()); RenewalRedemption::observe($l['domain'],$snapshot);
-                ObservationProjection::save($l['domain'],$snapshot,$transfer,$this->clock->now(),$records['verification']??null,$records!==null);
+                ObservationProjection::save($l['domain'],$snapshot,$transfer,$this->clock->now(),$records['verification']??null);
                 ReadNotices::clear($l['domain'],ReadNotices::LOOKUP_FAILED);
                 // A records read in this run settles the failure itself: complete clears it, incomplete keeps it with the family hold.
                 // A deferred or overflowed records read proves nothing, so the failure stays for the next read.
@@ -109,7 +111,33 @@ final class DomainObservation
         });
         FreshTransaction::run(function()use($seed,$code):void { $d=HoldingLocks::take($seed)['domain'];
             if(ObservationRecords::identity($d)===ObservationRecords::identity($seed)){DepartureChecks::capture($d,$this->clock->now()->getTimestamp(),$code==='domain_not_in_account');} });
-        return $completion ? $completion($code,$wireGuard) : $code;
+        $result=$completion ? $completion($code,$wireGuard) : $code;
+        $check=$records['verification']??$snapshot?->verification??[];
+        if (!$failed && in_array(ContactCheck::of($check),[ContactCheck::Scheduled,ContactCheck::Suspended],true)) {
+            (new Reminders($this->clock,$this->bindings))->check($id,contactOnly:true);
+        }
+        return $result;
+    }
+    /** Only the registrar's dormant lists. Never advance the domain refresh or clear unrelated holds. */
+    public function savedDns(Domain $d,CallConsumer $consumer): void
+    {
+        OperationClaims::outside();
+        [$binding,$stamp,,$seed,,,$enabled]=$this->lockedAuthority($d,true,null);
+        if (!$enabled || $seed->status!=='active' || !Profiles::of($seed->registrar_key)?->readsSavedDnsOnEdit || RegistrationDns::registrarDns($seed)!==false
+            || !($port=$this->records?->forDomain($seed))) { throw new ReadDeferred(self::UNAVAILABLE); }
+        $ctx=new RequestContext($binding,$consumer,RequestOrigin::Interactive,$this->clock->now()->modify('+15 seconds'),
+            new RequestBudget(3),$this->clock,AccountReadBudget::reading($this->budget),stopOnReadFailure:true,deferOnReservationLimit:true);
+        $request=new ManagementRequest($binding,'saved-dns:'.$seed->id,$seed->domain,'saved_dns',[],$seed->provider_domain_id,domainId:(int)$seed->id);
+        $lists=$port->discover($request,$ctx);
+        if ($lists['dns']['state']!=='complete' && $lists['srv']['state']!=='complete') { throw new ReadDeferred(self::UNAVAILABLE); }
+        FreshTransaction::run(function()use($seed,$stamp,$binding,$port,$lists){
+            $l=HoldingLocks::take($seed);$this->available($l);$this->bindings->requireReadableLocked($l['server'],$l['account']);
+            $binding->requireMatch(AccountBindings::binding($l['account']));
+            if ($stamp!==$l['stamp'] || $this->recordGate&&!($this->recordGate)($l)
+                || RegistrationDns::registrarDns($l['domain'])!==false) { throw new ReadDeferred('Observation authority changed.'); }
+            ObservationRecords::saveLists($l['domain'],array_intersect_key($lists,['dns'=>true,'srv'=>true]),$this->clock->now(),$port->observationCapabilities());
+        });
+        $d->refresh();
     }
     /** Under the holding locks: the binding and stamp this read works under, the transfer attempt to reconcile, and which records it may read. */
     private function lockedAuthority(Domain $seed, bool $readRecords, ?\Closure $current): array

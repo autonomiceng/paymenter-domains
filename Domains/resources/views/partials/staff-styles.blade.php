@@ -60,6 +60,11 @@
 .fi-ta-text-item.domains-person,.domains-person>.fi-ta-text-item{max-width:24ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .domains-cut{display:block;white-space:normal;overflow-wrap:break-word}
 .domains-name-cell{display:block;white-space:nowrap}
+.fi-ta-text-description:has(>.domains-owner-step){display:none}
+@media(max-width:639px){
+.domains-owner-only,.domains-note-cell a:has(.domains-owner-only){display:none}
+.fi-ta-text-description:has(>.domains-owner-step){display:block;white-space:nowrap;font-family:var(--font-sans,system-ui)}
+}
 .domains-list-note{white-space:normal}
 a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-list-note)>.fi-ta-text-item{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 {{-- Filament draws each table text item as a line-clamp -webkit-box, which paints no "...". Ours are plain blocks. --}}
@@ -177,16 +182,21 @@ td.domains-history-detail{min-width:20rem}
 :where(.domains-panel-row-k){grid-column:1/-1;min-width:0;color:var(--panel-fg-2,inherit)}
 :where(.domains-panel-row-v){min-width:0;overflow-wrap:anywhere}
 .domains-panel-row-v .domains-demo-tag{display:inline-block;margin-inline-start:8px;padding:0 5px;border-radius:4px;font-size:11px;font-weight:500;line-height:16px;white-space:nowrap;vertical-align:1px}
-{{-- The DNS records row by place (management/dns-places): one line per place, its state beside the name and its own control at the end. --}}
+{{-- The history rail can leave the DNS row as narrow as a phone even on a desktop. --}}
+:where(.domains-panel-row:has(.domains-places)){container:domains-dns / inline-size}
 :where(.domains-places){display:grid;margin:0;padding:0;list-style:none}
-:where(.domains-panel-row-v:has(>.domains-places)){grid-column:1/-1}
-@media(min-width:40rem){:where(.domains-panel-row-v:has(>.domains-places)){grid-column:2/-1}}
+:where(.domains-panel-row-v:has(>.domains-places)){grid-column:2/-1}
 :where(.domains-places>li){display:grid;grid-template-columns:minmax(0,12.5rem) minmax(0,1fr) auto;column-gap:16px;align-items:center;min-height:44px;padding:6px 0}
 :where(.domains-places>li+li){border-top:1px dashed var(--panel-line-soft,color-mix(in srgb,currentColor 20%,transparent))}
 :where(.domains-places .domains-muted){color:var(--panel-fg-2,inherit)}
 :where(.domains-places .domains-panel-sub){display:block}.domains-places .domains-panel-sub[data-domains-tone=warn]{color:var(--panel-warn,var(--warning-500))}
 :where(.domains-places .domains-row__a,.domains-places .domains-row__a .fi-ac){display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px}
-@media(max-width:39.99rem){:where(.domains-places>li){grid-template-columns:minmax(0,1fr) auto}:where(.domains-places>li>:nth-child(2)){grid-area:2/1}:where(.domains-places>li>.domains-row__a){grid-area:1/2/span 2}}
+@container domains-dns (max-width:39.99rem){
+    :where(.domains-panel-row-v:has(>.domains-places)){grid-column:1/-1}
+    :where(.domains-places>li){grid-template-columns:minmax(0,1fr) auto}
+    :where(.domains-places>li>:nth-child(2)){grid-area:2/1}
+    :where(.domains-places>li>.domains-row__a){grid-area:1/2/span 2}
+}
 :where(.domains-panel-row-a,.domains-panel-row-a .fi-ac){display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px}
 :where(.domains-panel-row-a:empty){display:none}
 :where(.domains-panel-row-a a.fi-ac-link-action){min-width:24px;min-height:24px}
@@ -194,9 +204,15 @@ td.domains-history-detail{min-width:20rem}
 @media (pointer:coarse), (max-width:39.99rem){
     :where(.domains-panel-row-a a.fi-ac-link-action){min-width:44px;min-height:44px}
 }
+{{-- Put navigation below the value so it never takes width from the name. The label stays in its usual column. --}}
+.domains-panel-row[data-domains-row=fact]:has(>.domains-panel-row-a a.fi-ac-link-action[href])>:is(.domains-panel-row-v,.domains-panel-row-a){grid-column:2/-1}
+.domains-panel-row[data-domains-row=fact]>.domains-panel-row-a:has(a.fi-ac-link-action[href]){justify-self:start;justify-content:flex-start}
+@media(max-width:39.99rem){
+    .domains-panel-row[data-domains-row=fact]:has(>.domains-panel-row-a a.fi-ac-link-action[href])>:is(.domains-panel-row-v,.domains-panel-row-a){grid-column:1/-1}
+}
 {{-- One action on a phone sits beside the label and the value, centred on the row. Real specificity, so a skin can't put it back beside the value alone. --}}
-@media(max-width:39.99rem){.domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns)):has(>.domains-panel-row-a:not(:empty))>.domains-panel-row-k{grid-column:1}
-.domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns))>.domains-panel-row-a:not(:empty){grid-area:1/2/span 2;align-self:center}}
+@media(max-width:39.99rem){.domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns),:has(>.domains-panel-row-a a.fi-ac-link-action[href])):has(>.domains-panel-row-a:not(:empty))>.domains-panel-row-k{grid-column:1}
+.domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns),:has(>.domains-panel-row-a a.fi-ac-link-action[href]))>.domains-panel-row-a:not(:empty){grid-area:1/2/span 2;align-self:center}}
 {{-- Two actions on a phone: their own line under the value, from the left. Real specificity, so a skin's end alignment can't put them back beside the value. --}}
 @media(max-width:39.99rem){.domains-panel-row[data-domains-actions]>.domains-panel-row-a,.domains-panel-row[data-domains-actions]>.domains-panel-row-a .fi-ac{grid-column:1/-1;justify-content:flex-start}}
 :where(.domains-panel-nw){white-space:nowrap}:where(.domains-panel-nw .domains-help){display:inline-flex;vertical-align:middle}

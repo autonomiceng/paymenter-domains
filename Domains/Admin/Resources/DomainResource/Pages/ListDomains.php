@@ -3,8 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages;
 use Carbon\CarbonImmutable;
-use Filament\Actions\Action;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\{Admin\Resources\DomainResource, Registrars\Dispatch\Accounts, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{NavigationCount, Sheet, StaffTabs};
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
@@ -31,11 +31,6 @@ class ListDomains extends RecordListPage
     public function getBreadcrumbs(): array { return []; }
     public function getSubNavigation(): array { return StaffTabs::domains('All domains'); }
     protected function head(): Head { return Head::make('Domains', Reader::Staff); }
-    protected function actions(): array
-    {
-        return [Action::make('adopt')->label('Import domains')->url(DomainResource::getUrl('adopt'))
-            ->visible(fn (): bool => Staff::can(Staff::ADOPT_PREVIEW))];
-    }
     /** Each held registrar account says what its paid orders wait for, with its request. A section starts with its one
      * notice, so each account gets its own section. */
     protected function notices(): array
@@ -97,12 +92,21 @@ class ListDomains extends RecordListPage
     public function rendering(): void
     {
         parent::rendering();
+        // On a phone the domain stays in view when the Note scrolls away.
+        $this->getTable()->getColumn('domain')->description(function (Domain $record): ?HtmlString {
+            $owner=$this->note($record)['owner'];
+            return $owner ? new HtmlString('<span class="domains-owner-step">'.implode('<br>',array_map('e',$owner)).'</span>') : null;
+        });
         $this->getTable()->getColumn('note')->extraAttributes(['class'=>'domains-note-two'],merge:true)->formatStateUsing(function(?string $state,Domain $record) {
             $suspected=self::suspected($record);
             if ($suspected===null) { return DomainDecisions::UNREADABLE; }
             if (!$suspected) {
-                $clause=\Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote::clause($state,$this->status($record)['request']??null); $next=$this->note($record)['next'];
-                return $next===null?$clause:new \Illuminate\Support\HtmlString(e($clause).'. '.view('domains::components.panel.fact',['fact'=>Fact::next($next,'Next check')])->render());
+                ['owner'=>$owner,'task'=>$task,'next'=>$next]=$this->note($record);
+                if (!$owner && $next===null) { return $task; }
+                if ($owner && !$task && $next===null) { return new HtmlString('<span class="domains-owner-only">'.e($state).'</span>'); }
+                $prefix=$owner ? '<span data-domains-wide>'.e(implode(' · ',$owner)).($task?' · ':'').'</span>' : '';
+                $when=$next===null?'':'. '.view('domains::components.panel.fact',['fact'=>Fact::next($next,'Next check')])->render();
+                return new HtmlString($prefix.e($task).$when);
             }
             $cause=DomainDecisions::alertCause('departure_review',$record);$delayed=\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::attention($record,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp())['state']==='delayed';
             return new \Illuminate\Support\HtmlString(($delayed?Value::state(State::Delayed,Reader::Staff,'Check the departure. Expires '.(Fact::day($record->provider_expires_at)?->text??'unknown').'.'):Value::fact(Fact::entered($cause)))->toHtml());

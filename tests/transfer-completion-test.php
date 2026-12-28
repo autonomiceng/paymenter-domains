@@ -239,6 +239,15 @@ foreach(['finality','fee','refund','reference','stale','permission','not_process
 }
 $settings->run($review($r),$answer($r),$clock->now());$r->refresh();
 same(null, MoneyFacts::returnOf($r), 'The final Enom answer leaves the payment for Staff Credit');
+same(null, $refunds->creditRejected($r->id), 'Automatic recovery cannot approve the first return of a rejected transfer');
+Illuminate\Support\Facades\Auth::setUser($staff);
+same('credit', RequestNotice::for($r)['action'] ?? null, 'The rejected transfer offers the first refund beside its review state');
+require_once __DIR__.'/Support/staff-panel.php';
+staffPanel();app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
+$refundPage=\Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$r->id]);
+$refundPage->assertSuccessful();
+$refundPage->assertActionVisible('credit');
+same(null,MoneyFacts::returnOf($r->fresh()),'Offering a refund does not return money');
 expect(!array_key_exists('epp', $r->payload), 'A final registrar rejection clears the code before Staff Credit');
 $staffCredit($r); $r->refresh();
 same(['rejected','transfer_rejected','cancelled'],[$r->state,$r->domain->status,$r->domain->service->status],'Staff Credit closes the native service');

@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomPurchaseS
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Capabilities, Capability, Environment, RequestContext, Support,
 };
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, ReadFailure, ReadRefusal};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, ManagementCommand as M, ProtocolResult, ReadCommand as R, ResponseParser};
 final class Management extends ManagementProtocol
@@ -90,15 +90,24 @@ final class Management extends ManagementProtocol
         $out=parent::discover($r,$c);
         $this->owned($r,$c,$c->observationReply($r->name,R::Info->value));
         $out['glue']['records']=array_filter($knownGlue,fn($ip)=>$ip!=='');
-        foreach (['dns'=>R::Hosts,'srv'=>R::Srv,'ds'=>R::Ds] as $kind=>$command) {
+        $lists=['dns'=>R::Hosts,'srv'=>R::Srv];
+        $saved=$r->action==='saved_dns';
+        if (!$saved && \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns::delegation('enom',$r->payload()['nameservers']??[])===false) {
+            $out['not_applicable']=array_keys($lists);
+            $lists=[];
+        }
+        foreach ($lists+($saved?[]:['ds'=>R::Ds]) as $kind=>$command) {
             try {
                 $v=$this->get($r,$c,$command);
-                $out[$kind]=['state'=>'complete','records'=>ManagementRead::records($v,$kind)];
+                $out[$kind]=['state'=>'complete','records'=>ManagementRead::records($v,$kind,saved:$saved)];
             } catch (\Throwable $error) {
+                // The two saved lists are independent. A refusal stops further calls but leaves a completed list usable.
+                if ($saved && $error instanceof ReadRefusal && $out['dns']['state']==='complete') { return $out; }
                 if ($error instanceof CaaRecords) { $out[$kind]['caa']=true; }
                 if (!ReadFailure::family($out,$kind,$error)) { return $out; }
             }
         }
+        if ($saved) { return $out; }
         $limit=max(0,min(13,$maxGlueReads,$c->budget->remaining()-$reservedReads));
         foreach (array_slice($knownGlue,0,$limit,true) as $host=>$prior) {
             try {
@@ -142,7 +151,7 @@ final class Management extends ManagementProtocol
             if ($p['target']) { foreach (['@','www'] as $name) { $p['records'][]=['name'=>$name,'type'=>'URL','address'=>$p['target']]; } }
         }
         if(in_array($a,['dns','srv'],true)) {
-            $rows=ManagementRead::records($this->get($r,$c,$a==='dns'?R::Hosts:R::Srv),$a); $this->preparedRecords=[$a=>['records'=>$rows]]; if(ManagementInput::digest($rows,$a)!==$p['preimage_digest']){throw new \DomainException('DNS preimage changed.');}
+            $rows=ManagementRead::records($this->get($r,$c,$a==='dns'?R::Hosts:R::Srv),$a,saved:true); $this->preparedRecords=[$a=>['records'=>$rows]]; if(ManagementInput::digest($rows,$a)!==$p['preimage_digest']){throw new \DomainException('DNS preimage changed.');}
             if($a==='srv'){$p['host_ids']=SrvRecords::ids($rows,$p['records']);}
         }
         if(str_starts_with($a,'glue_')) {

@@ -15,6 +15,7 @@ $other = explode(' ', implode(' ', [
     'accounts business_choices complimentary_accounts dns_templates domains enom_live_calls events native_intents',
     'obligation_alerts observation_work operation_attempts operation_evidence operation_steps operations prices',
     'public_read_pool read_budgets runtime_turns sales_policies tlds user_deletions',
+    'contact_verify contact_suspended',
     'credit_removed dispute_credit_applied domain_departed domain_expired domain_expiring domain_order_refunded',
     'transfer_code_ transfer_code_paid transfer_code_reminder pre_cancel_note_id',
     'check check_notice confirm credited_minor failed_form notice offer_rows offers price quote quoted_total refused',

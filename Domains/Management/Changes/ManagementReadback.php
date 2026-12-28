@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, Read
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ProfileContactOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\RequestAlerts;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ContactCheck, ObservationProjection, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, ReadToken};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
@@ -152,7 +152,7 @@ trait ManagementReadback
             if ($known || $privacy && $terminal) {
                 // The change may have met the requirement, but only a fresh registrar check can lift a suspension.
                 if ($known && isset($projection['facts']['verification']) && self::movesVerification($op)) {
-                    $projection['facts']['verification']=['required'=>null,'suspension'=>$projection['facts']['verification']['suspension']??null];
+                    $projection['facts']['verification']=ContactCheck::stale($projection['facts']['verification']);
                 }
                 $section = ManagementProgress::setting($op->action);
                 if (in_array($section, ['nameservers','lock','privacy'], true)) { $projection['sections'][$section]=ObservationProjection::section($l['domain'],$entry); }

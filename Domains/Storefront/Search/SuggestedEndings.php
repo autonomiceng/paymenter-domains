@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Storefront\Search;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
 
@@ -17,13 +18,22 @@ final class SuggestedEndings
     /** The most cards the names under the large one take. */
     public const CARDS = 9;
 
-    /** @return list<string> the saved endings, or the default when none are saved or the saved row can't be read */
-    public static function saved(): array
+    /** @return list<string> Staff can save any order, including an empty list. Only the default follows the shop. */
+    public static function saved(?array $onSale = null): array
     {
         try {
             $row = self::row()->first();
-            return $row === null ? self::DEFAULT : self::normalize(json_decode((string) $row->value, true, 4, JSON_THROW_ON_ERROR));
+            if ($row !== null) { return self::normalize(json_decode((string) $row->value, true, 4, JSON_THROW_ON_ERROR)); }
         } catch (\Throwable) { return self::DEFAULT; }
+        $onSale ??= self::onSale();
+        return array_slice(array_values(array_unique([...array_intersect(self::DEFAULT, $onSale), ...$onSale])), 0, self::MOST);
+    }
+
+    /** @return list<string> Registration choices for the settings page, as on the search page. */
+    public static function onSale(): array
+    {
+        return array_column(array_filter(rescue(fn () => app(Storefront::class)->endings(), [], false),
+            static fn (array $row) => $row['terms'] !== []), 'tld');
     }
 
     /** @param array<mixed> $endings as staff typed them, with or without the leading dot */
@@ -44,7 +54,7 @@ final class SuggestedEndings
      */
     public static function first(array $onSale): ?string
     {
-        return array_values(array_intersect(self::saved(), $onSale))[0] ?? $onSale[0] ?? null;
+        return array_values(array_intersect(self::saved($onSale), $onSale))[0] ?? $onSale[0] ?? null;
     }
 
     /**
@@ -55,7 +65,7 @@ final class SuggestedEndings
      */
     public static function checks(array $onSale, string $typed): array
     {
-        $order = array_values(array_unique([$typed, ...self::saved()]));
+        $order = array_values(array_unique([$typed, ...self::saved($onSale)]));
         return array_slice(array_values(array_intersect($order, $onSale)), 0, self::MOST);
     }
 

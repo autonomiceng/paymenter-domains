@@ -37,12 +37,27 @@ final class ReminderTemplates
         $transfer=['enabled'=>true,'mail_enabled'=>'force','in_app_enabled'=>'never','in_app_url'=>'{{ $domain_url }}',
             'in_app_title'=>'Enter the auth code for {{ $domain }}','in_app_body'=>'Enter it by {{ $deadline }}.',
             'edit_preference_message'=>'Auth code reminders'];
+        $contact=['enabled'=>true,'mail_enabled'=>'force','in_app_enabled'=>'never','in_app_url'=>'{{ $domain_url }}',
+            'in_app_title'=>'Verify the contact email for {{ $domain }}','in_app_body'=>'Follow the link in your latest verification email.',
+            'edit_preference_message'=>'Contact email verification'];
+        $find=<<<'BLADE'
+
+
+@if($verification_subject)Look for **{{ $verification_subject }}**@if($address) in {{ $address }}@endif. @elseif($address)Check {{ $address }}. @endif Check spam too.@if($verification_subject) One message may cover several domains.@endif
+
+If you can’t find the message, @if($support_url)<a href="{{ $support_url }}">contact support</a>.@else contact support.@endif
+BLADE;
+        $find.="\n\n".$button('domain_url','View domain');
         $cutoff="Enter it by **{{ \$deadline }}**.\n\n".$button('domain_url','Enter auth code')."\n\n".self::RETURNED;
         $paid="@if(\$renewal['card'])We hadn't renewed the domain, so we started a {{ \$renewal['card'] }} refund to your original payment method.@if(\$renewal['credit']) We added {{ \$renewal['credit'] }} to your account credit.@endif @elseif(\$renewal['credit'])"
             ."We hadn't renewed yet, so the {{ \$renewal['amount'] }} you paid is now account credit.@endif ";
         // True in every state without invoice or auto-renew facts, so it names neither. While renewal invoices are paused it says so.
         $plain=static fn(string $line,string $end=''):string=>'@elseif($plain ?? false)'.$line."@if(\$paused ?? false)Your domain hasn't been renewed yet. ".RenewalPayment::PAUSED." To renew now, visit the domain page or open a ticket.@else This domain hasn't been renewed yet. ".self::RENEW.'@endif'.$end;
         return [
+            'domains_contact_verify'=>$contact+['name'=>'Contact email verification','subject'=>'Verify the contact email for {{ $domain }} before {{ $deadline }}',
+                'body'=>"# Verify the contact email for {{ \$domain }}\n\nFollow the link in your latest verification email before **{{ \$deadline }}**. Otherwise, your website and email will stop working.".$find],
+            'domains_contact_suspended'=>$contact+['name'=>'Domain suspended for contact verification','subject'=>'{{ $domain }} is suspended',
+                'body'=>"# Restore {{ \$domain }}\n\nFollow the link in your latest verification email. Your website and email are suspended.".$find],
             // ICANN requires both expiry notices, so customers can't turn off their email.
             'domains_domain_expiring'=>array_replace($common,['mail_enabled'=>'force','name'=>'Domain expiring soon','subject'=>'{{ $domain }} expires on {{ $expires }}',
                 'in_app_title'=>'{{ $domain }} expires in {{ $days }} {{ $days === 1 ? \'day\' : \'days\' }}',

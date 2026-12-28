@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
-    HoldingReadRetry, ObservationProjection, ObservationWork, ReadState, ReadStates,
+    ContactCheck, HoldingReadRetry, ObservationProjection, ObservationWork, ReadState, ReadStates,
 };
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates, OwnedDomains, PendingOrder};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts,RequestRows};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts,ListNote,RequestRows};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -211,7 +211,9 @@ final class DomainDecisions
             $f['DNS records']=[...Facts::row($partial?Missing::NOT_READ:($saved!==null?DomainSheet::saved($saved):DomainSheet::saved($count).($answers?' at '.($registrar??'the registrar'):'')),sub:$saved!==null?null:$services),'asOf'=>$sections['dns']['at']??null,'saved'=>$saved,'total'=>$partial?Missing::NOT_READ:DomainSheet::saved($count+$srv)];
         } elseif ($profile?->separateSrv) {
             $limit=ObservationRecords::limitNotice($d);
-            $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??(empty($families['initial_read_pending'])&&Staff::can('admin.domains.manage')?'Use Sync now to read them.':null));
+            // With external nameservers the editor reads the saved records. Sync skips them.
+            $canSync=empty($families['initial_read_pending']) && Staff::can('admin.domains.manage') && RegistrationDns::registrarDns($d)!==false;
+            $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??($canSync?'Use Sync now to read them.':null));
         }
         $p=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d)['forwarding']??[];
         $forward=OwnerRecords::forwarding($d,$records,$p);
@@ -319,7 +321,10 @@ final class DomainDecisions
         unset($order['unpaid']);
         [$state,$reason]=PendingOrder::orderStatus(DomainStates::managed($d,$op,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now())),$d,$order);
         $shared=['key'=>DomainStatus::key($state),...DomainStatus::for($state,$reason)];
-        if (in_array($state,DomainStatus::CONTACT,true)) { $shared=[...$shared,'owner'=>$shared['reason'],'reason'=>null]; }
+        if (in_array($state,DomainStatus::CONTACT,true)) {
+            $unknown=ContactCheck::of(ObservationRecords::verification($d))===ContactCheck::DeadlineUnknown;
+            $shared=[...$shared,'owner'=>$shared['reason'],'reason'=>null,'deadline_unknown'=>$unknown];
+        }
         if ($inputs['late']) { return StaffDomainStatus::late($shared); }
         return StaffDomainStatus::for($shared,$state,$d,$op,$inputs['alerts'],$inputs['renewal'],$inputs['waiting'],$inputs['orders_off']??false,$inputs['accounts']??null,$inputs['release']??null);
     }
@@ -332,8 +337,8 @@ final class DomainDecisions
     { return implode(' ',array_map(StaffDomainStatus::sentence(...),array_filter([$status['reason'],$status['step']])))?:null; }
     /** The Note in the Domains list: the status line, or what a sync problem needs. $act: staff have a job here, so the note is amber.
      * 'next': when the automatic check this note waits on runs (a failed read's daily retry, or the request's registrar check), a time the list shows after it.
-     * The Registrar column is hidden by default, so a missing registrar account leads the note. $read: the domain's read state, else read here.
-     * @return array{text:?string,act:bool,next:?int} */
+     * An owner step leads even when staff have a separate task. $read: the domain's read state, else read here.
+     * @return array{text:?string,owner:list<string>,task:?string,act:bool,next:?int} */
     public static function note(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadState $read=null): array
     {
         $line=self::statusLine($status); $retry=self::retry($sync,$noAccount,$d,$read);
@@ -342,8 +347,14 @@ final class DomainDecisions
         $text=match(true) { $line!==null=>$sync==='failed'&&!str_contains($line,'Sync ')&&$retry===null?'Sync stopped. '.$line:$line,
             $retry!==null=>$retry->reason,$sync==='failed'=>'Sync stopped. '.StaffDomainSync::stoppedStep($d,' on the domain'),
             $sync==='paused'=>'Sync paused.',default=>null };
-        // The owner's contact step fills only a Note with nothing of its own, so it never takes a staff item's place, link or next check.
-        return ['text'=>$noAccount?trim(self::NO_ACCOUNT.' '.$text):$text??$status['owner']??null,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:$status['next']??null];
+        // Keep the full reason in the column state. Only the displayed clause needs to fit beside the owner step.
+        if ($noAccount) { $text=trim(self::NO_ACCOUNT.' '.$text); }
+        $deadline=($status['deadline_unknown']??false)?DomainPage::UNKNOWN_DEADLINE:null;
+        $owner=array_values(array_filter([$status['owner']??null,$deadline]));
+        $task=ListNote::clause($text,$status['request']??null);
+        if ($owner && $task==='The registrar read failed') { $task='Sync failed'; }
+        $note=implode(' · ',array_filter([...$owner,$text]));
+        return ['text'=>$note?:null,'owner'=>$owner,'task'=>$task,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:$status['next']??null];
     }
     /** Whether the Note asks staff to act (note()'s act), without its words: the Needs attention filter and count read only this. */
     public static function act(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadState $read=null): bool
@@ -351,7 +362,7 @@ final class DomainDecisions
     /** $retries: a stopped sync retries daily, which needs nothing from staff. */
     private static function acts(array $status, ?string $sync, bool $noAccount, bool $retries): bool
     {
-        if ($noAccount) { return true; }
+        if ($noAccount || ($status['deadline_unknown']??false)) { return true; }
         $line=self::statusLine($status);
         return match(true) { $line!==null=>$sync==='failed'&&!str_contains($line,'Sync ')&&!$retries||$status['act'], $retries=>false, default=>$sync==='failed' };
     }

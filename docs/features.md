@@ -90,6 +90,7 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 - dns.hosting-added: Switch to our nameservers when hosting is added later. (no test yet)
 - dns.places: See every place that keeps DNS records, the one in use first.
 - dns.control-panel: Open the control panel from the domain, signed in when the hosting supports it.
+- dns.prepare: Open the registrar’s current records and prepare them before switching nameservers.
 - dns.registrar: Switch to the DNS records saved at the registrar.
 - dns.add: Add a DNS record, and the others stay.
 - dns.srv: Add an SRV record, and the others stay.
@@ -114,6 +115,7 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 - staff.history: See the history the customer sees, with who made each change.
 - staff.sync: Read a domain from the registrar again with Sync now.
 - staff.sync-resume: Start the reads of a domain again after they stopped.
+- staff.dns-prepare: Open the registrar’s current records and prepare them for a customer before switching nameservers.
 - staff.dns: Change a customer's DNS records.
 - staff.srv: Change a customer's SRV records.
 - staff.nameservers: Change a customer's nameservers.

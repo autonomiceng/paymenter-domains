@@ -117,6 +117,7 @@ class ViewOperation extends RecordDetailPage
         $actions=array_filter($this->operationActions(),fn(Action $a)=>in_array($a->getName(),$more,true));
         return [Sheet::more($actions)];
     }
+    public function creditAction(): Action { return $this->pageAction('credit'); }
     public function refundAction(): Action { return $this->pageAction('refund'); }
     public function approve_chargeAction(): Action { return $this->pageAction('approve_charge'); }
     public function recheckAction(): Action { return $this->pageAction('recheck'); }
@@ -146,7 +147,7 @@ class ViewOperation extends RecordDetailPage
         $delayed=$transferChecks && TransferChecks::delayedTransfer($op);
         $waiting=$transferChecks && in_array($notice['action']??null,['recheck','resume_reads'],true) && ($transferChecks['manual_queued'] || $transferChecks['checking']
             || ($delayed && ($notice['action']??null)==='recheck' && $transferChecks['next_at']!==null && !$transferChecks['due']));
-        $lead=!$waiting && $action?->isVisible()?Sheet::button($action,$notice['action']==='refund'?'danger':'gray'):null;
+        $lead=!$waiting && $action?->isVisible()?Sheet::button($action,in_array($notice['action'],['refund','credit'],true)?'danger':'gray'):null;
         $check=null;
         if (!$lead && in_array($notice['action']??null,[HistoryRecovery::NAME,'approve_charge'],true) && ($read=RequestOffers::statusAction($op))) {
             $statusAction=$this->getAction($read,false);
@@ -237,8 +238,9 @@ class ViewOperation extends RecordDetailPage
                 $payment[]=$fix?->isVisible()?$row->actions(Sheet::button($fix)):$row;
             }
         } elseif ($check!==null) { $review[]=Row::make('Registrar reply',RequestRows::text(null,cause:DomainDecisions::nextStep($facts['unreadable'])))->actions($check); }
+        $retryOnly=isset($notice['next_try']) && !$lead && !$transferChecks && count($review)===1 && Section::isNotice($review[0]);
         return [
-            ...($review===[]?[]:[Section::make($transferChecks!==null?'Registrar checks':'Review',$review)]),
+            ...($review===[]?[]:[$retryOnly?Section::notice($review[0]):Section::make($transferChecks!==null?'Registrar checks':'Review',$review)]),
             Section::make('Request',$request),
             ...($payment===[]?[]:[Section::make('Payment',$payment)]),
         ];
@@ -252,7 +254,7 @@ class ViewOperation extends RecordDetailPage
         $handoff=isset($notice['fallback']) && (!$lead || $lead->getName()!==($notice['primary']??$notice['action']??null));
         $line=$handoff?$notice['fallback']:($notice['title']??null);
         $due=null;
-        foreach (['next_check'=>'Next check','answer_after'=>'Record answer after','next_try'=>'Next try'] as $key=>$label) {
+        foreach (['next_check'=>'Next check','answer_after'=>'Record answer after','next_try'=>'Next automatic retry'] as $key=>$label) {
             if (isset($notice[$key])) { $due=[$label,$notice[$key]]; break; }
         }
         if (isset($notice['transfer'])) {

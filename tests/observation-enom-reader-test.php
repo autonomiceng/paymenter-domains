@@ -33,20 +33,33 @@ $discovered=$ns15->discover($request,$ctx());
 ObservationRecords::save($d->fresh(),$discovered,$clock->now(),$ns15->observationCapabilities());
 same(null,\Paymenter\Extensions\Servers\Domains\Management\Records\RecordInventory::firstIncomplete(ObservationRecords::current($d->fresh())),'Successful bounded partial Enom glue is sufficient');
 $good=$d->fresh()->observation['records'];
-foreach (['Pending Suspension'=>'2027-01-04','Unverified'=>null,'Suspended'=>null,'Verified'=>null,'unread'=>null] as $status=>$due) {
-    $reader=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader($b,static function($origin,$cmd,$p,$timeout)use($exchange,$xml,$status,$d,$due){
+$date='1/4/2027 7:35:57 AM';
+foreach ([
+    ['Unverified','',false,'active'],
+    ['Unverified',$date,true,'verify_email'],
+    ['Pending Suspension',$date,true,'verify_email'],
+    ['Pending Suspension','',true,'verify_email'],
+    ['Unverified','2/30/2027',true,'verify_email'],
+    ['Suspended','',true,'suspended'],
+    ['Verified','',false,'active'],
+    ['unread','',null,'active'],
+] as [$status,$raw,$required,$expected]) {
+    $due=$raw===$date?'2027-01-04':null;
+    $reader=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader($b,static function($origin,$cmd,$p,$timeout)use($exchange,$xml,$status,$d,$raw){
         if ($cmd!=='RAA_GetInfo') { return $exchange($origin,$cmd,$p,$timeout); }
         same(['DomainName'=>$d->domain],$p,'Check the observed domain');
-        return $status==='unread'?'invalid':$xml($cmd,'<Domain>'.$d->domain.'</Domain><VerificationStatus>'.$status.'</VerificationStatus>'.($status==='Unverified'?'<EmailAddress>raa@example.com</EmailAddress>':'').'<IsSuspended>'.($status==='Suspended'?'True':'False').'</IsSuspended><ToBeSuspendedDate>'.($due?'1/4/2027 7:35:57 AM':'').'</ToBeSuspendedDate>');
+        return $status==='unread'?'invalid':$xml($cmd,'<Domain>'.$d->domain.'</Domain><VerificationStatus>'.$status.'</VerificationStatus>'.($status==='Unverified'?'<EmailAddress>raa@example.com</EmailAddress>':'').'<IsSuspended>'.($status==='Suspended'?'True':'False').'</IsSuspended><ToBeSuspendedDate>'.$raw.'</ToBeSuspendedDate>');
     });
+    if ($status==='Pending Suspension' && $due) { $dated=$reader; }
     $state->calls=[];$context=$ctx(); $batch=$reader->discover($request,$context);
     same(count($state->calls)+1,$context->exchanges(),'The verification read consumes a call');
     ObservationRecords::save($d->fresh(),$batch,$clock->now(),$reader->observationCapabilities());
     ObservationProjection::save($d->fresh(),new DomainSnapshot($b,$d->domain,true),TransferStatus::Unknown,$clock->now(),$batch['verification']??null);
     $verification=ObservationRecords::verification($d->fresh());
-    $required=match($status){'Verified'=>false,'unread'=>null,default=>true};
+    same($expected,\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::managed($d->fresh(),null,30)[0],$status.' '.$raw);
+    same($required && !$due && $status!=='Suspended',$verification['deadline_unknown']??false,'Only an unreadable or missing suspension date needs staff');
     // Only the verification reply names where the link went. The registrant address from Contacts is never put in its place.
-    same([$required,$status==='Unverified'?'raa@example.com':null,$due,$status==='Suspended'? 'email':null],
+    same([$required,$required && $status==='Unverified'?'raa@example.com':null,$due,$status==='Suspended'? 'email':null],
         [$verification['required']??null,$verification['email']??null,$verification['due']??null,$verification['suspension']??null],$status);
 }
 // Enom sends its auto-renew setting twice. When the two disagree neither is believed, on a refresh or on the check after a change.
@@ -86,14 +99,22 @@ $optional=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationR
 });
 $clock->instant=$clock->now()->modify('+61 seconds');
 $code=(new DomainObservation($readBindings,$clock,$budget,observationReader:fn()=>$optional))->run($d->id);
-same([true,'refreshed',$clock->now()->format(DATE_ATOM),[]],[$deferred,$code,$d->fresh()->observation['records']['last_complete_at'],ObservationRecords::verification($d->fresh())],'Deferring verification preserves the finished refresh');
-$refresh=static function(?array $answer,bool $asked)use($d,$b,$clock):array {
-    ObservationProjection::save($d->fresh(),new DomainSnapshot($b,$d->domain,true),TransferStatus::Unknown,$clock->now(),$answer,$asked);
+same([true,'refreshed',$clock->now()->format(DATE_ATOM)],[$deferred,$code,$d->fresh()->observation['records']['last_complete_at']],'Deferring verification preserves the finished refresh');
+$stale=ObservationRecords::verification($d->fresh());
+same([true,null,null,null],[$stale['required'],$stale['email'],$stale['due'],$stale['checked_at']],'A missed check keeps the warning without sending to an old destination');
+$refresh=static function(?array $answer)use($d,$b,$clock):array {
+    ObservationProjection::save($d->fresh(),new DomainSnapshot($b,$d->domain,true),TransferStatus::Unknown,$clock->now(),$answer);
     return ObservationRecords::verification($d->fresh());
 };
-$refresh(['required'=>true,'suspension'=>'email','email'=>'prior@example.com','due'=>null],true);
-same(['required'=>true,'suspension'=>'email','email'=>null,'due'=>null],$refresh(null,true),'A check without an answer lifts no suspension');
-same([],$refresh(null,false),'A refresh that asks nothing claims no suspension');
+$legacy=$d->fresh()->observation;
+$legacy['facts']['verification']=['required'=>true,'suspension'=>null,'due'=>'2027-01-04','email'=>'prior@example.com'];
+$d->update(['observation'=>$legacy]);
+$aged=$refresh(null);
+same(['verify_email',null,null],[\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::managed($d->fresh(),null,30)[0],
+    $aged['email'],$aged['due']],'A missed first refresh after upgrade hides stale details and preserves a dated warning');
+$suspended=$refresh(['required'=>true,'suspension'=>'email','email'=>'prior@example.com','due'=>null]);
+$missed=$refresh(null);
+same(['email',null,null,$suspended['request']],[$missed['suspension'],$missed['email'],$missed['checked_at'],$missed['request']],'A check without an answer lifts no suspension and starts no new request');
 $future=$d->fresh()->observation;$future['records']['at']=$clock->now()->modify('+1 hour')->format(DATE_ATOM);$d->update(['observation'=>$future]);
 same(null,ObservationRecords::current($d->fresh(),$clock->now()),'Future inventory grants no current authority');
 
@@ -110,5 +131,13 @@ $status=ObservationProjection::recordStatus($d->fresh(),$clock->now());
 same('Updated',$status['settings']['contacts']['facts']['contacts']['registrant']['first_name']??null,'Sync saves fresh contacts despite rejected glue');
 same(['complete','complete','complete'],array_column($status['settings'],'state'),'Independent settings stay complete');
 same(['glue','unknown',[]],[$status['failed_family'],$status['families']['glue']['state'],$status['families']['glue']['records']],'Rejected glue stays unknown and requires a fresh read');
+
+// The confirming refresh reaches the native mail queue before the next scheduled sweep.
+require __DIR__.'/Support/reminder-mail.php';
+$clock->instant=$clock->now()->modify('+61 seconds');
+(new DomainObservation($readBindings,$clock,$budget,observationReader:fn()=>$dated))->run($d->id);
+$mail=\Illuminate\Support\Facades\Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->sole();
+same($d->domain,$mail->data['domain'],'The affected domain is named immediately');
+expect(!(new \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders($clock,$readBindings))->remind($d->id,contactOnly:true),'The sweep cannot repeat the immediate notice');
 
 $nativeSuccessful=true;echo "Versioned dedicated Enom records, partial contacts, last-good evidence and future refusal passed.\n";

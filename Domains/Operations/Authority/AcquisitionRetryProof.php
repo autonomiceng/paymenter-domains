@@ -190,7 +190,7 @@ final class AcquisitionRetryProof
             && !array_key_exists('execution', $op->cost ?? []) && !array_key_exists('actual', $op->cost ?? [])
             && !array_key_exists('dispatch_attempted_at', $op->policy ?? []);
     }
-    public const TEST_CAPACITY_CODES = ['enom_test_call_cap', 'enom_test_transfer_call_cap'];
+    public const TEST_CAPACITY_CODES = ['enom_test_call_cap', 'enom_test_transfer_call_cap', 'above_spend_limit'];
 
     /** Preflight holds that keep their unsent claim for a later release. */
     public const UNSENT_HOLDS=[...self::TEST_CAPACITY_CODES,'pre_send_interrupted','seal_authority_invalid','claim_authority_invalid',
@@ -201,7 +201,7 @@ final class AcquisitionRetryProof
     {
         $key = AcquisitionAttempt::key($op->action);
         if (!$key || $op->state !== 'held' || $op->completed_at !== null
-            || $op->safe_code !== ($op->action === 'transfer' ? 'enom_test_transfer_call_cap' : 'enom_test_call_cap')
+            || !in_array($op->safe_code, ['above_spend_limit', $op->action === 'transfer' ? 'enom_test_transfer_call_cap' : 'enom_test_call_cap'], true)
             || !RefundProof::registrarUnattempted($op, allowClaim: true)) { return null; }
         $send = OperationAttempts::purchaseSend($op, $lock);
         return $send->state === PurchaseSendState::Released ? OperationAttempts::testCapacityRefusal($send->latest, $lock) : null;

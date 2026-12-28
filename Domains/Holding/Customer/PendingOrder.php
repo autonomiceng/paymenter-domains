@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use App\Models\Invoice;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\Returns\ReturnOutcome, Presentation\RequestStatus};
@@ -70,6 +71,9 @@ final class PendingOrder
             !Profiles::of($d->registrar_key)?->implicitNameservers&&!isset($op->policy['owner_setup'])&&in_array($op->state,OperationEvent::CLAIMABLE,true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
             default => null,
         };
+        if ($invoice?->status==='paid' && in_array($op->safe_code,BalanceRetries::DAILY_LIMITS,true) && BalanceRetries::pending($op)) {
+            return ['state'=>'paid','kind'=>$kind,'next'=>null,'progress'=>'queued','waiting'=>true];
+        }
         return $invoice?->status==='paid'&&in_array($op->state,OperationEvent::OPEN,true)?['state'=>'paid','kind'=>$kind,'next'=>$next,...($next==='setup_required'&&$op->state!=='held'&&$op->action==='transfer'?['nameservers'=>true]:[]),'progress'=>$op->state,'retrying'=>$retrying,...($op->safe_code==='new_account_review_required'?['confirmation'=>true]:[]),...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(SavedCheck::exists($op)&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
     }
     /** Credit a lost dispute removed from this order's receipt cannot be spent, even when another order recorded the removal. */
@@ -94,6 +98,7 @@ final class PendingOrder
     {
         return match (true) {
             ($order['state']??null)==='cancelled' => ($order['unpaid']??false)||in_array($order['money'][0]??null,['refunded','credited','returned'],true)?['cancelled',null]:['needs_review','Order cancelled'],
+            $order['waiting']??false => [$d->status,null],
             ($order['state']??null)==='failed' => [$order['kind']==='transfer'?'transfer_rejected':'registration_rejected',null],
             $order['nameservers']??false => ['setup_required','Enter nameservers'],
             ($order['state']??null)==='paid'&&in_array($state[0],['awaiting_payment','awaiting_code'],true) => [in_array($order['next']??null,['setup_required','awaiting_code'],true)?$order['next']:$d->status,null],

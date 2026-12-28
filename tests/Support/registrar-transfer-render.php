@@ -33,6 +33,8 @@ expect(is_dir($out),'Render output exists');
 config(['domains.time_zone'=>'America/Los_Angeles']);
 panelTheme(getenv('PAYMENTER_TEST_FIXTURE'));
 
+writePanelPage($out.'/registrar-empty.html',Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$tlds[0]->server_id])->assertSuccessful());
+\Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::end();
 $op=$newTransfer(placeholderComFixtureName('staff-transfer-look-placeholder.com'));
 $sent=$clock->now()->modify('-8 days');
 $last=$clock->now()->modify('-1 day')->getTimestamp();

@@ -23,6 +23,12 @@ $q=new Query($binding,['net'],'register');$revision=fn()=>offerCommerceAsStaff(s
 $costs=[];
 foreach(['register','renew','transfer'] as $action){$costs[]=new Cost($action,1,true,'8.0000',\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$now,$now->modify('+1 day'));}
 $ports->apply(new FeedObserved($binding,'net',$costs),$revision());
+$ports->apply(Edit::defaults($binding, 'net', new Intent(defaultSell: true)), $revision());
+$a->refresh();
+$opening = ['registration'=>true, 'renewal'=>true, 'transfer'=>true];
+$review = $ready->review($a, $opening);
+same([], $review['failures'], 'A price without a selected seller needs no registry details to turn requests on');
+same($review, DB::transaction(fn() => $ready->review($a, $opening, true)), 'Activation checks the same selected offers under lock');
 $ports->apply(new FactsObserved($binding,'net',new Facts(['register'=>[1],'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$now->modify('+1 day'))),$revision());
 $ports->apply(Edit::override($binding,'net',new Intent(sell:true)),$revision());
 $ports->apply(Edit::seller($binding,'net',['register']),$revision());

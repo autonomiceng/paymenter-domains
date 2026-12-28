@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -18,7 +19,7 @@ final class OfferReadiness
     public function review(Account $a,array $features,bool $lock=false): array
     {
         if($lock){
-            if(\Illuminate\Support\Facades\DB::transactionLevel()===0){throw new \LogicException('Readiness locks require a transaction.');}
+            if(DB::transactionLevel()===0){throw new \LogicException('Readiness locks require a transaction.');}
             \App\Models\Server::whereKey($a->server_id)->lockForUpdate()->firstOrFail();
             $current=Account::where('server_id',$a->server_id)->lockForUpdate()->sole();
             AccountBindings::binding($a)->requireMatch(AccountBindings::binding($current));$a=$current;
@@ -27,6 +28,10 @@ final class OfferReadiness
         $defaults=OfferState::decode($a->catalogue_defaults);
         Tld::where('server_id',$b->serverId)->where('account_fingerprint',$b->fingerprint)
             ->orderBy('id')->chunkById(25,function($tlds)use($b,$features,$lock,$defaults,&$costs,&$failures):void {
+                $policies=DB::table('domains_sales_policies')->whereIn('tld',$tlds->pluck('tld'))->orderBy('tld')
+                    ->when($lock,fn($q)=>$q->lockForUpdate())->get()->keyBy('tld');
+                $tlds=$tlds->whereIn('tld',$policies->keys())->values();
+                if($tlds->isEmpty()){return;}
                 $names=$tlds->pluck('tld')->all();$queries=[];
                 foreach(['register','renew','transfer'] as $action){foreach(TermSupport::saleYears($action) as $term){$queries[]=new Query($b,$names,$action,$term);}}
                 $loaded=null;
@@ -40,6 +45,8 @@ final class OfferReadiness
                     // A two-year minimum must not block activation for annual endings.
                     if(!TermSupport::annualBilling($t->tld)){continue;}
                     try {
+                        $actions=OfferState::soldActions($t,$defaults,$policies[$t->tld]??null);
+                        if(!$actions){continue;}
                         $local=$loaded;
                         if($lock&&$local===null){
                             $rowQueries=array_map(fn($q)=>new Query($b,[$t->tld],$q->action,$q->term),$queries);
@@ -59,11 +66,9 @@ final class OfferReadiness
                         }
                         continue;
                     }
-                    $sell=$intent['sell']??$defaults['defaultSell']??true;
                     foreach(['registration'=>'register','transfer'=>'transfer','renewal'=>'renew'] as $feature=>$action){
                         if(!($features[$feature]??false)){continue;}
-                        if(($intent['salesPaused']??false)||!$sell||$action!=='renew'&&(in_array($action,$intent['stops']??[],true)
-                            ||$action==='transfer'&&!Intent::transfersOn($intent,$defaults))){continue;}
+                        if($action!=='renew'&&!in_array($action,$actions,true)){continue;}
                         $terms=$action==='register'?range(TermSupport::MIN_YEARS,$intent['longest']??$defaults['defaultLongest']??1):TermSupport::saleYears($action);
                         foreach($terms as $term){$row=$rows[$action.':'.$term];
                             if($action!=='renew'&&in_array($row?->decision->reason,['seller_changed','unsupported_term'],true)){continue;}

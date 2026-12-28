@@ -41,7 +41,11 @@ final class RegistrationDns
     public static function registrarDns(Domain $d): ?bool
     {
         $actual=ObservationProjection::nameservers($d);if ($actual?->state!=='observed') { return null; }
-        $uses=array_unique(array_map(fn($host)=>Profiles::of($d->registrar_key)?->hostsDns([$host])??false,$actual->nameservers));
+        return self::delegation($d->registrar_key,$actual->nameservers);
+    }
+    public static function delegation(string $registrar,array $nameservers): ?bool
+    {
+        $uses=array_unique(array_map(fn($host)=>Profiles::of($registrar)?->hostsDns([$host])??false,$nameservers));
         return count($uses)===1?reset($uses):null;
     }
     /** Whether a new DS record would break the domain: the nameservers last read include one nobody signs. */

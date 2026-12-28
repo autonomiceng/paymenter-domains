@@ -59,3 +59,17 @@ restoration or automatic-renewal promise.
 
 Reminder progress is kept per account, apart from operation scans.
 Paid missing-code and account-credit notices go out while expiry reminder emails are off.
+
+## Contact email verification
+
+A registrar check with a suspension date triggers a notice to the shop customer, then one more
+three days before suspension. A first read inside those three days sends just the last notice.
+Only a confirmed email suspension sends the suspension notice. No deadline is inferred from
+registration, import or a missed date. Unverified alone is quiet. Pending suspension without
+a readable date needs action on the domain page, with no dated email.
+
+The encrypted observation keeps the current request and read time. A missed read retains
+the warning and invalidates delivery. After 24 hours the next notice waits for a fresh read.
+The observation and the five-minute sweep share the same delivery key per domain, generation,
+request and stage, independent of expiry settings. Verification ends that request.
+Only the registrar can send the link. Its destination, when known, is a search hint.

@@ -225,7 +225,9 @@ $cases['suspended']=static function()use($prepared,$submit,$management,$ms,$writ
     same('queued',$management->run($op->id,$driver)->state,'A suspension still permits contact creation');
     Cache::flush();
     same('succeeded',$management->run($op->id,$driver)->state,'Suspended owner can replace the contact');
-    same(['required'=>null,'suspension'=>'contacts'],$d->fresh()->observation['facts']['verification'],'The old address expires before the suspension');
+    $saved=$d->fresh()->observation['facts']['verification'];
+    $shown=\Paymenter\Extensions\Servers\Domains\Holding\Observation\ContactCheck::visible($saved);
+    same([null,null,'contacts'],[$shown['checked_at'],$shown['email'],$shown['suspension']],'The old address expires before the suspension');
     Cache::flush();
     $lock=$submit($d,$driver,'lock',['locked'=>false]);$management->run($lock->id,$driver);
     same(['contactAdd','contactDomainAssociate'],array_column($writes(),0),'No unrelated write is admitted while suspended');

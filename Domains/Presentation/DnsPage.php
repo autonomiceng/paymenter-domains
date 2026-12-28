@@ -12,7 +12,7 @@ final readonly class DnsPage
      * @param ?array $sending a save that is not finished, as the domain page tells it (ManagementProgress)
      * @param ?array $moving a nameserver change that is not finished, so nobody knows yet whether these records are in use. Once it may have been sent, it carries now, new and free: the
      *   nameservers before it (none once the last read shows the new ones), the ones it asks for and whether those are the registrar's own
-     * @param bool $partial the registrar keeps SRV records apart and that list is unread, so nobody knows whether $list is all of them
+     * @param bool $partial one of the two separate lists could not be read
      * @param ?array{state:string,wait:\DateTimeImmutable|bool|null,ready:bool,now:array,new:array} $saved the switch to these records, null while they are in use */
     public function __construct(public OwnedDomain $domain, public array $list, private array $confirmed, public string $digest, private array $types, private bool $oneList,
         public bool $editable, public ?array $sending, public bool $full, public ?array $failed, public ?array $saved=null, public ?array $moving=null, public bool $partial=false) {}
@@ -20,7 +20,7 @@ final readonly class DnsPage
     public static function of(OwnedDomain $page,array $facts): self
     {
         $dns=$page->management['dns'];$srv=$page->management['srv']??[];$list=[];
-        foreach (['dns'=>$dns['records'],'srv'=>$srv['records']??[],''=>$dns['fixed']] as $action=>$rows) { foreach ($rows as $i=>$r) { $list[]=self::item(DnsRecord::row($r),$action?:null,$i); } }
+        foreach (['dns'=>$dns['records']??[],'srv'=>$srv['records']??[],''=>$dns['fixed']] as $action=>$rows) { foreach ($rows as $i=>$r) { $list[]=self::item(DnsRecord::row($r),$action?:null,$i); } }
         $confirmed=$list;$oneList=Profiles::of($facts['registrar'])?->separateSrv===false;$partial=RecordFamilies::srvUnread($facts['registrar'],$srv['records']??null);$full=count($list)>=OwnerRecords::LIMIT;
         $sending=$facts['sending'];$failed=null;
         if ($facts['left']) {
@@ -34,11 +34,17 @@ final readonly class DnsPage
             }
         }
         usort($list,fn($a,$b)=>strnatcmp(DnsRecord::owner($a['row']),DnsRecord::owner($b['row']))?:strcmp($a['row']['type'],$b['row']['type']));
-        $types=array_filter($dns['types'],fn($type)=>$type!=='SRV'||!$partial);
-        return new self($page,array_values($list),$confirmed,hash('sha256',$dns['digest'].($srv['digest']??'')),$types,$oneList,!$sending&&!$facts['moving']&&empty($dns['blocked'])&&isset($dns['actions']['dns']),$sending,$full,$failed,$facts['saved'],$facts['moving'],$partial);
+        $hosts=isset($dns['records']);
+        $types=$hosts?array_filter($dns['types'],fn($type)=>$type!=='SRV'||!$partial):['SRV'];
+        $allowed=$hosts?isset($dns['actions']['dns']):isset($srv['actions']['srv']);
+        return new self($page,array_values($list),$confirmed,hash('sha256',($dns['digest']??'').($srv['digest']??'')),$types,$oneList,!$sending&&!$facts['moving']&&empty($dns['blocked'])&&$allowed,$sending,$full,$failed,$facts['saved'],$facts['moving'],$partial||!$hosts);
     }
     private static function item(array $row,?string $action,int $index): array
     { return ['key'=>substr(hash('sha256',serialize($row)),0,16),'row'=>$row,'action'=>$action,'index'=>$index]; }
+    public function hostsUnread(): bool
+    { return !isset($this->domain->management['dns']['records']); }
+    public function unsupported(): bool
+    { return (bool)array_column($this->domain->management['dns']['records']??[],'unsupported'); }
     /** A saved record someone can edit, by its key. */
     public function entry(mixed $key): ?array
     { return collect($this->confirmed)->first(fn($item)=>$item['key']===$key&&$item['action']!==null); }
@@ -62,6 +68,7 @@ final readonly class DnsPage
     /** The value as the list shows it, with its second line. */
     public static function value(array $row): array
     {
+        if ($row['unsupported']??false) { return [$row['value'],'Unsupported record']; }
         return match($row['type']) {
             'CAA'=>[$row['flags'].' '.$row['tag'].' "'.addcslashes($row['value'], '"\\').'"',null],
             'SRV'=>[$row['value'].', port '.$row['port'],'Priority '.$row['priority'].', weight '.$row['weight']],

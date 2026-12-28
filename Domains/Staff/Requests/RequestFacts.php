@@ -209,6 +209,9 @@ final class RequestFacts
             if (($op->safe_code==='provider_auto_renew_unconfirmed'||\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::stoppedOrder($op))
                 && RegistrarCheck::stopped($op)) { [$status['label'],$status['tone']]=[State::NeedsReview->label(),'warning']; }
         } catch (\Throwable) {}
+        if (in_array($op->safe_code,BalanceRetries::DAILY_LIMITS,true) && BalanceRetries::pending($op)) {
+            return ['label'=>State::Queued->label(),'tone'=>'info','reason'=>$status['reason']];
+        }
         if (!self::heldAcquisition($op,$off)) { return $status; }
         [$status['label'],$status['tone']]=self::STATUSES['on_hold'];
         return $status;
@@ -289,7 +292,7 @@ final class RequestFacts
             if($reason){return rtrim(Labels::reason($reason,$op->funding_basis==='complimentary'),'.').'.';}
             if(BalanceRetries::acceptanceHold($op)){return Labels::ACCEPTANCE_RECHECK.'.';}
             if($op->safe_code==='registrar_balance_insufficient'){return BalanceRetries::MESSAGE;}
-            $reason=in_array($op->safe_code,BalanceRetries::READ_CODES,true)?(self::readLine($op)??Labels::reason($op->safe_code))
+            $reason=in_array($op->safe_code,[...BalanceRetries::READ_CODES,...BalanceRetries::DAILY_LIMITS],true)?(self::readLine($op)??Labels::reason($op->safe_code))
                 :($op->safe_code==='write_rate_limited'?'Not sent: our request limit reached':'Not sent');
             // One sentence, so the list's one-clause cell (ListNote::clause) keeps the next try.
             return rtrim($reason,'.').(($next=self::nextTry($op))===null?'':', next try '.StaffTime::at($next)).'.';

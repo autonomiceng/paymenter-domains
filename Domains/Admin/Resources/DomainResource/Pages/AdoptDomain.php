@@ -29,6 +29,7 @@ class AdoptDomain extends Page
 {
     protected static string $resource = DomainResource::class;
     protected \Filament\Support\Enums\Width|string|null $maxContentWidth = Sheet::WIDTH;
+    #[Locked] public ?int $account = null;
     #[Locked] public array $accounts = [];
     #[Locked] public array $rows = [];
     #[Locked] public array $target = [];
@@ -50,7 +51,15 @@ class AdoptDomain extends Page
             && ($this->target['service'] || AdoptionDraft::allowed(Staff::viewer(Auth::user())));
     }
 
-    public function mount(): void { $this->refreshList(); }
+    public function mount(): void
+    {
+        if (request()->query->has('account')) {
+            $id = filter_var(request()->query('account'), FILTER_VALIDATE_INT);
+            abort_unless($id && $id > 0, 404);
+            $this->account = $id;
+        }
+        $this->refreshList();
+    }
     public function hydrate(): void { abort_unless(Staff::can(Staff::ADOPT_PREVIEW), 403); }
 
     protected function getHeaderActions(): array
@@ -63,7 +72,8 @@ class AdoptDomain extends Page
     {
         abort_unless(Staff::can(Staff::ADOPT_PREVIEW) && !$this->target, 403);
         $this->reset('adoptedId', 'refusal', 'rows');
-        $this->accounts = app(ImportInventory::class)->accounts();
+        $accounts = app(ImportInventory::class)->accounts();
+        $this->accounts = $this->account === null ? $accounts : [$this->account => $accounts[$this->account] ?? abort(404)];
         if ($this->accounts) { $this->js('$wire.scan()'); }
         unset($this->cachedSchemas['content']);
     }

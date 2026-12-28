@@ -51,6 +51,7 @@ final class ObservationRecords
         if ($checked) { $clean['glue']['checked']=array_values(array_intersect($checked,$clean['glue']['candidates'])); }
         $record=['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'sequence'=>$p['management_sequence']??0,'families'=>$clean];
         if ($families['glue']['read_failed']??false) { $record['families']['glue']['read_failed']=true; }
+        if ($capabilities===null && isset($families['not_applicable'])) { $record['not_applicable']=$families['not_applicable']; }
         if ($capabilities!==null) {
             $record+=['format'=>1,'capability_revision'=>$capabilities['revision']??null,'expected_families'=>$capabilities['families']??null,'settings'=>$families['settings']??[]];
             $record=RecordInventory::read($record,$d->registrar_key)??throw new \DomainException('Observation capabilities unavailable.');
@@ -81,15 +82,27 @@ final class ObservationRecords
             (isset($facts['records'])?['state'=>'complete','records'=>$facts['records']]:[]);
         $family=RecordInventory::family('dns',$family,$d->registrar_key,$d->domain);
         if ($family['state']!=='complete' || ($capabilities['families']['dns']??null)!=='supported') { return; }
+        self::saveLists($d,['dns'=>$family],$now,$capabilities);
+    }
+    public static function saveLists(Domain $d, array $lists, \DateTimeImmutable $now, array $capabilities): void
+    {
         $p=$d->observation??[];
         $record=self::current($d,$now)??RecordInventory::read(['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'sequence'=>0,
             'families'=>array_fill_keys(RecordInventory::FAMILIES,['state'=>'unknown','records'=>[]]),
             'format'=>1,'capability_revision'=>$capabilities['revision']??null,'expected_families'=>$capabilities['families']],$d->registrar_key);
         if ($record===null) { return; }
         // A read made while the domain used other nameservers expects no DNS and would drop this list on the next read.
-        if (isset($record['format'])) { $record['expected_families']['dns']='supported'; }
         $at=$now->format(DATE_ATOM);
-        $record['families']['dns']=[...$family,'at'=>$at,'last_good'=>['at'=>$at,'records'=>$family['records']]];
+        foreach ($lists as $kind=>$family) {
+            $family=RecordInventory::family($kind,$family,$d->registrar_key,$d->domain);
+            if ($family['state']!=='complete') {
+                // An unread sibling cannot inherit an older editor's complete list.
+                $record['families'][$kind]=['state'=>'unknown','records'=>[],'at'=>$at,'sequence'=>$p['management_sequence']??0];
+                continue;
+            }
+            if (isset($record['format'])) { $record['expected_families'][$kind]='supported'; }
+            $record['families'][$kind]=[...$family,'at'=>$at,'sequence'=>$p['management_sequence']??0,'last_good'=>['at'=>$at,'records'=>$family['records']]];
+        }
         // Keep the whole-observation sequence: this single-family read cannot supersede other management evidence.
         $p['records']=$record;
         $d->update(['observation'=>$p]);
@@ -98,7 +111,9 @@ final class ObservationRecords
     public static function failPrimary(Domain $d, \DateTimeImmutable $now, string $code='read_failed', ?string $detail=null): void
     {
         $p=$d->observation??[];
-        unset($p['facts']['verification']);
+        if (isset($p['facts']['verification'])) {
+            $p['facts']['verification']=ContactCheck::stale($p['facts']['verification']);
+        }
         $p['record_failure']=['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'code'=>$code]+($detail!==null?['detail'=>$detail]:[]);
         if (!self::held($d)) { $p['record_hold']=[...$p['record_failure'],'reason'=>$code]; }
         $d->update(['observation'=>$p]);
@@ -144,7 +159,7 @@ final class ObservationRecords
         try {
             if ($d->status!=='active') { return []; }
             $facts=$d->observation['facts']??[];
-            return ($facts['owned']??false) && ObservationProjection::matches($d,$facts) ? ($facts['verification']??[]) : [];
+            return ($facts['owned']??false) && ObservationProjection::matches($d,$facts) ? ContactCheck::visible($facts['verification']??[]) : [];
         } catch (\Illuminate\Contracts\Encryption\DecryptException) { return []; }
     }
     public static function current(Domain $d, ?\DateTimeImmutable $now=null): ?array
