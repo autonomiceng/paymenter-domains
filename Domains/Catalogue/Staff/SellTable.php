@@ -278,7 +278,7 @@ final class SellTable
         return $action!=='renew'&&$this->isForSale($main)
             &&in_array($this->facts()[self::key($main)]['offers'][$action.':'.$this->years]->decision->reason??null,['staff_stopped','renewal_stopped','staff_term_stopped','seller_changed'],true);
     }
-    /** One line's cost or profit cell. Highlight a gain from switching away from the seller. A loss is red only where customers can order.
+    /** One line's cost or profit cell. Compare both costs at the same saved price. A loss is red only where customers can order.
      * @return array{text:?string,tone:?string,hint:?string} */
     public function amount(OfferRow $row,Tld $line,string $action,string $field): array
     {

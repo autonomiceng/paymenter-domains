@@ -471,7 +471,7 @@ class WhatYouSell extends Page implements HasTable
             },$this->reads()->lines($record));
         };
     }
-    private const PROFIT_HELP='Both registrars use the same price, less their cost and the card fee. Green means more profit by switching. Red means a loss.';
+    private const PROFIT_HELP='Profit is the price shown minus each registrar’s cost and the estimated card fee. Green marks higher profit at that price. Switching can change the price. Red marks a loss.';
     /** Cost, Price and Profit for one sale. A registrar that can't do it says so in the middle one. */
     private function moneyGroup(string $action): ColumnGroup
     {
@@ -491,7 +491,7 @@ class WhatYouSell extends Page implements HasTable
         };
         return ColumnGroup::make(SellTable::SALES[$action],[
             $column($this->lines($action.'_cost','Cost',$amount('cost'))->phoneKeys($this->amountKeys($action,'cost')))->sortable(condition:fn()=>$action==='register'&&$this->years()===1,query:fn(Builder $query,string $direction)=>$query->orderBy('register_cost',$direction)),
-            $column($this->lines($action.'_price','Price',$amount('price')))->headerTooltip($action==='register'?'What customers pay for the chosen years. It can differ from the current pricing rule until prices are published. '.self::PROFIT_HELP:null),
+            $column($this->lines($action.'_price','Price',$amount('price')))->headerTooltip($action==='register'?'Saved price for the chosen years. It can still appear when sales are off. '.self::PROFIT_HELP:null),
             $column($this->lines($action.'_profit','Profit',$amount('profit'))->phoneKeys($this->amountKeys($action,'profit')))->headerTooltip($action==='register'?self::PROFIT_HELP:null),
         ])->extraHeaderAttributes(['class'=>'domains-sell-'.$action]);
     }

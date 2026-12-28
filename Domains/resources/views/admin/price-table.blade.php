@@ -4,7 +4,7 @@
     use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
     $columns = 2 + ($costs ? 2 : 0) + (int) $compare;
     $help = 'Price minus registrar cost and the estimated card fee. The fixed fee counts once per payment.';
-    if (count($bands) > 1) { $help .= ' Green means the other registrar would earn more.'; }
+    if (count($bands) > 1) { $help .= ' Green marks higher profit at the saved prices shown. Switching can change the price.'; }
     if (isset($bands[0]['name'])) { $help .= ' Registrations and transfers below cost are held. Renewals are billed.'; }
 @endphp
 <div class="domains-price-preview">

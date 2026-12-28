@@ -144,13 +144,13 @@ final class SalesSetupReview
         };
     }
 
-    /** Now is the current seller's price. Saved prices on a different account are separate. */
+    /** Only live terms have a current price. Existing domains keep their annual renewal when new sales pause. */
     public static function priceRows(array $row, array $terms, array $previous, bool $revised, bool $costs, bool $result): array
     {
         $items = [];
         foreach ($terms as $term) {
             $price = $row['prices'][$term] ?? [];
-            $now = $row['previous_retail'][$term] ?? $row['previous_sales'][$term] ?? null;
+            $now = $term === 'renew:1' ? ($row['previous_retail'][$term] ?? null) : ($row['previous_sales'][$term] ?? null);
             $amount = Fact::money($price['after'] ?? null)?->text;
             $was = Fact::money($previous[$term]['after'] ?? null)?->text;
             $notes = [];

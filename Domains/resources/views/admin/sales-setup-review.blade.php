@@ -74,7 +74,7 @@
                 $sellerName = $names[$row['seller_before']] ?? 'the current registrar';
                 $oldPrices = $previous[$suffix]['prices'] ?? [];
                 $longer = array_diff_key(array_filter($row['prices'] + $oldPrices, static fn ($price, $term) =>
-                    $price['after'] !== null || $price['before'] !== null || ($oldPrices[$term]['after'] ?? null) !== null,
+                    $price['after'] !== null || $price['before'] !== null || isset($row['previous_sales'][$term]) || isset($oldPrices[$term]['after']),
                     ARRAY_FILTER_USE_BOTH), SalesSetupReview::ANNUAL);
             @endphp
             @if ($row['status'] === 'unchanged' && !$result && !isset($previous[$suffix]))
@@ -122,6 +122,9 @@
                         @else
                             {{ $target }} stays selected.
                         @endif
+                        @if (!$result && $row['seller_before'] !== $server && isset($row['previous_retail']['renew:1']))
+                            Domains at {{ $sellerName }} keep their {{ $money($row['previous_retail']['renew:1']) }} renewal.
+                        @endif
                         @if ($row['account_off'])
                             {{ $row['previous_sales'] ? 'Sales stop' : 'Sales stay off' }} while {{ lcfirst(SalesSetupReview::accountOff($row)) }}.
                         @endif
@@ -162,7 +165,7 @@
                     </details>
                 @endif
                 @if (!$blocked && $row['retained_before'] !== $row['retained_after'])
-                    <p>Annual renewal for existing domains on this account
+                    <p>Annual renewal for existing domains at {{ $account }}
                         {{ $result ? $money($row['retained_after']) : $money($row['retained_before']).' to '.$money($row['retained_after']) }}.
                     </p>
                 @endif
