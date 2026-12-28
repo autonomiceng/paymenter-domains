@@ -63,8 +63,7 @@ class ListOperations extends RecordListPage
         if (!$count) { return []; }
         $url=OperationResource::getUrl('index',['filters'=>['paid_hold'=>['isActive'=>true]]]);
         $label=$count===1?'1 paid order on hold':number_format($count).' paid orders on hold';
-        return [Section::notice(Row::notice('paid-hold', Value::state(State::NeedsReview,Reader::Staff),
-            \Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet::link('held_orders',$label,$url)))];
+        return [Section::notice(Row::notice('paid-hold', Value::warning($label)->linked($url)))];
     }
     protected function columns(): array
     {

@@ -99,11 +99,6 @@
 .fi-ta-text-item.domains-person,.domains-person>.fi-ta-text-item{max-width:24ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .domains-cut{display:block;white-space:normal;overflow-wrap:break-word}
 .domains-name-cell{display:block;white-space:nowrap}
-.fi-ta-text-description:has(>.domains-owner-step){display:none}
-@media(max-width:639px){
-.domains-owner-only,.domains-note-cell a:has(.domains-owner-only){display:none}
-.fi-ta-text-description:has(>.domains-owner-step){display:block;white-space:nowrap;font-family:var(--font-sans,system-ui)}
-}
 .domains-list-note{white-space:normal}
 a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-list-note)>.fi-ta-text-item{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 {{-- Filament draws each table text item as a line-clamp -webkit-box, which paints no "...". Ours are plain blocks. --}}
@@ -126,7 +121,7 @@ a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-l
    once the rows have scrolled under it, it casts an edge shadow. Browsers without scroll timelines skip the shadow. --}}
 [data-domains-table] .fi-ta-content-ctn{overflow-x:auto}
 @media(max-width:1279px){[data-domains-table] .fi-ta-table{width:max-content;min-width:100%}}
-{{-- Every column but Note sizes to its content on one line. Note is the last column and takes only the room left:
+{{-- Every column but Note sizes to its content on one line. Note takes only the room left:
    it shortens with '...' and the reveal shows it in full. A domain name caps itself (DomainName::cell). --}}
 @media(min-width:1280px){[data-domains-table] td.domains-note-cell{width:100%;min-width:8rem}}
 @media(max-width:1279px){[data-domains-table] td.domains-note-cell>*{max-width:24rem}}
@@ -423,7 +418,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-editor .fi-fo-repeater-item:not(.fi-collapsed) .fi-fo-repeater-item-header-label{display:none}
 .domains-editor .fi-fo-repeater-item-header-collapsible-actions,.domains-editor .fi-fo-repeater-item-header-expand-action{transform:none;rotate:none}
 .domains-editor .fi-fo-repeater-item-header-collapsible-actions{order:-1}
-.domains-editor .fi-fo-repeater-item-header .fi-link{min-width:44px}
+.domains-editor .fi-fo-repeater-item-header .fi-link{min-width:44px;font-size:14px;justify-content:flex-start}
 @media(max-width:639px){
 .domains-import-search,.domains-editor{padding:16px}
 .domains-renewal-years.fi-fo-field{padding-inline:16px;grid-template-columns:minmax(0,1fr)}
@@ -456,6 +451,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-auto-renew .fi-ta-text-item:has(.domains-panel-val):before{content:"Auto-renew"}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-created-at{grid-area:2/2;justify-self:end}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td:is(.fi-ta-cell-created-at,.fi-ta-cell-provider-expires-at,.fi-ta-cell-auto-renew,.fi-ta-cell-note) .fi-ta-text{font-size:13px;color:var(--panel-fg-2)}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-note a[href*="/registrar-requests/"] .fi-ta-text{color:var(--panel-cyan,var(--primary-500))}
 .domains-holdings-list .domains-dn{max-width:min(32ch,100%)}
 }
 </style>

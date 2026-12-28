@@ -32,8 +32,6 @@ class ListDomains extends RecordListPage
     public function getBreadcrumbs(): array { return []; }
     public function getSubNavigation(): array { return StaffTabs::domains('Domains'); }
     protected function head(): Head { return Head::make('Domains', Reader::Staff); }
-    protected function actions(): array
-    { return Staff::can(Staff::ADOPT_PREVIEW) ? [Sheet::go('adopt','Import domains',DomainResource::getUrl('adopt'))] : []; }
     /** Each held registrar account says what its paid orders wait for, with its request. A section starts with its one
      * notice, so each account gets its own section. */
     protected function notices(): array
@@ -93,19 +91,14 @@ class ListDomains extends RecordListPage
     public function rendering(): void
     {
         parent::rendering();
-        // The next step belongs under the status on narrow screens.
-        $this->getTable()->getColumn('status')->description(function (Domain $record): ?HtmlString {
-            $owner=$this->note($record)['owner'];
-            return $owner ? new HtmlString('<span class="domains-owner-step">'.implode('<br>',array_map('e',$owner)).'</span>') : null;
-        });
         $this->getTable()->getColumn('note')->extraAttributes(['class'=>'domains-note-two'],merge:true)->formatStateUsing(function(?string $state,Domain $record) {
             $suspected=self::suspected($record);
             if ($suspected===null) { return DomainDecisions::UNREADABLE; }
             if (!$suspected) {
                 ['owner'=>$owner,'task'=>$task,'next'=>$next]=$this->note($record);
                 if (!$owner && $next===null) { return $task; }
-                if ($owner && !$task && $next===null) { return new HtmlString('<span class="domains-owner-only">'.e($state).'</span>'); }
-                $prefix=$owner ? '<span data-domains-wide>'.e(implode(' · ',$owner)).($task?' · ':'').'</span>' : '';
+                if ($owner && !$task && $next===null) { return $state; }
+                $prefix=$owner ? e(implode(' · ',$owner)).($task?' · ':'') : '';
                 $when=$next===null?'':'. '.view('domains::components.panel.fact',['fact'=>Fact::next($next,'Next check')])->render();
                 return new HtmlString($prefix.e($task).$when);
             }

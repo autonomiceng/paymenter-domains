@@ -28,12 +28,15 @@ $state->contacts=array_fill_keys(['registrant','admin','tech','auxbilling'],['Fi
 $normal=$state->contacts;
 $state->contacts['admin']['EmailAddress']='';
 ObservationRecords::save($d->fresh(),$ns15->discover($request,$ctx()),$clock->now(),$ns15->observationCapabilities());
-$view()->assertSee('Administrative contact is missing email.');
+$row=strtolower((string)panelRowText($view()->html(),'Contacts'));
+expect(str_contains($row,'admin') && str_contains($row,'email') && !str_contains($row,'phone'),'The Contacts row flags only the administrative email');
 $state->contacts=$normal;
 $state->contacts['registrant']=array_replace($normal['registrant'],['FirstName'=>'','LastName'=>'','EmailAddress'=>'','Phone'=>'','OrganizationName'=>'Synthetic Org']);
 $blank=$ns15->discover($request,$ctx());
 ObservationRecords::save($d->fresh(),$blank,$clock->now(),$ns15->observationCapabilities());
-$view()->assertSee('Owner is missing first name, last name, email, phone.')->assertDontSee('ObservationReader.php');
+$row=strtolower((string)panelRowText($view()->assertDontSee('ObservationReader.php')->html(),'Contacts'));
+foreach (['owner','first name','last name','email','phone'] as $field) { expect(str_contains($row,$field),'The Contacts row identifies '.$field); }
+expect(!str_contains($row,'admin'),'A complete administrative contact has no warning');
 $contacts=$open('Contacts','contacts')->assertFormSet(['organization_name'=>'Synthetic Org','address1'=>'1 Example Street','email_address'=>'']);
 $state->contacts['registrant']['OrganizationName']='Changed Org';
 $changed=$ns15->discover($request,$ctx());
