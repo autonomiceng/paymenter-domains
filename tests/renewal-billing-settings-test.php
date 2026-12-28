@@ -18,6 +18,11 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, Busin
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);
 [$enom,$silo]=[App\Models\Server::findOrFail($tlds[0]->server_id),App\Models\Server::findOrFail($tlds[1]->server_id)];
+$cutoff = fn () => \Paymenter\Extensions\Servers\Domains\Contracts\Reads::renewalAutoPayCutoff('2027-10-18');
+same(strtotime('2027-10-15T00:00:00Z'), $cutoff(), 'The earlier registrar limits a shared charge preview');
+$bindings->setSales($silo->id, false);
+same(strtotime('2027-10-17T00:00:00Z'), $cutoff(), 'An unused account cannot shorten the active registrar’s preview');
+$bindings->setSales($silo->id, true);
 $permissions=[Staff::VIEW,Staff::POLICY,Review::permission('renewal_billing')];
 $u=staffUser($permissions);Auth::setUser($u);$writer=new StaffSettingsWrites($bindings);app()->instance(StaffSettingsWrites::class,$writer);
 $review=static fn()=>fixtureRuleReview($u,'renewal_billing','Review renewal invoices');

@@ -34,12 +34,14 @@ final class BillingCalendar
     public static function requireTiming(int $issue, int $due): void
     { if ($issue <= $due || $due < self::MIN_DUE || $issue > self::MAX_ISSUE) { throw new \DomainException(self::INVALID); } }
 
-    /** A paid renewal needs a week's notice even if scheduled billing starts late. */
+    /** Late issue preserves the configured notice up to one week. On-time bills keep their due day. */
     public static function scheduled(array $dates, string $registrar, \DateTimeImmutable $now, bool $complimentary): ?array
     {
         if ($complimentary) { return self::reached($dates['due'], $now) ? null : $dates; }
-        $issue = max($dates['issue'], $now->format('Y-m-d'));
-        $dates['due'] = max($dates['due'], self::shift(new \DateTimeImmutable($issue, $now->getTimezone()), 7));
+        $issue = new \DateTimeImmutable($dates['issue'], $now->getTimezone());
+        $due = new \DateTimeImmutable($dates['due'], $now->getTimezone());
+        $notice = min(7, $issue->diff($due)->days);
+        $dates['due'] = max($dates['due'], self::shift($now, $notice));
         return $dates['due'] <= self::last($registrar, $dates['expiry'], $now->getTimezone()) ? $dates : null;
     }
 

@@ -25,18 +25,19 @@ final readonly class OwnerAutoRenew
             && $d->provider_expires_at!==null && $service?->status==='active' && !RenewalStop::blocked($l) && !RenewalRedemption::current($d);
     }
     /** Only the native end-of-period request goes. The owner's saved choice stays as it was. */
-    public static function canKeep(array $l,?array $calendar,\DateTimeImmutable $now): bool
+    public static function canKeep(array $l,?array $timing,\DateTimeImmutable $now): bool
     {
         $d=$l['domain'];
-        return $calendar!==null && BillingCalendar::scheduled($calendar,$d->registrar_key,$now,$d->price_mode==='complimentary')!==null && $d->status==='active' && ($l['service']??$d->service)?->status==='active'
-            && RenewalStop::offReason($l)==='cancellation' && !RenewalStop::blocksRenewal($l) && !DepartureChecks::suspected($d);
+        return $timing && $d->provider_expires_at && $d->status==='active' && ($l['service']??$d->service)?->status==='active'
+            && RenewalStop::offReason($l)==='cancellation' && !RenewalStop::blocksRenewal($l) && !DepartureChecks::suspected($d)
+            && BillingCalendar::scheduled(BillingCalendar::dates($d->provider_expires_at,...$timing),$d->registrar_key,$now,$d->price_mode==='complimentary')!==null;
     }
     public function keep(User $owner,int $id): void
     {
         OperationClaims::outside();$seed=Domain::findOrFail($id);
         FreshTransaction::run(function()use($seed,$owner):void {
             $l=HoldingLocks::take($seed);$d=$l['domain'];
-            if(!$owner->is($l['user'])||!$d->provider_expires_at||!self::canKeep($l,BillingCalendar::dates($d->provider_expires_at,...BillingCalendar::timing()),$this->clock->now())
+            if(!$owner->is($l['user'])||!self::canKeep($l,BillingCalendar::timing(),$this->clock->now())
                 ||!$l['cancel']->where('service_id',$d->service_id)->sole()->delete()){throw new \DomainException('Service cancellation changed.');}
         });
     }

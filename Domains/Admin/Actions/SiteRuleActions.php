@@ -6,7 +6,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\{Hidden, TagsInput, TextInput};
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
-use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\{Html, Text};
 use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\Auth;
@@ -55,7 +55,7 @@ final class SiteRuleActions
                 })),
             self::number('due_days','Due (days before expiry)',BillingCalendar::MIN_DUE,BillingCalendar::MAX_ISSUE-1,fn()=>$saved('due'))->live(debounce:350)
                 ->helperText('At least '.BillingCalendar::MIN_DUE.' days before expiry. Default '.BillingCalendar::DEFAULT_DUE.'.'),
-            Text::make(function(Get $get) {
+            Html::make(function(Get $get) {
                 $preview=config('domains.renewal_preview');
                 return is_callable($preview) ? $preview((int)$get('issue_days'),(int)$get('due_days')) : null;
             })->key('renewal_preview')],'Invoices already issued keep their dates.');

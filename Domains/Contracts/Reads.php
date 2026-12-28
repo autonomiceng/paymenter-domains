@@ -3,6 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
 use App\Models\{Service,User};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Profiles,RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates,OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
@@ -23,11 +26,28 @@ final class Reads
     public static function invoiceDays(): array
     { return \Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar::timing(); }
 
-    /** Earliest Auto Pay stop for a date-only expiry across the supported registrars. */
-    public static function renewalAutoPayCutoff(string $expiry): int
+    /** Earliest grant deadline among accounts selling or retaining scheduled renewals. */
+    public static function renewalAutoPayCutoff(string $expiry): ?int
     {
-        $until = fn ($key) => \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::renewalUntil($key, $expiry);
-        return \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries::autoPayUntil(min($until('enom'),$until('namesilo')))->getTimestamp();
+        $stops = [];
+        foreach (Account::all() as $account) {
+            $key = $account->registrar_key;
+            if (isset($stops[$key]) || !Profiles::of($key)) { continue; }
+            if (Accounts::salesStop($account) && !self::hasRenewals($account)) { continue; }
+            $stops[$key] = RenewalRetries::autoPayUntil(RegistrarRegistry::renewalUntil($key, $expiry))->getTimestamp();
+        }
+        return $stops ? min($stops) : null;
+    }
+
+    private static function hasRenewals(Account $account): bool
+    {
+        $held = Domain::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
+            ->where('billing_managed',true)->whereIn('status',Domain::REGISTERED)
+            ->whereHas('service',fn($q)=>$q->where('status','active')->whereDoesntHave('cancellation'));
+        foreach ($held->lazyById() as $domain) {
+            if (!RenewalStop::stopped(['domain'=>$domain,'policy'=>RenewalStop::policy($domain),'cancel'=>collect()])) { return true; }
+        }
+        return false;
     }
 
     /** SQL for a native services row: the registrar expiry Domains holds, else the service's own. */
