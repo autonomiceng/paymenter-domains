@@ -118,7 +118,7 @@
                 @elseif ($row['status'] !== 'unchanged')
                     <p>
                         @if ($row['seller_before'] !== $server)
-                            {{ $result ? 'Selected' : 'Saving selects' }} {{ $target }}@if ($row['seller_before']) instead of {{ $sellerName }}@endif.
+                            {{ $result ? 'Selected' : 'Saving selects' }} {{ $target }} for new orders@if ($row['seller_before']) instead of {{ $sellerName }}@endif.
                         @else
                             {{ $target }} stays selected.
                         @endif
