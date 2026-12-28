@@ -24,6 +24,7 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 - shop.replace-other-years: Choose another number of years for the new name.
 - shop.price-list: See the prices of every TLD on sale.
 - shop.guest: Search, transfer and read prices without an account.
+- cart.open: Open a cart without waiting for a registrar, however many domains it holds.
 - cart.years: Change the number of years of a domain in the cart.
 - cart.price-change: See the old and the new price when a price in the cart changed.
 - cart.contact: The owner's details start from the account's.
