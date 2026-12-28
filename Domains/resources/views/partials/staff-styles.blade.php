@@ -254,7 +254,8 @@ td.domains-history-detail{min-width:20rem}
 @media(min-width:68.75rem) and (max-width:79.99rem){.domains-split .domains-panel-row:is([data-domains-actions],[id$=row-api-calls]):not([data-domains-row=notice]){row-gap:8px}
 .domains-split .domains-panel-row:is([data-domains-actions],[id$=row-api-calls]):not([data-domains-row=notice])>:is(.domains-panel-row-v,.domains-panel-row-a){grid-column:2/-1}
 .domains-split .domains-panel-row:is([data-domains-actions],[id$=row-api-calls]):not([data-domains-row=notice])>.domains-panel-row-a,.domains-split .domains-panel-row:is([data-domains-actions],[id$=row-api-calls]):not([data-domains-row=notice])>.domains-panel-row-a .fi-ac{justify-content:flex-start}}
-@media(max-width:39.99rem){.domains-panel-row[data-domains-actions]>.domains-panel-row-a,.domains-panel-row[data-domains-actions]>.domains-panel-row-a .fi-ac{grid-column:1/-1;justify-content:flex-start}}
+@media(max-width:39.99rem){.domains-panel-row[data-domains-actions]>.domains-panel-row-a,.domains-panel-row[data-domains-actions]>.domains-panel-row-a .fi-ac{grid-column:1/-1;justify-content:flex-start}
+.domains-panel-row[data-domains-actions]:not([data-domains-row=notice])>.domains-panel-row-a{margin-top:6px}}
 :where(.domains-panel-nw){white-space:nowrap}:where(.domains-panel-nw .domains-help){display:inline-flex;vertical-align:middle}
 :where(.domains-panel-blocked){cursor:not-allowed}
 @media(min-width:40rem){:where(.domains-panel-row){grid-template-columns:var(--panel-label) minmax(0,1fr) auto}:where(.domains-panel-row-k){grid-column:auto}}
@@ -298,7 +299,6 @@ td.domains-history-detail{min-width:20rem}
 .domains-sheet .domains-panel-row[data-domains-key=inventory]{grid-template-columns:minmax(0,1fr) 80px}
 }
 @media(max-width:39.99rem){
-.domains-sheet .domains-panel-row[data-domains-key=account-domains]{row-gap:8px}
 .domains-import-fields,.domains-import-actions{padding:16px}
 .domains-sheet .domains-panel-row[data-domains-key=inventory-retry]{row-gap:8px}
 .domains-sheet .domains-panel-row[data-domains-key=inventory-retry]>.domains-panel-row-a{justify-self:start}
