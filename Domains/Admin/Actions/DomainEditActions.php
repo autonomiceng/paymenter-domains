@@ -172,7 +172,7 @@ final class DomainEditActions
         // A row's source is its place in the saved list, so the registrar's record ids stay server-side.
         $formRows=static fn(array $list)=>array_map(fn(array $row,int $i)=>[...DnsRecord::row($row),'_source'=>(string)$i],$list,array_keys($list));
         $rows=$formRows($m['records']??[]);
-        $records=Repeater::make('records')->hiddenLabel()->schema([...$fields,Hidden::make('_source')])->columns(['lg'=>12])->defaultItems(0)->maxItems(50)->addActionLabel('Add record')->addActionAlignment(Alignment::Start);
+        $records=Repeater::make('records')->hiddenLabel()->schema([...$fields,Hidden::make('_source')])->columns(['lg'=>12])->defaultItems(0)->maxItems(50)->reorderable(false)->addActionLabel('Add record')->addActionAlignment(Alignment::Start);
         $records->collapsible()->collapsed(fn(Schema $item)=>isset($item->getRawState()['_source']))
             ->collapseAllAction(fn(Action $action)=>$action->hidden())
             ->expandAllAction(fn(Action $action)=>$action->hidden())

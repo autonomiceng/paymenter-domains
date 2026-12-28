@@ -413,7 +413,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-editor .fi-fo-repeater-item-header .fi-btn.fi-color-danger:hover{text-decoration:underline}
 .domains-editor .fi-fo-repeater-item-header-end-actions{margin-inline-start:auto}
 .domains-editor .fi-fo-repeater-item-header-label,.domains-record-head{display:grid;grid-template-columns:72px minmax(0,1fr) minmax(0,3fr);gap:12px}
-.domains-record-head{padding:0 140px 12px 32px;font-size:13px;color:var(--panel-fg-2)}
+.domains-record-head{padding:0 140px 12px 0;font-size:13px;color:var(--panel-fg-2)}
 .domains-editor .fi-fo-repeater-item-header-label{flex:1}
 .domains-editor .fi-fo-repeater-item-header-label>span{min-width:0;overflow-wrap:anywhere}
 .domains-editor .domains-editor-warning{margin-top:20px}
@@ -431,11 +431,10 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-sheet .domains-panel-row[data-domains-key=inventory] .domains-panel-val>:first-child{grid-column:1/-1}
 .domains-sheet .domains-panel-row[data-domains-key=inventory]>.domains-panel-row-a{grid-area:2/2;justify-self:end}
 .domains-record-head{display:none}
-.domains-editor .fi-fo-repeater-item-header{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;padding:12px 0}
+.domains-editor .fi-fo-repeater-item-header{display:grid;grid-template-columns:minmax(0,1fr);gap:4px 12px;padding:12px 0}
 .domains-editor .fi-fo-repeater-item-header-label{grid-template-columns:auto minmax(0,1fr);gap:4px 12px}
 .domains-editor .fi-fo-repeater-item-header-label>span:last-child{grid-column:1/-1}
-.domains-editor .fi-fo-repeater-item-header-start-actions{align-self:start}
-.domains-editor .fi-fo-repeater-item-header-end-actions{grid-column:2;justify-self:start;margin:0}
+.domains-editor .fi-fo-repeater-item-header-end-actions{justify-self:start;margin:0}
 .domains-editor .fi-fo-repeater-item-header .fi-link,.domains-editor .fi-btn,.domains-editor-fields:has(.fi-fo-repeater-add)>.domains-srv-link{min-height:44px}
 {{-- The row is still a single record link. The customer and the status share a line. Notes keep their separate request link. --}}
 .domains-holdings-list [data-domains-table] .fi-ta-table,.domains-holdings-list .fi-ta-table tbody{display:block;width:100%;min-width:0}
