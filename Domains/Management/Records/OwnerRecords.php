@@ -14,7 +14,7 @@ final class OwnerRecords
 {
     public const HOSTS_UNREAD='Only SRV records are available. We couldn’t read the other DNS records.';
     public const SAVED_UNAVAILABLE='We couldn’t read the saved DNS records. Try again later.';
-    public const SWITCH_CHANGED='The records changed. Check the list, then change nameservers.';
+    public const SWITCH_CHANGED='The nameservers weren’t changed. These records were edited meanwhile, so check them first.';
     public const SAVED_EFFECT='These records take effect when you switch to the registrar’s nameservers.';
     public const REMOVE='Remove unsupported records';
     /** The two sources may also have unrelated records. Only an exact URL pair has one destination. */
