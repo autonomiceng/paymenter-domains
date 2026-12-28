@@ -51,8 +51,10 @@ trait RendersType
     final public function getTitle(): string|Htmlable
     {
         $title = $this->browserTitle() ?? $this->head()->title;
-        $active = array_values(array_filter($this->getSubNavigation(), static fn ($item): bool => $item->isActive()));
-        return count($active) === 1 ? $active[0]->getLabel().' - '.$title : $title;
+        $tabs = array_values(array_filter($this->getSubNavigation(), static fn ($item): bool => $item->isVisible()));
+        $active = array_keys(array_filter($tabs, static fn ($item): bool => $item->isActive()));
+        // The name comes first, where a narrow browser tab still shows it. The first tab is the page itself, so it adds nothing.
+        return count($active) === 1 && $active[0] !== 0 ? $title.' - '.$tabs[$active[0]]->getLabel() : $title;
     }
     final public function getHeading(): string|Htmlable|null { return $this->head()->heading(); }
     final public function getSubheading(): string|Htmlable|null { return $this->head()->line(); }

@@ -1,4 +1,4 @@
-@component('layouts.app', ['title' => 'Auth code', 'sidebar' => true])
+@component('layouts.app', ['title' => $domain->name.' - Auth code', 'sidebar' => true])
 <div class="container mt-14"><div class="domains">
 @include('domains::partials.styles')
 <x-domains::customer.head title="Auth code" :back="[$domain->name, $domain->actions['show']]" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" />
