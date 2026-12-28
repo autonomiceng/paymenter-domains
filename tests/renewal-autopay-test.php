@@ -305,6 +305,9 @@ app()->instance($calendar, new class {
 DomainRenewalGateway::$retry = strtotime('2027-01-06 21:00 UTC');
 same('2027-01-07', $collection()['retry_day'] ?? null, 'The invoice owner already sees tomorrow at retry time');
 same('2027-01-07 06:00', \Paymenter\Extensions\Servers\Domains\Money\StripeGateway::customerTime($waiting, DomainRenewalGateway::$retry)->format('Y-m-d H:i'), 'The payment deadline uses the same calendar');
+$lastDay = fn ($at) => \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::lastFullDay(new DateTimeImmutable($at));
+same('2027-01-06',$lastDay('2027-01-07 06:00 Asia/Tokyo'),'A short final morning cannot promise the whole payment day');
+same('2027-01-07',$lastDay('2027-01-07 23:59:59 Asia/Tokyo'),'An entire final day is available for payment');
 DomainRenewalGateway::$retry = null;
 app()->forgetInstance($calendar);
 DomainRenewalGateway::$covers=true;

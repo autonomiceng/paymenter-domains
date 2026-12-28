@@ -105,8 +105,9 @@ final class RenewalReminders
             // Nothing asks for a payment the invoice page refuses now, or one already on its way. The notices ICANN requires still go out.
             if($offset===null||DomainStates::renewalHold($op,$d,$now)!==null||DomainStateInputs::processing($l['transactions'],$invoice)){return null;}
             $failed=$l['transactions']->where('invoice_id',$invoice->id)->contains('status',InvoiceTransactionStatus::Failed);
-            $collection=isset($op->policy['renewal_auto_pay']) ? rescue(fn()=>StripeGateway::collection($invoice)) : null;
+            $collection=isset($op->policy['renewal_auto_pay']) ? rescue(fn()=>DomainStates::collection($invoice)) : null;
             $data=[...$data,'payment_failed'=>$failed,'last_payment'=>StripeGateway::customerTime($invoice,DomainStates::lastPayment($op,$d,$now))->format('M j, Y, g:i A T'),
+                'charge_line'=>$collection['card']['mail']??null,'card_warning'=>isset($collection['card']['warning']),
                 'charge_day'=>isset($collection['day']) ? StaffTime::day($collection['day']) : null,
                 'retry_at'=>StaffTime::day($collection['retry_day'] ?? null),'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice($op->amount),
                 'due'=>StaffTime::day($invoice->due_at),'overdue'=>StaffTime::pastDue($invoice->due_at,$now),'invoice_url'=>route('invoices.show',$invoice)];

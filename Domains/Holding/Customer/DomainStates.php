@@ -108,6 +108,20 @@ final class DomainStates
     private static function tooLate(Operation $op, Domain $d, \DateTimeImmutable $now): bool
     { return $now->getTimestamp() > self::lastPayment($op, $d, $now); }
 
+    /** Optional host words use the same agreement and expiration rule as the invoice. */
+    public static function collection(\App\Models\Invoice $invoice): ?array
+    {
+        $plan = \Paymenter\Extensions\Servers\Domains\Money\StripeGateway::collection($invoice);
+        $card = config('domains.renewal_card');
+        if (isset($plan['charge']) && is_callable($card)) { $plan['card'] = $card($invoice,$plan['charge']); }
+        unset($plan['charge']);
+        return $plan;
+    }
+
+    /** Only promise a full day on the domain page. The invoice keeps the exact last second. */
+    public static function lastFullDay(\DateTimeImmutable $limit): string
+    { return ($limit->format('H:i:s') === '23:59:59' ? $limit : $limit->modify('-1 day'))->format('Y-m-d'); }
+
     /** Last payable second. Both the invoice and the registrar must still accept this renewal. */
     public static function lastPayment(Operation $op, Domain $d, \DateTimeImmutable $now): int
     {

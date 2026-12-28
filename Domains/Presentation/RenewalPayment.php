@@ -16,6 +16,9 @@ final class RenewalPayment
             return ['text' => rtrim('Online renewal is closed. '.$text.' '.($ticket['label'] ?? '')), 'link' => $ticket['label'] ?? null, 'url' => $ticket['url'] ?? null];
         }
         if ($on && !$domain->invoicesScheduled) { return ['text' => self::PAUSED, 'link' => null]; }
+        if ($domain->autoPayCovers && ($line = $domain->invoiceLink['collection']['card']['service'] ?? null)) {
+            return ['text' => $line, 'link' => null];
+        }
         // An issued invoice says in its own slots how it is paid.
         if (!$on || $domain->complimentary || DomainPage::invoiceState($domain) !== null) { return ['text' => '', 'link' => null]; }
         $pays = isset($domain->actions['autoPay']);

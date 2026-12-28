@@ -92,7 +92,7 @@ final readonly class StripeGateway
         $gateway = self::installed();
         if (!$gateway) { return null; }
         if (method_exists($gateway,'autoPayFirstCharge') && ($first = $gateway->autoPayFirstCharge($invoice))) {
-            return ['day'=>$first['day'],'retry'=>false];
+            return ['day'=>$first['day'],'retry'=>false,'charge'=>$first];
         }
         $retry = method_exists($gateway,'autoPayRetryAt') ? $gateway->autoPayRetryAt($invoice) : null;
         return $retry ? ['retry_day'=>self::customerTime($invoice,$retry)->format('Y-m-d'),'retry'=>true] : null;

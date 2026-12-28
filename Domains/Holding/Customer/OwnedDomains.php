@@ -153,8 +153,7 @@ final readonly class OwnedDomains
         $invoiceLink=$state->invoiceLink;
         if (isset($invoiceLink['last_payment'])) {
             $limit=StripeGateway::customerTime($in->invoice($invoiceLink['id'],$d),$invoiceLink['last_payment']);
-            $last=$limit->format('Y-m-d');
-            $invoiceLink['pay_by']=$limit->format('M j, Y, g:i A T');
+            $last=$invoiceLink['pay_by']=DomainStates::lastFullDay($limit);
         }
         if ($forms&&($order['state']??null)==='unpaid') {
             $invoiceLink=['id'=>$bill->id,'name'=>CustomerValues::invoiceLink($bill)[0],'url'=>$order['invoice'],'status'=>$order['processing']?'processing':'pending','action'=>$order['processing']?'open':'pay'];
@@ -164,7 +163,7 @@ final readonly class OwnedDomains
         } elseif ($forms&&($invoiceLink['action']??null)==='pay') {
             $open=$in->invoice($invoiceLink['id'],$d);
             $invoiceLink['left']=$in->left($open);
-            if (RenewalAutoPay::ready($service)) { $invoiceLink['collection']=rescue(fn()=>StripeGateway::collection($open)); }
+            if (RenewalAutoPay::ready($service)) { $invoiceLink['collection']=rescue(fn()=>DomainStates::collection($open)); }
         }
         $rejected=$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null;
         $page=new OwnedDomain($d->domain,$pill['label'],$pill['tone'],$d->provider_expires_at?->format('Y-m-d'),$renewal,$price,
