@@ -32,6 +32,16 @@ final class RenewalPayment
     /** Why the planned charge may be declined, for the notice that holds Pay (DomainPage::payNotice). */
     public static function cardWarning(OwnedDomain $domain): ?string
     { return self::plannedCard($domain)['warning'] ?? null; }
+    /** What Auto Pay does next with the open invoice, or null without a planned day. */
+    public static function next(OwnedDomain $domain): ?string
+    {
+        $plan = $domain->autoPayCovers ? $domain->invoiceLink['collection'] ?? null : null;
+        return match (true) {
+            $plan === null => null,
+            $plan['retry'] => 'Auto Pay will try again on '.StaffTime::day($plan['retry_day']).'.',
+            default => 'Auto Pay will charge '.(self::plannedCard($domain)['name'] ?? 'your card').' on '.StaffTime::day($plan['day']).'.',
+        };
+    }
     /** The customer turned Auto-renew off and we paused renewal invoices, so turning it on would do nothing yet. */
     public static function turnOnPaused(OwnedDomain $domain): bool
     { return $domain->autoRenew !== [] && !$domain->autoRenew['enabled'] && !$domain->invoicesScheduled; }

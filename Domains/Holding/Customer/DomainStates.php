@@ -108,21 +108,23 @@ final class DomainStates
     private static function tooLate(Operation $op, Domain $d, \DateTimeImmutable $now): bool
     { return $now->getTimestamp() > self::lastPayment($op, $d, $now); }
 
-    /** Optional host words use the same agreement and expiration rule as the invoice. */
-    public static function collection(\App\Models\Invoice $invoice): ?array
+    /** The day Auto Pay charges this invoice, first or again, and with which card. Optional host words describe the card. */
+    public static function collection(\App\Models\Invoice $invoice, ?\App\Models\Service $service): ?array
     {
         $plan = \Paymenter\Extensions\Servers\Domains\Money\StripeGateway::collection($invoice);
         $card = config('domains.renewal_card');
+        // The gateway tries again only while the service still has the card it charged.
+        if (($plan['retry'] ?? false) && $service?->billing_agreement_id) { $plan['charge'] = ['agreement_id'=>(int) $service->billing_agreement_id,'day'=>$plan['retry_day']]; }
         if (isset($plan['charge']) && is_callable($card)) { $plan['card'] = $card($invoice,$plan['charge']); }
         unset($plan['charge']);
         return $plan;
     }
 
-    /** What happened to the last payment, for the notice that holds Pay: the host's words (config domains.renewal_failure), or ours without them. */
-    public static function failure(\App\Models\Invoice $invoice, bool $retry): string
+    /** How the last payment failed: the host's words (config domains.renewal_failure), or ours without them. */
+    public static function failure(\App\Models\Invoice $invoice): string
     {
         $says = config('domains.renewal_failure');
-        return (is_callable($says) ? $says($invoice) : null) ?? 'The last payment failed.'.($retry ? ' Auto Pay will try again.' : '');
+        return (is_callable($says) ? rescue(static fn () => $says($invoice)) : null) ?? 'Payment failed.';
     }
 
     /** The last week a renewal can be paid. Until then its due day is the date to read. */

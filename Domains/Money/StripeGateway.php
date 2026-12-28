@@ -89,6 +89,9 @@ final readonly class StripeGateway
     /** Whether the gateway takes no payments now. It then covers no invoice, and a try it still plans looks like one it gave up. */
     public static function paused(): bool
     { $gateway=self::installed();return $gateway!==null&&!$gateway->supportsBillingAgreements(); }
+    /** Whether the gateway names the day of a first charge. One that does promises nothing while it names none. */
+    public static function dates(): bool
+    { $gateway=self::installed();return $gateway!==null&&method_exists($gateway,'autoPayFirstCharge'); }
     /** A saved grant alone cannot promise collection. Use the invoice's live first charge and retry reads. */
     public static function collection(Invoice $invoice): ?array
     {

@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\{Catalogue\OfferState, Presentation\StaffTime, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use App\Enums\InvoiceTransactionStatus;
-use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay,StripeGateway};
+use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney,MoneyDisplay,StripeGateway};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
@@ -104,10 +104,12 @@ final class RenewalReminders
             if($ops->count()!==1||$op->state!=='waiting'||$invoice->status!=='pending'||!$invoice->due_at){$alert('invalid_invoice',(int)$op->id);return null;}
             // Nothing asks for a payment the invoice page refuses now, or one already on its way. The notices ICANN requires still go out.
             if($offset===null||DomainStates::renewalHold($op,$d,$now)!==null||DomainStateInputs::processing($l['transactions'],$invoice)){return null;}
-            $failed=$l['transactions']->where('invoice_id',$invoice->id)->contains('status',InvoiceTransactionStatus::Failed);
-            $collection=isset($op->policy['renewal_auto_pay']) ? rescue(fn()=>DomainStates::collection($invoice)) : null;
+            $failed=(InvoiceMoney::latestAttempts($l['transactions'])[$invoice->id]??null)===InvoiceTransactionStatus::Failed;
+            $collection=isset($op->policy['renewal_auto_pay']) ? rescue(fn()=>DomainStates::collection($invoice,$d->service)) : null; $card=$collection['card']??null;
             $data=[...$data,'payment_failed'=>$failed,'last_payment'=>StripeGateway::customerTime($invoice,DomainStates::lastPayment($op,$d,$now))->format('M j, Y, g:i A T'),
-                'card_name'=>$collection['card']['name']??null,'card_problem'=>$collection['card']['warning']??null,
+                // A template staff have edited can still print these two.
+                'charge_line'=>isset($collection['day'],$card['name']) ? $card['warning'] ?? 'Auto Pay will charge '.$card['name'].' that day.' : null,'card_warning'=>isset($card['warning']),
+                'card_name'=>$card['name']??null,'card_problem'=>$card['warning']??null,
                 'charge_day'=>isset($collection['day']) ? StaffTime::day($collection['day']) : null,
                 'retry_at'=>StaffTime::day($collection['retry_day'] ?? null),'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice((string)$invoice->remaining),
                 'due'=>StaffTime::day($invoice->due_at),'overdue'=>StaffTime::pastDue($invoice->due_at,$now),'invoice_url'=>route('invoices.show',$invoice)];

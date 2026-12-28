@@ -58,7 +58,7 @@ final class Reads
     { return Domain::where('service_id',$service->id)->first(['provider_expires_at'])?->provider_expires_at?->format('Y-m-d') ?? $service->expires_at?->toDateString(); }
     /** An issued Domains request is bound to this invoice. */
     public static function ownsInvoice(int $invoiceId): bool { return Operation::where('invoice_id',$invoiceId)->exists(); }
-    /** Open renewal only. The last payable second is the same one enforced by the invoice gate. */
+    /** Open renewal only. The last payable second is the same one enforced by the invoice gate. agreement_id: the saved method its service renews with. */
     public static function renewalPayment(int $invoiceId, int $ownerId): ?array
     {
         $op = Operation::where(['invoice_id'=>$invoiceId,'action'=>'renew','state'=>'waiting'])->first();
@@ -67,7 +67,7 @@ final class Reads
         $now = app(Clock::class)->now();
         if (!$domain || DomainStates::renewalHold($op,$domain,$now) !== null) { return null; }
         $last = DomainStates::lastPayment($op,$domain,$now);
-        return ['domain'=>$domain->domain,'last_payment'=>$last,'near'=>DomainStates::near($last,$now)];
+        return ['domain'=>$domain->domain,'last_payment'=>$last,'near'=>DomainStates::near($last,$now),'agreement_id'=>$domain->service?->billing_agreement_id];
     }
 
     /** Any of these native services is a Domains holding, whatever its state. */

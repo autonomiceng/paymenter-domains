@@ -194,6 +194,13 @@ $di = $billing->invoice($declined->id); $declinedOp = $operation($di);
 $billing->invoice($declined->id); $billing->invoice($declined->id);
 // The invoice is still payable and Domains still allows the charge, but the gateway stopped its retries.
 DomainRenewalGateway::$covers=false;same($says('off'),$said($declined),'The gateway stopped its retries');same('off',$drawn($declined),'The page draws the refusal');
+// The host's reason is optional: without it, or when it can't be read, the page says that the payment failed and still holds Pay.
+foreach([static fn():string=>'Synthetic reason.',static fn()=>null,static fn()=>throw new RuntimeException('synthetic host failure')] as $n=>$reason){
+    config(['domains.renewal_failure'=>$reason]);
+    $told=array_filter(domainPage(view('domains::show',['domain'=>(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($declined->fresh())])->render())['notices']??[],static fn(array $entry):bool=>str_contains($entry['text'],$n===0?'Synthetic reason.':'failed'));
+    same([1,1],[count($told),count(array_filter(reset($told)['links']??[],static fn(string $url):bool=>str_contains($url,'pay=1')))],'One notice holds Pay with host reason '.$n);
+}
+config(['domains.renewal_failure'=>null]);
 $why=static fn()=>(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($declined->fresh())->invoiceLink['auto_pay_paused']??null;
 same(false,$why(),'A decline the gateway will not follow up leaves Auto Pay off for this invoice');
 DomainRenewalGateway::$paused=true;same(true,$why(),'A pause cannot prove that the gateway gave up');same($says('off'),$said($declined),'Staff see the pause too');same('off',$drawn($declined),'The page draws the pause');DomainRenewalGateway::$paused=false;

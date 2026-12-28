@@ -23,6 +23,7 @@ $enable();expect($reminders->remind((int)$d->id),'Known multi-year invoice sends
 Mail::assertQueued(DomainNotice::class,fn($mail)=>$mail->data['payment_failed']===true&&$mail->data['years']===3&&$mail->data['domain']===$d->domain&&$mail->data['invoice']===true);
 $last=Mail::queued(DomainNotice::class)->last()->data;
 same([null,null],[$last['charge_day'],$last['retry_at']],'No scheduled debit on a manual renewal');
+same([null,false],[$last['charge_line'],$last['card_warning']],'A template staff edited can still print what it always could');
 $states=\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::class;
 $expiry=$d->provider_expires_at->format('Y-m-d');
 $sample=clone $op;$sample->registrar_key='namesilo';
@@ -117,9 +118,11 @@ $template->update(['body'=>ReminderTemplates::definitions()['domains_domain_expi
 expect($reminders->remind((int)$x->id),'Corrected template retries before queue handoff');
 // Account credit paid part of the renewal: the notice asks for the rest.
 [$x,$partly,$owed]=$make(placeholderComFixtureName('part-paid-placeholder.com'));
+\App\Helpers\ExtensionHelper::addFailedPayment($partly,null,$partly->remaining);
 \App\Helpers\ExtensionHelper::addPayment($partly->id,null,'5.00',isCreditTransaction:true);
 expect($reminders->remind((int)$x->id),'A part-paid renewal still gets its notice');
 same('$'.number_format((float)$owed->amount-5,2),Mail::queued(DomainNotice::class,fn($mail)=>$mail->data['domain']===$x->domain)->sole()->data['amount'],'A part-paid renewal asks for what is left');
+same(false,Mail::queued(DomainNotice::class,fn($mail)=>$mail->data['domain']===$x->domain)->sole()->data['payment_failed'],'A payment that went through after a decline is the latest one');
 // Two-day catch-up, never three; closest window wins without backfilling older offsets.
 foreach([1=>true,2=>true,3=>false] as $late=>$expected){[$x]=$make(placeholderComFixtureName('catchup-'.$late.'-placeholder.com'));$clock->instant=$clock->now()->modify('+'.$late.' days');same($expected,$reminders->remind((int)$x->id),'Bounded catch-up day '.$late);}
 // Retained per-obligation margin alert survives replacement of the latest health projection.

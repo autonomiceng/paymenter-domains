@@ -165,10 +165,11 @@ final readonly class OwnedDomains
         } elseif ($forms&&($invoiceLink['action']??null)==='pay') {
             $open=$in->invoice($invoiceLink['id'],$d);
             $invoiceLink['left']=$in->left($open);
-            if (RenewalAutoPay::ready($service)) { $invoiceLink['collection']=rescue(fn()=>DomainStates::collection($open)); }
-            if ($state->cycle['declined']??false) { $invoiceLink['failure']=DomainStates::failure($open,$invoiceLink['collection']['retry']??false); }
+            if (RenewalAutoPay::ready($service)) { $invoiceLink['collection']=rescue(fn()=>DomainStates::collection($open,$service)); }
+            if ($state->cycle['declined']??false) { $invoiceLink['failure']=DomainStates::failure($open); }
         }
         $covers=$forms?DomainStates::autoPay($d,$state,$this->clock):null;
+        if ($covers===true&&!isset($invoiceLink['collection'])) { $invoiceLink['undated']=StripeGateway::dates(); }
         if ($covers===false) { $invoiceLink['auto_pay_paused']=DomainStates::autoPayPaused(); }
         $rejected=$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null;
         $page=new OwnedDomain($d->domain,$pill['label'],$pill['tone'],$d->provider_expires_at?->format('Y-m-d'),$renewal,$price,
