@@ -159,6 +159,9 @@ $said=static function(\Paymenter\Extensions\Servers\Domains\Models\Domain $of)us
 };
 $says=static fn(?string $slot):array=>[true,true,$slot,true];
 same($says('on'),$said($missed),'Auto Pay covers the open invoice');
+$paused=static fn(\Paymenter\Extensions\Servers\Domains\Models\Domain $of):?bool=>(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($of->fresh())->invoiceLink['auto_pay_paused']??null;
+DomainRenewalGateway::$covers=false;DomainRenewalGateway::$paused=true;same([true,$says('off')],[$paused($missed),$said($missed)],'An invoice without a failed payment waits for the pause to end');
+DomainRenewalGateway::$covers=true;DomainRenewalGateway::$paused=false;
 // The answer the customer's page draws.
 require_once __DIR__.'/Support/storefront.php';storefrontViews();app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
 app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','auto-renew',...\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController::ACTIONS],str_repeat('a',64)));
@@ -202,9 +205,8 @@ foreach([static fn():string=>'Synthetic reason.',static fn()=>null,static fn()=>
     same([1,1],[count($told),count(array_filter(reset($told)['links']??[],static fn(string $url):bool=>str_contains($url,'pay=1')))],'One notice holds Pay with host reason '.$n);
 }
 config(['domains.renewal_failure'=>null]);
-$why=static fn()=>(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($declined->fresh())->invoiceLink['auto_pay_paused']??null;
-same(false,$why(),'A decline the gateway will not follow up leaves Auto Pay off for this invoice');
-DomainRenewalGateway::$paused=true;same(true,$why(),'A pause cannot prove that the gateway gave up');same($says('off'),$said($declined),'Staff see the pause too');same('off',$drawn($declined),'The page draws the pause');DomainRenewalGateway::$paused=false;
+same(false,$paused($declined),'A decline the gateway will not follow up leaves Auto Pay off for this invoice');
+DomainRenewalGateway::$paused=true;same(false,$paused($declined),'After a decline a pause cannot prove that a later try is coming');same($says('off'),$said($declined),'Staff read the same answer');same('off',$drawn($declined),'The page draws it');DomainRenewalGateway::$paused=false;
 DomainRenewalGateway::$covers=null;same($says(null),$said($declined),'A gateway without an answer has no slot');DomainRenewalGateway::$covers=true;
 $unread=[];Illuminate\Support\Facades\Event::listen(Illuminate\Log\Events\MessageLogged::class,static function($log)use(&$unread){$unread[]=$log->context['exception_class']??null;});
 DomainRenewalGateway::$unread=new JsonException('Synthetic unreadable gateway answer');same($says(null),$said($declined),'An unreadable gateway answer has no slot');same(null,$drawn($declined),'The page draws no slot for an unread answer');DomainRenewalGateway::$unread=null;
