@@ -90,6 +90,7 @@ final class DomainStates
         $action = self::hold($d, $now) !== null || ($status === 'pending' && self::latePaused($op)) ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
         return ['id' => (int) $invoice->id, 'name' => ($link = \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::invoiceLink($invoice))[0], 'url' => $link[1], 'paid' => $invoice->status === 'paid', 'status' => $status,
             'open' => $invoice->status === 'pending' && !in_array($op->state, RequestStatus::FINISHED, true),
+            'last_payment' => $action === 'pay' ? self::lastPayment($op,$d,$now) : null,
             'action' => $action, 'due' => $action === 'pay' ? $invoice->due_at?->format('Y-m-d') : null, 'until' => $op->expected_expires_at?->format('Y-m-d')];
     }
     /** A paid late renewal keeps its frozen deadline. An unpaid one waits for the site to resume. */
@@ -105,7 +106,15 @@ final class DomainStates
     }
     /** The registrar takes this renewal no more (RenewalRetries::sendUntil), or its expiry day is here, when unpaid cleanup closes the invoice. */
     private static function tooLate(Operation $op, Domain $d, \DateTimeImmutable $now): bool
-    { return RenewalCycles::expiredInvoice($op, $now) || RenewalRetries::sendUntil($op, $d) <= $now; }
+    { return $now->getTimestamp() > self::lastPayment($op, $d, $now); }
+
+    /** Last payable second. Both the invoice and the registrar must still accept this renewal. */
+    public static function lastPayment(Operation $op, Domain $d, \DateTimeImmutable $now): int
+    {
+        $until = RenewalRetries::sendUntil($op, $d);
+        $closes = RenewalCycles::closesAt($op, $now->getTimezone());
+        return min($until, $closes ?? $until)->getTimestamp() - 1;
+    }
     private static function hold(Domain $d, \DateTimeImmutable $now): ?string
     {
         $state = self::managed($d, null, BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now))[0];

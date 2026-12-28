@@ -226,7 +226,12 @@ final readonly class RenewalCycles
     /** Late invoices keep their own precise deadline, rather than immediately closing at the old expiry. */
     public static function expiredInvoice(Operation $op, \DateTimeImmutable $now): bool
     {
-        return ($until=LateRenewalQuote::deadline($op))!==null ? $now >= $until : BillingCalendar::reached($op->base_expires_at?->format('Y-m-d'), $now);
+        return ($until = self::closesAt($op, $now->getTimezone())) !== null && $now >= $until;
+    }
+    public static function closesAt(Operation $op, \DateTimeZone $zone): ?\DateTimeImmutable
+    {
+        return LateRenewalQuote::deadline($op) ?? ($op->base_expires_at
+            ? new \DateTimeImmutable($op->base_expires_at->format('Y-m-d'), $zone) : null);
     }
     /** An early renewal nobody paid closes after a week, or at once when staff cancel its invoice: nothing is owed yet and the scheduled invoice still comes on its date. */
     public function closeEarlyUnpaid(int $domainId): void

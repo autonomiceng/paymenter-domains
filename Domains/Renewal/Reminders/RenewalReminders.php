@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\{Catalogue\OfferState, Presentation\StaffTime, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use App\Enums\InvoiceTransactionStatus;
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay,StripeGateway};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
@@ -105,7 +105,10 @@ final class RenewalReminders
             // Nothing asks for a payment the invoice page refuses now, or one already on its way. The notices ICANN requires still go out.
             if($offset===null||DomainStates::renewalHold($op,$d,$now)!==null||DomainStateInputs::processing($l['transactions'],$invoice)){return null;}
             $failed=$l['transactions']->where('invoice_id',$invoice->id)->contains('status',InvoiceTransactionStatus::Failed);
-            $data=[...$data,'payment_failed'=>$failed,'auto_pay_granted'=>isset($op->policy['renewal_auto_pay']),'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice($op->amount),
+            $collection=isset($op->policy['renewal_auto_pay']) ? rescue(fn()=>StripeGateway::collection($invoice)) : null;
+            $data=[...$data,'payment_failed'=>$failed,'last_payment'=>StaffTime::utc(DomainStates::lastPayment($op,$d,$now)),
+                'charge_day'=>isset($collection['day']) ? StaffTime::day($collection['day']) : null,
+                'retry_at'=>isset($collection['at']) ? StaffTime::utc($collection['at']) : null,'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice($op->amount),
                 'due'=>StaffTime::day($invoice->due_at),'overdue'=>StaffTime::pastDue($invoice->due_at,$now),'invoice_url'=>route('invoices.show',$invoice)];
         }elseif($renewOn&&!$complimentary){
             if($offset!==30){return null;}

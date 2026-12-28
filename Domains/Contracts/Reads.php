@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
 use App\Models\{Service,User};
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates,OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
@@ -27,6 +27,17 @@ final class Reads
     { return Domain::where('service_id',$service->id)->first(['provider_expires_at'])?->provider_expires_at?->format('Y-m-d') ?? $service->expires_at?->toDateString(); }
     /** An issued Domains request is bound to this invoice. */
     public static function ownsInvoice(int $invoiceId): bool { return Operation::where('invoice_id',$invoiceId)->exists(); }
+    /** Open renewal only. The last payable second is the same one enforced by the invoice gate. */
+    public static function renewalPayment(int $invoiceId, int $ownerId): ?array
+    {
+        $op = Operation::where(['invoice_id'=>$invoiceId,'action'=>'renew','state'=>'waiting'])->first();
+        if (!$op) { return null; }
+        $domain = $op->domain()->nativeOwner($ownerId)->first();
+        $now = app(Clock::class)->now();
+        if (!$domain || DomainStates::renewalHold($op,$domain,$now) !== null) { return null; }
+        return ['domain'=>$domain->domain,'last_payment'=>DomainStates::lastPayment($op,$domain,$now)];
+    }
+
     /** Any of these native services is a Domains holding, whatever its state. */
     public static function hasHoldingForServices(array $serviceIds): bool { return Domain::whereIn('service_id',$serviceIds)->exists(); }
     /** A live registrar account exists, enabled or not. */

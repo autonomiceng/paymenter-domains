@@ -36,6 +36,9 @@ class DomainRenewalGateway extends MoneyReceiptGateway
     }
     public static ?bool $covers = true;
     public static ?Throwable $unread = null;
+    public function autoPayFirstCharge(Invoice $invoice): ?array {
+        return self::$covers ? Operation::where('invoice_id',$invoice->id)->first()?->policy['renewal_auto_pay']['timing'] ?? null : null;
+    }
     public function autoPayCoversInvoice(Invoice $invoice): ?bool { self::$asked++; return self::$unread ? throw self::$unread : self::$covers; }
     public function autoPayGeneration(\App\Models\User $user, bool $lock = false): int {
         if (self::$generationFails) { throw new RuntimeException('Synthetic consent read failure'); }
@@ -289,6 +292,11 @@ $grant = $authority->renewalAutoPayContext($waiting->id);
 $day = $waiting->due_at->format('Y-m-d');
 $first = strtotime($day.' 09:00 UTC');
 same($first, $grant['timing']['first_at'] ?? null, 'The due-date grant survives a missed dispatch and a settings change');
+$collection = fn () => \Paymenter\Extensions\Servers\Domains\Money\StripeGateway::collection($waiting);
+same($day,$collection()['day'],'A confirmed waiting charge gives the day');
+DomainRenewalGateway::$covers=false;
+same(null,$collection(),'A saved grant without a schedule cannot promise a payment');
+DomainRenewalGateway::$covers=true;
 $clock->instant = new DateTimeImmutable('@'.($first + 2 * 86400));
 same($grant, $authority->renewalAutoPayContext($waiting->id), 'The same grant allows a temporary refusal retry two days later');
 same(true, DB::transaction(fn () => $authority->renewalAutoPayStillAllowed($waiting->id, $grant)), 'Confirmation checks the same due-date authority');

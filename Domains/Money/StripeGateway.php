@@ -86,6 +86,17 @@ final readonly class StripeGateway
     /** Whether the gateway still plans to charge this open invoice: false once it won't, null when it has no answer. */
     public static function covers(Invoice $invoice): ?bool
     { $gateway=self::installed();return $gateway&&method_exists($gateway,'autoPayCoversInvoice')?$gateway->autoPayCoversInvoice($invoice):null; }
+    /** A saved grant alone cannot promise collection. Use the invoice's live first charge and retry reads. */
+    public static function collection(Invoice $invoice): ?array
+    {
+        $gateway = self::installed();
+        if (!$gateway) { return null; }
+        if (method_exists($gateway,'autoPayFirstCharge') && ($first = $gateway->autoPayFirstCharge($invoice))) {
+            return ['day'=>$first['day'],'retry'=>false];
+        }
+        $retry = method_exists($gateway,'autoPayRetryAt') ? $gateway->autoPayRetryAt($invoice) : null;
+        return $retry ? ['at'=>$retry,'retry'=>true] : null;
+    }
     public static function disputeReadAvailable(): bool
     {
         try { $row=self::discover()[0]??null;return !$row||method_exists(self::checked($row)->gateway,'accountDisputes'); }
