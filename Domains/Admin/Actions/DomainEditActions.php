@@ -105,7 +105,8 @@ final class DomainEditActions
                 ->hintActions($m['defaults']?[Action::make('fill_site_default_nameservers')->label('Use site defaults')
                     ->action(fn(Set $set)=>$set('nameservers',implode("\n",$m['defaultServers'])))]:[])],
             fn(array $data)=>['nameservers'=>(string)($data['nameservers']??'')],
-            $d->domain.' at '.$m['registrar'].'. '.(($m['risk']??ManagementForms::NAMESERVERS_RISK)===ManagementForms::NAMESERVERS_RISK?'If the new nameservers aren’t set up, the customer’s website and email will stop working.':$m['risk']),['nameservers'=>implode("\n",$m['current']??[])]);
+            $d->domain.' at '.$m['registrar'].'. '.(($m['risk']??ManagementForms::NAMESERVERS_RISK)===ManagementForms::NAMESERVERS_RISK?'If the new nameservers aren’t set up, the customer’s website and email will stop working.':$m['risk']),['nameservers'=>implode("\n",$m['current']??[])])
+            ->modalFooterActionsAlignment(Alignment::End);
     }
     /** An unknown state needs a choice; a known one has only one next step. */
     /** The lock button names its one step, as the button that confirms it does; with the state unread it is Change. A blocked button reads the same. */
