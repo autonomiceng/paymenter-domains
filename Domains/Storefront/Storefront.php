@@ -483,20 +483,22 @@ class Storefront
     private function transferResult(string $name, array $transfer, array $base, bool $transferOnly, bool $registrationTaken = false, ?SearchAnswers $answers = null): array
     {
         $account = $transfer['selection']->fingerprint;
+        $kept = $answers?->transfer($account, $name);
+        // This check may differ from what the last search kept, so that answer goes.
+        if ($answers === null) { SearchAnswers::forget($account, $name); }
         try {
-            $kept = $answers?->transferable($account, $name);
-            if ($kept === false) { return $base; }
+            if ($kept instanceof TransferRestriction) { throw $kept; }
             if ($kept) {
                 $this->catalogue()?->validate($transfer['selection'], name: $name);
             } else {
                 $this->eligibility->observe($name, $transfer['selection'], ['storefront'], consumer: CallConsumer::Storefront);
-                $answers?->keepTransferable($account, $name, true);
+                $answers?->keepTransfer($account, $name, true);
             }
             return [...$base, 'status' => 'transferable', 'price' => $transfer['price'], 'cents' => TermFacts::of([$transfer])->totals[1], 'renew' => $transfer['renew'], 'term' => 1];
         } catch (ReadDeferred $deferred) {
             return $registrationTaken ? $base : $this->busy($base, $deferred);
         } catch (\Throwable $error) {
-            if ($error instanceof TransferRestriction) { $answers?->keepTransferable($account, $name, false); }
+            if ($error instanceof TransferRestriction && $kept === null) { $answers?->keepTransfer($account, $name, $error); }
             if ($transferOnly) {
                 // Only known local reason codes can reach customers, never exception/provider text.
                 $reason = $error instanceof WriteHeld ? $error->reason : ($error instanceof TransferRestriction ? $error->getMessage()

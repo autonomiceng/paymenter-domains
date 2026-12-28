@@ -45,6 +45,7 @@ $show = static function (?string $name = null, ?string $tld = null) use ($store)
 };
 $lower=$transfer(['name'=>'example','tld'=>'com']);
 same(null,$lower['error'],'Lowercase TLD link reaches a transfer check');
+same([true,false],[$lower['kept'],$transfer(['name'=>'example.com'])['kept']],'A search link may show the kept answer; the Check button never does');
 same('example.com',$lower['results'][0]['domain']??null,'Lowercase TLD link checks the named domain');
 foreach(['COM','Com',' com '] as $tld){
     $data=$transfer(['name'=>'example','tld'=>$tld]);

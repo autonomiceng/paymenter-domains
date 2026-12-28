@@ -5,9 +5,11 @@ namespace Paymenter\Extensions\Servers\Domains\Storefront\Search;
 
 use Illuminate\Support\Facades\{Cache, Log};
 use Paymenter\Extensions\Servers\Domains\Data\{Capability, Evidence, Support};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferRestriction;
 
 /**
- * What a registrar said about a name, kept for five minutes for the shop's search only, so Back from the cart asks nobody again.
+ * What a registrar or the registry said about a name, kept for five minutes for the shop's search and the transfer page it
+ * links to, so neither that link nor Back from the cart asks anybody again.
  * Only accepted answers: never an error, a busy row or a late reply, and never a price, a sale rule or a reservation, which
  * each search works out afresh. Add to cart, Pay and the registration ask the registrar live. An entry belongs to one account
  * binding, so another account misses it. A failing cache means a live read.
@@ -37,7 +39,14 @@ final class SearchAnswers
     {
         $account = $this->accounts[$name] ?? null; $kept = $account === null ? null : $this->availability($account, $name);
         if ($kept === null) { return false; }
-        return !$typed || $kept->available !== false || $kept->premium !== false || $this->transferable($account, $name) !== null;
+        return !$typed || $kept->available !== false || $kept->premium !== false || $this->transfer($account, $name) !== null;
+    }
+
+    /** Whether the transfer page needs nobody for this name: its search found it registered and checked its transfer. */
+    public function holdsTransfer(string $name): bool
+    {
+        $account = $this->accounts[$name] ?? null; $kept = $account === null ? null : $this->availability($account, $name);
+        return $kept?->available === false && $kept->premium === false && $this->transfer($account, $name) !== null;
     }
 
     /** Whether the name is free, premium and for which years; null when it has to be asked. */
@@ -55,15 +64,22 @@ final class SearchAnswers
             'terms' => $evidence->registrationTerms?->terms];
     }
 
-    /** Whether a registered name can transfer now; null when it has to be asked. */
-    public function transferable(string $account, string $name): ?bool
+    /** True when a registered name can transfer now, the refusal when it can't, null when it has to be asked. */
+    public function transfer(string $account, string $name): true|TransferRestriction|null
     {
         $kept = $this->kept[self::key($account, $name, 'transfer')] ?? null;
-        return is_array($kept) ? $kept['transferable'] : null;
+        if (!is_array($kept)) { return null; }
+        if ($kept['transferable']) { return true; }
+        // An entry saved before the reason was kept has to be asked again.
+        return isset($kept['reason']) ? new TransferRestriction($kept['reason'], $kept['retry_at'] === null ? null : new \DateTimeImmutable($kept['retry_at']),
+            $kept['days'], $kept['locked']) : null;
     }
 
-    public function keepTransferable(string $account, string $name, bool $transferable): void
-    { $this->new[self::key($account, $name, 'transfer')] = ['transferable' => $transferable]; }
+    public function keepTransfer(string $account, string $name, true|TransferRestriction $answer): void
+    {
+        $this->new[self::key($account, $name, 'transfer')] = $answer === true ? ['transferable' => true] : ['transferable' => false,
+            'reason' => $answer->getMessage(), 'retry_at' => $answer->retryAt?->format(DATE_ATOM), 'days' => $answer->appliedDays, 'locked' => $answer->registrarLocked];
+    }
 
     public function save(): void
     {

@@ -354,11 +354,16 @@ const localUrl = path => new URL(path, localOrigin).href;
         assert.equal(await page.locator('[data-register-results]').getByRole('button', {name: 'Retry'}).count(), 0);
         assert.ok(await page.locator('[data-register-failed]').isHidden(), 'The page says it once');
         unsure = true;
+        const transferChecks = [];
+        page.on('request', request => { if (request.method() === 'POST' && request.postData()?.includes('"mode":"transfer"')) transferChecks.push(request.postDataJSON().kept ?? 0); });
         await page.goto(localUrl('/transfer'));
         const transfer = page.getByRole('button', {name: 'Transfer example.com to us'});
         // A transfer nobody could confirm is asked again by its own Retry.
         await page.getByRole('button', {name: 'Retry example.com'}).click();
         await transfer.waitFor();
+        await page.reload();
+        await transfer.waitFor();
+        assert.deepEqual(transferChecks, [1, 0, 0], 'Only the page a search opened uses the kept answer; Retry and a reload ask live');
         await name.fill('example.net');
         assert.equal(await transfer.isVisible(), false, 'An edited name cannot submit the previous transfer');
         await name.fill('example.com');
