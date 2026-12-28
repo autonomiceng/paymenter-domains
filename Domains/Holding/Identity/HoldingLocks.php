@@ -47,7 +47,7 @@ final class HoldingLocks
         $account = Account::where('server_id', $seed->server_id)->when(!$advisory,fn($q)=>$q->lockForUpdate())->firstOrFail();
         $routed = $advisory ? Capabilities::routed() : \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::afterPrefix(Capabilities::class);
         $catalogue ??= $routed; // Its holding read below checks the catalogue generation again.
-        $settings = $advisory ? $server->settings()->whereIn('key',[SettingsInventory::CREDENTIALS,SettingsInventory::VERIFIED_CREDENTIALS])->orderBy('id')->get() : HoldingNativeLocks::settings($server);
+        $settings = $advisory ? $server->settings()->whereIn('key',[SettingsInventory::CREDENTIALS,SettingsInventory::VERIFIED_CREDENTIALS])->orderBy('id')->get() : HoldingNativeLocks::rows($server->settings()->getQuery());
         $tld = Tld::where(['server_id' => $seed->server_id, 'tld' => $seed->tld])->when(!$advisory,fn($q)=>$q->lockForUpdate())->firstOrFail();
         $prices = HoldingNativeLocks::rows(Price::where(['server_id' => $seed->server_id, 'tld' => $seed->tld, 'action' => 'renew']), $advisory);
         $offer = $catalogue?->holding(AccountBindings::binding($account), $tld, $prices);

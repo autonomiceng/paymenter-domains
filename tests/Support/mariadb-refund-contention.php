@@ -190,7 +190,9 @@ foreach($cases as $case=>$rounds){
         same(array_fill(0,30,$invoice),Paymenter\Extensions\Servers\Domains\Support\FreshTransaction::run($take),$case.': a receipt holds the notes of its own invoice alone');
         same(array_fill(0,30,$invoice),DB::transaction($take),$case.': so does a receipt in a repeatable read');
         $server=App\Models\Server::findOrFail(Domain::findOrFail($op->domain_id)->server_id);
-        same($server->settings()->orderBy('id')->pluck('id')->all(),Paymenter\Extensions\Servers\Domains\Support\FreshTransaction::run(static fn()=>Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks::settings($server)->pluck('id')->all()),$case.': a decision holds the settings of its own server alone');
+        $settings=static fn()=>Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks::rows($server->settings()->getQuery())->pluck('id')->all();$own=$server->settings()->orderBy('id')->pluck('id')->all();
+        same($own,Paymenter\Extensions\Servers\Domains\Support\FreshTransaction::run($settings),$case.': a decision holds the settings of its own server alone');
+        same($own,DB::transaction($settings),$case.': so does a decision in a repeatable read');
         $patience(20);$signal($case.'-done');$proofs[]=$case;continue;
     }
     if($case==='neighbours'){

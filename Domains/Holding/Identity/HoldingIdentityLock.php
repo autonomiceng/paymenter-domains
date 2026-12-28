@@ -86,7 +86,7 @@ final class HoldingIdentityLock
         $server = \App\Models\Server::whereKey($domain->server_id)->lockForUpdate()->firstOrFail();
         $account = \Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $server->id)->lockForUpdate()->firstOrFail();
         \Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::currentRouteState(); // Refuses unless the locked catalogue is active.
-        $settings = HoldingNativeLocks::settings($server);
+        $settings = HoldingNativeLocks::rows($server->settings()->getQuery());
         $tld = \Paymenter\Extensions\Servers\Domains\Models\Tld::where(['server_id' => $server->id, 'tld' => $domain->tld])->lockForUpdate()->firstOrFail();
         if ($server->extension !== 'Domains' || $account->registrar_key !== $domain->registrar_key
             || $account->account_fingerprint !== $domain->account_fingerprint) { throw new \DomainException('Holding account changed.'); }

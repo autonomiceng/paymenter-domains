@@ -104,7 +104,7 @@ final readonly class AcquisitionAuthority
             $account = Account::where('server_id', $route->server_id)->lockForUpdate()->firstOrFail();
             $catalogue = $this->offers ?? \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::afterPrefix(\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::class);
             // Lock credentials before domain/operation rows (same server mutex as rotation).
-            HoldingNativeLocks::settings($server);
+            HoldingNativeLocks::rows($server->settings()->getQuery());
             $catalogueTld = $catalogue === null ? null
                 : \Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id', $route->server_id)->where('tld', $holding->tld)->lockForUpdate()->first();
             $domain = Domain::whereKey($route->domain_id)->lockForUpdate()->firstOrFail();

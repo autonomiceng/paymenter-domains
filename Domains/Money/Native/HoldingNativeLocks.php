@@ -7,8 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeCancellation, NativeUserDeletion};
 
-use App\Models\{AdjustmentNote, ConfigOptionProduct, Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Product, ProductUpgrade, Property, Service, ServiceCancellation, Setting, TaxRate, User};
-use Illuminate\Database\Eloquent\{Builder, Model, ModelNotFoundException};
+use App\Models\{AdjustmentNote, ConfigOptionProduct, Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Product, ProductUpgrade, Property, Service, ServiceCancellation, TaxRate, User};
+use Illuminate\Database\Eloquent\{Builder, ModelNotFoundException};
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -77,9 +77,9 @@ final class HoldingNativeLocks
             : collect($additionalServices)->flatMap(fn ($id) => self::rows((clone $related)->where('model_id', $id)));
         $properties = self::rows($service->properties()->getQuery(), $advisory);
         if (!$product || !$plan) { throw new \DomainException('Missing holding route.'); }
-        $markers = self::settings($product, $advisory);
-        $upgrades = $advisory ? ProductUpgrade::where('product_id', $product->id)->orWhere('upgrade_id', $product->id)->get()
-            : self::rows(ProductUpgrade::where('product_id', $product->id))->merge(self::rows(ProductUpgrade::where('upgrade_id', $product->id)));
+        $markers = self::rows($product->settings()->getQuery(), $advisory);
+        // One statement: two products that upgrade to each other share these rows, and two lookups would take them in opposite orders.
+        $upgrades = ProductUpgrade::where('product_id', $product->id)->orWhere('upgrade_id', $product->id)->when(!$advisory, fn ($q) => $q->lockForUpdate())->get();
         $links = self::rows(ConfigOptionProduct::where('product_id', $product->id), $advisory);
         $tax = self::tax($user, $advisory);
         return compact('user', 'staff', 'credit', 'invoices', 'items', 'orders', 'services', 'products', 'plans', 'service', 'product', 'plan', 'cancel', 'configs', 'properties', 'markers', 'upgrades', 'links', 'tax', 'opIds', 'relatedProperties');
@@ -115,15 +115,6 @@ final class HoldingNativeLocks
     private static function keys(Builder $query): \Illuminate\Support\Collection
     {
         return (clone $query)->lockForUpdate()->pluck($query->getModel()->getKeyName());
-    }
-
-    /** All settings of a product or server the caller holds locked. Core has no index by owner, so a locking read waits on
-     * everyone's settings. A FreshTransaction finds the keys plainly; an older read view needs the locking read. */
-    public static function settings(Model $owner, bool $advisory = false): Collection
-    {
-        $query = $owner->settings()->getQuery();
-        if (!$advisory && FreshTransaction::active()) { return self::matching(Setting::class, 'id', $query->pluck('id')); }
-        return $query->orderBy('id')->when(!$advisory, fn ($q) => $q->lockForUpdate())->get();
     }
 
     /** The rows whose column has one of these values, by key. A lock finds their keys first, then takes the rows by key. */
