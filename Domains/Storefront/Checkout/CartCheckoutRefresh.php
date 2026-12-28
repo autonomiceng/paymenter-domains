@@ -31,7 +31,7 @@ final class CartCheckoutRefresh
                 self::removed($component, $e);
             } catch (\Throwable $e) {
                 \Livewire\store($component)->set('domains.mount_failure', $e);
-                self::unavailable($component, $e);
+                self::unavailable($component, $e, $admission);
             }
         });
         Livewire::listen('hydrate', static function ($component, $memo): void {
@@ -95,7 +95,7 @@ final class CartCheckoutRefresh
                     $component->notify('Reload the cart and check your domain contact details.', 'error');
                 }
                 OrderContact::clear(); $returnEarly();
-            } catch (\Throwable $e) { OrderContact::clear(); self::unavailable($component, $e); $returnEarly(); }
+            } catch (\Throwable $e) { OrderContact::clear(); self::unavailable($component, $e, $admission); $returnEarly(); }
         });
         // The native deletion commits before gateway recalculation. A failure there still changes the header,
         // so log it and finish this response: a failed response would drop the badge update with it.
@@ -128,7 +128,7 @@ final class CartCheckoutRefresh
             $before = $store->get('domains.quote');
             $quote = null;
             $remember = [];
-            self::settle($component);
+            self::settle($component, $admission);
             try {
                 $offers = $admission->offers(restore: !$store->get('domains.refreshed'));
                 $quote = self::quote($offers);
@@ -142,7 +142,7 @@ final class CartCheckoutRefresh
                 }
             } catch (\Throwable $e) {
                 $quote = null;
-                if (CartNotice::get($component) === null) { self::unavailable($component, $e); }
+                if (CartNotice::get($component) === null) { self::unavailable($component, $e, $admission); }
                 else { Log::warning('Domains cart recalculation failed.', CartHandoffFailure::context($e, 'checkout_check')); }
             }
             // An unpriced page must not match a priced quote or an ordinary hosting-only cart.
@@ -188,7 +188,8 @@ final class CartCheckoutRefresh
             \Illuminate\Support\Facades\Log::warning('Domains cart recalculation failed after removal.', ['exception_class' => $error::class]);
         }
         $component->dispatch('cartUpdated');
-        CartNotice::clearCheck($component);
+        // The check stopped at the removal, so the other names still wait for their price.
+        CartNotice::clear($component);
         CartNotice::set($component, 'Domain removed', $removed->getMessage(), $removed->getMessage(), 'warning', $removed->names);
     }
 
@@ -241,24 +242,24 @@ final class CartCheckoutRefresh
         if (!in_array($component->gateway, array_column($component->gateways, 'id'))) { $component->gateway = $component->gateways[0]['id'] ?? null; }
     }
 
-    private static function unavailable(Cart $component, \Throwable $e): void
+    private static function unavailable(Cart $component, \Throwable $e, CartAdmission $admission): void
     {
         $refused = $e instanceof CartLinesUnconfirmed ? $e->refused : null;
         foreach ($refused ?? [$e] as $error) { Log::warning('Domains checkout check unavailable.', CartHandoffFailure::context($error,'checkout_check')); }
         if ($e instanceof \App\Exceptions\DisplayException) { $component->notify($e->getMessage(), 'error'); return; }
         // The cart's own notice, so the reason stays above the lines; Checkout runs this check again before any payment.
         // It names every domain that isn't confirmed, or all of them when the check failed before it reached any.
-        $reasons = $refused ? array_map(self::reason(...), $refused) : array_fill_keys(self::domainNames() ?: [''], self::reason($e));
+        $reasons = $refused ? array_map(self::reason(...), $refused) : array_fill_keys(self::saleNames($admission) ?: [''], self::reason($e));
         self::refuse($component, $reasons);
     }
 
-    /** The cart can change while names in it wait for a price. Those still in it stay refused until a check confirms them. */
-    private static function settle(Cart $component): void
+    /** The cart can change while names in it wait for a price. Those it still sells stay refused until a check confirms
+     * them. A hosting line can keep the name of a domain line that left. */
+    private static function settle(Cart $component, CartAdmission $admission): void
     {
-        $reasons = CartNotice::get($component)['reasons'] ?? [];
-        if (!$reasons) { return; }
-        $names = self::domainNames();
-        // A reason without a name stands for a line that couldn't be read. It goes when no domain is left.
+        $reasons = CartNotice::waiting($component);
+        if (!$reasons || ($names = self::saleNames($admission)) === null) { return; }
+        // A reason without a name stands for a line that couldn't be read. It goes when no domain line is left.
         $left = $names ? array_intersect_key($reasons, array_fill_keys([...$names, ''], true)) : [];
         if (!$left) { CartNotice::clearCheck($component); }
         elseif (count($left) < count($reasons)) { self::refuse($component, $left); }
@@ -332,11 +333,11 @@ final class CartCheckoutRefresh
             .(count($names) > 1 ? ' them from your cart.' : ' it from your cart.');
     }
 
-    /** @return list<string> */
-    private static function domainNames(): array
+    /** @return ?list<string> null when the cart can't be read */
+    private static function saleNames(CartAdmission $admission): ?array
     {
-        try { return NativeCart::items()->map(static fn ($item) => $item->checkout_config['domain'] ?? null)->filter(static fn ($name) => is_string($name) && $name !== '')->unique()->values()->all(); }
-        catch (\Throwable) { return []; }
+        try { return $admission->names(); }
+        catch (\Throwable) { return null; }
     }
 
 }

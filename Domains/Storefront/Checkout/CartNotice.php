@@ -29,9 +29,8 @@ final class CartNotice
      *  their mark, and the page drops those that left the cart when it is drawn. */
     public static function clear(object $component): void
     {
-        $waiting = self::priceMissing($component) && !empty(self::get($component)['reasons']);
         \Livewire\store($component)->set('domains.cart_notice', null);
-        if (!$waiting) { self::clearCheck($component); }
+        if (!self::priceMissing($component) || !self::waiting($component)) { self::clearCheck($component); }
     }
 
     public static function clearCheck(object $component): void
@@ -42,15 +41,23 @@ final class CartNotice
 
     /** The cart has no price to show, so a theme hides its totals. */
     public static function priceMissing(?object $component): bool
-    { $notice = self::get($component); return ($notice['unpriced'] ?? false) || ($notice['title'] ?? null) === self::MISSING_PRICE; }
+    { $check = self::check($component); return ($check['unpriced'] ?? false) || ($check['title'] ?? null) === self::MISSING_PRICE; }
+
+    /** @return array<string, string> why the last check refused each name, '' for a line without one */
+    public static function waiting(object $component): array
+    { return self::check($component)['reasons'] ?? []; }
+
+    private static function check(?object $component): ?array
+    { return $component ? \Livewire\store($component)->get('domains.check_notice') : null; }
 
     /** @return array{title: string, text: string, toast: string, type: string, names: list<string>, was: array<int, string>, unpriced?: true, reasons?: array<string, string>}|null */
     public static function get(?object $component): ?array
     {
         if (!$component) { return null; }
         $review = self::review($component);
-        $check = \Livewire\store($component)->get('domains.check_notice');
-        // A failed check takes the notice while the price review keeps its old line amounts.
-        return $check ? [...$check, 'was' => $review['was'] ?? []] : $review;
+        $check = self::check($component);
+        // A removal is told once, so it goes first; only it has names. Else a failed check takes the notice while the
+        // price review keeps its old line amounts.
+        return $check && empty($review['names']) ? [...$check, 'was' => $review['was'] ?? []] : $review;
     }
 }

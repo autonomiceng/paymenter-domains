@@ -338,6 +338,20 @@ class CartAdmission
         $item->offsetUnset('price');
     }
 
+    /** The name on each domain line, '' where it has none. A line that can't be read counts too: only a domain product refuses.
+     * @return list<string> */
+    public function names(): array
+    {
+        $items = NativeCart::items()->keyBy('id')->all();
+        $sold = !$items ? [] : SharedRead::perLine($items, function (array $some): array {
+            $lines = [];
+            foreach ($this->mappedLines(new Collection($some)) as [$item]) { $lines[$item->id] = true; }
+            return $lines;
+        });
+        return array_values(array_map(static fn (CartItem $item): string => is_string($name = $item->checkout_config['domain'] ?? null) ? $name : '',
+            array_intersect_key($items, $sold)));
+    }
+
     /** Local contact schemas for every domain line, including transfers. No availability reads. */
     public function contactLines(): array
     { return $this->contacts(NativeCart::items()); }
