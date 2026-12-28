@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
 };
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalHold;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomLive, EnomSales};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SiteSettingMissing;
 
 final readonly class Accounts
 {
@@ -102,7 +103,7 @@ final readonly class Accounts
      * would sit with no renewal behind it. That includes an account from the other environment, which never sends. */
     public static function holdsRenewalInvoices(AccountBinding $binding): bool
     {
-        $site = config($binding->registrarKey === 'enom' ? 'domains.enom_identity.environment' : 'domains.namesilo_account.environment');
+        $site = config(SiteSettingMissing::environmentKey($binding->registrarKey));
         return Environment::tryFrom((string) $site) !== null && !(new self($binding))->featureAccepted('renewal');
     }
 

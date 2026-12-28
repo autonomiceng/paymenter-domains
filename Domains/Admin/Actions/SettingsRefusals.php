@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Actions;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRule};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, IdentityRefused, LiveActivation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, IdentityRefused};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{CatalogueImportFailure, TldFacts, TldRegistrar};
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as R
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SiteRules, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers, RegistrarFactories};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, SiteSettingMissing};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Staff words for a refused settings change: what stopped it, whether anything was sent or saved, and what to do next. */
@@ -44,13 +44,14 @@ final class SettingsRefusals
             [$reason,$step]=RegistrarFacts::refusedLogin($registrar,AccountReadBudget::loginRefused($server));
             return $step!==null?$reason.' '.$step:($name==='probe'?TldFacts::registrar($registrar).' rejected the login. Check the API credentials and try again.':$reason);
         }
+        if($error instanceof SiteSettingMissing){return $error->getMessage();}
         if($name==='seller'&&($message=TldRegistrar::refusal($error,$data,$tld))!==null){return $message;}
         if($name==='tld_settings'&&$error instanceof \DomainException&&($text=SettingsActions::termsRefusal($error->getMessage(),$data,$server,$tld))!==null){return $text;}
         if($name==='acceptance'&&$error->getMessage()===Audit::TOO_LARGE){return 'That is too many changes for one save. Save fewer at a time. Nothing was saved.';}
         if($error instanceof EnomSendRefused&&(Account::where('server_id',$server)->value('environment')??($data['environment']??null))==='live'){return 'We stopped this before it reached Enom. Earlier reads may have been sent. Check API calls on the account page.';}
         return $error instanceof EnomSendRefused?self::testRefusal($error,$name,$server,$data)
                 :match($error->getMessage()){\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE=>\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::STAFF,PricingRule::TOO_LARGE=>'This makes a price too large to save. Lower the markup or the card fee. Nothing was changed.',StaffSettingsWrites::PROCESSING_UNCHANGED=>'Registrar requests are already set that way.',
-                AccountBindings::KEY_ELSEWHERE,AccountBindings::KEY_UNANSWERED,LiveActivation::LIMITS,LiveActivation::UNLISTED=>$error->getMessage(),
+                AccountBindings::KEY_ELSEWHERE,AccountBindings::KEY_UNANSWERED=>$error->getMessage(),
                 CardFee::INVALID=>'Enter a card fee from 0% to 99.99% and a fixed amount from $0 to $100,000, with up to two decimal places. Nothing was changed.',
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::NO_SELLER=>'No registrar takes its new orders yet, so Sell would do nothing. Use Start selling on its TLD page to choose one. Nothing was saved.',
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::OTHER_SELLER=>'Another registrar account takes its new orders, so Sell here would do nothing. Use Change registrar on its TLD page to move it. Nothing was saved.',

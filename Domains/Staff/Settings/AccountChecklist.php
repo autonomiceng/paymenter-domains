@@ -26,6 +26,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Price}
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Missing,StaffTime,State};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SiteSettingMissing;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -68,9 +69,9 @@ final class AccountChecklist
         }
         return $status['label']===AccountStatus::SET['connection_failed'][0]&&self::runtime($a)['value']===null?[Sheet::go('review_site_setup','Review site setup','#content.system_checks')]:[];
     }
-    /** The registrar's reply the site admin still owes this account, named by the row's label. It stops its own feature only, so it is a System check and the switch stays available. */
+    /** The registrar's reply still missing from this account's site configuration, named by the row's label. It stops its own feature only, so it is a System check and the switch stays available. */
     private static function answer(Account $a,string $label): array
-    { return [...self::row($label,'Not set','warning',LiveActivation::replyMissing(TldFacts::registrar($a->registrar_key))),'check'=>true]; }
+    { return [...self::row($label,'Not set','warning',SiteSettingMissing::reply($a->registrar_key,TldFacts::registrar($a->registrar_key))->getMessage()),'check'=>true]; }
     /** False for a Live account whose recorded reply says nothing about transfers. With no reply at all, the switch says so while requests are off, and this does while they are on. */
     private static function transfersAnswered(Account $a,AccountBinding $b): bool
     {
@@ -78,7 +79,7 @@ final class AccountChecklist
         try{$e=$engine->evidence($b);}catch(\DomainException){return !$a->processing_enabled||!$engine->current($b);}
         try{$engine->history($b,$e,'transfer');return true;}catch(\DomainException){return false;}
     }
-    /** A Live account the site's list of Live accounts doesn't name. Its site admin adds it by the Live account ID. */
+    /** A Live account the site's list of Live accounts doesn't name. The server's owner adds it by the Live account ID. */
     public static function unlisted(Account $a): bool
     {
         if($a->environment!=='live'){return false;}
@@ -138,7 +139,7 @@ final class AccountChecklist
     {
         try{
             if(($copy=LiveActivation::copyStops($a))!==null){return $copy;}
-            if(self::unlisted($a)){return LiveActivation::UNLISTED;}
+            if(self::unlisted($a)){return SiteSettingMissing::unlisted($a->registrar_key)->getMessage();}
             if($a->environment==='live'){return LiveApproval::problems($a,LiveApproval::features(AccountBindings::binding($a)))[0]??null;}
             return match(app(AccountBindings::class)->configurationStatus((int)$a->server_id)){'matched'=>StaffSettingsWrites::processingBlocker($a),'credentials_missing'=>LiveActivation::LOGIN_MISSING,default=>LiveActivation::LOGIN_REFUSED};
         }catch(\PDOException $error){throw $error;}catch(\Exception){return LiveActivation::LOGIN_REFUSED;}
@@ -276,9 +277,9 @@ final class AccountChecklist
     }
     private static function supportContact(): array
     {
-        if(Missing::supportUrl()!==null){return self::row('Support contact','OK',null,null,null,'Where customers go when they need help: the ticket form, or a link your site admin sets.');}
-        $cause=config('settings.tickets_disabled',false)?'Your site admin can set a support link.'
-            :"The ticket form is missing on this site and no working contact is set, so customers can't reach you. Ask your site admin to set a support link.";
+        if(Missing::supportUrl()!==null){return self::row('Support contact','OK',null,null,null,'Where customers go when they need help: the ticket form, or the site’s support link.');}
+        $cause=config('settings.tickets_disabled',false)?'Turn tickets on, or set domains.support_url in the server config.'
+            :"The ticket form is missing on this site and no working contact is set, so customers can't reach you. Set domains.support_url in the server config.";
         return self::row('Support contact',null,'danger',$cause,null,'It takes an http:, https:, mailto: or tel: link.');
     }
     /** Per-account check: the site must supply the registrar runtime. */
@@ -289,7 +290,7 @@ final class AccountChecklist
         if(app(RuntimePorts::class)->registered($a)){return self::row('Site setup','OK',null,null,null,$help);}
         $cause=match(true){self::unlisted($a)=>'This Live account isn’t listed.',
             app(AccountBindings::class)->olderEnrollment($a)=>'This account uses the old balance-only TEST connection. Connect an authenticated TEST account.',
-            default=>"The registrar connection isn't set up on this site. Check the registrar's site settings, then connect the account again."};
+            default=>"The registrar connection isn't set up on this site. Check ".SiteSettingMissing::environmentKey($a->registrar_key).' in the server config, then connect the account again.'};
         return self::row('Site setup',null,'danger',$cause,null,$help);
     }
     /** Domains on this account with an open alert, linked to the filtered list. */

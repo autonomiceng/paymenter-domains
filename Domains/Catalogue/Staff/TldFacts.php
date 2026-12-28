@@ -406,7 +406,7 @@ final class TldFacts
         'encryption_unavailable'=>'Ask your site admin to check the encryption key.',
         'catalogue_acceptance_unavailable'=>'Open TLDs & pricing and save the TLDs for sale for this account.',
         'catalogue_evidence_invalid'=>'Open TLDs & pricing and check the terms for this account.',
-        'catalogue_call_capacity'=>'Ask your site admin to raise our call limit using Edit on API calls.'];
+        'catalogue_call_capacity'=>'Raise the daily call limit with Edit on API calls.'];
     public static function syncStep(?string $code): ?string { return self::SYNC_STEPS[$code]??null; }
     public static function syncCause(?string $code): string { return self::CAUSES[$code]??self::CAUSES['read_exception']; }
     /** The current price sync failure: an active hold, or a retained failure newer than the latest saved prices.

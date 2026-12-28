@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus, StaffTime,
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, CallReservations, RegistrarBalances};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, SiteSettingMissing};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, CallLimits, Offers, Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
@@ -65,7 +65,7 @@ final class RegistrarFacts
     {
         $configuration=app(AccountBindings::class)->configurationStatus((int)$server->id);
         if ($configuration==='configuration_unavailable'&&$account&&!app(AccountBindings::class)->hasRegistrar($account->registrar_key)) {
-            return AccountStatus::paused(TldFacts::registrar($account->registrar_key).' is off in this site’s configuration.','Your site admin can turn it on.','Off in site settings', false);
+            return AccountStatus::paused(TldFacts::registrar($account->registrar_key).' is off on this site.','Set '.SiteSettingMissing::environmentKey($account->registrar_key).' to '.$account->environment.' in the server config.','Off in site settings', false);
         }
         if ($configuration!=='matched'||!$account) { return AccountStatus::for($configuration); }
         $refusal=array_key_exists('login_refused',$account->getAttributes())?$account->login_refused:AccountReadBudget::loginRefused((int)$server->id);

@@ -97,7 +97,7 @@ foreach(['catalogue','registration','renewal','management','transfer'] as $featu
 }
 $listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);
 try{$engine->limits($binding);$said=null;}catch(DomainException $error){$said=$error->getMessage();}
-same([LiveActivation::UNLISTED,LiveActivation::UNLISTED],[$said,\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn($a->fresh())],'An unlisted account asks to be listed, in the refusal and the turn-on dialog');
+same(array_fill(0,2,'Add this Live account ID and its daily limits to domains.namesilo_live.accounts in the server config.'),[$said,\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn($a->fresh())],'An unlisted account asks to be listed, in the refusal and the turn-on dialog');
 config(['domains.namesilo_live.accounts'=>$listed]);
 // The saved On is kept while the approval names another key, so it reads off until staff turn requests on again.
 $bindings->setProcessing($server->id,true,syntheticActivation());expect($a->fresh()->processing_enabled,'A saved On with a current approval sends');

@@ -7,7 +7,8 @@ use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\LiveActivationEvidence;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountFacts, LiveActivation, LocalAccountEnrollment};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountFacts, LocalAccountEnrollment};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SiteSettingMissing;
 /** Local Live evidence for LiveActivation and the NameSilo feature switches. It never calls the provider. */
 final class ActivationEvidence implements LiveActivationEvidence
 {
@@ -38,7 +39,7 @@ final class ActivationEvidence implements LiveActivationEvidence
         ($this->facts?->servers??Server::query())->where('id',$binding->serverId)->where('extension','Domains')->where('enabled',true)->sole();
         $rows=config('domains.namesilo_live.accounts',[]);$row=is_array($rows)?collect($rows)->firstWhere('fingerprint','===',$binding->fingerprint):null; // Listed by the Live account ID the page shows.
         if(($account->live_site??$site)!==$site){throw new \DomainException('Live NameSilo account unavailable.');}
-        if(!is_array($row)){throw new \DomainException(LiveActivation::UNLISTED);}
+        if(!is_array($row)){throw SiteSettingMissing::unlisted('namesilo');}
         return [$account,$row];
     }
     public function account(AccountBinding $binding): array
@@ -60,7 +61,7 @@ final class ActivationEvidence implements LiveActivationEvidence
     {
         foreach(['reject_invalid_contacts','restore_disabled','auto_replenishment_disabled'] as $control){
             if(($evidence['portal_controls'][$control]??null)!==true){
-                throw new \DomainException(LiveActivation::replyMissing($this->label(),'account settings'));
+                throw SiteSettingMissing::reply('namesilo',$this->label(),'account settings');
             }
         }
     }

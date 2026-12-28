@@ -19,6 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveActivation, RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SiteSettingMissing;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
@@ -95,7 +96,7 @@ class RegistrarAccount extends DetailPage
         if (!$a) {
             // A new server has nothing to show yet: the head's Connect account is the page. What stops connecting is a notice.
             $cause = app(StaffSettingsWrites::class)->connectionAvailable() ? []
-                : [Row::notice('connection-checks', Value::state(State::NotConnected, Reader::Staff, 'Ask your site admin to enable registrar connection checks.'))];
+                : [Row::notice('connection-checks', Value::state(State::NotConnected, Reader::Staff, SiteSettingMissing::registrars()->getMessage()))];
             return array_map(Section::notice(...), [...$this->notice('account'), ...$cause]);
         }
         $this->pause = ($this->status()['paused'] ?? false) ? $this->pauseNotice() : null;
@@ -247,7 +248,7 @@ class RegistrarAccount extends DetailPage
         $rows = [];
         if ($a->environment === 'live') {
             try { $fingerprint = AccountBindings::binding($a)->fingerprint; } catch (\Throwable) { $fingerprint = null; }
-            // The site admin copies it into the site's list of Live accounts.
+            // It goes into the site's list of Live accounts (SiteSettingMissing).
             $copy = $fingerprint === null ? [] : [Sheet::button(Action::make('copy_live_account_id')->label('Copy'))
                 ->extraAttributes(['data-copy' => e($fingerprint)])
                 ->alpineClickHandler('window.navigator.clipboard.writeText($el.dataset.copy)')];

@@ -175,10 +175,10 @@ DB::table('domains_accounts')->where('id',$enom->id)->update(['stable_identity'=
 same(Environment::Live,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::findOrFail($enom->id))->environment,'Healthy inverse uses a valid live binding');
 same($liveBinding->fingerprint,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::findOrFail($enom->id))->fingerprint,'Healthy inverse fingerprint matches live identity');
 Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful()->assertDontSee('Restore the API connection first.');
-// No row names an internal setting, except Transfers, which names the deployment setting its switch needs.
+// A row names a setting only where the server's owner must set it, and then says so. Staff have a control for everything else.
 $checklist=fn()=>array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup(Account::findOrFail($enom->id),['label'=>'Active','reason'=>null]),null,'label');
 $noKeys=function()use($checklist,$enom){foreach([...array_values($checklist()),...array_merge(...array_values(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::system())),\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::runtime(Account::findOrFail($enom->id))] as $row){
-    expect(!preg_match('/domains\.|_[a-z]+_|site config/',($row['cause']??'').' '.($row['help']??'')),'No setting name in '.$row['label'].': '.($row['cause']??'').' '.($row['help']??''));}};
+    expect(!preg_match('/domains\.|_[a-z]+_|site config/',preg_replace('/(?:Set|Add|Check) [^.]*domains\.[a-z_.]+ in the server config\b/','',($row['cause']??'')).' '.($row['help']??'')),'No setting name in '.$row['label'].': '.($row['cause']??'').' '.($row['help']??''));}};
 $site='https://billing.example.com';config(['app.url'=>$site,'domains.enom_live.accounts'=>[]]);
 $noKeys();
 $noKeys();
@@ -238,7 +238,7 @@ Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->serv
 $activation->delete();same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Never turned on: off, with the Live account ID to copy');
 $limit='domains.enom_live.accounts.'.$enom->stable_identity.'.daily_spend_limit_usd';config([$limit=>null]);
 $stops=$activationClass::problems(Account::findOrFail($enom->id),$activationClass::features($liveBinding));
-expect(in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::LIMITS,$stops,true),'Missing daily limits stop the switch with the site admin\'s step');
+expect(in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\SiteSettingMissing::limits('enom')->getMessage(),$stops,true),'Missing daily limits stop the switch with what is missing and where it is set');
 same($stops[0],\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id)),'A stopped turn-on dialog gives the first reason alone, with no money line');
 config([$limit=>'25.00']);$listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$unlisted=$switchPage();
 same(['false',true,['Site setup']],[$unlisted['switch'],$unlisted['id'],array_values(array_intersect(['Transfers','Site setup'],$unlisted['checks']))],'An account outside the site\'s list stays off, shows its ID, fails Site setup and has no answer check');
