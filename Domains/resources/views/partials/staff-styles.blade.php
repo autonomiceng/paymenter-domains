@@ -401,7 +401,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 }
 {{-- Staff holdings and requests use the full sheet for editors. A short sheet ends at its last row. --}}
 .domains-split>.fi-grid{align-items:start}
-.domains-panel-strip .domains-panel-head-fact:is([data-domains-key=customer],:has(>[data-domains-key=customer])){order:-1}
+.domains-panel-strip .domains-panel-head-fact:is([data-domains-key=customer],:has(>[data-domains-key=customer])){order:-1;grid-column:1/-1}
 .domains-holdings-list .domains-panel-row[data-domains-row=notice] a.domains-link .domains-panel-st{color:var(--panel-cyan,var(--primary-500))}
 .domains-import-search{padding:16px 24px;max-width:24rem}
 .domains-sheet .domains-panel-row[data-domains-key=inventory]>.domains-panel-row-a{justify-content:flex-end;justify-self:end}
