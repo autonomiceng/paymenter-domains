@@ -175,9 +175,9 @@ final class SellTable
     /** The seller's line of a TLD customers can order now. */
     public function isForSale(Tld $line): bool
     { return $this->sells($line)&&($this->facts()[self::key($line)]['sales']['label']??null)==='For sale'; }
-    /** The place of that line among the TLD's lines. */
-    public function forSaleAt(OfferRow $row): ?int
-    { $at=collect($this->lines($row))->search(fn(Tld $line)=>$this->isForSale($line));return $at===false?null:$at; }
+    /** Keep the configured seller together with its prices, even while sales are paused. */
+    public function sellerAt(OfferRow $row): ?int
+    { $at=collect($this->lines($row))->search(fn(Tld $line)=>$this->sells($line));return $at===false?null:$at; }
     public function sells(Tld $line): bool {return ($this->facts()[self::key($line)]['seller']??null)===(int)$line->server_id;}
     /** Both the Status and money columns use the staff state and its Filament colour. */
     private static function progress(array $step): ?array

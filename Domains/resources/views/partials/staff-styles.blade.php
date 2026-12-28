@@ -3,6 +3,9 @@
 .tippy-box[data-theme~="domains-help"]:not([data-theme~="light"]){--tooltip-bg:var(--panel-card-2)}
 {{-- Filament reverses end-aligned footers. Keep the configured Cancel-first DOM and keyboard order visible. --}}
 .domains-dialog .fi-modal-footer:is(.fi-align-end,.fi-align-right) .fi-modal-footer-actions{flex-direction:row;justify-content:flex-end}
+{{-- Leave space for the sticky actions when the browser reveals a required field. --}}
+.domains-dialog:has(.fi-modal-footer){scroll-padding-block-end:7rem}
+@media(max-width:639px){.domains-dialog:not(.domains-price-dialog):has(.fi-modal-footer){scroll-padding-block-end:11rem}}
 {{-- A full-screen form reads as one column, with its buttons under the fields. Filament gives it no scrolling of its own. --}}
 .fi-width-screen>.fi-modal-window-ctn>.domains-dialog{overflow-y:auto}
 .fi-width-screen>.fi-modal-window-ctn>.domains-dialog :is(.fi-modal-header,.fi-modal-content,.fi-modal-footer){max-width:var(--container-2xl);width:100%;margin-inline:auto}
@@ -55,6 +58,8 @@
 .domains-price-preview table tr>:first-child{text-align:start;padding-inline-start:2px}
 .domains-price-preview .domains-price-head th{font-size:13px;color:var(--panel-fg-2,inherit)}
 .domains-price-preview table .domains-price-value,.domains-price-preview table .domains-price-gain{font-weight:600}
+.domains-price-loss{color:var(--danger-600)}
+.dark .domains-price-loss{color:var(--danger-400)}
 .domains-price-preview .domains-price-gain{color:var(--panel-ok,var(--success-600))}
 .domains-price-preview table :is(.domains-price-account,.domains-price-note){white-space:normal;overflow-wrap:anywhere;padding-block:12px}
 .domains-price-preview table .domains-price-note{font-size:13px;padding-block-start:0;border:0}

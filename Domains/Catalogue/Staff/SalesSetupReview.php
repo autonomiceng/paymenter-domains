@@ -140,7 +140,7 @@ final class SalesSetupReview
             $row['reason'] === StaffCommands::PRICE_UNREADABLE => 'Saved price unreadable',
             ($price['reason'] ?? null) === 'unknown_price' => 'No cost read',
             ($price['reason'] ?? null) === 'provider_disabled' => 'Registrar does not offer this term',
-            default => 'Not set',
+            default => 'No price',
         };
     }
 

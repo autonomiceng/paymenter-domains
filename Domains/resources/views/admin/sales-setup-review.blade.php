@@ -47,6 +47,7 @@
     @php
         $names = \App\Models\Server::whereIn('id', [$server, ...array_filter(array_column($rows, 'seller_before')), ...array_column($rows, 'problem_account')])->pluck('name', 'id');
         $account = $names[$server] ?? 'Selected registrar account';
+        $target = RegistrarFacts::accountLink($server, $account) ?? $account;
         $accountLink = RegistrarFacts::accountLink($server, 'Open '.$account);
         $status = ['ready' => 'Ready to save', 'saved' => 'Saved', 'blocked' => 'Refused', 'unchanged' => 'Unchanged'];
     @endphp
@@ -102,42 +103,32 @@
                     {{ Value::state($state, Reader::Staff, match (true) {
                         $result !== null => null,
                         $row['previous_sales'] === [] && $state === State::ForSale => 'Starts selling after saving.',
-                        $row['previous_sales'] !== [] && $state === State::NotForSale => 'Stops selling after saving.',
+                        !$row['account_off'] && $row['previous_sales'] !== [] && $state === State::NotForSale => 'Stops selling after saving.',
                         default => null,
                     }) }}
                 @endif
-                <p>
-                    @if (!$blocked && isset($row['seller_before']) && $row['seller_before'] !== $server)
-                        New orders {{ $result ? 'moved' : 'move' }} from {{ $sellerName }} to {{ $account }}.
-                    @endif
-                    @if ($blocked && !$result)
-                        Draft prices for {{ $account }}.
-                    @endif
-                    @if ($blocked)
+                @if ($blocked)
+                    <p>
+                        @if (!$result) Draft prices for {{ $account }}. @endif
                         {{ SalesSetupReview::blocked($row['reason'], $names[$row['problem_account'] ?? $server] ?? 'the registrar account') }}
-                    @elseif ($row['account_off'])
-                        {{ SalesSetupReview::accountOff($row) }} for {{ $account }}.
-                    @endif
-                    @if ($row['account_off'] || in_array($row['reason'], [StaffCommands::PRICE_MISSING, StaffCommands::PRICE_UNREADABLE, OfferPublication::ACCOUNT_OFF], true))
-                        {{ $accountLink }}
-                    @endif
-                </p>
+                        @if ($row['account_off'] || in_array($row['reason'], [StaffCommands::PRICE_MISSING, StaffCommands::PRICE_UNREADABLE, OfferPublication::ACCOUNT_OFF], true))
+                            {{ $accountLink }}
+                        @endif
+                    </p>
+                @elseif ($row['status'] !== 'unchanged')
+                    <p>
+                        @if ($row['seller_before'] !== $server)
+                            {{ $result ? 'Selected' : 'Saving selects' }} {{ $target }}@if ($row['seller_before']) instead of {{ $sellerName }}@endif.
+                        @else
+                            {{ $target }} stays selected.
+                        @endif
+                        @if ($row['account_off'])
+                            {{ $row['previous_sales'] ? 'Sales stop' : 'Sales stay off' }} while {{ lcfirst(SalesSetupReview::accountOff($row)) }}.
+                        @endif
+                    </p>
+                @endif
                 @if ($result && in_array($suffix, $result['facts_hint_failed'], true))
                     <p role="status">The changes saved. The registrar terms check could not be scheduled. {{ $accountLink }}</p>
-                @endif
-                @if (!$blocked && isset($row['longest_after'], $row['pricing_after']))
-                    <p>
-                        {{ match ($row['actions_after']) {
-                            ['register', 'transfer'] => 'Registrations and transfers',
-                            ['register'] => 'Registrations only',
-                            ['transfer'] => 'Transfers only',
-                            default => 'No new orders',
-                        } }}.
-                        @if (in_array('register', $row['actions_after'], true))
-                            Longest term {{ $row['longest_after'] }} {{ $row['longest_after'] === 1 ? 'year' : 'years' }}.
-                        @endif
-                        {{ $row['pricing_after'] === 'custom' ? 'Custom pricing' : 'Default pricing' }}.
-                    </p>
                 @endif
                 @foreach ([array_keys(SalesSetupReview::ANNUAL), array_keys($longer)] as $terms)
                     @continue($terms === [] || ($result && $blocked))

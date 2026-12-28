@@ -41,7 +41,7 @@
                         @else
                             <td class="domains-price-value" data-retail>{{ $item['price'] }}</td>
                             @if ($costs)
-                                <td @class(['domains-price-gain' => $item['gain'] ?? false])>{{ isset($item['profit']) ? MoneyDisplay::charge($item['profit']) : '' }}</td>
+                                <td @class(['domains-price-gain' => $item['gain'] ?? false, 'domains-price-loss' => $item['loss'] ?? false])>{{ isset($item['profit']) ? MoneyDisplay::charge($item['profit']) : '' }}</td>
                             @endif
                         @endif
                     </tr>

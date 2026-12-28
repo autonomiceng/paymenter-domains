@@ -68,21 +68,24 @@
             .domains-sell-table .fi-ta-table :is(td,th).fi-ta-selection-cell{width:24px!important;min-width:0!important;background:none}
             .domains-sell-table .fi-ta-row td.domains-sell-pin .fi-ta-col{min-width:0;max-width:100%}
             .domains-sell-table .fi-ta-row .fi-ta-cell-registrar .domains-account-line{white-space:normal;overflow-wrap:anywhere}
+            .domains-sell-table .fi-ta-row .fi-ta-cell-status .domains-sell-state .fi-badge{white-space:normal;max-width:105px;text-align:start}
             .domains-sell-table .fi-ta-row>td.fi-ta-cell{display:block;width:auto;min-width:0;height:auto!important;padding:0!important;border:0;grid-column:1/-1}
             .domains-sell-table .fi-ta-row>td.fi-ta-cell:has(.domains-account-lines),.domains-sell-table .fi-ta-row .fi-ta-col:has(.domains-account-lines),.domains-sell-table .domains-account-lines{display:contents}
             .domains-sell-table .fi-ta-row>td.fi-ta-selection-cell{grid-area:1/1;position:static;padding:0!important}
             .domains-sell-table .fi-ta-row>td.domains-sell-pin{grid-area:1/2;position:static;background:none}
-            .domains-sell-table .fi-ta-row .fi-ta-text{padding:0!important;min-height:34px;display:flex;align-items:center;font-size:13px;white-space:normal;overflow-wrap:anywhere}
-            .domains-sell-table .fi-ta-row:has(.domains-long-tld) td.domains-sell-pin{grid-column:2/-1}
-            .domains-sell-table .fi-ta-row:has(.domains-long-tld) .domains-sell-price .domains-account-line:not(:has(.domains-amount-limit)){grid-row:2;height:24px}
+            .domains-sell-table .fi-ta-row .fi-ta-text{padding:0!important;min-height:32px;display:flex;align-items:center;font-size:13px;white-space:normal;overflow-wrap:anywhere}
             .domains-sell-table :is(.domains-account-line,.domains-amount-key){height:21px;grid-row:calc(3 + 10*var(--nth,0));min-width:0;padding-inline:0!important;font-size:13px}
             .domains-sell-table .domains-account-line:empty{display:none}
-            .domains-sell-table .domains-sell-price .domains-account-line{grid-row:1;height:34px;font-weight:600;color:var(--sell-strong)}
+            .domains-sell-table .domains-sell-price .domains-account-line{grid-row:3;font-weight:600;color:var(--sell-strong)}
             .domains-sell-table .fi-ta-cell-registrar .domains-account-line{grid-column:1/3;font-weight:500;min-height:30px;height:auto}
             .domains-sell-table .fi-ta-cell-status .domains-account-line{grid-column:3/-1;min-height:30px;height:auto}
             .domains-sell-table .fi-ta-cell-status .domains-account-line:has(button.domains-sell-mark){min-height:38px}
+            {{-- The first line names the TLD, registrar and sale state. Its price, cost and profit share a band. --}}
+            .domains-sell-table .fi-ta-cell-registrar .domains-account-line:first-child{grid-area:1/3;justify-content:center}
+            .domains-sell-table .fi-ta-cell-status .domains-account-line:first-child{grid-area:1/4/2/-1;justify-content:end}
+            .domains-sell-table .fi-ta-row:has(.domains-sell-price .domains-account-line:not(:empty))::after{content:"Price";grid-area:3/1/4/3;padding-left:8px;font-size:13px;font-weight:600}
             .domains-sell-table td:not(.domains-sell-more) .domains-line-marked{background:none}
-            .domains-sell-table .fi-ta-row:has(.domains-line-marked)::before{content:"";grid-area:3/1/6/-1;align-self:stretch;background:var(--sell-band);margin-inline:-12px;pointer-events:none}
+            .domains-sell-table .fi-ta-row:has(.domains-line-marked)::before{content:"";grid-area:1/1/6/-1;align-self:stretch;background:var(--sell-band);margin-inline:-12px;pointer-events:none}
             .domains-sell-table .domains-amount-key{display:block;grid-column:1/3;color:var(--sell-quiet);padding-left:8px!important}
             .domains-sell-table .domains-sell-cost :is(.domains-account-line,.domains-amount-key){grid-row:calc(4 + 10*var(--nth,0))}
             .domains-sell-table .domains-sell-profit :is(.domains-account-line,.domains-amount-key){grid-row:calc(5 + 10*var(--nth,0))}

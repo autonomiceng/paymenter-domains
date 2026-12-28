@@ -18,7 +18,6 @@ use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact,
 use Filament\Actions\{Action,ActionGroup};
 use Filament\Forms\Components\{Checkbox,Hidden,Radio,Select,Textarea,TextInput};
 use Filament\Schemas\Components\{Text,View};
-use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\Auth;
@@ -194,7 +193,7 @@ final class SettingsActions
             }
             if($name==='configure'){array_push($fields,...self::connectionFields($server));}
             if($name==='call_limits'){array_push($fields,...self::callLimitFields($server,$at));}
-            if(!in_array($name,Review::NO_REASON,true)){$fields[]=FieldRules::reason()->visible($sellerSubmit);}
+            if($name!=='default_pricing'&&!in_array($name,Review::NO_REASON,true)){$fields[]=FieldRules::reason()->visible($sellerSubmit);}
             if(($help=self::details($name))!==null){(collect($fields)->last(fn($f)=>$f instanceof Checkbox&&in_array($f->getName(),['verified','confirmed'],true))
                 ??collect($fields)->first(fn($f)=>$f instanceof Select||$f instanceof Textarea))?->hintAction(HelpHint::make($help));}
             $processing=fn()=>(bool)Account::where('server_id',$server)->first()?->processing_enabled;
@@ -318,7 +317,8 @@ final class SettingsActions
                     return new \Illuminate\Support\HtmlString(view('domains::admin.price-example',compact('cost','price','charge','profit'))->render());
                 }catch(\InvalidArgumentException){return '';}
             })->key('example');
-            $fields[]=TextEntry::make('customer_pays')->label('Customer pays')->state(fn($get)=>$pays($get))->helperText(fn()=>self::reachDefault($reach()));
+            $fields[]=FieldRules::reason();
+            $fields[]=\Filament\Schemas\Components\Text::make(fn()=>self::reachDefault($reach()))->key('reach');
             $fields[]=\Filament\Schemas\Components\Text::make(fn()=>$reach()['own'].' '.($reach()['own']===1?'TLD':'TLDs').' with '.($reach()['own']===1?'its':'their').' own pricing '.($reach()['own']===1?'counts':'count').' the card fee and also '.($reach()['own']===1?'changes':'change').'.')->key('reach_own')->visible(fn($get)=>$reach()['own']>0&&$feeMoves($get));
             $fields[]=\Filament\Schemas\Components\Text::make(fn()=>'Off in Paymenter, so skipped: '.implode(', ',$reach()['off']).'. Prices there catch up once it is back on.')->key('reach_off')->visible(fn()=>$reach()['off']!==[]);
         }
@@ -475,20 +475,21 @@ final class SettingsActions
         $registrarRequirement=self::cached(fn()=>self::previewRegistrarRequirement($t));
         $costs=Staff::can(Staff::COSTS);
         try{$fee=$costs?CardFee::read():null;}catch(\InvalidArgumentException|\DomainException){$fee=null;}
-        $notices=$steps=$annual=$longer=$years=[];$changes=0;$compare=false;
+        $notices=$steps=$annual=$longer=$years=[];$changes=$losses=0;$compare=false;
         foreach($rows as $row){
             $note=self::previewNote($row,$t,$registrarRequirement,$steps);
             $action=$row['action'];$term=$row['term'];
             if($note!==null){$notices[$note][$action][]=$term;}
+            $margin=$fee&&$row['synced']?StaffCatalogue::margin($row['new'],$row['cost'],$fee):null;
             $item=['key'=>$action.':'.$term,'label'=>$term===1?self::PRICES[$action]:$term.' years',
                 'cost'=>$costs?MoneyDisplay::exact($row['cost']):null,'now'=>Fact::money($row['current'])?->text,
                 'price'=>Fact::money($row['new'])?->text??'None',
-                'profit'=>$fee&&$row['synced']?StaffCatalogue::margin($row['new'],$row['cost'],$fee)['profit']:null];
+                'profit'=>$margin['profit']??null,'loss'=>$margin['loses_money']??false];
             $changed=($item['now']??'None')!==$item['price'];
             if($term===1){$annual[]=$item;$compare=$compare||$changed;}
-            else{$years[$term]=$term;$longer[self::PRICES[$action]][]=$item;$changes+=(int)$changed;}
+            else{$years[$term]=$term;$longer[self::PRICES[$action]][]=$item;$changes+=(int)$changed;$losses+=(int)$item['loss'];}
         }
-        $html=view('domains::admin.price-preview',compact('annual','longer','costs','compare','changes','years'))->render();
+        $html=view('domains::admin.price-preview',compact('annual','longer','costs','compare','changes','losses','years'))->render();
         $summary='';
         foreach($notices as $note=>$actions){
             $affected=[];

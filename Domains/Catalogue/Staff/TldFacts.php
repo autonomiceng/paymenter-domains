@@ -283,7 +283,10 @@ final class TldFacts
         $names=Staff::can('admin.users.view')?\App\Models\User::whereIn('id',array_column($rows,'actor_id'))->get(['id','first_name','last_name','email'])->mapWithKeys(fn($u)=>[$u->id=>trim($u->first_name.' '.$u->last_name)?:$u->email])->all():[];
         $by=static fn($r)=>$r['actor_id']===null?'System':($names[$r['actor_id']]??'Staff #'.$r['actor_id']);
         $at=static fn($r):string=>\Carbon\CarbonImmutable::parse($r['at'])->toIso8601String();
-        $line=static function($r)use($tldId,$ending,$by,$at){
+        // Older single-ending edits saved only the id. Resolve them together on the account page.
+        $ids=$tldId?[]:array_filter(array_column($rows,'tld_id'));
+        $endings=$ids?Tld::whereIn('id',$ids)->pluck('tld','id')->all():[];
+        $line=static function($r)use($tldId,$ending,$by,$at,$endings){
             $change=self::CHANGES[$r['action']]??($r['action']?:HistoryWords::UNREADABLE);
             if($r['action']==='Sync TLD prices'&&is_string($r['input']['ending']??null)){$change.=' for .'.$r['input']['ending'];}
             $detail=[];
@@ -325,6 +328,14 @@ final class TldFacts
                     $counts=$input['counts']??[];$count=max((int)($counts['rows']??0),(int)($counts['added']??0)+(int)($counts['removed']??0),(int)($counts['cleared']??0));
                     if($count>0){$change='Sales changed for '.$count.' TLDs';}
                     $detail[]='For this account; affected TLDs were not recorded.';
+                }
+            }
+            if(!$tldId){
+                $suffix=$endings[$r['tld_id']??0]??null;
+                if($r['action']==='Set up TLD sales'&&!empty($r['input']['rows'])){
+                    $change.=' for '.TldNames::summary(array_keys($r['input']['rows']),2);
+                }elseif($suffix!==null&&in_array($r['action'],['Save TLD override','Use default rule','Change registrar for new orders','Select seller','Publish prices'],true)){
+                    $change.=' for .'.$suffix;
                 }
             }
             $phase=(string)$r['phase'];

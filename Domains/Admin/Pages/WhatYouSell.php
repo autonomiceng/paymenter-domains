@@ -449,7 +449,7 @@ class WhatYouSell extends Page implements HasTable
     /** A column whose cells show one line per registrar account. */
     private function lines(string $name,string $label,\Closure $line): LineColumn
     {
-        return LineColumn::make($name)->label($label)->marked(fn(OfferRow $record)=>$this->reads()->forSaleAt($record))
+        return LineColumn::make($name)->label($label)->marked(fn(OfferRow $record)=>$this->reads()->sellerAt($record))
             ->state(fn(OfferRow $record)=>array_map(fn(Tld $tld)=>$line($record,$tld),$this->reads()->lines($record)));
     }
     private static function amount(array $cell): string|HtmlString|null
@@ -471,7 +471,7 @@ class WhatYouSell extends Page implements HasTable
             },$this->reads()->lines($record));
         };
     }
-    private const PROFIT_HELP='Profit is the price minus the registrar’s cost and the card fee. Green means the other registrar would earn more. Red means a loss.';
+    private const PROFIT_HELP='Both registrars use the same price, less their cost and the card fee. Green means more profit by switching. Red means a loss.';
     /** Cost, Price and Profit for one sale. A registrar that can't do it says so in the middle one. */
     private function moneyGroup(string $action): ColumnGroup
     {
@@ -612,7 +612,7 @@ class WhatYouSell extends Page implements HasTable
                     ->query(fn($query,array $data)=>($value=self::showFilter($data['value']??null))===null?$query:$this->reads()->only($query,$value,$this->warningCandidates)),
             ])
             ->columns([
-                TableColumns::identity(TextColumn::make('tld')->label('TLD')->extraCellAttributes(['class'=>'domains-sell-pin'])->extraHeaderAttributes(['class'=>'domains-sell-pin'])->fontFamily('mono')->sortable()->formatStateUsing(fn(string $state)=>new HtmlString('<span'.(strlen($state)>10?' class="domains-long-tld"':'').'>.'.e($state).'</span>'))
+                TableColumns::identity(TextColumn::make('tld')->label('TLD')->extraCellAttributes(['class'=>'domains-sell-pin'])->extraHeaderAttributes(['class'=>'domains-sell-pin'])->fontFamily('mono')->sortable()->formatStateUsing(fn(string $state)=>'.'.$state)
                     ->url(fn(OfferRow $record) => $this->detailUrl($record)),fn(OfferRow $record) => $this->detailUrl($record))
                     ->searchable(query:fn($query,string $search)=>$query->where('tld','like','%'.strtolower(ltrim(trim($search),'.')).'%')),
                 $this->lines('registrar','Registrar',fn(OfferRow $record,Tld $line)=>$this->reads()->name($line))->toggleable(),
