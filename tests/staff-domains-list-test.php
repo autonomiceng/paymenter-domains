@@ -115,8 +115,9 @@ $told=static function() use ($list,$active): array {
     $reader=auth()->user(); [$columns,$records]=$list(); auth()->setUser($reader); $row=$records[$active->id];
     $cell=trim(html_entity_decode(strip_tags((string)$columns['note']->record($row)->formatState($columns['note']->record($row)->getState())),ENT_QUOTES));
     $page=\Livewire\Livewire::test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$row->id])->assertSuccessful()->html();
-    $dom=new DOMDocument();@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$page);$notice=(new DOMXPath($dom))->query('//*[@data-piece="page-notice"]')->item(0);
-    return [$cell,Reads::staffServiceStatuses([$row->service_id],notes:true)[$row->service_id]['note'],preg_replace('/\s+/u',' ',trim((string)$notice?->textContent)),Reads::staffServiceNotice($row->service_id)];
+    $dom=new DOMDocument();@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$page);$xpath=new DOMXPath($dom);$notice=$xpath->query('//*[@data-piece="page-notice"]')->item(0);
+    $section=$xpath->query('//*[@data-domains-row="notice" and not(ancestor::*[@data-piece="page-notice"])]')->item(0);
+    return [$cell,Reads::staffServiceStatuses([$row->service_id],notes:true)[$row->service_id]['note'],preg_replace('/\s+/u',' ',trim((string)$notice?->textContent)),Reads::staffServiceNotice($row->service_id),trim((string)$section?->textContent)];
 };
 [$cell,$note,$page,$notice]=$told();
 same([$status['owner'],$status['owner']],[$cell,$note],'A service list gets the words of the Domains list');
@@ -138,8 +139,16 @@ same(false,$flagged(),'Plain Unverified adds no staff task');
 same(null,$told()[3],'A domain that needs nobody has no notice on its service');
 // Off the domain page the notice is the page's own, with the link that settles it, and both lists say the same.
 auth()->setUser(staffUser([Staff::VIEW,'admin.domains.manage','admin.invoices.update']));
-$same=static function(string $case) use ($told): array { [$cell,$note,$page,$notice]=$told();
+$same=static function(string $case,bool $stopped=false) use ($told): array { [$cell,$note,$page,$notice,$section]=$told();
     expect($cell!==''&&$cell===$note,$case.': both lists say the same: '.json_encode([$cell,$note]));
+    expect(($notice['text']??'')!=='',$case.': the service has a notice');
+    if ($stopped) {
+        // A stopped sync lives in its section on the domain page.
+        $cause=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::cause('records_incomplete');
+        expect(str_contains($section,$cause)&&str_contains($notice['text'],$cause),$case.': both pages show the stopped read');
+        return [$cell,$notice];
+    }
+    expect($page!=='',$case.': the domain has a notice');
     // The page's own button, such as Check again, has no link to give.
     expect(str_starts_with(trim(($notice['text']??'').' '.($notice['link']['label']??'')),rtrim($page,'.'))||str_starts_with($page,$notice['text']??'-'),$case.': the service page opens with the domain page’s notice: '.json_encode([$page,$notice]));
     return [$cell,$notice]; };
@@ -147,9 +156,9 @@ $renewal=DB::table('domains_operations')->where('operation_key','list-current-re
 $stop=DB::table('domains_observation_work')->insertGetId(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,'domain_id'=>$active->id,'phase'=>'holding',
     'generation'=>$active->authority_generation,'due_at'=>0,'safe_code'=>'records_incomplete','tries'=>5]);
 Alerts::record($active->fresh(),'unknown_price',time());
-expect(str_contains($same('Stopped sync and an open alert')[1]['text'],DomainDecisions::alertCause('unknown_price')),'A stopped sync hides no other alert');
+expect(str_contains($same('Stopped sync and an open alert',true)[1]['text'],DomainDecisions::alertCause('unknown_price')),'A stopped sync hides no other alert');
 Alerts::record($active->fresh(),'acquisition_late_money',time(),(int)$renewal->value('id'),'late');
-expect(str_contains($same('Stopped sync and late money')[1]['link']['url']??'','invoices/'.$invoiceId),'Late money keeps its invoice while sync is stopped');
+expect(str_contains($same('Stopped sync and late money',true)[1]['link']['url']??'','invoices/'.$invoiceId),'Late money keeps its invoice while sync is stopped');
 DB::table('domains_obligation_alerts')->where('domain_id',$active->id)->delete();DB::table('domains_observation_work')->where('id',$stop)->delete();
 DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>null]);$renewal->update(['state'=>'held','safe_code'=>'registrar_refused_funds']);
 Alerts::record($active->fresh(),'unknown_expiry',time());

@@ -10,13 +10,14 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ContactCheck, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, DomainStatus, Reader, RecordFamilies, RequestStatus, StaffTime, State, Tone};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, DomainStatus, Fact, Reader, RecordFamilies, RequestStatus, StaffTime, State, Tone};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{PaidUncertainty, RequestFacts};
 /** What a domain waits for, line by line, each with the one link that settles it. This is the only place that decides it: the domain
  * page (notice()) and a host's page about the service (said()) give the same text. */
 final class PageNotice
 {
+    public const NEXT='Next request check';
     private array|false|null $own=false;
     private ?array $head=null;
     /** The page's values, each read once per request. $facts: its rows, read only when a line asks about an invoice. $action: its buttons by name, absent away from the page. */
@@ -37,27 +38,32 @@ final class PageNotice
     public static function said(Domain $d): ?array
     {
         $page=self::away($d); $lines=$page->lines(); $said=self::together($lines);
-        foreach ($page->sectionLines() as $line) { if ($said['actions']??[]) { break; } $said=self::together($lines=[...$lines,$line]); }
+        foreach ($page->sectionLines() as $line) { if (isset($said['action'])) { break; } $said=self::together($lines=[...$lines,$line]); }
         if ($said===null) { return null; }
-        $action=$said['actions'][0]??null;
-        return ['text'=>$said['text'],'link'=>$action===null?null:['label'=>(string)$action->getLabel(),'url'=>(string)$action->getUrl()]];
+        $action=$said['action']; $text=$said['text'];
+        if ($next=$said['next']) { $text.=' '.self::NEXT.' '.$next->text.'.'; }
+        return ['text'=>$text,'link'=>$action===null?null:['label'=>(string)$action->getLabel(),'url'=>(string)$action->getUrl()]];
     }
-    /** The domain page's one notice: what staff have to do, as one text, and the button that settles it. Two buttons only when two different things need one. Null while nobody has to act.
-     * @return ?array{text:string,actions:list<Action>} */
+    /** The first action takes priority. A scheduled check keeps its time beside another step.
+     * @return ?array{text:string,action:?Action,next:?Fact} */
     public function notice(): ?array { return self::together($this->lines()); }
-    /** @param list<array{0:State,1:mixed,2:?Action}> $lines */
+    /** @param list<array{0:State,1:mixed,2:?Action,3?:?int}> $lines */
     private static function together(array $lines): ?array
     {
-        $text=$actions=[];
-        foreach ($lines as [,$words,$action]) {
-            $words=trim(html_entity_decode(strip_tags((string)RegistrarRows::sentence($words)),ENT_QUOTES|ENT_HTML5));
+        $text=[]; $action=$next=null;
+        foreach ($lines as $line) {
+            $words=trim(html_entity_decode(strip_tags((string)RegistrarRows::sentence($line[1])),ENT_QUOTES|ENT_HTML5));
             if ($words==='') { continue; }
             $text[]=$words;
-            if ($action) { $actions[$action->getUrl()??$action->getName()]??=$action; }
+            $action??=$line[2];
+            if (isset($line[3])) {
+                $next=Fact::next($line[3]);
+                if (!$next->instant) { $text[]=self::NEXT.' '.lcfirst($next->text).'.'; $next=null; }
+            }
         }
-        return $text===[]?null:['text'=>implode(' ',$text),'actions'=>array_values($actions)];
+        return $text===[]?null:['text'=>implode(' ',$text),'action'=>$action,'next'=>$next];
     }
-    /** What the notice is made of, in order. A hold whose checks still run asks nobody to act, so it is not a notice of its own. @return list<array{0:State,1:mixed,2:?Action}> */
+    /** What the notice is made of, in order. A hold whose checks still run asks nobody to act, so it is not a notice of its own. @return list<array{0:State,1:mixed,2:?Action,3?:?int}> */
     private function lines(): array
     {
         $own=$this->own(); $hold=$this->hold()??$this->waiting();
