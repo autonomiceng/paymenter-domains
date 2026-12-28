@@ -144,6 +144,36 @@ final class SalesSetupReview
         };
     }
 
+    /** Now is the current seller's price. Saved prices on a different account are separate. */
+    public static function priceRows(array $row, array $terms, array $previous, bool $revised, bool $costs, bool $result): array
+    {
+        $items = [];
+        foreach ($terms as $term) {
+            $price = $row['prices'][$term] ?? [];
+            $now = $term === 'renew:1' ? ($row['previous_retail'][$term] ?? null) : ($row['previous_sales'][$term] ?? null);
+            $amount = Fact::money($price['after'] ?? null)?->text;
+            $was = Fact::money($previous[$term]['after'] ?? null)?->text;
+            $notes = [];
+            if ($revised && $was !== $amount) { $notes[] = 'Previously proposed '.($was ?? 'no price').'.'; }
+            $reason = $price['reason'] ?? null;
+            if ($row['status'] === 'blocked') { $notes[] = 'Not sold'; }
+            elseif ($amount !== null && !$price['available'] && ($result || !self::waits($reason) || self::saleState($row) !== State::Checking)) {
+                $notes[] = self::priceNote($term, $reason, self::accountOff($row)) ?? 'Not sold';
+            }
+            $items[] = [
+                'key'=>$term, 'label'=>match ($term) {
+                    'register:1'=>'Registration', 'renew:1'=>'Renewal', 'transfer:1'=>'Transfer',
+                    default=>substr($term, strlen('register:')).' years',
+                },
+                'cost'=>$costs ? Fact::money($price['cost'] ?? null)?->text : null,
+                'now'=>Fact::money($now)?->text, 'price'=>$amount,
+                'missing'=>$amount !== null ? null : (in_array($reason, ['unsupported_term','provider_disabled'], true) ? 'Not offered' : self::missingDraft($row, $price)),
+                'profit'=>$costs ? ($price['profit'] ?? null) : null, 'note'=>implode(' ', $notes),
+            ];
+        }
+        return $items;
+    }
+
     /** Compare prices offered at the two reviews of the same draft. A missing cost field can also mean access changed. */
     public static function changes(array $previous, array $current, bool $showCosts): array
     {

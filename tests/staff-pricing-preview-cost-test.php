@@ -31,9 +31,9 @@ DB::table('domains_prices')->where('id',$p->id)->update([...costColumns(OfferSta
 // Route the existing preview renderer to this same real snapshot fixture.
 $probe=new ReflectionProperty(CallerRouting::class,'probe');$probe->setValue(null,[StaffCatalogue::class=>$source]);
 try{$html=(new ReflectionMethod(SettingsActions::class,'preview'))->invoke(null,$t->id,$rule)->toHtml();}finally{$probe->setValue(null,null);}
-$dom=new DOMDocument();$dom->loadHTML($html);
+$dom=new DOMDocument();$dom->loadHTML($html,LIBXML_NOERROR);
 $xpath=new DOMXPath($dom);
-$amount=static fn(string $action,int $term):string=>trim($xpath->evaluate('string(//tr[@data-price="'.$action.':'.$term.'"]/td[@class="domains-price-value"])'));
+$amount=static fn(string $action,int $term):string=>trim($xpath->evaluate('string(//tr[@data-price="'.$action.':'.$term.'"]/td[@data-retail])'));
 same('$8.99',$amount('transfer',1),'Show the calculated price with transfers turned off');
 same('$29.97',$amount('register',3),'Show the calculated price when the exact term cost is stale');
 same('$7.99',$amount('register',1),'Show the price that saving will publish for the fresh term');

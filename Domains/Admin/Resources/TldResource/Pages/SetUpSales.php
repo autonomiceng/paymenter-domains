@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages
 
 use App\Models\Server;
 use Filament\Actions\Action;
-use Filament\Forms\Components\{Checkbox, Radio, Select, TextInput};
+use Filament\Forms\Components\{Checkbox, Select, TextInput};
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -169,21 +169,10 @@ class SetUpSales extends RecordDetailPage
         if ($this->outcome !== null) {
             return [Section::make('Result for each TLD', [$review])];
         }
-        $fields = fn(string $key) => Partial::make('domains::admin.sales-setup-fields', ['fields' => fn() => $this->form->getComponent($key)], $key);
-        return [
-            Section::make('Registrar for new orders', [$fields('registrar')]),
-            Section::make('What to sell', [$fields('terms')]),
-            Section::make('Pricing', [$fields('pricing')]),
-            Section::make('Review', [$review]),
-        ];
-    }
-
-    protected function rail(): array
-    {
-        // The summary shows once a review has facts to count.
-        return $this->outcome === null && $this->review !== []
-            ? [Section::make('Summary', [Partial::make('domains::admin.sales-setup-summary', ['page' => $this])])]
-            : [];
+        return [Section::body('sales-setup', [
+            Partial::make('domains::admin.sales-setup-fields', ['fields' => fn() => $this->form]),
+            $review,
+        ])];
     }
 
     private static function setupAccounts(): Collection
@@ -197,7 +186,7 @@ class SetUpSales extends RecordDetailPage
         $accounts = self::setupAccounts();
         $canSetTerm = Staff::can(Review::permission('acceptance'));
         $canPublish = Staff::can(Review::permission('publish'));
-        $pricing = ['keep' => "Keep each TLD's pricing"];
+        $pricing = ['keep' => "Keep this account’s pricing"];
         if ($canPublish && Staff::can(Review::permission('remove_override'))) {
             $pricing['default'] = 'Default pricing';
         }
@@ -212,7 +201,7 @@ class SetUpSales extends RecordDetailPage
 
         return $schema->statePath('draft')->components([
             Group::make([
-                Radio::make('server')->label('Registrar for new orders')->hiddenLabel()
+                Select::make('server')->label('Registrar for new orders')->selectablePlaceholder(false)
                     ->options($accounts->map(fn(Server $server) => $server->name.($server->enabled ? '' : ' (off)'))->all())
                     ->disableOptionWhen(fn($value) => !$accounts->get($value)?->enabled)->required()->live(),
             ])->key('registrar')->extraAttributes(['x-data' => '', 'x-init' => <<<'JS'
@@ -225,12 +214,13 @@ class SetUpSales extends RecordDetailPage
                 Group::make([
                     Checkbox::make('register')->label('Registrations')->live(),
                     Checkbox::make('transfer')->label('Transfers')->live(),
-                ])->columns(['sm' => 2]),
+                ])->columns(2)->extraAttributes(['class'=>'domains-sales-actions']),
                 Select::make('longest')->label('Longest term')->options($terms)
                     ->selectablePlaceholder(false)->required()->hidden(!$canSetTerm)->live(),
             ])->key('terms'),
             Group::make([
-                Radio::make('pricing')->label('Pricing')->hiddenLabel()->options($pricing)->required()->live(),
+                Select::make('pricing')->label('Pricing')->selectablePlaceholder(false)->options($pricing)->required()->live()
+                    ->hintAction(\Paymenter\Extensions\Servers\Domains\Admin\Support\HelpHint::make('Each TLD keeps its pricing rule on the selected account. Moving to another registrar can change customer prices.')),
                 ...SettingsActions::pricingRuleFields(static fn() => null, $custom, methodLabel: 'Pricing method', requireFixed: true),
             ])->key('pricing'),
         ]);
@@ -247,7 +237,6 @@ class SetUpSales extends RecordDetailPage
 
     public function updatedDraft(): void
     {
-        // The Summary rail comes and goes with the review, so the page lays out again.
         if ($this->review !== []) { unset($this->cachedSchemas['content']); }
         $this->review = [];
         $this->previousReview = [];

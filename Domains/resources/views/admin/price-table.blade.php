@@ -38,7 +38,7 @@
                         @if (isset($item['missing']))
                             <td colspan="{{ $costs ? 2 : 1 }}">{{ $item['missing'] }}</td>
                         @else
-                            <td class="domains-price-value">{{ $item['price'] }}</td>
+                            <td class="domains-price-value" data-retail>{{ $item['price'] }}</td>
                             @if ($costs)
                                 <td @class(['domains-price-gain' => $item['gain'] ?? false])>{{ isset($item['profit']) ? MoneyDisplay::charge($item['profit']) : '' }}</td>
                             @endif

@@ -11,6 +11,7 @@
     [$review, $result, $problem, $previous] = [$page->review, $page->outcome, $page->problem, $page->previousReview];
     $rows = $result['outcomes'] ?? $review['rows'] ?? [];
     $server = $review['server'] ?? (reset($rows)['server_id'] ?? null);
+    $costs = Staff::can(Staff::COSTS);
     $money = static fn (?string $value): string => Fact::money($value)?->text ?? 'None';
 @endphp
 
@@ -49,16 +50,24 @@
         $accountLink = RegistrarFacts::accountLink($server, 'Open '.$account);
         $status = ['ready' => 'Ready to save', 'saved' => 'Saved', 'blocked' => 'Refused', 'unchanged' => 'Unchanged'];
     @endphp
-    <div class="fi-prose" wire:key="{{ $result ? 'sales-setup-result' : 'sales-setup-review' }}">
+    <div class="domains-price-review" wire:key="{{ $result ? 'sales-setup-result' : 'sales-setup-review' }}">
         <p @if ($previous === []) tabindex="-1" x-data
             x-init="$nextTick(() => { $el.focus({ preventScroll: true }); $el.scrollIntoView({ block: 'center' }) })" @endif>
             @if ($result)
                 Saved {{ count($result['rows']) }} of {{ count($rows) }} {{ count($rows) === 1 ? 'TLD' : 'TLDs' }}.
             @else
-                Registrar for new orders: {{ $account }}.
+                @php $counts = SalesSetupReview::summary($rows); @endphp
+                <strong>Review</strong> · {{ SalesSetupReview::saves($rows) }} to save
+                @if ($counts['unchanged']) · {{ $counts['unchanged'] }} unchanged @endif
+                @if ($counts['blocked']) · {{ $counts['blocked'] }} refused @endif
             @endif
-            Existing invoices keep their prices.
+            @if ($result) Existing invoices keep their prices. @endif
         </p>
+        @if (!$result && count($rows) > 1)
+            <details class="domains-price-terms"><summary>Sales by status</summary>
+                @include('domains::admin.sales-setup-summary')
+            </details>
+        @endif
         @foreach ($rows as $suffix => $row)
             @php
                 $blocked = $row['status'] === 'blocked';
@@ -69,8 +78,11 @@
                     $price['after'] !== null || $price['before'] !== null || ($oldPrices[$term]['after'] ?? null) !== null,
                     ARRAY_FILTER_USE_BOTH), SalesSetupReview::ANNUAL);
             @endphp
+            @if ($row['status'] === 'unchanged' && !$result && !isset($previous[$suffix]))
+                <details class="domains-price-terms"><summary>.{{ $suffix }} · {{ $state->label() }} · Unchanged</summary>
+            @endif
             <section aria-label=".{{ $suffix }}">
-                <h3><span class="fi-font-mono">.{{ $suffix }}</span> {{ $status[$row['status']] }}</h3>
+                <h3><span class="fi-font-mono">.{{ $suffix }}</span> {{ $result || $blocked ? $status[$row['status']] : '' }}</h3>
                 @if ($blocked)
                     {{ Value::state($state, Reader::Staff, $state === State::ForSale ? 'New orders stay with '.$sellerName.'.' : null) }}
                     @if ($state === State::ForSale && !$result)
@@ -85,7 +97,7 @@
                 @elseif ($state === State::Checking)
                     {{ $result
                         ? Value::state($state, Reader::Staff, SalesSetupReview::termsCheck($row, true))
-                        : Value::fact(Fact::entered('Checks after saving'), SalesSetupReview::termsCheck($row, false)) }}
+                        : SalesSetupReview::termsCheck($row, false) }}
                 @else
                     {{ Value::state($state, Reader::Staff, match (true) {
                         $result !== null => null,
@@ -96,7 +108,7 @@
                 @endif
                 <p>
                     @if (!$blocked && isset($row['seller_before']) && $row['seller_before'] !== $server)
-                        New orders {{ $result ? 'moved' : 'move' }} from {{ $sellerName }}.
+                        New orders {{ $result ? 'moved' : 'move' }} from {{ $sellerName }} to {{ $account }}.
                     @endif
                     @if ($blocked && !$result)
                         Draft prices for {{ $account }}.
@@ -139,41 +151,25 @@
                                     Prices for longer terms are shown for reference.</p>
                             @endif
                     @endif
-                    <div class="domains-preview">
-                        <table aria-label="{{ $blocked ? 'Draft prices' : 'Prices' }} for .{{ $suffix }}">
-                            <thead><tr>
-                                <th scope="col">Price</th>
-                                @if (!$result)<th scope="col">Saved</th>@endif
-                                <th scope="col">{{ $blocked ? 'Draft amount' : ($result ? 'Amount' : 'After saving') }}</th>
-                            </tr></thead>
-                            <tbody>
-                                @foreach ($terms as $term)
-                                    @php
-                                        $price = $row['prices'][$term] ?? [];
-                                        $amount = Fact::money($price['after'] ?? null);
-                                        $was = Fact::money($oldPrices[$term]['after'] ?? null);
-                                    @endphp
-                                    <tr>
-                                        <th scope="row">{{ SalesSetupReview::termLabel($term) }}</th>
-                                        @if (!$result)<td class="domains-money">{{ Fact::money($price['before'] ?? null)?->text ?? 'No price saved' }}</td>@endif
-                                        <td>
-                                            @if (isset($previous[$suffix]) && $was?->text !== $amount?->text)
-                                                <div class="domains-sub">Previously proposed {{ $was?->text ?? 'no price' }}</div>
-                                            @endif
-                                            <span class="domains-money">{{ $amount?->text ?? SalesSetupReview::missingDraft($row, $price) }}</span>
-                                            @if ($blocked)
-                                                <div class="domains-sub">Not sold</div>
-                                            @elseif ($amount !== null && !$price['available'])
-                                                <div class="domains-sub">{{ SalesSetupReview::priceNote($term, $price['reason'], SalesSetupReview::accountOff($row)) ?? 'Not sold' }}</div>
-                                            @endif
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
+                    @php
+                        $items = SalesSetupReview::priceRows($row, $terms, $oldPrices, isset($previous[$suffix]), $costs, (bool) $result);
+                    @endphp
+                    @include('domains::admin.price-table', [
+                        'bands'=>[['rows'=>$items]], 'compare'=>!$result && $row['status'] !== 'unchanged',
+                        'caption'=>($blocked ? 'Draft prices' : 'Prices').' for .'.$suffix,
+                        'termLabel'=>$loop->first ? '1 year' : 'Registration',
+                    ])
                     @if (!$loop->first)</details>@endif
                 @endforeach
+                @if (!$result && $row['seller_before'] !== $server && $row['prices'])
+                    <details class="domains-price-terms">
+                        <summary>Saved prices at {{ $account }}</summary>
+                        @foreach ($row['prices'] as $term=>$price)
+                            @continue(!isset(SalesSetupReview::ANNUAL[$term]) && !isset($price['before']))
+                            <div>{{ SalesSetupReview::termLabel($term) }} · {{ Fact::money($price['before'] ?? null)?->text ?? 'No price saved' }}</div>
+                        @endforeach
+                    </details>
+                @endif
                 @if (!$blocked && $row['retained_before'] !== $row['retained_after'])
                     <p>Annual renewal for existing domains on this account
                         {{ $result ? $money($row['retained_after']) : $money($row['retained_before']).' to '.$money($row['retained_after']) }}.
@@ -183,6 +179,7 @@
                     <x-filament::link :href="TldResource::getUrl('view', ['record' => $row['tld_id']])" size="sm">Open .{{ $suffix }}</x-filament::link>
                 @endif
             </section>
+            @if ($row['status'] === 'unchanged' && !$result && !isset($previous[$suffix]))</details>@endif
         @endforeach
         @if ($result)<x-filament::link :href="$page->catalogueUrl()">Back to TLDs &amp; pricing</x-filament::link>@endif
     </div>
@@ -193,6 +190,7 @@
 {{-- The form ends with one row at the right: Cancel, then the next step. --}}
 @if ($result === null)
     <div class="fi-ac domains-form-end">
+        @if (isset($review['review_key']))<span class="domains-sub">Issued invoices keep their prices.</span>@endif
         {{ $page->cancelAction }}
         @if (isset($review['review_key']))
             @php $save = SalesSetupReview::saves($rows); @endphp
