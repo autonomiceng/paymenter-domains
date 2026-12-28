@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Money;
 use App\Helpers\ExtensionHelper;
 use App\Models\{Gateway, Invoice, User};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Gateways\AeStripe\{Contracts\ReceiptOwner, ReceiptPresence};
+use Paymenter\Extensions\Gateways\AeStripe\{Contracts\ReceiptOwner, Contracts\RenewalCalendar, ReceiptPresence};
 /** The configured receipt owner, not a gateway capability protocol. */
 final readonly class StripeGateway
 {
@@ -95,7 +95,14 @@ final readonly class StripeGateway
             return ['day'=>$first['day'],'retry'=>false];
         }
         $retry = method_exists($gateway,'autoPayRetryAt') ? $gateway->autoPayRetryAt($invoice) : null;
-        return $retry ? ['at'=>$retry,'retry'=>true] : null;
+        return $retry ? ['retry_day'=>self::customerTime($invoice,$retry)->format('Y-m-d'),'retry'=>true] : null;
+    }
+    /** The host's invoice calendar also owns retries and payment deadlines. Keep UTC on hosts without it. */
+    public static function customerTime(Invoice $invoice, int $at): \DateTimeImmutable
+    {
+        $instant = new \DateTimeImmutable('@'.$at);
+        if (!app()->bound(RenewalCalendar::class)) { return $instant->setTimezone(new \DateTimeZone('UTC')); }
+        return $instant->setTimezone(new \DateTimeZone(app(RenewalCalendar::class)->timeZone($invoice)));
     }
     public static function disputeReadAvailable(): bool
     {

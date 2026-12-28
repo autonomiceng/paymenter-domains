@@ -106,9 +106,9 @@ final class RenewalReminders
             if($offset===null||DomainStates::renewalHold($op,$d,$now)!==null||DomainStateInputs::processing($l['transactions'],$invoice)){return null;}
             $failed=$l['transactions']->where('invoice_id',$invoice->id)->contains('status',InvoiceTransactionStatus::Failed);
             $collection=isset($op->policy['renewal_auto_pay']) ? rescue(fn()=>StripeGateway::collection($invoice)) : null;
-            $data=[...$data,'payment_failed'=>$failed,'last_payment'=>StaffTime::utc(DomainStates::lastPayment($op,$d,$now)),
+            $data=[...$data,'payment_failed'=>$failed,'last_payment'=>StripeGateway::customerTime($invoice,DomainStates::lastPayment($op,$d,$now))->format('M j, Y, g:i A T'),
                 'charge_day'=>isset($collection['day']) ? StaffTime::day($collection['day']) : null,
-                'retry_at'=>isset($collection['at']) ? StaffTime::utc($collection['at']) : null,'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice($op->amount),
+                'retry_at'=>StaffTime::day($collection['retry_day'] ?? null),'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice($op->amount),
                 'due'=>StaffTime::day($invoice->due_at),'overdue'=>StaffTime::pastDue($invoice->due_at,$now),'invoice_url'=>route('invoices.show',$invoice)];
         }elseif($renewOn&&!$complimentary){
             if($offset!==30){return null;}

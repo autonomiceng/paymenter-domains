@@ -151,7 +151,11 @@ final readonly class OwnedDomains
         if($d->price_mode==='complimentary'){$price=ComplimentaryAccounts::LABEL;}
         $last=$renewal!==''&&BillingCalendar::expiryWarning($state->daysLeft)?BillingCalendar::lastDay($d,$this->clock->now()->getTimezone()):null;
         $invoiceLink=$state->invoiceLink;
-        if (isset($invoiceLink['last_payment'])) { $last=gmdate('Y-m-d',$invoiceLink['last_payment']); }
+        if (isset($invoiceLink['last_payment'])) {
+            $limit=StripeGateway::customerTime($in->invoice($invoiceLink['id'],$d),$invoiceLink['last_payment']);
+            $last=$limit->format('Y-m-d');
+            $invoiceLink['pay_by']=$limit->format('M j, Y, g:i A T');
+        }
         if ($forms&&($order['state']??null)==='unpaid') {
             $invoiceLink=['id'=>$bill->id,'name'=>CustomerValues::invoiceLink($bill)[0],'url'=>$order['invoice'],'status'=>$order['processing']?'processing':'pending','action'=>$order['processing']?'open':'pay'];
             $renewalDue=$bill->due_at?->format('Y-m-d');

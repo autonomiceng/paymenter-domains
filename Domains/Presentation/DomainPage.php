@@ -283,7 +283,7 @@ final class DomainPage
     {
         $plan = $d->invoiceLink['collection'] ?? null;
         if (!$plan || !$d->autoPayCovers) { return null; }
-        if ($plan['retry']) { return 'Next try on '.StaffTime::utc($plan['at']).'.'; }
+        if ($plan['retry']) { return 'Next try on '.StaffTime::day($plan['retry_day']).'.'; }
         return $d->invoiceLink['left'].' on '.StaffTime::day($plan['day']).($d->autoPayMethod ? ' with '.$d->autoPayMethod : '').'.';
     }
     public static function autoPayWord(?bool $covers): string { return match ($covers) { true => 'On', false => 'Not for this invoice', null => 'Off' }; }
@@ -297,8 +297,8 @@ final class DomainPage
         $goes = $d->renewNow['goes'] ?? $d->renewalInvoice['goes'] ?? null; $word = self::invoiceWord($state); $name = $d->invoiceLink['name'] ?? null;
         if (($d->order['state'] ?? null) === 'unpaid') { return ['label' => 'Invoice', 'state' => $state, 'value' => CustomerValues::invoice($name), 'url' => $d->invoiceLink['url']]; }
         return ['state' => $state, 'value' => $name === null ? $word : CustomerValues::invoice($name).' ('.$word.')', 'url' => in_array($action, ['pay', 'open'], true) ? $d->invoiceLink['url'] : null, 'support' => $action === 'support' && !self::late($d, $sheet) && !self::renewalClosed($d, $sheet), ...match ($state) {
-            'pending' => $action === 'pay' && isset($d->invoiceLink['last_payment']) ? ['note' =>
-                (($d->renewNow['declined'] ?? false) ? self::DECLINED.' ' : '').'Pay by '.StaffTime::utc($d->invoiceLink['last_payment']).'.'] : [],
+            'pending' => $action === 'pay' && isset($d->invoiceLink['pay_by']) ? ['note' =>
+                (($d->renewNow['declined'] ?? false) ? self::DECLINED.' ' : '').'Pay by '.$d->invoiceLink['pay_by'].'.'] : [],
             'processing', 'closed', 'cancelled' => [],
             'paid' => $goes ? ['note' => RenewalRepeatWait::GOES, 'at' => $goes] : [],
             'returned' => ['note' => $d->renewNow['note'] ?? $d->renewalInvoice['note'] ?? null],
