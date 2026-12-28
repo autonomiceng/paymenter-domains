@@ -36,7 +36,19 @@ class InlineScripts(HTMLParser):
             self.current = None
 
 
+def bare_secret_fields():
+    """Secret fields that can't show what is typed, or that a browser would offer to save as a login."""
+    bare = []
+    for path in (ROOT/'Domains').rglob('*.php'):
+        source = path.read_text()
+        fields = re.findall(r'->password\(\).{0,60}', source) + re.findall(r'<input\b[^>]*type="password".*', source)
+        bare += [f'{path.name}: {field[:90]}' for field in fields
+                 if 'one-time-code' not in field or not re.search(r'->revealable\(\)|x-bind:type=', field)]
+    return bare
+
+
 def main():
+    assert not bare_secret_fields(), bare_secret_fields()
     node = shutil.which('node')
     assert node, 'Node.js is required to syntax-check rendered client scripts'
     fixture = Path(os.environ['PAYMENTER_TEST_FIXTURE'])

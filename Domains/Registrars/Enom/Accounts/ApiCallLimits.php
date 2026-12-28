@@ -2,9 +2,12 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountFacts;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 /** Our runaway guard. Staff caps live on the one account row for each environment and login. */
 final class ApiCallLimits
@@ -13,13 +16,13 @@ final class ApiCallLimits
     public const MAX=100000;
     /** Enom publishes no rate, so this is ours: 40 new searches of 14 names a minute, well above a busy shop. The day's limit still holds. */
     public const PER_MINUTE=600;
-    private static function query(Environment $environment,string $uid): \Illuminate\Database\Query\Builder
+    private static function query(Environment $environment,string $uid,?AccountFacts $facts): Builder|Collection
     {
-        return DB::table('domains_accounts')->where('identity_fingerprint',Account::identity('enom',$environment->value,strtolower($uid)))
+        return ($facts?->accounts??DB::table('domains_accounts'))->where('identity_fingerprint',Account::identity('enom',$environment->value,strtolower($uid)))
             ->whereNotNull('call_limits');
     }
     /** Config remains the default until a login has a saved override. Invalid saved state fails closed. */
-    public static function read(Environment $environment,string $uid): array
+    public static function read(Environment $environment,string $uid,?AccountFacts $facts=null): array
     {
         $test=$environment===Environment::Test;
         $day=$test?config(TestReservationPolicy::PER_DAY,1000):(config('domains.enom_live.accounts',[])[$uid]['daily_call_cap']??0);
@@ -28,7 +31,7 @@ final class ApiCallLimits
             'minute'=>is_int($minute)&&$minute>=0&&$minute<=self::MAX?$minute:null];
         if($uid===''){return $defaults;}
         try{
-            $saved=self::query($environment,$uid)->value('call_limits');
+            $saved=self::query($environment,$uid,$facts)->value('call_limits');
             if($saved===null){return $defaults;}
             $saved=json_decode($saved,true,4,JSON_THROW_ON_ERROR);
             if(!is_array($saved)||array_diff(array_keys($saved),['day','minute'])){throw new \DomainException;}

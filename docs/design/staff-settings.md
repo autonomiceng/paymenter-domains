@@ -33,6 +33,8 @@ Off stops registrations and transfers in for customers and staff. Renewals, invo
 issued, paid orders, DNS, nameservers, contacts and reads go on. **Registrar requests** stops
 everything, so its reason comes first. `Accounts::salesStop` is the one answer, and
 `AccountBindings::requireOfferAccount` the one gate that asks it for the shop, cart and checkout.
+A page asks it for every account in two reads (`Registrars/Accounts/AccountFacts`, inside `AccountPageReads`).
+A transaction, a send and anything outside a page read their own rows.
 
 Turning it off deletes no price or terms: a TLD that still points at the account says why it is
 not for sale. Turning it on counts the TLDs set to sell here, not what customers can buy.

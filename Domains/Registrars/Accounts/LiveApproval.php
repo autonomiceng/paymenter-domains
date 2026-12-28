@@ -18,10 +18,10 @@ final class LiveApproval
     public const FEATURES=LiveActivation::FEATURES;
     public static function featureEnabled(AccountBinding $b,string $feature): bool
     {return $b->registrarKey==='namesilo'?NameSiloFeatureSettings::enabled($b,$feature):EnomLive::enabled($b,$feature);}
-    public static function engine(AccountBinding|Account $b): LiveActivation
-    {return new LiveActivation(($b instanceof Account?$b->registrar_key:$b->registrarKey)==='namesilo'?new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ActivationEvidence:new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ActivationEvidence);}
+    public static function engine(AccountBinding|Account $b,?AccountFacts $facts=null): LiveActivation
+    {return new LiveActivation(($b instanceof Account?$b->registrar_key:$b->registrarKey)==='namesilo'?new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ActivationEvidence($facts):new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ActivationEvidence($facts),$facts);}
     public static function requireHistory(HistoryAcceptance $h): void {self::engine($h->binding)->requireHistory($h);}
-    public static function current(AccountBinding $b): bool {return self::engine($b)->current($b);}
+    public static function current(AccountBinding $b,?AccountFacts $facts=null): bool {return self::engine($b,$facts)->current($b);}
     public static function stands(AccountBinding $b): bool {return self::engine($b)->stands($b);}
     public static function accepts(AccountBinding $b,string $feature): bool {return self::engine($b)->accepts($b,$feature);}
     /** A dated transfer answer added or changed while requests are on. The worker saves its History on the account's next turn, so nobody toggles the switch. */

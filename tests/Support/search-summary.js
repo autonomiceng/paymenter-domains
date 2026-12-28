@@ -17,6 +17,8 @@ probe.replaceChildren(anchor, '!'); assert.equal(probe.textContent, 'link!');
 probe.textContent = 'Reset'; assert.deepEqual(probe.children, ['Reset']);
 const makeRow = state => {
     const parts = new Map();
+    // As the server draws it, a name without an answer has a Retry.
+    if (['busy', 'error'].includes(state)) { const action = element(); action.append(element('button')); parts.set('.domains-result__action', action); }
     return {
         dataset: {state, domain: 'example.com'},
         classList: {contains: () => false, toggle() {}},
@@ -57,7 +59,10 @@ async function run(states, {failure, instead = false, answers = [states]} = {}) 
                 if (failure === 'day') return {rows: [{status: 'busy', html: 'busy', ended: true, message: today}]};
                 // One registrar account is out of calls, the other is only busy.
                 if (failure === 'one account') return {rows: bodies.length === 1 ? [{status: 'busy', html: 'busy', ended: true, message: today}, {status: 'busy', html: 'busy'}] : [{status: 'available', html: 'available'}]};
-                if (failure === 'visitor') return {rows: [{status: 'error', ended: true, message: today}]};
+                // One name fails, a second stays busy; the visitor's own checks are used up when the second is asked again.
+                if (failure === 'visitor later' && bodies.length < 3) return {rows: [{status: 'error', html: 'error'}, {status: 'busy', html: 'busy'}]};
+                if (failure === 'visitor in a batch') return {rows: [{status: 'busy', html: 'busy'}, {status: 'error', ended: true, message: today}]};
+                if (failure === 'visitor' || failure === 'visitor later') return {rows: [{status: 'error', ended: true, message: today}]};
                 return {rows: failure === 'missing html' ? [{}] : answers[Math.min(bodies.length, answers.length) - 1].map(html => ({html, status: html}))};
             }};
     };
@@ -114,6 +119,11 @@ async function announce(states) { return (await run(states)).text; }
     assert.ok(mixed.text.endsWith(today), 'Then its limit is all that is left to say');
     const visitor = await run(['idle'], {failure: 'visitor'});
     assert.deepEqual([visitor.waits, visitor.text], [[], today], 'A visitor out of checks ends the page');
+    for (const [failure, waits] of [['visitor in a batch', []], ['visitor later', [3, 10]]]) {
+        const page = await run(['idle', 'idle'], {failure});
+        assert.deepEqual([page.waits, page.text], [waits, today], failure + ': asks no more');
+        assert.deepEqual(page.rows.map(row => row.querySelector('.domains-result__action').children.length), [0, 0], failure + ': no Retry is left');
+    }
     const search = await run(['available', 'taken', 'available']);
     assert.equal(search.bodies.length, 1, 'One request checks every name of a search');
     assert.deepEqual(search.bodies[0].names.map(row => row.domain), ['example.com', 'example.com', 'example.com']);

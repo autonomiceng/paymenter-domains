@@ -1,7 +1,7 @@
 @php
     $title = isset($domain->setup['reason']) && !$domain->setup['contacts'] ? 'Enter nameservers' : 'Finish setup';
 @endphp
-@component('layouts.app', ['title' => $title, 'sidebar' => true])
+@component('layouts.app', ['title' => $domain->name.' - '.$title, 'sidebar' => true])
 @php
     $state = \Paymenter\Extensions\Servers\Domains\Presentation\State::class;
     $contacts = (bool) $domain->setup['contacts'];

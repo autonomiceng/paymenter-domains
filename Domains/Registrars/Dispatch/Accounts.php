@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Api\ReadCommand as Eno
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\AccountGuard;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Profile as NameSiloProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, LiveApproval, LocalAccountEnrollment,
+    AccountBindings, AccountFacts, LiveApproval, LocalAccountEnrollment,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomLive, EnomSales};
 
@@ -35,7 +35,7 @@ final readonly class Accounts
         if (!$saved || $account->environment !== Environment::Live->value) { return $saved; }
         return \Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account): bool {
             // An account that can't be read doesn't send. A database error is not an answer.
-            try { return LiveApproval::current(AccountBindings::binding($account)); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
+            try { return LiveApproval::current(AccountBindings::binding($account), AccountFacts::page()); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
         });
     }
     /** Whether the saved On still stands: the account sends, or will again by itself once what stops it is gone.

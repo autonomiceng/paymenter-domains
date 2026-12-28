@@ -34,13 +34,22 @@ final class AccountPageReads
         try { return $page(); } finally { self::end(); }
     }
 
+    /** The page being built. Null outside one and in a transaction. */
+    private static function current(): ?self
+    {
+        $cache = app()->bound('request') ? request()->attributes->get(self::class) : null;
+        return $cache instanceof self && DB::transactionLevel() === 0 ? $cache : null;
+    }
+
+    /** Rows a page loads once for all it shows. Null where get() reads fresh, so the caller reads its own. */
+    public static function shared(string $source, \Closure $read): mixed
+    { return self::current() === null ? null : self::get($source, '', $read); }
+
     /** Cache only while a page is built, a refusal included. Actions, workers and locked checks read fresh evidence. */
     public static function get(string $source, string|int $key, \Closure $read): mixed
     {
-        $cache = app()->bound('request') ? request()->attributes->get(self::class) : null;
-        if (!$cache instanceof self || DB::transactionLevel() > 0) {
-            return $read();
-        }
+        $cache = self::current();
+        if ($cache === null) { return $read(); }
         if (!array_key_exists($key, $cache->values[$source] ?? [])) {
             try { $cache->values[$source][$key] = $read(); } catch (\DomainException $refused) { $cache->values[$source][$key] = $refused; }
         }

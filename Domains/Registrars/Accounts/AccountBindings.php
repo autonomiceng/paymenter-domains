@@ -190,13 +190,13 @@ final class AccountBindings
     }
 
     /** Capture at work admission and recheck immediately before a credential-bound save/send. */
-    public function credentialRevision(AccountBinding $expected, bool $fresh = false): string
+    public function credentialRevision(AccountBinding $expected, bool $fresh = false, ?AccountFacts $facts = null): string
     {
         try {
-            $account = Account::where('server_id', $expected->serverId)->sole(Account::AUTHORITY_COLUMNS);
+            $account = $facts?->account($expected->serverId) ?? Account::where('server_id', $expected->serverId)->sole(Account::AUTHORITY_COLUMNS);
             $expected->requireMatch($this->binding($account));
-            $credentials = $this->configuration($account, true, fresh: $fresh);
-            return $this->localEnrollmentRevision($account, $credentials);
+            $credentials = $this->configuration($account, true, fresh: $fresh, facts: $facts);
+            return $this->localEnrollmentRevision($account, $credentials, facts: $facts);
         } catch (\PDOException $error) { throw $error; } catch (\Throwable) { throw new \DomainException('Registrar credential revision unavailable.'); }
     }
 
@@ -496,16 +496,16 @@ final class AccountBindings
 
     /** The saved login of an account, checked against its verified digest and enrollment. A page checks each account
      * once (AccountPageReads), so a transaction and the offer transport ($fresh) read it current. */
-    private function configuration(Account $account, bool $requireSite = false, ?Server $lockedServer = null, bool $advisory = false, bool $fresh = false): array
+    private function configuration(Account $account, bool $requireSite = false, ?Server $lockedServer = null, bool $advisory = false, bool $fresh = false, ?AccountFacts $facts = null): array
     {
-        $read = fn (): array => $this->readConfiguration($account, $requireSite, $lockedServer, $advisory);
+        $read = fn (): array => $this->readConfiguration($account, $requireSite, $lockedServer, $advisory, $facts);
         if ($fresh) { return $read(); }
         $key = hash('sha256', json_encode([$account->server_id, $account->registrar_key, $account->environment, $account->stable_identity,
             $account->account_fingerprint, $account->live_site, $requireSite], JSON_THROW_ON_ERROR));
         return AccountPageReads::get(__METHOD__, $key, $read);
     }
 
-    private function readConfiguration(Account $account, bool $requireSite, ?Server $lockedServer, bool $advisory): array
+    private function readConfiguration(Account $account, bool $requireSite, ?Server $lockedServer, bool $advisory, ?AccountFacts $facts): array
     {
         try {
             $binding = $this->binding($account);
@@ -514,17 +514,17 @@ final class AccountBindings
                 throw new \DomainException('Live mode is not bound to this site.');
             }
             $serverId = (int) $account->server_id;
-            $server = $lockedServer ?? $this->server($serverId);
+            $server = $lockedServer ?? $this->server($serverId, loaded: $facts?->server($serverId));
             // Loading a server here does not authorize locking its settings.
             $advisory = $advisory || $lockedServer === null;
-            $credentials = json_decode($this->secret($serverId, self::CREDENTIALS, $server, $advisory), true, 8, JSON_THROW_ON_ERROR);
+            $credentials = json_decode($this->secret($serverId, self::CREDENTIALS, $server, $advisory, $facts), true, 8, JSON_THROW_ON_ERROR);
             $credentials = $this->registry->credentials($binding->registrarKey, $credentials);
-            if (!hash_equals($this->secret($serverId, self::VERIFIED, $server, $advisory), $this->digest($binding, $credentials))) {
+            if (!hash_equals($this->secret($serverId, self::VERIFIED, $server, $advisory, $facts), $this->digest($binding, $credentials))) {
                 throw new \DomainException('Registrar credentials changed without verified rotation.');
             }
             // Where the site connects this registrar by local enrollment, an account without the record is refused.
             if ($this->registry->localEnrollment($binding->registrarKey)) {
-                $this->localEnrollmentRevision($account, $credentials, $server, $advisory);
+                $this->localEnrollmentRevision($account, $credentials, $server, $advisory, $facts);
             } elseif (LocalAccountEnrollment::enrolled($account) || LocalAccountEnrollment::recorded($server)) {
                 throw new \DomainException('Local enrollment requires its original composition.');
             }
@@ -536,11 +536,11 @@ final class AccountBindings
         }
     }
 
-    private function localEnrollmentRevision(Account $account, #[\SensitiveParameter] array $credentials, ?Server $lockedServer = null, bool $advisory = false): string
+    private function localEnrollmentRevision(Account $account, #[\SensitiveParameter] array $credentials, ?Server $lockedServer = null, bool $advisory = false, ?AccountFacts $facts = null): string
     {
-        $facts = json_decode($this->secret((int) $account->server_id, LocalAccountEnrollment::KEY, $lockedServer, $advisory), true, 8, JSON_THROW_ON_ERROR);
-        LocalAccountEnrollment::validate($account, $facts, $credentials);
-        return $facts['credential_revision'];
+        $enrollment = json_decode($this->secret((int) $account->server_id, LocalAccountEnrollment::KEY, $lockedServer, $advisory, $facts), true, 8, JSON_THROW_ON_ERROR);
+        LocalAccountEnrollment::validate($account, $enrollment, $credentials);
+        return $enrollment['credential_revision'];
     }
 
     private function saveVerifiedCredentials(AccountBinding $binding, #[\SensitiveParameter] array $credentials): void
@@ -578,11 +578,11 @@ final class AccountBindings
         $setting->save();
     }
 
-    private function secret(int $serverId, string $key, ?Server $lockedServer = null, bool $advisory = false): string
+    private function secret(int $serverId, string $key, ?Server $lockedServer = null, bool $advisory = false, ?AccountFacts $facts = null): string
     {
-        $query = ($lockedServer ?? $this->server($serverId))->settings()->where('key', $key);
+        $query = ($facts?->server($serverId)->settings ?? ($lockedServer ?? $this->server($serverId))->settings())->where('key', $key);
         // Shared validation also serves GETs; settings locks join only a caller transaction.
-        if ($lockedServer && !$advisory && DB::transactionLevel() > 0) { $query->lockForUpdate(); }
+        if (!$facts && $lockedServer && !$advisory && DB::transactionLevel() > 0) { $query->lockForUpdate(); }
         $setting = $query->first();
         $value = $setting?->encrypted ? $setting->value : null;
         if (!is_string($value) || $value === '') {

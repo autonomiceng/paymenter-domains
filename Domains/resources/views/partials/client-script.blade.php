@@ -429,15 +429,17 @@
                 if (response.ok) answers = (await response.json()).rows || []; else if (response.status === 429) refused = await response.json();
             } catch {}
             const waiting = [];
+            // The visitor's own limit, not an account's. It counts for every row, so it is known before any is drawn.
+            ended = [refused, ...answers].find(answer => answer?.ended && !answer.html)?.message ?? ended;
             rows.forEach((row, index) => {
                 // A name past the search limit is refused on its own row; the names before it keep their answers.
                 const answer = refused || answers[index];
-                if (answer?.ended && !answer.html) ended = answer.message; // The visitor's own limit, not an account's.
                 delete row.dataset.busy;
-                if (!answer?.ended && note !== expiredNote && (!answer?.html || ['busy', 'error'].includes(answer.status)) && turn < (answer?.status === 'busy' ? again.length : 1)) { waiting.push(row); return; }
+                if (!ended && !answer?.ended && note !== expiredNote && (!answer?.html || ['busy', 'error'].includes(answer.status)) && turn < (answer?.status === 'busy' ? again.length : 1)) { waiting.push(row); return; }
                 if (answer?.html) show(row, answer); else fail(row, answer?.status === 'busy' || answer?.ended ? answer.message : note);
                 row.removeAttribute('aria-busy');
             });
+            if (ended) unchecked().forEach(row => fail(row, ended)); // A Retry drawn by now would do nothing.
             fit();
             summary();
             if (!waiting.length) return;

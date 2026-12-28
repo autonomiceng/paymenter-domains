@@ -3,6 +3,11 @@
 .domains .domains-label { display: block; font-size: .8125rem; font-weight: 500; margin-bottom: .375rem; color: var(--e-muted); }
 .domains .domains-input { display: block; width: 100%; min-height: 2.5rem; padding: .5rem .75rem; font-size: .875rem; line-height: 1.25rem; color: var(--e-fg);
     background: var(--e-field); border: 1px solid var(--line-control, var(--e-line)); border-radius: .375rem; transition: border-color .15s, box-shadow .15s; }
+.domains .domains-secret { position: relative; }
+.domains .domains-secret .domains-input { padding-right: 3rem; }
+.domains .domains-secret button { position: absolute; inset: 0 0 0 auto; width: 2.75rem; display: flex; align-items: center; justify-content: center; color: var(--e-muted); border-radius: .375rem; }
+.domains .domains-secret button:hover { color: var(--e-fg); }
+.domains .domains-secret .domains-i { width: 1.25rem; height: 1.25rem; }
 .domains textarea.domains-input { min-height: 6.5rem; resize: vertical; }
 .domains select.domains-input { appearance: none; padding-right: 2.25rem;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23888'%3E%3Cpath d='M12 15.6 6.4 10l1.4-1.4 4.2 4.2 4.2-4.2 1.4 1.4z'/%3E%3C/svg%3E");

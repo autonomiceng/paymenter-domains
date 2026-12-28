@@ -38,6 +38,7 @@ class EditConfiguration extends RecordDetailPage
     }
 
     protected function head(): Head { return Head::make('Edit '.$this->getRecord()->name, Reader::Staff); }
+    protected function browserTitle(): ?string { return $this->getRecord()->name.' - Edit'; }
     private function detailUrl(): string { return RoutingProfileResource::getUrl('view', ['record' => $this->getRecord()]); }
     public function getBreadcrumbs(): array
     {

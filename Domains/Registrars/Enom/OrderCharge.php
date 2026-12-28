@@ -66,8 +66,10 @@ final class OrderCharge
         $processed = self::date($header['billdate'] ?? null, 'enom_order_bill_date',
             $captured, $zone ?? self::billZone($binding->environment));
         $expiry = Expiry::read($order, $issue);
-        // A transfer order may name no new expiry, but one we can't read is not the same as none.
-        if ($query->action === Action::Transfer && in_array($issue, ['invalid', 'conflicting'], true)) { return null; }
+        // A transfer order may name no new expiry, but one we can't read is not the same as none. An empty field elsewhere
+        // in the reply reads as missing too, so the order's own field is asked.
+        if ($query->action === Action::Transfer && $expiry === null
+            && ($issue !== 'missing' || ($item['expirydatetime'] ?? '') !== '')) { return null; }
         return new OrderEvidence($binding, $query, new Money($amount, 'USD'), $id, $processed, $expiry);
     }
     /** Order amounts may carry one leading dollar sign; quote parsing stays strict. */

@@ -16,7 +16,7 @@ foreach ([false,true] as $paid) {
     same([true,false,$paid],[$dto->transfer['open'],$dto->transfer['received'],$dto->transfer['paid']],'Initial transfer form uses the actual payment state');
     $dom=storefrontDom($view->render());
     same($paid?0:1,$dom->query('//p[normalize-space()="The transfer starts after the invoice is paid."]')->length,'Payment condition is shown before saving only when unpaid');
-    same(1,$dom->query('//form[input[@name="transfer_code"]]//button[@type="submit"][normalize-space()="Save"][not(@disabled)]')->length,'The owner can still save a code before paying');
+    same(1,$dom->query('//form[.//input[@name="transfer_code"]]//button[@type="submit"][normalize-space()="Save"][not(@disabled)]')->length,'The owner can still save a code before paying');
     same('',$dom->query('//input[@name="transfer_code"]')->item(0)?->getAttribute('value'),'The first code form has no prefilled secret');
     same($calls,count($state->calls),'Opening the first code form dispatches no provider work');
 }

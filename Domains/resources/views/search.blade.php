@@ -11,7 +11,7 @@
     $title = $replace ? 'Replace '.$replace['name'] : ($tabs ? 'Get a domain' : 'Register a domain');
     $crumbs = !$replace && !$hasSteps && $listed ? [['Domains', route('domains.domains.index')], [$title, null]] : [];
 @endphp
-@component('layouts.app', ['title' => $tabs ? 'Register - Get a domain' : $title, 'sidebar' => !$guest, 'spa' => false, 'description' => 'Search for a domain name and see prices for every TLD we sell.'])
+@component('layouts.app', ['title' => $replace ? $replace['name'].' - Replace domain' : ($tabs ? 'Register - Get a domain' : $title), 'sidebar' => !$guest, 'spa' => false, 'description' => 'Search for a domain name and see prices for every TLD we sell.'])
 <div class="container mt-14">
 <div class="domains domains-registration{{ $replace ? ' domains-replace' : '' }}">
     @include('domains::partials.styles')
