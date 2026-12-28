@@ -33,16 +33,17 @@ final class ReadSweep
         return $s->clock->now() < $s->until;
     }
 
-    /** Record the next producer before starting one that might take the whole turn. */
-    public static function rotate(Clock $clock, \Closure $start): void
+    /** Record the next producer before starting one that might take the whole turn. False when one had to wait for the next turn. */
+    public static function rotate(Clock $clock, \Closure $start): bool
     {
-        self::run($clock, static function () use ($start): void {
+        return self::run($clock, static function () use ($start): bool {
             $next = (int) FairDueScan::position('read_sweep')->after_id;
             foreach ([$next, 1-$next] as $index) {
-                if (!self::room() || !FairDueScan::room($index ? 255 : 250)) { break; }
+                if (!self::room() || !FairDueScan::room($index ? 255 : 250)) { return false; }
                 FairDueScan::save('read_sweep', 0, ['after_id'=>1-$index]);
                 $start($index ? 'offer' : 'holding');
             }
+            return true;
         });
     }
 

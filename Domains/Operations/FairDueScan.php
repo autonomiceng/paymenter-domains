@@ -17,8 +17,9 @@ final class FairDueScan
     {return DB::table('domains_runtime_turns')->where(['producer'=>$producer,'server_id'=>$server]);}
     public static function save(string $producer,int $server,array $values): void
     {DB::table('domains_runtime_turns')->upsert([['producer'=>$producer,'server_id'=>$server,...$values]],['producer','server_id'],array_keys($values));}
-    public static function finished(): ?int
-    { $at=self::query('operation',0)->value('finished_at');return $at===null?null:(int)$at; }
+    /** When the pass over requests last ended ('operation'), or a runtime turn that gave every producer its turn ('runtime'). */
+    public static function finished(string $producer='operation'): ?int
+    { $at=self::query($producer,0)->value('finished_at');return $at===null?null:(int)$at; }
 
     public static function ring(Clock $clock,array $producers,?\Closure $after=null): void
     {

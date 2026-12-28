@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\{Auth, DB};
 use Illuminate\Support\{Once, Str};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
+use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{NativePresenter, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceTotals;
@@ -139,6 +140,19 @@ $has('held()', $payCheck->held($bill->fresh()), 'text', 'domain', 'name', 'short
 same((int) $domain->id, $payCheck->held($bill->fresh())['domain'], 'held() names the domain record');
 expect(DomainPage::EXPIRY_PENDING !== '', 'A host says what stands beside an expiry while a paid renewal is under way');
 same([$bill->id => $payCheck->held($bill->fresh())], $payCheck->heldAmong(App\Models\Invoice::all()), 'heldAmong() gives the held invoices of a list by their id');
+
+// Reads: a host's failed-job list asks whether the request was done after the failure.
+$done = static fn () => Reads::requests([(int) $setup->id])[$setup->id]['completed_at'];
+$has('requests()', Reads::requests([(int) $setup->id])[$setup->id], 'domain', 'action', 'label', 'completed_at');
+same(null, $done(), 'A request that still waits has not completed');
+$store = static fn (array $values) => DB::table('domains_operations')->where('id', $setup->id)->update(['completed_at' => '2026-10-01 12:00:00', ...$values]);
+$store(['state' => 'rejected', 'safe_code' => null]);
+same(null, $done(), 'A refused request ended, but its work was not done');
+$store(['state' => 'succeeded', 'safe_code' => 'registration_correction_required']);
+same(null, $done(), 'A registration that still needs a correction is not done');
+$store(['state' => 'succeeded', 'safe_code' => null]);
+same(Illuminate\Support\Carbon::parse('2026-10-01 12:00:00')->getTimestamp(), $done(), 'A finished request says when');
+same(null, Reads::runtimeFinished(), 'No full runtime turn has run here');
 
 // CartNotice: a host hides its totals without a price and clears the notice when it changes a line.
 $cart = commerceCart($user);

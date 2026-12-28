@@ -14,6 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffDomainInputs};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -125,6 +127,17 @@ final class Reads
         $op=Operation::where('service_id',$service->id)->where('action','transfer')->latest('id')->first(['id','state','payload']);
         return $op!==null&&in_array($op->state,OperationEvent::UNSENT,true)&&!TransferInputs::validCode($op->payload['epp']??null);
     }
+    /** Requests by id, for a host's own list of failed jobs. completed_at is when the registrar's work was confirmed, or null while it is not
+     * confirmed or still needs a correction. A failure after that time belongs to a later check, not to the request itself.
+     * @param list<int> $ids @return array<int,array{domain:?string,action:string,label:string,completed_at:?int}> */
+    public static function requests(array $ids): array
+    {
+        return Operation::whereIntegerInRaw('id',$ids)->with('domain:id,domain')->get(['id','domain_id','action','state','safe_code','completed_at'])
+            ->mapWithKeys(static fn(Operation $op)=>[(int)$op->id=>['domain'=>$op->domain?->domain,'action'=>$op->action,'label'=>Labels::action($op->action),
+                'completed_at'=>$op->state==='succeeded'&&$op->safe_code!=='registration_correction_required'?$op->completed_at?->getTimestamp():null]])->all();
+    }
+    /** When a runtime turn last got through every producer, or null. A runtime job that failed before then has been made up for. */
+    public static function runtimeFinished(): ?int { return FairDueScan::finished('runtime')?:null; }
     /** The stock notification templates Domains installs, as template key => field => default value. Needs no database.
      * @return array<string,array<string,mixed>> */
     public static function stockTemplates(): array { return ReminderTemplates::definitions(); }

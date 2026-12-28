@@ -52,6 +52,7 @@ its callers, and keep this list and that test together.
 | `Money/Returns/StaffRefund` | `quote`, `decide` |
 | `Money/Native/InvoiceTotals` | `noteRefusal`: why staff can add no credit or debit note now, or null. The save refuses with the same words |
 | `Storefront/Checkout/CartNotice` | `priceMissing`, `clear` |
+| `Contracts/Reads` | `requests`, `runtimeFinished`: whether the work of a failed job was done later |
 | `Catalogue/Publication/PolicyEndings` | `parse` |
 | `Storefront/Checkout/CartLineRemoving` | an event, sent before the search removes cart line `line`: a host that offers Undo keeps the line then |
 
