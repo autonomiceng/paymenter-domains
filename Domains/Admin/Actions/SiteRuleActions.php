@@ -54,11 +54,11 @@ final class SiteRuleActions
                     if($due!==false&&filter_var($value,FILTER_VALIDATE_INT)!==false&&(int)$value<=$due){$fail('Must be more than the due days ('.$due.').');}
                 })),
             self::number('due_days','Due (days before expiry)',BillingCalendar::MIN_DUE,BillingCalendar::MAX_ISSUE-1,fn()=>$saved('due'))->live(debounce:350)
-                ->belowContent(function(Get $get) {
-                    $preview=config('domains.renewal_preview');
-                    return is_callable($preview) ? $preview((int)$get('issue_days'),(int)$get('due_days')) : null;
-                })
-                ->helperText('At least '.BillingCalendar::MIN_DUE.' days before expiry. Default '.BillingCalendar::DEFAULT_DUE.'.')],'Invoices already issued keep their dates.');
+                ->helperText('At least '.BillingCalendar::MIN_DUE.' days before expiry. Default '.BillingCalendar::DEFAULT_DUE.'.'),
+            Text::make(function(Get $get) {
+                $preview=config('domains.renewal_preview');
+                return is_callable($preview) ? $preview((int)$get('issue_days'),(int)$get('due_days')) : null;
+            })->key('renewal_preview')],'Invoices already issued keep their dates.');
     }
     public static function reminders(): Action
     {
