@@ -26,7 +26,10 @@ if (isset($argv[1]) && is_dir($argv[1])) {
         $editor=$open($label,$kind);
         $dialog='';
         if ($kind==='nameservers') {
-            $dialog=$editor->instance()->getMountedAction()->toModalHtmlable()->toHtml();
+            $editor->call('$refresh');
+            $parts=$editor->effects['partials']??[];
+            $dialog=$parts['action-modals.0']??$parts['action-modals']??'';
+            expect(str_contains($dialog,'<textarea'),'The mounted dialog has its nameserver field');
             $dialog.='<template data-nameservers="'.e($editor->get('mountedActions.0.data.nameservers')).'"></template>';
         }
         writePanelPage($argv[1].'/editor-'.$kind.'.html',$editor,$dialog);
