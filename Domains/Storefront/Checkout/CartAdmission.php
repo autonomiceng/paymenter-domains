@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Storefront\Checkout;
 use App\Admin\Resources\OrderResource\Pages\CreateOrder;
 use App\Admin\Resources\UserResource;
 use App\Classes\Cart as NativeCart;
-use App\Models\{CartItem, Order, Product, Service, User};
+use App\Models\{Cart, CartItem, Order, Product, Service, User};
 use Illuminate\Support\Facades\{Auth, DB, Event, Log};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
@@ -127,6 +127,7 @@ class CartAdmission
             : $items->map(static fn (CartItem $item): Product => $item->product))->keyBy('id');
         $mappings = $this->native->mappings($products);
         foreach ($items as $item) {
+            $item->setRelation('cart', NativeCart::get()); // Core reads it for each line's price and coupon.
             $product = $products[$item->product_id];
             $mapping = $mappings[$product->id];
             if (!$mapping) { continue; }
@@ -138,21 +139,59 @@ class CartAdmission
         }
     }
 
-    /** Before native mount/checkout only. Quiet CAS avoids update hooks and stale-tab overwrites.
-     * Lines staff took off sale are removed and reported with CartLinesRemoved before any other line refreshes. */
+    /** When the cart page opens: is every line still for sale, from local reads only. The registrar is asked about a name
+     * when it joins the cart and again at checkout, so opening a cart never waits for one and spends none of its calls. */
+    public function open(): void
+    { if ($cart = $this->ownCart()) { $this->saleLines($cart); } }
+
+    /** Before native checkout only: every line's price and availability, asked again where the last answer no longer stands. */
     public function refresh(): void
+    {
+        if (!$cart = $this->ownCart()) { return; }
+        $batch = new CheckoutRefreshBudget; $lines = $this->saleLines($cart);
+        $quoted = $this->eligibility->quoted(array_map(fn ($line) => [self::token($line['item']), $line['name'], $this->identity($line['item'])], $lines));
+        $complimentary = $lines && ComplimentaryAccounts::authorization((int) Auth::id());
+        $register = $transfer = [];
+        foreach ($lines as $id => ['item' => $item, 'mapping' => $mapping, 'name' => $name, 'selection' => $selection]) {
+            $batch->remainingMilliseconds(); $tld = $mapping['tld'];
+            if (isset($quoted[$id]) || $selection === null) {
+                $selection = $batch->paced(fn () => $this->catalogue()->checkoutSelection($name, $tld->tld, $mapping['action'], $mapping['term'],
+                    $quoted[$id] ?? null, $batch, (int) $tld->server_id, $tld->account_fingerprint));
+                if ($selection->serverId !== (int) $tld->server_id || $selection->fingerprint !== $tld->account_fingerprint) { throw new \DomainException('Registrar changed.'); }
+                if (isset($selection->catalogue['order_quote'])) { self::overrideRetail($item, $selection->catalogue['retail']); }
+            }
+            if ($complimentary) { self::overrideRetail($item, '0.00'); }
+            $line = ['token' => self::token($item), 'name' => $name, 'selection' => $selection, 'identity' => $this->identity($item)];
+            if ($selection->action === 'register') { $register[$id] = $line; } else { $transfer[$id] = $line; }
+        }
+        // What was confirmed is kept beside a refusal, so the next click asks only about the rest.
+        foreach ($this->eligibility->refreshAll($register, $batch, $refused) as $id => $token) { $this->saveCheck($lines[$id]['item'], $token); }
+        if ($refused) { throw $refused; }
+        foreach ($transfer as $id => $line) {
+            $this->saveCheck($lines[$id]['item'], $batch->paced(fn () => $this->eligibility->refresh($line['token'], $line['name'], $line['selection'], $line['identity'], $batch)));
+        }
+    }
+
+    private function ownCart(): ?Cart
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Refresh requires an unlocked cart.'); }
         $cart = NativeCart::get();
-        if (!$cart->exists || ($cart->user_id !== null && (int) $cart->user_id !== (int) Auth::id())) { return; }
-        $batch = new CheckoutRefreshBudget; $removed = []; $lines = [];
-        // Local removal pass first, so a later refresh failure cannot swallow its one-time notice.
+        return $cart->exists && ($cart->user_id === null || (int) $cart->user_id === (int) Auth::id()) ? $cart : null;
+    }
+
+    /** Every domain line with what it buys now, in the same number of reads for any cart. Lines staff took off sale are
+     * removed and reported with CartLinesRemoved before anything is asked, so a later failure can't swallow the notice.
+     * @return array<int, array{item: CartItem, mapping: array, name: string, selection: ?SaleSelection}> by cart line */
+    private function saleLines(Cart $cart): array
+    {
+        $lines = $removed = [];
         foreach ($this->mappedLines(reloadProducts: true) as [$item, $mapping, $product]) {
-            if ($this->catalogue()->offSale((int) $product->server_id, $mapping['tld']->tld, $mapping['action'], $mapping['term'])) {
-                $name = $this->name($item, $mapping);
-                $removed[$item->id] = [$name, $item->product_id, $item->plan_id]; continue;
-            }
-            $lines[] = [$item, $product, $mapping];
+            $lines[$item->id] = compact('item', 'mapping', 'product') + ['name' => $this->name($item, $mapping)];
+        }
+        if (!$lines) { return []; }
+        $sales = $this->catalogue()->lines(array_map(static fn ($line) => $line['mapping'], $lines));
+        foreach ($sales as $id => $sale) {
+            if ($sale['closed']) { $removed[$id] = [$lines[$id]['name'], $lines[$id]['item']->product_id, $lines[$id]['item']->plan_id]; }
         }
         if ($removed) {
             $removed = DB::transaction(function () use ($cart, $removed): array {
@@ -172,68 +211,49 @@ class CartAdmission
             $cart->setRelation('items', $cart->items->reject(static fn ($item) => isset($removed[$item->id]))->values());
             throw new CartLinesRemoved(array_values($removed));
         }
-        foreach ($lines as [$item, $product, $mapping]) {
-            $batch->remainingMilliseconds();
-            $this->validate($item, $product); $name = $this->name($item, $mapping);
-            $config = $item->checkout_config;
-            while (true) {
-                try {
-                    $selected = $this->catalogue()->checkoutSelection($name, $mapping['tld']->tld, $mapping['action'], $mapping['term'],
-                        $this->eligibility->previous((string) ($config['domains_check'] ?? ''), $name, $this->identity($item)), $batch,
-                        (int) $product->server_id, $mapping['tld']->account_fingerprint);
-                    if ($selected->serverId !== (int) $product->server_id || $selected->fingerprint !== $mapping['tld']->account_fingerprint) {
-                        throw new \DomainException('Registrar changed.');
-                    }
-                    $token = $this->eligibility->refresh((string) ($config['domains_check'] ?? ''), $name, $selected, $this->identity($item), $batch);
-                    if (isset($selected->catalogue['order_quote'])) {
-                        self::overrideRetail($item, $selected->catalogue['retail']);
-                    }
-                    break;
-                }
-                catch (ReadDeferred $e) {
-                    $delay = $e->retryAfterMicros;
-                    if ($delay === null) { throw $e; }
-                    // The failed reservation transaction and coalescing lock have both unwound.
-                    // Retry the full guarded read, never a physical call with the guard bypassed.
-                    $batch->wait($delay);
-                }
-            }
-            if (ComplimentaryAccounts::authorization((int) Auth::id())) {
-                self::overrideRetail($item, '0.00');
-            }
-            if ($token === ($config['domains_check'] ?? null)) { continue; }
-            $line = self::selectedLine($item);
-            $item->checkout_config = [...$config, 'domains_check' => $token];
-            $updated = (clone $line)->where('checkout_config->domains_check', $config['domains_check'] ?? null)
-                ->update(['checkout_config->domains_check' => $token]);
-            if (!$updated && ($line->first()?->checkout_config['domains_check'] ?? null) !== $token) {
-                throw new \DomainException('Cart changed. Try checkout again.');
-            }
+        // Another tab replaced an off-sale line before the delete. It is no longer the line read here.
+        $lines = array_diff_key($lines, array_filter($sales, static fn ($sale) => $sale['closed']));
+        foreach ($lines as $id => &$line) {
+            self::requireLine($line['item'], $line['product'], $line['mapping']);
+            $line['selection'] = $sales[$id]['selection'];
+        }
+        return $lines;
+    }
+
+    private static function token(CartItem $item): string { return (string) ($item->checkout_config['domains_check'] ?? ''); }
+
+    /** Quiet CAS avoids update hooks and stale-tab overwrites. */
+    private function saveCheck(CartItem $item, string $token): void
+    {
+        $config = $item->checkout_config; $saved = $config['domains_check'] ?? null;
+        if ($token === $saved) { return; }
+        $line = self::selectedLine($item);
+        $item->checkout_config = [...$config, 'domains_check' => $token];
+        $updated = (clone $line)->where('checkout_config->domains_check', $saved)->update(['checkout_config->domains_check' => $token]);
+        if (!$updated && ($line->first()?->checkout_config['domains_check'] ?? null) !== $token) {
+            throw new \DomainException('Cart changed. Try checkout again.');
         }
     }
 
     /** @return array<int, array{string, string, string}> Domain name, action and retail by cart line. */
     public function offers(bool $restore = false): array
     {
-        $offers = [];
-        $complimentary = $restore && ComplimentaryAccounts::authorization((int) Auth::id());
-        $catalogue = null;
-        foreach ($this->mappedLines() as [$item, $mapping]) {
-            // Carts without domain lines never need the catalogue route.
-            $catalogue ??= $restore ? $this->catalogue() : null;
-            $name = $this->name($item, $mapping);
+        $offers = $lines = [];
+        foreach ($this->mappedLines() as [$item, $mapping]) { $lines[$item->id] = [$item, $mapping, $this->name($item, $mapping)]; }
+        // Carts without domain lines never need the catalogue route.
+        $complimentary = $restore && $lines && ComplimentaryAccounts::authorization((int) Auth::id());
+        $quoted = !$restore || $complimentary ? []
+            : $this->eligibility->quoted(array_map(fn ($line) => [self::token($line[0]), $line[2], $this->identity($line[0])], $lines));
+        foreach ($lines as $id => [$item, $mapping, $name]) {
             if ($complimentary) {
                 self::overrideRetail($item, '0.00');
-            } elseif ($catalogue) {
+            } elseif (isset($quoted[$id])) {
                 try {
-                    $prior = $this->eligibility->previous((string) ($item->checkout_config['domains_check'] ?? ''), $name, $this->identity($item));
-                    if (isset($prior?->catalogue['order_quote'])) {
-                        $catalogue->validate($prior, name: $name);
-                        self::overrideRetail($item, $prior->catalogue['retail']);
-                    }
+                    $this->catalogue()->validate($quoted[$id], name: $name);
+                    self::overrideRetail($item, $quoted[$id]->catalogue['retail']);
                 } catch (\DomainException) { /* Checkout rechecks expired or changed local evidence. */ }
             }
-            $offers[$item->id] = [$name, $mapping['action'], RetailLine::decimal($item->plan->prices->where('currency_code', 'USD')->sole()->price)];
+            $offers[$id] = [$name, $mapping['action'], RetailLine::decimal($item->plan->prices->where('currency_code', 'USD')->sole()->price)];
         }
         return $offers;
     }
@@ -430,9 +450,15 @@ class CartAdmission
     private function validate(CartItem $item, Product $product): array
     {
         $plan = $item->plan()->firstOrFail(); $mapping = $this->native->mapping($product, $plan);
-        if (!$mapping || (string) $item->quantity !== '1' || !empty($item->config_options) || $product->configOptions()->exists()
-            || $item->cart?->currency_code !== 'USD' || $product->stock !== null) { throw new \DomainException(self::LINE_INVALID); }
+        if ($product->configOptions()->exists()) { throw new \DomainException(self::LINE_INVALID); }
+        self::requireLine($item, $product, $mapping);
         return $mapping;
+    }
+    /** The rules on the line itself. mappings() already refuses a product with options or upgrades. */
+    private static function requireLine(CartItem $item, Product $product, ?array $mapping): void
+    {
+        if (!$mapping || !$mapping['term'] || (string) $item->quantity !== '1' || !empty($item->config_options)
+            || $item->cart?->currency_code !== 'USD' || $product->stock !== null) { throw new \DomainException(self::LINE_INVALID); }
     }
     private function name(CartItem $item, array $mapping): string
     {

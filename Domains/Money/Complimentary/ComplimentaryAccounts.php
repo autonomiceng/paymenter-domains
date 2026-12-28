@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** Owner-scoped account authorization. The native user lock serializes checkout, billing and changes. */
 final class ComplimentaryAccounts
 {
@@ -54,6 +55,9 @@ final class ComplimentaryAccounts
         try{\Illuminate\Support\Facades\Event::dispatch(new \OwenIt\Auditing\Events\AuditCustom($customer));}
         finally{$customer->isCustomEvent=false;$customer->auditCustomNew=null;$customer->auditCustomOld=null;}
     }
+    /** Whether this account's prices read as free, asked once for the page being drawn. Never authority for a price. */
+    public static function shown(int $user):bool
+    {return AccountPageReads::get(__METHOD__,$user,static fn()=>self::authorization($user)!==null);}
     public static function authorization(int $user,bool $lock=false):?array
     {
         $a=self::current($user,$lock);return ($a['enabled']??false)?$a:null;

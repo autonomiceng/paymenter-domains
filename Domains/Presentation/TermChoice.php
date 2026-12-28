@@ -39,7 +39,7 @@ final class TermChoice
      */
     public static function cartSaving(CartItem $item, iterable $plans): ?int
     {
-        if ($item->cart?->coupon_id || ComplimentaryAccounts::authorization((int) auth()->id())) { return null; }
+        if ($item->cart?->coupon_id || ComplimentaryAccounts::shown((int) auth()->id())) { return null; }
         $totals = [];
         foreach ($plans as $plan) {
             $totals[(int) $plan->billing_period] = PricingRule::minor($plan->price($item->cart?->currency_code)->price);
@@ -78,7 +78,7 @@ final class TermChoice
 
     private static function cartCents(CartItem $item, Plan $plan): int
     {
-        if (ComplimentaryAccounts::authorization((int) auth()->id())) { return 0; }
+        if (ComplimentaryAccounts::shown((int) auth()->id())) { return 0; }
         $probe = $item;
         if ($plan->id !== $item->plan_id) {
             $probe = $item->replicate();

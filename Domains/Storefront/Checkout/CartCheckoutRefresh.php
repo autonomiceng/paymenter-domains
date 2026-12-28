@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     CheckoutRefreshTimeout, EligibilityUnconfirmed, RegistryInputs,
 };
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 
 /** Scoped to the native Cart, before its transaction. No native replacement or global request hook. */
 final class CartCheckoutRefresh
@@ -24,9 +25,8 @@ final class CartCheckoutRefresh
         Livewire::listen('mount', static function ($component) use ($admission): void {
             if ($component::class !== Cart::class) { return; }
             try {
-                $admission->refresh();
+                $admission->open();
                 CartNotice::clearCheck($component);
-                \Livewire\store($component)->set('domains.refreshed', true);
             } catch (CartLinesRemoved $e) {
                 self::removed($component, $e);
             } catch (\Throwable $e) {
@@ -101,6 +101,7 @@ final class CartCheckoutRefresh
         // so log it and finish this response: a failed response would drop the badge update with it.
         Livewire::listen('exception',static function($component,$error,$stopPropagation):void {
             if($component::class!==Cart::class){return;}
+            AccountPageReads::end();
             $before=\Livewire\store($component)->get('domains.removal');
             \Livewire\store($component)->set('domains.removal',null);
             if(!is_array($before)){return;}
@@ -150,7 +151,12 @@ final class CartCheckoutRefresh
             }
             // Render listeners run after Livewire copies the component properties into the view.
             $view->with('total', $component->total);
+            // Each line of the page reads its own terms and ending; they are read together once, for this draw only.
+            AccountPageReads::begin();
+            try { app(Storefront::class)->shareTerms(NativeCart::items()->map->product->unique('id'), array_column($offers ?? [], 0)); }
+            catch (\Throwable) { /* Each line then reads its own. */ }
             return static function ($html) use ($component, $store, $admission, $quote, $remember, $before) {
+                AccountPageReads::end();
                 $store->set('domains.quote', $quote);
                 foreach ($remember as [$item, $price]) {
                     try { $admission->rememberPrice($item, $price); }

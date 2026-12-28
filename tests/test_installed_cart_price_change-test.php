@@ -170,7 +170,7 @@ $noticeCart = commerceCart($user); commerceAdd($noticeCart, $replacement, 'unuse
 Illuminate\Support\Once::flush(); app('request')->cookies->set('cart', $noticeCart->ulid);
 $missingGateway = App\Models\Gateway::create(['name' => 'Synthetic missing gateway', 'type' => 'gateway', 'extension' => 'MissingFixtureGateway', 'enabled' => true]);
 $noticeAdmission = new class($native, $eligibility) extends \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission {
-    public function refresh(): void { throw new \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartLinesRemoved(['notice-placeholder.com']); }
+    public function open(): void { throw new \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartLinesRemoved(['notice-placeholder.com']); }
 };
 \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartCheckoutRefresh::boot($noticeAdmission);
 $listeners = (new ReflectionProperty(Livewire\EventBus::class, 'listeners'))->getValue(app(Livewire\EventBus::class));

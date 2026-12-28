@@ -22,8 +22,7 @@ foreach($tlds as $i=>$t){
     $cart=commerceCart($user);$item=commerceAdd($cart,$native->product($t,'register'),$created);
     $clock->instant=$now->modify('+6 minutes');$beforeReads=$reads->calls;
     \Illuminate\Support\Once::flush();\Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(\App\Livewire\Cart::class);
-    same($beforeReads+1,$reads->calls,'Installed cart load repairs expired eligibility');same($i,\App\Models\Order::count(),'Loading the refreshed cart creates no order');
-    expect($item->fresh()->checkout_config['domains_check']!==$item->checkout_config['domains_check'],'Refreshed receipt is retained for checkout');$clock->instant=$now;
+    same($beforeReads,$reads->calls,'Opening the cart asks no registrar, also when the check is old');same($i,\App\Models\Order::count(),'Opening the cart creates no order');$clock->instant=$now;
     $request=\Illuminate\Http\Request::create('/domains/cart/'.$item->id.'/edit','POST',['domain'=>$edited,'term'=>'1'],['cart'=>$cart->ulid]);$request->setUserResolver(fn()=>$user);$request->setLaravelSession(app('session.store'));app()->instance('request',$request);\Illuminate\Support\Once::flush();
     $editController=app(\Paymenter\Extensions\Servers\Domains\Http\Controllers\CartEditController::class);$request->request->set('_request_key',$editController->edit($request,(int)$item->id)->getData()['key']);$editController->update($request,(int)$item->id);same(1,$cart->items()->count(),'Neutral edit updates existing native line');$item->refresh();same($edited,$item->checkout_config['domain'],'Native edit applies fresh admission');
     $request->setUserResolver(fn()=>$foreign);try{$editController->edit($request,(int)$item->id);expect(false,'Foreign cart edit refused');}catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){same(404,$e->getStatusCode(),'Foreign edit private');}$request->setUserResolver(fn()=>$user);

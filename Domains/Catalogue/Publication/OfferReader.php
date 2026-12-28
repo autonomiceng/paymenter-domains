@@ -51,7 +51,7 @@ final class OfferReader
         $servers = $fetch(Server::whereIn('id', $ids)->orderBy('id'))->get()->keyBy('id');
         $accounts = $fetch(Account::whereIn('server_id', $ids)->orderBy('server_id'))->get(Account::AUTHORITY_COLUMNS)->keyBy('server_id');
         if ($this->current) { ($this->current)(); }
-        $defaults = $readiness = [];
+        $defaults = $readiness = $ready = [];
         foreach ($bindings as $id => $binding) {
             $server = $servers[$id] ?? throw new \DomainException('Offer server disappeared.');
             $account = $accounts[$id] ?? throw new \DomainException('Offer account disappeared.');
@@ -62,8 +62,9 @@ final class OfferReader
             foreach ($queries as $i => $query) {
                 if ($query->binding->serverId !== $id) { continue; }
                 ($this->authorize)($query, $context);
-                $readiness[$i] = !$display && $server->enabled && $server->extension === 'Domains'
-                    && ($this->ready)($binding, $server, $account, $query, $context);
+                // One answer per action over the rows this load holds, however many lines ask for it.
+                $readiness[$i] = !$display && ($ready[$id.':'.$query->action] ??= $server->enabled && $server->extension === 'Domains'
+                    && ($this->ready)($binding, $server, $account, $query, $context));
             }
         }
         $policies = $fetch(DB::table('domains_sales_policies')->whereIn('tld', $names)->orderBy('tld'))->get()->keyBy('tld');

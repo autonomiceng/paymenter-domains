@@ -189,20 +189,20 @@ $cases['pricing']=static function()use($fixed):void{extract($fixed);$pin();
     same($ordersBefore+1,Order::count(),'A refreshed cart sells at the synced price');
     same($beforeReads+1, $reads->calls, 'Current active revision receives one refreshed provider check');
     same('6.50',number_format((float)Invoice::latest('id')->first()->items()->sole()->price,2,'.',''),'Customer invoice equals the refreshed native offer after a falling cost');
-    // Native mount must also repair an evicted receipt; subsequent clicks reuse it.
+    // Native mount leaves an evicted receipt to checkout: opening a cart never asks the registrar.
     $cart = commerceCart($user); $line = commerceAdd($cart, $product, placeholderComFixtureName('missing-check-placeholder.com'));
     Illuminate\Support\Facades\Cache::forget('domains.checkout.'.$line->checkout_config['domains_check']);
     $beforeReads = $reads->calls; Illuminate\Support\Once::flush();
     $checkout = Livewire\Livewire::actingAs($user)->withCookies(['cart' => $cart->ulid])->test(App\Livewire\Cart::class)->set('use_credits', false);
-    same($beforeReads + 1, $reads->calls, 'Cart load repairs missing eligibility');
+    same($beforeReads, $reads->calls, 'Cart load asks the registrar nothing');
     // A failed refresh keeps the cart and money untouched, and repeated clicks do not burn reads.
     $clock->instant = $now->modify('+6 minutes'); $reads->available = false;
     Illuminate\Support\Once::flush(); $checkout->call('checkout',['contact'=>commerceOrderContact($user),'save_account'=>false]);
     same($ordersBefore+1,Order::count(), 'Failed eligibility cannot create an order');
     same($line->id, $cart->items()->sole()->id, 'Failed check keeps the cart for retry or editing');
-    same($beforeReads + 2, $reads->calls, 'Expired receipt tries to repair itself before refusing');
+    same($beforeReads + 1, $reads->calls, 'Expired receipt tries to repair itself before refusing');
     Illuminate\Support\Once::flush(); $checkout->call('checkout',['contact'=>commerceOrderContact($user),'save_account'=>false]);
-    same($beforeReads + 2, $reads->calls, 'Repeated failed checks share the short backoff');
+    same($beforeReads + 1, $reads->calls, 'Repeated failed checks share the short backoff');
     $reads->available = true;
     Illuminate\Support\Carbon::setTestNow(Illuminate\Support\Carbon::now()->addSeconds(11));
     Illuminate\Support\Once::flush(); $checkout->call('checkout',['contact'=>commerceOrderContact($user),'save_account'=>false]);

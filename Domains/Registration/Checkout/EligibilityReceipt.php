@@ -29,6 +29,14 @@ final class EligibilityReceipt
         return new SaleSelection(...$receipt['selection']);
     }
 
+    /** A saved check stands for a cart line at checkout while it has time left and names exactly what the line buys now. */
+    public static function covers(mixed $receipt, string $name, SaleSelection $selection, array $identity, Clock $clock): bool
+    {
+        try { $previous = self::selection($receipt, $name, $identity, $clock->now()->getTimestamp()); }
+        catch (\DomainException) { return false; }
+        return $previous->priceRevision === $selection->priceRevision && self::reusable($receipt, $previous, $selection, $clock);
+    }
+
     public static function reusable(mixed $receipt, SaleSelection $previous, SaleSelection $selection, Clock $clock): bool
     {
         if ($selection->action === 'register' && (!is_array($receipt)

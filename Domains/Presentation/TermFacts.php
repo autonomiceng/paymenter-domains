@@ -60,7 +60,7 @@ final class TermFacts implements \JsonSerializable
         $years = array_key_first($this->totals);
         if (!$this->register || $this->renewal * $years === $this->totals[$years]) { return null; }
         $user = (int) auth()->id();
-        return $user && ComplimentaryAccounts::authorization($user) ? null : $this->renewal;
+        return $user && ComplimentaryAccounts::shown($user) ? null : $this->renewal;
     }
 
     /** @param array<int, int> $totals registration quotes in cents, keyed by years */

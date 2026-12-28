@@ -9,6 +9,8 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars;
  */
 final class CurlGroup
 {
+    /** The most checks one search or one checkout sends to an account at once. */
+    public const PAGE_READS = 6;
     private static ?\WeakMap $members = null;
 
     /** For transports, in place of curl_exec: the transfer result inside a group, or null outside one. */
