@@ -42,7 +42,7 @@ $disabled = $singlePage();
 same((int) $other->server_id, (int) $disabled->get('draft.server'), 'Setup starts with an enabled registrar');
 $accountDom = new DOMDocument();
 $accountDom->loadHTML($disabled->html(), LIBXML_NOERROR | LIBXML_NOWARNING);
-same(1, (new DOMXPath($accountDom))->query('//input[@type="radio" and @disabled and @value="'.$target->server_id.'"]')->length,
+same(1, (new DOMXPath($accountDom))->query('//option[@disabled and @value="'.$target->server_id.'"]')->length,
     'The disabled registrar cannot be selected');
 Server::whereKey($target->server_id)->update(['enabled'=>true]);
 $detail = $singlePage()->call('mountAction', 'cancel')
