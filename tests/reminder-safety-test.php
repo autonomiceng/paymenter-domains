@@ -40,7 +40,9 @@ same(true,\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::ho
 $missing=static function(string $day)use($clock,$reminders,$d):int {$clock->instant=new DateTimeImmutable($day.'T12:00:00Z');$reminders->remind($d->id);
     return DB::table('domains_obligation_alerts')->where(['domain_id'=>$d->id,'code'=>'missing_obligation'])->whereNull('resolved_at')->count();};
 $missing('2027-09-18');$held=Mail::queued(DomainNotice::class)->last();
-same([$d->domain,true,true],[$held->data['domain'],$held->data['plain'],$held->data['paused']],'The 30 day notice knows that a hold stops the invoice');
+same([$d->domain,true,true],[$held->data['domain'],$held->data['plain'],$held->data['renewal_held']],'The 30 day notice knows that a hold stops the invoice');
+// Stock text of an earlier release promised a restart behind $paused. A copy that staff edited keeps that branch, and must not reach it.
+same('generic',trim(Illuminate\Support\Facades\Blade::render('@if($plain ?? false)@if($paused ?? false)promise @else generic @endif @endif',$held->data)),'An edited earlier template promises nothing');
 same([0,0,1,1],array_map($missing,['2027-09-18','2027-09-21','2027-09-27','2027-10-01']),'The alert opens on the issue day and stays open');
 config(['domains.enom_identity.environment'=>null]);
 [$d]=$make(placeholderComFixtureName('renewal-off-placeholder.com'),false);ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Synthetic request']);

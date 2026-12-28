@@ -119,8 +119,9 @@ final class RenewalReminders
                 'due'=>StaffTime::day($invoice->due_at),'overdue'=>StaffTime::pastDue($invoice->due_at,$now),'invoice_url'=>route('invoices.show',$invoice)];
         }elseif($renewOn&&!$complimentary){
             if($offset!==30){return null;}
-            // With no invoice to promise, the notice says so. A template that staff edited may know only the plain one. Staff get the alert once the issue day is here.
-            if($next->none===NoInvoice::Held){$data=['plain'=>true,'paused'=>true];}
+            // With no invoice to promise, the notice says so. A template that staff edited may know only the plain one, or a branch on
+            // $paused that promises when renewals resume, so that name stays unused. Staff get the alert once the issue day is here.
+            if($next->none===NoInvoice::Held){$data=['plain'=>true,'renewal_held'=>true];}
             elseif($next->none!==null){return null;}
             else{$data['invoice_on']=StaffTime::day($next->dates['issue']);}
         }
