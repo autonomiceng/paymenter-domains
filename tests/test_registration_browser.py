@@ -88,7 +88,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         const refusals = [];
         let retryCount = 0, suggestionFailures = 0, expired = false, unsure = false;
         const failures = {}, inCart = new Set(), adds = [];
-        let answerAdd = null;
+        let answerAdd = null, nothingLeft = false;
         const dnsTypes = JSON.parse(readFileSync(join(fixture, 'dns-types.json'))), dnsPosts = [];
         const dnsForm = {...JSON.parse(readFileSync(join(fixture, 'dns-form.json'))), ...dnsTypes};
         let failDns = false, answerDns, dnsAnswer = new Promise(resolve => { answerDns = resolve; });
@@ -145,6 +145,7 @@ const localUrl = path => new URL(path, localOrigin).href;
                 if (domain === 'retry.test' && suggestionFailures++ < 4) return {status: 'error', message: 'Couldn’t check this name.'};
                 if (mode === 'transfer' && unsure) { unsure = false; return answers['transfer-unsure:' + domain]; }
                 if (inCart.has(domain)) return answers['cart:' + domain];
+                if (nothingLeft && domain !== 'taken.test') return answers['gone:' + domain];
                 if (names.some(row => row.domain === 'taken.test')) return answers['taken:' + domain];
                 const answer = answers[(mode === 'transfer' ? 'transfer:' : replace === '41' ? 'replace:' : tile ? 'tile:' : '') + domain];
                 assert.ok(answer, 'Lookup asks for a rendered name: ' + domain);
@@ -315,6 +316,16 @@ const localUrl = path => new URL(path, localOrigin).href;
         await card.getByRole('button', {name: 'Add example.org'}).waitFor();
         assert.deepEqual(await card.getByRole('listitem').evaluateAll(rows => rows.map(row => row.dataset.domain)), ['example.net', 'example.org']);
         assert.equal(await tiles.getByRole('button').count(), 0, 'The offered name leaves the suggestions');
+        // With nothing to buy, the typed name's card leads back to the field, where typing replaces the name.
+        nothingLeft = true;
+        await page.goto(localUrl('/taken'));
+        await card.getByText(/\.org and \.test/).waitFor();
+        assert.equal(await tiles.count(), 0, 'Nothing is offered under other TLDs');
+        await name.fill('example');
+        await card.getByRole('link', {name: 'Try another name'}).click();
+        await page.keyboard.type('next');
+        assert.equal(await name.inputValue(), 'next', 'shop.another-name: The next name replaces the last one');
+        nothingLeft = false;
 
         expired = true;
         await page.goto(localUrl('/'));

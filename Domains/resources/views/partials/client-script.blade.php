@@ -71,6 +71,12 @@
         };
         country.addEventListener('change', update); update();
     });
+    // Try another name: the last one stands selected in the field, so typing replaces it.
+    document.addEventListener('click', event => {
+        const field = event.target.closest?.('a[href="#domains-name"]') && document.getElementById('domains-name');
+        if (!field) return;
+        event.preventDefault(); field.focus(); field.select();
+    });
     document.querySelectorAll('.domains form').forEach(form => {
         form.addEventListener('invalid', event => {
             const field = event.target;
@@ -295,6 +301,7 @@
         const retryable = () => ended ? [] : unchecked().filter(row => !row.dataset.ended);
         // The cards under the large one: the first names to buy in the list's order, in full rows only. Registered ones share a line below.
         const grid = list.querySelector('[data-register-cards]');
+        const others = list.parentElement?.querySelector('[data-register-others]');
         const fit = () => {
             if (!grid) return;
             const rows = [...grid.children];
@@ -320,7 +327,14 @@
         };
         const summary = () => {
             const states = [...list.querySelectorAll('[data-domains-result]')].map(row => row.dataset.state);
-            if (none) none.hidden = !states.length || !states.every(state => ['taken', 'premium', 'held'].includes(state));
+            const gone = states.length > 0 && states.every(state => ['taken', 'premium', 'held'].includes(state));
+            if (none) none.hidden = !gone;
+            const card = gone && list.querySelector('.domains-result');
+            if (card) {
+                none.querySelector('[data-register-line]').hidden = true;
+                const note = card.querySelector('.domains-result__note');
+                if (others && !card.querySelector('[data-register-other]')) note[card.dataset.state === 'taken' ? 'before' : 'after'](others.content.cloneNode(true));
+            }
             if (states.includes('idle') || list.querySelector('[data-busy]')) return;
             if (list.dataset.mode === 'transfer') {
                 const row = list.querySelector('[data-domains-result]');

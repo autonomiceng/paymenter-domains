@@ -73,6 +73,8 @@
                         <button type="submit" class="domains-btn domains-btn--primary" data-register-order aria-label="Add to cart, {{ $result['domain'] }}">Add to cart</button>
                     @endif
                 </form>
+            @elseif ($registration && in_array($state, ['taken', 'premium', 'held'], true))
+                <a class="domains-btn domains-btn--primary" href="#domains-name">Try another name</a>
             @elseif ($state === 'transfer_quote')
                 @include('domains::storefront.transfer-support', ['class' => 'domains-a domains-a--alone domains-tap'])
             @elseif ($state === 'in_account')

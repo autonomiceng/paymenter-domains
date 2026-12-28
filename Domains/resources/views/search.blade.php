@@ -66,11 +66,12 @@
                     @endif
                 </div>
                 @php($checked = collect($results)->where('domain', '!=', $replace['name'] ?? null)->map(fn ($row) => '.'.$row['tld']))
-                {{-- Up to five checked endings are all named, so this never says "and N more" above the price strip's own count.
-                     The list stays on one line; the sentence wraps around it. --}}
-                @php($checkedList = $checked->count() > 5 ? $checked->take(4)->push(($checked->count() - 4).' more')->join(', ', ' and ') : $checked->join(', ', ' and '))
-                <div data-register-none="{{ $sld }} isn’t available in {{ $checkedList }}." hidden>
-                    <p>{{ $sld }} isn’t available in <span class="domains-nowrap">{{ $checkedList }}</span>. <a class="domains-a domains-a--alone domains-tap" href="#domains-name">Try another name</a></p>
+                {{-- Up to five endings are all named, so "and N more" never stands for one. --}}
+                @php($named = fn ($tlds, int $most) => $tlds->count() > $most + 1 ? $tlds->take($most)->push(($tlds->count() - $most).' more')->join(', ', ' and ') : $tlds->join(', ', ' and '))
+                {{-- Nothing to buy: the typed name's card says so for the other TLDs too. Without that card (its TLD isn't sold) a line does. --}}
+                @if ($checked->count() > 1)<template data-register-others><p data-register-other class="domains-result__note domains-small domains-muted">Also unavailable in {{ $named($checked->slice(1), 3) }}.</p></template>@endif
+                <div data-register-none="{{ $sld }} isn’t available in {{ $named($checked, 4) }}." hidden>
+                    <p data-register-line>{{ $sld }} isn’t available in <span class="domains-nowrap">{{ $named($checked, 4) }}</span>. <a class="domains-a domains-a--alone domains-tap" href="#domains-name">Try another name</a></p>
                     @include('domains::storefront.ending-prices')
                 </div>
             </section>
