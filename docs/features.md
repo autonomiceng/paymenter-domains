@@ -224,3 +224,5 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 A line above that is gone, reworded or now without a test needs its own new entry here, on the same branch:
 
     - 2026-12-24 dns.add: what changed. Owner: "their words" Why: the reason
+
+- 2026-12-28 registrar.call-limit: Staff can now also set how much of the day's calls domain search may use. Setting the daily and the per-minute limit stays. Owner: "why is search limit not configuable? it gives me no way to fix search if I wanted to" Why: search paused at a fixed share of the daily limit, and staff could not raise it.
