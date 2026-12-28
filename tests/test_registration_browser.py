@@ -321,6 +321,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         await page.goto(localUrl('/taken'));
         await card.getByText(/\.org and \.test/).waitFor();
         assert.equal(await tiles.count(), 0, 'Nothing is offered under other TLDs');
+        assert.ok(await page.locator('[data-registered]').isHidden(), 'The card holds the one transfer that was asked for');
         await name.fill('example');
         await card.getByRole('link', {name: 'Try another name'}).click();
         await page.keyboard.type('next');
