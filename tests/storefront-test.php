@@ -142,8 +142,8 @@ foreach (['https://www.example.com/path', 'www.example.com', 'example.unoffered'
     $data = $controller->search($req(['name' => $raw], 'GET'))->getData();
     same('example', $data['sld'], 'Approved pasted-name parsing'); expect(count($data['results']) === 1, 'Safe alternative ending');
 }
-$business = $controller->search($req(['name' => 'Juniper Lane  Bakery'], 'GET'))->getData();
-same('juniperlanebakery.com', $business['results'][0]['domain'] ?? null, 'Search checks the business name as one label');
+$business = $controller->search($req(['name' => 'Juniper Placeholder  Bakery'], 'GET'))->getData();
+same(placeholderComFixtureName('juniperplaceholderbakery.com'), $business['results'][0]['domain'] ?? null, 'Search checks the business name as one label');
 same([], $controller->search($req(['name' => 'Visit example.com'], 'GET'))->getData()['results'], 'Text around a domain must not become part of the name');
 same('www', StorefrontController::parseName('www.example')['sld'], 'Keep www when the single-label ending is not sold here');
 same('The name can be at most 63 characters.', StorefrontController::parseName(str_repeat('a', 64))['error'], 'Approved long-label copy');

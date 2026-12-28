@@ -42,7 +42,7 @@
 @elseif ($c['renewAt']) <span class="domains-cell-sub">{{ $c['renewAt']['note'] }} @include('domains::partials.moment', ['at' => $c['renewAt']['at']]).</span>@endif</td>@endif</tr>
 @endforeach
 </tbody></table></div>
-@if (!$domains->isEmpty() && $domains->hasPages())<x-domains::customer.pager :page="$domains" :per-page="$perPage" :hidden="array_diff_key($params, ['per_page' => 1])" :action="route('domains.domains.index')" />@endif
+@if (!$domains->isEmpty() && $domains->total() > 25)<x-domains::customer.pager :page="$domains" :per-page="$perPage" :hidden="array_diff_key($params, ['per_page' => 1])" :action="route('domains.domains.index')" />@endif
 </x-domains::customer.table>
 @endif
 @include('domains::partials.client-script')

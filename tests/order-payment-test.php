@@ -187,7 +187,11 @@ foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
                 same(['prog','Paid. We’re finishing the '.$kind.'.'.($kind==='transfer'?' Most transfers finish within 5 to 7 days.':'')],[$notice['tone'],$notice['text']],'Automatic retry needs no customer action; a transfer says how long it takes');
             }else{
                 same(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::for($pending),$order['check'],'Stopped customer check uses the same words as staff');
-                same('warn',$notice['tone'],'Stopped check points the customer to support');
+                same(['warn',\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('/tickets/create')],[$notice['tone'],$notice['action']],'Stopped check points the customer to support');
+                foreach([true,false] as $asks){
+                    $checking=DomainPage::notice($owned([...$order,'check'=>['tone'=>'prog','title'=>'Registration check','body'=>'We’re checking it.','asks'=>$asks]]),'/tickets/create');
+                    same(['prog',$asks?\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('/tickets/create'):null],[$checking['tone'],$checking['action']],'A check under way offers support only when it asks the customer');
+                }
             }
             same($retry,$pending->policy['status_check']['next_at'],'Customer presentation preserves staff scheduling facts');
         }
