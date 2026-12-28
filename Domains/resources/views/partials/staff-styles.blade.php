@@ -399,6 +399,9 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-renewal-years.fi-fo-field{padding-inline:24px;grid-template-columns:156px minmax(0,1fr);column-gap:16px}
 .domains-renewal-years.fi-fo-field .fi-fo-field-content-col{grid-column:auto}
 .domains-panel-row a.domains-link:not(:hover,:focus-visible){text-decoration:none}
+{{-- The email result is a sentence. The skin normally keeps a short state on one line. --}}
+.domains-panel-row[data-domains-key=auth_code_email] .domains-panel-st{white-space:normal;align-items:flex-start}
+.domains-panel-row[data-domains-key=auth_code_email] .domains-panel-st::before{margin-top:2px}
 .domains-panel-row[data-domains-key=refund]{row-gap:0}
 .domains-panel-row[data-domains-key=refund] .domains-panel-row-a .fi-ac-link-action{min-height:0;padding:0}
 .domains-editor-fields{position:relative}
