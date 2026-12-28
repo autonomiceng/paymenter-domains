@@ -151,7 +151,8 @@ class AdoptDomain extends Page
                 'customer' => ['required', 'integer', 'min:1', 'exists:users,id'],
                 'originalOrderDate' => ['nullable', 'date_format:Y-m-d', 'after:1970-01-01', 'before_or_equal:'.$this->today()],
             ]),
-            ['reason.required' => 'Enter how you verified ownership.', 'customer.required' => 'Choose a customer.']);
+            ['reason.required' => 'Enter how you verified ownership.', 'customer.required' => 'Choose a customer.',
+                'originalOrderDate.date_format' => 'Enter a valid order date.', 'originalOrderDate.before_or_equal' => 'Choose today or an earlier date.']);
         $this->reset('refusal', 'standard');
         try {
             $target = new Target($t['name'], $t['service'], $t['customer'] ?? (int) $this->customer, $t['account'],
@@ -300,12 +301,12 @@ class AdoptDomain extends Page
             ->helperText('Omit contact details and passwords.');
         if (!$this->target['service']) {
             $fields[] = TextInput::make('originalOrderDate')->type('date')->label('Original order date')
-                ->extraInputAttributes(['max' => $this->today()])->helperText('Leave blank to use today.')
+                ->extraInputAttributes(['min' => '1970-01-02', 'max' => $this->today()])->helperText('Leave blank to use today.')
                 ->extraFieldWrapperAttributes(['class' => 'domains-import-date']);
         }
         $fields[] = Checkbox::make('stop')->extraInputAttributes(['checked' => $this->stop])->label('Do not renew')->helperText('No renewal invoice, reminder or request will go out.')->columnSpanFull();
         $rows = [Group::make($fields)->extraAttributes(['class' => 'domains-import-fields'])];
-        if ($this->refusal) { $rows[] = Row::notice('failed', Value::warning($this->refusal)); }
+        if ($this->refusal) { $rows[] = self::line('failed', $this->refusal)->named('import-warning'); }
         $rows[] = $this->footer(Action::make('check')->label('Review import')->action(fn () => $this->check()));
         return $rows;
     }
@@ -369,7 +370,7 @@ class AdoptDomain extends Page
                     Row::make('Payment due', Value::fact(Fact::day($calendar['due']))));
             }
         }
-        if ($near) { $terms[] = self::line('cutoff', DomainNotices::NEAR_DUE)->named('import-cutoff'); }
+        if ($near) { $terms[] = self::line('cutoff', DomainNotices::NEAR_DUE)->named('import-warning'); }
         $blocked = $this->blocked();
         $note = $window ? 'Import charges nothing. The renewal invoice may go out immediately.' : 'Nothing is charged now.';
         $terms[] = self::line('consequence', $blocked ?? $note);
@@ -391,6 +392,6 @@ class AdoptDomain extends Page
         };
         return Row::notice('done', Value::state(State::Completed, Reader::Staff, $d->domain.' · '.self::customerLabel($d->user_id).' · Service #'.$d->service_id)->note($outcome),
             Sheet::go('holding', 'View domain', DomainResource::getUrl('view', ['record' => $d->id])))
-            ->named($outcome === DomainNotices::NEAR_DUE ? 'import-cutoff' : null);
+            ->named($outcome === DomainNotices::NEAR_DUE ? 'import-warning' : null);
     }
 }

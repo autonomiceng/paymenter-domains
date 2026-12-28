@@ -6,6 +6,7 @@ require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/adoption-preview.php';
 require_once __DIR__.'/Support/fixture-cases.php';
+require_once __DIR__.'/Support/observation-work.php';
 use App\Models\{Invoice, Order, Server, Service, ServiceCancellation};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -142,6 +143,8 @@ expect($denied,'Writer refuses test imports without verified test payments'); sa
 };
 $cases['test_import']=static function()use($fixture):void {extract($fixture);
     config(['domains.adoption.enabled'=>true, 'domains.test_payments'=>true]);
+    \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
+    $bindings->setProcessing($binding->serverId, true, syntheticActivation());
     $commit = new \Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionCommit($mapping,$bindings,$clock);
     DB::table('roles')->where('id',$staff->role_id)->update(['permissions'=>json_encode([...$commit::PERMISSIONS,'admin.orders.create','admin.services.create'])]);
     staffPanel();
@@ -163,6 +166,10 @@ $cases['test_import']=static function()use($fixture):void {extract($fixture);
     same([$d->id,$service->id,$owner->id,'test','active'],[$page->get('adoptedId'),$d->service_id,$d->user_id,$d->snapshot['holding']['environment'],$service->fresh()->status],
         'The test shop assigns the reviewed service with test provenance');
     same([0,0],[Invoice::count(),Operation::count()],'No invoice or registrar order on test import');
+    $observer=new \Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation($bindings,$clock,
+        new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock));
+    observationFixtureScheduler($observer,$clock,$fixturePorts)->tick(2);
+    same($d->domain,$d->fresh()->observation['facts']['name']??null,'A confirmed test import participates in normal sync');
 };
 // Adoption native route, invoice history, calendar and synthetic live site guards.
 $cases['guards']=static function()use($fixture):void {extract($fixture);
