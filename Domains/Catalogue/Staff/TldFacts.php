@@ -228,7 +228,12 @@ final class TldFacts
     }
 
     /** Stored history labels, which are the action names staff saw, mapped to what changed. */
-    private const CHANGES=['Edit staff review'=>'Staff review changed','Edit card fee'=>'Card fee changed','Edit restore cost'=>'Restore cost changed','Edit default rule'=>'Default pricing changed','Edit default pricing'=>'Default pricing changed','Save TLD override'=>'Prices changed','Use default rule'=>'Switched to Default pricing',
+    private const CHANGES=[
+        'Test connection'=>'Connection tested','Edit API credentials'=>'API credentials changed',
+        'Edit call limits'=>'Call limits changed','Set up TLD sales'=>'Sales set up',
+        'Edit expiry reminder emails'=>'Reminder emails edited','Change early renewal'=>'Early renewal changed',
+        'Edit auto-renew invoices'=>'Renewal invoices edited','Change late renewal'=>'Late renewal changed',
+        'Edit staff review'=>'Staff review changed','Edit card fee'=>'Card fee changed','Edit restore cost'=>'Restore cost changed','Edit default rule'=>'Default pricing changed','Edit default pricing'=>'Default pricing changed','Save TLD override'=>'Prices changed','Use default rule'=>'Switched to Default pricing',
         'Select seller'=>'Registrar for new orders changed','Change registrar for new orders'=>'Registrar for new orders changed','Publish prices'=>'Prices published','Review TLD availability'=>'Terms changed',
         'Review lifecycle facts'=>'Grace and redemption changed','Sync TLD prices'=>'Prices synced',
         'catalogue_republish'=>'Prices published','catalogue_feed'=>'Prices synced','catalogue_facts'=>'Terms checked',
@@ -292,7 +297,9 @@ final class TldFacts
                 }
             }
             if($r['action']==='Edit restore cost'){
-                $detail[]=implode(' → ',array_map(static fn($state)=>MoneyDisplay::charge($state['restore_cost']),[$r['before'],$r['after']]));
+                $values=array_unique(array_map(static fn($state)=>MoneyDisplay::charge($state['restore_cost']),[$r['before'],$r['after']]));
+                $detail[]=implode(' → ',$values);
+                if(count($values)===1){$change='Restore cost saved';}
             }
             if($r['action']==='Edit TLDs for sale'){
                 $change='Sales settings changed';$input=$r['input'];
@@ -319,6 +326,15 @@ final class TldFacts
                 }
             }
             $phase=(string)$r['phase'];
+            if(in_array($r['action'],['Pause or resume orders','Turn Registrar requests on or off'],true)){
+                $enabled=$r['after']['processing']??$r['input']['enabled']??null;
+                $change=$phase==='completed'&&is_bool($enabled)?'Registrar requests turned '.($enabled?'on':'off'):'Registrar requests';
+            }
+            if($r['action']==='Test connection'){
+                if($phase==='connection_requested'){$change='Connection test';}
+                if($phase==='connection_verified'){$detail[]='Passed';}
+                if($phase==='connection_unverified'){$detail[]='Failed';}
+            }
             if(str_ends_with($phase,'_requested')){$change.=': started';}elseif(str_ends_with($phase,'_refused')){$change.=': refused';}elseif($phase==='publication_completed'){$change.=': publishing finished';}
             $reason=(string)($r['reason']??''); // Catalogue observation audits have no staff-entered reason.
             return ['time'=>$at($r),'change'=>$change,'reason'=>implode('. ',[...$detail,...($reason===''?[]:[$reason])]),'by'=>$by($r),...(isset($r['tld'])?['tld'=>(string)$r['tld']]:[])];

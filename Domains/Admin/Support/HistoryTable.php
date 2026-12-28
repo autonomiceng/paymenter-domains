@@ -9,7 +9,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
-/** The History tab's table: Time, Change, Detail, By. */
+/** The History tab's table: Change, Detail, By and Time. */
 final class HistoryTable
 {
     /** @param \Closure():?array $read Null means the saved history can't be read. */
@@ -28,16 +28,14 @@ final class HistoryTable
             })
             ->filters([SelectFilter::make('by')->label('By')->options(fn()=>collect($read()??[])->pluck('by','by')->filter()->sort()->all())])
             ->columns([
+                TextColumn::make('change')->label('Change')->wrap(),
+                TextColumn::make('reason')->label('Detail')->wrap()->placeholder('None')
+                    ->extraCellAttributes(['class'=>'domains-history-detail']),
+                TextColumn::make('by')->label('By')->wrap(),
                 OneLine::apply(TextColumn::make('time')->label('Time')->sortable()->default(Missing::LABEL)
                     ->formatStateUsing(fn(string $state)=>$state===Missing::LABEL?$state:Sheet::moment($state))
                     ->color(fn($state)=>$state===Missing::LABEL?Missing::color(Missing::NO_TIME):'gray')->icon(fn($state)=>$state===Missing::LABEL?Missing::icon(Missing::NO_TIME):null)
                     ->description(fn($state)=>$state===Missing::LABEL?Missing::NO_TIME:null)),
-                // A change is a short event name: one complete line, so a narrow screen scrolls the table instead.
-                OneLine::apply(TextColumn::make('change')->label('Change')),
-                // Long text: Detail wraps to 2 lines at a readable width. Longer text is on hover, so a next step stays reachable.
-                TextColumn::make('reason')->label('Detail')->wrap()->lineClamp(2)->placeholder('None')
-                    ->tooltip(fn($state)=>OneLine::tip($state,88))->extraCellAttributes(['class'=>'domains-history-detail']),
-                TextColumn::make('by')->label('By'),
             ])->paginated([25,50,100])->defaultPaginationPageOption(25);
     }
 }

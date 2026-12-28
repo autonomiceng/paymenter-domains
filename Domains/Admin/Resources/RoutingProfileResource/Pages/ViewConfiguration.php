@@ -53,25 +53,24 @@ class ViewConfiguration extends RecordDetailPage
                 Row::make('Nameservers',$unreadable)] : [Row::make('Nameservers',self::list($profile->nameservers))];
         // A blocked switch or Delete gives its reason at the attempt.
         $enabled = Row::make('Enabled', Value::plain($r->enabled ? Plain::On : Plain::Off))->actions($this->enableAction(), $this->disableAction());
-        return [Section::make('Template', [...$records, $enabled])];
-    }
-    protected function rail(): array
-    {
-        $r = $this->getRecord();
         $default = SiteDnsDefault::profile();
         $isDefault = $default?->id === $r->id;
         // A saved choice that can't be used is still the choice, so it never reads No.
         $saved = SiteDnsDefault::usesRefusal($r->id);
-        $new = Row::make('Default nameservers', Value::plain($saved !== null ? Plain::Yes : Plain::No, $isDefault ? null : $saved));
+        $new = Row::make('Default for', $saved !== null ? Value::fact(Fact::words('Domains with hosting'), $isDefault ? null : $saved) : Value::plain(Plain::None));
         $new->actions($default && !$isDefault ? Sheet::link('default_template', $default->name.' is used', RoutingProfileResource::getUrl('view', ['record' => $default]))
             // Change leads to the row's editor, so only staff who get that editor see it.
             : Sheet::link('default_setting', 'Change', Staff::canEditDefaultDns() ? DomainSettings::at(DomainSettings::NAMESERVERS) : null));
+        return [Section::body('template', [...$records, $enabled, $new])];
+    }
+    protected function rail(): array
+    {
+        $r = $this->getRecord();
         $trace = Trace::make(Reader::Staff);
         $events = Audit::rows('dns_profile',(int)$r->id,null,Sheet::RAIL_STEPS);
         foreach ($events as $event) {
             $trace->step($event->kind === 'deployment_dns_default' ? 'Template added' : 'Template saved', null, \Carbon\CarbonImmutable::parse($event->occurred_at,'UTC'));
         }
-        return [Section::make('Used by', [$new]),
-            Section::make('History', $events->isEmpty() ? [] : [$trace], $events->isEmpty() ? 'No history yet.' : null)];
+        return [Section::make('History', $events->isEmpty() ? [] : [$trace], $events->isEmpty() ? 'No history yet.' : null)];
     }
 }

@@ -20,6 +20,7 @@ final class Column
     private ?\Closure $sortQuery = null;
     private ?\Closure $link = null;
     private ?\Closure $names = null;
+    private ?\Closure $more = null;
     private bool $optional = false;
     private bool $short = false;
     private bool $end = false;
@@ -43,6 +44,8 @@ final class Column
     /** A value from the row, drawn by the Value piece; null leaves the cell empty. The cell's state is the value's word,
      * so a reader or a test reads the word the mark stands beside. @param \Closure(array|Model):?Value $value */
     public static function value(string $name, string $label, \Closure $value): self { $c = new self($name, $label, 'value'); $c->value = $value; return $c; }
+    /** Expand a summary in place. This cell owns its click instead of following the record link. */
+    public function expand(\Closure $lines): self { $this->more = $lines; return $this; }
     /** Search matches this column. On a saved-record list, $query narrows the query itself, for a column that is not a
      * plain field (a customer's name). @param ?\Closure(Builder,string):Builder $query */
     public function searchable(?\Closure $query = null): self { $this->searchable = true; $this->searchQuery = $query; return $this; }
@@ -99,7 +102,7 @@ final class Column
     /** Built by the list type only. */
     public function toColumn(): TextColumn
     {
-        $column = TextColumn::make($this->name)->label($this->label);
+        $column = TextColumn::make($this->name)->label($this->label)->extraCellAttributes(['data-label'=>$this->label]);
         // Filament passes a query closure its arguments by name, so the page's closure is called with them in order.
         $sort = $this->sortQuery;$find = $this->searchQuery;
         $column->sortable($this->sortable, $sort === null ? null : static fn (Builder $query, string $direction): Builder => $sort($query, $direction));
@@ -107,7 +110,7 @@ final class Column
         if ($this->visibleWhen !== null) { $show = $this->visibleWhen; $column->visible(static fn (): bool => (bool) $show()); }
         if ($this->link !== null) { $link = $this->link; $column->url(static fn (array|Model $record): ?string => $link($record)); }
         // An empty cell is not a link: a link with no words gives a keyboard stop with no name.
-        $column->disabledClick(static fn (mixed $state): bool => blank($state));
+        $column->disabledClick($this->more !== null ? true : static fn (mixed $state): bool => blank($state));
         if ($this->end) { $column->alignEnd()->extraAttributes(['class' => 'domains-money domains-nowrap'], merge: true); }
         return match ($this->kind) {
             'domain' => $this->nameCell($column),
@@ -119,7 +122,12 @@ final class Column
                 }), OneLine::NOTE)),
             'value' => $column->state(fn (array|Model $record): ?string => $this->valueOf($record)?->word)
                 // Our own escaped piece markup, passed as Htmlable: Filament's sanitizer would drop its data-* markers.
-                ->formatStateUsing(fn (array|Model $record): HtmlString => new HtmlString((string) $this->valueOf($record)?->toHtml())),
+                ->formatStateUsing(function (array|Model $record): HtmlString {
+                    $value = (string) $this->valueOf($record)?->toHtml();
+                    $more = $this->more === null ? [] : ($this->more)($record);
+                    if (!$more) { return new HtmlString($value); }
+                    return new HtmlString('<details class="domains-cell-details"><summary>'.$value.'</summary>'.implode('<br>', array_map('e', $more)).'</details>');
+                }),
             default => $this->tagged(OneLine::apply($this->text === null ? $column : $column->state(fn (array|Model $record): ?string => ($this->text)($record)),
                 $this->short ? OneLine::PERSON : OneLine::LINE)->extraAttributes(fn (mixed $state): array => $this->short && filled($state) ? ['title' => (string) $state] : [], merge: true)),
         };

@@ -21,6 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** Settings > Registrars: every registrar account (Domains server) with its status and balance. The slug keeps the old address. */
 class RegistrarSetup extends QueryListPage
 {
+    protected const PAGE_CLASSES = [...parent::PAGE_CLASSES, 'domains-registrar-list'];
     protected static bool $shouldRegisterNavigation=false;
     protected static ?string $title='Registrars';
     protected static ?string $slug='registrars';
@@ -73,15 +74,14 @@ class RegistrarSetup extends QueryListPage
     protected function columns(): array
     {
         $row=fn(Server $s)=>$this->row($s);
-        // The account link stays in view when the balance and note scroll off a phone.
         $review=fn(Server $s): bool=>!($row($s)['status']['paused']??false)&&($row($s)['balance']['missing']??null)===State::CouldntRead;
         return [
             Column::value('name','Account',fn(Server $s): Value=>Value::fact(Fact::names([(string)$s->name]),$review($s)?'Review balance':null))
                 ->link(fn(Server $s): ?string=>$review($s)?RegistrarAccount::getUrl(['account'=>$s->id,'review'=>'balance']).'#balance':null)
                 ->searchable()->demoOf(fn(Server $s)=>$row($s)['account']),
+            Column::value('status','Account status',fn(Server $s): Value=>Value::state(RegistrarFacts::state($row($s)['status']),Reader::Staff,null,'registrar-'.$s->id)),
             Column::text('registrar','Registrar',fn(Server $s): ?string=>$row($s)['account']?TldFacts::registrar($row($s)['account']->registrar_key):null),
             Column::text('mode','Mode',fn(Server $s): ?string=>$row($s)['connected']?RegistrarFacts::mode($row($s)['account']):null),
-            Column::value('status','Account status',fn(Server $s): Value=>Value::state(RegistrarFacts::state($row($s)['status']),Reader::Staff,null,'registrar-'.$s->id)),
             Column::note('note','Note',fn(Server $s): ?string=>$row($s)['note']['text'])->actWhen(fn(Server $s): bool=>$row($s)['note']['act'])->phone(fn(Server $s): ?string=>$row($s)['status']['short']??null)
                 ->visibleWhen(fn(): bool=>self::accounts()->get()->contains(fn(Server $s): bool=>filled($row($s)['note']['text']))),
             Column::value('balance','Balance',fn(Server $s): ?Value=>self::balance($row($s),(int)$s->id))->end(),

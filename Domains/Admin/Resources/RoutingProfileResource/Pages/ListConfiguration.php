@@ -34,7 +34,8 @@ class ListConfiguration extends RecordListPage
                 null=>$p->exists?Value::plain(Plain::No):(SiteDnsDefault::profile()?Value::fact(Fact::words('Without hosting')):Value::plain(Plain::Yes)),
                 default=>Value::fact(Fact::words('With hosting'),$saved===SiteDnsDefault::RETAINED?$saved:SiteDnsDefault::refusal(Staff::canEditDefaultDns()))}),
             // A retained template the editor would refuse reads Couldn't read, the same check as its detail page.
-            Column::value('nameservers','Nameservers',fn(DnsTemplate $p): Value=>($r=$p->readProfile())?Value::fact(Fact::names([DefaultNameservers::summary($r->nameservers)])):Value::state(State::CouldntRead,Reader::Staff))->fill(),
+            Column::value('nameservers','Nameservers',fn(DnsTemplate $p): Value=>($r=$p->readProfile())?Value::fact(Fact::names([DefaultNameservers::summary($r->nameservers)])):Value::state(State::CouldntRead,Reader::Staff))
+                ->expand(fn(DnsTemplate $p): array=>array_slice($p->readProfile()?->nameservers??[],1))->fill(),
             Column::value('enabled','Enabled',fn(DnsTemplate $p): Value=>Value::plain($p->enabled?Plain::On:Plain::Off)),
         ];
     }

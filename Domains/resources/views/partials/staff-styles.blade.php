@@ -322,16 +322,45 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
    the cells' 20px and 6px padding), so Nameservers lines up under it. Long names wrap. Enabled keeps a gutter. --}}
 .domains-template-list .fi-ta-row>td:first-child .domains-panel-val{width:164px;white-space:normal;overflow-wrap:anywhere}
 .domains-template-list .fi-ta-header-cell-enabled,.domains-template-list .fi-ta-cell-enabled .fi-ta-text{padding-inline-start:24px}
-{{-- The shared table pins its first cell. Leave room on a phone for the cells scrolling past it. --}}
-@media(max-width:39.99rem){
-  .domains-dialog.domains-template-dialog .fi-modal-footer .fi-modal-footer-actions{flex-direction:column;align-items:stretch}
-  .domains-template-list .fi-ta-row>td:first-child .domains-panel-val{width:9rem}
-  {{-- Template and Default fill the first screen; the rest scrolls in, a nameserver summary on two lines at most. --}}
-  .domains-template-list .fi-ta-cell-nameservers .domains-panel-val{white-space:normal;width:12rem}
+.domains-cell-details{white-space:normal;overflow-wrap:anywhere}
+.domains-cell-details summary{cursor:pointer}
+.domains-cell-details summary .domains-panel-val{display:inline}
+.domains-price-review>section{padding-block:12px;border-top:1px solid var(--panel-line-soft,currentColor)}
+.domains-price-review :is(h3,p:not(:empty)){margin-block:6px}
+.domains-price-review h3{font-weight:600}
+.domains-form-end>.domains-sub{margin-inline-end:auto}
+.domains-template-editor:has(.domains-form-end){padding-top:0}
+.domains-template-editor .domains-form-end{margin-top:0}
+.domains-template-editor .domains-space+.domains-form-end{margin-top:16px}
+.domains-price-fields .fi-sc,.domains-template-editor .fi-sc{row-gap:12px}
+.domains-page-history .fi-ta-cell-change .fi-ta-text{font-weight:500}
+.domains-page-history .fi-ta-cell-reason .fi-ta-text{overflow-wrap:anywhere}
+@media(min-width:40rem){
+    :is(.domains-price-fields,#template-editor,.domains-dialog:has(.domains-price-preview)) .fi-fo-field:not(.fi-fo-checkbox-wrp,.domains-sales-actions *,.domains-fee-pair *){display:grid;grid-template-columns:156px minmax(0,1fr);gap:12px 16px;align-items:center}
+    :is(.domains-price-fields,#template-editor,.domains-dialog:has(.domains-price-preview)) .fi-fo-field>.fi-fo-field-content-ctn{grid-column:2}
+    .domains-sales-actions::before{content:"What to sell";color:var(--panel-fg-2,inherit)}
 }
-{{-- Template usage and save effects have full sentences within a narrow rail. --}}
-.domains-template-detail .domains-rail .domains-panel-row{grid-template-columns:minmax(0,1fr) auto}
-.domains-template-detail .domains-rail .domains-panel-row-k{grid-column:1/-1}
-.domains-template-detail .domains-rail .domains-panel-row-v{min-width:0;overflow-wrap:anywhere}
+@media(max-width:39.99rem){
+    .domains-dialog.domains-template-dialog .fi-modal-footer .fi-modal-footer-actions{flex-direction:column;align-items:stretch}
+    :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table,
+    :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table>tbody{display:block;width:100%;min-width:0}
+    :is(.domains-template-list,.domains-registrar-list) .fi-ta-table>thead{position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}
+    .domains-page-history .fi-ta-table>thead,.domains-page-history .fi-ta-table>thead>tr{display:flex;justify-content:space-between;width:100%}
+    .domains-page-history thead tr>:is(.fi-ta-header-cell-reason,.fi-ta-header-cell-by){display:none}
+    :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table .fi-ta-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px 16px;align-items:center}
+    :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table .fi-ta-row>td.fi-ta-cell{position:static;min-width:0;width:auto!important;height:auto!important;padding:0!important;grid-column:1/-1;white-space:normal;animation:none}
+    :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table .fi-ta-row>td .fi-ta-text{min-height:0;white-space:normal;overflow-wrap:anywhere;padding:0;line-height:21px}
+    :is(.domains-template-list,.domains-registrar-list) .fi-ta-table .fi-ta-row>td .domains-panel-val{width:auto;white-space:normal;overflow-wrap:anywhere}
+    :is(.domains-template-list,.domains-registrar-list) .fi-ta-table .fi-ta-row>td.fi-ta-cell-name{grid-area:1/1}
+    :is(.domains-template-list,.domains-registrar-list) .fi-ta-table .fi-ta-row>td:is(.fi-ta-cell-status,.fi-ta-cell-enabled){grid-area:1/2;justify-self:end}
+    :is(.domains-template-list,.domains-registrar-list) .fi-ta-table .fi-ta-row>td[data-label]:not(.fi-ta-cell-name,.fi-ta-cell-status,.fi-ta-cell-note,.fi-ta-cell-enabled){display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+    :is(.domains-template-list,.domains-registrar-list) .fi-ta-table td[data-label]:not(.fi-ta-cell-name,.fi-ta-cell-status,.fi-ta-cell-note,.fi-ta-cell-enabled)::before{content:attr(data-label);color:var(--panel-fg-2,inherit);font-size:13px}
+    :is(.domains-template-list,.domains-registrar-list) .fi-ta-table td .fi-ta-col{width:auto;min-width:0}
+    .domains-template-list .fi-ta-cell-nameservers{flex-wrap:wrap}
+    .domains-registrar-list .fi-ta-table .fi-ta-actions{justify-content:flex-end;padding:4px 0 0}
+    .domains-page-history .fi-ta-table .fi-ta-row>td:is(.fi-ta-cell-time,.fi-ta-cell-by) .fi-ta-text{font-size:13px;color:var(--panel-fg-2,inherit)}
+    .domains-page-history .fi-ta-table .fi-ta-row>td.fi-ta-cell-by{grid-column:1}
+    .domains-page-history .fi-ta-table .fi-ta-row>td.fi-ta-cell-time{grid-column:2}
+}
 </style>
 @include('domains::partials.domain-name-styles')

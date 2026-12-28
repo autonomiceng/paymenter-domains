@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DnsTemplateActions;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
-use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
+use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader,State};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateWrites as Writes, SiteDnsDefault};
 
 class EditConfiguration extends RecordDetailPage
@@ -50,36 +50,29 @@ class EditConfiguration extends RecordDetailPage
     }
     protected function sections(): array
     {
-        return [Section::make('Template', [Partial::make('domains::admin.template-editor', [
-            'editor' => $this,
-        ])])];
-    }
-    protected function rail(): array
-    {
         $profile = $this->getRecord();
-        $rows = [];
+        $rows = [Partial::make('domains::admin.template-editor', ['editor' => $this])];
         try {
             $draft = Writes::routingProfile($this->data);
             $saved = $profile->profile();
             $changes = [];
             $name = trim((string) ($this->data['name'] ?? ''));
             if ($name !== $profile->name) { $changes[] = 'Name changes to '.$name.'.'; }
-            $compare = static function (string $label, array $before, array $after) use (&$changes): void {
-                foreach (array_diff($before, $after) as $value) { $changes[] = 'Remove '.$label.' '.$value; }
-                foreach (array_diff($after, $before) as $value) { $changes[] = 'Add '.$label.' '.$value; }
-            };
-            $compare('nameserver', $saved->nameservers, $draft->nameservers);
+            foreach (array_diff($saved->nameservers, $draft->nameservers) as $host) { $changes[] = 'Remove '.$host; }
+            foreach (array_diff($draft->nameservers, $saved->nameservers) as $host) { $changes[] = 'Add '.$host; }
             $nsChanged = $saved->nameservers !== $draft->nameservers;
-            $rows[] = Row::make('Pending edits', $changes ? Value::fact(Fact::lines($changes)) : Value::plain(Plain::None));
-            $registration = $nsChanged && $this->defaultId;
-            $rows[] = Row::make('New registrations', Value::plain($registration ? Plain::Yes : Plain::No,
-                $registration ? 'New registrations use the edited nameservers.' : 'Registration nameservers stay the same.'));
+            if ($nsChanged && !$changes) { $changes[] = 'Nameserver order changes.'; }
+            if ($changes) {
+                $effect = $nsChanged && $this->defaultId
+                    ? 'New registrations with hosting use the edited nameservers.' : 'Registration nameservers stay the same.';
+                $rows[] = Row::make('What saving changes', Value::fact(Fact::lines($changes),
+                    $effect.' Existing domains keep their live nameservers and records.'));
+            }
         } catch (\InvalidArgumentException|\DomainException) {
-            $rows[] = Row::make('Pending edits', Value::state(State::NeedsReview, Reader::Staff, 'Enter valid DNS targets to preview the changes.'));
+            $rows[] = Row::make('What saving changes', Value::state(State::NeedsReview, Reader::Staff, 'Enter valid DNS targets to preview the changes.'));
         }
-        $rows[] = Row::make('Live DNS', Value::plain(Plain::No, 'Existing domains keep their live nameservers and records.'));
         $rows[] = Partial::make('domains::admin.template-editor-actions', ['cancelUrl'=>$this->detailUrl()]);
-        return [Section::make('What saving changes', $rows)];
+        return [Section::body('template', $rows)];
     }
     public function save(): void
     {
