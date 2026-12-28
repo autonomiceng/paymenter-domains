@@ -149,6 +149,11 @@ same([1,$service['link']['url'],true,true],
         strtotime($xpath->evaluate('string(.//time/@datetime)',$notice))===$next],
     'Both pages keep one invoice action and the scheduled renewal check');
 expect(str_contains($service['link']['url'],'invoices/'.$original->invoice_id.'/'),'Staff open the invoice that needs review');
+DB::table('domains_observation_work')->where('domain_id',$d->id)->update(['due_at'=>0,'safe_code'=>'records_incomplete','tries'=>5]);
+$stopped=\Paymenter\Extensions\Servers\Domains\Contracts\Reads::staffServiceNotice((int)$d->service_id);
+expect(str_contains($stopped['text'],\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::cause('records_incomplete')),'Staff see the stopped sync on the service');
+same([$service['link'],true],[$stopped['link'],str_contains($stopped['text'],\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($next))],
+    'A stopped sync keeps the invoice link and the scheduled renewal check');
 echo "PASS changes beside a waiting renewal\n";
 if ($failures) { throw new RuntimeException(implode("\n", $failures)); }
 $nativeSuccessful = true;

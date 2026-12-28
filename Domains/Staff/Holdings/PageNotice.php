@@ -37,19 +37,23 @@ final class PageNotice
      * @return ?array{text:string,link:?array{label:string,url:string}} */
     public static function said(Domain $d): ?array
     {
-        $page=self::away($d); $lines=$page->lines(); $said=self::together($lines);
-        foreach ($page->sectionLines() as $line) { if (isset($said['action'])) { break; } $said=self::together($lines=[...$lines,$line]); }
-        if ($said===null) { return null; }
+        if (($said=self::away($d)->notice())===null) { return null; }
         $action=$said['action']; $text=$said['text'];
         if ($next=$said['next']) { $text.=' '.self::NEXT.' '.$next->text.'.'; }
         return ['text'=>$text,'link'=>$action===null?null:['label'=>(string)$action->getLabel(),'url'=>(string)$action->getUrl()]];
     }
     /** The first action takes priority. A scheduled check keeps its time beside another step.
      * @return ?array{text:string,action:?Action,next:?Fact} */
-    public function notice(): ?array { return self::together($this->lines()); }
-    /** @param list<array{0:State,1:mixed,2:?Action,3?:?int}> $lines */
-    private static function together(array $lines): ?array
+    public function notice(): ?array
     {
+        $own=$this->own(); $hold=$this->hold()??$this->waiting();
+        $lines=[...($own?[[$this->state(),$own['text'],$own['link']]]:[]),...$this->steps(isset($this->requestLine()[2]))['page']];
+        if ($hold&&($lines||$this->asks($hold[0]))) { $lines[]=$hold; $hold=null; }
+        if ($this->action===null&&!array_filter(array_column($lines,2))) {
+            foreach ($this->sectionLines() as $line) { $lines[]=$line; if ($line[2]) { break; } }
+        }
+        // A scheduled check alone asks nothing of staff. Keep it beside any step from a section.
+        if ($lines&&$hold) { $lines[]=$hold; }
         $text=[]; $action=$next=null;
         foreach ($lines as $line) {
             $words=trim(html_entity_decode(strip_tags((string)RegistrarRows::sentence($line[1])),ENT_QUOTES|ENT_HTML5));
@@ -62,13 +66,6 @@ final class PageNotice
             }
         }
         return $text===[]?null:['text'=>implode(' ',$text),'action'=>$action,'next'=>$next];
-    }
-    /** What the notice is made of, in order. A hold whose checks still run asks nobody to act, so it is not a notice of its own. @return list<array{0:State,1:mixed,2:?Action,3?:?int}> */
-    private function lines(): array
-    {
-        $own=$this->own(); $hold=$this->hold()??$this->waiting();
-        $lines=[...($own?[[$this->state(),$own['text'],$own['link']]]:[]),...$this->steps(isset($this->requestLine()[2]))['page']];
-        return $hold&&($lines||$this->asks($hold[0]))?[...$lines,$hold]:$lines;
     }
     /** Without an expiry date the open request that waits for staff is the way to one, even while it holds no changes. One still running is not. @return ?array{0:State,1:string,2:?Action} */
     private function waiting(): ?array
