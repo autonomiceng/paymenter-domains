@@ -132,9 +132,11 @@ final class DomainDecisions
             $off=match(true) {$renewal===null=>null,RenewalStop::adopted($renewal)=>'Set at import',$pending=>'Until import',
                 RenewalStop::blocksExisting($renewal)=>'Service cancellation pending',$cancel=>'Cancels at period end',
                 (bool)($policy['renewals_stopped']??false)=>'Stopped by staff',RenewalStop::ownerOff($renewal)=>self::OWNER_OFF,
-                self::accountRenewalsOff($d,$account)=>$account?->processing_enabled?self::ACCOUNT_CANT_RENEW:self::ACCOUNT_RENEWALS_OFF,
                 AdoptionRenewalEligibility::unproven($d)=>AdoptionRenewalEligibility::STAFF,default=>null};
-            $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread):Facts::row(in_array($off,[self::ACCOUNT_RENEWALS_OFF,self::ACCOUNT_CANT_RENEW],true)?'Paused':($off?'Off':'On'),sub:$off);
+            // The value the customer reads. Paused: the account sends no renewal invoices, and the line says why.
+            $value=$renewal===null?null:DomainStates::autoRenew($d,$off!==null,!self::accountRenewalsOff($d));
+            if ($value==='Paused') { $off=Account::page((int)$d->server_id)?->processing_enabled===false?self::ACCOUNT_RENEWALS_OFF:self::ACCOUNT_CANT_RENEW; }
+            $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread):Facts::row($value,sub:$off);
             $f['Renewal price']=self::price($d,$service,$observation);
             if ($renewal !== null) {
                 $autoPay = \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay::ready($service);
@@ -264,15 +266,9 @@ final class DomainDecisions
     public const ACCOUNT_RENEWALS_OFF='Registrar requests are off. No renewal invoice goes out.';
     /** The switch is on, but this site or a missing approval holds the account's renewals. */
     public const ACCOUNT_CANT_RENEW='This registrar account can’t send renewals. No renewal invoice goes out.';
-    /** No renewal invoice goes out for a billed domain's account: the same rule as the account's Managed domains waiting row. */
-    public static function accountRenewalsOff(Domain $d, ?Account $account=null): bool
-    {
-        if (!$d->billing_managed||!$d->server_id) { return false; }
-        try {
-            $account??=Account::where('server_id',$d->server_id)->where('registrar_key',$d->registrar_key)->first();
-            return $account!==null&&!\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::billsRenewals($account);
-        } catch (\Exception) { return false; }
-    }
+    /** No renewal invoice goes out by itself on this domain's registrar account. */
+    public static function accountRenewalsOff(Domain $d): bool
+    { return !Accounts::sendsRenewalInvoices(Account::page((int)$d->server_id)); }
     /** Safe cause text shared by the domain page and the list. Unknown saved kinds still need review. With the domain, a stopped sync names the control these staff have. */
     public static function alertCause(string $code, ?Domain $d=null): string
     { if($code==='departure_review'&&$d){$a=\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::attention($d,app(Clock::class)->now()->getTimestamp());return ($a['state']==='delayed'?'Delayed. ':'').'Check the departure. Not in our registrar account. Expires '.(\Paymenter\Extensions\Servers\Domains\Presentation\Fact::day($a['expiry'])?->text??'unknown').'.';} return $code==='observation_review'?'Sync stopped. '.StaffDomainSync::stoppedStep($d):(ObligationAlerts::LABELS[$code]??'Domain alert needs review.'); }

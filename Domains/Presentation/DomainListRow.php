@@ -71,13 +71,14 @@ final class DomainListRow
             (bool) ($renewal['noteState'] ?? null) => Value::state(State::UnderReview, Reader::Customer),
             default => null,
         };
+        $note = $invoice === null && $renewal['note'] && !($renewal['at'] ?? null) ? $renewal['note'] : null;
         return [...$cells, 'expiresLabel' => DomainPage::expiryLabel($day === null ? null : $s->daysLeft), 'expiresText' => $expires['value'] ?? null, 'invoice' => $invoice,
             // Next until it is issued, as the pages name it.
             'invoiceLabel' => $renewal['invoiceMissing'] ? 'Next invoice' : DomainPage::PAID_LABEL,
             'expires' => match (true) { $expires['missing'] => CustomerValues::unread($expires['cause'], $expires['calm'] ?? false), isset($expires['value']) || $day === null => null, default => Value::fact($day, $expires['note']) },
             'fix' => $expires['missing'] ? ($expires['fix'] ?? null) : null,
             // A paused renewal reads as on the domain page. It is no missing invoice, so it asks for nothing.
-            'renew' => $s->renewalInvoicePaused ? Value::state(State::Paused, Reader::Customer, RenewalPayment::PAUSED) : ($renewal['value'] === '' ? null : Value::plain($renewal['value'] === 'Off' ? Plain::Off : Plain::On, $invoice === null && $renewal['note'] && !($renewal['at'] ?? null) ? $renewal['note'] : null)),
+            'renew' => match ($renewal['value']) { '' => null, 'Paused' => Value::state(State::Paused, Reader::Customer, $note), default => Value::plain($renewal['value'] === 'Off' ? Plain::Off : Plain::On, $note) },
             'invoiceFix' => $invoice && $renewal['invoiceMissing'] && ($renewal['invoiceFix']['url'] ?? null) ? $renewal['invoiceFix'] : null,
             'renewAt' => $invoice === null && ($renewal['at'] ?? null) ? ['note' => $renewal['note'], 'at' => $renewal['at']] : null];
     }
@@ -104,13 +105,16 @@ final class DomainListRow
             $cancels = $s->expiry && !DomainPage::past($s->daysLeft);
             return ['value' => 'Off', 'note' => $cancels ? 'Cancels '.StaffTime::day($s->expiry) : null, 'invoiceMissing' => false, 'invoiceCause' => null, 'invoiceFix' => null];
         }
+        $value = $s->renewalOffShown() ? 'Off' : ($s->renewalPaused ? 'Paused' : 'On');
         // A closed renewal is an outcome the owner must see, whichever way auto-renew is set.
-        if ($s->renewalClosed) { return ['value'=>$s->renewalOffShown()?'Off':'On','note'=>DomainPage::INVOICE['closed'].'. Contact support.','invoiceMissing'=>false,'invoiceCause'=>null,'invoiceFix'=>null]; }
+        if ($s->renewalClosed) { return ['value'=>$value,'note'=>DomainPage::INVOICE['closed'].'. Contact support.','invoiceMissing'=>false,'invoiceCause'=>null,'invoiceFix'=>null]; }
         // Complimentary is said once per row: a pending complimentary order's Expires already says it. Past its date a domain has no ordinary yearly price to promise.
         $price = !$s->renewalInvoiceMissing && $s->renewalPrice && !DomainPage::past($s->daysLeft) && !($s->complimentary && (self::expires($s)['funding'] ?? false))
             ? ($s->complimentary ? $s->renewalPrice : MoneyDisplay::perYear($s->renewalPrice)) : null;
+        // While paused, the row says when it resumes instead of the price. What happened to an invoice still comes first.
+        if ($s->renewalPaused) { $price = DomainPage::past($s->daysLeft) ? null : RenewalPayment::PAUSED; }
         // Under review is blue, as on the domain page: the check is ours.
-        return ['value' => $s->renewalOffShown()?'Off':'On', 'note' => $s->renewalInvoiceCancelled?DomainPage::INVOICE['cancelled']:($s->renewalInvoicePaid ? DomainPage::PAID_LABEL.' '.strtolower(DomainPage::INVOICE['paid']).($s->renewalGoesAt ? '. '.RenewalRepeatWait::GOES : '') : ($s->renewalInvoiceReview ? DomainPage::PAID_LABEL.': '.DomainPage::INVOICE['review'] : $price)),
+        return ['value' => $value, 'note' => $s->renewalInvoiceCancelled?DomainPage::INVOICE['cancelled']:($s->renewalInvoicePaid ? DomainPage::PAID_LABEL.' '.strtolower(DomainPage::INVOICE['paid']).($s->renewalGoesAt ? '. '.RenewalRepeatWait::GOES : '') : ($s->renewalInvoiceReview ? DomainPage::PAID_LABEL.': '.DomainPage::INVOICE['review'] : $price)),
             'noteState' => $s->renewalInvoiceReview ? ['label' => DomainPage::INVOICE['review'], 'tone' => 'prog'] : null,
             'at' => $s->renewalInvoicePaid ? $s->renewalGoesAt : null, 'invoiceMissing' => $s->renewalInvoiceMissing,
             'invoiceCause' => $s->renewalInvoiceMissing ? 'Not issued yet' : null, 'invoiceFix' => $s->renewalInvoiceMissing ? Missing::support($s->urls['support'] ?? null) : null];

@@ -87,6 +87,9 @@ final readonly class Accounts
     /** Whether renewal invoices go out by themselves for this account: Registrar requests are on and nothing holds them. */
     public static function billsRenewals(Account $account): bool
     { return $account->processing_enabled && !self::holdsRenewalInvoices(AccountBindings::binding($account)); }
+    /** billsRenewals() for a page. Without an account, or with one whose connection can't be read, no renewal invoice goes out. */
+    public static function sendsRenewalInvoices(?Account $account): bool
+    { try { return $account !== null && self::billsRenewals($account); } catch (\Exception) { return false; } }
 
     /** Once the site names this registrar's environment, an account that can't send renewals gets no new invoice: a paid one
      * would sit with no renewal behind it. That includes an account from the other environment, which never sends. */

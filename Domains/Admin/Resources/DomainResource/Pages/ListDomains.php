@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\{Admin\Resources\DomainResource, Registrars\Dispatch\Accounts, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{NavigationCount, Sheet, StaffTabs};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, PaidUncertainty};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -136,13 +137,12 @@ class ListDomains extends RecordListPage
         $suspected = self::suspected($d);
         if ($suspected) { return Value::state(State::Paused,Reader::Staff); }
         $row = $this->row($d);
-        if ($suspected === null || $row['off'] === null) { return Value::state(State::CouldntRead, Reader::Staff); }
-        if (!$d->adoptionPending() && !$row['off']) { return $row['accountOff'] ? Value::state(State::Paused, Reader::Staff) : Value::plain(Plain::On); }
-        // Why it is off (the account's switch, or a pending import) is on the domain page.
-        return Value::plain(Plain::Off);
+        if ($suspected === null) { return Value::state(State::CouldntRead, Reader::Staff); }
+        // Why it is paused or off is on the domain page.
+        return match ($row['autoRenew']) { null => Value::state(State::CouldntRead, Reader::Staff), 'Paused' => Value::state(State::Paused, Reader::Staff),
+            'On' => Value::plain(Plain::On), default => Value::plain(Plain::Off) };
     }
-    /** 'off': true when automatic renewal is off, null when its saved data cannot be read. 'accountOff': the account's Renewals
-     * switch is off. 'sync': StaffDomainSync::sync(). 'read': its ReadState. 'noAccount': no registrar account matches. 'status' and 'note': DomainDecisions::status() and note(). */
+    /** 'autoRenew': DomainStates::autoRenew(), null when its saved data cannot be read. 'sync': StaffDomainSync::sync(). 'read': its ReadState. 'noAccount': no registrar account matches. 'status' and 'note': DomainDecisions::status() and note(). */
     private function row(Domain $record): array
     {
         $records = $this->getTableRecords();
@@ -153,20 +153,20 @@ class ListDomains extends RecordListPage
             if (!$page->contains('id', $record->id)) { $page = collect([$record]); }
             $accounts = Account::whereIn('server_id', $page->pluck('server_id')->unique()->values()->all())->get();
             $inputs = StaffDomainInputs::for($page, $this->orders());
-            $accountOff = [];
+            $sends = [];
             foreach ($page as $d) {
                 $account = $accounts->first(fn (Account $a) => (int) $a->server_id === (int) $d->server_id && $a->registrar_key === $d->registrar_key
                     && $a->account_fingerprint === $d->account_fingerprint);
-                // One switch read per account on the page, by the domain page's rule.
-                $byServer = $accounts->first(fn (Account $a) => (int) $a->server_id === (int) $d->server_id && $a->registrar_key === $d->registrar_key);
-                $off = $d->billing_managed && $byServer ? ($accountOff[$byServer->id] ??= DomainDecisions::accountRenewalsOff($d, $byServer)) : false;
+                // One switch read per account on the page.
+                $scheduled = $sends[(int) $d->server_id] ??= Accounts::sendsRenewalInvoices($accounts->firstWhere('server_id', (int) $d->server_id));
+                $off = $inputs[$d->id]['off'];
                 $read = $inputs[$d->id]['reads']->of($d);
                 $sync = StaffDomainSync::sync($d, $account, $read->stopped, accountLoaded: true);
                 $status = DomainDecisions::status($d, $inputs[$d->id]);
                 // The short Note shows one clause. A general reason like “Order cancelled” would hide the open review.
                 $noted = in_array($status['alert'] ?? null, ['departure_review', 'acquisition_late_money'], true)
                     ? [...$status, 'reason' => null] : $status;
-                $cached[$d->id] = ['off' => $inputs[$d->id]['off'], 'accountOff' => $off, 'sync' => $sync, 'read' => $read, 'noAccount' => $account === null, 'status' => $status,
+                $cached[$d->id] = ['autoRenew' => $off === null ? null : DomainStates::autoRenew($d, $off, $scheduled), 'sync' => $sync, 'read' => $read, 'noAccount' => $account === null, 'status' => $status,
                     'note' => DomainDecisions::note($noted, $sync, $account === null, $d, $read)];
             }
             $this->rows[$records] = $cached;

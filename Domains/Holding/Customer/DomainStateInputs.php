@@ -159,9 +159,7 @@ final class DomainStateInputs
     /** Whether renewal invoices go out by themselves on this domain's registrar account. */
     public function invoicesScheduled(Domain $d): bool
     {
-        $account = $this->account($d);
-        try { return $this->sends[(int) $d->server_id] ??= $account && Accounts::billsRenewals($account); }
-        catch (\DomainException) { return $this->sends[(int) $d->server_id] = false; }
+        return $this->sends[(int) $d->server_id] ??= Accounts::sendsRenewalInvoices($this->account($d));
     }
     /** The renewal price the page shows (HolderPricing::shown). */
     public function price(Domain $d, \App\Models\Service $service, \DateTimeImmutable $now): string

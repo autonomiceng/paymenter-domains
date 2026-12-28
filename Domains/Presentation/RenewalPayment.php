@@ -15,7 +15,7 @@ final class RenewalPayment
             ['text' => $text, 'action' => $ticket] = DomainPage::supportCheck(DomainPage::LATE, $support);
             return ['text' => rtrim('Online renewal is closed. '.$text.' '.($ticket['label'] ?? '')), 'link' => $ticket['label'] ?? null, 'url' => $ticket['url'] ?? null];
         }
-        if ($on && !$domain->invoicesScheduled) { return ['text' => self::PAUSED, 'link' => null]; }
+        if ($domain->renewalPaused) { return ['text' => self::PAUSED, 'link' => null]; }
         // The Auto Pay slot gives the day of a planned charge, so the row only names its card.
         if ($card = self::plannedCard($domain)['name'] ?? null) { return ['text' => $card, 'link' => null]; }
         // An issued invoice says in its own slots how it is paid.
