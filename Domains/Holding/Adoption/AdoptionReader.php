@@ -19,6 +19,11 @@ final class AdoptionReader
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Adoption preview reads require no outer transaction.'); }
         if (!Staff::allows(User::find($staff->actorId), Staff::ADOPT_PREVIEW)) { return new Review('permission_denied'); }
+        $date = $staff->originalOrderDate;
+        if ($date !== null && ($target->serviceId !== null || !AdoptionDraft::orderTime($date, $this->clock->now()))) {
+            return new Review(Review::MAPPING_UNCONFIRMED);
+        }
+        $order = $date === null ? [] : ['original_order_date' => $date];
         try { $before = $this->mapping->capture($target, $staff); }
         catch (\Throwable $e) { return self::refusal($e, 'mapping_unconfirmed'); }
         try { $reader = $this->bindings->adoptionReader($before['binding'], $this->clock); }
@@ -26,7 +31,7 @@ final class AdoptionReader
         $doNotRenew = $staff->doNotRenew || $before['existing_do_not_renew'];
         $captureDigest = AdoptionMapping::stamp($this->comparable($before));
         $intentDigest = AdoptionMapping::stamp(['capture_digest' => $captureDigest, 'actor_id' => $staff->actorId, 'reason' => $staff->reason,
-            'requested_do_not_renew' => $staff->doNotRenew, 'do_not_renew' => $doNotRenew, 'environment' => $target->environment->value]);
+            'requested_do_not_renew' => $staff->doNotRenew, 'do_not_renew' => $doNotRenew, 'environment' => $target->environment->value] + $order);
         $observed = $this->clock->now();
         try { $read = $reader->read($target->name, $before['suffix']); }
         catch (\Throwable $e) { return self::refusal($e, 'read_failed'); }
@@ -67,14 +72,16 @@ final class AdoptionReader
             'command_set_version' => $facts['command_set_version'] ?? null, 'credential_revision' => $before['stamps']['settings'], 'revisions' => $before['stamps'],
             'retail' => $before['retail'], 'calendar' => $calendar, 'renewal_eligibility' => $renewalEligibility, 'existing_do_not_renew' => $before['existing_do_not_renew'], 'prior_generation' => $before['prior_generation'], 'prior_revision' => $before['prior_revision'],
             'domain_id' => $before['domain_id'], 'resulting_generation' => $before['prior_generation'] + 1, 'resulting_revision' => $before['prior_revision'] + 1,
-            'actor_id' => $staff->actorId, 'reason' => $staff->reason, 'requested_do_not_renew' => $staff->doNotRenew, 'do_not_renew' => $doNotRenew, 'refusal' => $code === 'ready' ? null : $code];
+            'actor_id' => $staff->actorId, 'reason' => $staff->reason, 'requested_do_not_renew' => $staff->doNotRenew, 'do_not_renew' => $doNotRenew, 'refusal' => $code === 'ready' ? null : $code] + $order;
+        if ($environment === 'test') { $evidence['test_import_allowed'] = AdoptionSite::allows($environment); }
         if ($calendar) { $calendar = BillingCalendar::scheduled($calendar, $before['binding']->registrarKey, $this->clock->now(), $before['complimentary']); }
         return new Review($code, ['name' => $target->name, 'customer_id' => $target->customerId, 'service_id' => $target->serviceId,
             'environment' => $environment, 'test_only' => $environment === 'test', 'expiry' => $expiry?->value,
             'complimentary' => $before['complimentary'], 'calendar' => $calendar, 'gross' => $before['retail']['annual_gross'],
             'renewal_due' => $renewalEligibility['eligible'] ? ($calendar['due'] ?? null) : null, 'source_expiry' => $before['expected_expiry'],
             'price_notice' => $before['retail']['staff_alert'], 'existing_do_not_renew' => $before['existing_do_not_renew'],
-            'annual_charge' => $renewalEligibility['eligible'] ? ($before['complimentary'] ? '0.00' : $before['retail']['annual_gross']) : null, 'renewal_eligibility' => $renewalEligibility, 'currency' => 'USD', 'history' => $before['history_review'], 'requested_do_not_renew' => $staff->doNotRenew, 'do_not_renew' => $doNotRenew], $evidence);
+            'annual_charge' => $renewalEligibility['eligible'] ? ($before['complimentary'] ? '0.00' : $before['retail']['annual_gross']) : null, 'renewal_eligibility' => $renewalEligibility, 'currency' => 'USD', 'history' => $before['history_review'], 'requested_do_not_renew' => $staff->doNotRenew, 'do_not_renew' => $doNotRenew,
+            'test_import_allowed' => $evidence['test_import_allowed'] ?? false] + $order, $evidence);
     }
     public static function digest(array $evidence): string
     {

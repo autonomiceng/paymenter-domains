@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
-use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionReader};
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionReader, ImportInventory};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver, NameSiloAdoptionReader};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext, TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
@@ -72,7 +72,9 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     };
     config(['domains.adoption.enabled'=>false]);
     $preview = $open(staffUser([Staff::VIEW,Staff::ADOPT_PREVIEW,'admin.users.view']));
-    $capture('preview',$preview->call('choose',$enom,'example.com')->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready'));
+    $capture('existing-list',$preview);
+    $capture('existing',$preview->call('choose',$enom,'example.com'));
+    $capture('preview',$preview->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready'));
     config(['domains.adoption.enabled'=>true]);
     DB::table('properties')->where('id',$property->id)->update(['key'=>'other']);
     DB::table('domains_prices')->where('action','renew')->update(['cost_enabled'=>null]);
@@ -82,13 +84,19 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     $otherWire->down = false;
     $page = $draw($full); $capture('loading',$page);
     $capture('list',$page->call('scan')->call('scan'));
-    $page->call('choose',$ns,'garden.com')->set('customer',(string)$owner->id);
+    $capture('choose',$page->call('choose',$ns,'garden.com'));
+    $page->set('customer',(string)$owner->id)->set('originalOrderDate','2022-04-12');
     $capture('check',$page);
     $page->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready');
     $capture('review',$page); $capture('priced',$page->set('standard',true));
     $show = fn () => $open($full)->call('choose',$enom,'example.com')->set('customer',(string)$owner->id)
         ->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready');
     $capture('enom',$show());
+    $capture('stopped',$show()->call('cancel')->set('stop',true)->call('check'));
+    $wire->payloads['GetRenew'] = '<auto-renew>true</auto-renew>';
+    $capture('refused',$open($full)->call('choose',$enom,'example.com')->set('customer',(string)$owner->id)
+        ->set('reason','Matched the original order.')->call('check'));
+    $wire->payloads['GetRenew'] = '<auto-renew>false</auto-renew>';
     App\Models\Server::whereKey($enom)->update(['name'=>'Enom annual registrations']);
     $capture('long',$show());
     App\Models\Server::whereKey($enom)->update(['name'=>'Enom']);
@@ -109,6 +117,8 @@ if (isset($argv[1]) && is_dir($argv[1])) {
 $draw(staffUser([Staff::VIEW]))->assertForbidden();
 $draw(staffUser([Staff::ADOPT_PREVIEW]))->assertForbidden();
 same([], $wire->calls, 'No discovery without view and preview');
+$last = fn ($id) => ImportInventory::lastCheck(Account::where('server_id',$id)->sole());
+same(null, $last($enom), 'No inventory known before a scan');
 $first = $draw($staff)->assertSuccessful();
 same([0,0], [count($wire->calls),$otherWire->calls], 'Opening the import page reads neither registrar');
 $first->call('scan');
@@ -133,6 +143,7 @@ $before = [count($wire->calls), $otherWire->calls];
 $page->call('scan')->assertSuccessful()->assertDontSee($owner->email)->assertDontSee('PRIVATE');
 same([$before[0], $before[1]+1], [count($wire->calls), $otherWire->calls], 'Second load reads only NameSilo');
 expect(isset($page->get('accounts')[$ns]['error']), 'One account down');
+same([2,null], [$last($enom)['count'],$last($ns)['count']], 'Count only actionable registrar rows, with no count on a failed scan');
 same($service->id, $page->get('rows')[$enom]['example.com']['service'], 'import.list: Matching service on the other account is usable');
 same($listed+1, $used(), 'List charged to the background reads');
 $callsBeforeSearch = [count($wire->calls), $otherWire->calls];
@@ -174,12 +185,15 @@ same([$owner->id => 'Customer #'.$owner->id], AdoptDomain::customerOptions((stri
 $withUsers = $open($full)->assertSee($owner->email);
 expect(str_contains(AdoptDomain::customerOptions($owner->email)[$owner->id], $owner->email), 'User access finds the email');
 $withUsers->call('mountAction',"choose{$ns}_0",[],['schemaComponent'=>"content.account$ns.notice-choose$ns-0.notice-choose$ns-0-actions"])
-    ->assertSet('target.name','garden.com')->set('customer',(string)$owner->id)->assertSee($owner->email)->set('reason','Matched order')
+    ->assertSet('target.name','garden.com')->assertDontSee('example.com')->set('customer',(string)$owner->id)->assertSee($owner->email)->set('reason','Matched order')
+    ->set('originalOrderDate','2030-01-01')->call('check')->assertHasErrors('originalOrderDate')
+    ->set('originalOrderDate','2025-02-29')->call('check')->assertHasErrors('originalOrderDate')
+    ->set('originalOrderDate','2021-03-04')
     ->call('mountAction','check',[],['schemaComponent'=>"content.account$ns.importActions"])
     ->assertSet('review.code','ready')->assertSet('standard',false)->set('standard',true)->call('mountAction','cancel',[],['schemaComponent'=>'content.importActions'])
-    ->assertSet('reason','Matched order')->assertSet('customer',(string)$owner->id)->assertSet('ticket',null)->assertSet('standard',false);
+    ->assertSet('originalOrderDate','2021-03-04')->assertSet('reason','Matched order')->assertSet('customer',(string)$owner->id)->assertSet('ticket',null)->assertSet('standard',false);
 Livewire::actingAs($staff);
-$page->call('choose',$enom,'example.com')->call('check')->assertHasErrors(['reason']);
+$page->call('choose',$enom,'example.com')->set('originalOrderDate','2021-03-04')->call('check')->assertHasErrors(['reason','originalOrderDate'])->set('originalOrderDate',null);
 $page->set('reason','<script>alert(1)</script> Verified native service')->set('stop',true)->call('check')->assertHasNoErrors()->assertSet('review.details.do_not_renew',true);
 $html = $page->html(); $a = decrypt($page->get('ticket'));
 expect(!str_contains($html, '<script>alert(1)</script>'), 'Entered reason is escaped in the staff review');
@@ -202,6 +216,7 @@ $page->call('check')->assertSet('review.code','ready');
 $calls = count($wire->calls); $money = scenarioMoney();
 $page->call('mountAction','confirm',[],['schemaComponent'=>'content.importActions'])->assertHasNoErrors()->assertSet('ticket',null);
 $d=Domain::sole();
+same(1,$last($enom)['count'],'Import removes one name from the last check');
 same([$service->id,$d->id], [$d->service_id,$page->get('adoptedId')], 'Reuses the matching service');
 expect(!isset($page->get('rows')[$enom]['example.com']), 'Completed domain removed');
 same($calls+4, count($wire->calls), 'Confirmation checks registrar again'); same($money, scenarioMoney(), 'No money moves');

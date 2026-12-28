@@ -32,7 +32,7 @@ final class AdoptionCommit
     {
         if (config('domains.adoption.enabled', false) !== true) { return RefusalCode::Disabled; }
         foreach (self::PERMISSIONS as $permission) { if (!$staff?->hasPermission($permission)) { return RefusalCode::Permission; } }
-        return $code === 'ready' && $environment === 'live' && ($replay || ($observed !== null && $observed <= $now && $now < $observed + 120))
+        return $code === 'ready' && AdoptionSite::allows($environment) && ($replay || ($observed !== null && $observed <= $now && $now < $observed + 120))
             ? null : RefusalCode::VerificationChanged;
     }
 
@@ -43,7 +43,7 @@ final class AdoptionCommit
         if (($e['actor_id'] ?? null) !== (int) $actor->id) { throw new AdoptionRefused(RefusalCode::RequestChanged); }
         $n = $e['native_identity']; $digest = AdoptionReader::digest($e);
         $target = new Target($e['canonical_name'], $n['service_id'], $n['user_id'], $n['server_id'], Environment::from($e['environment']));
-        $context = new StaffContext((int) $actor->id, $e['reason'], $e['requested_do_not_renew']);
+        $context = new StaffContext((int) $actor->id, $e['reason'], $e['requested_do_not_renew'], $e['original_order_date'] ?? null);
         $draft = $target->serviceId === null;
         $seed = Domain::where('provenance', 'adopted')->where($draft ? ['reservation_name' => $target->name] : ['service_id' => $target->serviceId])->first();
         if ($draft && $seed && ($seed->snapshot['holding']['draft_digest'] ?? null) !== $digest) { throw new AdoptionRefused(RefusalCode::ResultReview); }
@@ -56,7 +56,13 @@ final class AdoptionCommit
             $verified = $fresh?->code === 'ready' && hash_equals($digest, AdoptionReader::digest($fresh->evidence));
             if ($draft && !$seed && !$verified) { throw new AdoptionRefused(RefusalCode::VerificationChanged); }
             $identity = $seed && $draft ? $seed->snapshot['holding']['native_identity'] : $e['native_identity'];
-            $insert = $draft && !$seed ? new AdoptionDraft($identity, $e['retail']['annual_gross']) : null;
+            $insert = null;
+            if ($draft && !$seed) {
+                $date = $context->originalOrderDate;
+                $orderedAt = $date === null ? null : AdoptionDraft::orderTime($date, $this->clock->now())
+                    ?? throw new AdoptionRefused(RefusalCode::VerificationChanged);
+                $insert = new AdoptionDraft($identity, $e['retail']['annual_gross'], $orderedAt);
+            }
             $lock = HoldingIdentityLock::lockForAdoption($identity['order_id'], $identity['service_id'], (int) $actor->id, $insert);
             $rows = $lock->nativeRows($target->customerId);
             if ($why = self::admission($rows['staff'], $code, $e['environment'], $observed, $this->clock->now()->getTimestamp(), true)) { throw new AdoptionRefused($why); }

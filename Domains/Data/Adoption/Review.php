@@ -50,11 +50,10 @@ final readonly class Review implements \JsonSerializable
         if ($code === 'below_cost') { return 'Annual price is below registrar cost. Check the margin. No price floor is applied.'; }
         return 'Current registrar cost unknown.'.($showPrice ? ' Check the saved price.' : '');
     }
-    /** Which renewal sentence applies: test, off, unproven, unconfirmed or on. */
+    /** Which renewal sentence applies: off, unproven, unconfirmed or on. */
     public static function renewalCase(array $details): string
     {
         return match (true) {
-            ($details['test_only'] ?? false) => 'test',
             ($details['do_not_renew'] ?? false) => 'off',
             ($details['renewal_eligibility']['reason'] ?? null) === 'imported_renewal_unproven' => 'unproven',
             ($details['renewal_eligibility']['eligible'] ?? false) !== true => 'unconfirmed',
@@ -65,5 +64,5 @@ final readonly class Review implements \JsonSerializable
     { if (!isset(self::LABELS[$code])) { throw new \InvalidArgumentException('Unknown adoption review.'); } }
     public function ticket(): ?string { return $this->evidence ? encrypt($this->evidence) : null; }
     public function jsonSerialize(): array
-    { return ['code' => $this->code, 'message' => ($this->code === 'ready' && ($this->details['test_only'] ?? false) ? 'Test only. No real domain is imported.' : self::LABELS[$this->code]), 'details' => $this->details, 'observed_at' => isset($this->evidence['read_started_at']) ? strtotime($this->evidence['read_started_at']) : null, 'can_confirm' => false, 'live_anchor_eligible' => false]; }
+    { return ['code' => $this->code, 'message' => ($this->code === 'ready' && ($this->details['test_only'] ?? false) ? 'This domain exists only in the registrar’s test system.' : self::LABELS[$this->code]), 'details' => $this->details, 'observed_at' => isset($this->evidence['read_started_at']) ? strtotime($this->evidence['read_started_at']) : null, 'can_confirm' => false, 'live_anchor_eligible' => false]; }
 }

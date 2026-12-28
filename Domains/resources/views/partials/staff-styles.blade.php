@@ -268,27 +268,27 @@ td.domains-history-detail{min-width:20rem}
 :where(.domains-panel-row[data-domains-row=notice]:has(.domains-panel-st)>.domains-panel-row-a){padding-inline-start:21px}
 .domains-sheet .domains-panel-row[data-domains-row=notice]>.domains-panel-row-a{justify-self:end}}
 {{-- On narrow screens the expiry sits under the name, leaving room for the action. --}}
-.domains-sheet .domains-panel-row[data-domains-key=inventory]{grid-template-columns:minmax(0,1fr) auto;align-items:center;min-height:52px;border-top:1px solid var(--panel-line-soft);border-bottom:0;padding-block:10px}
+.domains-sheet .domains-panel-row[data-domains-key=inventory]{grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:center;min-height:52px;border-top:1px solid var(--panel-line-soft);border-bottom:0;padding-block:10px}
 .domains-sheet [data-domains-key=inventory]>.domains-panel-row-a{grid-column:2;align-self:center}
 .domains-import-pair>.fi-grid{gap:0}
 .domains-sheet :is([data-domains-key=import-info],[data-domains-key=import-price]) .domains-panel-sub{font-size:13px;line-height:18px}
 .domains-sheet :is([data-domains-key=import-price] .domains-panel-sub,[data-domains-key=import-cutoff] :is(.domains-panel-fact,.domains-panel-extra)){color:var(--panel-warn,var(--warning-500))}
 .domains-import-fields,.domains-import-actions{padding:16px 24px;border-top:1px solid var(--panel-line-soft)}
 .domains-import-fields .fi-grid{align-items:start;row-gap:16px}
-.domains-import-actions .fi-ac{flex-direction:row;justify-content:flex-end}
-.domains-import-footer{border-top:1px solid var(--panel-line-soft)}
-.domains-import-footer>.fi-grid{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0}
-.domains-import-footer .domains-panel-row[data-domains-row=notice]{border:0;color:var(--panel-fg-2);font-size:13px}
-.domains-import-footer>.fi-grid>.fi-grid-col:last-child{margin-left:auto}
-.domains-import-footer .domains-import-actions{border:0}
+.domains-split:has(.domains-import-actions){max-width:48rem}
+.domains-split:has(.domains-import-actions) .fi-section-header-heading{overflow-wrap:anywhere}
+.domains-import-actions .fi-ac{flex-direction:row;justify-content:flex-start}
+.domains-import-fields .fi-fo-field:has(input[type=checkbox]) .fi-fo-field-content-col{padding-inline-start:28px}
+.domains-sheet [data-domains-key=import-consequence]{padding-bottom:0}
+.domains-sheet .fi-sc-component:has(>[data-domains-key=import-consequence])+.fi-sc-component .domains-import-actions{border-top:0}
 @media(min-width:40rem){
+.domains-import-date{max-width:50%}
 .domains-panel-row[data-domains-key=inventory] .domains-panel-val{display:grid;grid-template-columns:minmax(0,1fr) 220px;align-items:center;gap:16px}
 .domains-panel-row[data-domains-key=inventory] .domains-panel-sub{color:var(--panel-fg-2);font:inherit;margin:0}
 .domains-panel-row[data-domains-key=inventory] .domains-panel-row-a{min-width:158px}
 }
 @media(max-width:39.99rem){
 .domains-import-fields,.domains-import-actions{padding:16px}
-.domains-import-fields .fi-fo-field:has(input[type=checkbox]) .fi-fo-field-content-col{padding-inline-start:28px}
 .domains-sheet .domains-panel-row[data-domains-key=inventory-retry]{row-gap:8px}
 .domains-sheet .domains-panel-row[data-domains-key=inventory-retry]>.domains-panel-row-a{justify-self:start}
 .domains-import-pair>.fi-grid{display:flex;flex-wrap:wrap;column-gap:16px;padding-inline:16px;border-top:1px solid var(--panel-line-soft)}
@@ -298,7 +298,6 @@ td.domains-history-detail{min-width:20rem}
 .domains-import-pair .domains-panel-row-a{display:none}
 .domains-import-actions .fi-btn{min-height:44px}
 .domains-import-fields .fi-fo-field:has(input[type=checkbox]){min-height:44px}
-.domains-import-footer .domains-import-actions{padding-top:0}
 }
 {{-- A setting's switch sits right before its On or Off, and the line under them starts at the switch (Ilya, Nov 14, 2026).
    Real specificity: a skin that puts toggles in the action column must not pull it away from its word. --}}
@@ -426,7 +425,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 @media(max-width:639px){
 .domains-import-search,.domains-editor{padding:16px}
 .domains-renewal-years.fi-fo-field{padding-inline:16px;grid-template-columns:minmax(0,1fr)}
-.domains-sheet .domains-panel-row[data-domains-key=inventory]{grid-template-columns:minmax(0,1fr) auto;gap:0 4px}
+.domains-sheet .domains-panel-row[data-domains-key=inventory]{grid-template-columns:minmax(0,1fr) auto;column-gap:8px;gap:0 4px}
 .domains-sheet .domains-panel-row[data-domains-key=inventory] :is(.domains-panel-row-v,.domains-panel-val){display:contents}
 .domains-sheet .domains-panel-row[data-domains-key=inventory] .domains-panel-val>:first-child{grid-column:1/-1}
 .domains-sheet .domains-panel-row[data-domains-key=inventory]>.domains-panel-row-a{grid-area:2/2;justify-self:end}
