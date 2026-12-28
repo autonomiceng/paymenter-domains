@@ -13,6 +13,14 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, Re
 /** Single exact item only. A quote, acknowledgement or order ID alone never proves a charge. */
 final class OrderCharge
 {
+    /** The same one-item order can be decoded as a single detail or a list with one entry. */
+    public static function singleItem(ProtocolResult $order): ?array
+    {
+        $item = $order->value('order.orderdetail');
+        if (is_array($item) && array_is_list($item)) { $item = count($item) === 1 ? $item[0] : null; }
+        return is_array($item) && !array_is_list($item) ? $item : null;
+    }
+
     public static function read(AttemptEvidence $attempt, PersistedExecution $execution, ProtocolResult $order): ?OrderEvidence
     {
         try { $execution->requireAttempt($attempt); } catch (\InvalidArgumentException) { return null; }
@@ -29,8 +37,8 @@ final class OrderCharge
     /** Validate an observed order on its own facts before comparing it with a lost attempt. $local keeps its bill date as written, in no zone. */
     public static function fromHistory(AccountBinding $binding, ProtocolResult $order, ?string $zone = null, bool $open = false, bool $local = false): ?OrderEvidence
     {
-        $item = $order->value('order.orderdetail');
-        if (!is_array($item) || array_is_list($item) || !is_string($item['description'] ?? null)
+        $item = self::singleItem($order);
+        if (!$item || !is_string($item['description'] ?? null)
             || !is_string($item['producttype'] ?? null) || !is_string($item['quantity'] ?? null)
             || !preg_match('/^(?:[1-9]|10)$/D', $item['quantity'])) { return null; }
         $action = Action::tryFrom(strtolower($item['producttype']));
@@ -48,11 +56,8 @@ final class OrderCharge
         if (!in_array($query->action, [Action::Register, Action::Renew, Action::Transfer], true) || $binding->registrarKey !== 'enom'
             || !ReadCommand::validOrderId($id)
             || $order->status !== 'success' || !is_array($header) || strtolower($header['result'] ?? '') !== 'true') { return null; }
-        $items = $header['orderdetail'] ?? null;
-        if (!is_array($items)) { return null; }
-        $items = array_is_list($items) ? $items : [$items];
-        if (count($items) !== 1 || !is_array($items[0])) { return null; }
-        $item = $items[0];
+        $item = self::singleItem($order);
+        if (!$item) { return null; }
         foreach (['description', 'status', 'orderstatus', 'producttype'] as $field) { if (!is_string($item[$field] ?? null)) { return null; } }
         if (strtolower($item['description']) !== $query->name || ($item['quantity'] ?? null) !== (string) $query->years
             || strtolower($item['status']) !== 'successful' || strtolower($item['orderstatus']) !== 'closed'

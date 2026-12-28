@@ -30,8 +30,14 @@ final class Expiry
         if ($reply->status !== 'success') { return null; }
         $confirmed = null; $seen = []; $empty = false; $missing = new \stdClass;
         foreach (['registryexpdate', 'domaininfo.registryexpdate', 'expirationdate', 'getdomaininfo.status.expiration',
-            'expiration', 'order.orderdetail.expirydatetime'] as $path) {
-            $value = $reply->value($path, $missing);
+            'expiration', 'expirydatetime'] as $path) {
+            if ($path === 'expirydatetime') {
+                $item = OrderCharge::singleItem($reply);
+                if (!$item || !array_key_exists($path, $item)) { continue; }
+                $value = $item[$path];
+            } else {
+                $value = $reply->value($path, $missing);
+            }
             if ($value === $missing) { continue; }
             $zone = new \DateTimeZone('America/Los_Angeles');
             if (is_array($value)) {
