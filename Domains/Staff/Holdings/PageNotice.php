@@ -87,9 +87,12 @@ final class PageNotice
         $words=implode(' ',array_map(fn(array $line)=>(string)RegistrarRows::sentence($line[1]),$section));
         $read=[$this->state(),(str_starts_with($words,'Sync stopped')?'':'Sync stopped. ').$words,last($section)[2]];
         // The page has another open alert on its own row.
-        $alert=!$request&&!$this->hold()&&$this->status['act']&&!in_array($this->status['alert'],[null,'observation_review','acquisition_late_money'],true)?[[$this->state(),$this->status['step'],null]]:[];
+        $alert=!$request&&!$this->hold()&&!$this->reminderOnRow()&&$this->status['act']&&!in_array($this->status['alert'],[null,'observation_review','acquisition_late_money'],true)?[[$this->state(),$this->status['step'],null]]:[];
         return [...($request?[$request]:[]),...$alert,$read];
     }
+    /** During contact verification a failed reminder stays beside its review action on Auto-renew. */
+    private function reminderOnRow(): bool
+    { return isset($this->status['owner'])&&in_array($this->status['alert'],['template_failed','reminder_failed'],true); }
     public function state(): State { return State::forKey((string)($this->status['key']??''))??State::UnderReview; }
     private function suspected(): bool { return DomainNote::suspected($this->d)===true; }
     public function late(): bool { return !DomainDecisions::ended($this->d)&&$this->records['notice']!==null; }
@@ -171,7 +174,7 @@ final class PageNotice
     {
         $d=$this->d; $status=$this->status; $notice=$this->notice; $held=$this->edits['request']; $word=$this->state();
         if ($notice===null) {
-            if (isset($this->own()['request'])) { return []; }
+            if (isset($this->own()['request'])||$this->reminderOnRow()) { return []; }
             // The hold follows with its request, so the domain's own reason stands before it.
             $step=$held===null?$this->head()['step']:($status['act']?DomainNotices::stepHtml($status,false):null); $due=($this->facts)()['Next invoice']['due']??null;
             if ($step===null||$due&&$step===RequestStatus::earlyRenewal($due)||in_array(DomainDecisions::statusLine($status),StaffDomainStatus::OWN,true)) { return []; }

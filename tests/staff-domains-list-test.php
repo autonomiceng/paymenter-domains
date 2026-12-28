@@ -123,6 +123,13 @@ $told=static function() use ($list,$active): array {
 same([$status['owner'],$status['owner']],[$cell,$note],'A service list gets the words of the Domains list');
 expect($page!==''&&str_starts_with($notice['text'],$page),'The service page opens with the domain page’s sentence: '.json_encode([$page,$notice]));
 expect(str_contains($notice['text'],'Jan 4, 2027'),'Away from the domain page the sentence says until when');
+// A failed reminder stays in the lists and beside Auto-renew. It adds no step to contact verification.
+Alerts::record($domain,'template_failed',time());
+[$withReminder,$serviceNote,$domainPage,$serviceNotice]=$told();
+expect($withReminder!==$cell&&$withReminder===$serviceNote,'Both lists still flag the failed reminder');
+expect(str_contains(DomainDecisions::for($domain->fresh())['Renewal']['sub']??'',DomainDecisions::alertCause('template_failed')),'The renewal row keeps the reminder failure');
+same([$page,$notice],[$domainPage,$serviceNotice],'Both notices keep the owner step and its deadline alone');
+DB::table('domains_obligation_alerts')->where('domain_id',$domain->id)->where('code','template_failed')->delete();
 $staff=auth()->user(); auth()->setUser(staffUser([]));
 same([[],null],[Reads::staffServiceStatuses([$active->service_id],notes:true),Reads::staffServiceNotice($active->service_id)],'Staff who can’t view domains learn nothing');
 auth()->setUser($staff);
