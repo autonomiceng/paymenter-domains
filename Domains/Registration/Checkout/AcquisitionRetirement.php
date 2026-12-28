@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
 };
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
-use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -47,7 +47,8 @@ final readonly class AcquisitionRetirement
     {
         OperationClaims::outside();
         $seed=Domain::findOrFail($id);
-        FreshTransaction::run(function()use($seed,$actor,$ticket,$reason,$owner):void {
+        $step=$actor?MoneyDecisions::staffStep(...):FreshTransaction::run(...);
+        $step(function()use($seed,$actor,$ticket,$reason,$owner):void {
             $l=HoldingLocks::take($seed,$actor?(int)$actor->id:null,foreignInvoices:true);
             $d=$l['domain'];
             $s=$l['service'];

@@ -28,8 +28,10 @@ $wait=static function(string $step)use($root):void {
 // retry: one deadlock, then the fresh retry credits. deferred: two deadlocks, queued, next sweep credits. timeout: two lock wait timeouts.
 // inversion-retry and inversion-deferred: the same contracts when the holder locks invoice before customer.
 // funds: two deadlocks in the funds wait closure, queued with no staff review, next sweep closes it.
+// own-invoice: the customer's invoice stays busy in the first step, so staff are told to try again and nothing changes.
+// neighbours: a shop of 3,000 invoices, 400 of them this customer's. Every other customer's rows are held and nothing waits.
 // busy: a lock wait timeout in the renewal authority read is the named retryable error, with nothing changed or queued.
-$cases=['retry'=>1,'deferred'=>2,'timeout'=>2,'inversion-retry'=>1,'inversion-deferred'=>2,'funds'=>2,'busy'=>1];
+$cases=['retry'=>1,'deferred'=>2,'timeout'=>2,'inversion-retry'=>1,'inversion-deferred'=>2,'funds'=>2,'busy'=>1,'own-invoice'=>1,'neighbours'=>1];
 Queue::fake();
 if($role==='holder'){
     DB::statement('SET SESSION innodb_lock_wait_timeout=10');
@@ -37,6 +39,15 @@ if($role==='holder'){
         $wait($case.'-ready');$blocker=(int)file_get_contents($root.'/blocker');$domain=(int)file_get_contents($root.'/'.$case.'-domain');
         $inversion=str_starts_with($case,'inversion-');$customer=(int)file_get_contents($root.'/'.$case.'-customer');
         if($case==='busy'){DB::beginTransaction();Domain::whereKey($domain)->lockForUpdate()->first();$signal('busy-locked-1');$wait('busy-done');DB::rollBack();continue;}
+        if($case==='own-invoice'){DB::beginTransaction();DB::table('invoices')->where('user_id',$customer)->lockForUpdate()->get();$signal($case.'-locked');$wait($case.'-done');DB::rollBack();continue;}
+        if($case==='neighbours'){
+            $others=['invoices'=>DB::table('invoices')->where('user_id','<>',$customer)->pluck('id')];
+            foreach(['invoice_items','adjustment_notes'] as $table){$others[$table]=DB::table($table)->whereIn('invoice_id',DB::table('invoices')->where('user_id','<>',$customer)->select('id'))->pluck('id');}
+            DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');DB::beginTransaction();
+            // One row a statement: a list of keys may read, and keep, the customer's own rows as well.
+            foreach($others as $table=>$ids){foreach($ids as $id){expect(DB::table($table)->where('id',$id)->lockForUpdate()->value('id')!==null,'Neighbour row held');}}
+            $signal($case.'-locked');$wait($case.'-done');DB::rollBack();continue;
+        }
         for($round=1;$round<=$rounds;$round++){
             DB::beginTransaction();
             if($case!=='timeout'){
@@ -142,6 +153,43 @@ foreach($cases as $case=>$rounds){
         $patience(20);$signal('busy-done');
         same([\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalBusy::class,1205],[$thrown===null?null:$thrown::class,(int)($thrown?->getPrevious()?->errorInfo[1]??0)],'busy: a lock wait timeout in the authority read is the named retryable error');
         same($before,$state($op),'busy: nothing changed');
+        $proofs[]=$case;continue;
+    }
+    if($case==='own-invoice'){
+        $signal($case.'-ready');$wait($case.'-locked');$before=$state($op);$patience(1);
+        foreach(['refund'=>fn()=>$refunds->refundHeld($staff,$op->id,'customer_cancelled'),
+            'order cancellation'=>fn()=>app(Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement::class)->retire((int)$op->domain_id,$staff,null,'Synthetic busy invoice')] as $step=>$run){
+            try{$run();$refused=null;}catch(Throwable $error){$refused=$error;}
+            same([Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused::class,Paymenter\Extensions\Servers\Domains\Money\MoneyDecisions::BUSY],
+                [$refused===null?null:$refused::class,$refused?->getMessage()],$case.': staff read that the '.$step.' can be tried again');
+        }
+        $patience(20);$signal($case.'-done');
+        same($before,$state($op),$case.': nothing changed');
+        $proofs[]=$case;continue;
+    }
+    if($case==='neighbours'){
+        $customer=(int)Domain::findOrFail($op->domain_id)->user_id;$first=(int)DB::table('invoices')->max('id')+1;
+        $others=array_map(static fn()=>(int)$person()->id,range(1,10));$at=now();
+        foreach(array_chunk(range(0,2999),500) as $some){
+            DB::table('invoices')->insert(array_map(static fn(int $i)=>['id'=>$first+$i,'user_id'=>$i%15<2?$customer:$others[$i%10],'status'=>'paid','currency_code'=>'USD','created_at'=>$at,'updated_at'=>$at],$some));
+            DB::table('invoice_items')->insert(array_map(static fn(int $i)=>['invoice_id'=>$first+$i,'price'=>'1.00','quantity'=>1,'description'=>'Synthetic hosting','created_at'=>$at,'updated_at'=>$at],$some));
+            DB::table('adjustment_notes')->insert(array_values(array_map(static fn(int $i)=>['invoice_id'=>$first+$i,'type'=>'credit','amount'=>'0.00','created_at'=>$at,'updated_at'=>$at],array_filter($some,static fn(int $i)=>$i%4===0))));
+        }
+        foreach(['invoices','invoice_items','adjustment_notes'] as $table){DB::statement('ANALYZE TABLE '.DB::getTablePrefix().$table);}
+        $mine=DB::table('invoices')->where('user_id',$customer)->count();expect($mine>400,'The customer has several hundred invoices');
+        $signal($case.'-ready');$wait($case.'-locked');$patience(1);
+        $rows=static fn(array $l):array=>[$l['invoices']->count(),$l['invoices']->pluck('user_id')->unique()->all(),$l['items']->count(),$l['invoices']->sum(fn($invoice)=>$invoice->adjustmentNotes->count())];
+        $expected=[$mine,[$customer],DB::table('invoice_items')->join('invoices','invoices.id','=','invoice_id')->where('user_id',$customer)->count(),
+            DB::table('adjustment_notes')->join('invoices','invoices.id','=','invoice_id')->where('user_id',$customer)->count()];
+        // The two ways a decision opens: its own READ COMMITTED transaction, or a caller's with an older view.
+        $take=static fn(bool $foreign)=>static fn()=>$rows(Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take(Domain::findOrFail($op->domain_id),foreignInvoices:$foreign));
+        foreach([false,true] as $foreign){
+            same($expected,Paymenter\Extensions\Servers\Domains\Support\FreshTransaction::run($take($foreign)),$case.': the decision holds this customer alone');
+            same($expected,DB::transaction($take($foreign)),$case.': so does a decision in a repeatable read');
+        }
+        same(['amount'=>$op->amount,'currency'=>'USD'],$refunds->refundHeld($staff,$op->id,'customer_cancelled'),$case.': the refund finishes beside every other customer');
+        $patience(20);$signal($case.'-done');
+        same(PricingRule::minor($op->amount),$balance($op),$case.': the credit is exact, once');
         $proofs[]=$case;continue;
     }
     if($case==='funds'){

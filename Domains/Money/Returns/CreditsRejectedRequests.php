@@ -11,7 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoic
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyOutcome;
 use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ContactRecovery, RegistrationRefusals};
-use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationTerminalProof, RegistrarAnswers};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
@@ -33,7 +32,7 @@ trait CreditsRejectedRequests
     public function refundHeld(User $actor, int $id, string $reason, ?StaffOperationReview $review = null): ?array
     {
         OperationClaims::outside(); $seed = Operation::findOrFail($id)->domain()->firstOrFail();
-        $closed = FreshTransaction::run(function () use ($seed, $actor, $id, $reason, $review): bool {
+        $closed = MoneyDecisions::staffStep(function () use ($seed, $actor, $id, $reason, $review): bool {
             $l = HoldingLocks::take($seed, (int) $actor->id, foreignInvoices:true); $review?->check($l); $staffId = StaffFinancialRights::require($l, $reason);
             $op = $l['operations']->firstWhere('id', $id);
             if (!$op) { throw new \DomainException('Missing refund obligation.'); }
