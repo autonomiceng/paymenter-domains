@@ -6,7 +6,7 @@
     $values = $values ?? [];
     $errorPrefix = $errorPrefix ?? 'contact';
     $idPrefix = $idPrefix ?? 'contact';
-    $requiredFields = ['first_name','last_name','email_address','phone','address1','city','postal_code','country'];
+    $requiredFields = \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::REQUIRED_FIELDS;
     if ($stateRequired ?? false) { $requiredFields[] = 'state_province'; }
     $limits = $limits ?? \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::limits();
     $countries = config('app.countries', []);

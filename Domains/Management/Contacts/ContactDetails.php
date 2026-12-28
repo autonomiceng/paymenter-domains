@@ -4,12 +4,15 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Contacts;
 
 use App\Models\{CustomProperty, User};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 
 /** Local validation only. Provider acceptance and contact readback remain separate gates. */
 final class ContactDetails
 {
     public const STATE_REQUIRED_COUNTRIES = ['US', 'CA', 'AU'];
+    /** Required in every contact. A state or province depends on the registrar and the country: see blank(). */
+    public const REQUIRED_FIELDS = ['first_name', 'last_name', 'address1', 'city', 'postal_code', 'country', 'email_address', 'phone'];
     public const ROLES = ['registrant', 'admin', 'tech', 'auxbilling'];
     public const REQUIRED_PROPERTIES = ['address', 'city', 'state', 'zip', 'country', 'phone'];
     public const FIELD_LIMIT = 255;
@@ -60,13 +63,11 @@ final class ContactDetails
                     $errors[] = 'contacts.'.$role.'.'.$field; $value = '';
                 }
                 $row[$field] = trim($value);
-                if ($row[$field] === '' && !in_array($field, ['organization_name', 'address2'], true)
-                    && ($field !== 'state_province' || $profile->stateRequired)) { $errors[] = 'contacts.'.$role.'.'.$field; }
             }
+            foreach (self::blank($profile, $row) as $field) { $errors[] = 'contacts.'.$role.'.'.$field; }
             $country = strtoupper($row['country']); $row['country'] = $country;
             if (!preg_match('/^[A-Z]{2}$/D', $country) || !array_key_exists($country, config('app.countries', []))) { $errors[] = 'contacts.'.$role.'.country'; }
             if (!filter_var($row['email_address'], FILTER_VALIDATE_EMAIL) || preg_match('/\.(?:invalid|test|example|localhost|local)$/i', $row['email_address'])) { $errors[] = 'contacts.'.$role.'.email_address'; }
-            if (in_array($country, self::STATE_REQUIRED_COUNTRIES, true) && $row['state_province'] === '') { $errors[] = 'contacts.'.$role.'.state_province'; }
             $read = PhoneNumber::read($row['phone'], $country); $phone = $read->number;
             if ($phone === null) { $errors[] = 'contacts.'.$role.'.phone'; $refusals['contacts.'.$role.'.phone'] = $read->refusal; }
             else { $row['phone'] = $phone; }
@@ -83,6 +84,15 @@ final class ContactDetails
         }
         if ($errors) { throw new ContactValidation(array_values(array_unique($errors)), $refusals); }
         return $clean;
+    }
+
+    /** The required fields this contact has blank. A field it doesn't have at all is not known to be blank. */
+    public static function blank(RegistrarProfile $profile, #[\SensitiveParameter] array $contact): array
+    {
+        $value = static fn (string $field): ?string => is_string($contact[$field] ?? null) ? trim($contact[$field]) : null;
+        $state = $profile->stateRequired || in_array(strtoupper($value('country') ?? ''), self::STATE_REQUIRED_COUNTRIES, true);
+        return array_values(array_filter(self::FIELDS, static fn (string $field): bool => $value($field) === ''
+            && (in_array($field, self::REQUIRED_FIELDS, true) || ($state && $field === 'state_province'))));
     }
 
     private static function country(string $value): string

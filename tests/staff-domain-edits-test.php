@@ -44,6 +44,18 @@ ObservationRecords::save($d->fresh(),$changed,$clock->now(),$ns15->observationCa
 $count=$d->operations()->where('action','contacts')->count();
 submitStaffAction($contacts,$owners->present($d->fresh())->management['contacts']['saved']);
 same($count,$d->operations()->where('action','contacts')->count(),'A new registrar answer makes the open edit stale');
+// The same answer arriving after the form's own check is compared again under the domain lock.
+$saved=$owners->present($d->fresh())->management['contacts']['saved'];
+foreach (['Late Org'=>0,'Changed Org'=>1] as $organization=>$requests) {
+    ObservationRecords::save($d->fresh(),$changed,$clock->now(),$ns15->observationCapabilities());
+    $contacts=$open('Contacts','contacts')->assertFormSet(['organization_name'=>'Changed Org']);
+    $state->contacts['registrant']['OrganizationName']=$organization;$late=$ns15->discover($request,$ctx());$answered=0;
+    app()->bind(ManagementForms::class,function()use($d,$late,$clock,$ns15,$management,$ports,&$answered):ManagementForms {
+        $answered++;ObservationRecords::save($d->fresh(),$late,$clock->now(),$ns15->observationCapabilities());return new ManagementForms($management,$ports);
+    });
+    submitStaffAction($contacts,$saved);
+    same([1,$count+$requests],[$answered,$d->operations()->where('action','contacts')->count()],'Only a changed answer refuses the save: '.$organization);
+}
 };
 
 $cases['refusals']=static function()use($fixture):void{extract($fixture);

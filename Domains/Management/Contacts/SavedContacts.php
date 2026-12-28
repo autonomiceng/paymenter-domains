@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ChangeRequest;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 /** A domain's contacts as last stored: the registration request, then its confirmed contact changes. The customer and
  * staff pages show them, and the editors refuse a save made on details that changed. */
 final class SavedContacts
@@ -48,13 +49,12 @@ final class SavedContacts
         $inventory = ObservationRecords::current($d);
         $read = $inventory['settings']['contacts'] ?? [];
         $owner = $read['facts']['contacts']['registrant'] ?? null;
-        if (($read['state'] ?? null) !== 'complete' || !is_array($owner)) { return null; }
+        $profile = Profiles::of($d->registrar_key);
+        if (($read['state'] ?? null) !== 'complete' || !is_array($owner) || !$profile) { return null; }
         $missing = [];
         foreach ($read['facts']['contacts'] as $role => $contact) {
             if (!($read['facts']['collected'][$role] ?? false)) { continue; }
-            foreach (['first_name','last_name','address1','city','postal_code','country','email_address','phone'] as $field) {
-                if (is_string($contact[$field] ?? null) && trim($contact[$field]) === '') { $missing[$role][] = $field; }
-            }
+            if ($blank = ContactDetails::blank($profile, $contact)) { $missing[$role] = $blank; }
         }
         if (!$missing) { return null; }
         foreach (ObservationProjection::confirmedReads($d, $inventory)[0] as $item) {
@@ -62,6 +62,9 @@ final class SavedContacts
         }
         return ['owner'=>$owner, 'missing'=>$missing];
     }
+    /** The incompleteContacts() a staff form opened on. The save is refused when they no longer match. */
+    public static function observedDigest(?array $incomplete): string
+    { return hash('sha256', json_encode($incomplete, JSON_THROW_ON_ERROR)); }
     /** The owner's name and email from contacts(), or null. */
     public static function owner(array $contacts): ?array
     {
