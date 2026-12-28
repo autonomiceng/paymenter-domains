@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, OwnedDomains};
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation, PhoneNumber};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, RegistrarDown};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
@@ -125,7 +125,7 @@ final class DomainEditActions
     {
         if (!isset($m['actions']['contacts'])) { return []; }
         $observed=\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteContacts($d);
-        $form=array_map(fn(string $field)=>TextInput::make($field)->label(self::CONTACT[$field])->maxLength($m['limits'][$field]),array_keys($m['limits']));
+        $form=array_map(fn(string $field)=>TextInput::make($field)->label(self::CONTACT[$field])->maxLength($field==='phone'?PhoneNumber::TYPED_LIMIT:$m['limits'][$field]),array_keys($m['limits']));
         if ($editor) {
             $fields=array_combine(array_keys($m['limits']),$form);
             $owner=array_intersect_key($fields,array_flip(['first_name','last_name','organization_name','email_address']));

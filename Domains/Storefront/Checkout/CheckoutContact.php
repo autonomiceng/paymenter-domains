@@ -23,8 +23,8 @@ final class CheckoutContact
     {
         $lines = $this->cart->drawnContactLines();
         if (!$lines || !$owner) { return null; }
-        $contacts = ContactDetails::collect($owner);
-        $values = $contacts['registrant'];
+        $values = ContactDetails::draft($owner);
+        $contacts = OrderContact::roles($values);
         $values['phone'] = ContactDetails::phoneField($values['phone'], $values['country']);
         $registrars = array_unique(array_column(array_column($lines, 'tld'), 'registrar_key'));
         $stateRequired = false; $limits = ContactDetails::limits();

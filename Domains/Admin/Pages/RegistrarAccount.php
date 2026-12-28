@@ -176,8 +176,8 @@ class RegistrarAccount extends DetailPage
             // The switch row says what Off means. Only the demo's own pause has a cause to add.
             if ($label === AccountStatus::SET['orders_paused'][0] && $a && DemoData::paused($a)) { $items[] = [State::Stopped, $status['reason'], null]; }
             // With nothing selected the TLDs for sale row already asks staff to choose.
-            if ($label === AccountStatus::SET['not_selling'][0] && $status['reason'] !== null && $a && $this->checklist($a)['TLDs for sale']['selected']) {
-                $items[] = [State::NotForSale, $status['reason'], AccountChecklist::notSelling($a, (string) $status['reason'])['buttons'][0] ?? null];
+            if ($a && ($unsold = $this->unsold()) !== null && $this->checklist($a)['TLDs for sale']['selected']) {
+                $items[] = [State::NotForSale, $unsold, AccountChecklist::notSelling($a, $unsold)['buttons'][0] ?? null];
             }
             foreach (\Paymenter\Extensions\Servers\Domains\Admin\Support\CatalogueSalesNotice::lines() as $line) { $items[] = [State::NeedsReview, $line, null]; }
         }

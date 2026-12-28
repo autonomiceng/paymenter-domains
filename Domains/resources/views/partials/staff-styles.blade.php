@@ -225,7 +225,7 @@ td.domains-history-detail{min-width:20rem}
 :where(.domains-places>li){display:grid;grid-template-columns:minmax(0,12.5rem) minmax(0,1fr) auto;column-gap:16px;align-items:center;min-height:44px;padding:6px 0}
 :where(.domains-places>li+li){border-top:1px dashed var(--panel-line-soft,color-mix(in srgb,currentColor 20%,transparent))}
 :where(.domains-places .domains-muted){color:var(--panel-fg-2,inherit)}
-:where(.domains-places .domains-panel-sub){display:block}.domains-places .domains-panel-sub[data-domains-tone=warn]{color:var(--panel-warn,var(--warning-500))}
+:where(.domains-places .domains-panel-sub){display:block}.domains-panel-sub[data-domains-tone=warn]{color:var(--panel-warn,var(--warning-500))}
 :where(.domains-places .domains-row__a,.domains-places .domains-row__a .fi-ac){display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px}
 @container domains-dns (max-width:39.99rem){
     :where(.domains-panel-row-v:has(>.domains-places)){grid-column:1/-1}
@@ -317,7 +317,7 @@ td.domains-history-detail{min-width:20rem}
 .domains-panel-row-v[data-domains-switch]>.domains-panel-inline :is(.fi-sc-actions,.fi-ac){display:flex;margin:0;padding:0}
 .domains-panel-row-v[data-domains-switch]>.domains-panel-val{display:contents}
 .domains-panel-row-v[data-domains-switch]>.domains-panel-val>*{grid-column:2}
-.domains-panel-row-v[data-domains-switch]>.domains-panel-val>.domains-panel-sub{grid-column:1/-1;margin-top:0}
+.domains-panel-row-v[data-domains-switch]>.domains-panel-val>.domains-panel-sub,.domains-panel-row-v[data-domains-switch]>.domains-panel-sub{grid-column:1/-1;margin-top:0}
 {{-- A settings sheet has no rail and stops at the width it has beside one, so Edit stands near its value. --}}
 .domains-page-settings .domains-sheet{max-width:792px}
 {{-- Helper lines keep a readable measure on wide sheets. --}}
@@ -410,6 +410,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-renewal-years.fi-fo-field{padding-inline:24px;grid-template-columns:var(--panel-label) minmax(0,1fr);column-gap:16px}
 .domains-renewal-years.fi-fo-field .fi-fo-field-content-col{grid-column:auto}
 .domains-panel-row a.domains-link:not(:hover,:focus-visible){text-decoration:none}
+.domains-panel-row .domains-panel-sub[data-domains-tone=warn] a.domains-link{text-decoration:underline;white-space:nowrap}
 {{-- The skin keeps a state on one line. A row's warning may be a sentence, or stand in a narrow sheet, so it wraps before it reaches the buttons. --}}
 .domains-panel-row:not([data-domains-row=notice])>.domains-panel-row-v .domains-panel-st[data-domains-tone=warn]{white-space:normal;align-items:flex-start}
 .domains-panel-row:not([data-domains-row=notice])>.domains-panel-row-v .domains-panel-st[data-domains-tone=warn]::before{margin-top:2px}

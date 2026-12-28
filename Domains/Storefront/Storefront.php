@@ -246,6 +246,8 @@ class Storefront
             catch (\Throwable $error) { $results += array_fill_keys(array_keys($asked), $error); return; }
             foreach ($asked as $key => [$name, $ending]) {
                 try {
+                    // Whatever a live transfer check finds, or fails to find, is newer than what the last search kept.
+                    if ($transferOnly && $answers === null) { $this->forgetAnswer($name); }
                     $row = $this->prepare($name, $ending, $shop, $transferOnly, $names[$key][1] && !$transferOnly);
                     if ($row instanceof \Closure || !isset($row['read'])) { $results[$key] = $row; continue; }
                     $kept = $answers?->availability($row['read']['selection']->fingerprint, $name);
@@ -276,7 +278,7 @@ class Storefront
         return SearchAnswers::read(array_combine($names, array_map(static fn ($name) => $accounts[self::ending($name)] ?? null, $names)));
     }
 
-    /** After a refused Add to cart, so the next search asks again. */
+    /** Before a live transfer check and after a refused Add to cart, so the next search asks again. */
     public function forgetAnswer(string $name): void
     { foreach ($this->accounts([self::ending($name)]) as $account) { SearchAnswers::forget($account, $name); } }
 
@@ -312,6 +314,7 @@ class Storefront
     public function transferForRegistered(string $name): array
     {
         [$name, $ending] = self::named($name);
+        $this->forgetAnswer($name);
         $row = $this->prepare($name, $ending, $this->shop([$ending]), true, false);
         $row = match (true) {
             $row instanceof \Closure => $row(),
@@ -483,20 +486,20 @@ class Storefront
     private function transferResult(string $name, array $transfer, array $base, bool $transferOnly, bool $registrationTaken = false, ?SearchAnswers $answers = null): array
     {
         $account = $transfer['selection']->fingerprint;
+        $kept = $answers?->transfer($account, $name);
         try {
-            $kept = $answers?->transferable($account, $name);
-            if ($kept === false) { return $base; }
+            if ($kept instanceof TransferRestriction) { throw $kept; }
             if ($kept) {
                 $this->catalogue()?->validate($transfer['selection'], name: $name);
             } else {
                 $this->eligibility->observe($name, $transfer['selection'], ['storefront'], consumer: CallConsumer::Storefront);
-                $answers?->keepTransferable($account, $name, true);
+                $answers?->keepTransfer($account, $name, true);
             }
             return [...$base, 'status' => 'transferable', 'price' => $transfer['price'], 'cents' => TermFacts::of([$transfer])->totals[1], 'renew' => $transfer['renew'], 'term' => 1];
         } catch (ReadDeferred $deferred) {
             return $registrationTaken ? $base : $this->busy($base, $deferred);
         } catch (\Throwable $error) {
-            if ($error instanceof TransferRestriction) { $answers?->keepTransferable($account, $name, false); }
+            if ($error instanceof TransferRestriction && $kept === null) { $answers?->keepTransfer($account, $name, $error); }
             if ($transferOnly) {
                 // Only known local reason codes can reach customers, never exception/provider text.
                 $reason = $error instanceof WriteHeld ? $error->reason : ($error instanceof TransferRestriction ? $error->getMessage()

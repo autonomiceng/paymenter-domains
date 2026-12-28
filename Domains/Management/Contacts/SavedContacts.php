@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProject
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, ManagementProgress};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** A domain's contacts as last stored: the registration request, then its confirmed contact changes. The customer and
  * staff pages show them, and the editors refuse a save made on details that changed. */
 final class SavedContacts
@@ -85,7 +86,10 @@ final class SavedContacts
     {
         $check = ObservationRecords::verification($d);
         if (!isset($check['email'])) { return $check; }
-        try { $own = self::owner($saved ?? self::contacts($d))['email'] ?? null; } catch (\Throwable) { $own = null; }
+        $own = null;
+        try { $own = self::owner($saved ?? self::contacts($d))['email'] ?? null; }
+        catch (\Illuminate\Contracts\Encryption\DecryptException) {} // Details nobody can read match no address.
+        catch (\Throwable $error) { UnexpectedError::log($error, 'saved owner read', $d->id); }
         return ['email' => $own !== null && strcasecmp($own, $check['email']) === 0 ? $own : null] + $check;
     }
     /** The owner's name and email from contacts(), or null. */

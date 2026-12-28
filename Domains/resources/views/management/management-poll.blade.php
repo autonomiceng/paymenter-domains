@@ -36,7 +36,7 @@
         } catch (_) { /* A failed status read grants no send authority. Try the stored state again. */ }
         window.setTimeout(poll, slow ? 10000 : 2000);
     };
-    window.setTimeout(poll, 2000);
+    window.setTimeout(poll, 500);
 })();
 </script>
 @endif

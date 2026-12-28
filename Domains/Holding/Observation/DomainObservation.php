@@ -2,9 +2,9 @@
 // Enom444f31c shared refresh semantics; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
-use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueDiscoveryLimit, GlueRecords, RecordInventory};
+use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueDiscoveryLimit, GlueRecords, OwnerRecords, RecordInventory};
 use Paymenter\Extensions\Servers\Domains\Holding\{History\RegistrarChanges, Retention\DepartureChecks};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementRequest,OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress,ManagementRequest,OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
@@ -21,6 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Read-only refresh. The financial reconciliation/completion services are never called. */
 final class DomainObservation
 {
+    private const EDIT_SECONDS=300;
     public const DEADLINE_REACHED='Observation deadline reached.';
     public const NAME_CHANGED='Observation name changed.';
     public const UNAVAILABLE='Observation unavailable.';
@@ -31,7 +32,8 @@ final class DomainObservation
     {
         OperationClaims::outside(); if($current){$current();} $seed=Domain::findOrFail($id);
         if (($generation!==null&&$seed->authority_generation!==$generation)||($fingerprint!==null&&$seed->account_fingerprint!==$fingerprint)) { throw new ReadDeferred('Stale observation work.'); }
-        [$binding,$stamp,$attempt,$seed,$knownGlue,$recordOverflow,$recordEnabled,$recordProtected]=$this->lockedAuthority($seed,$readRecords,$current);
+        [$binding,$stamp,$attempt,$seed,$sections,$recordOverflow,$recordEnabled,$recordProtected]=$this->lockedAuthority($seed,$readRecords,$current);
+        $knownGlue=$sections['known_glue']??[];
         $credential=$current?$this->bindings->holdingCredentialRevision($binding):null;
         // Report only the configuration this attempt verified, never a later repaired configuration.
         if($attempted){$attempted($credential);}
@@ -124,17 +126,21 @@ final class DomainObservation
         return $result;
     }
     /** Only the registrar's dormant lists. Never advance the domain refresh or clear unrelated holds. */
-    public function savedDns(Domain $d,CallConsumer $consumer): void
+    public function savedDns(Domain $d,CallConsumer $consumer,bool $fresh=false): void
     {
         OperationClaims::outside();
-        [$binding,$stamp,,$seed,,,$enabled]=$this->lockedAuthority($d,true,null);
+        [$binding,$stamp,,$seed,$sections,,$enabled]=$this->lockedAuthority($d,true,null);
         if (!$enabled || $seed->status!=='active' || !Profiles::of($seed->registrar_key)?->readsSavedDnsOnEdit || RegistrationDns::registrarDns($seed)!==false
             || !($port=$this->records?->forDomain($seed))) { throw new ReadDeferred(self::UNAVAILABLE); }
+        if (!$fresh && $this->recentLists($seed,$sections)) { $d->refresh(); return; }
         $ctx=new RequestContext($binding,$consumer,RequestOrigin::Interactive,$this->clock->now()->modify('+15 seconds'),
             new RequestBudget(3),$this->clock,AccountReadBudget::reading($this->budget),stopOnReadFailure:true,deferOnReservationLimit:true);
         $request=new ManagementRequest($binding,'saved-dns:'.$seed->id,$seed->domain,'saved_dns',[],$seed->provider_domain_id,domainId:(int)$seed->id);
-        $lists=$port->discover($request,$ctx);
-        if ($lists['dns']['state']!=='complete' && $lists['srv']['state']!=='complete') { throw new ReadDeferred(self::UNAVAILABLE); }
+        // Even an unsuccessful check supersedes the previous lists, under the same authority checks.
+        $failure=null;
+        try { $lists=$port->discover($request,$ctx); }
+        catch (\Throwable $error) { $failure=$error;$lists=[]; }
+        $lists+=['dns'=>[],'srv'=>[]];
         FreshTransaction::run(function()use($seed,$stamp,$binding,$port,$lists){
             $l=HoldingLocks::take($seed);$this->available($l);$this->bindings->requireReadableLocked($l['server'],$l['account']);
             $binding->requireMatch(AccountBindings::binding($l['account']));
@@ -143,6 +149,23 @@ final class DomainObservation
             ObservationRecords::saveLists($l['domain'],array_intersect_key($lists,['dns'=>true,'srv'=>true]),$this->clock->now(),$port->observationCapabilities());
         });
         $d->refresh();
+        if ($failure) { throw $failure; }
+        if (($lists['dns']['state']??null)!=='complete' && ($lists['srv']['state']??null)!=='complete') { throw new ReadDeferred(self::UNAVAILABLE); }
+    }
+    /** Only a complete pair opens both editors. A later save supplies its confirmed list without renewing the pair. */
+    private function recentLists(Domain $d,array $sections): bool
+    {
+        $at=ObservationRecords::savedDnsTime($d);
+        $now=$this->clock->now()->getTimestamp();
+        if ($at===null || $at>$now || $now-$at>=self::EDIT_SECONDS) { return false; }
+        $lists=OwnerRecords::forDomain($d,$sections);
+        if (!isset($lists['dns'],$lists['srv'])) { return false; }
+        $change=ManagementProgress::for($d)['dns']??null;
+        if (!empty($change['unreadable'])) { return false; }
+        // A failed save can mean that the preimage changed. Require a later read before reusing it.
+        if (!isset($change['outcome'])) { return true; }
+        $failed=$d->operations()->find($change['id']);
+        return $failed?->completed_at && $failed->completed_at->getTimestamp()<$at;
     }
     /** Under the holding locks: the binding and stamp this read works under, the transfer attempt to reconcile, and which records it may read. */
     private function lockedAuthority(Domain $seed, bool $readRecords, ?\Closure $current): array
@@ -157,9 +180,9 @@ final class DomainObservation
             }
             $recordProtected=$this->readsRecords() && (!$this->recordGate || ($this->recordGate)($l));
             $recordEnabled=$readRecords && $recordProtected;
-            $knownGlue=$recordEnabled ? (ObservationProjection::sections($l['domain'])['known_glue']??[]) : [];
-            $recordOverflow=count($knownGlue)>GlueDiscoveryLimit::HOSTS;
-            return [$binding,$l['stamp'],$attempt,$l['domain'],$knownGlue,$recordOverflow,$recordEnabled,$recordProtected];
+            $sections=$recordEnabled ? ObservationProjection::sections($l['domain']) : [];
+            $recordOverflow=count($sections['known_glue']??[])>GlueDiscoveryLimit::HOSTS;
+            return [$binding,$l['stamp'],$attempt,$l['domain'],$sections,$recordOverflow,$recordEnabled,$recordProtected];
         });
     }
     /** What the registrar reports for the domain now, or the read failure the save step records for a registered domain. */

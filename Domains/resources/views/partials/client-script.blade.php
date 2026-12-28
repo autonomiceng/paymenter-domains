@@ -197,7 +197,7 @@
         });
     });
     document.querySelectorAll('[data-dialog-close]').forEach(button => button.addEventListener('click', () => button.closest('dialog')?.close()));
-    document.querySelectorAll('dialog.domains-edit[open]').forEach(dialog => {
+    document.querySelectorAll('dialog.domains-edit[open], [data-dns-switch] dialog[open]').forEach(dialog => {
         if (typeof dialog.showModal !== 'function' || dialog.querySelector('dialog[open]')) return;
         dialog.close(); dialog.showModal();
     });
@@ -412,7 +412,7 @@
         // so a full minute's limit has passed. A failed answer gets one.
         const again = [3, 10, 30];
         // One request checks every given row; each row then shows its own answer.
-        const check = async (rows, quiet = false, turn = 0) => {
+        const check = async (rows, quiet = false, turn = 0, kept = false) => {
             rows = rows.filter(row => !row.dataset.busy);
             if (!rows.length) return;
             rows.forEach(row => {
@@ -433,7 +433,7 @@
                         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''},
                     body: JSON.stringify({_request_key: list.dataset.requestKey,
                         ...(list.dataset.mode === 'transfer' ? {mode: 'transfer'} : {}), ...(list.dataset.replace ? {replace: list.dataset.replace} : {}),
-                        ...(list.dataset.instead ? {instead: 1} : {}),
+                        ...(list.dataset.instead ? {instead: 1} : {}), ...(kept ? {kept: 1} : {}),
                         names: rows.map(row => ({domain: row.dataset.domain, ...(row.dataset.term ? {term: row.dataset.term} : {}),
                             ...(row.dataset.registerTile !== undefined ? {tile: 1} : {})}))})});
                 if (response.status === 419) {
@@ -518,7 +518,9 @@
         }
         if (grid) { fit(); new ResizeObserver(fit).observe(grid); }
         // One request for the whole search. It asks again only for the names without an answer.
-        check([...list.querySelectorAll('[data-state="idle"]')]);
+        // A transfer page opened from a search shows what that search learned. A reload asks live.
+        const kept = list.dataset.kept !== undefined && performance.getEntriesByType('navigation')[0]?.type !== 'reload';
+        check([...list.querySelectorAll('[data-state="idle"]')], false, 0, kept);
     });
 })();
 </script>

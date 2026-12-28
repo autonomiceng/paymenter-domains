@@ -101,8 +101,9 @@ final class StorefrontController extends Controller
         $transfer = $request->input('mode') === 'transfer';
         // A name asked a few minutes ago answers from there: no registrar request, so nothing to count.
         $asked = array_map(static fn ($row) => self::canonical($row['domain'] ?? null), $rows);
-        $kept = $transfer ? null : $this->storefront->answers($asked);
-        $sends = $transfer ? array_keys($rows) : $this->storefront->requests($asked, $kept, array_map(static fn ($row) => empty($row['tile']), $rows));
+        // The transfer page does too when a search's link opened it. Every other transfer check asks live.
+        $kept = $transfer && !$request->boolean('kept') ? null : $this->storefront->answers($asked);
+        $sends = $transfer ? array_map(static fn ($name, $index) => $name !== null && $kept?->holdsTransfer($name) ? null : $index, $asked, array_keys($rows)) : $this->storefront->requests($asked, $kept, array_map(static fn ($row) => empty($row['tile']), $rows));
         if (!is_int($admitted = $this->limit($request, $sends, of: $transfer ? 'transfer' : 'search'))) { return $admitted; }
         $ends = array_map(self::endsAt(...), array_keys($windows = $this->windows($request, $transfer ? 'transfer' : 'search')));
         $replace = $this->replacement($request->input('replace'));

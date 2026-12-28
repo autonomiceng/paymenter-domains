@@ -84,6 +84,16 @@ final class ObservationRecords
         if ($family['state']!=='complete' || ($capabilities['families']['dns']??null)!=='supported') { return; }
         self::saveLists($d,['dns'=>$family],$now,$capabilities);
     }
+    /** The last joint read on these nameservers. The operation key distinguishes changes in the same second. */
+    private static function delegation(Domain $d): array
+    {
+        return [$d->observation['sections']['nameservers']['operation_key']??null,ObservationProjection::nameservers($d)?->toArray()];
+    }
+    public static function savedDnsTime(Domain $d): ?int
+    {
+        $stamp=self::current($d)['saved_dns']??null;
+        return is_int($stamp['at']??null) && ($stamp['delegation']??null)===self::delegation($d) ? $stamp['at'] : null;
+    }
     public static function saveLists(Domain $d, array $lists, \DateTimeImmutable $now, array $capabilities): void
     {
         $p=$d->observation??[];
@@ -103,6 +113,12 @@ final class ObservationRecords
             if (isset($record['format'])) { $record['expected_families'][$kind]='supported'; }
             $record['families'][$kind]=[...$family,'at'=>$at,'sequence'=>$p['management_sequence']??0,'last_good'=>['at'=>$at,'records'=>$family['records']]];
         }
+        if (isset($lists['dns'],$lists['srv'])) {
+            unset($record['saved_dns']);
+            if ($record['families']['dns']['state']==='complete' && $record['families']['srv']['state']==='complete') {
+                $record['saved_dns']=['at'=>$now->getTimestamp(),'delegation'=>self::delegation($d)];
+            }
+        }
         // Keep the whole-observation sequence: this single-family read cannot supersede other management evidence.
         $p['records']=$record;
         $d->update(['observation'=>$p]);
@@ -114,6 +130,7 @@ final class ObservationRecords
         if (isset($p['facts']['verification'])) {
             $p['facts']['verification']=ContactCheck::stale($p['facts']['verification']);
         }
+        unset($p['records']['saved_dns']);
         $p['record_failure']=['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'code'=>$code]+($detail!==null?['detail'=>$detail]:[]);
         if (!self::held($d)) { $p['record_hold']=[...$p['record_failure'],'reason'=>$code]; }
         $d->update(['observation'=>$p]);

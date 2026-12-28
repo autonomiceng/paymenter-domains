@@ -72,7 +72,16 @@ same('succeeded',$op->fresh()->state,'DNS full replacement confirmed');same(['Ge
 $reset();$op=$ask('srv',['records'=>[['service'=>'sip','protocol'=>'tcp','target'=>'sip.example.com.','priority'=>1,'weight'=>2,'port'=>443]],'preimage_digest'=>ManagementInput::digest([],'srv')]);$run($op);same('succeeded',$op->fresh()->state,'SRV full replacement confirmed');same(['GetDomainInfo','GetDomainSRVHosts','SetDomainSRVHosts','GetDomainInfo','GetDomainSRVHosts'],array_column($GLOBALS['enomWire']['forms'],'Command'),'One SRV write with exact preimage and readback');
 $tuple=['algorithm'=>13,'digest'=>str_repeat('AB',32),'digest_type'=>2,'key_tag'=>123];
 foreach(['ds_add'=>['GetDNS','AddDnsSec'],'ds_delete'=>['DeleteDnsSec']] as $action=>$commands){$reset();$op=$ask($action,['ds'=>$tuple]);$run($op);same('succeeded',$op->fresh()->state,'DS tuple readback confirmed');same(['GetDomainInfo',...$commands,'GetDomainInfo','GetDnsSec'],array_column($GLOBALS['enomWire']['forms'],'Command'),'Nameservers read before an add, one DS write and verified presence/absence');}
-$reset();$s->fault='GetHosts';app(DomainObservation::class)->savedDns($d->fresh(),CallConsumer::CustomerManagement);expect(!isset(OwnerRecords::forDomain($d->fresh())['dns']),'Partial inventory removes destructive DNS editor');$s->fault='';
+// A list read minutes ago opens the editor again without a read, so what protects the zone is the full read right before a write.
+$reset();$s->fault='GetHosts';app(DomainObservation::class)->savedDns($d->fresh(),CallConsumer::CustomerManagement);$list=OwnerRecords::forDomain($d->fresh())['dns']??[];
+same([[],1],[$GLOBALS['enomWire']['forms'],count($list)],'A recent complete list opens the editor without a read');
+$zone=$s->dns;$other=['name'=>'mail','type'=>'A','address'=>'192.0.2.9','mx_pref'=>10];
+foreach(['an unreadable list'=>['GetHosts',$zone],'a record added elsewhere'=>['',[...$zone,$other]],'a record deleted elsewhere'=>['',[]]] as $now=>[$fault,$rows]){
+    $reset();$s->fault=$fault;$s->dns=$rows;$op=$ask('dns',['records'=>[...$list,['name'=>'www','type'=>'A','address'=>'192.0.2.8','mx_pref'=>10]],'preimage_digest'=>ManagementInput::digest($list)]);$run($op);
+    same(['held',['GetDomainInfo','GetHosts'],$rows],[$op->fresh()->state,array_column($GLOBALS['enomWire']['forms'],'Command'),$s->dns],'A save from the recent list writes nothing over '.$now);$engine->retire($user,$op->id);
+}
+$s->dns=$zone;$s->fault='GetHosts';$reset();app(DomainObservation::class)->savedDns($d->fresh(),CallConsumer::CustomerManagement,fresh:true);
+expect(in_array('GetHosts',array_column($GLOBALS['enomWire']['forms'],'Command'),true)&&!isset(OwnerRecords::forDomain($d->fresh())['dns']),'Partial inventory removes destructive DNS editor');$s->fault='';
 $reset();$op=$ask('lock',['locked'=>false]);$GLOBALS['enomWire']['during']=static function($p)use($s):void{if($p['Command']==='SetRegLock'){$s->fault='GetRegLock';}};$run($op);
 same('uncertain',$op->fresh()->state,'Partial readback never claims success');Auth::setUser($user);expect($owners->present($d->fresh())->management['lock']['progress']['pending'],'Uncertain peer shows the stored pending control');same(null,(new Refunds($clock))->creditRejected($op->id),'Uncertain management has no credit');
 $reset();$s->fault='GetRegLock';$run($op);expect(!in_array('SetRegLock',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Uncertain worker only reads');same('uncertain',$op->fresh()->state,'Bad readback remains uncertain');

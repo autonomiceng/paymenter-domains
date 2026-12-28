@@ -71,7 +71,7 @@ $cases = [
     'setup' => ['domain' => $domain],
     'dns' => ['page'=>new DnsPage(new OwnedDomain(...[...get_object_vars($domain),'management'=>['dns'=>['url'=>'/domains/1/dns']]]),[],[],'',['A','SRV'],true,true,null,false,null),'form'=>['key'=>null,'row'=>DnsRecord::blank('A')],'keys'=>['dns'=>str_repeat('a',64)],'storeMode'=>false],
     'search' => $registration,
-    'transfer' => [...$transfer, 'name' => 'example.com', 'sld' => 'example', 'results' => [[...$checked, 'status' => 'idle']]],
+    'transfer' => [...$transfer, 'kept' => true, 'name' => 'example.com', 'sld' => 'example', 'results' => [[...$checked, 'status' => 'idle']]],
     'pricing' => ['rows' => storefrontData()['endings'], 'guest' => true, 'testEnvironment' => false],
 ];
 $recordManagement=['nameservers'=>['label'=>'Nameservers','max'=>12,'letterEnding'=>false,'current'=>['ns1.example.com','ns2.example.com'],

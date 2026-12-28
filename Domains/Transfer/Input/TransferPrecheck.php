@@ -48,14 +48,18 @@ final readonly class TransferPrecheck
     {
         CanonicalName::parse($name, [$s->tld]); $days = self::rules($s);
         $context->binding->requireMatch($driver->binding());
-        $r = $driver->availability(new Query($name, Action::Transfer, 1), $context);
-        $driver->binding()->requireMatch($r->binding);
+        // The public registry goes first: a name it refuses costs no registrar call.
         $rdap = $this->rdap->precheck($name, $days[0], $days[1], $context->now(), $context);
-        if ($context->now() >= $context->deadline) { throw new \DomainException(self::CHECK_EXPIRED); }
+        self::requireTime($context);
         if (!$rdap['allowed'] && $rdap['code'] === 'transfer_not_registered') { throw new WriteHeld('transfer_not_registered'); }
         if (!$rdap['allowed']) { throw new TransferRestriction($rdap['code'], isset($rdap['retry_at']) ? new \DateTimeImmutable($rdap['retry_at']) : null, $days, $rdap['registrar_locked'] ?? false); }
-        // A public restriction can explain a refusal, but never replaces positive registrar eligibility.
+        // Its yes, or no answer, never replaces the registrar's own yes.
+        $r = $driver->availability(new Query($name, Action::Transfer, 1), $context);
+        $driver->binding()->requireMatch($r->binding);
+        self::requireTime($context);
         WriteMoney::requireRead($driver->binding(), availability: $r); WriteMoney::requireAvailable($r, transfer: true);
         return ['rules' => $days, 'rdap_unchecked' => $rdap['warning'] !== null, 'base_expiry' => $rdap['expires_at'], 'nameservers' => $rdap['nameservers'] ?? null];
     }
+    private static function requireTime(RequestContext $context): void
+    { if ($context->now() >= $context->deadline) { throw new \DomainException(self::CHECK_EXPIRED); } }
 }

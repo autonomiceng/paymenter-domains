@@ -23,7 +23,7 @@ const script = require('node:fs').readFileSync(0, 'utf8');
                 return {status, ok: status === 200, json: async () => ({lock: row})};
             },
         });
-        assert.equal(delays.pop(), 2000);
+        assert.equal(delays.pop(), 500, 'Check for a quick save before the regular interval');
         const tick = async () => { const callback = timer; timer = null; await callback(); };
         await tick();
         if (status === 403) { assert.equal(timer, null, 'Lost ownership stops polling'); continue; }

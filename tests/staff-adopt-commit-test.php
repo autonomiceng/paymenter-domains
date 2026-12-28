@@ -35,7 +35,7 @@ $enom = $binding->serverId;
 $otherWire = new class implements DeadlineTransport {
     public bool $down = true;
     public int $calls = 0;
-    public array $names = ['garden.com'];
+    public array $names = ['garden-placeholder.com'];
     public function send(WireEnvironment $e, RequestContext $c, RegistrarRequest $r, string $key): TransportResponse
     { throw new LogicException('Unbounded read'); }
     public function sendWithin(WireEnvironment $e, RequestContext $c, RegistrarRequest $r, string $key, int $timeout): TransportResponse
@@ -78,7 +78,7 @@ if ($render) {
     };
     config(['domains.adoption.enabled'=>false]);
     $otherWire->down = false;
-    $otherWire->names = ['garden.com','studio-placeholder.com'];
+    $otherWire->names = ['garden-placeholder.com','studio-placeholder.com'];
     foreach (['paid','cancelled'] as $status) {
         $invoice = App\Models\Invoice::create(['user_id'=>$owner->id,'currency_code'=>'USD','status'=>$status]);
         App\Models\InvoiceItem::create(['invoice_id'=>$invoice->id,'reference_type'=>$service->getMorphClass(),'reference_id'=>$service->id,
@@ -86,7 +86,7 @@ if ($render) {
     }
     $preview = $open(staffUser([Staff::VIEW,Staff::ADOPT_PREVIEW,'admin.users.view']));
     $capture('existing-list',$preview);
-    $otherWire->names = ['garden.com'];
+    $otherWire->names = ['garden-placeholder.com'];
     $otherWire->down = true;
     $capture('existing',$preview->call('choose',$enom,'example.com'));
     $capture('preview',$preview->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready'));
@@ -100,7 +100,7 @@ if ($render) {
     $otherWire->down = false;
     $page = $draw($full); $capture('loading',$page);
     $capture('list',$page->call('scan')->call('scan'));
-    $capture('choose',$page->call('choose',$ns,'garden.com'));
+    $capture('choose',$page->call('choose',$ns,'garden-placeholder.com'));
     $page->set('customer',(string)$owner->id)->set('originalOrderDate','2022-04-12');
     $capture('check',$page);
     $page->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready');
@@ -175,11 +175,11 @@ same($callsBeforeSearch,[count($wire->calls), $otherWire->calls],'Filtering the 
 $otherWire->down = false; $calls = count($wire->calls);
 $page->call('scan',$ns);
 same($calls, count($wire->calls), 'Retry only the failed account');
-expect(isset($page->get('rows')[$ns]['garden.com']), 'Second account recovered');
-$otherWire->names = ['garden.com','STUDIO-PLACEHOLDER.com.'];
+expect(isset($page->get('rows')[$ns]['garden-placeholder.com']), 'Second account recovered');
+$otherWire->names = ['garden-placeholder.com','STUDIO-PLACEHOLDER.com.'];
 $page->call('scan',$ns);
 foreach ([$ns,$enom] as $id) { expect($page->get('rows')[$id]['studio-placeholder.com']['problem'] !== null, 'Competing account claims blocked'); }
-$otherWire->names = ['garden.com'];
+$otherWire->names = ['garden-placeholder.com'];
 $inventory = app(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\ImportInventory::class);
 $accounts = $inventory->accounts();
 $accounts[$ns]['names'] = ['example.com'=>'2027-10-20'];
@@ -196,7 +196,7 @@ $micros = app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now
 $usage->update(['window_at'=>$micros,'leases'=>json_encode([AccountReadBudget::BACKGROUND=>['route'=>AccountReadBudget::BACKGROUND,'until'=>$micros+60000000,'calls'=>60]])]);
 $page->call('mountAction','refreshList')->assertSet('rows',[])->call('scan')->call('scan');
 same($calls, count($wire->calls), 'Listing leaves checkout capacity untouched');
-expect(isset($page->get('rows')[$ns]['garden.com']), 'Refresh continues after the first account fails');
+expect(isset($page->get('rows')[$ns]['garden-placeholder.com']), 'Refresh continues after the first account fails');
 expect(isset($page->get('accounts')[$enom]['error']), 'Exhausted budget does not look empty');
 same($service->id,$page->get('rows')[$enom]['example.com']['service'],'Can check an existing service without a list');
 $usage->update(['used'=>1,'leases'=>'[]']);
@@ -208,7 +208,7 @@ $list(['studio-placeholder']);
 $withUsers = $open($full)->assertSee($owner->email);
 expect(str_contains(AdoptDomain::customerOptions($owner->email)[$owner->id], $owner->email), 'User access finds the email');
 $withUsers->call('mountAction',"choose{$ns}_0",[],['schemaComponent'=>"content.account$ns.notice-choose$ns-0.notice-choose$ns-0-actions"])
-    ->assertSet('target.name','garden.com')->assertDontSee('example.com')->set('customer',(string)$owner->id)->assertSee($owner->email)->set('reason','Matched order')
+    ->assertSet('target.name','garden-placeholder.com')->assertDontSee('example.com')->set('customer',(string)$owner->id)->assertSee($owner->email)->set('reason','Matched order')
     ->set('originalOrderDate','2030-01-01')->call('check')->assertHasErrors('originalOrderDate')
     ->set('originalOrderDate','2025-02-29')->call('check')->assertHasErrors('originalOrderDate')
     ->set('originalOrderDate','2021-03-04')

@@ -44,7 +44,7 @@
 @if ($error)<p id="domains-transfer-error" class="domains-error" role="alert">{{ $error }}</p>@endif
 </form>
 @if ($results)
-<ul class="domains-results" data-mode="transfer" data-support-url="{{ $desk }}" data-domains-results="{{ route('domains.domains.check') }}" data-request-key="{{ $checkKey }}">
+<ul class="domains-results" data-mode="transfer" @if ($kept ?? false) data-kept @endif data-support-url="{{ $desk }}" data-domains-results="{{ route('domains.domains.check') }}" data-request-key="{{ $checkKey }}">
     @foreach ($results as $result)
         @include('domains::partials.result', ['result' => [...$result, 'transferPage' => true]])
     @endforeach

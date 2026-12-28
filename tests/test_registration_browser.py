@@ -43,6 +43,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         page.setDefaultTimeout(5000);
         const fixture = process.argv[1];
         const answers = JSON.parse(readFileSync(join(fixture, 'registration-results.json')));
+        const phones = JSON.parse(readFileSync('tests/fixtures/phones.json'));
         const support = JSON.parse(readFileSync(join(fixture, 'transfer-support.json')));
         const rendered = await page.evaluate(({searchHtml, orderHtml, cartHtml}) => {
             const template = document.createElement('template');
@@ -354,11 +355,16 @@ const localUrl = path => new URL(path, localOrigin).href;
         assert.equal(await page.locator('[data-register-results]').getByRole('button', {name: 'Retry'}).count(), 0);
         assert.ok(await page.locator('[data-register-failed]').isHidden(), 'The page says it once');
         unsure = true;
+        const transferChecks = [];
+        page.on('request', request => { if (request.method() === 'POST' && request.postData()?.includes('"mode":"transfer"')) transferChecks.push(request.postDataJSON().kept ?? 0); });
         await page.goto(localUrl('/transfer'));
         const transfer = page.getByRole('button', {name: 'Transfer example.com to us'});
         // A transfer nobody could confirm is asked again by its own Retry.
         await page.getByRole('button', {name: 'Retry example.com'}).click();
         await transfer.waitFor();
+        await page.reload();
+        await transfer.waitFor();
+        assert.deepEqual(transferChecks, [1, 0, 0], 'Only the page a search opened uses the kept answer; Retry and a reload ask live');
         await name.fill('example.net');
         assert.equal(await transfer.isVisible(), false, 'An edited name cannot submit the previous transfer');
         await name.fill('example.com');
@@ -417,6 +423,14 @@ const localUrl = path => new URL(path, localOrigin).href;
         await phone.blur();
         assert.equal(await hasError(phone), true, 'An extra digit gets guidance without submitting');
         assert.equal((await phone.inputValue()).replace(/\D/g, ''), '120655501009', 'No digit is silently discarded');
+        // The browser's own check says what the server says about the text. Only the server knows other countries' numbers.
+        const notNumber = await page.evaluate(() => window.domainsPhone.hint('call me', 'GB'));
+        for (const {typed, country, number, text} of phones) {
+            const hint = await page.evaluate(([typed, country]) => window.domainsPhone.hint(typed, country), [typed, country]);
+            if (number !== null) assert.equal(hint, undefined, typed);
+            else assert(hint, typed);
+            if (number === null) assert.equal(hint === notNumber, text, typed);
+        }
         await phone.fill('00442079460958');
         await phone.blur();
         assert.deepEqual([await phoneCode.isVisible(), await hasError(phone)], [false, false], 'An international prefix replaces the inferred one');

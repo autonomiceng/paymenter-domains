@@ -77,7 +77,7 @@ final readonly class OwnedDomainController
         foreach (['setup','recovery','code','renew','auto-renew','keep','cancel-order',...OwnerActionController::ACTIONS] as $action) {
             $keys[$action]=\Paymenter\Extensions\Servers\Domains\Http\FormKeys::issue($request,'owner:'.$id.':'.$action);
         }
-        $recoveryContact=\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::collect($request->user())['registrant'];
+        $recoveryContact=\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::draft($request->user());
         $recoveryLimits=\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::limits($holding->registrar_key);
         $recoveryStateRequired=Profiles::of($holding->registrar_key)?->stateRequired??false;
         $storeMode=$domain->testEnvironment?app(Storefront::class)->testMode():false;

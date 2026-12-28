@@ -49,7 +49,9 @@ final class DnsFacts
     private static function saved(Domain $d,OwnedDomain $page,array $now,string $state): array
     {
         $wait=DsState::nameserversWait($d);
-        return ['state'=>match($wait) { true=>'ds',false=>'unread',null=>$state,default=>'wait' },'wait'=>$wait,'ready'=>$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
+        $readOnSwitch=Profiles::of($d->registrar_key)?->readsSavedDnsOnEdit??false;
+        $complete=!$readOnSwitch || isset($page->management['dns']['actions']['dns'],$page->management['dns']['records'],$page->management['srv']['records']);
+        return ['state'=>match($wait) { true=>'ds',false=>'unread',null=>$state,default=>'wait' },'wait'=>$wait,'readOnSwitch'=>$readOnSwitch,'ready'=>$complete&&$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
             'now'=>$now,'ours'=>RecordFamilies::dnsHost($d,$now)!=='other','new'=>(Profiles::of($d->registrar_key)?->nameservers??Profiles::FALLBACK_HOSTS)];
     }
 }

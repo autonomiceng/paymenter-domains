@@ -131,7 +131,7 @@ final class ContactRecovery
                 throw new \DomainException(self::LIMIT_REACHED);
             }
             $review?->record($locked);
-            if ($contact !== null && $saveAccount) { OrderContact::saveAccount($owner, $contacts['registrant']); }
+            if ($contact !== null && $saveAccount) { OrderContact::saveAccount($owner, $contacts['registrant'], (string) ($contact['phone'] ?? '')); }
             return $op;
         });
     }

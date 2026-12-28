@@ -33,8 +33,9 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
     $session = app('request')->session();
     $state = (object) ['calls' => 0, 'fail' => false];
     $transferBindings = storefrontTransferReader($state);
-    $public = (object) ['status' => 200, 'states' => ['client transfer prohibited'], 'created' => '2020-01-01T00:00:00Z', 'transferred' => null];
+    $public = (object) ['status' => 200, 'states' => ['client transfer prohibited'], 'created' => '2020-01-01T00:00:00Z', 'transferred' => null, 'calls' => 0];
     $rdap = new Rdap(static function ($url) use ($public): array {
+        $public->calls++;
         $events = [['eventAction' => 'registration', 'eventDate' => $public->created], ['eventAction' => 'expiration', 'eventDate' => '2027-01-01T00:00:00Z']];
         if ($public->transferred) { $events[] = ['eventAction' => 'transfer', 'eventDate' => $public->transferred]; }
         return ['status' => str_contains($url, 'dns.json') ? 200 : $public->status,
@@ -107,6 +108,23 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
     $tile = storefrontDom($result['html']);
     same([1, '1'], [preg_match('/^\$\d+\.\d{2}$/', trim($tile->evaluate('string(//*[@data-register-total])'))), $tile->evaluate('string(//*[@data-term-line][not(@hidden)]/@data-term-line)')],
         'transfer.check: Check a domain registered elsewhere and see what its transfer costs and adds.');
+    // The page a search's link opens shows what that search learned: the same reason, date and price, asking nobody and uncounted.
+    $asked = static fn (): int => $state->calls + $public->calls;
+    $counted = static fn (): int => \Illuminate\Support\Facades\RateLimiter::attempts('domains.transfer.ip:'.hash('sha256', '192.0.2.77'));
+    $open = static fn (array $more = []): array => $controller->check($req(['domain' => 'transfer-placeholder.com', '_request_key' => $key, 'mode' => 'transfer', ...$more]))->getData(true);
+    $text = static fn (array $row): string => trim(preg_replace('/\s+/', ' ', strip_tags($row['html'])));
+    foreach ([['client transfer prohibited', '2020-01-01T00:00:00Z'], ['client transfer prohibited', $now->modify('-30 days')->format(DATE_ATOM)], ['active', '2020-01-01T00:00:00Z']] as [$status, $created]) {
+        $public->states = [$status]; $public->created = $created;
+        $live = $check(); $check(false); $before = [$asked(), $counted()]; $linked = $open(['kept' => 1]);
+        same([$live['status'], $text($live), ...$before], [$linked['status'], $text($linked), $asked(), $counted()], 'A linked transfer page says what a live check says and asks nobody');
+    }
+    // The owner unlocks the name. The Check button asks live, and the older answer goes with it.
+    $public->states = ['client transfer prohibited']; $check(false); $public->states = ['active'];
+    same(['transfer_refused', 'transferable', 'transferable'], [$open(['kept' => 1])['status'], $open()['status'], $open(['kept' => 1])['status']], 'Check asks live and replaces the kept answer');
+    // So it does when the registrar fails at the first read, before the transfer is looked at.
+    $public->states = ['client transfer prohibited']; $check(false); $public->states = ['active'];
+    $state->fail = true; $failed = $open()['status']; $state->fail = false;
+    same([true, 'transferable'], [!in_array($failed, ['transferable', 'transfer_refused'], true), $open(['kept' => 1])['status']], 'A failed live check leaves no older answer');
     $reads = $state->calls;
     same('taken', $store->check('transfer-placeholder.com',false,true)['status'], 'Hosting can use the name before the transfer check');
     same($reads + 1, $state->calls, 'The hosting lookup only reads registration');

@@ -39,6 +39,8 @@ final readonly class OwnedTransferController
         $results = $sld !== null && $error === null && isset($selected['transfer'])
             ? [['domain' => $sld.'.'.$preferred, 'sld' => $sld, 'tld' => $preferred, 'status' => 'idle', 'testEnvironment' => $selected['testEnvironment']]] : [];
         return view('domains::transfer', compact('endings', 'online', 'rows', 'name', 'preferred', 'sld', 'error', 'quote', 'results') + [
+            // A search's link names the TLD apart. The Check button doesn't, and always asks live.
+            'kept' => $request->query->has('tld'),
             'testEnvironment' => $this->storefront->testMode(), 'checkKey' => FormKeys::issue($request, 'search'),
         ]);
     }

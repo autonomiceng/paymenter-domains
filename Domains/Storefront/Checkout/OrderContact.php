@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Storefront\Checkout;
 
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation, PhoneNumber};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup;
 
 /** Request-local input from the exact native Cart checkout call. Never stored in cart properties. */
@@ -41,9 +41,18 @@ final class OrderContact
     public static function roles(#[\SensitiveParameter] array $contact): array
     { return array_fill_keys(ContactDetails::ROLES, $contact); }
 
-    /** Address/phone only: account email changes retain Paymenter's verification flow. Caller owns user lock/transaction. */
-    public static function saveAccount(User $owner, #[\SensitiveParameter] array $contact): void
+    /**
+     * Address/phone only: account email changes retain Paymenter's verification flow. Caller owns user lock/transaction.
+     * $typedPhone still has its extension, which no registrar gets. It has its own row and names its number, so it stops
+     * counting when the account's phone changes.
+     */
+    public static function saveAccount(User $owner, #[\SensitiveParameter] array $contact, #[\SensitiveParameter] string $typedPhone): void
     {
+        $phone = PhoneNumber::read($typedPhone, $contact['country']);
+        $contact['phone'] = $phone->number ?? $contact['phone'];
+        $extension = ['key'=>ContactDetails::PHONE_EXTENSION];
+        if ($phone->extension === null) { $owner->properties()->where($extension)->delete(); }
+        else { $owner->properties()->updateOrCreate($extension, ['name'=>'Phone extension', 'value'=>$phone->number.' ext '.$phone->extension]); }
         $map = ['organization_name'=>'company_name', 'address1'=>'address', 'address2'=>'address2', 'city'=>'city',
             'state_province'=>'state', 'postal_code'=>'zip', 'country'=>'country', 'phone'=>'phone'];
         foreach ($map as $field => $key) {
@@ -54,8 +63,9 @@ final class OrderContact
 
     public static function saveRequested(User $owner, #[\SensitiveParameter] array $contact): void
     {
-        if (request()->attributes->get(self::ATTRIBUTE)['save_account'] ?? false) {
-            self::saveAccount($owner, $contact);
+        $input = request()->attributes->get(self::ATTRIBUTE);
+        if ($input['save_account'] ?? false) {
+            self::saveAccount($owner, $contact, (string) ($input['contact']['phone'] ?? ''));
         }
     }
 }

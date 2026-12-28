@@ -14,7 +14,9 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
 use Paymenter\Extensions\Servers\Domains\Support\{AccountPageReads,SystemClock};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
 (new Installation)->install();
 app()->instance(Clock::class,new SystemClock);
@@ -71,6 +73,20 @@ foreach(['registration','renewal','transfer'] as $feature){
 }
 $readiness=static fn(array $features=['registration'=>true])=>$engine->problems($a,$features,static function():void {});
 $readyProblems=$readiness();
+// The worker is named only when it is what is missing. A setting that stops it is named instead, whether the worker runs or not.
+$runs=static fn(int $ago)=>FairDueScan::save('operation',0,['finished_at'=>app(Clock::class)->now()->getTimestamp()-$ago]);
+$had=array_map(config(...),array_combine($keys=['cache.default','cache.limiter','session.driver','queue.default','queue.connections.database.retry_after'],$keys));
+$good=['cache.default'=>'database','cache.limiter'=>null,'session.driver'=>'database','queue.default'=>'database','queue.connections.database.retry_after'=>900];
+config($good);$runs(0);$running=$readiness();$runs(901);$stopped=array_values(array_diff($readiness(),$running));
+same(1,count($stopped),'A stopped worker is one problem and a running one is none');
+foreach([['queue.connections.database.retry_after'=>90],['cache.default'=>'array'],['session.driver'=>'array'],['queue.default'=>'sync']] as $bad){
+    config([...$good,...$bad]);
+    foreach([0,901] as $ago){
+        $runs($ago);$said=$readiness();
+        same([true,false],[in_array(StaffSettingsWrites::workerBlocker(),$said,true),in_array($stopped[0],$said,true)],'The setting is named, not the worker: '.json_encode($bad));
+    }
+}
+config($had);DB::table('domains_runtime_turns')->where(['producer'=>'operation','server_id'=>0])->delete();
 // A missing transfer answer stops transfers only.
 $setEvidence($withoutTransfer);
 same([$readyProblems,true],[$readiness(),count($readiness(['transfer'=>true]))>count($readyProblems)],'Requests can turn on without the transfer answer; transfers cannot');
