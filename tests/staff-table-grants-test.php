@@ -25,7 +25,7 @@ for($i=1;$i<=3;$i++){
 }
 $queue->call('$refresh')->assertCountTableRecords(4);
 // Costs and request metadata live on the request page only; the list shows neither.
-$queue->assertSee('Request #'.$op->id)->assertDontSee('827.43')->assertDontSee('839.47')->assertDontSee('Auth code');
+$queue->assertCanSeeTableRecords([$op])->assertSee(\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::action($op->action).' #'.$op->id)->assertDontSee('827.43')->assertDontSee('839.47')->assertDontSee('Auth code');
 expect(!str_contains(json_encode($queue->snapshot),'827.43')&&!str_contains(json_encode($queue->snapshot),'StaffGrants'),'Render grants/costs never enter public component data');
 foreach([[Staff::VIEW],[Staff::VIEW,Staff::COSTS],[Staff::VIEW,Staff::METADATA],['*']] as $permissions){
     DB::table('roles')->where('id',$viewer->role_id)->update(['permissions'=>json_encode($permissions)]);

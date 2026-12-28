@@ -3,7 +3,8 @@
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-dns-form.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
-use Filament\Actions\Testing\TestAction;
+use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\EditDomainSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions;
@@ -69,8 +70,9 @@ $progress($op,[1,2]);
 Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'The second change completes');
 $progress($op,[2]);same(['dnsUpdateRecord','dnsUpdateRecord','dnsDeleteRecord'],$wire->writes,'One write per change');
 // Staff save through the same editor and sequence.
+$staffDns=static fn()=>Livewire::actingAs($staff)->test(EditDomainSettings::class,['record'=>$d->id,'kind'=>'dns']);
 $rows=$edited('TXT','v=spf1 mx -all');
-$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']])->assertNotified(Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::REQUESTED);
+submitStaffAction($staffDns(),['records'=>$rows,'preimage_digest'=>$section()['digest']])->assertNotified(Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::REQUESTED);
 $op=$latest();same((int)$staff->id,(int)$op->authorized_by,'The staff save is one request');Cache::flush();$management->run($op->id,$driver);
 // Owner and staff progress parity is proven above; the staff request reports through the same polling row.
 same($caa,$by('CAA'),'Staff edits keep read-only rows');
@@ -84,7 +86,7 @@ same($record,$edit,'The editor reopens the saved flags, tag and full value');
 $edit['value']='mailto:admin@example.com';$dnsSend(['key'=>$key,'record'=>$edit]);same('succeeded',$drive()->state,'CAA edited');
 expect(in_array('128:iodef:mailto:admin@example.com',array_column($wire->records,'address'),true),'Changing the value preserves 128');
 $rows=$edited('CAA','mailto:staff@example.com');
-$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']]);
+submitStaffAction($staffDns(),['records'=>$rows,'preimage_digest'=>$section()['digest']]);
 same('succeeded',$drive()->state,'Staff can edit CAA');
 expect(in_array('128:iodef:mailto:staff@example.com',array_column($wire->records,'address'),true),'Staff preserve flags and tag');
 $dnsSend(['key'=>$dnsKey('CAA','mailto:staff@example.com'),'do'=>'delete']);same('succeeded',$drive()->state,'CAA deleted');
