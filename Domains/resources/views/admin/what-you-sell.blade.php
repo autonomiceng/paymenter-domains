@@ -68,7 +68,9 @@
             .domains-sell-table .fi-ta-table :is(td,th).fi-ta-selection-cell{width:24px!important;min-width:0!important;background:none!important}
             .domains-sell-table .fi-ta-row td.domains-sell-pin .fi-ta-col{min-width:0;max-width:100%}
             .domains-sell-table .fi-ta-row .fi-ta-cell-registrar .domains-account-line{white-space:normal;overflow-wrap:anywhere}
-            .domains-sell-table .fi-ta-row .fi-ta-cell-status .domains-sell-state .fi-badge{white-space:normal;max-width:105px;text-align:start}
+            {{-- Let a long status wrap between the mark and Help, within its own columns. --}}
+            .domains-sell-table .fi-ta-table .fi-ta-row td.fi-ta-cell-status :is(.domains-help-beside,.domains-sell-state,.fi-badge,.fi-badge *){flex-shrink:1;min-width:0;white-space:normal;text-align:start}
+            .domains-sell-table .fi-ta-cell-status .domains-help-beside>.fi-icon-btn.domains-help{min-width:32px;width:32px;margin-inline:0}
             .domains-sell-table .fi-ta-row>td.fi-ta-cell{display:block;width:auto;min-width:0;height:auto!important;padding:0!important;border:0;grid-column:1/-1}
             .domains-sell-table .fi-ta-row>td.fi-ta-cell:has(.domains-account-lines),.domains-sell-table .fi-ta-row .fi-ta-col:has(.domains-account-lines),.domains-sell-table .domains-account-lines{display:contents}
             .domains-sell-table .fi-ta-row>td.fi-ta-selection-cell{grid-area:1/1;position:static;padding:0!important}
@@ -100,6 +102,11 @@
             .domains-sell-table .fi-ta-cell-pricing .domains-account-line{grid-row:200}
             .domains-sell-table .fi-ta-row>td.fi-ta-cell-renewal{display:flex;align-items:center;justify-content:space-between;gap:12px;grid-row:200;font-size:13px}.domains-sell-table .fi-ta-cell-renewal::before{content:attr(data-label);color:var(--sell-quiet)}.domains-sell-table .fi-ta-cell-renewal .fi-ta-col{width:auto}
             .domains-sell-mark{position:relative;height:22px}button.domains-sell-mark::after{content:"";position:absolute;inset:-8px 0}
+        }
+        @media(max-width:22.49rem){
+            .domains-sell-table .fi-ta-row>td.domains-sell-pin{grid-column:2/-1}
+            .domains-sell-table .fi-ta-cell-registrar .domains-account-line:first-child{grid-area:2/1/3/3;justify-content:start}
+            .domains-sell-table .fi-ta-cell-status .domains-account-line:first-child{grid-area:2/3/3/-1;justify-content:start}
         }
         .domains-move{--move-rule:var(--gray-200);--move-quiet:var(--gray-600);display:grid;gap:10px;font-size:14px;line-height:20px;color:var(--gray-950)}.dark .domains-move{--move-rule:#ffffff1f;--move-quiet:var(--panel-fg-2,var(--gray-400));color:#fff}
         .fi-btn-group.domains-move-choice{width:100%;padding:3px;border:1px solid var(--gray-300);box-shadow:none}.dark .fi-btn-group.domains-move-choice{border-color:#ffffff33}
