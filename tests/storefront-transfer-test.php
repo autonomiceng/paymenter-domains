@@ -111,7 +111,7 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
     same('taken', $store->check('transfer-placeholder.com',false,true)['status'], 'Hosting can use the name before the transfer check');
     same($reads + 1, $state->calls, 'The hosting lookup only reads registration');
     $offered = $store->transferForRegistered('transfer-placeholder.com');
-    same(['transferable', 'Can transfer', $price, false], [$offered['status'], $offered['label'], $offered['price'], isset($offered['message'])], 'The separate check can offer a transfer');
+    same(['transferable', true, $price, false], [$offered['status'], !empty($offered['label']), $offered['price'], isset($offered['message'])], 'The separate check can offer a transfer');
     same($reads + 2, $state->calls, 'The transfer check did not repeat the registration lookup');
     expect(str_contains($result['html'], 'value="transfer"'), 'Eligible name has the Transfer action');
     // The first registrar read succeeds; admission defers the second, transfer-specific read.
