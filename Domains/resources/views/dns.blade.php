@@ -10,25 +10,28 @@
     $title = $saved ? 'Saved DNS records' : 'DNS records'; $busy = $page->sending || $moving; $blocked = $domain->management['dns']['blocked'] ?? false;
     // A change that may have reached the registrar leaves nobody sure which nameservers answer.
     $sent = isset($moving['new']);
-    // Why Add record is off, in one line under the state.
-    $stopped = $form || $blocked ? null : ($busy ? OwnerRecords::BUSY : collect($domain->management)->pluck('resumes')->filter()->first() ?? ($page->full ? OwnerRecords::FULL : null));
+    // The registry lists another registrar: the records stay here to copy (OwnedDomains::offeredSettings).
+    $left = !empty($domain->management['dns']['unavailable']);
+    // Why records can't be added or edited, in one line under the state. Without a reason to give, the page has no buttons.
+    $stopped = match (true) { $form || $blocked => null, $left => 'DNS hosting ended at transfer. '.$domain->dnsNotice, $busy => OwnerRecords::BUSY,
+        $page->editable => $page->full ? OwnerRecords::FULL : null, default => collect($domain->management)->pluck('resumes')->filter()->first() };
 @endphp
 @component('layouts.app', ['title' => $domain->name.' - '.$title, 'sidebar' => true])
 <div class="container mt-14"><div class="domains">
 @include('domains::partials.styles')
 <x-domains::customer.head :title="$title" :crumbs="[['Domains', route('domains.domains.index')], [$domain->name, $domain->actions['show']]]" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode">
-<x-slot:actions>@unless ($form || $blocked || !$page->types(null))<a class="domains-btn domains-btn--{{ $saved && !$busy ? 'primary' : 'secondary' }} domains-btn--sm" @if ($page->editable && !$page->full) href="{{ $here }}?add=1" @else aria-disabled="true" @if ($stopped) aria-describedby="dns-stopped" @endif @endif>Add record</a>@endunless</x-slot:actions>
+<x-slot:actions>@if (!$form && !$blocked && $page->types(null) && ($page->editable || $stopped))<a class="domains-btn domains-btn--{{ $saved && !$busy ? 'primary' : 'secondary' }} domains-btn--sm" @if ($page->editable && !$page->full) href="{{ $here }}?add=1" @else aria-disabled="true" aria-describedby="dns-stopped" @endif>Add record</a>@endif</x-slot:actions>
 </x-domains::customer.head>
 @if ($saved && !$moving && !$blocked)
 <x-domains::customer.notice tone="warn" :action="$form ? null : ['label' => 'Change nameservers', 'url' => $saved['ready'] ? $here.'?switch=1#confirm-nameservers' : null, 'button' => true, 'tone' => 'secondary', 'dialog' => true]">{{ OwnerRecords::SAVED_EFFECT }}</x-domains::customer.notice>
 @endif
 <div class="domains-sheet" data-piece="sheet">
 <section class="domains-panel" aria-label="DNS records">
-<div class="domains-dns-state" data-domains-key="dns" data-domains-state="{{ $moving ? 'moving' : ($state ?? 'in_use') }}">
+<div class="domains-dns-state" data-domains-key="dns" data-domains-state="{{ $left ? 'ended' : ($moving ? 'moving' : ($state ?? 'in_use')) }}">
 @if ($blocked)<p>Stop forwarding to edit DNS records.</p>
 @if (!empty($domain->management['forwarding']['actions']))<a class="domains-a" href="{{ $domain->actions['show'] }}?edit=stop-forwarding#confirm-forwarding">Stop forwarding</a>@endif
 @elseif ($moving)<p>@include('domains::management.pending', ['setting' => 'nameservers', 'progress' => $moving])</p>
-@elseif (!$saved)<p><span class="domains-panel-st" data-domains-tone="ok">In use</span></p>
+@elseif (!$saved && !$left)<p><span class="domains-panel-st" data-domains-tone="ok">In use</span></p>
 @elseif ($state === 'ds')<p><a class="domains-a" href="{{ $domain->actions['show'] }}#ds">Remove all DS records</a> in DNSSEC before switching nameservers.</p>
 @elseif (in_array($state, ['wait', 'unread'], true))<p>@include('domains::partials.ticket-text', ['text' => DsState::waitText($saved['wait'])])</p>
 @elseif ($state === 'failed')<p><span class="domains-tone-text-err" role="alert">The nameservers weren’t changed. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</span></p>
@@ -63,7 +66,7 @@
 <span role="cell">@if ($owner !== ''){{ $owner }}<span class="domains-muted">.{{ $domain->name }}</span>@else{{ $domain->name }}@endif</span>
 <span role="cell">{{ $item['row']['type'] }}</span>
 <span role="cell">{{ $value }}@if ($detail)<span class="domains-sub">{{ $detail }}</span>@endif @if ($sending)<span class="domains-sub">@include('domains::management.pending', ['setting' => 'dns', 'progress' => $page->sending])</span>@endif</span>
-<span role="cell">@if ((!$page->unsupported() || $item['action'] === 'srv') && !$blocked && $item['action'] && !$sending)<a class="domains-btn domains-btn--secondary domains-btn--sm" @if ($page->editable) href="{{ $here }}?edit={{ $item['key'] }}#record" @else aria-disabled="true" @endif aria-label="Edit {{ $item['row']['type'] }} record {{ $owner === '' ? $domain->name : $owner }}">Edit</a>@endif</span>
+<span role="cell">@if ((!$page->unsupported() || $item['action'] === 'srv') && !$blocked && $item['action'] && !$sending && ($page->editable || $stopped))<a class="domains-btn domains-btn--secondary domains-btn--sm" @if ($page->editable) href="{{ $here }}?edit={{ $item['key'] }}#record" @else aria-disabled="true" aria-describedby="dns-stopped" @endif aria-label="Edit {{ $item['row']['type'] }} record {{ $owner === '' ? $domain->name : $owner }}">Edit</a>@endif</span>
 </div>
 @endforeach
 </div>

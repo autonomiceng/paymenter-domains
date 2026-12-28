@@ -75,5 +75,8 @@ try{$management->request($user,$d->id,'dns',['records'=>[['name'=>'@','type'=>'A
 catch(DomainException $error){$refused=$error->getMessage();}
 foreach([['record'=>['type'=>'A','name'=>'','value'=>'8.8.4.4']],['do'=>'delete','key'=>$row]] as $draft){$dnsSend($draft+['digest'=>$digest]);}
 same([DepartureChecks::dnsStopped($d->fresh()),$count],[$refused,\Paymenter\Extensions\Servers\Domains\Models\Operation::count()],'After another registrar is listed, no DNS save or removal queues a request');
+// The list stays open to copy. Each button that is off points at the reason.
+$left=storefrontDom($dnsOpen()->getContent());$off=[...$left->query('//a[@aria-disabled="true"]')];
+expect($off!==[]&&!array_filter($off,fn($a)=>$a->getAttribute('aria-describedby')===''||trim($left->evaluate('string(//*[@id="'.$a->getAttribute('aria-describedby').'"])'))===''),'DNS buttons are off after the transfer without a reason');
 same($money,$nativeMoney(),'Departure checks make no money changes');same($originalBefore,$original->fresh()->getAttributes(),'Original purchase stays intact');
 $nativeSuccessful=true;echo "Departure state, automatic false-absence recovery, staff recheck and management guard passed.\n";
