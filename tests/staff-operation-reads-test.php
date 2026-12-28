@@ -225,9 +225,13 @@ same($resume->getRawOriginal(),$resume->fresh()->getRawOriginal(),'Deciding on c
 $p=$resume->policy;$p['reconciliation']=['polls'=>5];$resume->update(['policy'=>$p]);$original=$resume->fresh()->acquisitionAttempt()?->attempt();
 $resumedPage=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$resume->id])->callAction('resume_reads')->assertNotified('Status checks restarted')
     ->assertSee('Status checks restarted')->assertActionHidden('resume_reads')->assertActionVisible('recheck');
+expect(str_contains($resumedPage->html(),'wire:poll.'),'The request page follows a restarted status check');
 same('scheduled',$resume->fresh()->policy['status_check']['outcome'],'Resume clears stale status');same($clock->now()->getTimestamp(),$resume->fresh()->policy['status_check']['next_at'],'Resume is due immediately');same(0,$resume->fresh()->policy['reconciliation']['polls'],'request.check-restart: Bounded read budget reset');same($original,$resume->fresh()->acquisitionAttempt()?->attempt(),'Read resume cannot reset attempt');
+$resumedPage->call('pollRequest')->assertSuccessful();
+expect(str_contains($resumedPage->html(),'wire:poll.'),'The request follows its pending check');
 // Registration confirmation makes record sync eligible and queues its initial work.
 $resumedPage->callAction('recheck')->assertNotified('Registrar checked');$resume=$resume->fresh();
+expect(!str_contains($resumedPage->html(),'wire:poll.'),'A completed check leaves the request page idle');
 $jobKey=['domain_id'=>$resume->domain_id,'generation'=>$resume->authority_generation,'phase'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::phase($resume->domain->fresh())];
 DB::table('domains_observation_work')->updateOrInsert($jobKey,['server_id'=>$resume->server_id,'account_fingerprint'=>$resume->account_fingerprint,'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>5]);
 $job=DB::table('domains_observation_work')->where($jobKey)->value('id');

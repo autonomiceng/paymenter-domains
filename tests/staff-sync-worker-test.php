@@ -50,7 +50,8 @@ same(0,DB::table('jobs')->count(),'Worker consumes the job');
 same(0,DB::table('failed_jobs')->count(),'No failed queue job');
 same(0,App\Models\Notification::where('user_id',$actor->id)->count(),'A first successful read only confirms records and stays out of the bell');
 same($clock->now()->format(DATE_ATOM),$d->fresh()->last_synced_at->format(DATE_ATOM),'staff.sync: Worker advances saved domain facts');
-$page->call('pollManagement')->assertSee('0 records');
+$page->call('pollManagement')->assertSee('0 records')->assertNotified('Domain synced');
+$page->call('pollManagement')->assertNotNotified('Domain synced');
 // The real queued sync retains its staff identity.
 $saved=$d->fresh()->observation;
 same([[$actor->id,'Alex Admin'],[$actor->id,'Alex Admin']],array_map(fn(array $entry)=>[$entry['actor_id'],$entry['actor_name']??null],$saved['sync_history']),'Sync request and completion retain the acting staff member');
@@ -86,4 +87,33 @@ same(null,$d->fresh()->observation['facts']['expiry']??null,'The registrar read 
 same(null,$check->fresh()->read_at,'A read without an expiry leaves Sync needs a check unread');
 $observation->fault='';$observation->expiryYears=null;$clock->instant=$clock->now()->modify('+61 seconds');same('refreshed',$observer->run($d->id),'The registrar facts match the saved domain again');
 expect($check->fresh()->read_at!==null,'A later complete read without the mismatch marks Sync needs a check read');
+// The observer reads all contact fields, including an explicitly blank email.
+$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id)->sole());
+$reader=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader($binding,$exchange);
+$observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),observationReader:fn()=>$reader);
+app()->instance(DomainObservation::class,$observer);
+$observation->nameservers=$state->ns;
+$state->contacts=array_fill_keys(['registrant','admin','tech','auxbilling'],['FirstName'=>'Synthetic','LastName'=>'Staff','Address1'=>'1 Example Street','City'=>'Portland','PostalCode'=>'97201','Country'=>'US','EmailAddress'=>'synthetic@example.com','Phone'=>'+1.5035550123']);
+$state->contacts['registrant']['EmailAddress']='';
+// Finish the real job after the poll starts, just as the page checks whether it can stop.
+// The response that removes the poll must already include the new facts.
+$clock->instant=$clock->now()->modify('+61 seconds');
+$page->call('pollManagement')->callAction('sync_now')->assertNotified('Sync queued');
+expect(str_contains($page->html(),'wire:poll.'),'The button starts following its queued read');
+$clock->instant=$clock->now()->modify('+6 seconds');
+$job=Queue::connection()->pop();
+Illuminate\Support\Facades\Event::listen(Illuminate\Cache\Events\RetrievingKey::class,static function($event)use(&$job){
+    if ($job && str_ends_with($event->key,':pending')) {
+        $running=$job; $job=null;
+        $cache=\Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::class;
+        $pageReads=request()->attributes->get($cache); $cache::end();
+        try { $running->fire(); } finally { request()->attributes->set($cache,$pageReads); }
+    }
+});
+$page->call('pollManagement')->assertSuccessful();
+same(null,$job,'The worker finished at the pending check');
+same('Domain synced',SyncDomainRecords::result($d->fresh())['title'],'The read succeeded');
+if (str_contains($page->html(),'wire:poll.')) { $page->call('pollManagement'); }
+expect(!str_contains($page->html(),'wire:poll.'),'A finished read leaves no idle poll');
+same($clock->now()->getTimestamp(),$page->instance()->getRecord()->last_synced_at->getTimestamp(),'The final render has the worker’s saved facts');
 $nativeSuccessful=true;echo "Native database worker refreshes saved facts and the open staff page.\n";

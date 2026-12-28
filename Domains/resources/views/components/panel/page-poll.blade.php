@@ -1,0 +1,1 @@
+@if($poll !== null)<div wire:key="panel-poll-{{ $poll[0] }}-{{ $poll[1] }}" @if($poll[2] ?? false) wire:poll.{{ $poll[1] }}s.keep-alive="{{ $poll[0] }}" @else wire:poll.{{ $poll[1] }}s="{{ $poll[0] }}" @endif></div>@endif

@@ -3,6 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages;
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+use Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords;
+use Livewire\Attributes\Locked;
 use Filament\Forms\Components\{Checkbox, Hidden};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionMapping, AdoptionRenewalEligibility};
 use App\Admin\Resources\{InvoiceResource, OrderResource};
@@ -37,21 +40,48 @@ use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
  * Each notice sits first in the section it concerns, one per section. The page follows a change at its own cadence. */
 class ViewDomain extends RecordDetailPage
 {
-    /** The page reads stored progress every 2 seconds, or 10 for a slow change, kept alive for a bounded time (managementPoll), then stops. */
-    protected function poll(): ?array { $poll=$this->managementPoll(); return $poll['every']===null?null:['pollManagement',$poll['every']==='2s'?2:10,true]; }
-    public function pollManagement(): void { Staff::requireView(); $this->getRecord()->refresh(); $this->edits=$this->facts=$this->domainStatus=$this->families=$this->head=$this->progress=$this->sheet=null; $this->notice=false;
-        // The sheet was built before the poll ran; it is drawn again from the fresh facts.
-        unset($this->cachedSchemas['content']); }
-    #[\Livewire\Attributes\Locked]
-    public ?int $resumeStarted=null;
-    public function syncPending(): bool
+    #[Locked]
+    public ?int $syncStarted = null;
+    #[Locked]
+    public ?int $resumeStarted = null;
+    private ?bool $reading = null;
+
+    public function pollManagement(): void
     {
-        $now=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp();
-        if ($this->resumeStarted!==null&&$now<$this->resumeStarted+900) {
+        Staff::requireView();
+        if ($this->mountedActions) { $this->skipRender(); return; }
+        $this->refreshDomain();
+    }
+
+    private function refreshDomain(): void
+    {
+        // Sample the worker first. If it finishes during this read we get another poll.
+        // If it already finished, the refresh below includes its commit, even on the last poll.
+        $this->reading = $this->readPending();
+        $d = $this->getRecord()->refresh();
+        if (!$this->reading && $this->syncStarted !== null) {
+            $this->syncStarted = null;
+            $result = SyncDomainRecords::result($d);
+            $notice = Notification::make()->title($result['title'] ?? 'Sync not confirmed');
+            if (($result['title'] ?? null) === 'Domain synced') { $notice->success(); }
+            else { $notice->warning()->body($result['body'] ?? 'Check the queue worker.'); }
+            $notice->send();
+        }
+        $this->edits=$this->facts=$this->domainStatus=$this->families=$this->head=$this->progress=$this->sheet=null;
+        $this->notice=$this->underSlots=false;
+        $this->redraw();
+    }
+
+    public function syncPending(): bool { return $this->reading ?? $this->readPending(); }
+
+    private function readPending(): bool
+    {
+        $now=app(Clock::class)->now()->getTimestamp();
+        if ($this->resumeStarted!==null&&$now<$this->resumeStarted+self::FOLLOW_SECONDS) {
             $job=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($this->getRecord(),true)->first();
             if ($job&&($job->safe_code===null||\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::reading($job,$now))) { return true; }
         }
-        return \Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::pending($this->getRecord());
+        return SyncDomainRecords::pending($this->getRecord());
     }
     /** The changes under way, read once per render like the sheet they feed. */
     private ?array $progress=null;
@@ -67,21 +97,31 @@ class ViewDomain extends RecordDetailPage
             return $read['read_stopped']?null:$read['next_read'];
         } catch (\Exception) { return null; }
     }
-    /** How long the page keeps following waiting changes in the background. Sync now keeps its own window (syncPending). */
+    /** After this, follow unresolved changes only at the slower foreground cadence. */
     public const FOLLOW_SECONDS=900;
     #[\Livewire\Attributes\Locked]
     public ?int $followStarted=null;
-    /** @return array{every:?string,stopped:bool} How often the head reads stored progress again, and whether it stopped while a change still waits.
-     * A change that never finishes stays shown as waiting; the page just stops reading it in the background. */
-    public function managementPoll(): array
+    private function slowSync(int $now): bool
+    {
+        $start = $this->syncStarted ?? $this->resumeStarted;
+        return $start !== null && $now >= $start + 30;
+    }
+
+    protected function poll(): ?array
     {
         $pending=array_filter($this->managementProgress(),fn(array $row)=>$row['pending']);
-        $now=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp();
+        $now=app(Clock::class)->now()->getTimestamp();
         $this->followStarted=$pending?($this->followStarted??$now):null;
-        $following=$pending&&$now<$this->followStarted+self::FOLLOW_SECONDS;
+        if ($this->syncStarted !== null || $this->syncPending()) {
+            return ['pollManagement', $this->slowSync($now) ? 10 : 2, true];
+        }
+        if ($pending) {
+            if ($now >= $this->followStarted+self::FOLLOW_SECONDS) { return ['pollManagement', 60]; }
+            return ['pollManagement', array_filter($pending,fn(array $row)=>$row['slow']) ? 10 : 2, true];
+        }
         $retry=$this->syncRetryAt();
-        $every=$following||$this->syncPending()||($retry!==null&&$now<$retry+self::FOLLOW_SECONDS)?(array_filter($pending,fn(array $row)=>$row['slow'])?'10s':'2s'):null;
-        return ['every'=>$every,'stopped'=>$pending&&!$following];
+        if ($retry === null || $now >= $retry+self::FOLLOW_SECONDS) { return null; }
+        return $retry > $now+60 ? ['pollManagement', 60] : ['pollManagement', 2, true];
     }
 
     protected static string $resource = DomainResource::class;
@@ -198,7 +238,7 @@ class ViewDomain extends RecordDetailPage
         if ($action->getName()==='resume_observation') { $this->resumeStarted=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp(); }
         // A new change starts a new follow window.
         $this->followStarted=null;
-        $this->pollManagement();$this->redraw();
+        $this->refreshDomain();
     }
     public function getBreadcrumbs(): array { return [$this->getResourceUrl()=>'Domains',$this->getTitle()]; }
     protected function actions(): array
@@ -305,17 +345,18 @@ class ViewDomain extends RecordDetailPage
     {
         // Record reads use registrar calls; Sync now lets staff request them only when needed. Under review it queues the
         // same departure read as Check again, so the two share one pending read.
-        return Action::make('sync_now')->label('Sync now')->color('gray')->disabled(fn()=>\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::pending($this->getRecord()))->visible(fn()=>StaffDomainSync::syncNow($this->getRecord()))
+        return Action::make('sync_now')->label('Sync now')->color('gray')->disabled(fn()=>SyncDomainRecords::pending($this->getRecord()))->visible(fn()=>StaffDomainSync::syncNow($this->getRecord()))
             ->action(function():void {
                 if (!Staff::can('admin.domains.manage')) { abort(403); }
                 try {
-                    $queued=\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::enqueue((int)\Illuminate\Support\Facades\Auth::id(),$this->getRecord()->refresh(),$this->departureSuspected());
+                    $queued=SyncDomainRecords::enqueue((int)\Illuminate\Support\Facades\Auth::id(),$this->getRecord()->refresh(),$this->departureSuspected());
                     if (!$queued) {
-                        $minutes=(int)ceil(\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::UNIQUE_FOR/60);
+                        $minutes=(int)ceil(SyncDomainRecords::UNIQUE_FOR/60);
                         \Filament\Notifications\Notification::make()->info()->title("A sync was already requested. If nothing changes in {$minutes} minutes, press Sync now again. If it still doesn't run, check the queue worker.")->send();
                         return;
                     }
-                    \Filament\Notifications\Notification::make()->success()->title('Sync queued')->send();
+                    $this->syncStarted=app(Clock::class)->now()->getTimestamp();
+                    Notification::make()->success()->title('Sync queued')->send();
                 } catch (\DomainException $error) { \Filament\Notifications\Notification::make()->warning()->title($error->getMessage())->send(); }
                 catch (\Throwable $error) {
                     UnexpectedError::log($error,'sync request',$this->getRecord()->id);
@@ -325,9 +366,9 @@ class ViewDomain extends RecordDetailPage
     }
     public function check_departureAction(): Action
     { return Sheet::button(Action::make('check_departure')->label('Check again')->visible(fn()=>Staff::can('admin.domains.manage')&&$this->departureSuspected())
-        ->disabled(fn()=>\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::pending($this->getRecord()))->action(function():void{
+        ->disabled(fn()=>SyncDomainRecords::pending($this->getRecord()))->action(function():void{
             Staff::requireView();abort_unless(Staff::can('admin.domains.manage'),403);
-            try{\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::enqueue((int)Auth::id(),$this->getRecord()->refresh(),true);}
+            try{SyncDomainRecords::enqueue((int)Auth::id(),$this->getRecord()->refresh(),true);}
             catch(\DomainException $error){\Filament\Notifications\Notification::make()->warning()->title($error->getMessage())->send();}
         })); }
     /** Resume sync sits in the page notice and is mounted as a page action. */
@@ -477,7 +518,7 @@ class ViewDomain extends RecordDetailPage
             &&($read['code']??null)!=='domain_not_in_account'&&is_string($read['at']??null)?(int)strtotime($read['at']):0;
         // A later try that got no answer: a saved failure or an attempt that stopped before saving any read.
         $retried=is_string($d->observation['read_retry']['at']??null)?(int)strtotime($d->observation['read_retry']['at']):0;
-        $manual=\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::latestFailedReadAt($d);
+        $manual=SyncDomainRecords::latestFailedReadAt($d);
         $tried=max($readAt,$retried,$manual);$tried=$tried>($latest??0)?$tried:null;
         $unclear=Value::state(State::UnderReview,Reader::Staff,$found===null?'The recheck got no answer. The first read is still the latest answer.':'The latest read got no answer.');
         $times=[...($tried?[$fact::date($tried,Reader::Staff,'Last tried')]:[]),...($found?[$fact::date($found,Reader::Staff,'Last found missing')]:[])];
@@ -588,7 +629,6 @@ class ViewDomain extends RecordDetailPage
             if ($due&&$step===RequestStatus::earlyRenewal($due)||in_array(DomainDecisions::statusLine($status),StaffDomainStatus::OWN,true)) { $step=null; }
             if ($step!==null) { [$line,$link]=RegistrarRows::line($step,'status_link'); if ($line!==null) { $items[]=[$word,$line,$link]; } }
         }
-        if ($this->managementPoll()['stopped']) { $items[]=[State::Checking,'A change is still waiting. Reload this page to check it again.',null]; }
         return $items;
     }
     /** Section-specific notices. @return array<string,list<array{0:State,1:mixed,2:?Action}>> */
@@ -603,12 +643,13 @@ class ViewDomain extends RecordDetailPage
             }}
             catch(\Throwable){$out['Registration'][]=[State::CouldntRead,'Registrar cost details are unavailable.',null];}
         }}
-        $sync=\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::result($d);
+        $sync=SyncDomainRecords::result($d);
         if (!$late&&$sync!==null&&!in_array($sync['title'],['Domain synced','Sync retry scheduled'],true)){
             $out[self::HELD_SECTION][]=[State::NeedsReview,trim($sync['title'].'. '.RegistrarRows::sentence($sync['body']??null)),null];
         }
-        $progress=$this->syncPending()?'Sync in progress.':($this->syncRetryAt()!==null?'Sync will retry automatically.':null);
-        if ($progress!==null) { $out[self::HELD_SECTION][]=[$this->syncPending()?State::Checking:State::Queued,$progress,null]; }
+        $syncing=$this->syncPending();
+        $progress=$syncing?($this->slowSync(app(Clock::class)->now()->getTimestamp())?'Sync is taking longer than usual.':'Sync in progress.'):($this->syncRetryAt()!==null?'Sync will retry automatically.':null);
+        if ($progress!==null) { $out[self::HELD_SECTION][]=[$syncing?State::Checking:State::Queued,$progress,null]; }
         if ($heldIn!==null&&$edits['note']!==null&&(!$late||$edits['note']!==DomainEditActions::HELD)) {
             // A plain note is text: the notice escapes it once when it draws it.
             [$line,$link]=RegistrarRows::line($edits['note'],'held');

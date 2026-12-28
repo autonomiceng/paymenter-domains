@@ -43,6 +43,9 @@ class ViewOperation extends RecordDetailPage
             $name=PaidUncertainty::registrar($op);
             $head->detail($name.' didn’t confirm the email. Ask the customer if it arrived.');
         }
+        if ($this->checkStarted !== null && app(Clock::class)->now()->getTimestamp() >= $this->checkStarted + 120) {
+            $head->detail('This request is taking longer than usual.');
+        }
         return $head;
     }
     public function getBreadcrumbs(): array { return [$this->getResourceUrl()=>'Registrar requests',$this->getTitle()]; }
@@ -98,10 +101,44 @@ class ViewOperation extends RecordDetailPage
         }
         return !hash_equals($this->reviewStamp,StaffOperationReview::stamp($op,$op->domain))||!RequestOffers::relevant($name,$op);
     }
+    #[\Livewire\Attributes\Locked]
+    public ?int $checkStarted = null;
+
     protected function afterActionCalled(Action $action): void
     {
         parent::afterActionCalled($action);
         $this->reloadRequest();
+        $this->checkStarted = $this->awaitingWorker() ? app(Clock::class)->now()->getTimestamp() : null;
+    }
+
+    /** Follow the work this action started, not later scheduled checks of a pending transfer. */
+    private function awaitingWorker(): bool
+    {
+        $op = $this->getRecord();
+        if ($op->state === 'queued') { return !\Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries::ordersOff($op); }
+        if (!in_array($op->state, ['pending', 'uncertain'], true)) { return false; }
+        if ($op->action === 'transfer') {
+            $check = TransferChecks::transferChecks($op);
+            return ($check['manual_queued'] ?? false) || ($check['checking'] ?? false);
+        }
+        return ($op->policy['status_check']['outcome'] ?? null) === 'scheduled'
+            || ($op->state === 'pending' && !isset($op->policy['status_check']));
+    }
+
+    protected function poll(): ?array
+    {
+        if ($this->checkStarted === null) { return null; }
+        $elapsed = app(Clock::class)->now()->getTimestamp() - $this->checkStarted;
+        return $elapsed >= 900 ? ['pollRequest', 60] : ['pollRequest', $elapsed >= 120 ? 10 : 2, true];
+    }
+
+    public function pollRequest(): void
+    {
+        Staff::requireView();
+        // An open confirmation must keep the revision staff saw when they opened it.
+        if ($this->checkStarted === null || $this->mountedActions) { $this->skipRender(); return; }
+        $this->reloadRequest();
+        if (!$this->awaitingWorker()) { $this->checkStarted = null; }
     }
     private function reloadRequest(): void
     {

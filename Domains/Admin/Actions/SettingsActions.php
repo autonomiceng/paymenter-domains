@@ -439,7 +439,7 @@ final class SettingsActions
             ->schema([Hidden::make('review_key')])
             ->action(function(#[\SensitiveParameter] array $data,$livewire)use($server){
                 try{
-                    self::syncPrices($server,(string)($data['review_key']??''));
+                    self::syncPrices($server,(string)($data['review_key']??''),$livewire);
                 }catch(\Throwable $error){
                     UnexpectedError::log($error,'price sync',$server);
                     Notification::make()->danger()->title("Couldn't sync prices")->body(SettingsRefusals::refusal($error,'import',[],$server))->send();
@@ -447,7 +447,7 @@ final class SettingsActions
             });
     }
     /** Manual sync keeps the account's retry delay. Report the saved result after the reviewed request. */
-    public static function syncPrices(int $server,string $key): void
+    public static function syncPrices(int $server,string $key,\Livewire\Component $page): void
     {
         if(($refusal=AccountReadBudget::loginRefused($server))!==null){
             [$reason,$step]=RegistrarFacts::refusedLogin((string)Account::where('server_id',$server)->value('registrar_key'),$refusal);
@@ -463,6 +463,7 @@ final class SettingsActions
             Notification::make()->warning()->title('Price sync delayed')->body($cause.'. '.$next)->send();
             return;
         }
+        $page->priceReads[$server]=['started'=>app(Clock::class)->now()->getTimestamp()];
         Notification::make()->success()->title('Price sync queued')->send();
     }
     /** Live preview: each sold term's cost, current price and the price saving would publish. */
