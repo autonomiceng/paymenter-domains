@@ -101,8 +101,8 @@ final readonly class StripeGateway
     public static function customerTime(Invoice $invoice, int $at): \DateTimeImmutable
     {
         $instant = new \DateTimeImmutable('@'.$at);
-        if (!app()->bound(RenewalCalendar::class)) { return $instant->setTimezone(new \DateTimeZone('UTC')); }
-        return $instant->setTimezone(new \DateTimeZone(app(RenewalCalendar::class)->timeZone($invoice)));
+        $calendar = app()->bound(RenewalCalendar::class) ? app(RenewalCalendar::class) : null;
+        return $instant->setTimezone(new \DateTimeZone($calendar?->timeZone($invoice) ?? 'UTC'));
     }
     public static function disputeReadAvailable(): bool
     {
