@@ -148,7 +148,7 @@ $said=static function(\Paymenter\Extensions\Servers\Domains\Models\Domain $of)us
     $page=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($of->fresh());$auth=auth()->user();auth()->setUser(staffUser(['admin.domains.view']));
     $staff=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($of->fresh());$auth?auth()->setUser($auth):auth()->forgetUser();
     $decisions=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::class;
-    $slot=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($page,null,null)['auto_pay']??[];$refused=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::autoPayWord(false);
+    $slot=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($page,null,null)['auto_pay']??[];$refused=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::autoPayWord(false,$page->renewNow['declined']??false);
     $expected=$decisions::accountRenewalsOff($of)?$decisions::ACCOUNT_RENEWALS_OFF
         :\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting($page->invoicesScheduled,false,$page->autoPayMethod).(($slot['value']??null)===$refused?' '.$refused.'.':'');
     same($expected,$staff['Renewal']['sub'],'Staff see an account pause or the renewal setting the customer sees, and the customer\'s answer when Auto Pay will not collect this invoice');
@@ -192,6 +192,8 @@ $di = $billing->invoice($declined->id); $declinedOp = $operation($di);
 $billing->invoice($declined->id); $billing->invoice($declined->id);
 // The invoice is still payable and Domains still allows the charge, but the gateway stopped its retries.
 DomainRenewalGateway::$covers=false;same($says('off'),$said($declined),'The gateway stopped its retries');same('off',$drawn($declined),'The page draws the refusal');
+$ownPage=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($declined->fresh());
+expect(\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($ownPage,null,null)['auto_pay']['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::autoPayWord(false),'A declined invoice was Auto Pay\'s, so the page does not say it never covered it');
 DomainRenewalGateway::$covers=null;same($says(null),$said($declined),'A gateway without an answer has no slot');DomainRenewalGateway::$covers=true;
 $unread=[];Illuminate\Support\Facades\Event::listen(Illuminate\Log\Events\MessageLogged::class,static function($log)use(&$unread){$unread[]=$log->context['exception_class']??null;});
 DomainRenewalGateway::$unread=new JsonException('Synthetic unreadable gateway answer');same($says(null),$said($declined),'An unreadable gateway answer has no slot');same(null,$drawn($declined),'The page draws no slot for an unread answer');DomainRenewalGateway::$unread=null;
@@ -298,6 +300,12 @@ $first = strtotime($day.' 09:00 UTC');
 same($first, $grant['timing']['first_at'] ?? null, 'The due-date grant survives a missed dispatch and a settings change');
 $collection = fn () => \Paymenter\Extensions\Servers\Domains\Money\StripeGateway::collection($waiting);
 same($day,$collection()['day'],'A confirmed waiting charge gives the day');
+// The host names the card of that charge. A warning about it is a page notice, not part of the Auto-renew row.
+config(['domains.renewal_card'=>static fn():array=>['name'=>'Synthetic card','warning'=>'Synthetic card warning']]);
+$cardPage=domainPage(view('domains::show',['domain'=>(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($scheduled->fresh())])->render());
+$warned=static fn(array $entry):bool=>str_contains($entry['text'],'Synthetic card warning');
+same([1,false,true],[count(array_filter($cardPage['notices']??[],$warned)),$warned($cardPage['auto_renew']),str_contains($cardPage['auto_renew']['text'],'Synthetic card')],'The page warns about the card once, under its head');
+config(['domains.renewal_card'=>null]);
 DomainRenewalGateway::$covers=false;
 same(null,$collection(),'A saved grant without a schedule cannot promise a payment');
 $calendar = \Paymenter\Extensions\Gateways\AeStripe\Contracts\RenewalCalendar::class;

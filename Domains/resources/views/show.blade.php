@@ -49,6 +49,7 @@
 @if ($domain->departureSuspected)<p class="domains-hint" id="departure-pause">Renewal and changes are paused while we check whether this domain moved. @include('domains::partials.contact-support')</p>@endif
 @include('domains::partials.notices', ['fieldKeys'=>['target','nameservers','contact','dns','srv','ds','glue']])
 @if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']" :state="$notice['state'] ?? null">{{ $notice['text'] }}</x-domains::customer.notice>@endif
+@if ($cardWarning = \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::cardWarning($domain))<x-domains::customer.notice tone="warn">{{ $cardWarning }}@isset($domain->actions['autoPay']) Replace it in <a class="domains-a" href="{{ $domain->actions['autoPay'] }}">Payment methods</a>.@endisset</x-domains::customer.notice>@endif
 <x-domains::customer.split>
 @if ($unpaid)
 <x-domains::customer.section id="domain-order" :title="$domain->order['kind'] === 'transfer' ? 'Domain transfer' : 'Domain registration'">

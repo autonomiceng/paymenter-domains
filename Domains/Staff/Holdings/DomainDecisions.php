@@ -170,7 +170,7 @@ final class DomainDecisions
             $covers=match(true) {$invoice!==$shared=>null,array_key_exists('autoPay',$edits)=>$edits['autoPay'],default=>DomainStates::autoPay($d,$state,app(Clock::class))};
             $f['Open invoice']=[...Facts::row(Facts::invoiceName($invoice['id']),sub:DomainPage::invoiceWord($invoice['status']),url:Facts::invoiceUrl($invoice['id'])),'action'=>$invoice['action'],'state'=>$invoice['status'],'covers'=>$covers,'renewal'=>$invoice===$shared];
             // The Renewal row names the Auto Pay method. When Auto Pay will not collect this invoice the row says so, in the invoice page's words.
-            if ($covers===false&&($f['Renewal']['value']??null)==='On'&&is_string($f['Renewal']['sub']??null)) { $f['Renewal']['sub'].=' '.DomainPage::autoPayWord(false).'.'; }
+            if ($covers===false&&($f['Renewal']['value']??null)==='On'&&is_string($f['Renewal']['sub']??null)) { $f['Renewal']['sub'].=' '.DomainPage::autoPayWord(false,$state?->cycle['declined']??false).'.'; }
         }
         if ($registered && ($families['read_failed']??($sync==='failed'))) {
             foreach (['Expires','In registrar account','Transfer lock','WHOIS privacy','Registrar auto-renew'] as $label) {

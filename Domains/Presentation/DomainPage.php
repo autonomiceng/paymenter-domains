@@ -270,7 +270,7 @@ final class DomainPage
             'restore_fee' => $d->restoreFee === null ? null : ['value' => $d->restoreFee],
             'invoice' => self::invoice($d, $sheet),
             'due' => ($due = $d->renewalDue ?? $d->renewalInvoice['due'] ?? null) === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'date' => $due, 'state' => $d->renewalPastDue ? 'past_due' : null],
-            'auto_pay' => ['value' => self::collection($d) ?? self::autoPayWord($d->autoPayCovers), 'state' => $d->autoPayCovers ? 'on' : 'off', 'url' => $d->actions['autoPay'] ?? null],
+            'auto_pay' => ['value' => self::collection($d) ?? self::autoPayWord($d->autoPayCovers, $d->renewNow['declined'] ?? false), 'state' => $d->autoPayCovers ? 'on' : 'off', 'url' => $d->actions['autoPay'] ?? null],
         ];
         $shown=array_filter(array_replace($sheet->slots, array_intersect_key($slots, $sheet->slots)));
         if ($due=$d->verification['due']??null) { $shown['verify_by']=['label'=>self::VERIFY_BY,'date'=>$due,'value'=>StaffTime::day($due)]; }
@@ -285,9 +285,11 @@ final class DomainPage
     {
         $plan = $d->invoiceLink['collection'] ?? null;
         if (!$plan || !$d->autoPayCovers) { return null; }
-        return $plan['retry'] ? 'Next try '.StaffTime::day($plan['retry_day']) : StaffTime::day($plan['day']);
+        return $plan['retry'] ? 'Next try '.StaffTime::day($plan['retry_day']) : 'Charges '.StaffTime::day($plan['day']);
     }
-    public static function autoPayWord(?bool $covers): string { return match ($covers) { true => 'On', false => 'Not for this invoice', null => 'Off' }; }
+    /** $declined: its last payment failed, so Auto Pay stopped instead of never covering it. */
+    public static function autoPayWord(?bool $covers, bool $declined = false): string
+    { return match ($covers) { true => 'On', false => $declined ? 'Won’t try again' : 'Not for this invoice', null => 'Off' }; }
     /** The invoice by its number with where it stands. Its action (DomainStates::renewalInvoice): pay and open link it, support asks for help unless the notice already does. */
     private static function invoice(OwnedDomain $d, DomainSheet $sheet): ?array
     {
