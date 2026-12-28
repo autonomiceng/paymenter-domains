@@ -40,12 +40,14 @@ class Storefront
     { $offers = $this->catalogue(); return new StorefrontCatalogueCache($this->clock, $offers ? $offers->cacheFence(...) : null); }
 
     /** A typed host, before validation. Keep www when it is the name, including on known endings such as co.uk. */
-    public static function typedDomain(string $input): string
+    public static function typedDomain(string $input, bool $allowLabel = false): string
     {
         $name = rtrim(strtolower(trim($input)), '.');
         if (!str_starts_with($name, 'www.')) { return $name; }
         $host = substr($name, 4);
-        return str_contains($host, '.') && !Tld::where('tld', $host)->exists() ? $host : $name;
+        // Only registration search accepts a bare label such as www.my-shop for my-shop.com.
+        if (!$allowLabel && !str_contains($host, '.')) { return $name; }
+        return Tld::where('tld', $host)->exists() ? $name : $host;
     }
 
     public function endings(): array

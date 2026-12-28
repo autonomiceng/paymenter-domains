@@ -49,7 +49,7 @@ final class StorefrontController extends Controller
         $preferred = in_array($chosen, $names, true) ? $chosen : $first;
         // Join a bare business name, never the words around a pasted domain.
         $name = str_contains($raw, '.') ? $raw : (preg_replace('/\p{Zs}+/u', '', $raw) ?? $raw);
-        $parsed = $request->query->has('name') ? self::parseName($name) : ['sld' => null, 'ending' => null, 'error' => null];
+        $parsed = $request->query->has('name') ? self::parseName($name, allowLabel: true) : ['sld' => null, 'ending' => null, 'error' => null];
         $replace = $this->replacement($request->query('replace'));
         $term = TermSupport::parse($request->query('term'));
         $notice = null;
@@ -352,12 +352,12 @@ final class StorefrontController extends Controller
         return in_array('com', $names, true) ? 'com' : ($names[0] ?? null);
     }
 
-    public static function parseName(string $raw): array
+    public static function parseName(string $raw, bool $allowLabel = false): array
     {
         $value = trim($raw);
         $value = preg_replace('#\A[a-z][a-z0-9+.-]*://#i', '', $value);
         $value = preg_replace('#[/?\#].*\z#s', '', $value);
-        $value = Storefront::typedDomain($value);
+        $value = Storefront::typedDomain($value, $allowLabel);
         if ($value === '') {
             return ['sld' => null, 'ending' => null, 'error' => CartAdmission::NAME_MISSING];
         }
