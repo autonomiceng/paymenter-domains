@@ -129,9 +129,9 @@ final class DomainEditActions
             $address=array_diff_key($fields,$owner);
             foreach (['organization_name','email_address','address1','address2','phone'] as $wide) { $fields[$wide]?->columnSpanFull(); }
             $form=[
-                Text::make('Used for every contact on this domain.'),
+                Text::make('Owner')->weight('medium'), Text::make('Used for every contact on this domain.'),
                 Grid::make(['default'=>2])->schema(array_values($owner)),
-                Text::make(ManagementForms::CONTACTS_RISK),
+                Text::make(ManagementForms::CONTACTS_RISK), Text::make('Phone and address')->weight('medium'),
                 Grid::make(['default'=>2])->schema([$address['phone'],...array_values(array_diff_key($address,['phone'=>true]))]),
             ];
         }
@@ -180,8 +180,8 @@ final class DomainEditActions
             ->collapseAction(fn(Action $action)=>$action->link()->icon(null)->label('Done'));
         $saved=static fn(array $arguments,Repeater $component)=>$rows[$component->getRawState()[$arguments['item']]['_source']??'']??null;
         $isCaa=fn(array $arguments,Repeater $component)=>($saved($arguments,$component)['type']??null)==='CAA';
-        $records->deleteAction(fn(Action $action)=>$action->modal($isCaa)->modalWidth('md')->modalFooterActionsAlignment(Alignment::End)
-            ->label(fn(array $arguments,Repeater $component)=>$isCaa($arguments,$component)?'Delete':__('filament-forms::components.repeater.actions.delete.label'))
+        $records->deleteAction(fn(Action $action)=>$action->link()->icon(null)->modal($isCaa)->modalWidth('md')->modalFooterActionsAlignment(Alignment::End)
+            ->label(fn(array $arguments,Repeater $component)=>$isCaa($arguments,$component)?'Delete':'Remove')
             ->modalHeading(fn(array $arguments,Repeater $component)=>DnsPage::question($saved($arguments,$component),$d->domain))
             ->modalDescription(fn(array $arguments,Repeater $component)=>DnsPage::value($saved($arguments,$component))[0])->modalSubmitActionLabel('Delete'));
         $fixed=array_map(fn($r)=>Text::make($r['name'].' CAA '.DnsPage::value(DnsRecord::row($r))[0]),$m['fixed']??[]);
@@ -195,7 +195,7 @@ final class DomainEditActions
         $action=self::edit($d,$kind,$label,$m['label'],[$records,...$fixed,Hidden::make('preimage_digest')],
             fn(array $data)=>['records'=>array_map(fn(array $row)=>array_map(fn($value)=>(string)($value??''),$row),array_values($data['records']??[])),
                 'remove_unsupported'=>!empty($data['remove_unsupported'])?'1':'0','preimage_digest'=>$data['preimage_digest']],
-            ($m['saved']?OwnerRecords::SAVED_EFFECT:ManagementForms::RECORDS_RISK).' Saving replaces the list.',['records'=>$rows],modal:'5xl',bound:['preimage_digest'=>$m['digest']??null])->modalFooterActionsAlignment(Alignment::End);
+            ($m['saved']?OwnerRecords::SAVED_EFFECT.' ':'').'Saving replaces the domain’s records with this list. A missing or wrong record can stop the customer’s website or email.',['records'=>$rows],modal:'5xl',bound:['preimage_digest'=>$m['digest']??null])->modalFooterActionsAlignment(Alignment::End);
         if (!$readOnOpen) { return $action; }
         return $action->mountUsing(function(Schema $schema,Action $action)use($d,$kind,$formRows){
             try {

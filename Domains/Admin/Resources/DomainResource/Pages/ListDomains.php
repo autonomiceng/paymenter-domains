@@ -20,6 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Rea
 /** Domains > Domains, a List page: every domain with its status, next step, customer, expiry, renewal and registrar. */
 class ListDomains extends RecordListPage
 {
+    protected const PAGE_CLASSES = [...parent::PAGE_CLASSES, 'domains-holdings-list'];
     protected static string $resource = DomainResource::class;
     /** One read of the Orders switches per request: the Status filter and every row's status use it, so they agree even if a
      * switch changes meanwhile. Protected, so never part of the Livewire snapshot. */

@@ -20,6 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, State};
 /** Domains > Registrar requests, a List page: every request with its status, note and registrar account. */
 class ListOperations extends RecordListPage
 {
+    protected const PAGE_CLASSES = [...parent::PAGE_CLASSES, 'domains-holdings-list'];
     protected static string $resource = OperationResource::class;
     /** Request-scoped reads of the Orders switches and this reader's grants, so the Status filter and every row's word agree. Protected, so never part of the Livewire snapshot. */
     protected ?array $read = null;
