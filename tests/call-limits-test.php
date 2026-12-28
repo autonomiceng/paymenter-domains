@@ -14,7 +14,7 @@ use Filament\Infolists\Components\TextEntry;
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount, RegistrarSetup};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
@@ -134,6 +134,29 @@ foreach ([[$enom, 200, 80], [$nameSilo, 100, 70]] as [$server, $limit, $stops]) 
     DB::table('domains_accounts')->where('server_id', $server)->update(['processing_enabled' => false]);
     same(State::OrdersPaused->label(), $state($server), 'Requests off comes first');
 }
+
+// Renewals still use an account that takes no new sales, so its used-up day comes before that choice, on its page and in the list.
+$list = static function (int $server) use ($staff): array {
+    $table = Livewire::actingAs($staff)->test(RegistrarSetup::class)->assertSuccessful()->instance()->getTable(); $record = Server::findOrFail($server);
+    return [$table->getColumn('status')->record($record)->getState(), (string) $table->getColumn('note')->record($record)->getState()];
+};
+foreach ([[$enom, 200, 80], [$nameSilo, 100, 70]] as [$server, $limit, $stops]) {
+    $row = DB::table('domains_accounts')->where('server_id', $server); $resets = static fn (): string => (string) RegistrarFacts::calls($account($server))['sub'];
+    $row->clone()->update(['processing_enabled' => true, 'sales_enabled' => false]);
+    $usedToday($limit); [$listed, $note] = $list($server);
+    same([State::CallsPaused->label(), State::CallsPaused->label()], [$state($server), $listed], 'Every call waits, new sales or not');
+    expect($resets() !== '' && str_contains($note, $resets()), 'The list says when calls start again: '.$note);
+    $usedToday($stops); same([State::NotSelling->label(), State::NotSelling->label()], [$state($server), $list($server)[0]], 'A paused search stops nothing an account without new sales does');
+    $usedToday($limit); $row->clone()->update(['processing_enabled' => false]);
+    same([State::OrdersPaused->label(), State::OrdersPaused->label()], [$state($server), $list($server)[0]], 'Requests off still comes first');
+    $row->clone()->update(['processing_enabled' => true, 'sales_enabled' => true]);
+}
+// An account that sells nothing says why on its page, also while every call waits. One that takes no new sales has nothing to say.
+$cause = static fn (): int => $dom($enom)->query('//*[@data-domains-record="registrar-'.$enom.'-sales"]')->length;
+$usedToday(0); same([State::NotForSale->label(), true], [$list($enom)[0], $cause() > 0], 'Nothing is for sale');
+$usedToday(200); same([State::CallsPaused->label(), State::CallsPaused->label(), true], [$state($enom), $list($enom)[0], $cause() > 0], 'The pause leads and the cause stays');
+DB::table('domains_accounts')->where('server_id', $enom)->update(['sales_enabled' => false]); same(0, $cause(), 'Off by choice has no cause');
+DB::table('domains_accounts')->where('server_id', $enom)->update(['sales_enabled' => true]);
 
 // A refused test send names the place that can fix it: the account's page once the account exists, the server config before that.
 config([TestReservationPolicy::PER_DAY => 'invalid']); DB::table('domains_accounts')->where('server_id', $enom)->update(['call_limits' => null]);

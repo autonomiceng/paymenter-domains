@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus, Reader, State};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, StaffSettingsReview};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty;
@@ -60,13 +61,23 @@ trait RegistrarPage
         $state = RegistrarFacts::state($this->status());
         return $state === State::NotForSale ? RegistrarFacts::state(RegistrarFacts::waiting($this->record()) ?? AccountStatus::for('matched')) : $state;
     }
+    /** Why an account that takes new sales sells no TLD. It stays on the page while the head says that every call waits. */
+    protected function unsold(): ?string
+    {
+        $status = $this->status();$a = $this->record();
+        return match (RegistrarFacts::state($status)) {
+            State::NotForSale => $status['reason'],
+            State::CallsPaused => $a !== null && Accounts::salesStop($a) === null ? RegistrarFacts::notSelling($a, $this->saleSnapshots(...)) : null,
+            default => null,
+        };
+    }
     /** Why a connected account sells nothing, then the hold on its paid orders. */
     protected function notices(): array
     {
-        $status = $this->status();$sections = [];
+        $unsold = $this->unsold();$sections = [];
         // The head says every other state, and its reason.
-        if ($status['label'] === AccountStatus::SET['not_selling'][0] && $status['reason'] !== RegistrarFacts::NOTHING_SELECTED) {
-            $sections[] = Section::make('Account', [Row::notice('registrar-status', Value::state(State::NotForSale, Reader::Staff, $status['reason']))], null, 'account');
+        if ($unsold !== null && $unsold !== RegistrarFacts::NOTHING_SELECTED) {
+            $sections[] = Section::make('Account', [Row::notice('registrar-status', Value::state(State::NotForSale, Reader::Staff, $unsold))], null, 'account');
         }
         $holds = array_map(fn (array $h): Row => Row::notice('paid-'.$h['server_id'], Value::state($h['state'], Reader::Staff, PaidUncertainty::line($h)),
             $h['url'] ? Sheet::go('paid_request_'.$h['server_id'], $h['label'], $h['url']) : null), PaidUncertainty::holds($this->account));

@@ -133,9 +133,9 @@ final class LiveActivation
             // An account the site's list doesn't hold is already named by its limits above.
             if($this->provider->enabled($b,'catalogue')&&!app(RuntimePorts::class)->accepted($a)){throw new \DomainException('Site setup isn’t finished. See System checks.');}
         });
-        if(StaffSettingsWrites::workerBlocker()!==null||!$this->workerReady()){
-            $missing[]='The background worker is not running. Start the scheduler and the queue worker.';
-        }
+        // A setting that keeps the worker from running comes first: starting the worker doesn't change it.
+        $worker=StaffSettingsWrites::workerBlocker()??($this->workerReady()?null:'The background worker is not running. Start the scheduler and the queue worker.');
+        if($worker!==null){$missing[]=$worker;}
         if(NativePaidHooks::serviceMissing()!==[]){$missing[]='Payment updates aren’t reaching Domains. Check the queue worker.';}
         if(!Currency::where('code','USD')->exists()){$missing[]='Add USD in Currencies.';}
         $balance=$this->balance($a);

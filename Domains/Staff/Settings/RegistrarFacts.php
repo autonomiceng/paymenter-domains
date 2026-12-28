@@ -75,9 +75,12 @@ final class RegistrarFacts
         if ($refusal!==null) { return AccountStatus::paused(...self::refusedLogin($account->registrar_key,$refusal)); }
         if (($down=AccountReadBudget::down((int)$server->id))!==null) { return AccountStatus::paused(TldFacts::registrar($account->registrar_key).' is not answering.',null,'Not answering',false,$down['until']); }
         if (DemoData::paused($account)) { return AccountStatus::for($configuration,false,AccountStatus::DEMO_PAUSED); }
+        // With every call paused, orders and renewals wait too, so this comes before the states about new sales.
+        $waits=$account->processing_enabled?self::waiting($account):null;
+        if ($waits!==null&&self::state($waits)===State::CallsPaused) { return $waits; }
         if (Accounts::salesStop($account)===RuntimeReason::SalesOff) { return AccountStatus::salesOff(); }
         if ($account->processing_enabled&&($why=self::notSelling($account, $sales))!==null) { return AccountStatus::notSelling($why); }
-        return ($account->processing_enabled?self::waiting($account):null)??AccountStatus::for($configuration,(bool)$account->processing_enabled);
+        return $waits??AccountStatus::for($configuration,(bool)$account->processing_enabled);
     }
     /** The status of an account whose search, or every call, waits for the daily limit to reset. Null while calls go out. */
     public static function waiting(Account $account): ?array
