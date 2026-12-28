@@ -388,6 +388,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
     :is(.domains-template-list,.domains-registrar-list) .fi-ta-table td .fi-ta-col{width:auto;min-width:0}
     .domains-template-list .fi-ta-cell-nameservers{flex-direction:column;gap:3px!important}
     .domains-registrar-list .fi-ta-table .fi-ta-actions{justify-content:flex-end;padding:4px 0 0}
+    .domains-page-history .fi-ta-table .fi-ta-row{padding-block:10px}
     .domains-page-history .fi-ta-table .fi-ta-row>td:is(.fi-ta-cell-time,.fi-ta-cell-by) .fi-ta-text{font-size:13px;color:var(--panel-fg-2,inherit)}
     .domains-page-history .fi-ta-table .fi-ta-row>td.fi-ta-cell-by{grid-column:1}
     .domains-page-history .fi-ta-table .fi-ta-row>td.fi-ta-cell-time{grid-column:2}

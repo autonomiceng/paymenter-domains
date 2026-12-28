@@ -65,14 +65,14 @@
             .domains-sell-table .fi-ta-table>thead:not(:has(.fi-ta-header-cell-register-price)) .fi-ta-header-cell-register-profit,.domains-sell-table .fi-ta-table>thead .fi-ta-header-cell-register-price{display:block;grid-area:1/2;justify-self:end;margin-right:-2px}
             .domains-sell-table thead .domains-help-beside{font-size:0;gap:0}
             .domains-sell-table thead .domains-help-beside>.fi-icon-btn.domains-help{min-width:26px;width:26px;min-height:32px;height:32px}
-            .domains-sell-table .fi-ta-table :is(td,th).fi-ta-selection-cell{width:24px!important;min-width:0!important;background:none}
+            .domains-sell-table .fi-ta-table :is(td,th).fi-ta-selection-cell{width:24px!important;min-width:0!important;background:none!important}
             .domains-sell-table .fi-ta-row td.domains-sell-pin .fi-ta-col{min-width:0;max-width:100%}
             .domains-sell-table .fi-ta-row .fi-ta-cell-registrar .domains-account-line{white-space:normal;overflow-wrap:anywhere}
             .domains-sell-table .fi-ta-row .fi-ta-cell-status .domains-sell-state .fi-badge{white-space:normal;max-width:105px;text-align:start}
             .domains-sell-table .fi-ta-row>td.fi-ta-cell{display:block;width:auto;min-width:0;height:auto!important;padding:0!important;border:0;grid-column:1/-1}
             .domains-sell-table .fi-ta-row>td.fi-ta-cell:has(.domains-account-lines),.domains-sell-table .fi-ta-row .fi-ta-col:has(.domains-account-lines),.domains-sell-table .domains-account-lines{display:contents}
             .domains-sell-table .fi-ta-row>td.fi-ta-selection-cell{grid-area:1/1;position:static;padding:0!important}
-            .domains-sell-table .fi-ta-row>td.domains-sell-pin{grid-area:1/2;position:static;background:none}
+            .domains-sell-table .fi-ta-row>td.domains-sell-pin{grid-area:1/2;position:static;background:none!important}
             .domains-sell-table .fi-ta-row .fi-ta-text{padding:0!important;min-height:32px;display:flex;align-items:center;font-size:13px;white-space:normal;overflow-wrap:anywhere}
             .domains-sell-table :is(.domains-account-line,.domains-amount-key){height:21px;grid-row:calc(3 + 10*var(--nth,0));min-width:0;padding-inline:0!important;font-size:13px}
             .domains-sell-table .domains-account-line:empty{display:none}
