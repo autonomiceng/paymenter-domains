@@ -61,7 +61,7 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
         expect(str_contains($result['html'], $reason), 'Transfer result explains: '.$reason.'; actual: '.strip_tags($result['html']));
         expect(!str_contains($result['html'], 'name="action"'), 'Refused transfer has no purchase action');
     };
-    $assertRefusal($locked = $check(), 'Unlock this domain at your current registrar, then try again.');
+    $assertRefusal($locked = $check(), 'Unlock this domain at your current registrar.');
     expect(str_contains($locked['html'], 'data-locked'), 'A locked answer marks itself, so the page leaves out the unlock step');
     $held = $store->transferForRegistered('transfer-placeholder.com');
     same(['transfer_refused', 'Locked', false], [$held['status'], $held['label'], isset($held['cents'])], 'A hosting choice does not bypass the transfer lock');
