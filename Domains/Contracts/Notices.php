@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence,
 final class Notices
 {
     /** Request action => notice kind, for the changes whose end gets a notice. */
-    private const CHANGES = ['renew'=>'renewed','lock'=>'lock','nameservers'=>'nameservers'];
+    private const CHANGES = ['renew'=>'renewed','transfer'=>'transferred','lock'=>'lock','nameservers'=>'nameservers'];
 
     public static function boot(): void
     {
@@ -61,11 +61,11 @@ final class Notices
         return $op->state==='held'&&$op->safe_code==='contact_details_required'?['notice'=>'details_required']:null;
     }
 
-    /** A renewal names the confirmed expiry; a nameserver change that ended unmade gives the domain page's reason; one cancelled on purpose sends nothing. */
+    /** A renewal and a finished transfer in name the confirmed expiry; a nameserver change that ended unmade gives the domain page's reason; one cancelled on purpose sends nothing. */
     private static function ended(Operation $op): ?array
     {
         $input=$op->policy['management']['input']??[];
-        if($op->action==='renew'&&$op->state==='succeeded'&&$op->confirmed_expires_at){return ['notice'=>'renewed','expires'=>$op->confirmed_expires_at->format('M j, Y')];}
+        if(in_array($op->action,['renew','transfer'],true)&&$op->state==='succeeded'&&$op->confirmed_expires_at){return ['notice'=>self::CHANGES[$op->action],'expires'=>$op->confirmed_expires_at->format('M j, Y')];}
         if($op->action==='lock'&&$op->state==='succeeded'&&is_array($input)&&array_key_exists('locked',$input)&&!$input['locked']){return ['notice'=>'lock_off'];}
         if($op->action==='nameservers'&&$op->state==='rejected'&&!RequestStatus::closed($op->state,$op->safe_code)){
             // The notice itself says that nothing changed, so it needs the registrar's refusal or proof that nothing was sent.
