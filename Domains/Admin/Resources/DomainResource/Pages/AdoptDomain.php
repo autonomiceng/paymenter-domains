@@ -176,7 +176,6 @@ class AdoptDomain extends Page
             $this->diagnostic($e, 'confirmation'); $this->cancel(); $this->refusal = self::refused($e); return;
         }
         $this->adoptedId = (int) $d->id;
-        if ($this->target['day']) { ImportInventory::imported($d); }
         unset($this->accounts[$d->server_id]['names'][$d->domain], $this->rows[$d->server_id][$d->domain]);
         $this->reset('target', 'reason', 'customer', 'originalOrderDate', 'stop', 'standard', 'ticket');
         $this->js('window.scrollTo(0,0)');
@@ -269,7 +268,7 @@ class AdoptDomain extends Page
                         $note = $label.' · Service #'.$row['service'];
                     }
                     $value = Value::fact(Fact::host($name) ?? Fact::entered($name), implode(' · ', array_filter([$note, $expiry])) ?: null);
-                    $rows[] = Row::noticeText($key, $value, $button)->named('inventory');
+                    $rows[] = Row::noticeText($key, $value, $button)->named($note ? 'inventory-detail' : 'inventory');
                 }
                 if (!$rows && $query !== '') { continue; }
                 $sections[] = Sheet::section($group['label'], $rows ?: [self::line('empty'.$id, 'No domains to import.')], key: 'account'.$id);
@@ -306,7 +305,7 @@ class AdoptDomain extends Page
         }
         $fields[] = Checkbox::make('stop')->extraInputAttributes(['checked' => $this->stop])->label('Do not renew')->helperText('No renewal invoice, reminder or request will go out.')->columnSpanFull();
         $rows = [Group::make($fields)->extraAttributes(['class' => 'domains-import-fields'])];
-        if ($this->refusal) { $rows[] = self::line('failed', $this->refusal); }
+        if ($this->refusal) { $rows[] = Row::notice('failed', Value::warning($this->refusal)); }
         $rows[] = $this->footer(Action::make('check')->label('Review import')->action(fn () => $this->check()));
         return $rows;
     }
@@ -373,7 +372,7 @@ class AdoptDomain extends Page
         if ($near) { $terms[] = self::line('cutoff', DomainNotices::NEAR_DUE)->named('import-cutoff'); }
         $blocked = $this->blocked();
         $note = $window ? 'Import charges nothing. The renewal invoice may go out immediately.' : 'Nothing is charged now.';
-        $terms[] = self::line('consequence', $blocked ?? $note)->named('import-consequence');
+        $terms[] = self::line('consequence', $blocked ?? $note);
         $terms[] = $this->footer($blocked ? null : Action::make('confirm')->label('Import domain')->action(fn () => $this->confirm()));
         return [Sheet::section($r['name'], $identity), Sheet::section('Renewal', $terms)];
     }

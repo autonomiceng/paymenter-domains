@@ -21,7 +21,9 @@ use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 
-extract(adoptionCommitFixture(nameSiloLocal:false)); staffPanel();
+$render = isset($argv[1]) && is_dir($argv[1]);
+$environment = $render ? Environment::Test : Environment::Live;
+extract(adoptionCommitFixture($environment, nameSiloLocal:false)); staffPanel();
 app()->instance(AdoptionReader::class, $reader); app()->instance(AdoptionCommit::class, $commit); app()->instance(Clock::class, $clock);
 app()->instance(AccountBindings::class, $bindings);
 $ns = Account::where('registrar_key','namesilo')->sole()->server_id;
@@ -48,7 +50,7 @@ $otherWire = new class implements DeadlineTransport {
 $registry->register('namesilo',['token'],new class implements AccountVerifier {
     public function verify(Environment $environment, array $credentials): string { return $credentials['token']; }
 },fn () => throw new LogicException,adoptionReaderFactory:NameSiloAdoptionReader::factory(fn ($b)=>new Driver(new Client($b,'placeholder-import-key',$otherWire),clock:$clock)));
-$bindings->configure($ns,'namesilo',Environment::Live,['token'=>'account-namesilo']);
+$bindings->configure($ns,'namesilo',$environment,['token'=>'account-namesilo']);
 foreach ([$enom=>'Enom',$ns=>'NameSilo'] as $id=>$label) { App\Models\Server::whereKey($id)->update(['name'=>$label]); }
 $list = static function (array $names) use ($wire): void {
     $rows = ''; $count = count($names);
@@ -60,7 +62,7 @@ $list(['example','studio-placeholder']);
 $draw = fn ($user) => Livewire::actingAs($user)->test(AdoptDomain::class);
 $open = fn ($user) => $draw($user)->call('scan')->call('scan');
 $full = staffUser([...$permissions,'admin.orders.create','admin.services.create','admin.users.view']);
-if (isset($argv[1]) && is_dir($argv[1])) {
+if ($render) {
     require_once __DIR__.'/Support/panel-render.php';
     require_once __DIR__.'/Support/render-artifacts.php';
     panelTheme(getenv('PAYMENTER_TEST_FIXTURE'));
@@ -75,7 +77,7 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     $capture('existing-list',$preview);
     $capture('existing',$preview->call('choose',$enom,'example.com'));
     $capture('preview',$preview->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready'));
-    config(['domains.adoption.enabled'=>true]);
+    config(['domains.adoption.enabled'=>true,'domains.test_payments'=>true]);
     DB::table('properties')->where('id',$property->id)->update(['key'=>'other']);
     DB::table('domains_prices')->where('action','renew')->update(['cost_enabled'=>null]);
     $offline = $open($full);
@@ -91,6 +93,9 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     $capture('review',$page); $capture('priced',$page->set('standard',true));
     $show = fn () => $open($full)->call('choose',$enom,'example.com')->set('customer',(string)$owner->id)
         ->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready');
+    config(['domains.test_payments'=>false]);
+    $capture('blocked',$show());
+    config(['domains.test_payments'=>true]);
     $capture('enom',$show());
     $capture('stopped',$show()->call('cancel')->set('stop',true)->call('check'));
     $wire->payloads['GetRenew'] = '<auto-renew>true</auto-renew>';

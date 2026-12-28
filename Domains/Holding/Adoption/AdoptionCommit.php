@@ -116,6 +116,7 @@ final class AdoptionCommit
                     'inside_issue_window' => $insideIssueWindow, 'near_due' => $near, 'price' => $price,
                 ]]]);
             }
+            DB::afterCommit(fn () => ImportInventory::imported($d));
             return $d->fresh();
         }); // Every duplicate/deadlock/timeout aborts the complete transaction; never catch and continue.
         return $result;
