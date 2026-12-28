@@ -62,9 +62,10 @@ final class DomainNote
         if (($suspected=self::suspected($d))!==false) { return ['text'=>$suspected===null?DomainDecisions::UNREADABLE:self::DEPARTURE,'link'=>null]; }
         $owner=self::owner($d,$status); $notice=DomainNotices::notice($d);
         // A stopped sync has its own notice on the domain page. Elsewhere the note already says it and where to go.
+        // The link of a missing renewal invoice opens the service, whose page shows this.
         if (($notice['resume']??false)||($notice['tone']??null)==='info') { $notice=null; }
         if ($notice===null&&!$note['act']&&!in_array($status['tone'],['warning','danger'],true)) { return null; }
-        [$step,$link]=$notice!==null?[implode(' ',array_filter([$notice['title'],$notice['body']??null])),$notice['action']??$notice['link']??null]:self::step($d,$status,$note['step']);
+        [$step,$link]=$notice!==null?[implode(' ',array_filter([$notice['title'],$notice['body']??null])),$notice['title']===DomainNotices::NEAR_DUE?null:$notice['action']??$notice['link']??null]:self::step($d,$status,$note['step']);
         if (!$link&&($owner['contacts']??false)) { $link=['label'=>'Edit contacts','url'=>self::contactsUrl($d)]; }
         $text=implode(' ',array_filter([$owner['text']??null,isset($owner['due'])?DomainPage::VERIFY_BY.' '.$owner['due'].'.':null,$step===null?null:StaffDomainStatus::sentence($step)]));
         return $text===''?null:['text'=>$text,'link'=>($link['url']??null)===null?null:$link];

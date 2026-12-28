@@ -155,7 +155,7 @@ class ViewDomain extends RecordDetailPage
     {
         if ($this->underSlots!==false) { return $this->underSlots; }
         $held=$this->edits()['request']; $notice=$this->notice(); $step=DomainDecisions::statusLine($this->status());
-        $own=!$held&&($notice===null||($notice['resume']??false)&&!array_key_exists('invoice',$notice))&&in_array($step,StaffDomainStatus::OWN,true)&&($this->facts()['Open invoice']['action']??null)!=='pay'?$step:null;
+        $own=($notice===null||($notice['resume']??false)&&!array_key_exists('invoice',$notice))&&in_array($step,StaffDomainStatus::OWN,true)&&($this->facts()['Open invoice']['action']??null)!=='pay'?$step:null;
         $owner=DomainNote::owner($this->getRecord(),$this->status());
         if ($owner&&$this->verification()||$own) { return $this->underSlots=$owner?$this->ownerStep($owner):['text'=>$own,'link'=>null]; }
         $op=$held||!($id=$this->status()['request'])?null:\Paymenter\Extensions\Servers\Domains\Models\Operation::find($id);

@@ -267,6 +267,8 @@ td.domains-history-detail{min-width:20rem}
 .domains-page-notice:has(:is(.domains-panel-st[data-domains-tone=warn],.domains-panel-val[data-domains-kind=fact])){--domains-edge:var(--panel-warn,var(--warning-500))}
 .domains-page-notice:has(.domains-panel-st[data-domains-tone=err]){--domains-edge:var(--panel-err,var(--danger-500))}
 .domains-page-notice .domains-panel-row[data-domains-row=notice]{border:0;padding:12px 16px}
+.domains-page-notice>.fi-sc{gap:0}
+.domains-page-notice .fi-grid-col+.fi-grid-col .domains-panel-row[data-domains-row=notice]{padding-top:0;min-height:0}
 {{-- Below 640px a notice's action goes under its sentence at full touch size: from where the sentence starts in the page's own notice, in the rows' action column inside a sheet.
    Real specificity, so a skin's two-column row can't keep it beside the sentence. --}}
 @media(max-width:39.99rem){.domains-panel-row[data-domains-row=notice]{grid-template-columns:minmax(0,1fr);row-gap:10px}
