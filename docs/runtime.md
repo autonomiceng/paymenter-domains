@@ -87,16 +87,23 @@ These deployment and request checks have no page; review them before turning pro
 Domains publishes `Renewal/Cycle/AutoPayAuthorization`: `renewalAutoPayContext(invoiceId)`
 returns integer `service_id`, `agreement_id`, `operation_id`, `generation`, string
 `operation_key`, and Unix timestamp `cutoff` (due at midnight for collection at issue), or null.
-With due-date collection the issuer also freezes `timing` (first instant, time zone and
-invoice day). Collection stops by day five after the due date or 48 hours before
-the registrar deadline, whichever comes first. Short windows can lose the retry
-or even the first attempt. Read outside
-transactions; `renewalAutoPayStillAllowed` rechecks under gateway payment locks.
+With due-date collection the issuer freezes `timing` (first instant, time zone and
+invoice day) and a cutoff 48 hours before the registrar deadline. If that deadline
+moves earlier, permission ends earlier too. The first charge and every retry must
+fall strictly before the cutoff. Read outside transactions. The gateway calls
+`renewalAutoPayStillAllowed` again under payment locks before confirmation.
+Keep a compatible release installed until these schedules end. Older versions
+refuse grants with `timing` and `stop_at`, so customers may need to pay manually.
 The frozen agreement, gateway and AE consent count must still match. Off then On
 does not revive permission. The calendar reader uses saved dates, not retail quotes.
-After native credit, new ordinary scheduled debt hands off to AE after commit. AE
-owns reservations, recovery, notices and temporary-decline retries (one after 48 hours for due-date collection, otherwise up to three 48 hours apart, before cutoff). Manual, late and unsupported debt stays payable without
-automatic collection. Minute work starts a lost first charge again until cutoff; AE ignores an invoice it already started.
+After native credit, new ordinary scheduled debt passes to AE Stripe after commit.
+The gateway owns reservations, recovery, notices and retries. After a temporary
+decline it can retry up to three times before the cutoff. Due-date schedules keep
+their original retry interval. Older due-date schedules without an interval allow
+one retry after 48 hours. Collection at issue keeps 48-hour intervals.
+Manual, late and unsupported debt stays payable without automatic collection.
+The minute worker checks for missed starts until the cutoff. The gateway ignores
+invoices it already started.
 
 Corrections are queued from frozen original details with deterministic operation keys.
 A sealed management request is only read back. A proved unsent preparation can retry
