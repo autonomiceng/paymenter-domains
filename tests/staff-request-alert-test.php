@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffOperations};
 staffPanel();staffAlertFixture();
 $viewer=staffUser([Staff::VIEW]);$blind=staffUser(['admin.domains.dns.view']);
 $link=static fn($op)=>route('filament.admin.resources.registrar-requests.view',['record'=>$op->id]);
@@ -54,6 +55,11 @@ same([5,null,ObligationAlerts::ACTIVE],[$failed->managementAttempt()->observatio
 same(1,$bells(),'A failed fifth read rings the staff bell');
 $later('+2 hours');$management->reconcile($op->id,$driver);
 same(1,$bells(),'The next read cannot ring it twice');
+// Staff who close it as failed know no more than before, so the check stays unread for the others.
+$closer=staffUser([Staff::VIEW,'admin.domains.manage',StaffOperationReview::permission('mark_failed')]);
+$ticket=StaffOperationReview::ticket($closer->id,$op->domain_id,$op->id,'mark_failed',StaffOperationReview::stamp($op->fresh(),$op->domain->fresh()),$clock);
+(new StaffOperations($clock))->run($closer,$op->domain_id,$op->id,'mark_failed',$ticket,'No answer from the registrar');
+same(['rejected',1],[$op->fresh()->state,$unread($op)],'A change closed without an answer keeps its check unread');
 // A planned read cannot make up for a lost registration reply.
 [$lost]=$prepare(placeholderComFixtureName('request-alert-lost-placeholder.com'),'null');
 same(ObligationAlerts::ACTIVE,$alert($lost),'A lost reply needs staff at once');

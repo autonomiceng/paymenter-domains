@@ -15,7 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 /** Staff bell notice when a domain change request starts to need staff: Failed, or Under review once its first registrar
  * reads have not confirmed it, or held with no automatic retry left. The receipt key is the request and its status word, so later
  * reads of the same request never notify again. A paid order held with no automatic retry notifies once per hold. A notice
- * that asks for a check is marked read once the request has its answer. */
+ * that asks for a check is marked read once the answer is known: the change is confirmed, or it was refused or never sent.
+ * Staff who close an unconfirmed change as failed leave it unread for the others, since the setting still needs that check. */
 final class RequestAlerts
 {
     private const WORDS=['under_review'=>' needs a check','failed'=>' failed'];
@@ -46,7 +47,7 @@ final class RequestAlerts
     {
         try{
             if(!ChangeRequest::is($op)){return;}
-            if(in_array($op->state,RequestStatus::FINISHED,true)){self::checked($op);}
+            if($op->state==='succeeded'||ManagementEvidence::unchanged(ManagementEvidence::outcome($op))){self::checked($op);}
             // Staff who mark a change as failed already know; History says who and why.
             if(ManagementEvidence::staffFailed($op)){return;}
             $status=RequestStatus::key(RequestStatus::readsAs($op->state,$op->safe_code));
