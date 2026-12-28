@@ -205,10 +205,9 @@ class ViewDomain extends RecordDetailPage
      * staff reason here and use the request page's payment facts and permissions. */
     private static function rejection(Domain $d): array
     {
-        if (!in_array($d->status,['registration_rejected','transfer_rejected','cancelled'],true)) { return []; }
-        $op=$d->operations()->whereIn('action',['register','transfer'])->where('authority_generation',$d->authority_generation)
-            ->where('account_fingerprint',$d->account_fingerprint)->where('state','rejected')->latest('id')->first();
-        if (!$op) { return []; }
+        if (!DomainDecisions::ended($d)) { return []; }
+        $op=app(OwnedDomains::class)->operation($d);
+        if ($op?->state!=='rejected') { return []; }
         $grants=Staff::requireView();
         $facts=RequestFacts::for($op,$grants,$d);
         $why=$facts['reason']??null;
@@ -226,7 +225,7 @@ class ViewDomain extends RecordDetailPage
             }
             $rows[]=$refund;
         }
-        $cost=$grants->costs?($facts['cost']??null):null;
+        $cost=$grants->costs&&!isset($facts['unreadable'])?($facts['cost']??null):null;
         $line=$cost===null?null:($cost==='Not charged'?'Registrar not charged':'Registrar cost: '.$cost);
         $rows[]=Row::make('Request',RequestRows::text('Request #'.$op->id,$line)->linked(DomainNotices::requestUrl(['request'=>$op->id])));
         if (($order=$d->service?->order) && (int)$order->user_id===(int)Staff::customer($d)[1]?->id && OrderResource::canEdit($order)) {

@@ -16,6 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage, Section};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
@@ -38,8 +39,8 @@ class ViewOperation extends RecordDetailPage
         try { $test=$domain!==null&&DomainDecisions::test($domain); } catch (DecryptException) { $test=false; }
         $head=Head::make(Labels::action($op->action).' request #'.$op->id,Reader::Staff)->tag(OperationResource::demo($op),$test)
             ->state(RequestRows::state(RequestFacts::status($op,true,$op->domain),$op),'request-'.$op->id);
-        if ($op->action==='auth_code_email' && \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence::staffFailed($op)) {
-            $name=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::displayName($op->registrar_key)??'The registrar';
+        if ($op->action==='auth_code_email' && $op->state==='rejected' && $op->safe_code===ManagementEvidence::STAFF_FAILED) {
+            $name=PaidUncertainty::registrar($op);
             $head->detail($name.' didn’t confirm the email. Ask the customer if it arrived.');
         }
         return $head;

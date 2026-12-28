@@ -465,7 +465,7 @@ final class DomainDecisions
                 return ['text'=>$text,'request'=>null,'waiting'=>true,'tone'=>null,'state'=>$state];
             });
         }
-        if ($section==='auth_code_email' && ($row['plain']??null)===RequestStatus::EMAIL_NOT_CONFIRMED) {
+        if ($section==='auth_code_email' && ($row['outcome']??null)===RequestStatus::NOT_CONFIRMED) {
             return ['text'=>'Last code email not confirmed. Ask the customer if it arrived.', 'request'=>null,
                 'waiting'=>false,'tone'=>'warning','emailRequest'=>$row['id']];
         }

@@ -109,10 +109,15 @@ same([null,null],$streak(),'Success ends the streak');
 same(0,$alerts(),'Success leaves no staff alert');
 // An unexpected records error keeps only its class and place for diagnosis, never its message.
 $q->update(['due_at'=>0]);
+$diagnostics=[];
+Illuminate\Support\Facades\Event::listen(Illuminate\Log\Events\MessageLogged::class,static function($log)use(&$diagnostics){
+    if ($log->message==='Domain read failed.') { $diagnostics[]=$log->context; }
+});
 $brokenWorker=new HoldingObservationWork(new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports,
     observationReader:static fn()=>throw new LogicException('Synthetic reader text that is never saved.')),$clock);
 same('read_failed',$brokenWorker->turn($queue,$guard),'An unexpected records error retries like a failed read');
 $hold=$d->fresh()->observation['record_hold'];
+same([['record'=>$d->id,'detail'=>$hold['detail']]],$diagnostics,'Only the domain number and closed diagnostic reach the log');
 same('read_exception',$hold['code'],'The hold keeps the closed code');
 expect(preg_match('/^LogicException at self-heal-retry-test\.php:\d+$/D',$hold['detail']??'')===1,'The hold names the error class and place');
 expect(!str_contains(json_encode($d->fresh()->observation),'never saved'),'The error message is not saved');
