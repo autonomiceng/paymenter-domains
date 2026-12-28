@@ -86,6 +86,9 @@ final readonly class StripeGateway
     /** Whether the gateway still plans to charge this open invoice: false once it won't, null when it has no answer. */
     public static function covers(Invoice $invoice): ?bool
     { $gateway=self::installed();return $gateway&&method_exists($gateway,'autoPayCoversInvoice')?$gateway->autoPayCoversInvoice($invoice):null; }
+    /** Whether the gateway takes no payments now. It then covers no invoice, and a try it still plans looks like one it gave up. */
+    public static function paused(): bool
+    { $gateway=self::installed();return $gateway!==null&&!$gateway->supportsBillingAgreements(); }
     /** A saved grant alone cannot promise collection. Use the invoice's live first charge and retry reads. */
     public static function collection(Invoice $invoice): ?array
     {

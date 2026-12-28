@@ -11,7 +11,8 @@
         'blocked' => 'Refused',
     ];
 @endphp
-<div class="fi-prose" role="status">
+<details class="domains-price-terms">
+    <summary>Sales by status</summary>
     <dl class="domains-card">
         @foreach ($labels as $kind => $label)
             @if ($counts[$kind] > 0)
@@ -20,4 +21,4 @@
         @endforeach
     </dl>
     @if (\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SalesSetupReview::saves($page->review['rows'] ?? []) === 0)<p>Nothing to save.</p>@endif
-</div>
+</details>

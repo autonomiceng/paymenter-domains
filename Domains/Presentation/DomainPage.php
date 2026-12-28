@@ -270,7 +270,7 @@ final class DomainPage
             'restore_fee' => $d->restoreFee === null ? null : ['value' => $d->restoreFee],
             'invoice' => self::invoice($d, $sheet),
             'due' => ($due = $d->renewalDue ?? $d->renewalInvoice['due'] ?? null) === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'date' => $due, 'state' => $d->renewalPastDue ? 'past_due' : null],
-            'auto_pay' => ['value' => self::collection($d) ?? self::autoPayWord($d->autoPayCovers), 'state' => $d->autoPayCovers ? 'on' : 'off', 'url' => $d->actions['autoPay'] ?? null],
+            'auto_pay' => [...self::collection($d) ?? ['value' => self::autoPayWord($d->autoPayCovers, $d->invoiceLink['auto_pay'] ?? null)], 'state' => $d->autoPayCovers ? 'on' : 'off', 'url' => $d->actions['autoPay'] ?? null],
         ];
         $shown=array_filter(array_replace($sheet->slots, array_intersect_key($slots, $sheet->slots)));
         if ($due=$d->verification['due']??null) { $shown['verify_by']=['label'=>self::VERIFY_BY,'date'=>$due,'value'=>StaffTime::day($due)]; }
@@ -280,14 +280,17 @@ final class DomainPage
     public static function past(?int $daysLeft): bool { return $daysLeft !== null && $daysLeft < 0; }
     /** The expiry slot's name for both readers, by the days left. */
     public static function expiryLabel(?int $daysLeft): string { return self::past($daysLeft) ? 'Expired on' : 'Expires'; }
-    /** Whether Auto Pay covers the open invoice, in the invoice page's own words. */
-    private static function collection(OwnedDomain $d): ?string
+    /** The day Auto Pay charges the open invoice or tries it again, in the invoice page's own words; null without a planned day. */
+    private static function collection(OwnedDomain $d): ?array
     {
         $plan = $d->invoiceLink['collection'] ?? null;
         if (!$plan || !$d->autoPayCovers) { return null; }
-        return $plan['retry'] ? 'Next try '.StaffTime::day($plan['retry_day']) : StaffTime::day($plan['day']);
+        $day = $plan['retry'] ? $plan['retry_day'] : $plan['day'];
+        return ['value' => ($plan['retry'] ? 'Next try ' : 'Charges ').StaffTime::day($day), 'date' => $day];
     }
-    public static function autoPayWord(?bool $covers): string { return match ($covers) { true => 'On', false => 'Not for this invoice', null => 'Off' }; }
+    /** $standing: why Auto Pay does not collect this invoice (DomainStates::autoPayStanding). */
+    public static function autoPayWord(?bool $covers, ?string $standing = null): string
+    { return match ($covers) { true => 'On', false => match ($standing) { 'stopped' => 'Won’t try again', 'paused' => 'Paused', default => 'Not for this invoice' }, null => 'Off' }; }
     /** The invoice by its number with where it stands. Its action (DomainStates::renewalInvoice): pay and open link it, support asks for help unless the notice already does. */
     private static function invoice(OwnedDomain $d, DomainSheet $sheet): ?array
     {

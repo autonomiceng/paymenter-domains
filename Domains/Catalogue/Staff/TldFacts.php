@@ -2,7 +2,8 @@
 // Adapted from Enom 444f31c TldResource price preview; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Intent;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Intent, StaffCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CardFee;
 use Paymenter\Extensions\Servers\Domains\Holding\History\HistoryWords;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
@@ -153,13 +154,14 @@ final class TldFacts
     public static function pageSnapshot(Tld $t, StaffGrants $grants): array
     { return self::accountsPage($t,$grants)[1][$t->id]??self::snapshot($t,$grants); }
     /** One entry per registrar account that offers this TLD: the facts the page's price sections show. Each price is
-     * {value, money, cost, costMoney}: a money text, or a word that explains why there is none. Transfer is null while transfers are off.
-     * @return list<array{name:string,url:?string,demo:bool,pricing:string,holders:int,note:string,fix:?array{label:string,url:string},register:array,renew:array,transfer:?array}> */
+     * Each term has a price or the reason it is missing. Cost and profit need the costs grant. Transfer is null while transfers are off.
+     * @return list<array{seller:bool,selling:bool,name:string,url:?string,demo:bool,pricing:string,holders:int,note:string,fix:?array{label:string,url:string},register:array,renew:array,transfer:?array}> */
     public static function accounts(Tld $t, StaffGrants $grants): array
     {
         [$rows,$facts]=self::accountsPage($t,$grants);
         if($rows->isEmpty()){return [];}
         $out=[];
+        try{$fee=$grants->costs?CardFee::read():null;}catch(\DomainException|\InvalidArgumentException){$fee=null;}
         $said=$facts[$t->id]['sales']['reason']??null;
         foreach($rows as $row){
             $fact=$facts[$row->id];$prices=$fact['prices'];$own=(int)$row->id===(int)$t->id;$causes=[];$gap=false;
@@ -170,9 +172,13 @@ final class TldFacts
                 $gap=$gap||($state['cause']!==null&&in_array($state['value'],[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL,'Not for sale'],true));
                 return $state;
             };
-            $both=static function(string $action)use($price,$first,$grants):array{
+            $both=static function(string $action)use($price,$first,$grants,$fact,$fee):array{
                 $retail=$price($action);$cost=$grants->costs?$price($action,'cost'):null;
-                return ['value'=>(string)$retail['value'],'money'=>$retail['money'],'cost'=>$cost['value']??null,'costMoney'=>$cost['money']??false,'below'=>self::costNote($first($action))!==null];
+                $term=$first($action)['term']??1;
+                $offer=$fact['offers'][$action.':'.$term]??null;
+                $profit=$fee&&$retail['money']&&($cost['money']??false)&&$offer
+                    ?StaffCatalogue::margin($offer->staffRetail(),StaffCatalogue::currentCost($offer->observation()),$fee)['profit']:null;
+                return ['term'=>$term,'profit'=>$profit,'value'=>(string)$retail['value'],'money'=>$retail['money'],'cost'=>$cost['value']??null,'costMoney'=>$cost['money']??false,'below'=>self::costNote($first($action))!==null];
             };
             $transfers=Intent::transfersOn($fact['intent']??[],$fact['intent']??[]);
             $transfer=$first('transfer');$off=!($fact['unreadable']??false)&&!($fact['invalid_rule']??false)&&!$transfers&&($transfer['retail']??null)===null;
@@ -187,7 +193,8 @@ final class TldFacts
                     $url=match($kind){'default'=>\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::at(\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::PRICING),'account_defaults'=>\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::salesUrl(['account'=>(int)$row->server_id]),default=>\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource::getUrl('view',['record'=>$row])};
                     $fix=['label'=>$label,'url'=>$url];}catch(\Throwable){}
             }
-            $out[]=['name'=>(string)$row->server?->name,'url'=>RegistrarFacts::accountUrl((int)$row->server_id),'demo'=>(bool)$fact['demo'],
+            $out[]=['seller'=>($fact['seller']??null)===(int)$row->server_id,'selling'=>$fact['sales']['label']==='For sale',
+                'name'=>(string)$row->server?->name,'url'=>RegistrarFacts::accountUrl((int)$row->server_id),'demo'=>(bool)$fact['demo'],
                 'pricing'=>(string)$fact['pricing'],'holders'=>(int)$fact['holders'],'note'=>$note,'fix'=>$fix,'register'=>$register,'renew'=>$renew,'transfer'=>$transfer];
         }
         return $out;
@@ -221,7 +228,14 @@ final class TldFacts
     }
 
     /** Stored history labels, which are the action names staff saw, mapped to what changed. */
-    private const CHANGES=['Edit staff review'=>'Staff review changed','Edit card fee'=>'Card fee changed','Edit restore cost'=>'Restore cost changed','Edit default rule'=>'Default pricing changed','Edit default pricing'=>'Default pricing changed','Save TLD override'=>'Prices changed','Use default rule'=>'Switched to Default pricing',
+    private const CHANGES=[
+        'Edit reminder emails'=>'Reminder emails edited','Edit renewal schedule'=>'Renewal schedule edited',
+        'Edit renewal invoices'=>'Renewal invoices edited','Edit price freshness'=>'Price freshness edited',
+        'Test connection'=>'Connection tested','Edit API credentials'=>'API credentials changed',
+        'Edit call limits'=>'Call limits changed','Set up TLD sales'=>'Sales set up',
+        'Edit expiry reminder emails'=>'Reminder emails edited','Change early renewal'=>'Early renewal changed',
+        'Edit auto-renew invoices'=>'Renewal invoices edited','Change late renewal'=>'Late renewal changed',
+        'Edit staff review'=>'Staff review changed','Edit card fee'=>'Card fee changed','Edit restore cost'=>'Restore cost changed','Edit default rule'=>'Default pricing changed','Edit default pricing'=>'Default pricing changed','Save TLD override'=>'Prices changed','Use default rule'=>'Switched to Default pricing',
         'Select seller'=>'Registrar for new orders changed','Change registrar for new orders'=>'Registrar for new orders changed','Publish prices'=>'Prices published','Review TLD availability'=>'Terms changed',
         'Review lifecycle facts'=>'Grace and redemption changed','Sync TLD prices'=>'Prices synced',
         'catalogue_republish'=>'Prices published','catalogue_feed'=>'Prices synced','catalogue_facts'=>'Terms checked',
@@ -269,7 +283,10 @@ final class TldFacts
         $names=Staff::can('admin.users.view')?\App\Models\User::whereIn('id',array_column($rows,'actor_id'))->get(['id','first_name','last_name','email'])->mapWithKeys(fn($u)=>[$u->id=>trim($u->first_name.' '.$u->last_name)?:$u->email])->all():[];
         $by=static fn($r)=>$r['actor_id']===null?'System':($names[$r['actor_id']]??'Staff #'.$r['actor_id']);
         $at=static fn($r):string=>\Carbon\CarbonImmutable::parse($r['at'])->toIso8601String();
-        $line=static function($r)use($tldId,$ending,$by,$at){
+        // Older single-ending edits saved only the id. Resolve them together on the account page.
+        $ids=$tldId?[]:array_filter(array_column($rows,'tld_id'));
+        $endings=$ids?Tld::whereIn('id',$ids)->pluck('tld','id')->all():[];
+        $line=static function($r)use($tldId,$ending,$by,$at,$endings){
             $change=self::CHANGES[$r['action']]??($r['action']?:HistoryWords::UNREADABLE);
             if($r['action']==='Sync TLD prices'&&is_string($r['input']['ending']??null)){$change.=' for .'.$r['input']['ending'];}
             $detail=[];
@@ -285,7 +302,9 @@ final class TldFacts
                 }
             }
             if($r['action']==='Edit restore cost'){
-                $detail[]=implode(' → ',array_map(static fn($state)=>MoneyDisplay::charge($state['restore_cost']),[$r['before'],$r['after']]));
+                $values=array_unique(array_map(static fn($state)=>MoneyDisplay::charge($state['restore_cost']),[$r['before'],$r['after']]));
+                $detail[]=implode(' → ',$values);
+                if(count($values)===1){$change='Restore cost saved';}
             }
             if($r['action']==='Edit TLDs for sale'){
                 $change='Sales settings changed';$input=$r['input'];
@@ -311,9 +330,27 @@ final class TldFacts
                     $detail[]='For this account; affected TLDs were not recorded.';
                 }
             }
+            if(!$tldId){
+                $suffix=$endings[$r['tld_id']??0]??null;
+                if($r['action']==='Set up TLD sales'&&!empty($r['input']['rows'])){
+                    $change.=' for '.TldNames::summary(array_keys($r['input']['rows']),2);
+                }elseif($suffix!==null&&in_array($r['action'],['Save TLD override','Use default rule','Change registrar for new orders','Select seller','Publish prices'],true)){
+                    $change.=' for .'.$suffix;
+                }
+            }
             $phase=(string)$r['phase'];
-            if(str_ends_with($phase,'_requested')){$change.=': started';}elseif(str_ends_with($phase,'_refused')){$change.=': refused';}elseif($phase==='publication_completed'){$change.=': publishing finished';}
+            if(in_array($r['action'],['Pause or resume orders','Turn Registrar requests on or off'],true)){
+                $enabled=$r['after']['processing']??$r['input']['enabled']??null;
+                $change=$phase==='completed'&&is_bool($enabled)?'Registrar requests turned '.($enabled?'on':'off'):'Registrar requests';
+            }
+            if($r['action']==='Test connection'){
+                if($phase==='connection_requested'){$change='Connection test';}
+                if($phase==='connection_verified'){$detail[]='Passed';}
+                if($phase==='connection_unverified'){$detail[]='Failed';}
+            }
+            if(str_ends_with($phase,'_requested')){$change.=' started';}elseif(str_ends_with($phase,'_refused')){$change.=': refused';}elseif($phase==='publication_completed'){$change.=': publishing finished';}
             $reason=(string)($r['reason']??''); // Catalogue observation audits have no staff-entered reason.
+            if(in_array($reason,['Turned on','Turned off'],true)&&$change==='Registrar requests '.lcfirst($reason)){$reason='';}
             return ['time'=>$at($r),'change'=>$change,'reason'=>implode('. ',[...$detail,...($reason===''?[]:[$reason])]),'by'=>$by($r),...(isset($r['tld'])?['tld'=>(string)$r['tld']]:[])];
         };
         return array_map(static function($r)use($line,$by,$at){

@@ -449,7 +449,7 @@ class WhatYouSell extends Page implements HasTable
     /** A column whose cells show one line per registrar account. */
     private function lines(string $name,string $label,\Closure $line): LineColumn
     {
-        return LineColumn::make($name)->label($label)->marked(fn(OfferRow $record)=>$this->reads()->forSaleAt($record))
+        return LineColumn::make($name)->label($label)->marked(fn(OfferRow $record)=>$this->reads()->sellerAt($record))
             ->state(fn(OfferRow $record)=>array_map(fn(Tld $tld)=>$line($record,$tld),$this->reads()->lines($record)));
     }
     private static function amount(array $cell): string|HtmlString|null
@@ -458,7 +458,21 @@ class WhatYouSell extends Page implements HasTable
         $hint=$cell['hint']===null?'':' x-tooltip="{content:'.e(\Illuminate\Support\Js::from($cell['hint'])).',theme:$store.theme}"';
         return new HtmlString('<span class="domains-amount-'.e($cell['tone']??'plain').'"'.$hint.'>'.e($cell['text']).'</span>');
     }
-    /** Price, Cost and Profit for one sale. A registrar that can't do it says so in the middle one. */
+    /** Label the first visible amount of each kind, even when staff hide a column. */
+    private function amountKeys(string $action,string $field): \Closure
+    {
+        return function(OfferRow $record)use($action,$field): array {
+            $visible=$this->getTable()->getVisibleColumns();
+            return array_map(function(Tld $line)use($record,$visible,$action,$field): bool {
+                foreach(array_keys(SellTable::SALES) as $sale){
+                    if(isset($visible[$sale.'_'.$field])&&$this->reads()->limit($line,$sale)===null&&$this->reads()->amount($record,$line,$sale,$field)['text']!==null){return $sale===$action;}
+                }
+                return false;
+            },$this->reads()->lines($record));
+        };
+    }
+    private const PROFIT_HELP='Profit is the price shown minus each registrar’s cost and the estimated card fee. Green marks higher profit at that price. Switching can change the price. Red marks a loss.';
+    /** Cost, Price and Profit for one sale. A registrar that can't do it says so in the middle one. */
     private function moneyGroup(string $action): ColumnGroup
     {
         $column=fn(LineColumn $column)=>$column->alignEnd()->extraHeaderAttributes(['class'=>'domains-sell-'.$action])->extraCellAttributes(['class'=>'domains-sell-'.$action.' domains-sell-'.str($column->getName())->after('_')])
@@ -466,7 +480,7 @@ class WhatYouSell extends Page implements HasTable
         $amount=function(string $field)use($action):\Closure {
             return function(OfferRow $record,Tld $line)use($action,$field){
                 if($this->reads()->offersNothing($line)){return null;}
-                $shown=array_values(array_filter(['price','cost','profit'],fn(string $name)=>isset($this->getTable()->getVisibleColumns()[$action.'_'.$name])));
+                $shown=array_values(array_filter(['cost','price','profit'],fn(string $name)=>isset($this->getTable()->getVisibleColumns()[$action.'_'.$name])));
                 if(($limit=$this->reads()->limit($line,$action))!==null){return $field===$shown[intdiv(count($shown),2)]?new HtmlString('<span class="domains-amount-limit">'.e($limit).'</span>'):null;}
                 // The price stands with the registrar that sells the TLD, or would.
                 if($field==='price'){return $this->reads()->main($record)?->is($line)?self::amount($this->reads()->cell($record,$action,'price')):null;}
@@ -476,9 +490,9 @@ class WhatYouSell extends Page implements HasTable
             };
         };
         return ColumnGroup::make(SellTable::SALES[$action],[
-            $column($this->lines($action.'_price','Price',$amount('price')))->headerTooltip($action==='register'?'What customers pay for the chosen years. It can differ from the current pricing rule until prices are published.':null),
-            $column($this->lines($action.'_cost','Cost',$amount('cost')))->sortable(condition:fn()=>$action==='register'&&$this->years()===1,query:fn(Builder $query,string $direction)=>$query->orderBy('register_cost',$direction)),
-            $column($this->lines($action.'_profit','Profit',$amount('profit')))->headerTooltip($action==='register'?'Price minus the registrar’s cost and the card fee. Green is the highest of the registrars, red is a loss.':null),
+            $column($this->lines($action.'_cost','Cost',$amount('cost'))->phoneKeys($this->amountKeys($action,'cost')))->sortable(condition:fn()=>$action==='register'&&$this->years()===1,query:fn(Builder $query,string $direction)=>$query->orderBy('register_cost',$direction)),
+            $column($this->lines($action.'_price','Price',$amount('price')))->headerTooltip($action==='register'?'Saved price for the chosen years. It can still appear when sales are off. '.self::PROFIT_HELP:null),
+            $column($this->lines($action.'_profit','Profit',$amount('profit'))->phoneKeys($this->amountKeys($action,'profit')))->headerTooltip($action==='register'?self::PROFIT_HELP:null),
         ])->extraHeaderAttributes(['class'=>'domains-sell-'.$action]);
     }
     /** One registrar's place in the Status column: the TLD's sale state, or the mark that moves its new orders there. */
@@ -495,13 +509,13 @@ class WhatYouSell extends Page implements HasTable
     private ?bool $maySell=null;
     /** Each status is drawn once a page. @var array<string,string> */
     private array $badges=[];
-    /** An empty mark where the seller has a filled one. Staff who can't move orders see it without its button. */
+    /** Only staff who can move orders get a button. */
     private function sellMark(Tld $line): HtmlString
     {
         $mark='<svg viewBox="0 0 16 18" aria-hidden="true"><path d="M8 1 15 5v8l-7 4-7-4V5z"/></svg>';
         if(!($this->maySell??=SellHere::allowed())){return new HtmlString('<span class="domains-sell-mark">'.$mark.'<span class="domains-sr">Not the registrar for new orders</span></span>');}
         return new HtmlString('<button type="button" class="domains-sell-mark" aria-label="Sell .'.e($line->tld).' at '.e($this->reads()->name($line)).'" wire:click="mountAction(\'sellHere\','
-            .e(\Illuminate\Support\Js::from(['tld'=>$line->tld,'server'=>(int)$line->server_id])).')">'.$mark.'<span>Sell here</span></button>');
+            .e(\Illuminate\Support\Js::from(['tld'=>$line->tld,'server'=>(int)$line->server_id])).')"><span>Sell here</span></button>');
     }
     public function sellHereAction(): Action {return SellHere::action();}
     /** Another registrar sells a TLD now, so its row reads afresh. */

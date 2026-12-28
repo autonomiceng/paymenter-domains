@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__).'/Support/reserved-fixtures.php';
 require dirname(__DIR__).'/Support/reconciliation-fixture.php';
 require_once dirname(__DIR__).'/Support/renewal-holding.php';
+require_once dirname(__DIR__).'/Support/staff-panel.php';
 require_once dirname(__DIR__).'/Support/ae-pair-clock.php';
 $GLOBALS['pairedAeClock'] = $clock;
 require dirname(__DIR__).'/Support/ae-pair.php';
@@ -16,7 +17,10 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RenewalAuthority};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, OwnerAutoRenew};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
+use Paymenter\Extensions\Servers\Domains\Holding\{Customer\OwnedDomains, Identity\NativeDomainGuard};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
+use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 $nativeSuccessful = false;
 Queue::fake(); Mail::fake(); $reports = Exceptions::fake();
 $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']);
@@ -106,5 +110,23 @@ $scan();
 same([['create'], [], null, 'cancelled', false, 1], [$sent, $schedule(), Attempt::find($user, $invoice), $invoice->fresh()->status,
     $domain->fresh()->renewal_policy['owner_auto_renew'], count($reports->reported())],
     'A revocation before confirm ends the retry with its invoice');
+// A pause keeps the waiting try, and only the gateway's own final stop ends it. The customer page, the staff row and the gateway's record agree.
+require dirname(__DIR__, 2).'/Domains/routes/owned.php'; app('router')->getRoutes()->refreshNameLookups();
+$owner->set($user, $domain->id, true); $invoice = $billing->invoice($domain->id);
+$staff = staffUser(['admin.domains.view']);
+$answer = static function () use ($domain, $clock, $staff): array {
+    $page = (new OwnedDomains($clock, new OwnerPorts))->present($domain->fresh());
+    auth()->setUser($staff); $renewal = DomainDecisions::for($domain->fresh())['Renewal']['sub']; auth()->forgetUser();
+    $said = array_filter([null, 'stopped', 'paused'], static fn ($why) => str_contains($renewal, DomainPage::autoPayWord(false, $why)));
+    return [$page->autoPayCovers, $page->invoiceLink['auto_pay'] ?? null, DomainPage::slots($page, null, null)['auto_pay']['value'], array_values($said)];
+};
+same(RenewalState::Waiting, $schedule()['state'], 'The new invoice waits for its next try'); $waiting = $answer();
+same([true, null, []], [$waiting[0], $waiting[1], $waiting[3]], 'A waiting try is covered');
+$bundled = Gateway::withoutEvents(static fn () => Gateway::create(['name'=>'Bundled', 'extension'=>'Stripe', 'type'=>'gateway', 'enabled'=>false]));
+same([[false, 'paused', DomainPage::autoPayWord(false, 'paused'), ['paused']], RenewalState::Waiting], [$answer(), $schedule()['state']], 'Paused payments keep the waiting try');
+Gateway::withoutEvents(static fn () => $bundled->forceDelete());
+same($waiting, $answer(), 'The try has its day again once payments resume');
+for ($tries = 0; $schedule()['state'] === RenewalState::Waiting && $tries < 5; $tries++) { $scan(); }
+same([[false, 'stopped', DomainPage::autoPayWord(false, 'stopped'), ['stopped']], RenewalState::Stopped, 'pending'], [$answer(), $schedule()['state'], $invoice->fresh()->status], 'The last decline ends the tries');
 echo "paired case: renewal authority context, recheck, calendar, Auto-renew Off and unbound\n";
 $nativeSuccessful = true;

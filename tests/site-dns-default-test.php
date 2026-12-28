@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/dns-template.php';
 require __DIR__.'/Support/FakeDnsReader.php';
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\EditConfiguration;
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
 use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\NewDomainDns;
@@ -50,7 +51,7 @@ same(1,substr_count($settings->html(),e(SiteDnsDefault::MISSING)),'The step is s
 $settings->callAction(siteAction('siteDefault'),['profile'=>$default->id])->assertHasNoActionErrors();
 same($default->id,SiteDnsDefault::profile()->id,'setting.nameservers: Site settings save a single global reference');
 $edit = fn ($template) => \Livewire\Livewire::actingAs($manager)->test(
-    \Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\EditConfiguration::class, ['record'=>$template->id]);
+    EditConfiguration::class, ['record'=>$template->id]);
 $draft=$edit($default)->set('data.name','Preview name');
 $document = new DOMDocument;
 @$document->loadHTML($draft->html());
@@ -61,8 +62,12 @@ $button = $buttons->item(0);
 $form = $button?->hasAttribute('form') ? $document->getElementById($button->getAttribute('form'))
     : ($button ? $xpath->query('ancestor::form[1]', $button)->item(0) : null);
 same('save', $form?->getAttribute('wire:submit'), 'The visible submit button submits the editor form');
-$draft->set('data.nameservers', "ns1.preview.test\nns2.preview.test");
-same('Yes', panelRowValue($draft->html(),'New registrations'), 'Editing the default nameservers affects new registrations');
+$draft->assertSeeText(EditConfiguration::REGISTRATION_DNS_UNCHANGED)->assertDontSeeText(EditConfiguration::REGISTRATION_DNS_CHANGED);
+$previewServers = "ns1.preview.test\nns2.preview.test";
+$draft->set('data.nameservers', $previewServers)
+    ->assertSeeText(EditConfiguration::REGISTRATION_DNS_CHANGED)->assertDontSeeText(EditConfiguration::REGISTRATION_DNS_UNCHANGED);
+$edit($replacement)->set('data.nameservers', $previewServers)
+    ->assertSeeText(EditConfiguration::REGISTRATION_DNS_UNCHANGED)->assertDontSeeText(EditConfiguration::REGISTRATION_DNS_CHANGED);
 $edit($default)->set('data.nameservers', "ns1.edited.test\nns2.edited.test")->call('save')->assertHasNoErrors();
 same(['ns1.edited.test','ns2.edited.test'],SiteDnsDefault::profile()->nameservers,'Editing the selected default changes its nameservers');
 $stale = $edit($default)->set('data.nameservers', "ns1.stale.test\nns2.stale.test");

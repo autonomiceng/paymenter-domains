@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,Context,Edit,Intent,OfferState,Projection,Query,StaffCatalogue,StaffCommands,Writer};
 use Paymenter\Extensions\Servers\Domains\Models\Price;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
@@ -31,9 +32,9 @@ DB::table('domains_prices')->where('id',$p->id)->update([...costColumns(OfferSta
 // Route the existing preview renderer to this same real snapshot fixture.
 $probe=new ReflectionProperty(CallerRouting::class,'probe');$probe->setValue(null,[StaffCatalogue::class=>$source]);
 try{$html=(new ReflectionMethod(SettingsActions::class,'preview'))->invoke(null,$t->id,$rule)->toHtml();}finally{$probe->setValue(null,null);}
-$dom=new DOMDocument();$dom->loadHTML($html);
+$dom=new DOMDocument();$dom->loadHTML($html,LIBXML_NOERROR);
 $xpath=new DOMXPath($dom);
-$amount=static fn(string $action,int $term):string=>trim($xpath->evaluate('string(//tr[@data-price="'.$action.':'.$term.'"]/td[last()])'));
+$amount=static fn(string $action,int $term):string=>trim($xpath->evaluate('string(//tr[@data-price="'.$action.':'.$term.'"]/td[@data-retail])'));
 same('$8.99',$amount('transfer',1),'Show the calculated price with transfers turned off');
 same('$29.97',$amount('register',3),'Show the calculated price when the exact term cost is stale');
 same('$7.99',$amount('register',1),'Show the price that saving will publish for the fresh term');
@@ -62,6 +63,8 @@ $commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn(
 $r=new Review($actor->id,$binding->serverId,$t->id,'override',Review::ticket($actor->id,$binding->serverId,$t->id,'override',StaffCommands::stamp($binding->serverId,$t->id)),'Save supported terms');
 $commands->run($r,['mode'=>$rule['mode'],'markup'=>$rule['markup'],'round_up'=>$rule['round_up']]);
 same('7.99',Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::retail([$t->fresh()])[$t->id]['register:1']??null,'Save changes the fresh term just as the preview says');
+
+expect(str_contains(TldFacts::history($binding->serverId)[0]['change'], '.'.$t->tld),'A price edit names its ending in searchable account history');
 
 // Sync prices makes the account's next read due now, as asked by staff.
 Livewire::actingAs($actor)->test(WhatYouSell::class)->callAction('sync_prices_'.$binding->serverId)->assertHasNoActionErrors();

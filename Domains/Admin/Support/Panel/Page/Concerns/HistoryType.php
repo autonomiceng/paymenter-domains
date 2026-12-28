@@ -7,7 +7,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Table;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\HistoryTable;
-/** What happened to a record, newest first: the head, then the history table (Time, Change, Detail, By) with search
+/** What happened to a record, newest first: the head, then the history table (Change, Detail, By, Time) with search
  * and a By filter. The page supplies the events; the table, its columns and its empty line belong to the type. */
 trait HistoryType
 {

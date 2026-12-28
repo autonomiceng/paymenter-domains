@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\{SetUpSales,ViewTld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{SalesSetupReview, TldFacts};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Edit, OfferState, Query, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
@@ -42,7 +43,7 @@ $disabled = $singlePage();
 same((int) $other->server_id, (int) $disabled->get('draft.server'), 'Setup starts with an enabled registrar');
 $accountDom = new DOMDocument();
 $accountDom->loadHTML($disabled->html(), LIBXML_NOERROR | LIBXML_NOWARNING);
-same(1, (new DOMXPath($accountDom))->query('//input[@type="radio" and @disabled and @value="'.$target->server_id.'"]')->length,
+same(1, (new DOMXPath($accountDom))->query('//option[@disabled and @value="'.$target->server_id.'"]')->length,
     'The disabled registrar cannot be selected');
 Server::whereKey($target->server_id)->update(['enabled'=>true]);
 $detail = $singlePage()->call('mountAction', 'cancel')
@@ -126,6 +127,8 @@ same('26.50', $setup->get('outcome.outcomes.com.prices.register:3.after'), 'The 
 same('10.50', $setup->get('outcome.outcomes.com.prices.transfer:1.after'), 'Confirmation publishes the refreshed amount');
 same([], $setup->get('previousReview'), 'Confirmation clears the comparison');
 same($initialKeys + 1, $reviewCount(), 'The confirmed review is used once');
+$change = TldFacts::history($target->server_id)[0]['change'];
+expect(str_contains($change, '.com') && !str_contains($change, '.net'), 'Account history identifies the saved ending and excludes the refused one');
 $setup->assertDontSeeHtml('wire:click="reviewChanges"')->assertDontSeeHtml('wire:click="save"');
 // Use a real Enom terms refusal and keep the other account's working sale.
 Auth::setUser($staff);
@@ -140,6 +143,17 @@ $allowed->set('draft', [...$allowed->get('draft'), ...$draft])->call('reviewChan
 $planned = $allowed->get('review.rows.com');
 same((int) $other->server_id, $planned['seller_before'], 'The alternate registrar takes new orders');
 same('ready', $planned['status'], 'The same pricing proposal is initially eligible');
+
+// A saved checkout plan survives a pause or a shorter maximum registration term.
+$retail = $planned['previous_retail'] + ['register:3' => '26.50'];
+$currentPrices = static fn(array $sales) => array_column(SalesSetupReview::priceRows(
+    [...$planned, 'previous_retail' => $retail, 'previous_sales' => $sales],
+    ['register:1', 'register:3', 'transfer:1', 'renew:1'], [], false, true, false
+), 'now', 'key');
+same(['register:1' => '$'.$retail['register:1'], 'register:3' => null, 'transfer:1' => null, 'renew:1' => '$'.$retail['renew:1']],
+    $currentPrices(['register:1' => $planned['previous_sales']['register:1']]), 'Only the live term and the existing annual renewal have current prices');
+same(['register:1' => null, 'register:3' => null, 'transfer:1' => null, 'renew:1' => '$'.$retail['renew:1']],
+    $currentPrices([]), 'Pausing new sales leaves the current renewal for existing domains');
 
 $facts = OfferState::decode($target->fresh()->catalogue_facts);
 $facts['autoRenewOnly'] = true;

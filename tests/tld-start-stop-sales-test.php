@@ -35,7 +35,7 @@ same(['transfer'],json_decode($t->fresh()->catalogue_intent,true)['stops'],'Star
 same(false,$offer('transfer')->available,'Transfers stay closed after Start selling');
 // For sale: no Start selling; Stop selling ends new orders and keeps renewals.
 $page->assertActionVisible('stop_selling');
-same('For sale',$head($page),'The head says For sale and nothing else');
+expect(str_starts_with($head($page),'For sale'),'The head shows the new sale state before the terms');
 $page->mountAction('stop_selling')->callMountedAction()->assertHasNoActionErrors()->assertNotified('Change recorded');
 $catalogue=StaffCatalogue::routed();$current=$t->fresh();
 same([false,true,false],array_map(fn($key)=>$catalogue->setting($current,$key),['register','renew','transfer']),'sale.stop: Stop selling keeps renewals');

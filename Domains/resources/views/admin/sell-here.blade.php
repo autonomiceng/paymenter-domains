@@ -13,7 +13,7 @@
             @foreach ($plan['prices'] as $sale => $price)
                 @php
                     [$was, $now] = [$money($price['was']), $price['refused'] === null ? $money($price['price']) : null];
-                    [$from, $to] = [SellTable::tone($price['from'], $price['to']), SellTable::tone($price['to'], $price['from'])];
+                    [$from, $to] = [SellTable::tone($price['from']), SellTable::tone($price['to'], $price['from'])];
                 @endphp
                 <tr>
                     <th scope="row">{{ SellTable::SALES[$sale] }}</th>

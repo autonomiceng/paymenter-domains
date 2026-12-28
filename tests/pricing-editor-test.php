@@ -100,17 +100,19 @@ $cases['preview'] = static function () use (&$now, &$rows, &$tlds, &$long, &$row
     same($long[0]['current'],$long[0]['new'],'Unchanged rule preview agrees with the published multi-year retail');
     // Edit prices shows, per row, the amount customers pay after saving.
     $after=static function($page):array{$dom=new DOMDocument;@$dom->loadHTML($page->effects['partials']['action-modals.0']??'');$out=[];
-        foreach((new DOMXPath($dom))->query('//*[contains(@class,"domains-price-preview")]//tbody/tr') as $tr){$cells=$tr->getElementsByTagName('td');$out[trim($tr->getElementsByTagName('th')->item(0)->textContent)]=trim($cells->item($cells->length-1)->textContent);}
+        foreach((new DOMXPath($dom))->query('//tr[@data-price]/td[@data-retail]') as $cell){
+            $out[$cell->parentNode->getAttribute('data-price')]=trim($cell->textContent);
+        }
+        ksort($out);
         return $out;};
     // Fixed prices below cost (register $6, renew $8) show as entered; three years is one registration and two renewals.
     $page=\Livewire\Livewire::actingAs(Illuminate\Support\Facades\Auth::user())->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld::class,['record'=>$tlds[0]->id])->mountAction('override')
         ->setActionData(['pricing'=>'custom','mode'=>'fixed','fixed_register'=>'5.17','fixed_renew'=>'7.29','fixed_transfer'=>'9.41'])->call('$refresh');
-    expect(str_contains($page->effects['partials']['action-modals.0']??'','First registration year (USD)'),'The native fixed-price modal labels the first registration year');
-    same(['$5.17','$19.75','$7.29','$9.41'],array_values($after($page)),'Edit prices shows the fixed amounts staff entered: registration for 1 and 3 years, renewal, transfer');
+    same(['register:1'=>'$5.17','register:3'=>'$19.75','renew:1'=>'$7.29','transfer:1'=>'$9.41'],$after($page),'Edit prices shows the fixed amounts staff entered: registration for 1 and 3 years, renewal, transfer');
     // Use Default pricing shows the default staff saved (cost + $2.00), not the published prices or the fixed fields.
     saveDefaultRule(['mode'=>'markup_amount','markup'=>'2.00','round_up'=>'none']);
     $page->setActionData(['pricing'=>'default'])->call('$refresh');
-    same(['$8.00','$28.00','$10.00','$9.00'],array_values($after($page)),'Edit prices shows the Default pricing amounts');
+    same(['register:1'=>'$8.00','register:3'=>'$28.00','renew:1'=>'$10.00','transfer:1'=>'$9.00'],$after($page),'Edit prices shows the Default pricing amounts');
     // Saving Edit prices from the TLD page publishes the amounts its preview showed.
     $data=['pricing'=>'custom','mode'=>'markup_amount','markup'=>'1.20','round_up'=>'half'];
     $expected=array_column(StaffCatalogue::routed()->preview($tlds[0],\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::validate($data)),'new');

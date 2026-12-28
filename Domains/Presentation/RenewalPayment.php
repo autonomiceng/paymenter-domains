@@ -16,9 +16,8 @@ final class RenewalPayment
             return ['text' => rtrim('Online renewal is closed. '.$text.' '.($ticket['label'] ?? '')), 'link' => $ticket['label'] ?? null, 'url' => $ticket['url'] ?? null];
         }
         if ($on && !$domain->invoicesScheduled) { return ['text' => self::PAUSED, 'link' => null]; }
-        if ($domain->autoPayCovers && ($line = $domain->invoiceLink['collection']['card']['service'] ?? null)) {
-            return ['text' => $line, 'link' => null];
-        }
+        // The Auto Pay slot gives the day of a planned charge, so the row only names its card.
+        if ($card = self::plannedCard($domain)['name'] ?? null) { return ['text' => $card, 'link' => null]; }
         // An issued invoice says in its own slots how it is paid.
         if (!$on || $domain->complimentary || DomainPage::invoiceState($domain) !== null) { return ['text' => '', 'link' => null]; }
         $pays = isset($domain->actions['autoPay']);
@@ -27,6 +26,12 @@ final class RenewalPayment
         $link = $pays ? ($domain->autoPayAccount ? 'Manage Auto Pay' : 'Turn on Auto Pay') : null;
         return ['text' => rtrim('We’ll email you an invoice. '.$link), 'link' => $link];
     }
+    /** The card of a planned Auto Pay charge as the host describes it (config domains.renewal_card): its name, and a warning when it may be declined. */
+    private static function plannedCard(OwnedDomain $domain): array
+    { return $domain->autoPayCovers ? $domain->invoiceLink['collection']['card'] ?? [] : []; }
+    /** Why the planned charge may be declined, said under the head where the invoice and its Auto Pay day are. */
+    public static function cardWarning(OwnedDomain $domain): ?string
+    { return self::plannedCard($domain)['warning'] ?? null; }
     /** The customer turned Auto-renew off and we paused renewal invoices, so turning it on would do nothing yet. */
     public static function turnOnPaused(OwnedDomain $domain): bool
     { return $domain->autoRenew !== [] && !$domain->autoRenew['enabled'] && !$domain->invoicesScheduled; }

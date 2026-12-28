@@ -133,6 +133,10 @@ final class DomainStates
     /** Whether the linked method covers the open renewal invoice. Null without a payable invoice or a linked method, or when it can't be read. */
     public static function autoPay(Domain $d, ?DomainState $state, Clock $clock): ?bool
     { return ($state?->invoiceLink['action'] ?? null) === 'pay' && RenewalAutoPay::ready($d->service) ? (new AutoPayAuthorization($clock))->collects($state->invoiceLink['id']) : null; }
+    /** Why Auto Pay does not collect the open renewal invoice, when autoPay() says it does not: paused while the gateway takes no payments,
+     * stopped after a decline it will not follow up, and null when it was never going to or the pause can't be read. */
+    public static function autoPayStanding(?DomainState $state): ?string
+    { return match (rescue(static fn () => \Paymenter\Extensions\Servers\Domains\Money\StripeGateway::paused())) { true => 'paused', false => ($state?->cycle['declined'] ?? false) ? 'stopped' : null, default => null }; }
     /** cycle() for a page: unreadable renewal settings show no renewal invoice, since the status already says we are checking the domain. */
     private static function readCycle(Domain $d, DomainStateInputs $in, \DateTimeImmutable $now): array
     { try { return RenewalStop::policy($d) === null ? [] : self::cycle($d, $in, $now); } catch (\Throwable) { return ['current' => ['status' => 'review']]; } }

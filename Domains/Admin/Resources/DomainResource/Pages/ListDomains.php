@@ -29,7 +29,7 @@ class ListDomains extends RecordListPage
     /** The list's Open alerts filter and the menu count name the same domains; opening the list refreshes the count. */
     public function mount(): void { parent::mount(); NavigationCount::forget('domains'); }
     public function getBreadcrumbs(): array { return []; }
-    public function getSubNavigation(): array { return StaffTabs::domains('All domains'); }
+    public function getSubNavigation(): array { return StaffTabs::domains('Domains'); }
     protected function head(): Head { return Head::make('Domains', Reader::Staff); }
     /** Each held registrar account says what its paid orders wait for, with its request. A section starts with its one
      * notice, so each account gets its own section. */

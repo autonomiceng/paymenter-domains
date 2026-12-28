@@ -140,8 +140,39 @@ final class SalesSetupReview
             $row['reason'] === StaffCommands::PRICE_UNREADABLE => 'Saved price unreadable',
             ($price['reason'] ?? null) === 'unknown_price' => 'No cost read',
             ($price['reason'] ?? null) === 'provider_disabled' => 'Registrar does not offer this term',
-            default => 'Not set',
+            default => 'No price set',
         };
+    }
+
+    /** Only live terms have a current price. Existing domains keep their annual renewal when new sales pause. */
+    public static function priceRows(array $row, array $terms, array $previous, bool $revised, bool $costs, bool $result): array
+    {
+        $items = [];
+        foreach ($terms as $term) {
+            $price = $row['prices'][$term] ?? [];
+            $now = $term === 'renew:1' ? ($row['previous_retail'][$term] ?? null) : ($row['previous_sales'][$term] ?? null);
+            $amount = Fact::money($price['after'] ?? null)?->text;
+            $was = Fact::money($previous[$term]['after'] ?? null)?->text;
+            $notes = [];
+            if ($revised && $was !== $amount) { $notes[] = 'Previously proposed '.($was ?? 'no price').'.'; }
+            $reason = $price['reason'] ?? null;
+            if ($row['status'] === 'blocked') { $notes[] = 'Not sold'; }
+            elseif ($amount !== null && !$price['available'] && !($reason === 'account_unavailable' && $row['account_off'])
+                && ($result || !self::waits($reason) || self::saleState($row) !== State::Checking)) {
+                $notes[] = self::priceNote($term, $reason, self::accountOff($row)) ?? 'Not sold';
+            }
+            $items[] = [
+                'key'=>$term, 'label'=>match ($term) {
+                    'register:1'=>'Registration', 'renew:1'=>'Renewal', 'transfer:1'=>'Transfer',
+                    default=>substr($term, strlen('register:')).' years',
+                },
+                'cost'=>$costs ? Fact::money($price['cost'] ?? null)?->text : null,
+                'now'=>Fact::money($now)?->text, 'price'=>$amount,
+                'missing'=>$amount !== null ? null : (in_array($reason, ['unsupported_term','provider_disabled'], true) ? 'Not offered' : self::missingDraft($row, $price)),
+                'profit'=>$costs ? ($price['profit'] ?? null) : null, 'note'=>implode(' ', $notes),
+            ];
+        }
+        return $items;
     }
 
     /** Compare prices offered at the two reviews of the same draft. A missing cost field can also mean access changed. */

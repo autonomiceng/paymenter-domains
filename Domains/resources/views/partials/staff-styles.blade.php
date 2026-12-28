@@ -3,6 +3,9 @@
 .tippy-box[data-theme~="domains-help"]:not([data-theme~="light"]){--tooltip-bg:var(--panel-card-2)}
 {{-- Filament reverses end-aligned footers. Keep the configured Cancel-first DOM and keyboard order visible. --}}
 .domains-dialog .fi-modal-footer:is(.fi-align-end,.fi-align-right) .fi-modal-footer-actions{flex-direction:row;justify-content:flex-end}
+{{-- Leave space for the sticky actions when the browser reveals a required field. --}}
+.fi-modal-has-sticky-footer .domains-dialog{scroll-padding-block:3rem 7rem}
+@media(max-width:639px){.fi-modal-has-sticky-footer .domains-dialog:not(.domains-price-dialog){scroll-padding-block-end:11rem}}
 {{-- A full-screen form reads as one column, with its buttons under the fields. Filament gives it no scrolling of its own. --}}
 .fi-width-screen>.fi-modal-window-ctn>.domains-dialog{overflow-y:auto}
 .fi-width-screen>.fi-modal-window-ctn>.domains-dialog :is(.fi-modal-header,.fi-modal-content,.fi-modal-footer){max-width:var(--container-2xl);width:100%;margin-inline:auto}
@@ -49,10 +52,46 @@
 .domains-sell-table .fi-ta-table td .fi-ta-text-has-descriptions.fi-align-end{justify-content:end}
 .domains-sell-table .fi-ta-text-description{white-space:nowrap;font-size:13px}
 .domains-sell-table .domains-demo-tag{margin-inline-start:.375rem;padding:1px 4px;border-radius:.25rem;font-size:.75rem}
-.domains-price-preview table{width:100%;font-variant-numeric:tabular-nums}
-.domains-price-preview table :is(th,td){text-align:end;white-space:nowrap;padding:.375rem .5rem}
-.domains-price-preview table th:first-child{text-align:start}
-@media(max-width:639px){.domains-price-preview table :is(th,td){padding-inline:.25rem}.domains-price-preview table th{white-space:normal}}
+.domains-price-preview{overflow-x:auto}
+.domains-price-preview table{width:100%;font-variant-numeric:tabular-nums;font-size:14px;line-height:20px}
+.domains-price-preview table :is(th,td){text-align:end;white-space:nowrap;padding:9px 6px;border-block-start:1px solid var(--panel-line-soft,color-mix(in srgb,currentColor 14%,transparent));font-weight:400}
+.domains-price-preview table tr>:first-child{text-align:start;padding-inline-start:2px}
+.domains-price-preview .domains-price-head th{font-size:13px;color:var(--panel-fg-2,inherit)}
+.domains-price-preview table .domains-price-value,.domains-price-preview table .domains-price-gain{font-weight:600}
+.domains-price-loss{color:var(--danger-600)}
+.dark .domains-price-loss{color:var(--danger-400)}
+.domains-price-preview .domains-price-gain{color:var(--panel-ok,var(--success-600))}
+.domains-price-preview table :is(.domains-price-account,.domains-price-note){white-space:normal;overflow-wrap:anywhere;padding-block:12px}
+.domains-price-preview table .domains-price-note{font-size:13px;padding-block-start:0;border:0}
+.domains-price-seller{float:inline-end;font-size:13px}
+.domains-price-terms summary{cursor:pointer;padding-block:12px;border-top:1px solid var(--panel-line-soft,currentColor)}
+.domains-price-terms summary:focus-visible{outline:2px solid var(--primary-500)}
+.domains-panel-partial>.domains-price-preview{padding-inline:24px}
+.fi-modal-window.domains-dialog.domains-price-dialog .fi-modal-footer .fi-modal-footer-actions{flex-direction:row;justify-content:flex-end}
+.domains-price-dialog .fi-modal-icon-ctn{display:none}
+.domains-price-dialog .fi-modal-content .fi-sc{row-gap:12px}
+.domains-price-dialog .fi-modal-content .fi-fo-field{gap:6px}
+.domains-price-dialog .fi-modal-content .fi-fo-field-label{font-size:13px}
+.domains-price-dialog .fi-modal-content .domains-price-terms summary{padding-block:8px}
+.domains-fee-pair>.fi-sc{align-items:end}
+.domains-price-preview .domains-help-beside>.fi-icon-btn.domains-help{min-width:22px;width:22px;height:22px;min-height:22px;margin:0}
+.domains-price-preview .domains-help-beside{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;padding:0}
+.domains-price-preview table .domains-price-account .fi-link{min-height:0}
+.domains-price-preview table .domains-price-account .domains-sub{margin-top:3px}
+.fi-modal-window.domains-dialog.domains-price-dialog .fi-modal-footer .fi-modal-footer-actions>*{width:auto}
+@media(max-width:639px){
+    .domains-panel-partial>.domains-price-preview{padding-inline:12px}
+    .domains-price-dialog .domains-price-preview{margin-inline:-12px}
+    .domains-price-dialog .domains-price-preview table :is(th,td){padding-inline:2px;font-size:12.5px}
+    .domains-price-dialog .fi-modal-content>.fi-sc{row-gap:10px}
+    .domains-price-dialog .fi-modal-content .fi-fo-field{gap:4px}
+    .domains-price-dialog .fi-modal-header{padding-block-start:16px}
+    .domains-price-dialog .fi-modal-content .fi-fo-field .fi-fo-radio{gap:8px}
+    .domains-price-preview table :is(th,td){padding-inline:3px;font-size:13px}
+    .domains-price-preview table th,.domains-price-preview table td[colspan]{white-space:normal}
+    .domains-price-preview table .domains-price-head th{font-size:12px}
+    .domains-price-preview table .domains-help-beside{gap:2px;white-space:nowrap}
+}
 {{-- Columns size to content. Values and people's names stay whole on one line, and only a linked
    name or note shortens with "..." (the record it opens shows it in full). --}}
 .domains-line{display:block;white-space:nowrap}
@@ -79,7 +118,7 @@ a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-l
 [data-domains-table] .fi-ta-row>td :is(.fi-ta-text,.fi-ta-text-item,.domains-panel-val){line-height:20px}
 .fi-ta-row:hover .domains-identity{text-decoration:underline;text-underline-offset:3px}
 [data-domains-table] .domains-identity .domains-panel-val>:not(.domains-panel-sub) :is(.domains-panel-fact,.domains-panel-plain),[data-domains-table] .domains-identity .domains-panel-val>:is(.domains-panel-fact,.domains-panel-plain){color:inherit;font-weight:inherit}
-.domains-form-end{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin-top:24px}
+.fi-ac.domains-form-end{display:flex;flex-flow:row wrap;justify-content:flex-start;align-items:center;gap:12px}
 [data-domains-table] .fi-ta-header-cell{white-space:nowrap}
 {{-- A linked name or note keeps its full width while the row has room, and shortens with '...' only when it has none. --}}
 [data-domains-table] td:has(a .domains-list-note)>*{display:grid;grid-template-columns:minmax(0,max-content)}
@@ -299,21 +338,57 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .fi-modal-window.domains-template-dialog{width:100%;max-width:30rem}
 .fi-modal-window.domains-template-dialog .fi-modal-footer-actions{justify-content:flex-end}
 .domains-template-editor{padding:clamp(1rem,2vw,1.5rem)}
-.domains-template-editor-footer{justify-content:flex-end;padding:1rem}
+.domains-template-editor-footer{padding:1rem clamp(1rem,2vw,1.5rem)}
 {{-- Template names end where the New registrations value starts (24px padding + 156px label + 16px gap = 196px, less
    the cells' 20px and 6px padding), so Nameservers lines up under it. Long names wrap. Enabled keeps a gutter. --}}
 .domains-template-list .fi-ta-row>td:first-child .domains-panel-val{width:164px;white-space:normal;overflow-wrap:anywhere}
 .domains-template-list .fi-ta-header-cell-enabled,.domains-template-list .fi-ta-cell-enabled .fi-ta-text{padding-inline-start:24px}
-{{-- The shared table pins its first cell. Leave room on a phone for the cells scrolling past it. --}}
-@media(max-width:39.99rem){
-  .domains-dialog.domains-template-dialog .fi-modal-footer .fi-modal-footer-actions{flex-direction:column;align-items:stretch}
-  .domains-template-list .fi-ta-row>td:first-child .domains-panel-val{width:9rem}
-  {{-- Template and Default fill the first screen; the rest scrolls in, a nameserver summary on two lines at most. --}}
-  .domains-template-list .fi-ta-cell-nameservers .domains-panel-val{white-space:normal;width:12rem}
+.domains-cell-details{white-space:normal;overflow-wrap:anywhere}
+.domains-cell-details summary{cursor:pointer}
+.domains-cell-details summary .domains-panel-val{display:inline}
+.domains-price-review>section{padding-block:12px;border-top:1px solid var(--panel-line-soft,currentColor)}
+.domains-price-review :is(h3,p:not(:empty)){margin-block:6px}
+.domains-price-review h3{font-weight:600}
+.domains-template-editor:has(.domains-form-end){padding-top:0}
+.domains-template-editor .domains-price-review{border-top:1px solid var(--panel-line-soft,currentColor);padding-top:6px}
+.domains-template-editor .domains-sales-actions>.fi-sc{gap:12px}
+.domains-template-editor .domains-space+.domains-form-end{margin-top:16px}
+.domains-price-fields .fi-sc,.domains-template-editor .fi-sc{row-gap:12px}
+.domains-page-history .fi-ta-cell-change .fi-ta-text{font-weight:500}
+.domains-page-history .fi-ta-cell-reason .fi-ta-text{overflow-wrap:anywhere}
+@media(min-width:40rem){
+    :is(.domains-price-fields,#template-editor,.domains-price-dialog) .fi-fo-field:not(.fi-fo-checkbox-wrp,.domains-sales-actions *,.domains-fee-pair *){display:grid;grid-template-columns:156px minmax(0,1fr);gap:12px 16px;align-items:center}
+    :is(.domains-price-fields,#template-editor,.domains-price-dialog) .fi-fo-field>.fi-fo-field-content-ctn{grid-column:2}
+    .domains-sales-actions{display:grid;grid-template-columns:156px minmax(0,1fr);gap:16px;align-items:center}
+    .domains-template-editor .domains-sales-actions>.fi-sc{display:flex;gap:24px}
+    .domains-sales-actions::before{content:"What to sell";color:var(--panel-fg-2,inherit)}
 }
-{{-- Template usage and save effects have full sentences within a narrow rail. --}}
-.domains-template-detail .domains-rail .domains-panel-row{grid-template-columns:minmax(0,1fr) auto}
-.domains-template-detail .domains-rail .domains-panel-row-k{grid-column:1/-1}
-.domains-template-detail .domains-rail .domains-panel-row-v{min-width:0;overflow-wrap:anywhere}
+@media(max-width:39.99rem){
+    .domains-form-end>.domains-sub{order:-1;width:100%}
+    .domains-template-editor .domains-price-preview{margin-inline:-5px}
+    .domains-template-editor .domains-price-preview table :is(td,th){padding-inline:2px;font-size:12.5px}
+    .domains-page-history .fi-ta-table>thead>tr{align-items:center}
+    .domains-dialog.domains-template-dialog .fi-modal-footer .fi-modal-footer-actions{flex-direction:column;align-items:stretch}
+    :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table,
+    :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table>tbody{display:block;width:100%;min-width:0}
+    :is(.domains-template-list,.domains-registrar-list) .fi-ta-table>thead{position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}
+    .domains-page-history .fi-ta-table>thead,.domains-page-history .fi-ta-table>thead>tr{display:flex;justify-content:space-between;width:100%}
+    .domains-page-history thead tr>:is(.fi-ta-header-cell-reason,.fi-ta-header-cell-by){display:none}
+    :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table .fi-ta-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px 16px;align-items:center}
+    :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table .fi-ta-row>td.fi-ta-cell{position:static;min-width:0;width:auto!important;height:auto!important;padding:0!important;grid-column:1/-1;white-space:normal;animation:none}
+    :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table .fi-ta-row>td .fi-ta-text{min-height:0;white-space:normal;overflow-wrap:anywhere;padding:0;line-height:21px}
+    :is(.domains-template-list,.domains-registrar-list) .fi-ta-table .fi-ta-row>td .domains-panel-val{width:auto;white-space:normal;overflow-wrap:anywhere}
+    :is(.domains-template-list,.domains-registrar-list) .fi-ta-table .fi-ta-row>td.fi-ta-cell-name{grid-area:1/1}
+    :is(.domains-template-list,.domains-registrar-list) .fi-ta-table .fi-ta-row>td:is(.fi-ta-cell-status,.fi-ta-cell-enabled){grid-area:1/2;justify-self:end}
+    :is(.domains-template-list,.domains-registrar-list) .fi-ta-table .fi-ta-row>td[data-label]:not(.fi-ta-cell-name,.fi-ta-cell-status,.fi-ta-cell-note,.fi-ta-cell-enabled){display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+    :is(.domains-template-list,.domains-registrar-list) .fi-ta-table td[data-label]:not(.fi-ta-cell-name,.fi-ta-cell-status,.fi-ta-cell-note,.fi-ta-cell-enabled)::before{content:attr(data-label);color:var(--panel-fg-2,inherit);font-size:13px}
+    :is(.domains-template-list,.domains-registrar-list) .fi-ta-table td .fi-ta-col{width:auto;min-width:0}
+    .domains-template-list .fi-ta-cell-nameservers{flex-direction:column;gap:3px!important}
+    .domains-registrar-list .fi-ta-table .fi-ta-actions{justify-content:flex-end;padding:4px 0 0}
+    .domains-page-history .fi-ta-table .fi-ta-row{padding-block:10px}
+    .domains-page-history .fi-ta-table .fi-ta-row>td:is(.fi-ta-cell-time,.fi-ta-cell-by) .fi-ta-text{font-size:13px;color:var(--panel-fg-2,inherit)}
+    .domains-page-history .fi-ta-table .fi-ta-row>td.fi-ta-cell-by{grid-column:1}
+    .domains-page-history .fi-ta-table .fi-ta-row>td.fi-ta-cell-time{grid-column:2}
+}
 </style>
 @include('domains::partials.domain-name-styles')
