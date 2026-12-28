@@ -38,7 +38,7 @@ class ViewOperation extends RecordDetailPage
         try { $test=$domain!==null&&DomainDecisions::test($domain); } catch (DecryptException) { $test=false; }
         $head=Head::make(Labels::action($op->action).' request #'.$op->id,Reader::Staff)->tag(OperationResource::demo($op),$test)
             ->state(RequestRows::state(RequestFacts::status($op,true,$op->domain),$op),'request-'.$op->id);
-        if ($op->action==='auth_code_email' && $op->safe_code==='management_staff_failed') {
+        if ($op->action==='auth_code_email' && \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence::staffFailed($op)) {
             $name=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::displayName($op->registrar_key)??'The registrar';
             $head->detail($name.' didn’t confirm the email. Ask the customer if it arrived.');
         }

@@ -465,6 +465,10 @@ final class DomainDecisions
                 return ['text'=>$text,'request'=>null,'waiting'=>true,'tone'=>null,'state'=>$state];
             });
         }
+        if ($section==='auth_code_email' && ($row['plain']??null)===RequestStatus::EMAIL_NOT_CONFIRMED) {
+            return ['text'=>'Last code email not confirmed. Ask the customer if it arrived.', 'request'=>null,
+                'waiting'=>false,'tone'=>'warning','emailRequest'=>$row['id']];
+        }
         $stopped=isset($row['outcome']); $request=$stopped&&$row['id']===$named?$row['id']:null;
         $text=$stopped?StaffDomainStatus::sentence($row['outcome']).($request===null?'':' Check request #'.$request.'.'):str_replace(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::ENTER_CODE,'',$row['text']);
         // A stopped change failed, or needs a check when the registrar never confirmed it; it never reads as done.

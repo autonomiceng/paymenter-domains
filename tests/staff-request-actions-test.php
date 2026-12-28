@@ -187,6 +187,8 @@ app(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class)->creditR
 same(0,ReturnOutcome::of($op->fresh())->pending(),'The gateway return finished');
 same(null,OperationActions::refundPending($op->fresh(),'guard_refused'),'A completed gateway return needs no retry warning');
 same($sends,MoneyReceiptGateway::$sends,'Completion reuses the same return');
+Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$op->domain_id])
+    ->assertSee('Reviewed current evidence')->assertSee('Request #'.$op->id)->assertSee('Cancelled by');
 echo "Completed refunds do not show an unfinished refund warning.\n";
 };
 $cases['completed-request']=static function()use($fixture):void{extract($fixture);

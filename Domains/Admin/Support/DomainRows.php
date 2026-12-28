@@ -16,10 +16,15 @@ final class DomainRows
     {
         [$sub, $link] = RegistrarRows::line($fact['sub'] ?? null, 'row_'.substr(md5($label), 0, 6));
         $alert = $fact['value'] !== null && in_array($fact['tone'] ?? null, ['danger', 'warning'], true) && $sub !== null;
-        $row = Row::make($shown ?? $label, self::value($fact, $alert ? null : $sub))->key('fact_'.md5($label));
+        $value = self::value($fact, $alert ? null : $sub);
+        if (in_array($label, ['Service','Registrar'], true)) { $value = $value->linked($fact['url'] ?? null); }
+        $row = Row::make($shown ?? $label, $value)->key('fact_'.md5($label));
         if ($alert) { $row->result(Value::state($fact['tone'] === 'danger' ? State::Failed : State::NeedsReview, Reader::Staff, $sub)); }
         $progress = $fact['progress'] ?? null;
         $request = ($progress['waiting'] ?? false) && $progress['text'] === ManagementProgress::SLOW && ($url = \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request' => $progress['delayed'] ?? null])) !== null ? Sheet::link('row_request', 'Open request #'.$progress['delayed'], $url) : null;
+        if (isset($progress['emailRequest']) && ($url = \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request'=>$progress['emailRequest']]))) {
+            $request = Sheet::link('code_request', 'Request #'.$progress['emailRequest'], $url);
+        }
         if (is_array($progress)) { self::progress($row, $progress, $alert, $besideAction, $request !== null); }
         if (isset($fact['registrarWarning'])) { $row->result(Value::state(State::NeedsReview, Reader::Staff, $fact['registrarWarning'])); }
         $actions = array_values(array_filter([...$actions, $link, $request]));
