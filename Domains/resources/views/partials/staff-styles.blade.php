@@ -118,7 +118,7 @@ a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-l
 [data-domains-table] .fi-ta-row>td :is(.fi-ta-text,.fi-ta-text-item,.domains-panel-val){line-height:20px}
 .fi-ta-row:hover .domains-identity{text-decoration:underline;text-underline-offset:3px}
 [data-domains-table] .domains-identity .domains-panel-val>:not(.domains-panel-sub) :is(.domains-panel-fact,.domains-panel-plain),[data-domains-table] .domains-identity .domains-panel-val>:is(.domains-panel-fact,.domains-panel-plain){color:inherit;font-weight:inherit}
-.domains-form-end{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin-top:24px}
+.fi-ac.domains-form-end{display:flex;flex-flow:row wrap;justify-content:flex-start;align-items:center;gap:12px}
 [data-domains-table] .fi-ta-header-cell{white-space:nowrap}
 {{-- A linked name or note keeps its full width while the row has room, and shortens with '...' only when it has none. --}}
 [data-domains-table] td:has(a .domains-list-note)>*{display:grid;grid-template-columns:minmax(0,max-content)}
@@ -338,7 +338,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .fi-modal-window.domains-template-dialog{width:100%;max-width:30rem}
 .fi-modal-window.domains-template-dialog .fi-modal-footer-actions{justify-content:flex-end}
 .domains-template-editor{padding:clamp(1rem,2vw,1.5rem)}
-.domains-template-editor-footer{justify-content:flex-end;padding:1rem}
+.domains-template-editor-footer{padding:1rem clamp(1rem,2vw,1.5rem)}
 {{-- Template names end where the New registrations value starts (24px padding + 156px label + 16px gap = 196px, less
    the cells' 20px and 6px padding), so Nameservers lines up under it. Long names wrap. Enabled keeps a gutter. --}}
 .domains-template-list .fi-ta-row>td:first-child .domains-panel-val{width:164px;white-space:normal;overflow-wrap:anywhere}
@@ -350,9 +350,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-price-review :is(h3,p:not(:empty)){margin-block:6px}
 .domains-price-review h3{font-weight:600}
 .domains-template-editor:has(.domains-form-end){padding-top:0}
-.domains-template-editor .domains-form-end{margin-top:0;align-items:center}
 .domains-template-editor .domains-price-review{border-top:1px solid var(--panel-line-soft,currentColor);padding-top:6px}
-.domains-template-editor .domains-form-end>.domains-sub{margin-inline-end:auto}
 .domains-template-editor .domains-sales-actions>.fi-sc{gap:12px}
 .domains-template-editor .domains-space+.domains-form-end{margin-top:16px}
 .domains-price-fields .fi-sc,.domains-template-editor .fi-sc{row-gap:12px}
@@ -366,8 +364,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
     .domains-sales-actions::before{content:"What to sell";color:var(--panel-fg-2,inherit)}
 }
 @media(max-width:39.99rem){
-    .domains-template-editor .domains-form-end>.domains-sub{width:100%}
-    .domains-template-editor .domains-form-end{flex-direction:row;flex-wrap:wrap;justify-content:flex-end}
+    .domains-form-end>.domains-sub{order:-1;width:100%}
     .domains-template-editor .domains-price-preview{margin-inline:-5px}
     .domains-template-editor .domains-price-preview table :is(td,th){padding-inline:2px;font-size:12.5px}
     .domains-page-history .fi-ta-table>thead>tr{align-items:center}

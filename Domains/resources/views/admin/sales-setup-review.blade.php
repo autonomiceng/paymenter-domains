@@ -181,17 +181,16 @@
 @if (isset($review['review_key']))
     <div class="domains-space">{{ $page->confirmationForm }}</div>
 @endif
-{{-- The form ends with one row at the right: Cancel, then the next step. --}}
 @if ($result === null)
     <div class="fi-ac domains-form-end">
-        @if (isset($review['review_key']))<span class="domains-sub">Issued invoices keep their prices.</span>@endif
-        {{ $page->cancelAction }}
         @if (isset($review['review_key']))
             @php $save = SalesSetupReview::saves($rows); @endphp
             <x-filament::button type="button" wire:click="save" wire:loading.attr="disabled">Save {{ $save }} {{ $save === 1 ? 'TLD' : 'TLDs' }}</x-filament::button>
         @elseif ($rows === [] || in_array('blocked', array_column($rows, 'status'), true))
             <x-filament::button type="button" wire:click="reviewChanges" wire:loading.attr="disabled">{{ $rows === [] ? 'Review changes' : 'Review again' }}</x-filament::button>
         @endif
+        {{ $page->cancelAction }}
+        @if (isset($review['review_key']))<span class="domains-sub">Issued invoices keep their prices.</span>@endif
     </div>
 @endif
 </div>
