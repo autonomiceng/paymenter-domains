@@ -31,6 +31,9 @@ trait ConsumerCheckout
         return ['server_id'=>(int)$tlds[0]->server_id, 'product_id'=>(int)$native->product($tlds[0], 'register')->id];
     }
 
+    /** How many reads the fake registrar has answered in this process. */
+    public static function registrarReads(): int { return count(FakeRegistrar::$readClaims); }
+
     /** The counter belongs to the same reader used by cart admission. */
     public static function cartReads(?bool $available = null, int $advanceMinutes = 0): int
     {

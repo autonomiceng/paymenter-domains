@@ -250,7 +250,7 @@ $cases['reader'] = static function () use (&$credentials, &$verifier, &$expected
     $silo = Server::withoutEvents(fn()=>Server::create(['name'=>'Demo NameSilo', 'type'=>'server', 'extension'=>'Domains', 'enabled'=>true]));
     Fixtures::seedAccount($silo->id, 'namesilo', ['api_key'=>'demo-namesilo']);
     same(['matched'=>true, 'available'=>null], Fixtures::demoReaderProbe($silo->id, 'example.com'), 'Reader installed after runtime registration');
-    $reads = count(FakeRegistrar::$readClaims);
+    $reads = Fixtures::registrarReads();
     foreach ([[$server, 'enom', '$42.17', 'https://cp.enom.com/', 'https://cp.enom.com/'],
         [$silo, 'namesilo', '$7.25', 'https://ote.namesilo.com/cart/add-funds', 'https://www.namesilo.com/cart/add-funds']] as [$server, $key, $amount, $testUrl, $liveUrl]) {
         $savedAccount = Account::where('server_id', $server->id)->sole();
@@ -258,7 +258,7 @@ $cases['reader'] = static function () use (&$credentials, &$verifier, &$expected
             RegistrarBalances::facts($savedAccount, $clock->now())['balance'], RegistrarBalances::fundsUrl($key, 'test'),
             RegistrarBalances::fundsUrl($key, 'live')], 'Demo balance and funding destinations survive an account reload');
     }
-    same($reads, count(FakeRegistrar::$readClaims), 'Balance facts require no additional reader calls');
+    same($reads, Fixtures::registrarReads(), 'Balance facts require no additional reader calls');
     same(4, $wire->calls, 'Enom balance stays local too');
     echo "Consumer reader probes passed.\n";
 };
