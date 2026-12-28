@@ -6,6 +6,7 @@ use App\Enums\InvoiceTransactionStatus;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use App\Models\{Credit, Invoice, InvoiceItem, InvoiceTransaction, Server, ServiceCancellation};
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\Eloquent\MissingAttributeException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
@@ -118,10 +119,11 @@ final class DomainStateInputs
                     $d = $domains[$id]; $group = $group->filter(fn ($op) => (int) $op->authority_generation === (int) $d->authority_generation)->values();
                     if ($group->isEmpty() || isset($owned[$id])) { continue; }
                     try { RenewalCycles::next(self::slice($d, $services[$d->service_id] ?? null, $group, $chunk) + ['credit' => $credits->get($d->user_id)]); }
+                    catch (MissingAttributeException $bug) { throw $bug; } // A caller that read too few columns, not an answer about the domain.
                     catch (\Throwable) { $owned[$id] = true; }
                 }
             });
-        } catch (\Throwable) { $owned += array_fill_keys($ids, true); }
+        } catch (MissingAttributeException $bug) { throw $bug; } catch (\Throwable) { $owned += array_fill_keys($ids, true); }
         return $owned;
     }
     public function acquisition(Domain $d): ?Operation

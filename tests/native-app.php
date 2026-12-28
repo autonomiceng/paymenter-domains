@@ -81,6 +81,15 @@ $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::clas
     // Paymenter ships without this development package's error recorders, which keep every query of the process.
     static fn()=>config(['ignition.recorders'=>[],'cache.limiter'=>'domains-test','cache.stores.domains-test'=>[...config('cache.stores.database'),'table'=>'fixture_limiter_cache']]));
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+// Our code may not read a column its query left out: the null would pass for an answer. The host's own code is not ours to hold to that.
+Illuminate\Database\Eloquent\Model::preventAccessingMissingAttributes();
+Illuminate\Database\Eloquent\Model::handleMissingAttributeViolationUsing(static function (Illuminate\Database\Eloquent\Model $model, string $key): void {
+    foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 20) as $frame) {
+        $file = $frame['file'] ?? ''; if ($file === '' || $file === __FILE__ || str_contains($file, '/vendor/')) { continue; }
+        if (str_starts_with($file, dirname(__DIR__).'/Domains/')) { throw new Illuminate\Database\Eloquent\MissingAttributeException($model, $key); }
+        return;
+    }
+});
 config(['hashing.bcrypt.rounds' => 4, 'audit.enabled' => false, 'settings.mail_disabled' => true,
     'settings.default_currency' => 'USD', 'settings.tax_enabled' => false, 'settings.theme' => 'default']);
 same('sqlite', config('database.default'), 'Native database isolation');

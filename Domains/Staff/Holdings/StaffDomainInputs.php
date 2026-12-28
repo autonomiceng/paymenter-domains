@@ -49,7 +49,8 @@ final class StaffDomainInputs
             })
             ->with('invoice')->orderBy('domain_id')->orderBy('id')->get()->groupBy('domain_id');
         $services=$domains->pluck('service_id')->filter()->unique()->values()->all();
-        $held=Service::whereIn('id',$services)->get(['id','status','user_id'])->keyBy('id');
+        // Whole rows: billing's proofs read them too.
+        $held=Service::whereIn('id',$services)->get()->keyBy('id');
         $cancel=NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id',$services)->get(),$services,true);
         $invoices=Invoice::whereIn('id',$domains->map(fn(Domain $d)=>$d->latestAcquisition?->invoice_id)->filter()->unique()->all())->get(['id','user_id','status'])->keyBy('id');
         // A cancelled order's payment and a renewal's settled money can change whether an alert still waits for staff.
