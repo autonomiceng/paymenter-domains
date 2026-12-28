@@ -154,7 +154,7 @@ class ViewDomain extends RecordDetailPage
     private function slots(): array
     {
         $ours=!$this->departureSuspected()&&DepartedPage::record($this->getRecord())===null;
-        return DomainSlots::of($this->getRecord(),$this->facts(),$ours?array_keys($this->sheet()->slots):[],$ours?$this->waits()->verification()['due']??null:null);
+        return DomainSlots::of($this->getRecord(),$this->facts(),$ours?array_keys($this->sheet()->slots):[]);
     }
     /** Each fact's row in the sheet. The other facts are for staff alone and always show. */
     private const ROWS=['Nameservers'=>'nameservers','DNS records'=>'dns','Forwarding'=>'forwarding','DS records'=>'ds','Glue records'=>'glue','Renewal'=>'auto_renew','Contacts'=>'contacts','Transfer lock'=>'lock','WHOIS privacy'=>'privacy','Email auth code'=>'auth_code_email'];
@@ -174,9 +174,8 @@ class ViewDomain extends RecordDetailPage
         return $this->sheet=DomainSheet::of(($this->status()['key']??null)===State::Redemption->value,$records,$facts['Open invoice']??null);
     }
     private function absenceReadAt(): ?int { return HoldingDeparture::absenceAt($this->getRecord()); }
-    /** The head's step as plain text, so rows and Activity can leave out what it already says. */
-    private function said(): ?string
-    { $step=$this->waits()->head()['step']; return $step===null?null:html_entity_decode(strip_tags($step instanceof Htmlable?$step->toHtml():$step),ENT_QUOTES|ENT_HTML5); }
+    /** What the notice says, so rows can leave it out. */
+    private function said(): ?string { return $this->waits()->notice()['text']??null; }
     /** Unreadable evidence has its own notice; it cannot establish a departure finding. */
     private function departureSuspected(): bool { return isset($this->record)&&DomainNote::suspected($this->getRecord())===true; }
     private function edits(): array { return $this->edits??=DomainEditActions::for($this->getRecord()); }
@@ -189,8 +188,7 @@ class ViewDomain extends RecordDetailPage
         $d=$this->getRecord(); $facts=DomainDecisions::for($d,$this->notice(),$this->familyState(),$this->waits()->request()['alert']??null,$this->edits()); $progress=$this->managementProgress();
         if ($this->departureSuspected() || $this->edits()['authCode'] || isset($progress['auth_code_email'])) { $facts['Email auth code']=['value'=>$this->edits()['authCodeRoute']??OwnedDomains::authCodeRoute(OwnedDomains::authCodeRecipient($d)),'sub'=>null,'url'=>null,'tone'=>null,'help'=>null,'demo'=>false]; }
         if ($this->departureSuspected()) {
-            // Say which facts came from the absence read and which were kept from the last read while the domain was ours.
-            if (isset($facts['In registrar account'])&&($at=$this->absenceReadAt())!==null) { $facts['In registrar account']['value']=Value::fact(Fact::entered('No'),'Last read',Fact::date($at,Reader::Staff)); }
+            // Say which facts were kept from the last read while the domain was ours.
             if (in_array($facts['Transfer lock']['value']??null,['On','Off'],true)) { $facts['Transfer lock']['sub']='Last read while in our registrar account.'; }
             // Staff see where DNS is served, since registrar DNS stops when a transfer completes.
             if (($case=DepartureChecks::staffDnsCase($d))!==null) {
@@ -221,7 +219,7 @@ class ViewDomain extends RecordDetailPage
     protected function actions(): array
     {
         $d=$this->getRecord(); $this->cacheHoldingActions();
-        return [...array_filter([($this->cachedActions['restored']??null)?->extraAttributes(['data-domains-key'=>'restored'])]),\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::action($d),$this->approveComplimentaryCost($d),...(($this->notice()['sync']??false)?[]:[$this->sync_nowAction()]),...AcquisitionActions::make($d),...AcquisitionPaymentReview::actions($d),$this->customerView($d),Sheet::more([ComplimentaryRenewal::complimentaryRenewal($d)])];
+        return [...array_filter([($this->cachedActions['restored']??null)?->extraAttributes(['data-domains-key'=>'restored'])]),$this->approveComplimentaryCost($d),...(($this->notice()['sync']??false)?[]:[$this->sync_nowAction()]),...AcquisitionActions::make($d),...AcquisitionPaymentReview::actions($d),$this->customerView($d),Sheet::more([ComplimentaryRenewal::complimentaryRenewal($d)])];
     }
     /** Only the current registrar account's rejected purchase can explain this domain. Keep the
      * staff reason here and use the request page's payment facts and permissions. */
@@ -352,6 +350,8 @@ class ViewDomain extends RecordDetailPage
             }
             catch(\DomainException $error){\Filament\Notifications\Notification::make()->warning()->title($error->getMessage())->send();}
         })); }
+    public function confirm_departureAction(): Action
+    { return Sheet::button(\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::action($this->getRecord())); }
     /** Resume sync sits in the page notice and is mounted as a page action. */
     public function resume_observationAction(): Action
     { return Sheet::button(OperationActions::scheduledReads($this->getRecord())[0]??Action::make('resume_observation')->hidden()); }
@@ -411,7 +411,7 @@ class ViewDomain extends RecordDetailPage
             }
         }
         foreach (self::ROWS as $label=>$row) { if (!$this->sheet()->shows($row)) { unset($facts[$label]); } }
-        if (($facts['In registrar account']['value']??null)==='Yes') { unset($facts['In registrar account']); }
+        if ($suspected||($facts['In registrar account']['value']??null)==='Yes') { unset($facts['In registrar account']); }
         // The account's switch is independent of the customer's instruction. Only a risk of a second renewal needs attention.
         $proof=$read['switches']['auto_renew']??null;
         if (($proof['value']??(($facts['Registrar auto-renew']['value']??null)==='On'))===true) {
@@ -433,13 +433,14 @@ class ViewDomain extends RecordDetailPage
         $placed=array_filter(DomainDecisions::SECTIONS,fn(array $labels)=>array_intersect($labels,array_keys($facts))!==[]);
         // DNS opens the sheet: it also says when the registrar was read.
         $recordsHeld=isset($placed[self::HELD_SECTION]);unset($placed[self::HELD_SECTION]);
-        $hold=$this->waits()->hold();
-        if ($hold===null) { $this->heldNotice=null; }
-        else {
-            // The next check is a time, so it goes on the staff line under the reason, not in it.
+        // One notice says what staff have to do. A hold whose checks still run is its own notice only when nothing else asks for staff: its next check is a time, on the line under the reason.
+        $hold=$this->waits()->hold(); $lead=null;
+        if (($said=$this->waits()->notice())!==null) { $lead=Row::noticeText('status',Value::fact(Fact::entered($said['text'])),...array_map(fn(Action $action)=>Sheet::button($action),$said['actions'])); }
+        elseif ($hold!==null) {
             [$state,$line,$link,$next]=$hold; $value=Value::state($state,Reader::Staff,$line,'domain-'.$d->id.'-hold');
-            $this->heldNotice=Row::notice('request-hold',$next?$value->next((int)$next,'Next request check'):$value,$link);
+            $lead=Row::notice('request-hold',$next?$value->next((int)$next,'Next request check'):$value,$link);
         }
+        $this->heldNotice=$hold===null?null:$lead;
         $heldIn=$this->heldNotice?null:($recordsHeld?self::HELD_SECTION:array_key_first($placed));
         $items=$this->noticeItems($d,$late,$heldIn);
         // Keep a contact read failure with the registration, away from the DNS records.
@@ -447,9 +448,7 @@ class ViewDomain extends RecordDetailPage
         $statusIn=$readNotice?$readSection:(array_key_first($placed)??self::HELD_SECTION);
         $request=$this->waits()->requestLine();
         if ($request) { $items['Registration'][]=$request; }
-        ['page'=>$lead,'section'=>$step]=$this->waits()->steps(isset($request[2]));
-        if ($own=$this->waits()->own()) { array_unshift($lead,[$this->headState(),$own['text'],$own['link']]); }
-        $lead=array_map(fn(array $item,int $i)=>$this->leading($i,...$item),$lead,array_keys($lead));
+        $step=$this->waits()->steps(isset($request[2]))['section'];
         $items[$statusIn]=[...$step,...($items[$statusIn]??[])];
         if ($suspected) { unset($items[self::HELD_SECTION]); $items['Registration'][]=[State::UnderReview,DepartureChecks::PAUSED,null]; }
         $notices=[];
@@ -458,11 +457,11 @@ class ViewDomain extends RecordDetailPage
             // The head names the domain's state, so a notice in that same state gives only its cause, next step and link.
             if (!$readHere&&count($list)===1&&$list[0][0]===$this->headState()&&($line=\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarRows::sentence($list[0][1]))!==null) { $notices[$title]=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows::notice($line,null,$list[0][2]); continue; }
             if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title),$readHere?$read:null))!==null) { $notices[$title]=$row; } }
-        $this->pageNotices=array_values(array_filter([...$lead,$this->heldNotice]));
+        $this->pageNotices=$lead?[$lead]:[];
         if ($suspected && isset($notices['Registration'])) { $notices['Registration']->target(); }
         $this->heldNotice??=($suspected?(isset($placed['Registration'])?($notices['Registration']??null):null):($heldIn!==null&&$edits['note']!==null?($notices[$heldIn]??null):null));
         $records=$this->familyRows($d,$facts,$edits);
-        $sections=array_filter([$this->recordFamilies($records,$notices[self::HELD_SECTION]??null)]);
+        $sections=array_filter([$suspected?Section::make('Departure',$this->departureCheck()):null,$this->recordFamilies($records,$notices[self::HELD_SECTION]??null)]);
         foreach ($placed as $title=>$labels) {
             $rows=$title==='Registration'?self::rejection($d):[];
             if ($rows) { $labels=['Service',...array_diff($labels,['Service'])]; }
@@ -527,7 +526,7 @@ class ViewDomain extends RecordDetailPage
         $registryValue=match($registry['result']??null){'facts'=>isset($registry['at'])?Value::fact($fact::entered($lists),trim($found.' Read'),$fact::date($registry['at'],Reader::Staff)):Value::fact($fact::entered($lists),$found!==''?$found:null),
             'not_registered'=>Value::fact($fact::entered('Not registered')),null=>Value::state(State::NotReadYet,Reader::Staff),default=>Value::state(State::CouldntRead,Reader::Staff,'The public registry got no clear answer.')};
         // The next step stays after the automatic recheck: only a person can look at the registrar and settle it (phase B).
-        $step=Row::make('Departure check',Value::fact($fact::entered('Next step: look for the domain at '.$registrar),'Then use Check again on the Recheck row.'))
+        $step=Row::make('Departure check',Value::fact($fact::entered('Next step: look for the domain at '.$registrar),'Then use Check again.'))
             ->actions(Sheet::link('departure_registrar',\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN,\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::url(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::accountUrl((int)$d->server_id))));
         // Staff who may confirm see the first blocking line here, or the confirm step; it describes the muted head action.
         if (\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()) {
@@ -542,7 +541,7 @@ class ViewDomain extends RecordDetailPage
         }
         // Name carries the re-entry fact, so it stays on the page when a block replaces the step.
         $outcome=\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()?array_values(array_filter(array_intersect_key(\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::rows($d),['name'=>1,'email'=>1]))):[];
-        return [$step->key('row-departure-next-step'),Row::make('First read',$first)->key('row-first-read'),Row::make('Recheck',$recheck)->actions($this->cachedActions['check_departure']??$this->check_departureAction()),Row::make('Public registry',$registryValue),...$outcome];
+        return [$step->key('row-departure-next-step'),Row::make('First read',$first)->key('row-first-read'),Row::make('Recheck',$recheck),Row::make('Public registry',$registryValue),...$outcome];
     }
     /** The rail: what happened to the domain. A title opens its request. */
     protected function rail(): array
@@ -563,13 +562,6 @@ class ViewDomain extends RecordDetailPage
     { return \Paymenter\Extensions\Servers\Domains\Admin\Actions\AccountMoneyHoldActions::notices($d,fn(string $name)=>($a=$this->cachedActions[$name]??null)?->isVisible()?$a:null); }
     /** The notice that says why changes are held, so the rows it blocks point to it. */
     private ?Row $heldNotice=null;
-    /** One line of the notice under the head. The head already has the domain's own state, so only another one is named here. */
-    private function leading(int $i, State $state, mixed $text, ?Action $link): ?Row
-    {
-        if (($line=RegistrarRows::sentence($text))===null) { return null; }
-        $link=$link===null?null:Sheet::button($link);
-        return $state===$this->headState()?Row::noticeText('status-'.$i,Value::fact(Fact::entered($line)),$link):Row::notice('status-'.$i,Value::state($state,Reader::Staff,$line,'domain-'.$this->getRecord()->id.'-status-'.$i),$link);
-    }
     /** Section-specific notices. @return array<string,list<array{0:State,1:mixed,2:?Action}>> */
     private function noticeItems(Domain $d, bool $late, ?string $heldIn): array
     {
@@ -602,14 +594,14 @@ class ViewDomain extends RecordDetailPage
     private const READ_FACTS=['Contacts','Nameservers','Glue records','DNS records','In registrar account','Transfer lock','WHOIS privacy','Email auth code','Registrar auto-renew'];
     private function recordsLate(Domain $d): bool
     { return $this->waits()->late(); }
-    /** DNS: when the registrar was read, any departure check, then its rows. Null for a cancelled order with nothing at the registrar to show. @param array<string,Row> $records */
+    /** DNS: when the registrar was read, then its rows. Null for a cancelled order with nothing at the registrar to show. @param array<string,Row> $records */
     private function recordFamilies(array $records, ?Row $notice): ?Section
     {
         $state=$this->familyState();
         $head=Partial::make('domains::management.record-families',['recordFamilies'=>$state,'staff'=>true,'headOnly'=>true,'readScheduling'=>!DomainDecisions::ended($this->getRecord()),'summarised'=>$this->recordsLate($this->getRecord()),'departure'=>$this->departureSuspected()],'record-families-head');
         $rows=array_filter($records,fn(string $label)=>in_array($label,DomainDecisions::SECTIONS[self::HELD_SECTION],true)&&$this->sheet()->shows(self::ROWS[$label]),ARRAY_FILTER_USE_KEY);
         if (($state['cancelled_without_records']??false)&&!$notice&&!$rows) { return null; }
-        return Section::make(self::HELD_SECTION,[...($notice?[$notice]:[]),$head,...($this->departureSuspected()?$this->departureCheck():[]),...array_values($rows)]);
+        return Section::make(self::HELD_SECTION,[...($notice?[$notice]:[]),$head,...array_values($rows)]);
     }
     /** One row per registrar record family, by label: its saved values, its DNSSEC state, its read state and its edit buttons. @return array<string,Row> */
     private function familyRows(Domain $d, array $facts, array $edits): array

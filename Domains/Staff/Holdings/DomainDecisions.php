@@ -265,7 +265,7 @@ final class DomainDecisions
         }; }
         return null;
     }
-    public const ACCOUNT_RENEWALS_OFF='Registrar requests are off. Turn them on in Registrars.';
+    public const ACCOUNT_RENEWALS_OFF='Registrar requests are off.';
     /** The switch is on, but this site or a missing approval holds the account's renewals. */
     public const ACCOUNT_CANT_RENEW='This registrar account can’t send renewals. Check it in Registrars.';
     /** What holds the renewal invoice, and where to fix it. */
@@ -327,7 +327,7 @@ final class DomainDecisions
      * owner: the owner's contact step (DomainStatus::CONTACT), kept out of the status line because it is no staff step. */
     public static function status(Domain $d, ?array $inputs=null): array
     {
-        $page=$inputs===null; $inputs??=self::inputs($d); $op=$d->latestAcquisition;
+        $inputs??=self::inputs($d); $op=$d->latestAcquisition;
         // Staff read the same clock as the customer pages, so both agree on the expiry day.
         // Saved request data that can't be read must not break the list.
         // The customer reads an unpaid cancel as plain Cancelled. Staff still check the closed order until it is retired,
@@ -341,7 +341,7 @@ final class DomainDecisions
             $shared=[...$shared,'owner'=>$shared['reason'],'reason'=>null,'deadline_unknown'=>$unknown];
         }
         if ($inputs['late']) { return StaffDomainStatus::late($shared); }
-        return StaffDomainStatus::for($shared,$state,$d,$op,$inputs['alerts'],$inputs['renewal'],$inputs['waiting'],$inputs['orders_off']??false,$inputs['accounts']??null,$inputs['release']??null,$page);
+        return StaffDomainStatus::for($shared,$state,$d,$op,$inputs['alerts'],$inputs['renewal'],$inputs['waiting'],$inputs['orders_off']??false,$inputs['accounts']??null,$inputs['release']??null);
     }
     /** The domain's own state word, the same in the list's Status column and the domain page head (P-STA-11, P-JOB-1).
      * A sync problem or a missing account is a job: the Note and the page notice say it, never the state. */
@@ -405,6 +405,8 @@ final class DomainDecisions
     public static function besideHead(array $facts, ?string $said): array
     {
         if (str_contains((string)$said,self::NO_ACCOUNT)) { foreach (['Renewal','Registrar'] as $row) { if (($facts[$row]['sub']??null)===self::NO_ACCOUNT) { $facts[$row]['sub']=null; } } }
+        // The notice gives the step for a missing expiry date, so its row keeps only what the registrar did.
+        if (str_contains((string)$said,StaffDomainStatus::NO_EXPIRY)) { foreach (['sub','plain'] as $key) { if (is_string($facts['Expires'][$key]??null)) { $facts['Expires'][$key]=trim(str_replace(StaffDomainStatus::NO_EXPIRY,'',$facts['Expires'][$key])); } } }
         $said=strtolower((string)$said);
         foreach (self::ORDERS_WORDS as $row=>$words) {
             if (!array_filter($words,fn(string $w)=>str_contains($said,$w))) { continue; }

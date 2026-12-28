@@ -28,6 +28,8 @@ final class StaffDomainStatus
     /** Steps that wait on the customer or on work already running. Every other step is a job for staff. */
     private const WAITING = [TransferChecks::AUTO_TRANSFER,self::UNPAID, self::NO_CODE, self::NO_SETUP, self::REGISTERING, self::TRANSFERRING];
     private const CHECK = 'Check the domain.';
+    /** The status already says that the expiry is missing. */
+    public const NO_EXPIRY = 'Check the domain at the registrar.';
     /** Customers are sent to support (DomainPage::LATE, RESTORE). Staff are support, so they get this step instead. */
     public const LATE = 'Check with the registrar whether this domain can still be renewed.';
     /** Redemption has no renewal: the registrar restores it, for a fee, while the window lasts. */
@@ -37,13 +39,13 @@ final class StaffDomainStatus
     /** Departure ends registrar and renewal work. Retained money, loss and delivery alerts still name a staff step. */
     private const DEPARTED_STEPS = ['operation_review', 'held_obligation', 'departure_review', 'observation_review',
         'unknown_expiry', 'unknown_price', 'renewal_funds', 'renewal_unpaid', 'missing_execution', 'missing_obligation', 'imported_renewal_unproven'];
-    /** $shared is the status the customer sees and $state the state it came from (DomainDecisions::status). $alerts, $renewal, $waiting and $ordersOff come from StaffDomainInputs. $page: one domain read for its own page, not a row of a list.
+    /** $shared is the status the customer sees and $state the state it came from (DomainDecisions::status). $alerts, $renewal, $waiting and $ordersOff come from StaffDomainInputs.
      * An open alert names the step unless the row already has a specific one (a held request, an import) or has ended.
      * With no alert, an open renewal says what happens next on a domain that is otherwise Active.
      * @param array{key:string,label:string,tone:string,reason:?string} $shared
      * @param list<array{code:string,request:?int,failed?:bool,money?:bool}> $alerts
      * @return array{key:string,label:string,tone:string,reason:?string,step:?string,request:?int,act:bool,alert:?string,next:?int} $request is set when the step names one, $act when staff have a job here, $alert when the step is that open alert, $next when the waiting request has a check scheduled */
-    public static function for(array $shared, string $state, Domain $d, ?Operation $op, array $alerts, ?Operation $renewal=null, ?Operation $waiting=null, bool $ordersOff=false, ?array $accounts=null, ?array $release=null, bool $page=false): array
+    public static function for(array $shared, string $state, Domain $d, ?Operation $op, array $alerts, ?Operation $renewal=null, ?Operation $waiting=null, bool $ordersOff=false, ?array $accounts=null, ?array $release=null): array
     {
         $departed = in_array($state, ['departed', 'departed_deleted'], true);
         if ($departed) {
@@ -72,11 +74,8 @@ final class StaffDomainStatus
         // Staff read the customer's head word, then that request in their step. Amber only when staff must act.
         $unknown = !isset(DomainStatus::STATES[$state]);
         $behind = in_array($state, ['held', 'uncertain'], true) ? $op : ($unknown ? $waiting : null);
-        // Without an expiry date the request that waits for staff is the way to one, so the domain's page names it. One still running is not.
-        // Telling them apart takes reads per request, so a list says only that the date is missing.
-        if ($page && $state === 'active_no_expiry' && ($step === self::CHECK || $named === 'unknown_expiry') && $waiting && ($line = RequestFacts::status($waiting, accounts: $accounts))['tone'] === 'warning') {
-            [$step, $request, $named] = [self::sentence($line['reason'] ?? RequestStatus::UNCONFIRMED).self::check($waiting->id), (int) $waiting->id, null];
-        }
+        // The alert repeats the status word. The status and this step say it once.
+        if ($state === 'active_no_expiry' && $named === 'unknown_expiry') { $step = self::NO_EXPIRY; }
         if ($behind) {
             if ($step === self::CHECK) {
                 $line = RequestFacts::status($behind, accounts: $accounts);
@@ -141,6 +140,7 @@ final class StaffDomainStatus
             'redemption' => [self::RESTORE, true],
             'departed', 'departed_deleted' => [null, false],
             'registration_rejected', 'transfer_rejected', 'cancelled' => [null, true],
+            'active_no_expiry' => [self::NO_EXPIRY, false],
             default => [self::CHECK, false],
         }, null];
     }

@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccoun
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, PaidUncertainty};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{
-    DomainDecisions, DomainNote, DomainNotices, DomainQueries, StaffDomainInputs, StaffDomainSync,
+    DomainDecisions, DomainNote, DomainQueries, StaffDomainInputs, StaffDomainSync,
 };
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage, Section};
@@ -57,7 +57,7 @@ class ListDomains extends RecordListPage
             Column::domain('domain', 'Domain')->searchable()->sortable(),
             $customer,
             Column::value('status', 'Status', fn (Domain $d): Value => Value::state(DomainDecisions::state($this->status($d)), Reader::Staff, null, 'domain-'.$d->id)),
-            Column::note('note', 'Note', fn (Domain $d): ?string => $this->note($d)['text'])->inPlace()->actWhen(fn (Domain $d): bool => $this->note($d)['act'])->names(fn (Domain $d): ?int => $this->status($d)['request'] ?? null)->link(fn (Domain $d): ?string => DomainNotices::requestUrl($this->status($d))),
+            Column::note('note', 'Note', fn (Domain $d): ?string => $this->note($d)['text'])->inPlace()->actWhen(fn (Domain $d): bool => $this->note($d)['act'])->names(fn (Domain $d): ?int => $this->status($d)['request'] ?? null),
             Column::value('provider_expires_at', 'Expires', fn (Domain $d): ?Value => $this->expires($d))
                 ->sortable(fn (Builder $query, string $direction): Builder => $query->orderBy('provider_expires_at', $direction)),
             Column::value('auto_renew', 'Auto-renew', fn (Domain $d): ?Value => $this->renewal($d)),

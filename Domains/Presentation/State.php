@@ -131,8 +131,8 @@ enum State: string implements HasLabel
             self::Ok, self::Active, self::Completed, self::Paid, self::ForSale => Tone::Ok,
             self::NotReadYet, self::NotForSale, self::NotSelling, self::NotSupported, self::NotConnected, self::Paused, self::Stopped, self::Cancelled, self::TransferredAway, self::Deleted, self::NotRecognized => Tone::Off,
             self::Checking, self::Queued, self::Running, self::PendingRegistration, self::PendingTransfer, self::Ending => Tone::Progress,
-            self::NotSet, self::NeedsReview, self::ActionRequired, self::OrdersPaused, self::SearchPaused, self::CallsPaused, self::ExpiresToday, self::LowBalance, self::BelowCost, self::Delayed, self::OutOfDate, self::NoRenewalInvoice, self::NotIssued => Tone::Attention,
-            self::CouldntRead, self::Failed, self::Suspended, self::ConnectionFailed, self::Expired, self::Redemption => Tone::Failed,
+            self::NotSet, self::NeedsReview, self::ActionRequired, self::Suspended, self::OrdersPaused, self::SearchPaused, self::CallsPaused, self::ExpiresToday, self::LowBalance, self::BelowCost, self::Delayed, self::OutOfDate, self::NoRenewalInvoice, self::NotIssued => Tone::Attention,
+            self::CouldntRead, self::Failed, self::ConnectionFailed, self::Expired, self::Redemption => Tone::Failed,
         };
     }
 }

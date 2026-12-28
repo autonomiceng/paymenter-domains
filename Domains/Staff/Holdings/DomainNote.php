@@ -13,7 +13,10 @@ use Paymenter\Extensions\Servers\Domains\Presentation\State;
 final class DomainNote
 {
     /** A domain the registrar no longer lists, until staff settle its Departure check. */
-    public const DEPARTURE='Not in our registrar account. Check the departure.';
+    public const DEPARTURE=self::NOT_OURS.' Check whether it was transferred away.';
+    private const NOT_OURS='Not in our registrar account.';
+    /** A list has one line for the note. */
+    private const SHORT=['/^Registrar refused the order: /'=>'Refused: ','/^Check with the registrar whether this domain can still be (renewed|restored)$/'=>'Check if it can still be $1'];
     /** Every fact a list row's note needs, for one page of domains. $inputs: StaffDomainInputs::for() of the same page.
      * @param Collection<int,Domain> $page
      * @return array<int,array{account:?Account,status:array,sync:?string,read:\Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadState,note:array}> by domain id */
@@ -34,8 +37,8 @@ final class DomainNote
     public static function short(Domain $d, array $note): ?string
     {
         return match (self::suspected($d)) {
-            null=>DomainDecisions::UNREADABLE, true=>(DepartureChecks::attention($d,app(Clock::class)->now()->getTimestamp())['state']==='delayed'?State::Delayed->label().'. ':'').rtrim(self::DEPARTURE,'.'),
-            false=>implode(' · ',array_filter([...$note['owner'],$note['task']]))?:null,
+            null=>DomainDecisions::UNREADABLE, true=>(DepartureChecks::attention($d,app(Clock::class)->now()->getTimestamp())['state']==='delayed'?State::Delayed->label().'. ':'').rtrim(self::NOT_OURS,'.'),
+            false=>implode(' · ',array_filter([...$note['owner'],preg_replace(array_keys(self::SHORT),array_values(self::SHORT),(string)$note['task'])]))?:null,
         };
     }
     /** Whether the domain may have left the registrar account, or null when its saved registrar data can't be read: one such row must not close a list. */

@@ -16,8 +16,8 @@ final class DomainSlots
     /** An invoice is the renewal's once issued, else the order's; its row says the same when it stays a row. */
     public static function invoiceLabel(array $fact): string { return ($fact['renewal']??true)?DomainSheet::SLOTS['invoice']:'Invoice'; }
     /** The slots the head shows, the customer last. One that needs staff, with no value or something to add, stays a row.
-     * @param array<string,array> $facts @param list<string> $keys the sheet's slots @param ?string $verifyBy the day the registrar suspends an unverified email @return array<string,array> */
-    public static function of(Domain $d, array $facts, array $keys, ?string $verifyBy=null): array
+     * @param array<string,array> $facts @param list<string> $keys the sheet's slots @return array<string,array> */
+    public static function of(Domain $d, array $facts, array $keys): array
     {
         $slots=[];
         foreach ($keys as $slot) {
@@ -31,7 +31,6 @@ final class DomainSlots
                 default=>$fact['value'],
             }];
         }
-        if (($day=StaffTime::calendarDay($verifyBy))!==null) { $slots['verify_by']=['url'=>null,'label'=>DomainPage::VERIFY_BY,'state'=>null,'date'=>$day->format('Y-m-d'),'value'=>StaffTime::day($day)]; }
         foreach (self::GIVE_WAY as $slot) { if (count($slots)>3) { unset($slots[$slot]); } }
         $customer=$facts['Customer']??null;
         return is_string($customer['value']??null)?[...$slots,'customer'=>['url'=>$customer['url'],'label'=>self::ROWS['customer'],'state'=>null,'date'=>null,'value'=>$customer['value']]]:$slots;

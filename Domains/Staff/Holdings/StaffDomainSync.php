@@ -56,7 +56,7 @@ final class StaffDomainSync
         return !DomainDecisions::unconfirmedRegistration($d)&&($stopped??ReadStates::read($d)->stopped)?'failed':null;
     }
     /** A value the last registrar read left out. The staff domain page says it once, above the sheet, when the read is late. */
-    public const NOT_RETURNED='Registrar did not return it. Check the domain at the registrar.';
+    public const NOT_RETURNED='Registrar did not return it. '.StaffDomainStatus::NO_EXPIRY;
     /** Why a value read from the registrar is Missing: after a stopped sync, what failed while it reads again daily, else the step. */
     public static function unread(Domain $d, ?string $sync, ReadState $read): string
     {
