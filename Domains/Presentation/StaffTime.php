@@ -35,13 +35,26 @@ final class StaffTime
     public static function utc(int|DateTimeInterface $at): string
     { return gmdate(self::TIME, $at instanceof DateTimeInterface ? $at->getTimestamp() : $at).' UTC'; }
 
+    /** A moment as staff read it, zone named: "Nov 1, 2026, 9:12 AM PST". */
     public static function at(int|DateTimeInterface $at): string
-    { return self::local($at instanceof DateTimeInterface ? $at->getTimestamp() : $at)->format(self::TIME.' T'); }
+    { return self::shown($at instanceof DateTimeInterface ? $at->getTimestamp() : $at)->format(self::TIME.' T'); }
 
+    /**
+     * A moment to print with its zone. A host can show times in the reader's own zone: `domains.display_zone` is a
+     * callable that returns one, or null. It never decides anything: what is due, and the day something counts for, is zone()'s.
+     */
+    public static function shown(int $at): DateTimeImmutable
+    {
+        $reader = config('domains.display_zone');
+        $zone = is_callable($reader) ? $reader() : null;
+        return is_string($zone) && ($known = @timezone_open($zone)) ? self::local($at)->setTimezone($known) : self::local($at);
+    }
+
+    /** A moment on the site's calendar. */
     public static function local(int $at): DateTimeImmutable
     { return (new DateTimeImmutable('@'.$at))->setTimezone(self::zone()); }
 
-    /** The zone staff and customers read dates in. A name that is not a time zone reads as UTC. */
+    /** The site's calendar: what is past due, and which day a moment falls on. A name that is not a time zone reads as UTC. */
     public static function zone(): DateTimeZone
     {
         $zone = config('domains.time_zone') ?: config('app.timezone');

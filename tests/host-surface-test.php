@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\{NativePresenter, Owne
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceTotals;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\StaffRefund;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, TermChoice};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, StaffTime, TermChoice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, PayCheck};
@@ -152,6 +152,16 @@ $store(['state' => 'succeeded', 'safe_code' => 'registration_correction_required
 same(null, $done(), 'A registration that still needs a correction is not done');
 $store(['state' => 'succeeded', 'safe_code' => null]);
 same(Illuminate\Support\Carbon::parse('2026-10-01 12:00:00')->getTimestamp(), $done(), 'A finished request says when');
+
+// StaffTime: a host shows times in the reader's own zone. What is due stays on the site's calendar.
+$evening = new DateTimeImmutable('2026-10-12T04:00:00Z');
+$read = static fn () => [StaffTime::at($evening), StaffTime::pastDue('2026-10-11', $evening), StaffTime::zone()->getName(), StaffTime::local($evening->getTimestamp())->format('Y-m-d')];
+$before = config('domains.time_zone');
+config(['domains.time_zone' => 'America/Los_Angeles', 'domains.display_zone' => static fn () => 'Asia/Tokyo']);
+same(['Oct 12, 2026, 1:00 PM JST', false, 'America/Los_Angeles', '2026-10-11'], $read(), 'A reader elsewhere moves the time, never the day something is due');
+config(['domains.display_zone' => static fn () => null]);
+same('Oct 11, 2026, 9:00 PM PDT', $read()[0], 'Without a reader\'s zone a time is the site\'s');
+config(['domains.time_zone' => $before, 'domains.display_zone' => null]);
 
 // CartNotice: a host hides its totals without a price and clears the notice when it changes a line.
 $cart = commerceCart($user);
