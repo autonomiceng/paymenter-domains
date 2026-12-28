@@ -155,12 +155,14 @@ same(Illuminate\Support\Carbon::parse('2026-10-01 12:00:00')->getTimestamp(), $d
 
 // StaffTime: a host shows times in the reader's own zone. What is due stays on the site's calendar.
 $evening = new DateTimeImmutable('2026-10-12T04:00:00Z');
-$read = static fn () => [StaffTime::at($evening), StaffTime::pastDue('2026-10-11', $evening), StaffTime::zone()->getName(), StaffTime::local($evening->getTimestamp())->format('Y-m-d')];
+$read = static fn () => [StaffTime::shown($evening->getTimestamp())->format(DATE_ATOM), StaffTime::pastDue('2026-10-11', $evening), StaffTime::zone()->getName(), StaffTime::local($evening->getTimestamp())->format('Y-m-d')];
 $before = config('domains.time_zone');
 config(['domains.time_zone' => 'America/Los_Angeles', 'domains.display_zone' => static fn () => 'Asia/Tokyo']);
-same(['Oct 12, 2026, 1:00 PM JST', false, 'America/Los_Angeles', '2026-10-11'], $read(), 'A reader elsewhere moves the time, never the day something is due');
-config(['domains.display_zone' => static fn () => null]);
-same('Oct 11, 2026, 9:00 PM PDT', $read()[0], 'Without a reader\'s zone a time is the site\'s');
+same(['2026-10-12T13:00:00+09:00', false, 'America/Los_Angeles', '2026-10-11'], $read(), 'A reader elsewhere moves the time, never the day something is due');
+foreach (['none' => static fn () => null, 'fails' => static fn () => throw new RuntimeException('No reader')] as $case => $reader) {
+    config(['domains.display_zone' => $reader]);
+    same('2026-10-11T21:00:00-07:00', $read()[0], 'Without a reader\'s zone a time is the site\'s: '.$case);
+}
 config(['domains.time_zone' => $before, 'domains.display_zone' => null]);
 
 // CartNotice: a host hides its totals without a price and clears the notice when it changes a line.

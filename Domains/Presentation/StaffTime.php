@@ -41,12 +41,12 @@ final class StaffTime
 
     /**
      * A moment to print with its zone. A host can show times in the reader's own zone: `domains.display_zone` is a
-     * callable that returns one, or null. It never decides anything: what is due, and the day something counts for, is zone()'s.
+     * callable that returns one, or null. One that fails counts as null. It never decides anything: what is due, and the day something counts for, is zone()'s.
      */
     public static function shown(int $at): DateTimeImmutable
     {
         $reader = config('domains.display_zone');
-        $zone = is_callable($reader) ? $reader() : null;
+        $zone = is_callable($reader) ? rescue(static fn () => $reader()) : null;
         return is_string($zone) && ($known = @timezone_open($zone)) ? self::local($at)->setTimezone($known) : self::local($at);
     }
 
