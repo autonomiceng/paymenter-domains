@@ -49,7 +49,7 @@ trait FollowsPrices
             // for the previous feed. Follow the new read and all of its local saves.
             if (in_array($state, ['running', 'queued'], true) || ($state === 'ready' && !empty($progress['interactive']))) {
                 if (empty($read['slow']) && $now >= $read['started'] + 120) {
-                    Notification::make()->warning()->title('Price sync is taking longer than usual')->send();
+                    Notification::make()->warning()->title('Price sync is taking longer than usual')->body(Server::find($server)?->name)->send();
                     $this->priceReads[$server]['slow'] = true;
                 }
                 if ($now >= $read['started'] + 900) { $this->priceReads[$server]['foreground'] = true; }

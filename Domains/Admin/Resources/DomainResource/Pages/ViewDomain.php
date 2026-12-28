@@ -78,7 +78,7 @@ class ViewDomain extends RecordDetailPage
     private function readPending(): bool
     {
         $now=app(Clock::class)->now()->getTimestamp();
-        if ($this->resumeStarted !== null) {
+        if ($this->resumeStarted !== null && $now < $this->resumeStarted + self::FOLLOW_SECONDS) {
             $job=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($this->getRecord(),true)->first();
             if ($job&&($job->safe_code===null||\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::reading($job,$now))) { return true; }
         }
@@ -98,7 +98,7 @@ class ViewDomain extends RecordDetailPage
             return $read['read_stopped']?null:$read['next_read'];
         } catch (\Exception) { return null; }
     }
-    /** After this, follow unresolved changes only at the slower foreground cadence. */
+    /** A change can still block edits long after automatic recovery stops. Bound the page follow. */
     public const FOLLOW_SECONDS=900;
     #[\Livewire\Attributes\Locked]
     public ?int $followStarted=null;
@@ -114,12 +114,9 @@ class ViewDomain extends RecordDetailPage
         $now=app(Clock::class)->now()->getTimestamp();
         $this->followStarted=$pending?($this->followStarted??$now):null;
         if ($this->syncStarted !== null || $this->syncPending()) {
-            $start = $this->syncStarted ?? $this->resumeStarted;
-            if ($start !== null && $now >= $start+self::FOLLOW_SECONDS) { return ['pollManagement', 60]; }
             return ['pollManagement', $this->slowSync($now) ? 10 : 2, true];
         }
-        if ($pending) {
-            if ($now >= $this->followStarted+self::FOLLOW_SECONDS) { return ['pollManagement', 60]; }
+        if ($pending && $now < $this->followStarted + self::FOLLOW_SECONDS) {
             return ['pollManagement', array_filter($pending,fn(array $row)=>$row['slow']) ? 10 : 2, true];
         }
         $retry=$this->syncRetryAt();

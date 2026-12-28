@@ -354,7 +354,7 @@ class WhatYouSell extends Page implements HasTable
                 $scope=['account'=>$server];
                 if($this->switchedOn('for_sale')){$scope['filters']=['for_sale'=>['isActive'=>1]];}
                 $components[]=Callout::make($all?'Prices for '.$name.' are out of date':'Prices are out of date')->warning()->columnSpanFull()
-                    ->description(new HtmlString(e($cause).(!isset($progress['succeeded_at'])?'No prices have been read yet.':Sheet::moment((int)$progress['succeeded_at'],'Prices updated')->toHtml().'.')
+                    ->description(new HtmlString(e($cause).(!isset($progress['succeeded_at'])?'No prices have been read yet.':Sheet::moment((int)$progress['succeeded_at'],'Last successful update')->toHtml().'.')
                         .(isset($progress['due_at'])?' '.Sheet::moment((int)$progress['due_at'],'Next update')->toHtml().'.':'')))
                     ->footer($all&&!$readerFailed?$button('Show this account',TldResource::getUrl('index',$scope)):null);
             }elseif(!$readerFailed&&isset($this->table)&&($feed=$this->feeds()[$server]??null)){

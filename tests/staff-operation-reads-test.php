@@ -229,6 +229,15 @@ expect(str_contains($resumedPage->html(),'wire:poll.'),'The request page follows
 same('scheduled',$resume->fresh()->policy['status_check']['outcome'],'Resume clears stale status');same($clock->now()->getTimestamp(),$resume->fresh()->policy['status_check']['next_at'],'Resume is due immediately');same(0,$resume->fresh()->policy['reconciliation']['polls'],'request.check-restart: Bounded read budget reset');same($original,$resume->fresh()->acquisitionAttempt()?->attempt(),'Read resume cannot reset attempt');
 $resumedPage->call('pollRequest')->assertSuccessful();
 expect(str_contains($resumedPage->html(),'wire:poll.'),'The request follows its pending check');
+// A worker books the next check before leaving the transaction to read the registrar.
+$reading=(new ReflectionMethod($reconcile,'capture'))->invoke($reconcile,$resume->id,new RegistrarCheck($clock));
+expect($reading!==null,'The restarted check acquired a read');
+$resumedPage->call('pollRequest')->assertSuccessful();
+expect(str_contains($resumedPage->html(),'wire:poll.'),'The request follows the live read after booking');
+DB::transaction(static function()use($writer,$reading,$resume):void{
+    $resume->newQuery()->whereKey($resume->id)->lockForUpdate()->firstOrFail();
+    $writer->closeRead($reading->token);
+});
 // Registration confirmation makes record sync eligible and queues its initial work.
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$resume->id])->callAction('recheck')->assertNotified('Registrar checked');
 $resume=$resume->fresh();
