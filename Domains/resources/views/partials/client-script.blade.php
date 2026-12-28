@@ -329,10 +329,9 @@
         const summary = () => {
             const states = [...list.querySelectorAll('[data-domains-result]')].map(row => row.dataset.state);
             const gone = states.length > 0 && states.every(state => ['taken', 'premium', 'held'].includes(state));
-            if (none) none.hidden = !gone;
             const card = gone && list.querySelector('.domains-result');
+            if (none) none.hidden = !gone || Boolean(card);
             if (card) {
-                none.querySelector('[data-register-line]').hidden = true;
                 const note = card.querySelector('.domains-result__note');
                 if (others && !card.querySelector('[data-register-other]')) note[card.dataset.state === 'taken' ? 'before' : 'after'](others.content.cloneNode(true));
             }

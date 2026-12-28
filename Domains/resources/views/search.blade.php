@@ -71,8 +71,7 @@
                 {{-- Nothing to buy: the typed name's card says so for the other TLDs too. Without that card (its TLD isn't sold) a line does. --}}
                 @if ($checked->count() > 1)<template data-register-others><p data-register-other class="domains-result__note domains-small domains-muted">Also unavailable in {{ $named($checked->slice(1), 3) }}.</p></template>@endif
                 <div data-register-none="{{ $sld }} isn’t available in {{ $named($checked, 4) }}." hidden>
-                    <p data-register-line>{{ $sld }} isn’t available in <span class="domains-nowrap">{{ $named($checked, 4) }}</span>. <a class="domains-a domains-a--alone domains-tap" href="#domains-name">Try another name</a></p>
-                    @include('domains::storefront.ending-prices')
+                    <p>{{ $sld }} isn’t available in <span class="domains-nowrap">{{ $named($checked, 4) }}</span>. <a class="domains-a domains-a--alone domains-tap" href="#domains-name">Try another name</a></p>
                 </div>
             </section>
         @endif
