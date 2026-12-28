@@ -93,10 +93,10 @@ $cases['restriction-date'] = static function () use (&$calls, &$status, &$create
     $created='2026-10-01T00:00:00Z';$statuses=['client transfer prohibited'];
     try{$eligibility->observe('example.com',$s,[1]);throw new RuntimeException('Recent registry registration must refuse');}
     catch(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferRestriction $e){same(['transfer_creation_lock','2026-11-30'],[$e->getMessage(),$e->retryAt?->format('Y-m-d')],'The dated registry window explains the lock');}
-    $created='2020-01-01T00:00:00Z';$asked=$reads->calls;
+    $created='2020-01-01T00:00:00Z';$asked=0;$reads->before=static function()use(&$asked):void{$asked++;};
     try{$eligibility->observe('example.com',$s,[1]);throw new RuntimeException('An undated registrar lock must refuse');}
     catch(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferRestriction $e){same(['transfer_locked',null],[$e->getMessage(),$e->retryAt],'An undated lock invents no retry date');}
-    same($asked,$reads->calls,'A locked name makes no registrar call');
+    same(0,$asked,'A locked name makes no registrar call');
     $created='2026-09-01T00:00:00Z';$transferred='2026-10-01T00:00:00Z';
     try{$eligibility->observe('example.com',$s,[1]);throw new RuntimeException('Later previous-transfer deadline must refuse');}
     catch(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferRestriction $e){same(['transfer_previous_lock','2026-11-30'],[$e->getMessage(),$e->retryAt?->format('Y-m-d')],'The later previous-transfer deadline wins');}
@@ -112,7 +112,7 @@ $cases['restriction-date'] = static function () use (&$calls, &$status, &$create
     $created='2020-01-01T00:00:00Z';$statuses=['active'];$missing=$rdap->precheck('example.com',60,60,$now);
     same([true,null,Rdap::UNCHECKED],[$missing['allowed'],$missing['code'],$missing['warning']],'Only an unlocked missing expiry falls back to unverified guidance');
     $expiry='2027-01-01T00:00:00Z';
-    $statuses=['active'];$reads->available=false;commerceReject(fn()=>$eligibility->observe('example.com',$s,[1]));same($asked+1,$reads->calls,'A name the registry allows still needs the registrar');
+    $statuses=['active'];$reads->available=false;commerceReject(fn()=>$eligibility->observe('example.com',$s,[1]));same(1,$asked,'A name the registry allows still needs the registrar');
     echo "Native transfer eligibility retains dated restrictions and registrar authority\n";
 };
 nativeFixtureCases($cases);
