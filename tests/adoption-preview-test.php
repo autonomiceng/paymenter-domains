@@ -152,9 +152,14 @@ $cases['test_import']=static function()use($fixture):void {extract($fixture);
     app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
     app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);
     app()->instance($commit::class,$commit);
+    $wire->payloads['GetDomains'] = '<GetDomains><tab>IOwn</tab><Result>True</Result><domain-list>
+        <domain><sld>example</sld><tld>com</tld><expiration-date>10/19/2027</expiration-date></domain></domain-list>
+        <StartPosition>1</StartPosition><EndPosition>1</EndPosition><NextRecords>0</NextRecords><DomainCount>1</DomainCount></GetDomains>';
     $page=\Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\AdoptDomain::class);
     foreach ($page->get('accounts') as $_) { $page->call('scan'); }
     $page->call('choose',$binding->serverId,'example.com')->set('reason','Checked original order')->call('check')->assertSet('review.details.test_only',true);
+    $last = fn () => \Paymenter\Extensions\Servers\Domains\Holding\Adoption\ImportInventory::lastCheck(Account::where('server_id',$binding->serverId)->sole());
+    same(1,$last()['count'],'Listed service counted before import');
     $ticket=$page->get('ticket');
     $other=Account::where('registrar_key','namesilo');
     $other->update(['environment'=>'live']);
@@ -163,6 +168,7 @@ $cases['test_import']=static function()use($fixture):void {extract($fixture);
     $other->update(['environment'=>'test']);
     $page->call('mountAction','confirm',[],['schemaComponent'=>'content.importActions'])->assertHasNoErrors();
     $d=Domain::sole();
+    same(0,$last()['count'],'Import removes a listed name from the count');
     same([$d->id,$service->id,$owner->id,'test','active'],[$page->get('adoptedId'),$d->service_id,$d->user_id,$d->snapshot['holding']['environment'],$service->fresh()->status],
         'The test shop assigns the reviewed service with test provenance');
     same([0,0],[Invoice::count(),Operation::count()],'No invoice or registrar order on test import');

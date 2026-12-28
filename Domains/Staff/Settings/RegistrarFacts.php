@@ -59,13 +59,16 @@ final class RegistrarFacts
         return Account::where('server_id',$server)->addSelect(['login_refused'=>DB::table('domains_read_budgets')->select('login_refused')
             ->whereColumn('server_id','domains_accounts.server_id')])->first();
     }
+    public static function off(string $registrar): string
+    { return TldFacts::registrar($registrar).' is off in this site’s configuration.'; }
+
     /** The account's own state. A request that needs review shows on the Registrar requests row, not here.
      * @return array{label:string,tone:string,reason:?string} */
     public static function status(Server $server, ?Account $account, ?\Closure $sales = null): array
     {
         $configuration=app(AccountBindings::class)->configurationStatus((int)$server->id);
         if ($configuration==='configuration_unavailable'&&$account&&!app(AccountBindings::class)->hasRegistrar($account->registrar_key)) {
-            return AccountStatus::paused(TldFacts::registrar($account->registrar_key).' is off in this site’s configuration.','Your site admin can turn it on.','Off in site settings', false);
+            return AccountStatus::paused(self::off($account->registrar_key),'Your site admin can turn it on.','Off in site settings', false);
         }
         if ($configuration!=='matched'||!$account) { return AccountStatus::for($configuration); }
         $refusal=array_key_exists('login_refused',$account->getAttributes())?$account->login_refused:AccountReadBudget::loginRefused((int)$server->id);

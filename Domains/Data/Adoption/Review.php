@@ -35,13 +35,13 @@ final readonly class Review implements \JsonSerializable
         self::IDENTITY_UNCONFIRMED => "Couldn't confirm the exact name, account owner or registrar domain ID.",
         self::PREVIEW_FAILED => "Couldn't finish the check. Try again later. If it repeats, contact the site administrator.",
         self::READ_FAILED => "Couldn't read from the registrar. Try again later.",
-        self::AUTO_RENEW_ON => 'Registrar auto-renew is on. Turn it off at the registrar, then check again.',
+        self::AUTO_RENEW_ON => 'Registrar auto-renew is on. Turn it off at the registrar, then review the import again.',
         self::AUTO_RENEW_UNKNOWN => "Couldn't confirm that registrar auto-renew is off.",
         self::EXPIRY_UNCONFIRMED => "Couldn't confirm the exact expiry at the registrar.",
         self::EXPIRY_DISAGREES => 'The registrar expiry differs from another read or the old record. Fix the dates first.',
         self::EXPIRED => 'This domain has expired. Import needs a future expiry.',
         self::STATE_UNCONFIRMED => "Couldn't confirm the domain is active with no hold or redemption.",
-        self::CHANGED => 'The service, permissions, account or price changed during the check. Check again.',
+        self::CHANGED => 'The service, permissions, account or price changed during the check. Review the import again.',
         self::PRICE_UNCONFIRMED => "Couldn't confirm the annual price, charge, tax or invoice timing.",
     ];
     public static function priceNotice(?string $code, bool $showPrice = true): ?string

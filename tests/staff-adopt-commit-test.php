@@ -23,7 +23,11 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 
 $render = isset($argv[1]) && is_dir($argv[1]);
 $environment = $render ? Environment::Test : Environment::Live;
-extract(adoptionCommitFixture($environment, nameSiloLocal:false)); staffPanel();
+extract(adoptionCommitFixture($environment, nameSiloLocal:false));
+if ($render) {
+    require_once __DIR__.'/Support/staff-tlds.php';
+    tldPanel();
+} else { staffPanel(); }
 app()->instance(AdoptionReader::class, $reader); app()->instance(AdoptionCommit::class, $commit); app()->instance(Clock::class, $clock);
 app()->instance(AccountBindings::class, $bindings);
 $ns = Account::where('registrar_key','namesilo')->sole()->server_id;
@@ -73,11 +77,23 @@ if ($render) {
         if (!$states || in_array($name, explode(',', $states), true)) { writePanelPage($argv[1].'/'.$name.'.html', $page); }
     };
     config(['domains.adoption.enabled'=>false]);
+    $otherWire->down = false;
+    $otherWire->names = ['garden.com','studio-placeholder.com'];
+    foreach (['paid','cancelled'] as $status) {
+        $invoice = App\Models\Invoice::create(['user_id'=>$owner->id,'currency_code'=>'USD','status'=>$status]);
+        App\Models\InvoiceItem::create(['invoice_id'=>$invoice->id,'reference_type'=>$service->getMorphClass(),'reference_id'=>$service->id,
+            'description'=>'Historical registration','quantity'=>1,'price'=>'10.00']);
+    }
     $preview = $open(staffUser([Staff::VIEW,Staff::ADOPT_PREVIEW,'admin.users.view']));
     $capture('existing-list',$preview);
+    $otherWire->names = ['garden.com'];
+    $otherWire->down = true;
     $capture('existing',$preview->call('choose',$enom,'example.com'));
     $capture('preview',$preview->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready'));
     config(['domains.adoption.enabled'=>true,'domains.test_payments'=>true]);
+    $capture('history',$open($full)->call('choose',$enom,'example.com')->set('reason','Matched the original order.')->call('check')->assertSet('review.code','ready'));
+    $viewer = staffUser([...$permissions, Staff::POLICY]);
+    $capture('account',Livewire::actingAs($viewer)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$enom])->assertSuccessful());
     DB::table('properties')->where('id',$property->id)->update(['key'=>'other']);
     DB::table('domains_prices')->where('action','renew')->update(['cost_enabled'=>null]);
     $offline = $open($full);
@@ -187,6 +203,8 @@ $usage->update(['used'=>1,'leases'=>'[]']);
 same([], AdoptDomain::customerOptions($owner->email), 'No user access finds nothing by email');
 same([], AdoptDomain::customerOptions($owner->first_name), 'No user access finds nothing by name');
 same([$owner->id => 'Customer #'.$owner->id], AdoptDomain::customerOptions((string) $owner->id), 'ID lookup hides details');
+// A local service can be reviewed even if the registrar's inventory omitted its name.
+$list(['studio-placeholder']);
 $withUsers = $open($full)->assertSee($owner->email);
 expect(str_contains(AdoptDomain::customerOptions($owner->email)[$owner->id], $owner->email), 'User access finds the email');
 $withUsers->call('mountAction',"choose{$ns}_0",[],['schemaComponent'=>"content.account$ns.notice-choose$ns-0.notice-choose$ns-0-actions"])
@@ -221,7 +239,7 @@ $page->call('check')->assertSet('review.code','ready');
 $calls = count($wire->calls); $money = scenarioMoney();
 $page->call('mountAction','confirm',[],['schemaComponent'=>'content.importActions'])->assertHasNoErrors()->assertSet('ticket',null);
 $d=Domain::sole();
-same(1,$last($enom)['count'],'Import removes one name from the last check');
+same(1,$last($enom)['count'],'Import of an unlisted service leaves the other available name in the count');
 same([$service->id,$d->id], [$d->service_id,$page->get('adoptedId')], 'Reuses the matching service');
 expect(!isset($page->get('rows')[$enom]['example.com']), 'Completed domain removed');
 same($calls+4, count($wire->calls), 'Confirmation checks registrar again'); same($money, scenarioMoney(), 'No money moves');

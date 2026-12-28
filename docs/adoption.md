@@ -42,7 +42,8 @@ A test registrar account can complete an import only in a shop with test payment
 The domain exists only in the registrar’s test system. Use a separate test shop with test
 customers. The order, service and any subsequent renewal invoices stay in that shop.
 Switching to real payments or adding a live registrar blocks further renewal billing for
-these imports. It does not remove an invoice that already exists.
+these imports. Before a test shop takes real payments, cancel its unpaid test invoices
+and end its test services, or start with a clean database.
 
 ## Import one domain
 
@@ -50,7 +51,7 @@ these imports. It does not remove an invoice that already exists.
    it from hosting. Hosting for the same name can stay.
 2. Open **Domains → Import domains**, or **Import domains** on one registrar account.
    The account page shows how many domains are in the shop and how many were available
-   at the last check. **Check again** opens a fresh list when the count is zero.
+   at the last check. **Import domains** always reads the list again, even when the count is zero.
    The list sorts names by expiry. **Refresh** reads the accounts again. If one fails,
    retry that account or continue with another. Existing services remain available to review.
 3. Select **Import** beside the name. Choose the customer or check the customer and

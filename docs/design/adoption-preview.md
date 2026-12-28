@@ -33,9 +33,9 @@ uses its batch route. Each account gets a 90-second background context, with the
 `ImportInventory` rejects the whole account on a missing page, bad date, repeated name or
 inconsistent count. A failed account keeps eligible local services available for exact checks.
 Canonical claims are compared within each environment. Existing holdings hide matching names
-except pending imports. Verified departures release their old service. Only the count of actionable listed names and the check time are cached per account
-fingerprint. A failed scan clears the count. Confirmation reduces it after commit without
-moving the check time. The account page never fetches inventory.
+except pending imports. Verified departures release their old service. The cache holds the check time, counts and hashes of actionable listed names per account
+fingerprint. A failed scan clears the count. After commit only a name present in that
+check reduces the count. The check time stays the same. The account page never fetches inventory.
 Inventory provides no ownership, renewal or billing evidence.
 
 ## Exact reads

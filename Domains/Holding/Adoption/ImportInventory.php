@@ -38,8 +38,14 @@ final readonly class ImportInventory
 
     public function remember(int $server, array $group, array $rows): void
     {
-        $count = isset($group['error']) ? null : count(array_filter($rows, fn ($row) => $row['day'] && !$row['problem']));
-        $check = ['count' => $count, 'at' => $group['checked']];
+        $listed = []; $blocked = 0;
+        foreach ($rows as $name => $row) {
+            if (!$row['day']) { continue; }
+            if ($row['problem']) { ++$blocked; continue; }
+            $listed[hash('sha256', $name)] = true;
+        }
+        $check = ['count' => isset($group['error']) ? null : count($listed), 'at' => $group['checked'],
+            'blocked' => $blocked, 'listed' => $listed];
         rescue(fn () => Cache::forever(self::key(Account::where('server_id', $server)->sole()), $check));
     }
 
@@ -49,8 +55,10 @@ final readonly class ImportInventory
         rescue(function () use ($domain) {
             $account = Account::where('server_id', $domain->server_id)->sole();
             $check = self::lastCheck($account);
-            if (($check['count'] ?? 0) > 0) {
-                --$check['count'];
+            $name = hash('sha256', $domain->domain);
+            if (isset($check['listed'][$name])) {
+                unset($check['listed'][$name]);
+                $check['count'] = count($check['listed']);
                 Cache::forever(self::key($account), $check);
             }
         });

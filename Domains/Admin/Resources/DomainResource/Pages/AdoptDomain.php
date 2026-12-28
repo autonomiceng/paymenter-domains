@@ -22,6 +22,8 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, StaffTime, 
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionDraft, AdoptionReader, AdoptionRefused, AdoptionRenewalEligibility, AdoptionSite, ImportInventory};
 
@@ -104,9 +106,14 @@ class AdoptDomain extends Page
         $group = $this->accounts[$id] ?? abort(422);
         $this->reset('adoptedId', 'refusal');
         $inventory = app(ImportInventory::class);
-        unset($group['names'], $group['error']);
+        unset($group['names'], $group['error'], $group['unsupported']);
         try { $group['names'] = $inventory->scan($id); }
-        catch (\BadMethodCallException) { $group['error'] = 'Not supported by this registrar.'; }
+        catch (\BadMethodCallException) {
+            $registrar = RegistrarFacts::account($id)?->registrar_key;
+            $group['unsupported'] = true;
+            $group['error'] = $registrar && !app(AccountBindings::class)->hasRegistrar($registrar)
+                ? RegistrarFacts::off($registrar) : 'Not supported by this registrar.';
+        }
         catch (\Throwable $e) { $this->diagnostic($e, 'inventory'); $group['error'] = "Couldn't get the full list."; }
         $group['checked'] = app(Clock::class)->now()->getTimestamp();
         $this->accounts[$id] = $group;
@@ -252,7 +259,8 @@ class AdoptDomain extends Page
                 $rows = [];
                 if (isset($pending[$id])) { $rows[] = Row::notice('loading-'.$id, Value::state(State::Checking, Reader::Staff)); }
                 if ($error = $group['error'] ?? null) {
-                    $rows[] = Row::notice('failed-'.$id, Value::warning($error), Sheet::button(Action::make('retry'.$id)->label('Try again')->action(fn () => $this->scan($id))))->named('inventory-retry');
+                    $rows[] = !empty($group['unsupported']) ? self::line('failed-'.$id, $error)->named('import-warning')
+                        : Row::notice('failed-'.$id, Value::warning($error), Sheet::button(Action::make('retry'.$id)->label('Try again')->action(fn () => $this->scan($id))))->named('inventory-retry');
                 }
                 $index = 0;
                 foreach ($this->rows[$id] ?? [] as $name => $row) {
@@ -268,8 +276,8 @@ class AdoptDomain extends Page
                         $label = $owner ? $owner->name.', '.$owner->email : 'Customer #'.$row['customer'];
                         $note = $label.' · Service #'.$row['service'];
                     }
-                    $value = Value::fact(Fact::host($name) ?? Fact::entered($name), implode(' · ', array_filter([$note, $expiry])) ?: null);
-                    $rows[] = Row::noticeText($key, $value, $button)->named($note ? 'inventory-detail' : 'inventory');
+                    $nameFact = $note ? Fact::lines([$name, $note]) : (Fact::host($name) ?? Fact::entered($name));
+                    $rows[] = Row::noticeText($key, Value::fact($nameFact, $expiry), $button)->named('inventory');
                 }
                 if (!$rows && $query !== '') { continue; }
                 $sections[] = Sheet::section($group['label'], $rows ?: [self::line('empty'.$id, 'No domains to import.')], key: 'account'.$id);
@@ -306,15 +314,17 @@ class AdoptDomain extends Page
         }
         $fields[] = Checkbox::make('stop')->extraInputAttributes(['checked' => $this->stop])->label('Do not renew')->helperText('No renewal invoice, reminder or request will go out.')->columnSpanFull();
         $rows = [Group::make($fields)->extraAttributes(['class' => 'domains-import-fields'])];
-        if ($this->refusal) { $rows[] = self::line('failed', $this->refusal)->named('import-warning'); }
-        $rows[] = $this->footer(Action::make('check')->label('Review import')->action(fn () => $this->check()));
+        $rows[] = $this->footer(Action::make('check')->label('Review import')->action(fn () => $this->check()), $this->refusal);
         return $rows;
     }
 
-    private function footer(?Action $submit): Actions
+    private function footer(?Action $submit, ?string $message): Group
     {
         $cancel = Sheet::button(Action::make('cancel')->label($this->ticket ? 'Back' : 'Cancel')->action(fn () => $this->cancel()));
-        return Actions::make(array_filter([$submit, $cancel]))->key('importActions')->extraAttributes(['class' => 'domains-import-actions']);
+        $rows = [];
+        if ($message) { $rows[] = self::line('consequence', $message)->named($this->refusal ? 'import-warning' : null); }
+        $rows[] = Actions::make(array_filter([$submit, $cancel]))->key('importActions')->extraAttributes(['class' => 'domains-import-actions']);
+        return Group::make($rows)->extraAttributes(['class' => 'domains-import-footer']);
     }
 
     public function clearCustomer(): void
@@ -373,8 +383,7 @@ class AdoptDomain extends Page
         if ($near) { $terms[] = self::line('cutoff', DomainNotices::NEAR_DUE)->named('import-warning'); }
         $blocked = $this->blocked();
         $note = $window ? 'Import charges nothing. The renewal invoice may go out immediately.' : 'Nothing is charged now.';
-        $terms[] = self::line('consequence', $blocked ?? $note);
-        $terms[] = $this->footer($blocked ? null : Action::make('confirm')->label('Import domain')->action(fn () => $this->confirm()));
+        $terms[] = $this->footer($blocked ? null : Action::make('confirm')->label('Import domain')->action(fn () => $this->confirm()), $blocked ?? $note);
         return [Sheet::section($r['name'], $identity), Sheet::section('Renewal', $terms)];
     }
 
