@@ -213,7 +213,7 @@ async function open(page, id) {
 }
 
 async function openRefund(page) {
-  await page.click('button:has-text("More")');
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.click('.fi-dropdown-list-item:has-text("Cancel and refund")');
   await page.waitForSelector('.fi-modal-window textarea', { state: 'visible' });
   await page.locator('.fi-modal-window textarea').fill(REASON);
@@ -241,7 +241,7 @@ async function refund(first, context) {
   await confirm(first);
   await state(first, 'confirmed');
   await open(first, seed.refund.id);
-  await first.click('button:has-text("More")');
+  await first.getByRole('button', { name: 'More', exact: true }).click();
   await state(first, 'reloaded');
   await confirm(second);
   await state(second, 'duplicate');
@@ -252,7 +252,7 @@ async function refund(first, context) {
 // to finish says so until staff close the notice.
 async function refusals(first) {
   await open(first, seed.unknown.id);
-  if (await first.locator('button:has-text("More")').count()) await first.click('button:has-text("More")');
+  if (await first.getByRole('button', { name: 'More', exact: true }).count()) await first.getByRole('button', { name: 'More', exact: true }).click();
   await state(first, 'unknown-offered');
   await first.evaluate(() => {
     const root = [...document.querySelectorAll('[wire\\:id]')].find((el) => (el.getAttribute('wire:name') ?? '').includes('ViewOperation'));
