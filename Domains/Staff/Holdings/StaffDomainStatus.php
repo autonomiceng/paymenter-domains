@@ -19,7 +19,7 @@ final class StaffDomainStatus
     /** Request states that move on their own. */
     public const MOVING = ['queued', 'pending'];
     /** Same words as the request page (RequestStatus). */
-    private const UNPAID = 'Customer has not paid the invoice. Not sent yet.';
+    public const UNPAID = 'Customer has not paid the invoice. Not sent yet.';
     private const NO_CODE = 'Customer has not added the auth code. Not sent yet.';
     private const NO_SETUP = 'Customer has not finished setup. Not sent yet.';
     private const REGISTERING = 'Registration in progress.';

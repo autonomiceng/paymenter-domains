@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry, ObservationWork, ReadProjection, ReadState, ReadStates};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\{Presentation\Missing, Presentation\StaffTime};
@@ -78,6 +79,7 @@ final class StaffDomainSync
         return 'Ask staff who can sync this domain.';
     }
     private static function canResume(): bool { return Staff::can(StaffOperationReview::permission('resume_observation')); }
-    /** Whether the page shows Sync now, so a row may tell staff to use it. */
-    public static function syncNow(Domain $d): bool { return Staff::can('admin.domains.manage')&&$d->status==='active'; }
+    /** Whether the page shows Sync now, so a row may tell staff to use it. While a suspected departure's notice shows Check again, that button queues the same read. */
+    public static function syncNow(Domain $d): bool
+    { return Staff::can('admin.domains.manage')&&$d->status==='active'&&(DomainNote::suspected($d)!==true||DepartureConfirm::ready($d)); }
 }

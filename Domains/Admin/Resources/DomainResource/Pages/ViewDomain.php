@@ -512,7 +512,7 @@ class ViewDomain extends RecordDetailPage
         $recheck=match(true){
             $scheduled===null&&$tried!==null=>Value::stateAt(State::CouldntRead,Reader::Staff,'Last tried',$fact::date($tried,Reader::Staff))
                 ->note('No automatic recheck is scheduled.'),
-            $scheduled===null=>Value::fact($fact::entered('Not scheduled'),'No automatic recheck scheduled.'),
+            $scheduled===null=>Value::fact($fact::entered('Not scheduled')),
             !$rechecked&&$tried!==null=>Value::state(State::Queued,Reader::Staff,'The latest read got no answer.')
                 ->detail(...[...$times,$fact::next((int)$scheduled,'Next automatic check')]),
             !$rechecked=>Value::state(State::Queued,Reader::Staff)->next($scheduled,'Next automatic check'),
@@ -526,22 +526,21 @@ class ViewDomain extends RecordDetailPage
         $registryValue=match($registry['result']??null){'facts'=>isset($registry['at'])?Value::fact($fact::entered($lists),trim($found.' Read'),$fact::date($registry['at'],Reader::Staff)):Value::fact($fact::entered($lists),$found!==''?$found:null),
             'not_registered'=>Value::fact($fact::entered('Not registered')),null=>Value::state(State::NotReadYet,Reader::Staff),default=>Value::state(State::CouldntRead,Reader::Staff,'The public registry got no clear answer.')};
         // The next step stays after the automatic recheck: only a person can look at the registrar and settle it (phase B).
-        $step=Row::make('Departure check',Value::fact($fact::entered('Next step: look for the domain at '.$registrar),'Then use Check again.'))
-            ->actions(Sheet::link('departure_registrar',\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN,\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::url(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::accountUrl((int)$d->server_id))));
-        // Staff who may confirm see the first blocking line here, or the confirm step; it describes the muted head action.
+        // Once staff may confirm, the page notice has that step. Until then the row says what blocks it.
+        $open=Sheet::link('departure_registrar',\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN,\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::url(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::accountUrl((int)$d->server_id)));
+        $rows=[Row::make('Departure check',Value::fact($fact::entered('Next step: look for the domain at '.$registrar),'Then use Check again.'))->actions($open)->key('row-departure-next-step'),
+            Row::make('First read',$first)->key('row-first-read')];
         if (\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()) {
             $block=\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::preview($d)['block'];
-            if ($block!==null) {
+            if ($block===null) { $rows=[$rows[1]->actions($open)]; }
+            else {
                 [$state,$text,$links]=\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::line($block,$d);
-                $step=Row::make('Departure check',Value::state($state,Reader::Staff,$text))->actions(...array_map(fn($l)=>Sheet::link(...$l),$links));
-            } else {
-                $step=Row::make('Departure check',Value::fact($fact::entered('Next step: check '.$registrar.', then confirm transferred away'),"Rows that say “on confirm” show what Confirm changes. Confirming can't be undone."))
-                    ->actions(Sheet::link('departure_registrar',\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN,\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::url(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::accountUrl((int)$d->server_id))));
+                $rows[0]=Row::make('Departure check',Value::state($state,Reader::Staff,$text))->actions(...array_map(fn($l)=>Sheet::link(...$l),$links))->key('row-departure-next-step');
             }
         }
         // Name carries the re-entry fact, so it stays on the page when a block replaces the step.
         $outcome=\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()?array_values(array_filter(array_intersect_key(\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::rows($d),['name'=>1,'email'=>1]))):[];
-        return [$step->key('row-departure-next-step'),Row::make('First read',$first)->key('row-first-read'),Row::make('Recheck',$recheck),Row::make('Public registry',$registryValue),...$outcome];
+        return [...$rows,Row::make('Recheck',$recheck),Row::make('Public registry',$registryValue),...$outcome];
     }
     /** The rail: what happened to the domain. A title opens its request. */
     protected function rail(): array

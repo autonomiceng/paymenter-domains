@@ -78,8 +78,8 @@ final class DomainDecisions
     ];
     private const OWNER_OFF='Turned off by customer';
     public const NO_ACCOUNT='Registrar account not found. Check Registrars.';
-    /** In the page's rows, for what its Departure check rows already say. */
-    public const SEE_DEPARTURE='See Departure check.';
+    /** In the page's rows, for what its Departure section already says. */
+    public const SEE_DEPARTURE='See Departure.';
     public const CHECK_KEY='Ask your site admin to check the encryption key.', LATER='Try again later.';
     public const UNREADABLE="Can't read saved data. ".self::CHECK_KEY;
     public const READ_FAILED='Couldn’t load the details. '.self::LATER;
@@ -225,7 +225,7 @@ final class DomainDecisions
         } elseif ($profile?->separateSrv) {
             $limit=ObservationRecords::limitNotice($d);
             // With external nameservers the editor reads the saved records. Sync skips them.
-            $canSync=empty($families['initial_read_pending']) && Staff::can('admin.domains.manage') && RegistrationDns::registrarDns($d)!==false;
+            $canSync=empty($families['initial_read_pending']) && StaffDomainSync::syncNow($d) && RegistrationDns::registrarDns($d)!==false;
             $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??($canSync?'Use Sync now to read them.':null));
         }
         $p=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d)['forwarding']??[];

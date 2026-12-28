@@ -29,7 +29,9 @@ final class DomainNote
             $sync=StaffDomainSync::sync($d,$account,$read->stopped,accountLoaded:true);
             $status=DomainDecisions::status($d,$inputs[$d->id]);
             // The short note shows one clause. A general reason like “Order cancelled” would hide the open review.
-            $noted=in_array($status['alert']??null,['departure_review','acquisition_late_money'],true)?[...$status,'reason'=>null]:$status;
+            // Unpaid says itself that the invoice waits for the customer.
+            $noted=match(true){in_array($status['alert']??null,['departure_review','acquisition_late_money'],true)=>[...$status,'reason'=>null],
+                $status['key']==='awaiting_payment'=>[...$status,'reason'=>null,'step'=>$status['step']===StaffDomainStatus::UNPAID?null:$status['step']],default=>$status};
             return [$d->id=>['account'=>$account,'status'=>$status,'sync'=>$sync,'read'=>$read,'note'=>DomainDecisions::note($noted,$sync,$account===null,$d,$read)]];
         })->all();
     }
