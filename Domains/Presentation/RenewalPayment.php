@@ -6,7 +6,10 @@ use Illuminate\Support\HtmlString;
 /** The Auto-renew row's line: how renewals are set to be paid. Staff may see the scheduled invoice day, never a promised charge date or amount. */
 final class RenewalPayment
 {
-    public const PAUSED = 'Auto-renew resumes when we restart renewal invoices.';
+    /** While something holds the next invoice, in a list row and on the page. Why is ours to know and fix. A missed invoice has its own word, State::NoRenewalInvoice. */
+    public const PAUSED = 'No invoice scheduled';
+    public static function paused(bool $complimentary): string
+    { return $complimentary ? 'We can’t renew this domain automatically right now.' : 'We can’t send a renewal invoice for this domain right now.'; }
     /** The owner's line. link: the words in it that open url, or Payment methods without one; null for none.
      * @return array{text:string,link:?string,url?:string} */
     public static function ownerLine(OwnedDomain $domain, bool $on, DomainSheet $sheet, ?string $support): array
@@ -15,13 +18,21 @@ final class RenewalPayment
             ['text' => $text, 'action' => $ticket] = DomainPage::supportCheck(DomainPage::LATE, $support);
             return ['text' => rtrim('Online renewal is closed. '.$text.' '.($ticket['label'] ?? '')), 'link' => $ticket['label'] ?? null, 'url' => $ticket['url'] ?? null];
         }
-        if ($on && !$domain->invoicesScheduled) { return ['text' => self::PAUSED, 'link' => null]; }
+        if ($on && ($domain->renewalPaused || $domain->renewalMissing)) {
+            // A suspected departure has its own notice, with the way to reach us.
+            if ($domain->departureSuspected) { return ['text' => '', 'link' => null]; }
+            $ticket = Missing::ticket($support);
+            // A missed invoice can't wait: without one the domain expires.
+            [$says, $when] = $domain->renewalPaused ? [self::paused($domain->complimentary), ''] : ['We didn’t issue a renewal invoice.', ' now'];
+            $step = ($ticket['label'] ?? 'Contact support').$when;
+            return ['text' => $says.' '.$step.($ticket ? '' : '.'), 'link' => $ticket ? $step : null, 'url' => $ticket['url'] ?? null];
+        }
         // The Auto Pay slot gives the day of a planned charge, so the row only names its card.
         if ($card = self::plannedCard($domain)['name'] ?? null) { return ['text' => $card, 'link' => null]; }
         // An issued invoice says in its own slots how it is paid.
         if (!$on || $domain->complimentary || DomainPage::invoiceState($domain) !== null) { return ['text' => '', 'link' => null]; }
         $pays = isset($domain->actions['autoPay']);
-        if ($domain->autoPay) { return ['text' => self::setting(true, false, (string) $domain->autoPayMethod, 'your'), 'link' => $pays ? 'Auto Pay' : null]; }
+        if ($domain->autoPay) { return ['text' => self::setting(false, (string) $domain->autoPayMethod, 'your'), 'link' => $pays ? 'Auto Pay' : null]; }
         // Manage while the account switch is On, so the link never offers to turn on what is already on.
         $link = $pays ? ($domain->autoPayAccount ? 'Manage Auto Pay' : 'Turn on Auto Pay') : null;
         return ['text' => rtrim('We’ll email you an invoice. '.$link), 'link' => $link];
@@ -42,14 +53,10 @@ final class RenewalPayment
             default => 'Auto Pay will charge '.(self::plannedCard($domain)['name'] ?? 'your card').' on '.StaffTime::day($plan['day']).'.',
         };
     }
-    /** The customer turned Auto-renew off and we paused renewal invoices, so turning it on would do nothing yet. */
-    public static function turnOnPaused(OwnedDomain $domain): bool
-    { return $domain->autoRenew !== [] && !$domain->autoRenew['enabled'] && !$domain->invoicesScheduled; }
-    /** How it is set, for staff; the customer reads the same words for a linked method. Empty when complimentary: Renewal price says that. $invoices: renewal invoices go out by themselves. $method: the linked method's saved name, null without one. */
-    public static function setting(bool $invoices, bool $complimentary, ?string $method, string $whose = 'the'): string
+    /** How it is set, for staff; the customer reads the same words for a linked method. Empty when complimentary: Renewal price says that. $method: the linked method's saved name, null without one. */
+    public static function setting(bool $complimentary, ?string $method, string $whose = 'the'): string
     {
         return match (true) {
-            !$invoices => 'Automatic renewal invoices are off.',
             $complimentary => '',
             $method === null => 'Auto Pay isn’t set up for this domain.',
             default => 'Auto Pay uses '.self::method(trim($method), $whose).'.',

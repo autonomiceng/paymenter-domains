@@ -25,8 +25,7 @@ $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindin
 $rows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Active','reason'=>null]),null,'label');
 expect(!isset($rows['Late renewal']),'Late renewal is no row while the site keeps it off');
 expect(!isset($rows['Renewals']),'Renewals is no row of its own: Registrar requests covers them');
-$domain=(new \Paymenter\Extensions\Servers\Domains\Models\Domain)->forceFill(['server_id'=>$server->id,'registrar_key'=>'namesilo','billing_managed'=>true]);
-$scheduled=static fn():bool=>\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::load([$domain],[])->invoicesScheduled($domain);
+$scheduled=static fn():bool=>\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::renewalHold($account->fresh())===null;
 foreach([false,true] as $manual){
     fixtureRules($server, ['early_renewal'=>$manual]);
     same([true,true],[(new Accounts($binding))->featureAccepted('renewal'),$scheduled()],'Requests on is all a TEST renewal and its scheduled invoice ask');

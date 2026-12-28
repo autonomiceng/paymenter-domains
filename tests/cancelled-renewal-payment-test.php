@@ -241,6 +241,18 @@ ExtensionHelper::addPayment($original,null,'1.00','0.00','clearance-race');$swee
 StoredWait::unpaid($early,'cancelled')->check('An open AE payment keeps the receipt close waiting');same([$before,'cancelled'],[$cash(),$original->fresh()->status],'An open AE payment keeps the receipt close waiting');
 MoneyReceiptGateway::$openPayments[$original->id]='cancellable';$sweep->creditRetired($account);
 same(['rejected',$before+100],[$early->fresh()->state,$cash()],'Once AE cancels it the receipt closes and returns once');
+// Until its replacement is issued nothing covers this term, so with requests off every place says Paused.
+require_once __DIR__.'/Support/staff-panel.php';staffPanel();
+$viewer=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]);
+$renews=static function()use($holding,$user,$viewer,$clock):array{
+    $list=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->one($user,(int)$holding->id,$clock->now()->getTimestamp());
+    $page=(new OwnedDomains($clock,new OwnerPorts))->present($holding->fresh());\Illuminate\Support\Facades\Auth::setUser($viewer);
+    $staff=\Livewire\Livewire::actingAs($viewer)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains::class)->searchTable($holding->domain)->instance();
+    return [$list->renewalPaused?'Paused':'On',$page->renewalPaused?'Paused':'On',\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($holding->fresh())['Renewal']['value'],
+        $staff->getTable()->getColumn('auto_renew')->record($staff->getTableRecords()->firstWhere('id',$holding->id))->getState()];
+};
+foreach([[false,'Paused'],[true,'On']] as [$requests,$word]){Account::whereKey($account->id)->update(['processing_enabled'=>$requests]);
+    same(array_fill(0,4,$word),$renews(),'A returned renewal without its replacement, requests '.($requests?'on':'off').': every place agrees');}
 // A still-payable renewal can start another payment between cancellation and the locked replay.
 [$race,$raceDomain,,$raceInvoice]=$makeRenewal(placeholderComFixtureName('clearance-pending-race-placeholder.com'),false);
 $closing[]=(int)$raceInvoice->id;MoneyReceiptGateway::$openPayments[$raceInvoice->id]='cancellable';

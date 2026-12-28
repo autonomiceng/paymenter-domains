@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 
 $fixture = offerCommerceFixture(); extract($fixture);
-[, $second] = offerCommerceSecond($fixture);
+[, $second] = offerCommerceSecond($fixture, 'test');
 ObservationSchema::install();
 app()->instance(Runtime::class, new Runtime); app()->instance(ReadLimiter::class, new AccountReadBudget($clock));
 app()->instance(Storefront::class, $storefront);
@@ -36,7 +36,7 @@ $fill = static function (int $size) use ($user, $com, $second, $clock) {
     $cart = commerceCart($user);
     for ($i = 1; $i <= $size; $i++) {
         $clock->instant = $clock->instant->modify('+1 second');
-        $i % 5 === 0 ? commerceAdd($cart, $second['product'], "open-$size-$i.net") : commerceAdd($cart, $com, placeholderComFixtureName("open-$size-$i-placeholder.com"));
+        $i % 5 === 0 ? commerceAdd($cart, $second['product'], reservedFixtureName("open-$size-$i.test")) : commerceAdd($cart, $com, placeholderComFixtureName("open-$size-$i-placeholder.com"));
     }
     return $cart;
 };

@@ -89,6 +89,8 @@ final class DomainEditActions
         $plain=static fn(string $held,?int $request=null,?string $first=null)=>['held'=>$held,'note'=>$held,'request'=>$request,'first'=>$first];
         return match(true) {
             \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::policy($d)===null=>$plain(DomainDecisions::UNREADABLE),
+            // The page's notice says this one. With no account there is no switch to turn on.
+            !is_int($refused)&&DomainDecisions::account($d)===null=>[...$plain(DomainDecisions::NO_ACCOUNT),'note'=>null],
             !is_int($refused)&&!Account::page((int)$d->server_id)?->processing_enabled=>[...$plain('Registrar requests are off for this account. Turn them on in Registrars.',first:'Registrar requests are off. Turn them on in Registrars'),'note'=>null,'paused'=>'Turn Registrar requests on to make changes.'],
             (bool)($d->renewal_policy['automatic_spend_paused']??false)=>$plain('Changes are on hold: orders are paused for this domain. Check the alerts on this page.'),
             $refused===DomainManagement::SWITCH_OFF=>$plain(ucfirst(AccountChecklist::SITE_PAUSES['setup'][0]).'. '.ucfirst(AccountChecklist::SITE_PAUSES['setup'][1]).'.'),

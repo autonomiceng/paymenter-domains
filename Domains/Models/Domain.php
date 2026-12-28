@@ -19,6 +19,13 @@ class Domain extends Model
     /** Ordered, not yet confirmed at the registrar. */
     public const PENDING = ['registration_pending', 'transfer_pending'];
 
+    /** Whether this is the registrar account the domain was registered with, and not another one on its server. */
+    public function registeredWith(?Account $account): bool
+    {
+        return $account !== null && (int) $account->server_id === (int) $this->server_id
+            && $account->registrar_key === $this->registrar_key && $account->account_fingerprint === $this->account_fingerprint;
+    }
+
     private bool $attachingAdoption = false;
     private bool $savingAdoption = false;
 

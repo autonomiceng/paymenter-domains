@@ -50,7 +50,7 @@ final class DomainSummaries
         $out=[];
         foreach ($domains as $id=>$t) {
             $states=[];$invoiceCancelled=false;
-            $expiry=null;$precision=null;$source=null;$order=[];$price=null;$off=false;$reminderOff=false;$invoiceMissing=false;$invoicePaused=false;$invoiceOverdue=false;$invoicePaid=false;$invoiceReview=false;$renewalClosed=false;$goes=null;$waits=null;
+            $expiry=null;$precision=null;$source=null;$order=[];$price=null;$off=false;$reminderOff=false;$invoiceMissing=false;$invoicePaid=false;$invoiceReview=false;$renewalClosed=false;$goes=null;$waits=null;
             $state=DomainStates::project($t,$inputs,$at);$op=$state->acquisition;
             $pending=$t->adoptionPending();$registration='domain.registration.'.($pending?'unknown':(in_array($t->status,Domain::REGISTERED,true)?'platform':'unknown'));
             $states[]=$pending?'adopt.pending':match($t->status){'active'=>$state->daysLeft===null?'domain.review':($state->daysLeft<0?($state->status[0]==='redemption'?'domain.redemption':'domain.expired'):'domain.active'),'registration_pending'=>'domain.pending','transfer_pending'=>'domain.transfer','cancelled'=>'domain.cancelled',default=>'domain.review'};
@@ -66,15 +66,11 @@ final class DomainSummaries
             if ($invoice=$state->invoice()) {
                 $issued=$invoice['status']??'pending';
                 $invoiceReview=$issued==='review';$renewalClosed=$issued==='closed';$invoiceCancelled=$issued==='cancelled';
-                $invoiceMissing=$state->due===null && in_array($issued,['pending','paid'],true);
-                $invoicePaid=$issued==='paid' && !$invoiceMissing;
+                $invoicePaid=$issued==='paid';
                 $goes=$invoicePaid?($invoice['goes']??null):null;
-            } elseif ($expiry && $state->next?->missing($at)) { $invoiceMissing=$inputs->invoicesScheduled($t);$invoicePaused=!$invoiceMissing&&$state->daysLeft>0; }
+            } else { $invoiceMissing=$state->invoiceMissing($at); }
             $order=$state->order;$managedStatus=$state->status;
             $url=route('domains.domains.show',$id);
-            // The renewal invoice is due before expiry; once expiry has passed the list shows Expired instead. The detail page still says it was never issued.
-            $invoiceOverdue=$invoiceMissing;
-            if (!$expiry || $state->daysLeft<=0) { $invoiceMissing=false; }
             if (!$expiry) { $waits=$pending?'import':(['registration_pending'=>'registration','transfer_pending'=>'transfer'][$t->status]??null); }
             [$status,$reason]=$managedStatus??[null,null];
             $out['managed:'.$id]=new DomainSummary($t->domain,null,'managed',$registration,array_values(array_unique($states)),DomainSummaryStrings::all(),
@@ -84,7 +80,7 @@ final class DomainSummaries
                 daysLeft:$expiry?$state->daysLeft:null,
                 renewalInvoiceMissing:$invoiceMissing,expiryWaits:$waits,order:$order,abandoned:$op && UnpaidAcquisitionProof::terminal($op,$t) && UnpaidAcquisitionProof::neverPaid($op,$inputs->paid($op)),
                 renewalInvoicePaid:$invoicePaid,renewalInvoiceReview:$invoiceReview,renewalGoesAt:$goes,renewalClosed:$renewalClosed,
-                renewalInvoiceCancelled:$invoiceCancelled,renewalInvoiceOverdue:$invoiceOverdue,complimentary:$t->price_mode==='complimentary',renewalInvoicePaused:$invoicePaused);
+                renewalInvoiceCancelled:$invoiceCancelled,complimentary:$t->price_mode==='complimentary',renewalPaused:$state->paused());
         }
         return $out;
     }

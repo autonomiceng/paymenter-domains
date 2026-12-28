@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 
 $op=$newTransfer(placeholderComFixtureName('domains-list-placeholder.com'),0,false,false); $d=$op->domain; storefrontViews();
+DB::table('services')->where('id',$d->service_id)->update(['status'=>'active']); // A domain renews with an active service.
 $controller=new OwnedDomainController($owners);
 $request=Request::create('/domains');$request->setUserResolver(fn()=>$user);$request->setLaravelSession(app('request')->session());
 $norm=static fn(?DOMNode $n)=>$n?preg_replace('/\s+/',' ',trim($n->textContent)):null;
@@ -24,8 +25,9 @@ $check=static function(DOMXPath $dom,DOMNode $row,string $case,string|State $exp
     $day=$dom->query('.//time/@datetime',$end)->item(0)?->value;
     same($expiry instanceof State?$expiry->label():$expiry,$day??$state($end)??$norm($end),'Expiry day or pending state: '.$case);
     $word=$norm($dom->query('*[@data-domains-kind="plain"]/*[1]',$auto)->item(0));
-    same([$renewal->label(),$second,$invoice?->label()],[$word,$norm($auto)!==$word,$state($auto)],'Auto-renew, second line and invoice: '.$case);
-    if ($expiry===State::CouldntRead || $invoice===State::NotIssuedYet) same(route('tickets.create'),$dom->query('.//a/@href',$invoice?$auto:$end)->item(0)?->value,'Support link: '.$case);
+    // A missing invoice leads the cell in place of the setting.
+    same([$invoice===State::NoRenewalInvoice?null:$renewal->label(),$second,$invoice?->label()],[$word,$norm($auto)!==($word??$state($auto)),$state($auto)],'Auto-renew, second line and invoice: '.$case);
+    if ($expiry===State::CouldntRead || $invoice===State::NoRenewalInvoice) same(route('tickets.create'),$dom->query('.//a/@href',$invoice?$auto:$end)->item(0)?->value,'Support link: '.$case);
 };
 $day=static fn(int $days)=>$clock->now()->setTimezone(new DateTimeZone('UTC'))->modify("$days days")->format('Y-m-d');
 $off=Crypt::encryptString(json_encode(['owner_auto_renew'=>false]));
@@ -52,7 +54,7 @@ foreach ($cases as $case=>[$domain,$acquisition,$fallback,$renewal,$second]) {
     DB::table('domains_domains')->where('id',$d->id)->update([...$base,...$domain]);
     DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer','safe_code'=>null,...$acquisition]);
     $list=storefrontDom($controller->index($request)->render()); $row=$list->query('//tbody/tr')->item(0);
-    $check($list,$row,$case,$domain['provider_expires_at']??$fallback,$renewal,$second,$case==='expiring'?State::NotIssuedYet:null);
+    $check($list,$row,$case,$domain['provider_expires_at']??$fallback,$renewal,$second,$case==='expiring'?State::NoRenewalInvoice:null);
     if ($case==='expiring') expect((bool)preg_match('/\b10\b/',$list->evaluate('string(td[@data-label="Expires"]//*[@data-piece="sub"])',$row)),'Ten days left');
     if ($case==='renewal-off') expect(str_contains($norm($list->query('td[@data-label="Auto-renew"]',$row)->item(0)),StaffTime::day($day(200))),'Auto-renew off names the day the domain ends');
     if ($case==='adoption') expect($list->query('td[@data-label="Expires"]//*[@data-piece="sub"]',$row)->length===1,'Import explains the unread expiry');
@@ -67,7 +69,7 @@ $dto=static fn(string $name,array $more)=>new DomainSummary($name,null,'managed'
 $rows=[
     [$dto('real.example',['expiry'=>'2027-03-01','daysLeft'=>129,'renewalPrice'=>'$14.99','statusState'=>'active']),null,null],
     [$dto('demo-held.example',['demo'=>true,'expiryWaits'=>'transfer','renewalPrice'=>'$15.99','statusState'=>'held','statusReason'=>'Transfer on hold']),null,'Demo'],
-    [$dto('test-expiring.example',['testEnvironment'=>true,'expiry'=>'2026-11-02','daysLeft'=>1,'renewalInvoiceMissing'=>true,'statusState'=>'active']),State::NotIssuedYet,'Test'],
+    [$dto('test-expiring.example',['testEnvironment'=>true,'expiry'=>'2026-11-02','daysLeft'=>1,'renewalInvoiceMissing'=>true,'statusState'=>'active']),State::NoRenewalInvoice,'Test'],
     [$dto('renewal-review.example',['expiry'=>'2029-11-05','daysLeft'=>1095,'renewalPrice'=>'$10.99','statusState'=>'active','renewalInvoiceReview'=>true]),State::UnderReview,null],
 ];
 $page=new LengthAwarePaginator(array_column($rows,0),count($rows),25);

@@ -159,7 +159,8 @@ $read = static fn () => [StaffTime::shown($evening->getTimestamp())->format(DATE
 $before = config('domains.time_zone');
 config(['domains.time_zone' => 'America/Los_Angeles', 'domains.display_zone' => static fn () => 'Asia/Tokyo']);
 same(['2026-10-12T13:00:00+09:00', false, 'America/Los_Angeles', '2026-10-11'], $read(), 'A reader elsewhere moves the time, never the day something is due');
-foreach (['none' => static fn () => null, 'fails' => static fn () => throw new RuntimeException('No reader')] as $case => $reader) {
+foreach (['none' => static fn () => null, 'fails' => static fn () => throw new RuntimeException('No reader'),
+    'unknown' => static fn () => 'Nowhere/None', 'NUL byte' => static fn () => "Asia/Tokyo\0"] as $case => $reader) {
     config(['domains.display_zone' => $reader]);
     same('2026-10-11T21:00:00-07:00', $read()[0], 'Without a reader\'s zone a time is the site\'s: '.$case);
 }

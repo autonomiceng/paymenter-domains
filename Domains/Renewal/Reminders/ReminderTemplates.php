@@ -5,7 +5,6 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Reminders;
 use App\Enums\NotificationEnabledStatus;
 use App\Models\NotificationTemplate;
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment;
 /** Notification templates. A new install gets them all; an upgrade renews only texts nobody edited. */
 final class ReminderTemplates
 {
@@ -30,12 +29,14 @@ final class ReminderTemplates
             '1bd01efa5c605bde9de9ef31a54db8d51dac88d05b73058870c4e9861110b1a4',
             '83426cbe00c75c033be6907c8bad9e63449cb0b4dbcde903d2b515a906e4c59a',
             'b351062c6010c00de3e10027be526acf833241eb2aff5bb7164e7f616942134d',
+            '3c7931d71393a85d5d88a1ca348805492e6b84e2c0f145252f72b4217193b215',
         ],
         'domains_domain_expiring.in_app_body'=>[
             '51fb40d1526bef22913d359f2df6af184d11cae335de36e8b08d5e67080d532d',
             '61087c27d5f6e5ba5591244e6d3ef3545f7f9460f1c0d65229eb454ebbcdfe6e',
             'c6b6805b6777e1bc9ef39922ca15a6cd9872758562bf270a69d4116d75baae1f',
             '3a501465fefdb4c9ed34c8983a9f6033215e95245b9b214e41d119d14badcbc4',
+            '8562c84f1143da3791af35bb64f54ae3f7bb43173e68e1fd78c6d72016367987',
         ],
         'domains_domain_expired.subject'=>['df04086995d4680ae7a0fce3ee3d8eafcd904409e4b9584e78e9ea5b028f7d3e'],
         'domains_domain_expired.body'=>[
@@ -110,8 +111,8 @@ BLADE;
         $code="Ask your current registrar for the code, also called EPP code.\n\n".$button('domain_url','Enter auth code')."\n\n".self::RETURNED;
         $paid="@if(\$renewal['card'])We're refunding {{ \$renewal['card'] }} to your original payment method.@if(\$renewal['credit']) We added {{ \$renewal['credit'] }} to your account credit.@endif @elseif(\$renewal['credit'])"
             ."The {{ \$renewal['amount'] }} you paid is now account credit.@endif ";
-        // True in every state without invoice or auto-renew facts, so it names neither. While renewal invoices are paused it says so.
-        $plain=static fn(string $line,string $end=''):string=>'@elseif($plain ?? false)'.$line."@if(\$paused ?? false)Your domain hasn't been renewed yet. ".RenewalPayment::PAUSED." To renew now, visit the domain page or open a ticket.@else This domain hasn't been renewed yet. ".self::RENEW.'@endif'.$end;
+        // True in every state without invoice or auto-renew facts, so it names neither.
+        $plain=static fn(string $line,string $end=''):string=>'@elseif($renewal_held ?? false)'.$line.'Auto-renew is paused. Open a ticket to check your renewal.'.$end.'@elseif($plain ?? false)'.$line."This domain hasn't been renewed yet. ".self::RENEW.$end;
         // The day to pay by is the due date, or the last moment a payment still renews the domain once that has passed or a payment failed.
         $late='($payment_failed ?? false) || $overdue';
         $payBy='{{ ('.$late.') && ($last_payment ?? false) ? $last_payment : $due }}';

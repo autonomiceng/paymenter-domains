@@ -65,7 +65,7 @@ final class HoldingLocks
         if (!$currentView) { Operation::loadAcquisitionAttempts($operations, lock: true); }
         if ($domain->service_id !== $seed->service_id || $domain->user_id !== $seed->user_id || $domain->server_id !== $seed->server_id || $domain->tld !== $seed->tld
             || $domain->adoptionPending() || !$domain->billing_managed || $domain->reservation_name !== ($released ? null : $domain->domain) || $domain->authority_generation < 1
-            || $server->extension !== 'Domains' || $account->account_fingerprint !== $domain->account_fingerprint || $account->registrar_key !== $domain->registrar_key
+            || $server->extension !== 'Domains' || !$domain->registeredWith($account)
             || $tld->account_fingerprint !== $domain->account_fingerprint || $tld->registrar_key !== $domain->registrar_key) {
             throw new \DomainException(HoldingNativeIdentity::AUTHORITY_CHANGED);
         }

@@ -6,7 +6,6 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, NoInvoice
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\{Catalogue\OfferState, Presentation\StaffTime, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
@@ -97,7 +96,7 @@ final class RenewalReminders
         // Billing refuses an unproven import, so the missing invoice is expected: staff see why instead.
         $unproven=AdoptionRenewalEligibility::unproven($d);
         if(!$op&&$renewOn){
-            try{$next=DomainBilling::nextInvoice($l,false,Accounts::billsRenewals($l['account']),BillingCalendar::timing(),$now,$bindings);}
+            try{$next=DomainBilling::nextInvoice($l,false,BillingCalendar::timing(),$now,$bindings);}
             catch(\Throwable){$alert('reminder_failed');return null;}
             if(BillingCalendar::reached($next->dates[$complimentary?'due':'issue'],$utc)){if(!$retired){$alert($unproven?'imported_renewal_unproven':($complimentary?'missing_execution':'missing_obligation'));}return null;}}
         if($unproven&&$complimentary){return null;}
@@ -120,8 +119,9 @@ final class RenewalReminders
                 'due'=>StaffTime::day($invoice->due_at),'overdue'=>StaffTime::pastDue($invoice->due_at,$now),'invoice_url'=>route('invoices.show',$invoice)];
         }elseif($renewOn&&!$complimentary){
             if($offset!==30){return null;}
-            // Without an invoice to promise, the plain notice goes out. Staff get the alert once its issue day is here.
-            if($next->none===NoInvoice::Paused){$data=['plain'=>true,'paused'=>true];}
+            // With no invoice to promise, the notice says so. A template that staff edited may know only the plain one, or a branch on
+            // $paused that promises when renewals resume, so that name stays unused. Staff get the alert once the issue day is here.
+            if($next->none===NoInvoice::Held){$data=['plain'=>true,'renewal_held'=>true];}
             elseif($next->none!==null){return null;}
             else{$data['invoice_on']=StaffTime::day($next->dates['issue']);}
         }

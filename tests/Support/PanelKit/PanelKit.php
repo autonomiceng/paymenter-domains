@@ -244,9 +244,9 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
     public const EXPIRES = 1804180320;
     private const WORDS = [
         'OK' => [State::Ok, State::Active, State::Completed, State::Paid, State::ForSale],
-        'Off' => [State::NotReadYet, State::NotIssuedYet, State::NotForSale, State::NotSelling, State::NotSupported, State::NotConnected, State::Paused, State::Stopped, State::Cancelled, State::TransferredAway, State::Deleted, State::NotRecognized],
+        'Off' => [State::NotReadYet, State::NotForSale, State::NotSelling, State::NotSupported, State::NotConnected, State::Paused, State::Stopped, State::Cancelled, State::TransferredAway, State::Deleted, State::NotRecognized],
         'In progress' => [State::Checking, State::Queued, State::Running, State::PendingRegistration, State::PendingTransfer, State::Unpaid],
-        'Needs attention' => [State::NotSet, State::NeedsReview, State::ActionRequired, State::OrdersPaused, State::SearchPaused, State::ExpiresToday, State::LowBalance, State::BelowCost, State::Delayed, State::OutOfDate, State::UnderReview],
+        'Needs attention' => [State::NotSet, State::NeedsReview, State::ActionRequired, State::OrdersPaused, State::SearchPaused, State::ExpiresToday, State::LowBalance, State::BelowCost, State::Delayed, State::OutOfDate, State::NoRenewalInvoice, State::NotIssued, State::UnderReview],
         'Failed' => [State::CouldntRead, State::Failed, State::ConnectionFailed, State::Expired, State::Redemption],
     ];
     /** Every word of one tone, as staff read it. @param list<State> $states */

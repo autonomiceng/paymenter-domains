@@ -6,12 +6,12 @@ use App\Enums\InvoiceTransactionStatus;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use App\Models\{Credit, Invoice, InvoiceItem, InvoiceTransaction, Server, ServiceCancellation};
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\Eloquent\MissingAttributeException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalCycles, RenewalStop};
@@ -27,8 +27,6 @@ final class DomainStateInputs
 {
     private Collection $acquisitions, $cycles, $invoices, $items, $transactions, $cancel, $servers, $accounts;
     private ?array $timing = null;
-    /** @var array<int,bool> invoicesScheduled() by server id. */
-    private array $sends = [];
     /** @var array<int,true> ownedCycles() of these domains. */
     private array $owned = [];
     /** Invoice IDs with a recorded or processing payment. */
@@ -121,10 +119,11 @@ final class DomainStateInputs
                     $d = $domains[$id]; $group = $group->filter(fn ($op) => (int) $op->authority_generation === (int) $d->authority_generation)->values();
                     if ($group->isEmpty() || isset($owned[$id])) { continue; }
                     try { RenewalCycles::next(self::slice($d, $services[$d->service_id] ?? null, $group, $chunk) + ['credit' => $credits->get($d->user_id)]); }
+                    catch (MissingAttributeException $bug) { throw $bug; } // A caller that read too few columns, not an answer about the domain.
                     catch (\Throwable) { $owned[$id] = true; }
                 }
             });
-        } catch (\Throwable) { $owned += array_fill_keys($ids, true); }
+        } catch (MissingAttributeException $bug) { throw $bug; } catch (\Throwable) { $owned += array_fill_keys($ids, true); }
         return $owned;
     }
     public function acquisition(Domain $d): ?Operation
@@ -156,13 +155,6 @@ final class DomainStateInputs
     public function money(?Collection $more = null): \Closure
     { $this->paid = $this->paid->concat($more ?? []); return InvoiceMoney::reader($this->paid, $this->projected); }
     public function account(Domain $d): ?Account { return $this->accounts->get($d->server_id)?->first(); }
-    /** Whether renewal invoices go out by themselves on this domain's registrar account. */
-    public function invoicesScheduled(Domain $d): bool
-    {
-        $account = $this->account($d);
-        try { return $this->sends[(int) $d->server_id] ??= $account && Accounts::billsRenewals($account); }
-        catch (\DomainException) { return $this->sends[(int) $d->server_id] = false; }
-    }
     /** The renewal price the page shows (HolderPricing::shown). */
     public function price(Domain $d, \App\Models\Service $service, \DateTimeImmutable $now): string
     { $this->prices ??= HolderPricing::memo($this->domains); return HolderPricing::shown($d, $service, $now, $this->prices); }

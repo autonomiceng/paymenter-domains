@@ -177,7 +177,7 @@ final class NativeCancellation
     {
         // A projected or stale model may omit its service; the persisted row names it.
         $stored = $c->exists ? ServiceCancellation::whereKey($c->getRawOriginal('id') ?? $c->id)->value('service_id') : null;
-        foreach (Domain::whereIn('service_id', array_filter([$c->getRawOriginal('service_id'), $c->service_id, $stored]))->where('provenance', 'adopted')->get() as $d) {
+        foreach (Domain::whereIn('service_id', array_filter([$c->getRawOriginal('service_id'), $c->getAttributes()['service_id'] ?? null, $stored]))->where('provenance', 'adopted')->get() as $d) {
             $h = $d->snapshot['holding'] ?? [];
             if (isset($h['cancellation_id']) ? !in_array($h['cancellation_id'], [(int) $c->getRawOriginal('id'), (int) $c->id], true)
                 : (($h['do_not_renew'] ?? null) === false && array_key_exists('cancellation_id', $h))) { continue; }

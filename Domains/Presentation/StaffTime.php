@@ -47,7 +47,7 @@ final class StaffTime
     {
         $reader = config('domains.display_zone');
         $zone = is_callable($reader) ? rescue(static fn () => $reader()) : null;
-        return is_string($zone) && ($known = @timezone_open($zone)) ? self::local($at)->setTimezone($known) : self::local($at);
+        return is_string($zone) && !str_contains($zone, "\0") && ($known = @timezone_open($zone)) ? self::local($at)->setTimezone($known) : self::local($at);
     }
 
     /** A moment on the site's calendar. */

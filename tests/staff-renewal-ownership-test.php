@@ -28,7 +28,12 @@ same(DomainResource::getUrl('view',['record'=>$d->id]),$list->instance()->getTab
 $fenced=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful();
 $fenced->assertActionHidden('sync_now');
 same('paused',domainPage($fenced->html())['due']['state'],'The invoice schedule stays visible as paused during departure review');
-same('On',DomainDecisions::for($d->fresh())['Renewal']['value'],'The saved Auto-renew preference stays visible');
+same('Paused',DomainDecisions::for($d->fresh())['Renewal']['value'],'Billing sends no invoice while the domain may have left, so Auto-renew is not On');
+$listed=static fn():string=>(static fn($page)=>$page->getTable()->getColumn('auto_renew')->record($page->getTableRecords()->firstWhere('id',$d->id))->getState())(Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($d->domain)->instance());
+$kept=$d->fresh()->renewal_policy;$states=[$listed()];$d->fresh()->update(['renewal_policy'=>[...$kept??[],'owner_auto_renew'=>false]]);$states[]=$listed();$d->fresh()->update(['renewal_policy'=>$kept]);
+$late=Illuminate\Support\Facades\DB::table('domains_domains')->where('id',$d->id);$until=$late->value('provider_expires_at');$late->update(['provider_expires_at'=>app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->modify('+2 days')->format('Y-m-d H:i:s')]);
+same(['Paused','Paused'],[$listed(),DomainDecisions::for($d->fresh())['Renewal']['value']],'Too late for an invoice, a suspected departure still pauses Auto-renew');$late->update(['provider_expires_at'=>$until]);
+same(['Paused','Off'],$states,'A suspected departure pauses Auto-renew in the list and leaves Off as it is');
 same($money,$nativeMoney(),'The preceding staff list and detail preserve all native money records');
 // Pausing collection keeps the issued invoice's name and exact total, listed once, and staff who may open it get its link.
 $shown=domainPage($fenced->html());$line=$shown['due']['text'];

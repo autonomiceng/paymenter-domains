@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, BusinessSetting, SettingsInventory, SiteRules, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);
@@ -133,12 +132,11 @@ $page=static fn()=>Livewire::actingAs($switcher)->test(\Paymenter\Extensions\Ser
 $shown=function()use($enom,$binding,$switcher):array {
     Auth::setUser($switcher);$account=Account::where('server_id',$enom->id)->sole();
     $rows=array_column(AccountChecklist::setup($account,['label'=>'Active','reason'=>null]),'value','label');
-    $domain=(new Domain)->forceFill(['server_id'=>$enom->id,'registrar_key'=>'enom','billing_managed'=>true]);
-    return [(new Accounts($binding))->featureAccepted('renewal'),Accounts::billsRenewals($account),DomainDecisions::accountRenewalsOff($domain),$rows[AccountChecklist::REQUESTS],isset($rows['Renewals'])];
+    return [(new Accounts($binding))->featureAccepted('renewal'),Accounts::renewalHold($account)===null,$rows[AccountChecklist::REQUESTS],isset($rows['Renewals'])];
 };
 $on=(bool)Account::where('server_id',$enom->id)->sole()->processing_enabled;
 if(!$on){$page()->callMountedAction();}
-same([true,true,false,'On',false],$shown(),'Requests on: renewals are sent and invoiced, with no row or choice of their own');
-$page()->callMountedAction();same([true,false,true,'Off',false],$shown(),'Requests off: no renewal invoice goes out');
+same([true,true,'On',false],$shown(),'Requests on: renewals are sent and invoiced, with no row or choice of their own');
+$page()->callMountedAction();same([true,false,'Off',false],$shown(),'Requests off: no renewal invoice goes out');
 same(0,$enom->settings()->whereIn('key',['domains_enom_test_renewal','domains_billing_enabled'])->count(),'Nothing is saved for renewals');
 echo "Site rules: defaults, both accounts, audit, bounds, replay, stale and permission refusals passed.\n";$nativeSuccessful=true;

@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 
 $fixture = offerCommerceFixture(); extract($fixture);
-[$other, $second] = offerCommerceSecond($fixture);
+[$other, $second] = offerCommerceSecond($fixture, 'test');
 ObservationSchema::install();
 $budget = new AccountReadBudget($clock);
 app()->instance(Runtime::class, new Runtime); app()->instance(ReadLimiter::class, $budget); app()->instance(Storefront::class, $storefront);
@@ -58,7 +58,7 @@ $click = static function ($cart, $page) use ($user, &$asked): array {
 };
 /** A cart whose every check is too old. */
 $fill = static function (int $coms, string $label, bool $netFirst = false) use ($user, $com, $second, $clock): array {
-    $cart = commerceCart($user); $lines = []; $net = static fn () => commerceAdd($cart, $second['product'], "$label.net");
+    $cart = commerceCart($user); $lines = []; $net = static fn () => commerceAdd($cart, $second['product'], reservedFixtureName("$label.test"));
     if ($netFirst) { $lines['net'] = $net(); }
     for ($i = 1; $i <= $coms; $i++) { $lines[$i] = commerceAdd($cart, $com, placeholderComFixtureName("$label-$i-placeholder.com")); }
     if (!$netFirst) { $lines['net'] = $net(); }
@@ -73,7 +73,7 @@ $orders = Order::count();
 $started = $GLOBALS['checkout_fake_tick']; $notice = $click($cart, $page);
 expect($GLOBALS['checkout_fake_tick'] - $started <= 16_000_000_000, 'The accounts share one deadline');
 same([1, ['net'], $orders], [count(array_keys($asked, [$other->serverId, 'availability'])), $kept($lines), Order::count()], 'The healthy account is asked and its answer kept, and nothing is ordered');
-expect(!in_array('slow.net', $notice['names'], true) && $notice['names'] !== [], 'The notice names only domains that are not confirmed');
+expect(!in_array('slow.test', $notice['names'], true) && $notice['names'] !== [], 'The notice names only domains that are not confirmed');
 $slow = null; $clock->instant = $clock->instant->modify('+11 seconds'); $click($cart, $page);
 same([0, 7, $orders + 1], [count(array_keys($asked, [$other->serverId, 'availability'])), count($asked), Order::count()], 'The next click asks only about the rest and buys the whole cart');
 echo "Slow account passed.\n";
@@ -89,9 +89,9 @@ $slow = null; echo "Kept refusal passed.\n";
 
 // Staff change one ending while the names are being asked.
 [$cart, $lines] = $fill(2, 'moved'); $page = $open($cart);
-$during = static function (int $server) use ($other): void { if ($server === $other->serverId) { DB::table('domains_sales_policies')->where('tld', 'net')->increment('revision'); } };
-$notice = $click($cart, $page); $during = null; DB::table('domains_sales_policies')->where('tld', 'net')->decrement('revision');
-same([[1, 2], ['moved.net']], [$kept($lines), $notice['names']], 'An offer that moved meanwhile refuses its own name only');
+$during = static function (int $server) use ($other): void { if ($server === $other->serverId) { DB::table('domains_sales_policies')->where('tld', 'test')->increment('revision'); } };
+$notice = $click($cart, $page); $during = null; DB::table('domains_sales_policies')->where('tld', 'test')->decrement('revision');
+same([[1, 2], ['moved.test']], [$kept($lines), $notice['names']], 'An offer that moved meanwhile refuses its own name only');
 echo "Moved offer passed.\n";
 
 // A price that needs a live quote and never gets one stops its own line only.
@@ -104,7 +104,7 @@ foreach ($prices as $row) {
 }
 $slow = $binding->serverId; $seconds = 10; $notice = $click($cart, $page);
 same([true, 1, ['net']], [in_array([$binding->serverId, 'quote'], $asked, true), count(array_keys($asked, [$other->serverId, 'availability'])), $kept($lines)], 'A quote that times out leaves the other account checked and kept');
-expect($notice['names'] !== [] && !in_array('price.net', $notice['names'], true), 'The notice names the domains without a price');
+expect($notice['names'] !== [] && !in_array('price.test', $notice['names'], true), 'The notice names the domains without a price');
 foreach ($prices as $row) { DB::table('domains_prices')->where('id', $row->id)->update((array) $row); }
 $slow = null; echo "Late quote passed.\n";
 
@@ -117,10 +117,10 @@ $stops = [
 foreach ($stops as $why => $stop) {
     $label = 'stop'.array_search($why, array_keys($stops), true); [$cart, $lines] = $fill(2, $label); $stop(true); $page = $open($cart);
     $opened = CartNotice::get($page->instance()); $html = $page->html();
-    same([true, 3, true], [str_contains($html, e($opened['title'])) && str_contains($html, "$label.net</span>"), substr_count($html, 'data-line'), str_contains($html, 'domains-checkout-contact')],
+    same([true, 3, true], [str_contains($html, e($opened['title'])) && str_contains($html, "$label.test</span>"), substr_count($html, 'data-line'), str_contains($html, 'domains-checkout-contact')],
         "The cart with $why still shows the notice, every line and the contact form");
     $notice = $click($cart, $page);
-    same([["$label.net"], ["$label.net"], 2, [1, 2], $orders + 1], [$opened['names'], $notice['names'], count(array_keys($asked, [$binding->serverId, 'availability'])), $kept($lines), Order::count()],
+    same([["$label.test"], ["$label.test"], 2, [1, 2], $orders + 1], [$opened['names'], $notice['names'], count(array_keys($asked, [$binding->serverId, 'availability'])), $kept($lines), Order::count()],
         "The others are checked beside $why, and the notice names that domain alone");
     $stop(false);
 }
@@ -129,13 +129,13 @@ echo "Stopped line passed.\n";
 // A transfer at one account is checked beside a registration another refuses.
 fixtureTestTransfers(App\Models\Server::find($binding->serverId));
 $transfer = $native->product($tlds[0], 'transfer'); $reads->transferable = true; $cart = commerceCart($user);
-$lines = ['net' => commerceAdd($cart, $second['product'], 'beside.net'), 'move' => commerceAdd($cart, $transfer, placeholderComFixtureName('moves-placeholder.com'))];
+$lines = ['net' => commerceAdd($cart, $second['product'], reservedFixtureName('beside.test')), 'move' => commerceAdd($cart, $transfer, placeholderComFixtureName('moves-placeholder.com'))];
 $clock->instant = $clock->instant->modify('+6 minutes'); $page = $open($cart); $slow = $other->serverId; $seconds = 0; $notice = $click($cart, $page);
-same([['move'], ['beside.net']], [$kept($lines), $notice['names']], 'A refused registration leaves a transfer checked');
+same([['move'], ['beside.test']], [$kept($lines), $notice['names']], 'A refused registration leaves a transfer checked');
 $slow = null; echo "Transfer beside a refusal passed.\n";
 
 // Names refused for different reasons are all in the notice, on every try.
-$cart = commerceCart($user); $names = [placeholderComFixtureName('taken-placeholder.com'), 'late.net'];
+$cart = commerceCart($user); $names = [placeholderComFixtureName('taken-placeholder.com'), reservedFixtureName('late.test')];
 commerceAdd($cart, $com, $names[0]); commerceAdd($cart, $second['product'], $names[1]); $moves = commerceAdd($cart, $transfer, placeholderComFixtureName('mixed-placeholder.com'));
 $clock->instant = $clock->instant->modify('+6 minutes'); $page = $open($cart); $reads->available = false;
 $during = static function (int $server) use ($other): void { if ($server === $other->serverId) { throw new CheckoutRefreshTimeout; } };

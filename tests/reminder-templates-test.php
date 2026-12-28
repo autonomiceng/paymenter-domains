@@ -38,6 +38,8 @@ foreach([
     foreach(array_diff(['DUE','LAST-DAY',$firstDay,$retryDay,'CARD-PROBLEM'],$shows) as $other){expect(!str_contains($mail,$other),"The reminder, $case: $other belongs to another state: ".$mail);}
     expect($label($mail)!==null&&($label($mail)===$pay)===$toPay,"One button to the invoice, which asks for a payment only when one is needed, $case: ".$mail);
 }
+$in=ReminderTemplates::definitions()['domains_domain_expiring']['in_app_body'];$none=['invoice'=>null,'invoice_on'=>null];
+foreach([$body,$in] as $text){same(3,count(array_unique(array_map(static fn(array $data):string=>$render($text,null,$data+$none),[['plain'=>true,'renewal_held'=>true],['plain'=>true],[]]))),'A held renewal, an unknown cause and Auto-renew off each read their own way');}
 expect($render($body,null)!==$render($body,null,['payment_failed'=>true,'last_payment'=>'DUE']),'A declined payment is mentioned');
 expect(str_contains($render($body,null,['expires'=>'Jan 20, 2027']),"Jan\u{a0}20,\u{a0}2027"),'The date in the heading stays on one line');
 // Text that staff edited before still prints the earlier variables: a warning comes instead of a promise, on a first charge and on a retry.

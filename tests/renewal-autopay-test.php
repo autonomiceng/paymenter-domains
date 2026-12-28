@@ -151,11 +151,11 @@ $said=static function(\Paymenter\Extensions\Servers\Domains\Models\Domain $of)us
     $staff=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($of->fresh());$auth?auth()->setUser($auth):auth()->forgetUser();
     $decisions=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::class;
     $slot=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($page,null,null)['auto_pay']??[];$refused=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::autoPayWord(false,$page->invoiceLink['auto_pay_paused']??false);
-    $expected=$decisions::accountRenewalsOff($of)?$decisions::ACCOUNT_RENEWALS_OFF
-        :\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting($page->invoicesScheduled,false,$page->autoPayMethod).(($slot['value']??null)===$refused?' '.$refused.'.':'');
+    $expected=$page->renewalPaused?$decisions::ACCOUNT_RENEWALS_OFF
+        :\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting(false,$page->autoPayMethod).(($slot['value']??null)===$refused?' '.$refused.'.':'');
     // Staff read the day of the next invoice first.
     same($expected,preg_replace('/^Renewal invoice [^.]+\. /','',$staff['Renewal']['sub']),'Staff see an account pause or the renewal setting the customer sees, and the customer\'s answer when Auto Pay will not collect this invoice');
-    return [$page->invoicesScheduled,$page->autoPay,$slot['state']??null,!isset($staff['Auto Pay'])];
+    return [!$page->renewalPaused,$page->autoPay,$slot['state']??null,!isset($staff['Auto Pay'])];
 };
 $says=static fn(?string $slot):array=>[true,true,$slot,true];
 same($says('on'),$said($missed),'Auto Pay covers the open invoice');

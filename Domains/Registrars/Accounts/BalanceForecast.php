@@ -76,8 +76,8 @@ final class BalanceForecast
             $prices=Price::where(['server_id'=>$account->server_id,'action'=>'renew'])->whereIn('tld',$endings)->get()->groupBy('tld');
             foreach($unissued as $id=>[$d,$stop,$within]){
                 $asked=$catalogue&&!($terms&&$tlds->has($d->tld))?[]:['account'=>$account,'catalogue'=>$terms,'tld'=>$tlds->get($d->tld),'prices'=>$prices->get($d->tld,[])];
-                // A paused account still needs the balance once its invoices resume, so it counts as sending.
-                $next=DomainBilling::nextInvoice([...$stop,...$asked],false,true,$timing,$now);
+                // A held renewal still needs the balance once its invoices resume, so what holds it is not asked.
+                $next=DomainBilling::nextInvoice([...$stop,...$asked],false,$timing,$now);
                 // From its due day billing replaces no closed renewal. One never issued may still be ordered, so it counts as due now.
                 if(in_array($next->none,[NoInvoice::Off,NoInvoice::Refused],true)||$next->none===NoInvoice::Late&&isset($cycles[$id])){continue;}
                 $count++;if($within===null){$unknown++;}else{$priced[]=[$d->tld,1];}
