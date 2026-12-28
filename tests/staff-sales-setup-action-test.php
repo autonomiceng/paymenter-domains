@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\{SetUpSales,ViewTld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Edit, OfferState, Query, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
@@ -126,6 +127,8 @@ same('26.50', $setup->get('outcome.outcomes.com.prices.register:3.after'), 'The 
 same('10.50', $setup->get('outcome.outcomes.com.prices.transfer:1.after'), 'Confirmation publishes the refreshed amount');
 same([], $setup->get('previousReview'), 'Confirmation clears the comparison');
 same($initialKeys + 1, $reviewCount(), 'The confirmed review is used once');
+$change = TldFacts::history($target->server_id)[0]['change'];
+expect(str_contains($change, '.com') && !str_contains($change, '.net'), 'Account history identifies the saved ending and excludes the refused one');
 $setup->assertDontSeeHtml('wire:click="reviewChanges"')->assertDontSeeHtml('wire:click="save"');
 // Use a real Enom terms refusal and keep the other account's working sale.
 Auth::setUser($staff);
