@@ -41,6 +41,7 @@ final class ReminderTemplates
         'domains_domain_expired.body'=>[
             '657d66e6a563f8f5675aac24bb4e849489f946c32eed365e69596a00f3ef57b7',
             '06f7c89f486630c0015e2bfba19838f6dfe5595f5a0f8dc2998c0e56f4a9250e',
+            '6eee1f658c40449b8b7bae8aab8eeca55f410bede8f8ac83123cb7bde208d247',
         ],
         'domains_domain_expired.in_app_body'=>['88ec42e655842a903f2cde797c8b2d0d7d6d36c75aebb4160d3db89861669367'],
         'domains_transfer_code_paid.body'=>['a7712ee1a8c051a2ea37eda9c739e307a47ca4a1e9cc1641ca7447b9869f8b50'],
@@ -127,7 +128,7 @@ BLADE;
                 'body'=>"# {{ \$domain }} expires on {{ str_replace(' ', \"\\u{a0}\", \$expires) }}\n\n@if(\$invoice)\n@if(\$payment_failed ?? false)\nPayment failed.\n@endif\n@if(\$card_problem ?? false)\n{{ \$card_problem }} Pay {{ \$amount }} with another card by **{{ \$charge_day ?? \$retry_at }}**.\n@elseif(\$charge_day ?? false)\nAuto Pay will charge {{ \$card_name ?? 'your card' }} {{ \$amount }} on {{ \$charge_day }} to renew it for $term.\n@elseif(\$retry_at ?? false)\nAuto Pay will try again on {{ \$retry_at }}. You can pay {{ \$amount }} now with another card.\n@else\nPay {{ \$amount }} by **$payBy** to @if($late)keep {{ \$domain }}.@else renew it for $term.@endif\n@endif\n\n@if(!empty(\$charge_day) && empty(\$card_problem))\n".$button('invoice_url','View invoice')."\n@else\n".$button('invoice_url','Pay')."\n@endif\n@elseif(\$invoice_on)\nWe'll send the renewal invoice on {{ \$invoice_on }}. You don't need to do anything until then.\n@elseif(\$complimentary)\nThis domain has complimentary pricing. Contact support to confirm its renewal.\n\n".$button('domain_url','View domain')."\n".$plain("\n","\n\n".$button('domain_url','View domain')."\n")."@else\nAuto-renew is off. To keep this domain,@if(\$can_turn_on) renew it or turn on Auto-renew.@else contact support before then.@endif\n\n".$button('domain_url','View domain')."\n@endif"]),
             'domains_domain_expired'=>array_replace($common,['mail_enabled'=>'force','name'=>'Domain expired','subject'=>'{{ $domain }} expired on {{ $expires }}',
                 'in_app_title'=>'{{ $domain }} has expired','in_app_body'=>self::RENEW,
-                'body'=>"# {{ \$domain }} expired on {{ \$expires }}\n\nYour website and email may stop working. You may still be able to renew it: go to the domain page or open a ticket.\n\n".$button('domain_url','View domain')]),
+                'body'=>"# {{ \$domain }} expired on {{ \$expires }}\n\nYour website and email may stop working. You may still be able to renew the domain: go to its page or open a ticket.\n\n".$button('domain_url','View domain')]),
             'domains_transfer_code_paid'=>$transfer+['name'=>'Transfer needs an auth code','subject'=>'Enter the auth code for {{ $domain }}',
                 'body'=>"# Enter the auth code for {{ \$domain }}\n\nWe need it by **{{ \$deadline }}** to transfer the domain. ".$code],
             'domains_transfer_code_reminder'=>$transfer+['name'=>'Auth code deadline reminder','subject'=>'Auth code still needed: {{ $domain }}',
