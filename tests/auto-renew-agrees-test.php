@@ -44,7 +44,7 @@ foreach($expiries as $when=>$expiry){
     foreach([[true,Plain::On->label()],[false,State::Paused->label()]] as [$requests,$expected]){
         $account->update(['processing_enabled'=>$requests]);
         same(array_fill(0,4,$expected),$said(),($requests?'Requests on, ':'Requests off, ').$when.': every place agrees');
-        same(!$requests,str_contains($cell(),RenewalPayment::paused(false)),'Only a paused row says that no invoice is coming: '.$when);
+        same(!$requests,str_contains($cell(),RenewalPayment::PAUSED),'Only a paused row says that no invoice is coming: '.$when);
         // The domain's own Off is the answer whatever the account does.
         $set(['owner_auto_renew'=>false]);same(array_fill(0,4,Plain::Off->label()),$said(),'Turned off by the customer, '.$when);$set(['owner_auto_renew'=>true]);
     }
@@ -55,7 +55,7 @@ $page=static fn():DOMXPath=>storefrontDom(view('domains::show',['domain'=>$owner
 $switch=static fn():array=>[$page()->evaluate('count(//*[@id="auto-renew"]//button[@form="form-auto-renew" and not(@disabled) and not(@aria-disabled)])'),$page()->evaluate('string(//form[@id="form-auto-renew"]//input[@name="enabled"]/@value)')];
 $held=static function(string $cause,string $why,bool $saves=true)use($said,$cell,$page,$switch,$set,$staffRow,&$subs):void{
     same(array_fill(0,4,State::Paused->label()),$said(),$why.': every place agrees');
-    foreach(['page'=>$page()->evaluate('string(//*[@id="auto-renew"])'),'list'=>$cell()] as $place=>$text){expect(str_contains($text,RenewalPayment::paused(false)),$why.': the customer\'s '.$place.' says that no invoice is coming');}
+    foreach(['page'=>[$page()->evaluate('string(//*[@id="auto-renew"])'),RenewalPayment::paused(false)],'list'=>[$cell(),RenewalPayment::PAUSED]] as $place=>[$text,$says]){expect(str_contains($text,$says),$why.': the customer\'s '.$place.' says that no invoice is coming');}
     $sub=$staffRow()['sub'];expect($sub!==null,$why.': staff read a cause');same($subs[$cause]??=$sub,$sub,$why.': staff read the cause '.$cause);
     if(!$saves){same([0.0,''],$switch(),$why.': no switch, as saving it is refused');return;}
     same([1.0,'0'],$switch(),$why.': the customer can turn it off');
@@ -77,7 +77,7 @@ foreach([true,false] as $requests){
     $restore((new App\Models\Server)->getTable(),(int)$d->server_id,['enabled'=>false],static fn()=>$held('connection','A Paymenter server that is off'.$with));
     // Nothing renews before the order is through, so an open order promises nothing about renewals.
     $restore('domains_domains',(int)$d->id,['status'=>'registration_pending','provider_expires_at'=>null],static function()use($owners,$d,$cell,$said):void{
-        same([false,false],[$owners->present($d->fresh())->renewalPaused,str_contains($cell(),RenewalPayment::paused(false))],'A pending order is not held');
+        same([false,false],[$owners->present($d->fresh())->renewalPaused,str_contains($cell(),RenewalPayment::PAUSED)],'A pending order is not held');
         same(Plain::On->label(),$said()[3],'A pending order keeps its own setting in the staff list');
     });
 }
@@ -99,10 +99,11 @@ foreach([true,false] as $requests){
     $account->update(['processing_enabled'=>$requests]);
     $restore('domains_domains',(int)$d->id,['provider_expires_at'=>$late],static function()use($said,$cell,$page,$owners,$d,$staffRow,$requests,&$subs):void{
         same(array_fill(0,4,Plain::On->label()),$said(),'Too late for this term: every place agrees');
-        same([true,false],[$owners->present($d->fresh())->renewalMissing,str_contains($cell(),RenewalPayment::paused(false))],'The missing invoice wins over the hold');
+        same([true,false],[$owners->present($d->fresh())->renewalMissing,str_contains($cell(),RenewalPayment::PAUSED)],'The missing invoice wins over the hold');
         expect(str_contains($cell(),State::NotIssuedYet->label()),'The list says the invoice is not issued');
         same(1.0,$page()->evaluate('count(//*[@id="auto-renew"]//span[contains(@class,"domains-sub")]//a)'),'The page links the way to reach us');
         same(!$requests,$staffRow()['sub']===$subs['requests'],'Staff still read what holds it');
+        same(State::NotIssuedYet->label(),DomainDecisions::for($d->fresh())['Next invoice']['value'],'Staff read that the invoice is missing, not that it could not be read');
     });
 }
 // An invoice issued for this term is the answer, though something holds the next.

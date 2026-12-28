@@ -6,7 +6,8 @@ use Illuminate\Support\HtmlString;
 /** The Auto-renew row's line: how renewals are set to be paid. Staff may see the scheduled invoice day, never a promised charge date or amount. */
 final class RenewalPayment
 {
-    /** While something holds the next invoice. Why is ours to know and fix. */
+    /** While something holds the next invoice, in a list row and on the page. Why is ours to know and fix. */
+    public const PAUSED = 'No renewal invoice';
     public static function paused(bool $complimentary): string
     { return $complimentary ? 'We can’t renew this domain automatically right now.' : 'We can’t send a renewal invoice for this domain right now.'; }
     /** The owner's line. link: the words in it that open url, or Payment methods without one; null for none.

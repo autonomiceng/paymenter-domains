@@ -112,7 +112,7 @@ final class DomainListRow
         $price = !$s->renewalInvoiceMissing && $s->renewalPrice && !DomainPage::past($s->daysLeft) && !($s->complimentary && (self::expires($s)['funding'] ?? false))
             ? ($s->complimentary ? $s->renewalPrice : MoneyDisplay::perYear($s->renewalPrice)) : null;
         // While paused, the row says so instead of the price. What happened to an invoice still comes first.
-        if ($value === 'Paused') { $price = DomainPage::past($s->daysLeft) ? null : RenewalPayment::paused($s->complimentary); }
+        if ($value === 'Paused') { $price = DomainPage::past($s->daysLeft) || $s->complimentary ? null : RenewalPayment::PAUSED; }
         // Under review is blue, as on the domain page: the check is ours.
         return ['value' => $value, 'note' => $s->renewalInvoiceCancelled?DomainPage::INVOICE['cancelled']:($s->renewalInvoicePaid ? DomainPage::PAID_LABEL.' '.strtolower(DomainPage::INVOICE['paid']).($s->renewalGoesAt ? '. '.RenewalRepeatWait::GOES : '') : ($s->renewalInvoiceReview ? DomainPage::PAID_LABEL.': '.DomainPage::INVOICE['review'] : $price)),
             'noteState' => $s->renewalInvoiceReview ? ['label' => DomainPage::INVOICE['review'], 'tone' => 'prog'] : null,
