@@ -24,7 +24,11 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     $observe('Read records before the staff edit');
     foreach (['contacts'=>'Contacts','dns'=>'DNS records','nameservers'=>'Nameservers'] as $kind=>$label) {
         $editor=$open($label,$kind);
-        $dialog=$kind==='nameservers'?$editor->effects['partials']['action-modals.0']:'';
+        $dialog='';
+        if ($kind==='nameservers') {
+            $dialog=$editor->instance()->getMountedAction()->toModalHtmlable()->toHtml();
+            $dialog.='<template data-nameservers="'.e($editor->get('mountedActions.0.data.nameservers')).'"></template>';
+        }
         writePanelPage($argv[1].'/editor-'.$kind.'.html',$editor,$dialog);
     }
     $nativeSuccessful=true;
