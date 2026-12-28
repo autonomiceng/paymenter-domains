@@ -86,14 +86,17 @@ These deployment and request checks have no page; review them before turning pro
 
 Domains publishes `Renewal/Cycle/AutoPayAuthorization`: `renewalAutoPayContext(invoiceId)`
 returns integer `service_id`, `agreement_id`, `operation_id`, `generation`, string
-`operation_key`, and Unix timestamp `cutoff` (due at midnight), or null. Read outside
+`operation_key`, and Unix timestamp `cutoff` (due at midnight for collection at issue), or null.
+With due-date collection the issuer also freezes `timing` (first instant, time zone and
+invoice day). Collection stops by day five after the due date or 48 hours before
+the registrar deadline, whichever comes first. Short windows can lose the retry
+or even the first attempt. Read outside
 transactions; `renewalAutoPayStillAllowed` rechecks under gateway payment locks.
 The frozen agreement, gateway and AE consent count must still match. Off then On
 does not revive permission. The calendar reader uses saved dates, not retail quotes.
 After native credit, new ordinary scheduled debt hands off to AE after commit. AE
-owns reservations, recovery, notices and temporary-decline retries (three at most,
-48 hours apart, before cutoff). Manual, late and unsupported debt stays payable without
-automatic collection. Minute work starts a lost first charge again until the due day; AE ignores an invoice it already started.
+owns reservations, recovery, notices and temporary-decline retries (one after 48 hours for due-date collection, otherwise up to three 48 hours apart, before cutoff). Manual, late and unsupported debt stays payable without
+automatic collection. Minute work starts a lost first charge again until cutoff; AE ignores an invoice it already started.
 
 Corrections are queued from frozen original details with deterministic operation keys.
 A sealed management request is only read back. A proved unsent preparation can retry

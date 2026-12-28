@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RenewalAuthority};
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingLocks, NativeCancellation};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingIdentitySource, HoldingNativeIdentity};
@@ -28,7 +29,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
     public function issued(Operation $op, Invoice $invoice, array $l, bool $scheduled): void
     {
         if (array_key_exists('renewal_auto_pay', $op->policy)) { throw new \LogicException('Renewal collection permission is frozen.'); }
-        $permission = $scheduled ? $this->permission($op,$invoice,$l,true) : null;
+        $permission = $scheduled ? $this->permission($op,$invoice,$l,true,issuing:true) : null;
         Operations::apply($op, OperationEvent::Note, ['policy'=>[...$op->policy,'renewal_auto_pay'=>$permission]]);
         if ($permission !== null) {
             DB::afterCommit(function () use ($op): void {
@@ -38,7 +39,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
         }
     }
 
-    /** Starts the first charge. Minute work repeats this until the due day, in case a start was lost: the gateway asks for
+    /** Starts the first charge. Minute work repeats this until collection closes, in case a start was lost: the gateway asks for
      * permission each time and ignores an invoice it already started. */
     public function start(Operation $op): void
     {
@@ -48,10 +49,15 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
         if ($gateway?->enabled) { StripeGateway::checked($gateway)->dispatch(Invoice::findOrFail($op->invoice_id)); }
     }
     private function cutoff(Operation $op): \DateTimeImmutable
-    { return new \DateTimeImmutable($op->policy['calendar']['due'].'T00:00:00', $this->clock->now()->getTimezone()); }
+    {
+        $until = $op->policy['renewal_auto_pay']['stop_at'] ?? null;
+        return $until === null
+            ? new \DateTimeImmutable($op->policy['calendar']['due'].'T00:00:00', $this->clock->now()->getTimezone())
+            : new \DateTimeImmutable('@'.$until);
+    }
 
     /** Current retained authority, outside payment locks. Recheck with renewalAutoPayStillAllowed before confirmation.
-     * @return array{service_id:int,agreement_id:int,operation_id:int,operation_key:string,generation:int,cutoff:int}|null
+     * @return array{service_id:int,agreement_id:int,operation_id:int,operation_key:string,generation:int,cutoff:int,timing?:array{first_at:int,day:string,zone:string}}|null
      */
     public function renewalAutoPayContext(int $invoiceId): ?array
     {
@@ -117,14 +123,19 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
         RenewalFunding::requireIssuedDebt($invoice,$l['items']->firstWhere('id',$op->invoice_item_id),$l);
         $permission=$this->permission($op,$invoice,$l,$lock);
         $cutoff=$this->cutoff($op);
-        if($permission===null||$cutoff<=$this->clock->now()||$permission!==($op->policy['renewal_auto_pay']??null)){return null;}
+        $saved=$op->policy['renewal_auto_pay'];
+        $timing=$saved['timing']??null;
+        unset($saved['timing'],$saved['stop_at']);
+        if($permission===null||$permission!==$saved||$cutoff<=$this->clock->now()){return null;}
+        if($timing && RenewalRetries::sendUntil($op,$l['domain'])->modify('-48 hours') <= $this->clock->now()){return null;}
         return ['service_id'=>(int)$op->service_id,'agreement_id'=>$permission['agreement_id'],'operation_id'=>(int)$op->id,
-            'operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'cutoff'=>$cutoff->getTimestamp()];
+            'operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'cutoff'=>$cutoff->getTimestamp()]
+            + ($timing ? ['timing'=>$timing] : []);
     }
 
     /** The writer or context has already proved the obligation's identity and authority. An error is not a "no": it is thrown,
      * so a new invoice rolls back and the next minute issues it with the right answer. */
-    private function permission(Operation $op, Invoice $invoice, array $l, bool $lock): ?array
+    private function permission(Operation $op, Invoice $invoice, array $l, bool $lock, bool $issuing=false): ?array
     {
         $s = $l['service']; $d = $l['domain'];
         if (isset($op->policy['renewal']['late']) || RenewalOwnership::blocked($d)
@@ -136,8 +147,16 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
         $gateway = Gateway::whereKey($agreement->gateway_id)->when($lock,fn($q)=>$q->lockForUpdate())->first();
         if (!StripeGateway::known($gateway) || !$gateway->enabled) { return null; }
         try {
-            return ['agreement_id'=>(int)$agreement->id,'gateway_id'=>(int)$gateway->id,
-                'generation'=>StripeGateway::checked($gateway)->generation($s->user)];
+            $stripe = StripeGateway::checked($gateway);
+            $permission = ['agreement_id'=>(int)$agreement->id,'gateway_id'=>(int)$gateway->id,
+                'generation'=>$stripe->generation($s->user)];
+            if ($issuing && ($timing = $stripe->timing($invoice))) {
+                $day = new \DateTimeImmutable($op->policy['calendar']['due'], new \DateTimeZone($timing['zone']));
+                $until = min($day->modify('+5 days'), RenewalRetries::sendUntil($op,$d)->modify('-48 hours'));
+                if ($until->getTimestamp() <= $timing['first_at']) { return null; }
+                $permission += ['timing'=>$timing, 'stop_at'=>$until->getTimestamp()];
+            }
+            return $permission;
         } catch (\DomainException) { return null; }
     }
 }
