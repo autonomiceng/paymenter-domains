@@ -65,6 +65,15 @@ final class SavedContacts
     /** The incompleteContacts() a staff form opened on. The save is refused when they no longer match. */
     public static function observedDigest(?array $incomplete): string
     { return hash('sha256', json_encode($incomplete, JSON_THROW_ON_ERROR)); }
+    /** The registrar's contact check for the customer's page and email. The registrar's owner can be an earlier one, so a customer never sees
+     * the details it holds, only those saved here: its address stays when it is the saved owner's. */
+    public static function customerVerification(Domain $d, ?array $saved = null): array
+    {
+        $check = ObservationRecords::verification($d);
+        if (!isset($check['email'])) { return $check; }
+        try { $own = self::owner($saved ?? self::contacts($d))['email'] ?? null; } catch (\Throwable) { $own = null; }
+        return ['email' => $own !== null && strcasecmp($own, $check['email']) === 0 ? $own : null] + $check;
+    }
     /** The owner's name and email from contacts(), or null. */
     public static function owner(array $contacts): ?array
     {

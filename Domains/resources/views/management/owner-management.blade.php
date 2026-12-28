@@ -26,8 +26,9 @@
     // The names we know from reads (RecordFamilies::read). While changes are paused they are all this row has.
     $lastRead = $section['family']['hosts'] ?? [];
     $servers = $cap === 'nameservers' ? (($section['current'] ?? []) ?: $lastRead) : [];
-    // The owner we saved can be older than the registrar's, so a paused row names only the registrant last read.
-    $registrant = $departurePaused || ($section['family_only'] ?? false) ? $section['family']['owner'] ?? null : $domain->owner;
+    // The owner saved here, never the registrar's (RecordFamilies::ON_FILE).
+    $registrant = $domain->owner;
+    $onFile = !$registrant && ($section['family']['on_file'] ?? false) ? \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::ON_FILE : null;
     // Glue with its addresses: the saved list, else what the last registrar read confirmed.
     $glue = $cap === 'glue' ? array_column($records ?? [], 'ip', 'host') ?: (($section['family']['known_glue'] ?? []) ?: array_fill_keys($lastRead, null)) : [];
     $state = $section['state'] ?? null;
@@ -112,7 +113,7 @@
 </span>
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-label="Edit {{ $label }}" aria-disabled="true" aria-describedby="departure-dns-stopped">Edit</button></span>
 @elseif ($departurePaused)
-<span class="domains-row__v">@if ($cap === 'nameservers' && !$servers){{ $value::state($st::CouldntRead, $customer) }}@elseif ($cap === 'nameservers')@include('domains::management.nameserver-list', ['servers' => $servers])@elseif ($cap === 'contacts'){{ $registrant['name'] ?? 'Not read yet' }}@if ($registrant)<span class="domains-sub">{{ $registrant['email'] }}</span>@endif @elseif ($cap === 'glue')@include('domains::management.nameserver-list', ['servers' => array_keys($glue), 'addresses' => $glue])@elseif ($cap === 'auth_code_email')@include('domains::management.auth-code-route')@else{{ $pausedState === null ? $value::state($st::NotReadYet, $customer) : $value::plain($pausedState ? $plain::On : $plain::Off) }}@endif</span>
+<span class="domains-row__v">@if ($cap === 'nameservers' && !$servers){{ $value::state($st::CouldntRead, $customer) }}@elseif ($cap === 'nameservers')@include('domains::management.nameserver-list', ['servers' => $servers])@elseif ($cap === 'contacts'){{ $registrant['name'] ?? $onFile ?? 'Not read yet' }}@if ($registrant)<span class="domains-sub">{{ $registrant['email'] }}</span>@endif @elseif ($cap === 'glue')@include('domains::management.nameserver-list', ['servers' => array_keys($glue), 'addresses' => $glue])@elseif ($cap === 'auth_code_email')@include('domains::management.auth-code-route')@else{{ $pausedState === null ? $value::state($st::NotReadYet, $customer) : $value::plain($pausedState ? $plain::On : $plain::Off) }}@endif</span>
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-pause">{{ match($cap) { 'lock' => $state === true ? 'Turn off' : 'Turn on', 'auth_code_email' => 'Email code', 'ds' => 'Add DS record', default => 'Edit' } }}</button></span>
 @elseif ($cap === 'dns' && ($section['family']['moving'] ?? false))
 {{-- A nameserver change on its way: nobody knows yet who answers, and the row opens nothing (DomainPage::sheet). --}}
@@ -124,7 +125,7 @@
 @if (!$initial)<span class="domains-row__v"><span class="domains-panel-st" data-domains-tone="warn">Couldn’t read nameservers</span></span>
 <span class="domains-row__a">@include('domains::partials.contact-support', ['supportLabel' => \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('#')['label']])</span>
 @elseif ($familyState !== 'unknown')<span class="domains-row__v">{{ $value::state($st::Checking, $customer) }}</span>@endif
-@elseif (!$display && !$glue && !$servers && !($cap === 'contacts' && $registrant) && ($section['family_only'] ?? false) && !($section['progress']['pending'] ?? false))
+@elseif (!$display && !$glue && !$servers && !($cap === 'contacts' && ($registrant || $onFile)) && ($section['family_only'] ?? false) && !($section['progress']['pending'] ?? false))
 <span class="domains-row__v">@include('domains::management.record-family-status',['family'=>$section['family'],'asValue'=>true])</span>
 @elseif ($section['progress']['pending'] ?? false)
 <span class="domains-row__v">
@@ -155,7 +156,7 @@
 @elseif ($cap === 'lock' || $cap === 'privacy')
 <span class="domains-row__v">@if ($state === null)@if ($initial){{ $value::state($st::Checking, $customer) }}@else <x-domains::customer.unread :cause="$waits" />@endif@else{{ $value::plain($state ? $plain::On : $plain::Off) }}@endif@if ($state === false && isset($section['transferOutDate'])) <span class="domains-sub">You can transfer out from {{ $section['transferOutDate'] }}.</span>@endif</span>
 @elseif ($cap === 'contacts')
-<span class="domains-row__v">@if ($registrant){{ $registrant['name'] }} <span class="domains-sub">{{ $registrant['email'] }}</span>@elseif ($initial){{ $value::state($st::Checking, $customer) }}@else {{ $value::state($st::NotSet, $customer) }}@endif</span>
+<span class="domains-row__v">@if ($registrant){{ $registrant['name'] }} <span class="domains-sub">{{ $registrant['email'] }}</span>@elseif ($onFile){{ $onFile }}@elseif ($initial){{ $value::state($st::Checking, $customer) }}@else {{ $value::state($st::NotSet, $customer) }}@endif</span>
 @elseif ($cap === 'auth_code_email')
 <span class="domains-row__v"><span class="domains-card__v">@include('domains::management.auth-code-route')</span>@if ($section['progress']['accepted'] ?? false) <span class="domains-sub" role="status">{{ $section['progress']['text'] }}</span>@endif @if (isset($section['progress']['again'])) <span class="domains-sub">{{ \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::EMAIL_AGAIN }}@include('domains::partials.moment', ['at' => $section['progress']['again']]).</span>@endif </span>
 @endif
@@ -237,7 +238,7 @@
 @if ($state)@include('domains::management.owner-confirm', ['id' => 'privacy', 'open' => $confirmStep === $toggle, 'cancel' => $show, 'title' => 'Turn off WHOIS privacy?', 'button' => 'Turn off', 'risk' => 'Your contact details may become public.'])@endif
 </form>
 @elseif ($action === 'contacts')
-<span class="domains-row__a"><a class="domains-a" data-dialog-open href="{{ $editUrl }}" aria-label="{{ $domain->owner ? 'Edit' : 'Add' }} contacts">{{ $domain->owner ? 'Edit' : 'Add' }}</a></span>
+<span class="domains-row__a"><a class="domains-a" data-dialog-open href="{{ $editUrl }}" aria-label="{{ $contactsVerb = $registrant || $onFile ? 'Edit' : 'Add' }} contacts">{{ $contactsVerb }}</a></span>
 @component('domains::management.owner-edit', ['id' => $cap, 'title' => $label, 'open' => $editOpen, 'cancel' => $show, 'buttons' => true])
 @php($contactFailed = $failed === $section['actions'][$action])
 <form method="POST" action="{{ $section['actions'][$action] }}" class="domains-owner-form">

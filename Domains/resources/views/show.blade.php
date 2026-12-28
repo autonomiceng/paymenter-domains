@@ -46,8 +46,8 @@
 </x-domains::customer.head>
 @if ($domain->departureSuspected)<p class="domains-hint" id="departure-pause">Renewal and changes are paused while we check whether this domain moved. @include('domains::partials.contact-support')</p>@endif
 @include('domains::partials.notices', ['fieldKeys'=>['target','nameservers','contact','dns','srv','ds','glue']])
-@if ($verification = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::verification($domain->verification, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer))
-<x-domains::customer.notice tone="warn" :action="\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket($support)">{{ $verification }}</x-domains::customer.notice>
+@if ($verification = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::verificationNotice($domain, $sheet, \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket($support)))
+<x-domains::customer.notice tone="warn" :action="$verification['action']">{{ $verification['text'] }}</x-domains::customer.notice>
 @endif
 @if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']" :state="$notice['state'] ?? null">{{ $notice['text'] }}</x-domains::customer.notice>@endif
 @if ($payNotice)<x-domains::customer.notice :tone="$payNotice['tone']" :action="$payNotice['action']">{{ $payNotice['text'] }}</x-domains::customer.notice>@endif

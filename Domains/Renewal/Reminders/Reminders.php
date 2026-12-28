@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Reminders;
 use App\Models\Invoice;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ContactCheck, ObservationRecords};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ContactCheck;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Missing, StaffTime};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
@@ -82,7 +83,7 @@ final readonly class Reminders
     private function contact(array $l, \DateTimeImmutable $now): ?array
     {
         $d = $l['domain'];
-        $check = ObservationRecords::verification($d);
+        $check = SavedContacts::customerVerification($d);
         if (!isset($check['request'], $check['checked_at']) || !$l['server']->enabled || RenewalOwnership::blocked($d)) { return null; }
         $age = $now->getTimestamp() - $check['checked_at'];
         if ($age < 0 || $age >= 86400) { return null; }

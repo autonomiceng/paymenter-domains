@@ -29,6 +29,8 @@ final class RecordFamilies
     public const OTHER='Another provider';
     /** The registrar keeps SRV records apart and that list is unread, so nobody knows how many DNS records there are. */
     public static function srvUnread(string $registrar,?array $srv): bool { return $srv===null&&(Profiles::of($registrar)?->separateSrv??true); }
+    /** On the customer's Contacts row for an owner only the registrar has: it can be an earlier one, so no name. */
+    public const ON_FILE='On file with the registrar';
     public static function owner(OwnedDomain $page,array $facts): OwnedDomain
     {
         $management=$page->management;$had=[];
@@ -44,9 +46,13 @@ final class RecordFamilies
             unset($management['dns'],$management['srv']);
         }
         foreach($facts['rows'] as $family){$key=$family['kind'];
+            if ($key==='contacts') {
+                $family['on_file']=isset($family['owner']);unset($family['owner']);
+                if (isset($family['confirmed'])) { $family['confirmed']['value']=[self::ON_FILE]; }
+            }
             $section=$management[$key]??['label'=>$family['label'],'actions'=>[],'url'=>null,'family_only'=>true];
             $section['family']=$family;$had[$key]=$section['actions'];
-            // Contacts that cannot change now show the registrant last read, whatever was asked before. A running change keeps its own line.
+            // Contacts that cannot change now show the owner, whatever was asked before. A running change keeps its own line.
             if ($key==='contacts'&&!$section['actions']&&!isset($section['waiting'])&&!($section['progress']['pending']??false)) { $section['family_only']=true; }
             if ($key==='dns'&&$idle) { $section['idle']=$idle; }
             if ($key==='dns'&&isset($section['records'])&&self::srvUnread($facts['registrar_key'],$management['srv']['records']??null)) { $section['partial']=true; }

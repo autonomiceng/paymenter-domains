@@ -263,8 +263,23 @@ final class DomainPage
             $deadline = $state === ContactCheck::DeadlineUnknown ? ' '.self::UNKNOWN_DEADLINE.'.' : '';
             return 'Ask the owner to follow the verification link'.$sent.'.'.$deadline;
         }
-        return 'Look for the verification email'.$sent.' and follow the link. Check spam too.';
+        return $sent !== '' ? 'Look for the verification email'.$sent.' and follow the link. Check spam too.'
+            : 'The domain owner needs to follow the link in the registrar’s verification email.';
     }
+    /** The customer's notice for that step. Unless it names the address, the contacts can be what to change: it opens their form, or support where this domain has none. */
+    public static function verificationNotice(OwnedDomain $d, DomainSheet $sheet, ?array $support): ?array
+    {
+        $text = self::verification($d->verification, Reader::Customer);
+        if ($text === null) { return null; }
+        $edit = !isset($d->verification['email']) && $sheet->action('contacts') === 'contacts' ? self::editContacts($d, 'Edit contacts') : null;
+        if (!isset($d->verification['email']) && ContactCheck::of($d->verification) !== ContactCheck::UpdateContacts) {
+            $text .= ' If the address is out of date, '.($edit ? 'update the contacts.' : 'open a ticket.');
+        }
+        return ['text' => $text, 'action' => $edit ?? $support];
+    }
+    /** A notice's button that opens the contacts form. */
+    private static function editContacts(OwnedDomain $d, string $label): array
+    { return ['label' => $label, 'url' => $d->actions['show'].'?edit=contacts#edit-contacts', 'button' => true, 'dialog' => true, 'key' => 'edit_contacts']; }
     /** The slots under the title, including Status when a payment is processing. Each has a value or is missing with its cause, and may carry its state, its date, a note, a time in it, a link and Contact support. */
     public static function slots(OwnedDomain $d, ?DomainSummary $s, ?string $support, ?DomainSheet $sheet = null): array
     {
