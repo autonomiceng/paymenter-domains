@@ -94,4 +94,11 @@ same($thrown,$escaped,'A non-gateway failure is not hidden behind a successful r
 same([],$logged,'No gateway recovery is logged for a non-gateway failure');
 same([(int)$keep->id],array_map('intval',$cart->items()->pluck('id')->all()),'The item deletion committed and the other line remains');
 same($orders,App\Models\Order::count(),'A non-gateway failure never retries checkout');
+// Removing the registrar for new orders takes the TLD out of a cart that is already open.
+$cart=commerceCart($user);commerceAdd($cart,$storefront->offer('com','register',1)['product'],'registrar-removed-placeholder.com');
+Illuminate\Support\Once::flush();$page=Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class);
+same(1,$cart->items()->count(),'The open cart holds the domain while its registrar takes orders');
+$ports->apply(Edit::seller($binding,'com',[]),offerCommerceAsStaff(static fn()=>$ports->readOffers(new Query($binding,['com'],'register',1),Context::Staff)[0]->revision));
+Illuminate\Support\Once::flush();app('request')->cookies->set('cart',$cart->ulid);$page->call('checkout',['contact'=>commerceOrderContact($user),'save_account'=>false]);
+same([0,$orders],[$cart->items()->count(),App\Models\Order::count()],'Checkout removes the domain and orders nothing once its registrar is removed');
 $nativeSuccessful=true;echo "First checkout after removal passed.\n";
