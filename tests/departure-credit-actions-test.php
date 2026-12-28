@@ -32,9 +32,9 @@ $renewal=$d->operations()->where('action','renew')->where('invoice_id',$invoice-
 $cash=static fn(int $owner)=>PricingRule::minor((string)(Credit::where('user_id',$owner)->where('currency_code','USD')->value('amount')??'0.00'));
 $owner=(int)$d->user_id;$amount=PricingRule::minor((string)$renewal->amount);
 $staff=staffUser([Staff::VIEW,'admin.domains.manage',HoldingDeparture::PERMISSION]);
-$confirm=static function()use($staff,$d,$clock){
+$confirm=static function(string $reason='other_registrar')use($staff,$d,$clock){
     $ticket=StaffHoldingReview::ticket((int)$staff->id,(int)$d->id,HoldingDeparture::ACTION,StaffHoldingReview::stamp(HoldingLocks::take($d->fresh(),advisory:true)),$clock);
-    return (new HoldingDeparture($clock))->confirm($staff,(int)$d->id,$ticket,'other_registrar','Checked the registrar account.');
+    return (new HoldingDeparture($clock))->confirm($staff,(int)$d->id,$ticket,$reason,'Checked the registrar account.');
 };
 // Pin each case to the prepared read and Carbon clocks explicitly, whatever a reset restores.
 $pinned=[$clock->now(),Carbon\Carbon::getTestNow(),Carbon\CarbonImmutable::getTestNow()];
@@ -186,6 +186,18 @@ $cases['receipt-status']=static function()use($fixed):void {extract($fixed);
     same(['departed',null,true],[$d->fresh()->status,$d->fresh()->reservation_name,DepartureProof::verified($d->fresh())],'Receipt admission restores no holding authority');
 };
 
+// The email asks for DNS at the new provider only when the domain has one.
+foreach(['other_registrar'=>'registrar','deleted'=>null] as $reason=>$dns){
+$cases['dns-'.$reason]=static function()use($fixed,$reason,$dns):void {extract($fixed);
+    $pin();
+    require __DIR__.'/Support/reminder-mail.php';restore_exception_handler();
+    $p=$d->fresh()->observation;$hosts=['dns1.name-services.com','dns2.name-services.com'];
+    if(isset($p['sections']['nameservers'])){$p['sections']['nameservers']['facts']['nameservers']=$hosts;}else{$p['nameservers']['nameservers']=$hosts;}
+    $d->fresh()->forceFill(['observation'=>$p])->saveQuietly();
+    same(MoneyOutcome::Applied,$confirm($reason)->outcome,'Confirmation applies: '.$reason);
+    same(['registrar',$dns],[$d->fresh()->renewal_policy['departure']['dns_case'],Mail::queued(DomainNotice::class)->sole()->data['dns']],'The DNS advice follows the reason: '.$reason);
+};
+}
 // An expired review has no authority to cancel the customer's payment.
 $cases['expired-review']=static function()use($fixed,$staff):void {extract($fixed);
     $pin();

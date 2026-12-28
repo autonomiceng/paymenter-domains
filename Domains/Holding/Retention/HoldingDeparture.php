@@ -175,7 +175,9 @@ final class HoldingDeparture
             }
             $zone=StaffTime::zone();
             $data=['domain'=>$d->domain,'deleted'=>$record['reason']==='deleted','same_registrar'=>$record['reason']==='other_account',
-                'date'=>StaffTime::day($now->setTimezone($zone)),'renewals'=>$renewals,'dns'=>$record['dns_case'],
+                'date'=>StaffTime::day($now->setTimezone($zone)),'renewals'=>$renewals,
+                // A deleted domain has no new provider to set up DNS at.
+                'dns'=>$record['reason']==='deleted'?null:$record['dns_case'],
                 'domain_url'=>url('/domains/'.$d->id),
                 'support_url'=>\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()??'','company'=>\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company()];
             $claim=ReminderDelivery::reserve((int)$d->id,$identity,'domains_domain_departed',$data,$user,$now->getTimestamp());
