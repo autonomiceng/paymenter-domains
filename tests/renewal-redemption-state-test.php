@@ -5,7 +5,7 @@ require __DIR__.'/Support/renewal-execution.php';
 use App\Models\Credit;
 use Illuminate\Support\Facades\{Auth, Cache, Mail};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, Reads};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, DomainStatus, StaffTime};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates, DomainSummaries};
@@ -20,10 +20,10 @@ use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\HoldingActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\{DomainEditActions, HoldingActions};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffHoldingReview};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffDomainStatus, StaffHoldingReview};
 // An active row past expiry whose late renewal reads say the domain is in redemption.
 [$old,$d,$b]=$makeRenewal(placeholderComFixtureName('renew-redemption-placeholder.com'),false);
 $clock->instant=new DateTimeImmutable('2027-10-18T12:00:01Z');
@@ -73,6 +73,13 @@ $asked=0;Cache::flush();RenewalRedemption::registry($d->fresh(),$registry('redem
 same([0,null],[$asked,$payCheck->stop($invoice->fresh())],'A late renewal before its deadline can be paid. The registry is not asked then, and an answer on its way when the invoice was made is not used');
 $part=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$invoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
 same(null,$payCheck->stop($invoice->fresh()),'So can the rest of a partly paid one');DB::table('invoice_transactions')->where('id',$part)->delete();
+// With sync stopped too, the service page sends staff to the sync, never to the registrar about a renewal the customer can still pay for.
+$reader=Auth::user();require_once __DIR__.'/Support/staff-panel.php';Auth::setUser(staffUser(['admin.domains.view','admin.domains.manage']));
+$now=$clock->instant;$clock->instant=new DateTimeImmutable('2027-10-20T12:00:00Z');$work=DB::table('domains_observation_work')->where('domain_id',$d->id);$before=(array)$work->sole();
+$work->update(['due_at'=>0,'safe_code'=>'records_incomplete','tries'=>5]);
+$told=Reads::staffServiceNotice((int)$d->service_id)['text'];
+same([true,false],[str_contains($told,'Sync stopped'),str_contains($told,StaffDomainStatus::LATE)],'A payable renewal beside a stopped sync asks for the sync: '.$told);
+$work->update($before);$clock->instant=$now;if($reader){Auth::setUser($reader);}
 $at=$clock->instant;$clock->instant=new DateTimeImmutable('2027-11-25T12:00:00Z');$refusesPay('deadline','credit');
 $clock->instant=$at;
 // While we check whether the domain left, the customer still sees the invoice, with no way to pay it.
@@ -106,8 +113,15 @@ same($restore,$seen(),'The paid renewal read shows the restore step');
 same('review',$redemptionInvoice($d,'2027-10-25')['state'],'A held payment stays visible in redemption');
 // Staff cancel and refund it: the account credit that paid goes back, and every page gives that amount. Reissue then keeps it.
 require_once __DIR__.'/Support/staff-panel.php';
-$staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.refund','admin.domains.operations.credit','admin.domains.operations.replacement','admin.invoices.update','admin.domains.holdings.restored','admin.domains.holdings.stop']);Auth::setUser($staff);
+$staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.refund','admin.domains.operations.credit','admin.domains.operations.replacement','admin.invoices.update','admin.domains.holdings.restored','admin.domains.holdings.stop']);Auth::setUser($staff);staffPanel();
 same([],array_filter(HoldingActions::make($d->fresh()),static fn($action)=>$action->isVisible()),'In redemption staff can\'t turn Auto-renew off');
+// Without an expiry date the held request is still what staff open first, on the service page. The lists read no request, so they give the missing date.
+$dated=$d->fresh()->getRawOriginal('provider_expires_at');
+DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>null]);
+$holding=DomainEditActions::for($d->fresh())['request'];$told=Reads::staffServiceNotice((int)$d->service_id);$note=Reads::staffServiceStatuses([(int)$d->service_id],notes:true)[$d->service_id]['note'];
+expect($holding!==null&&str_ends_with($told['link']['url']??'','/'.$holding),'The service page links the request that holds changes: '.json_encode($told));
+same(DomainStatus::STATES['active_no_expiry'][1],$note,'The lists say the date is missing');
+DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>$dated]);
 $act=static fn(string $action)=>(new StaffOperations($clock))->run($staff,(int)$d->id,(int)$op->id,$action,
     StaffOperationReview::ticket((int)$staff->id,(int)$d->id,(int)$op->id,$action,StaffOperationReview::stamp($op->fresh(),$d->fresh()),$clock),'Registrar reports redemption.');
 $listed=static fn():bool=>(new DomainSummaries)->one($user,(int)$d->id,(new DateTimeImmutable('2027-10-25T12:00:00Z'))->getTimestamp())->renewalInvoiceReview;
@@ -129,7 +143,7 @@ $observation->name=$d->domain;$observation->expiryYears=2;
 (new DomainObservation($readBindings,$clock,new AccountReadBudget($clock)))->run($d->id);
 same(['expired',null,'expired'],array_slice($seen(),0,3),'A restored domain returns to its normal state');
 // The later date alone moves nothing. Staff confirm it on the domain page.
-staffPanel();require __DIR__.'/Support/reminder-mail.php';app()->instance(AccountBindings::class,$readBindings);$prior=$d->fresh();
+require __DIR__.'/Support/reminder-mail.php';app()->instance(AccountBindings::class,$readBindings);$prior=$d->fresh();
 same('2027-10-18',$prior->provider_expires_at->format('Y-m-d'),'A read never moves the confirmed date');
 $observation->fault='transport';same(StaffHoldingReview::RESTORE_UNREAD,restoreRefusal($d,$staff,$clock),'No fresh registrar read refuses the restore');$observation->fault='';
 $observation->expiryYears=3;same(StaffHoldingReview::RESTORE_UNREAD,restoreRefusal($d,$staff,$clock),'So does a date that is not the one staff saw');$observation->expiryYears=2;

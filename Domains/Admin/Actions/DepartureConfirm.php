@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingNativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-/** Confirm transferred away: the head action, its blocking line and its dialog. Facts are read-only previews; the
+/** Confirm transferred away: the notice's button, its blocking line and its dialog. Facts are read-only previews; the
  * confirmation checks them all again. */
 final class DepartureConfirm
 {
@@ -49,6 +49,8 @@ final class DepartureConfirm
         static $cache=null;$cache??=new \WeakMap;
         return $cache[$d]??=HoldingDeparture::preview($d,app(Clock::class)->now()->getTimestamp());
     }
+    /** Nothing blocks this reader from confirming now. */
+    public static function ready(Domain $d): bool { return self::allowed()&&self::preview($d)['block']===null; }
     /** The blocking line: its state word, sentence and record links. @return array{0:State,1:string,2:list<array{0:string,1:string,2:?string}>} */
     public static function line(array $block,Domain $d): array
     {
@@ -65,7 +67,7 @@ final class DepartureConfirm
             HoldingDeparture::PAYMENT_PROCESSING=>[State::Checking,"A payment on {$invoice} is still processing. This clears when it finishes."],
             HoldingDeparture::AT_REGISTRAR=>[State::Checking,"The renewal on {$invoice}".($request?", {$request},":'')." is still at the registrar. This clears when the registrar answers."],
             HoldingDeparture::RENEWAL_REVIEW=>[State::NeedsReview,"The records for the renewal on {$invoice} don't agree, so it can't be closed safely.".($request?" See {$request}.":'')." This clears when they agree."],
-            default=>[State::NeedsReview,'Last registrar read is older than 24 hours. Use Check again on the Recheck row.'],
+            default=>[State::NeedsReview,'Last registrar read is older than 24 hours.'],
         };
         $links=[];
         if($block['invoice']!==null){$links[]=['departure_invoice','Open '.self::invoice($block['invoice']),Facts::invoiceUrl($block['invoice'])];}
@@ -81,7 +83,6 @@ final class DepartureConfirm
         $suspected=static function()use($d):bool{try{return DepartureChecks::suspected($d);}catch(\Exception){return false;}};
         return Action::make('confirm_departure')->label(self::LABEL)->color('primary')
             ->visible(fn()=>self::allowed()&&$suspected())
-            // Muted, focusable and described by the Departure check row while a line blocks it.
             ->disabled(fn()=>self::preview($d)['block']!==null)
             ->tooltip(fn()=>($b=self::preview($d)['block'])?self::line($b,$d)[1]:null)
             ->modalHeading(self::LABEL)->modalDescription(fn()=>new HtmlString('<span class="domains-mono">'.e($d->domain).'</span> '.e('is not in our registrar account.')))->modalSubmitActionLabel(self::LABEL)->modalWidth('2xl')
@@ -211,7 +212,7 @@ final class DepartureConfirm
                 'sub'=>new HtmlString(e($name.$rest).($url?' <a class="fi-link domains-link" href="'.e($url).'">Open invoice</a>':''))];
             break;
         }
-        if(isset($facts['Service'])&&($facts['Service']['value']??null)!==null){$facts['Service']['sub']='Service #'.$d->service_id.'. Cancelled on confirm.';}
+        if(isset($facts['Service'])&&($facts['Service']['value']??null)!==null){$facts['Service']['sub']='Cancelled on confirm.';}
         // Muted DNS records say it in their reason instead (ViewDomain::row).
         if(isset($facts['DNS records'])&&DepartureChecks::dnsStopped($d)===null){$sub=$facts['DNS records']['sub']??null;$add=trim((string)self::dnsOutcome($d)." Confirm doesn't change DNS.");
             $facts['DNS records']['sub']=$sub instanceof Htmlable?new HtmlString($sub->toHtml().' '.e($add)):trim((string)$sub.' '.$add);}

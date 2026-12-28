@@ -123,23 +123,24 @@ final class TldRegistrar
         }catch(\Exception){return false;}
     }
 
-    /** Explain exceptions outside the native select, so they stay visible when it opens. */
+    /** One paragraph for each registrar that can't be chosen, starting with its name. It stands outside the native select, so it stays visible when that opens. */
     public static function choiceSummary(array $choices): HtmlString
     {
         $prices=self::priceRecovery($choices);
-        $lines=self::selectable($choices)?[]:[e(self::none())];
+        $lines=self::selectable($choices)?[]:[$choices===[]?e(self::none()):'No registrar can take new orders:'];
         foreach($choices as $id=>$choice){
             $price=$prices[$id]??null;
             $reason=$price['reason']??$choice['reason'];
             if($reason===null){continue;}
-            $line='<strong>'.e($choice['label']).'</strong><br>'.e($reason);
+            $line='<strong>'.e($choice['label']).':</strong> '.e($reason);
             if(isset($price['updated'])){$line.=' Prices updated '.view('domains::components.panel.fact',['fact'=>$price['updated']])->render().'.';}
             if(($url=$price['url']??null)!==null){
                 $line.=' '.Blade::render('<x-filament::link :href="$url" size="sm">{{ $label }}</x-filament::link>',['url'=>$url,'label'=>'Open '.$choice['label']]);
             }
             $lines[]=$line;
         }
-        return new HtmlString(implode('<br><br>',$lines));
+        // Spans, because Filament puts this inside a paragraph.
+        return new HtmlString($lines===[]?'':'<span class="domains-reasons"><span>'.implode('</span><span>',$lines).'</span></span>');
     }
 
     private static function facts(Account $account,?Tld $row): ?Facts

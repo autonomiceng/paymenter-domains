@@ -47,6 +47,7 @@
 .domains-missing--calm{color:var(--panel-fg-3,var(--gray-500));font-weight:500}
 .domains-missing__cause{margin-inline-start:.5rem;color:var(--panel-fg-2,var(--gray-500))}
 .domains-note{min-width:14rem;max-width:24rem;overflow-wrap:anywhere}
+.domains-reasons{display:grid;gap:.5rem;overflow-wrap:anywhere}
 .domains-price-notices{display:grid;gap:.5rem;margin-block-end:.75rem;white-space:normal;overflow-wrap:anywhere}
 .domains-sell-table .fi-ta-table td .fi-ta-text-has-descriptions{display:flex;flex-direction:row;align-items:center;gap:6px;padding-block-end:9px}
 .domains-sell-table .fi-ta-table td .fi-ta-text-has-descriptions.fi-align-end{justify-content:end}
@@ -261,12 +262,14 @@ td.domains-history-detail{min-width:20rem}
 @media(min-width:40rem){:where(.domains-panel-row){grid-template-columns:var(--panel-label) minmax(0,1fr) auto}:where(.domains-panel-row-k){grid-column:auto}}
 :where(.domains-panel-row[data-domains-row=notice]){grid-template-columns:minmax(0,1fr) auto}
 {{-- A hold on the whole page is one notice under the page head: its state mark and a 1px edge in the state's tone, no
-   tint. The edge replaces the row's divider. Real specificity, so a skin's notice divider can't draw inside it. --}}
+   tint. A line without a mark is a job the head's own state already names. The edge replaces the row's divider. Real specificity, so a skin's notice divider can't draw inside it. --}}
 .domains-page-notice{--domains-edge:var(--panel-line,color-mix(in srgb,currentColor 20%,transparent));border:1px solid var(--domains-edge);border-radius:8px}
 .domains-page-notice:has(.domains-panel-st[data-domains-tone=prog]){--domains-edge:var(--panel-cyan,var(--info-500))}
-.domains-page-notice:has(.domains-panel-st[data-domains-tone=warn]){--domains-edge:var(--panel-warn,var(--warning-500))}
+.domains-page-notice:has(:is(.domains-panel-st[data-domains-tone=warn],.domains-panel-val[data-domains-kind=fact])){--domains-edge:var(--panel-warn,var(--warning-500))}
 .domains-page-notice:has(.domains-panel-st[data-domains-tone=err]){--domains-edge:var(--panel-err,var(--danger-500))}
 .domains-page-notice .domains-panel-row[data-domains-row=notice]{border:0;padding:12px 16px}
+.domains-page-notice>.fi-sc{gap:0}
+.domains-page-notice .fi-grid-col+.fi-grid-col .domains-panel-row[data-domains-row=notice]{padding-top:0;min-height:0}
 {{-- Below 640px a notice's action goes under its sentence at full touch size: from where the sentence starts in the page's own notice, in the rows' action column inside a sheet.
    Real specificity, so a skin's two-column row can't keep it beside the sentence. --}}
 @media(max-width:39.99rem){.domains-panel-row[data-domains-row=notice]{grid-template-columns:minmax(0,1fr);row-gap:10px}
@@ -458,11 +461,11 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-auto-renew{grid-column:2;justify-self:end}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell .fi-ta-col{min-height:0;padding:0}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td:is(.fi-ta-cell-provider-expires-at,.fi-ta-cell-auto-renew) .fi-ta-text-item:has(.domains-panel-val){display:flex;align-items:center;gap:4px}
-.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-provider-expires-at .fi-ta-text-item:has(time):before{content:"Expires"}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-provider-expires-at .fi-ta-text-item:has(time,.domains-panel-st):before{content:"Expires"}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-provider-expires-at .domains-past .fi-ta-text-item:has(time):before{content:"Expired"}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-auto-renew .fi-ta-text-item:has(.domains-panel-val):not(:has([data-domains-tone=warn])):before{content:"Auto-renew"}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-created-at{grid-area:2/2;justify-self:end}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td:is(.fi-ta-cell-created-at,.fi-ta-cell-provider-expires-at,.fi-ta-cell-auto-renew,.fi-ta-cell-note) .fi-ta-text{font-size:13px;color:var(--panel-fg-2)}
-.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-note a[href*="/registrar-requests/"] .fi-ta-text.domains-note-two{color:var(--panel-cyan,var(--primary-500))}
 .domains-holdings-list .domains-dn{max-width:min(32ch,100%)}
 }
 </style>

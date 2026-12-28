@@ -156,7 +156,7 @@ final class DomainNotices
         return null;
     }
     /** Money that reached closed or refunded debt, with its invoice. */
-    private static function paymentNotice(Domain $d): ?array
+    public static function paymentNotice(Domain $d): ?array
     {
         if (AcquisitionPaymentReview::count($d)>0) {
             $invoice=DB::table('domains_obligation_alerts as a')->join('domains_operations as o','o.id','=','a.operation_id')->where('a.domain_id',$d->id)

@@ -112,6 +112,15 @@ $sync=Livewire::actingAs($actor)->test(WhatYouSell::class)->callAction('sync_pri
 $offerWork(['tries'=>2,'feed_due'=>$at+600]+$booked,['offer_feed_tried_at'=>$at,'offer_feed_failed_at'=>$at]);
 $sync->call('pollPrices')->assertSuccessful();
 same([false,['warning']],[str_contains($sync->html(),'wire:poll.'),array_column(fixtureNotifications(),'status')],'A read that fails at once is told at once');
+// It can even fail before the page has looked at it.
+$offerWork(['tries'=>1,'feed_due'=>$at+480]+$work,['offer_feed_tried_at'=>$at-120,'offer_feed_failed_at'=>$at-120]);
+$armed=true;Illuminate\Support\Facades\Event::listen(Illuminate\Database\Events\TransactionCommitted::class,static function()use(&$armed,$offerWork,$booked,$at,$binding):void {
+    if(!$armed||DB::transactionLevel()!==0||OfferState::decode(DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('offer_work'))['feed_due']!==$at){return;}
+    $armed=false;$offerWork(['tries'=>2,'feed_due'=>$at+600]+$booked,['offer_feed_tried_at'=>$at,'offer_feed_failed_at'=>$at]);
+});
+$sync=Livewire::actingAs($actor)->test(WhatYouSell::class)->callAction('sync_prices_'.$binding->serverId)->assertHasNoActionErrors();fixtureNotifications();
+$sync->call('pollPrices')->assertSuccessful();
+same([false,false,['warning']],[$armed,str_contains($sync->html(),'wire:poll.'),array_column(fixtureNotifications(),'status')],'A read that failed before the page looked is told, not waited for');
 $offerWork($work,['offer_feed_tried_at'=>$at,'offer_feed_failed_at'=>null,'offer_feed_failure'=>null]);
 
 // Changing the markup unit clears the old markup, and a blank one cannot be saved.

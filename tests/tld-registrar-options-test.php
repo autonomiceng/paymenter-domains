@@ -43,12 +43,21 @@ $rule=PricingRule::validate(['mode'=>'fixed','round_up'=>'none','fixed'=>['regis
 $held=collect(StaffCatalogue::routed()->preview($enom->fresh(),$rule))->firstWhere('action','register');
 same(['5.00','unsupported_facts'],[$held['new'],$held['hold']],'Enom terms keep a below-cost registration off sale');
 $page=$picker($blocked);
-$schema=$page->instance()->getSchema($page->instance()->getMountedActionSchemaName());
-$select=$schema->getComponentByStatePath('seller');$options=$select->getOptions();
-foreach([$enom,$silo] as $t){
-    expect($select->isOptionDisabled($t->server_id,$options[$t->server_id]),$t->registrar_key.' cannot be selected for .abc');
-}
-expect($page->instance()->getMountedAction()->getModalSubmitAction()->isDisabled(),'The blocked stored seller cannot be resubmitted');
+$field=static fn($page)=>$page->instance()->getSchema($page->instance()->getMountedActionSchemaName())->getComponentByStatePath('seller');
+$submit=static fn($page)=>$page->instance()->getMountedAction()->getModalSubmitAction();
+same(null,$field($page),'With no registrar to choose, the dialog asks for none');
+same([false,'danger'],[$submit($page)->isDisabled(),$submit($page)->getColor()],'Removing the registrar is ready at once and marked as a stop');
+$page->set('mountedActions.0.data.seller',(string)$enom->server_id);
+expect($submit($page)->isDisabled(),'The blocked stored seller cannot be resubmitted');
+// The title and the button name the same action, and each registrar that can't be chosen says why.
+$words=static function($page):array {$action=$page->instance()->getMountedAction();return [rtrim($action->getModalHeading(),'?'),$action->getModalSubmitActionLabel(),$action->getLabel()];};
+[$title,$button,$menu]=$words($page);same([$title,false],[$button,$title===$menu],'With nothing to choose, the title and the button both name the removal');
+$explained=static function(string $html)use($enom):array {
+    $text=html_entity_decode(strip_tags($html),ENT_QUOTES);
+    return array_values(array_map(static fn(array $choice):bool=>str_contains($text,$choice['label'])&&str_contains($text,$choice['reason']??''),
+        \Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldRegistrar::choices((int)$enom->id)));
+};
+same([true,true],$explained($modal($page)),'Both registrars say why');
 
 // A stale or forged selection reaches the command guard, not ModelNotFoundException or a generic toast.
 $commands=new Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands(
@@ -93,7 +102,7 @@ $terms([]);
 $ineligible=$open($actor);
 expect(!collect($ineligible->instance()->getCachedHeaderActions())->contains(fn($action)=>$action instanceof \Filament\Actions\Action&&$action->getName()==='seller'),
     'Unavailable acquisition terms do not promote Change registrar to the header');
-expect($option($picker($ineligible)),'An account with no acquisition path cannot be selected');
+same(null,$field($picker($ineligible)),'An account with no acquisition path is not offered as a choice');
 $terms([1]);
 $registrationOnly=$picker($open($actor));
 expect($option($registrationOnly),'A registration-only registrar cannot take the proposed transfers');
@@ -105,13 +114,14 @@ DB::table('domains_tlds')->where('id',$silo->id)->update([
 ]);
 $renameSilo('abc','net');
 
-// The blocked dialog only allows an explicit choice of None to clear the existing policy.
-$remove=$picker($open($actor))->set('mountedActions.0.data.seller',null)->set('mountedActions.0.data.reason','Remove the blocked seller');
-expect(!$remove->instance()->getMountedAction()->getModalSubmitAction()->isDisabled(),'Selecting None allows the seller to be cleared');
-$remove->callMountedAction()->assertHasNoActionErrors();
+// The blocked dialog clears the saved seller with no choice to make. Only the reason is asked for.
+$remove=$picker($open($actor))->callMountedAction()->assertHasActionErrors(['reason']);
+same($enom->server_id,TldFacts::sellerId('abc'),'A removal without a reason changes nothing');
+$remove->set('mountedActions.0.data.reason','Remove the blocked seller')->callMountedAction()->assertHasNoActionErrors();
 same(null,TldFacts::sellerId('abc'),'The removal clears the seller policy for new orders');
 $noSeller=$picker($open($actor)->assertActionDisabled('start_selling'));
 same(null,$noSeller->instance()->getMountedAction()->getModalSubmitAction(),'No seller and no eligible account leaves an informational dialog');
+same([true,true],$explained($modal($noSeller)),'The informational dialog still says why');
 
 // A valid price path with pending terms can still record a reviewed choice.
 $renameSilo('net','abc');
@@ -120,6 +130,9 @@ $pick=$picker($open($actor)->assertActionVisible('seller'));
 $schema=$pick->instance()->getSchema($pick->instance()->getMountedActionSchemaName());
 $select=$schema->getComponentByStatePath('seller');
 expect(!$select->isOptionDisabled($silo->server_id,$select->getOptions()[$silo->server_id]),'NameSilo with eligible saved prices is selectable');
+[$title,$button,$menu]=$words($pick);same([$menu,$menu],[$title,$button],'With a registrar to choose, the dialog says what its menu item says');
+same([true,false],$explained($field($pick)->getChildSchema(\Filament\Forms\Components\Field::BELOW_CONTENT_SCHEMA_KEY)->toHtml()),'Only the registrar that cannot be chosen says why');
+same('primary',$submit($pick)->getColor(),'Choosing a registrar is no stop');
 $pick->set('mountedActions.0.data.seller',(string)$silo->server_id)
     ->set('mountedActions.0.data.register',true)->set('mountedActions.0.data.transfer',false)
     ->set('mountedActions.0.data.reason','Select the alternate registrar')->callMountedAction()->assertHasNoActionErrors()

@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffDomainInputs};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNote, PageNotice, StaffDomainInputs};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
@@ -72,11 +72,11 @@ final class Reads
     }
 
     /** The unpaid renewal on this invoice that the owner ordered before its bill was due to come: its domain and the expiry it keeps
-     * when the invoice is cancelled. Null for a scheduled renewal and any other invoice. @return ?array{domain:string,expires:string} */
+     * when the invoice is cancelled. A part payment leaves it unpaid. Null for a scheduled renewal and any other invoice. @return ?array{domain:string,expires:string} */
     public static function earlyRenewal(int $invoiceId): ?array
     {
-        $op = Operation::where(['invoice_id'=>$invoiceId,'action'=>'renew','state'=>'waiting'])->with('domain')->first();
-        if (!$op || RenewalCycles::early($op) === null) { return null; }
+        $op = Operation::where(['invoice_id'=>$invoiceId,'action'=>'renew','state'=>'waiting'])->with('domain','invoice')->first();
+        if ($op?->invoice?->status !== 'pending' || RenewalCycles::early($op) === null) { return null; }
         return ['domain'=>$op->domain->domain,'expires'=>$op->base_expires_at->format('Y-m-d')];
     }
 
@@ -114,19 +114,26 @@ final class Reads
             ->map(fn($name)=>rtrim(strtolower((string)$name),'.'))->filter()->unique()->values()->all();
     }
     /** Staff status of domain services, read under the current staff grant as the Domains list reads its rows: 200 at a time.
-     * Services without a holding, or every service without view access, are left out.
-     * @param list<int> $serviceIds @return array<int,array{label:string,tone:string,tooltip:?string}> */
-    public static function staffServiceStatuses(array $serviceIds): array
+     * Services without a holding, or every service without view access, are left out. $notes: also the short note the Domains list shows
+     * beside the status, null with nothing to say. It costs two more reads for every 200 services.
+     * @param list<int> $serviceIds @return array<int,array{label:string,tone:string,tooltip:?string,note?:?string}> */
+    public static function staffServiceStatuses(array $serviceIds, bool $notes=false): array
     {
-        try{Staff::requireView();}catch(HttpException $error){if($error->getStatusCode()!==403){throw $error;}return [];}
+        if (!self::staffCanView()) { return []; }
         $statuses=[];
-        Domain::whereIntegerInRaw('service_id',$serviceIds)->with(['latestAcquisition'=>fn($q)=>$q->withAcquisitionStep()])->chunkById(200,function($page)use(&$statuses):void{
-            $inputs=StaffDomainInputs::for($page);
-            foreach($page as $d){$status=DomainDecisions::status($d,$inputs[$d->id]);
-                $statuses[(int)$d->service_id]=['label'=>$status['label'],'tone'=>$status['tone'],'tooltip'=>DomainDecisions::statusLine($status)];}
+        Domain::whereIntegerInRaw('service_id',$serviceIds)->with(['latestAcquisition'=>fn($q)=>$q->withAcquisitionStep()])->chunkById(200,function($page)use(&$statuses,$notes):void{
+            $inputs=StaffDomainInputs::for($page); $rows=$notes?DomainNote::rows($page,$inputs):[];
+            foreach($page as $d){$status=$rows[$d->id]['status']??DomainDecisions::status($d,$inputs[$d->id]);
+                $statuses[(int)$d->service_id]=['label'=>$status['label'],'tone'=>$status['tone'],'tooltip'=>DomainDecisions::statusLine($status),...($notes?['note'=>DomainNote::short($d,$rows[$d->id]['note'])]:[])];}
         });
         return $statuses;
     }
+    /** What a domain service needs now: the words of the domain page's own notice, with its link, for staff who can view domains. Null while nobody has to act.
+     * @return ?array{text:string,link:?array{label:string,url:string}} */
+    public static function staffServiceNotice(int $serviceId): ?array
+    { return self::staffCanView()&&($d=Domain::where('service_id',$serviceId)->first())?PageNotice::said($d):null; }
+    private static function staffCanView(): bool
+    { try{Staff::requireView();return true;}catch(HttpException $error){if($error->getStatusCode()!==403){throw $error;}return false;} }
     /** Every word staffServiceStatuses can give, so a filter keeps a word no row shows today. @return list<string> */
     public static function staffServiceWords(): array { return array_column(DomainStatus::SET,0); }
     /** The user owns this holding by both the native service and order and the Domains record. */

@@ -56,7 +56,7 @@ final class StaffDomainSync
         return !DomainDecisions::unconfirmedRegistration($d)&&($stopped??ReadStates::read($d)->stopped)?'failed':null;
     }
     /** A value the last registrar read left out. The staff domain page says it once, above the sheet, when the read is late. */
-    public const NOT_RETURNED='Registrar did not return it. Check the domain at the registrar.';
+    public const NOT_RETURNED='Registrar did not return it. '.StaffDomainStatus::NO_EXPIRY;
     /** Why a value read from the registrar is Missing: after a stopped sync, what failed while it reads again daily, else the step. */
     public static function unread(Domain $d, ?string $sync, ReadState $read): string
     {
@@ -66,9 +66,9 @@ final class StaffDomainSync
     private const ASK_RESUME='Ask staff who can resume sync.';
     /** The Last sync value while a stopped read retries daily. The page drops it under the read notice, as it drops Read stopped. */
     public const COULDNT_READ="Couldn't read";
-    /** The step for a stopped sync off the page notice, chosen as restart() does: Sync now when the page shows it, else Resume sync, else who can. */
+    /** The step for a stopped sync off the page notice, chosen as restart() does: Sync now when the page shows it, else Resume sync, else who can. A suspected departure leads instead. Lists call this per row, so it reads nothing. */
     public static function stoppedStep(?Domain $d, string $where=''): string
-    { return $d!==null&&self::syncNow($d)?'Use Sync now'.$where.'.':(self::canResume()?'Use Resume sync'.$where.'.':self::ASK_RESUME); }
+    { return $d!==null&&DomainNote::suspected($d)===true?DomainNote::DEPARTURE_STEP:($d!==null&&self::syncNow($d)?'Use Sync now'.$where.'.':(self::canResume()?'Use Resume sync'.$where.'.':self::ASK_RESUME)); }
     /** The control that clears a record hold. Resume sync needs a job row. Sync now can set a hold with no row, and its own complete read clears it. */
     public static function restart(Domain $d, bool $available=true): string
     {
@@ -78,6 +78,7 @@ final class StaffDomainSync
         return 'Ask staff who can sync this domain.';
     }
     private static function canResume(): bool { return Staff::can(StaffOperationReview::permission('resume_observation')); }
-    /** Whether the page shows Sync now, so a row may tell staff to use it. */
-    public static function syncNow(Domain $d): bool { return Staff::can('admin.domains.manage')&&$d->status==='active'; }
+    /** Whether a row may tell staff to use Sync now. Under a suspected departure the page's notice leads. */
+    public static function syncNow(Domain $d): bool
+    { return Staff::can('admin.domains.manage')&&$d->status==='active'&&DomainNote::suspected($d)!==true; }
 }

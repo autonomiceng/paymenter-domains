@@ -30,7 +30,7 @@ $pageCause=static function(string $code)use($domain):string {
         expect(is_string($notice['title']??null)&&$notice['title']!=='','A stopped read has a real notice title');return $notice['title'];
     }
     // Its evidence and next step are the Departure check rows, which the renewal row points to.
-    return $code===RenewalOwnership::REVIEW?DomainDecisions::SEE_DEPARTURE:DomainDecisions::alertCause($code);
+    return $code===RenewalOwnership::REVIEW?DomainDecisions::SEE_DEPARTURE:DomainDecisions::alertCause($code,$current);
 };
 same('Sync stopped. Ask staff who can resume sync.',DomainDecisions::alertCause('observation_review'),'The list cause names staff with resume permission');
 $hidden=[];

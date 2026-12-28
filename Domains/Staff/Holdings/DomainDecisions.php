@@ -78,8 +78,8 @@ final class DomainDecisions
     ];
     private const OWNER_OFF='Turned off by customer';
     public const NO_ACCOUNT='Registrar account not found. Check Registrars.';
-    /** In the page's rows, for what its Departure check rows already say. */
-    public const SEE_DEPARTURE='See Departure check.';
+    /** In the page's rows, for what its Departure section already says. */
+    public const SEE_DEPARTURE='See Departure.';
     public const CHECK_KEY='Ask your site admin to check the encryption key.', LATER='Try again later.';
     public const UNREADABLE="Can't read saved data. ".self::CHECK_KEY;
     public const READ_FAILED='Couldn’t load the details. '.self::LATER;
@@ -225,7 +225,7 @@ final class DomainDecisions
         } elseif ($profile?->separateSrv) {
             $limit=ObservationRecords::limitNotice($d);
             // With external nameservers the editor reads the saved records. Sync skips them.
-            $canSync=empty($families['initial_read_pending']) && Staff::can('admin.domains.manage') && RegistrationDns::registrarDns($d)!==false;
+            $canSync=empty($families['initial_read_pending']) && StaffDomainSync::syncNow($d) && RegistrationDns::registrarDns($d)!==false;
             $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??($canSync?'Use Sync now to read them.':null));
         }
         $p=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d)['forwarding']??[];
@@ -265,7 +265,7 @@ final class DomainDecisions
         }; }
         return null;
     }
-    public const ACCOUNT_RENEWALS_OFF='Registrar requests are off. Turn them on in Registrars.';
+    public const ACCOUNT_RENEWALS_OFF='Registrar requests are off.';
     /** The switch is on, but this site or a missing approval holds the account's renewals. */
     public const ACCOUNT_CANT_RENEW='This registrar account can’t send renewals. Check it in Registrars.';
     /** What holds the renewal invoice, and where to fix it. */
@@ -352,8 +352,8 @@ final class DomainDecisions
     { return implode(' ',array_map(StaffDomainStatus::sentence(...),array_filter([$status['reason'],$status['step']])))?:null; }
     /** The Note in the Domains list: the status line, or what a sync problem needs. $act: staff have a job here, so the note is amber.
      * 'next': when the automatic check this note waits on runs (a failed read's daily retry, or the request's registrar check), a time the list shows after it.
-     * An owner step leads even when staff have a separate task. $read: the domain's read state, else read here.
-     * @return array{text:?string,owner:list<string>,task:?string,act:bool,next:?int} */
+     * An owner step leads even when staff have a separate task. $read: the domain's read state, else read here. step: the staff part in full, task: its one clause.
+     * @return array{text:?string,owner:list<string>,step:?string,task:?string,act:bool,next:?int} */
     public static function note(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadState $read=null): array
     {
         $line=self::statusLine($status); $retry=self::retry($sync,$noAccount,$d,$read);
@@ -369,7 +369,7 @@ final class DomainDecisions
         $task=ListNote::clause($text,$status['request']??null);
         if ($owner && $task==='The registrar read failed') { $task='Sync failed'; }
         $note=implode(' · ',array_filter([...$owner,$text]));
-        return ['text'=>$note?:null,'owner'=>$owner,'task'=>$task,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:$status['next']??null];
+        return ['text'=>$note?:null,'owner'=>$owner,'step'=>$text,'task'=>$task,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:$status['next']??null];
     }
     /** Whether the Note asks staff to act (note()'s act), without its words: the Needs attention filter and count read only this. */
     public static function act(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadState $read=null): bool
@@ -405,6 +405,8 @@ final class DomainDecisions
     public static function besideHead(array $facts, ?string $said): array
     {
         if (str_contains((string)$said,self::NO_ACCOUNT)) { foreach (['Renewal','Registrar'] as $row) { if (($facts[$row]['sub']??null)===self::NO_ACCOUNT) { $facts[$row]['sub']=null; } } }
+        // The notice gives the step for a missing expiry date, so its row keeps only what the registrar did.
+        if (str_contains((string)$said,StaffDomainStatus::NO_EXPIRY)) { foreach (['sub','plain'] as $key) { if (is_string($facts['Expires'][$key]??null)) { $facts['Expires'][$key]=trim(str_replace(StaffDomainStatus::NO_EXPIRY,'',$facts['Expires'][$key])); } } }
         $said=strtolower((string)$said);
         foreach (self::ORDERS_WORDS as $row=>$words) {
             if (!array_filter($words,fn(string $w)=>str_contains($said,$w))) { continue; }

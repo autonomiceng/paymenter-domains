@@ -48,7 +48,7 @@ final class OrderContact
      */
     public static function saveAccount(User $owner, #[\SensitiveParameter] array $contact, #[\SensitiveParameter] string $typedPhone): void
     {
-        $phone = PhoneNumber::read($typedPhone, $contact['country']);
+        $phone = PhoneNumber::read(trim($typedPhone), $contact['country']);
         $contact['phone'] = $phone->number ?? $contact['phone'];
         $extension = ['key'=>ContactDetails::PHONE_EXTENSION];
         if ($phone->extension === null) { $owner->properties()->where($extension)->delete(); }

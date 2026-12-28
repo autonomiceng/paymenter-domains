@@ -52,20 +52,30 @@ final class PhoneNumber
             $international = str_starts_with($text, '+');
             $code = $international ? 0 : $util->getCountryCodeForRegion($region);
             if (!$international && $code === 0) { continue; }
+            // The digits alone: around a non-breaking space or a long dash the library cuts digits off the end.
+            $digits = PhoneNumberUtil::normalizeDigitsOnly($text);
             try {
-                $number = $util->parse($text, $international ? null : $region);
+                $number = $util->parse(($international ? '+' : '').$digits, $international ? null : $region);
             } catch (NumberParseException $error) {
                 if ($error->getErrorType() === NumberParseException::INVALID_COUNTRY_CODE) { $refusal = 'Enter a valid country code after the +.'; continue; }
                 // Calling codes are prefix-free, so a typed number starts with at most one.
-                $digits = PhoneNumberUtil::normalizeDigitsOnly($text);
                 foreach ([1, 2, 3] as $size) { if (!$code && isset(array_flip(self::callingCodes())[substr($digits, 0, $size)])) { $code = (int) substr($digits, 0, $size); } }
                 $refusal = self::length($code, $error->getErrorType() === NumberParseException::TOO_LONG);
                 continue;
             }
-            if ($util->isValidNumber($number)) { $valid['+'.$number->getCountryCode().'.'.$util->getNationalSignificantNumber($number)] = true; continue; }
+            if ($util->isValidNumber($number)) {
+                $national = $util->getNationalSignificantNumber($number);
+                // Codes and prefixes come first, so a number ends as it was typed, or digits were lost. Some countries rewrite
+                // the start of a local number, as Argentina does for mobiles.
+                $plans = [$region, $util->getRegionCodeForCountryCode($number->getCountryCode())];
+                $rewritten = array_filter($plans, static fn (string $plan): bool => (string) $util->getMetadataForRegion($plan)?->getNationalPrefixTransformRule() !== '');
+                if (!str_ends_with($digits, $rewritten ? substr($national, -5) : $national)) { return new self(null, self::DIGITS_ONLY); }
+                $valid['+'.$number->getCountryCode().'.'.$national] = true;
+                continue;
+            }
             $reason = $util->isPossibleNumberWithReason($number); $code = (int) $number->getCountryCode();
             // With one digit missing, the parser treats a typed 1 as part of a ten-digit national number.
-            if ($code === 1 && !$international && preg_match('/^1\d{9}$/D', PhoneNumberUtil::normalizeDigitsOnly($text))) {
+            if ($code === 1 && !$international && preg_match('/^1\d{9}$/D', $digits)) {
                 $refusal = self::TEN_DIGITS;
                 continue;
             }

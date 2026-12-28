@@ -181,6 +181,8 @@ $cases['early']=static function()use($fixed):void {extract($fixed);
     app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);\Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement::boot();
     $readEarly=fn()=>\Paymenter\Extensions\Servers\Domains\Contracts\Reads::earlyRenewal((int)$droppedInvoice->id);
     same(['domain'=>'renew-dropped-placeholder.com','expires'=>$dropped->base_expires_at->format('Y-m-d')],$readEarly(),'An unpaid early renewal names its domain and the expiry it keeps');
+    $earlyRow=DB::table('invoices')->where('id',$droppedInvoice->id);$earlyRow->update(['status'=>'paid']);
+    same(null,$readEarly(),'Its paid invoice is no unpaid renewal, even before the payment is recorded on it');$earlyRow->update(['status'=>'pending']);
     DB::transaction(fn()=>$droppedInvoice->update(['status'=>'cancelled']));
     same(['rejected','renewal_cancelled_unpaid',null],[$dropped->fresh()->state,$dropped->fresh()->safe_code,$readEarly()],'Cancelling an early invoice closes its renewal at once');
     same(null,\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::renewalCycle($droppedDomain->fresh(),true),'and its owner can renew again');
@@ -199,6 +201,7 @@ $cases['early']=static function()use($fixed):void {extract($fixed);
         InvoiceTransaction::create(['invoice_id'=>$payingInvoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>$status]);
         same('pending',$payingInvoice->fresh()->status,'Partial '.$status.' receipt has not paid the invoice');
         $clock->instant=$at('2027-08-09T12:00:00Z');$cycles->closeEarlyUnpaid($payingDomain->id);
+        same($payingDomain->domain,\Paymenter\Extensions\Servers\Domains\Contracts\Reads::earlyRenewal((int)$payingInvoice->id)['domain']??null,'A part payment leaves it an unpaid early renewal: '.$status);
         same(['pending','waiting'],[$payingInvoice->fresh()->status,$paying->fresh()->state],$status.' receipt keeps renewal authority open');
     }
     // A declined card leaves evidence but no money: close the early invoice and issue its scheduled replacement.

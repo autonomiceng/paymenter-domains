@@ -73,8 +73,11 @@ final class SettingsActions
         if ($selectable) {
             return self::description('seller');
         }
-        return $seller === null ? '' : 'Removing the registrar stops new orders for .'.Tld::findOrFail($tld)->tld
-            .'. '.self::description('seller');
+        if ($seller === null) {
+            return '';
+        }
+        $ending = '.'.Tld::findOrFail($tld)->tld;
+        return 'New orders for '.$ending.' stop, and checkout removes '.$ending.' from open carts. '.self::description('seller');
     }
 
     private static function sellerSalePreview(string $ending, ?int $current, array $choices, Get $get): ?Value
@@ -106,7 +109,7 @@ final class SettingsActions
         }
         $state = SalesSetupReview::saleState($row);
         if ($state === State::Checking) {
-            return Value::fact(Fact::entered('Checks after saving'), 'Confirm to queue the registrar check. Sales start when the checks pass.'.$carts);
+            return Value::fact(Fact::entered('Checks after saving'), 'Sales start when the checks pass.'.$carts);
         }
         $note = match ($state) {
             State::ForSale => self::sellerPriceOnSave($row['prices']),
@@ -185,14 +188,14 @@ final class SettingsActions
             $fields=[Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,$tld,$name,$switch?Review::stamp($server,$tld):value($stamp)))];
             if(in_array($name,['default_pricing','override'],true)){array_push($fields,...self::pricingFields($name,$server,$tld,$stamp));}
             if($name==='tld_settings'){array_push($fields,...self::termFields($server,$tld));}
-            $sellerSubmit=true;$submitLabel='Confirm';$cancelLabel=null;$submitAction=null;
+            $sellerSubmit=true;$removes=false;$submitLabel='Confirm';$cancelLabel=null;$submitAction=null;
             if($name==='seller'){
-                ['fields'=>$sellerFields,'policy'=>$policy,'selectable'=>$selectable,'submit'=>$sellerSubmit,'submitLabel'=>$submitLabel,'cancelLabel'=>$cancelLabel,'submitAction'=>$submitAction]=self::sellerForm($tld);
+                ['fields'=>$sellerFields,'policy'=>$policy,'selectable'=>$selectable,'submit'=>$sellerSubmit,'removes'=>$removes,'submitLabel'=>$submitLabel,'cancelLabel'=>$cancelLabel,'submitAction'=>$submitAction]=self::sellerForm($tld);
                 array_push($fields,...$sellerFields);
             }
             if($name==='configure'){array_push($fields,...self::connectionFields($server));}
             if($name==='call_limits'){array_push($fields,...CallLimitFields::make(Account::where('server_id',$server)->firstOrFail(),$at));}
-            if(!in_array($name,['default_pricing','override',...Review::NO_REASON],true)){$fields[]=FieldRules::reason()->visible($sellerSubmit);}
+            if(!in_array($name,['default_pricing','override',...Review::NO_REASON],true)){$fields[]=FieldRules::reason()->visible($sellerSubmit)->autofocus($removes);}
             if(($help=self::details($name))!==null){(collect($fields)->last(fn($f)=>$f instanceof Checkbox&&in_array($f->getName(),['verified','confirmed'],true))
                 ??collect($fields)->first(fn($f)=>$f instanceof Select||$f instanceof Textarea))?->hintAction(HelpHint::make($help));}
             $processing=fn()=>(bool)Account::where('server_id',$server)->first()?->processing_enabled;
@@ -347,6 +350,7 @@ final class SettingsActions
         $fields[]=Checkbox::make('verified')->label('I checked these against this account’s setup');
         return $fields;
     }
+    public const REMOVE_SELLER='Remove registrar';
     /** Who sells a TLD's new orders: the registrar choice, its saved policy, and whether the dialog can submit it. */
     private static function sellerForm(?int $tld): array
     {
@@ -362,26 +366,29 @@ final class SettingsActions
             ||TldRegistrar::selectable($choices(false,true));
         $hasSeller=fn()=>$policy()?->server_id!==null;
         $sellerSubmit=fn()=>$selectable()||$hasSeller();
-        $submitLabel=fn()=>$selectable()?'Confirm':'Remove registrar';
+        // With no registrar to choose, the dialog doesn't ask for one: it can only remove the current one.
+        $removes=fn()=>!$selectable()&&$hasSeller();
+        $submitLabel=fn(Action $action)=>$removes()?self::REMOVE_SELLER:$action->getLabel();
         $cancelLabel=fn()=>$sellerSubmit()?'Cancel':'Close';
-        $submitAction=static function(Action $action,$livewire)use($sellerSubmit,$choices): Action|false {
+        $submitAction=static function(Action $action,$livewire)use($sellerSubmit,$removes,$choices): Action|false {
             if(!$sellerSubmit()){return false;}
             $data=$livewire->getMountedAction()?->getRawData()??[];
             $selected=$data['seller']??null;
-            return $action->disabled(filled($selected)
+            return $action->color($removes()?'danger':'primary')->disabled(filled($selected)
                 &&($choices((bool)($data['register']??false),(bool)($data['transfer']??false))[(int)$selected]['disabled']??true));
         };
-        $fields[]=Text::make(fn(Get $get)=>TldRegistrar::choiceSummary($proposed($get)));
-        $fields[]=Select::make('seller')->label('Registrar for new orders')
+        $unavailable=fn(Get $get)=>TldRegistrar::choiceSummary($proposed($get));
+        $fields[]=Text::make($unavailable)->hidden($selectable);
+        $fields[]=Select::make('seller')->label('Registrar for new orders')->autofocus()->helperText($unavailable)
             ->options(fn(Get $get)=>array_map(static fn($row)=>$row['label'],$proposed($get)))
             ->disableOptionWhen(fn($value,Get $get)=>$proposed($get)[(int)$value]['disabled']??true)
-            ->placeholder('None')->default(fn()=>$policy()?->server_id)->live()->visible($sellerSubmit)->dehydratedWhenHidden();
+            ->placeholder('None')->default(fn()=>$removes()?null:$policy()?->server_id)->live()->visible($selectable)->dehydratedWhenHidden();
         $fields[]=Checkbox::make('register')->label('Allow registrations')->default(fn()=>$policy()?->register_enabled??false)->live()->visible($selectable)->dehydratedWhenHidden();
         $fields[]=Checkbox::make('transfer')->label('Allow transfers')->default(fn()=>$policy()?->transfer_enabled??false)->live()->visible($selectable)->dehydratedWhenHidden();
         $fields[]=View::make('domains::admin.seller-sale-preview')->visible($selectable)
             ->viewData(fn (Get $get) => ['preview' => self::sellerSalePreview(
                 Tld::findOrFail($tld)->tld, $policy()?->server_id, $proposed($get), $get)]);
-        return ['fields'=>$fields,'policy'=>$policy,'selectable'=>$selectable,'submit'=>$sellerSubmit,'submitLabel'=>$submitLabel,'cancelLabel'=>$cancelLabel,'submitAction'=>$submitAction];
+        return ['fields'=>$fields,'policy'=>$policy,'selectable'=>$selectable,'submit'=>$sellerSubmit,'removes'=>$removes,'submitLabel'=>$submitLabel,'cancelLabel'=>$cancelLabel,'submitAction'=>$submitAction];
     }
     /** The registrar login for an account. */
     private static function connectionFields(int $server): array
@@ -414,7 +421,7 @@ final class SettingsActions
     {
         return Action::make('sync_prices_'.$server)->label(fn()=>$named?(\App\Models\Server::find($server)?->name ?? 'Server #'.$server):'Sync prices')->color('gray')
             ->visible(fn()=>self::canSee(Staff::POLICY)&&self::canSee(Review::permission('import'))&&self::syncOffered(Account::page($server)))
-            ->requiresConfirmation()->modalHeading($tld===null?'Sync prices':'Sync prices for every TLD on this account?')
+            ->requiresConfirmation()->modalHeading($tld===null?'Sync prices?':'Sync prices for every TLD on this account?')
             ->modalDescription(fn()=>$tld===null?self::description('import'):'Gets current costs from the registrar for every TLD this account sells, not only .'.$tld.'. It runs in the background.')
             ->modalSubmitActionLabel('Sync prices')
             ->fillForm(fn()=>['review_key'=>Review::ticket((int)Auth::id(),$server,null,'import',Review::stamp($server,null))])
@@ -435,12 +442,14 @@ final class SettingsActions
             [$reason,$step]=RegistrarFacts::refusedLogin((string)Account::where('server_id',$server)->value('registrar_key'),$refusal);
             Notification::make()->danger()->title("Couldn't sync prices")->body(RegistrarFacts::linked($reason.' '.($step??'Edit API credentials.'),'Edit API credentials',$server))->send();return;
         }
+        // The last failure before this read: the new read can fail before the page looks again.
+        $failed=StaffCatalogue::routed()?->progress($server)['failed_at']??null;
         SettingsCatalogue::queueSync((int)Auth::id(),$server,$key);
         $progress=StaffCatalogue::routed()?->progress($server);
         $failure=$progress['failure']??null;
         $due=$progress['due_at']??null;
         $now=app(Clock::class)->now()->getTimestamp();
-        if($due!==null||$failure===null){$page->priceReads[$server]=['started'=>$now,'failed'=>$progress['failed_at']??null];}
+        if($due!==null||$failure===null){$page->priceReads[$server]=['started'=>$now,'failed'=>$failed];}
         if($failure!==null&&($due===null||$due>$now)){
             $next=$due===null?(TldFacts::syncStep($failure)?:'Check this registrar account on Registrars.'):'Next update '.StaffTime::at((int)$due).'.';
             $cause=strtok(TldFacts::currentCause($server,$failure),'.');

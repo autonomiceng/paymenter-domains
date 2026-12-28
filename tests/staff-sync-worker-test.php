@@ -75,11 +75,11 @@ DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'
 $observation->fault='owner';$clock->instant=$clock->now()->modify('+61 seconds');
 $page->call('pollManagement')->callAction('sync_now')->assertNotified('Sync queued');
 Artisan::call('queue:work',['--stop-when-empty'=>true,'--sleep'=>0,'--tries'=>1]);
-$page->call('pollManagement')->assertActionVisible('check_departure')->assertActionVisible('sync_now');
+$page->call('pollManagement')->assertActionVisible('check_departure')->assertActionHidden('sync_now');
 same('departure_registry',DB::table('domains_observation_work')->where('id',$work)->value('safe_code'),'Manual absence schedules registry evidence before the automatic recheck');
 // An ownership read can finish with drift. That is an outcome, not a successful record sync.
 $observation->fault='';$observation->expiryYears=2;$clock->instant=$clock->now()->modify('+61 seconds');
-$page->call('pollManagement')->callAction('sync_now')->assertNotified('Sync queued');
+$page->call('pollManagement')->callAction('check_departure')->assertHasNoActionErrors();
 Artisan::call('queue:work',['--stop-when-empty'=>true,'--sleep'=>0,'--tries'=>1]);
 $page->call('pollManagement')->assertSee('Sync needs a check')->assertDontSee('Sync in progress')->assertActionEnabled('sync_now');
 same('Sync needs a check',SyncDomainRecords::result($d->fresh())['title'],'Unresolved registrar facts cannot claim Domain synced');

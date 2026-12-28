@@ -125,6 +125,17 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
     $public->states = ['client transfer prohibited']; $check(false); $public->states = ['active'];
     $state->fail = true; $failed = $open()['status']; $state->fail = false;
     same([true, 'transferable'], [!in_array($failed, ['transferable', 'transfer_refused'], true), $open(['kept' => 1])['status']], 'A failed live check leaves no older answer');
+    // Nor does one that fails earlier still, at the catalogue.
+    $public->states = ['client transfer prohibited']; $check(false); $public->states = ['active'];
+    $unreadable = new class($native, $transferBindings, $eligibility, $clock) extends \Paymenter\Extensions\Servers\Domains\Storefront\Storefront {
+        protected function catalogue(): never { throw new DomainException('Catalogue active generation changed.'); }
+    };
+    $failed = null; try { $unreadable->check('transfer-placeholder.com', true); } catch (DomainException $error) { $failed = $error->getMessage(); }
+    same(['Catalogue active generation changed.', 'transferable'], [$failed, $open(['kept' => 1])['status']], 'A live check that cannot read the catalogue leaves no older answer');
+    // Registration sales end after the search. The linked page still shows the kept answer, asking nobody and uncounted.
+    $check(false); $registers = \Illuminate\Support\Facades\DB::table('domains_sales_policies')->where('tld', 'com'); $registers->update(['register_enabled' => false]);
+    $before = [$asked(), $counted()]; $linked = $open(['kept' => 1])['status']; $registers->update(['register_enabled' => true]);
+    same(['transferable', ...$before], [$linked, $asked(), $counted()], 'Without registration sales the linked transfer page still asks nobody');
     $reads = $state->calls;
     same('taken', $store->check('transfer-placeholder.com',false,true)['status'], 'Hosting can use the name before the transfer check');
     same($reads + 1, $state->calls, 'The hosting lookup only reads registration');

@@ -105,7 +105,7 @@ final class SiteRuleActions
             'early_renewal'=>SiteRules::on($rule)?'Customers can no longer pay before the scheduled renewal invoice.':'Customers can pay before the scheduled renewal invoice.',
             'late_renewal'=>SiteRules::on($rule)?'If a paid late renewal is still unsent at its deadline, we return the payment.':($lateWarning?:null)};
         // A plain form keeps the heading alone when there is no description.
-        return Action::make($rule.'_switch')->visible(fn()=>self::can($rule))->requiresConfirmation(fn()=>$description()!==null)->modalWidth('lg')->modalSubmitActionLabel($turn)
+        return Action::make($rule.'_switch')->visible(fn()=>self::can($rule))->requiresConfirmation(fn()=>$description()!==null)->modalWidth('md')->modalSubmitActionLabel($turn)
             ->modalHeading(fn()=>$turn().' '.match($rule){'reminders'=>'expiry reminder emails for all registrars','early_renewal'=>'early renewal for all registrars','late_renewal'=>'late renewal'}.'?')->modalDescription($description)
             ->schema([self::ticket($rule),SettingsActions::direction(fn()=>SiteRules::on($rule))])
             ->action(static function(array $data)use($rule):void {

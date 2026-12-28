@@ -14,15 +14,19 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Admin\Support\NavigationCount;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry, ObservationRecords};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, OperationEvent, Operations, OperationWriter, StepKey, Transition};
+use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainQueries, StaffDomainInputs, StaffDomainSync};
 
 $instant=new DateTimeImmutable(NATIVE_FIXTURE_INSTANT);
-staffPanel(); [$namesilo, $seed]=staffData(); $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
+staffPanel(); [$namesilo, $seed]=staffData();
+// The viewer may confirm a departure, so a list that read its money for each row would show here.
+$viewer=staffUser([Staff::VIEW,'admin.domains.manage',HoldingDeparture::PERMISSION]); Auth::setUser($viewer);
 Schema::disableForeignKeyConstraints();
 // Reads run and retry daily only while Orders are on.
 Account::whereIn('server_id',[$seed->server_id,$namesilo->server_id])->update(['processing_enabled'=>true]);
@@ -99,6 +103,12 @@ ObligationAlerts::record($retrying[0],'observation_review',$instant->getTimestam
 $needStaff=array_map(fn()=>$domain('b','active','transfer','succeeded'),range(1,3));
 foreach ($needStaff as $d) { $stopped($d,'read_unavailable'); }
 $later=array_map(fn()=>$domain('b','active','transfer','succeeded'),range(1,5));
+// No expiry date: one has an unconfirmed request, for which the list reads its account's paid orders once. The others get an open request later.
+$undated=array_map(fn()=>$domain('b','active','transfer','succeeded'),range(1,5));
+$request($undated[0],'nameservers','uncertain');
+DB::table('domains_domains')->whereIn('id',array_map(fn(Domain $d)=>$d->id,$undated))->update(['provider_expires_at'=>null]);
+// Later the registrar stops listing these, and the stopped sync's alert leads.
+$gone=array_map(fn()=>$domain('b','active','transfer','succeeded'),range(1,2));
 // The rest of the page: ordinary active domains.
 while ($domains<200) { $domain('z','active','transfer','succeeded'); }
 $page=static fn()=>Domain::where('domain','like','batch-%')->with(['latestAcquisition'=>fn($q)=>$q->withAcquisitionStep()])->orderBy('id')->get();
@@ -110,7 +120,7 @@ $count=static function(Closure $run): array {
     try { $out=$run(); $log=DB::getQueryLog(); return [count($log),$out,count(array_filter($log,fn(array $q)=>in_array('contact_profile',$q['bindings'],true)))]; }
     finally { DB::disableQueryLog(); DB::flushQueryLog(); }
 };
-// As Reads::staffServiceStatuses and DomainQueries read it: the page's inputs once, then each domain's status.
+// As DomainQueries reads it: the page's inputs once, then each domain's status.
 $batch=static function() use ($page): array {
     $domains=$page(); $inputs=StaffDomainInputs::for($domains); $out=[];
     foreach ($domains as $d) { $out[$d->id]=DomainDecisions::status($d,$inputs[$d->id]); }
@@ -124,25 +134,36 @@ $list=static function() use ($viewer): array {
     return $out;
 };
 $attention=static fn()=>DomainQueries::alerting(Domain::query()->where('domain','like','batch-%'))->orderBy('id')->pluck('id')->all();
-$measure=static function() use ($count,$batch,$list,$attention): array {
-    $batch(); // Warm framework caches once, as a page draw does.
-    return ['batch'=>$count($batch),'list'=>$count($list),'attention'=>$count($attention)];
+// A host's services list: the same page by service, with the short note.
+$services=$page()->pluck('service_id')->all();
+$notes=static fn()=>Reads::staffServiceStatuses($services,notes:true);
+$measure=static function() use ($count,$batch,$notes,$list,$attention): array {
+    $batch(); $notes(); // Warm framework caches once, as a page draw does.
+    return ['batch'=>$count($batch),'notes'=>$count($notes),'list'=>$count($list),'attention'=>$count($attention)];
 };
 
 $short=$measure();
-// Longer histories and more daily retries: every request tried again ten times, five more syncs stopped and retrying.
+// Longer histories and more daily retries: every request tried again ten times, five more syncs stopped and retrying, four open requests on domains without an expiry date, two suspected departures.
 foreach ($histories as $op) { $retried($op,10); }
 foreach ($later as $d) { $stopped($d,'read_failed'); ObligationAlerts::record($d,'observation_review',$instant->getTimestamp()); }
+foreach ([['renew','queued'],['renew','held'],['nameservers','queued'],['nameservers','uncertain']] as $i=>[$action,$state]) { $request($undated[$i+1],$action,$state); }
+foreach ($gone as $d) {
+    $d->update(['observation'=>[...$d->observation??[],'renewal_ownership'=>['identity'=>ObservationRecords::identity($d),'owned'=>false,'at'=>$instant->format(DATE_ATOM)]]]);
+    same(true,DepartureChecks::suspected($d->fresh()),'Fixture: the domain may have left the account');
+    $stopped($d,'read_unavailable'); ObligationAlerts::record($d,'observation_review',$instant->getTimestamp());
+}
 $long=$measure();
 $queries=static fn(array $m)=>array_map(fn(array $r)=>$r[0],$m);
 echo 'Staff status batch queries for 200 domains: '.json_encode(['short history'=>$queries($short),'long history'=>$queries($long),'contact step reads'=>$long['batch'][2]])."\n";
+same(count(array_unique($services)),count($long['notes'][1]),'Fixture: every service has its status and note');
+expect($long['notes'][0]<=$long['batch'][0]+4,'Notes cost a few reads a batch, not one a row: '.$long['notes'][0].' beside '.$long['batch'][0]);
 same(100,count($long['list'][1]),'Fixture: the list draws a page of 100');
 $ids=static fn(array $domains)=>array_map(fn(Domain $d)=>$d->id,$domains); $daily=$ids([...$retrying,...$later]);
 $own=[]; foreach ($page() as $d) { $own[$d->id]=HoldingReadRetry::status($d)['read_retry_at']; }
 same(array_fill_keys($daily,$due),array_filter($own),'Fixture: seven syncs read again daily, each at its own next check');
 same([],array_intersect($daily,$long['attention'][1]),'A daily retry is not in Needs attention');
 same([],array_diff($ids($needStaff),$long['attention'][1]),'A stop that needs staff is');
-same($queries($short),$queries($long),'Status reads do not grow with request history, daily sync retries or their saved alerts');
+same($queries($short),$queries($long),'Status reads do not grow with request history, daily sync retries, suspected departures or their saved alerts');
 $shared=static fn(int $id)=>RecordFamilies::read(Domain::findOrFail($id),$instant);
 same('read_deadline',$shared($retrying[1]->id)['failure_code'],'The timeout keeps its own code');
 foreach ($daily as $id) { same($shared($id)['read_cause'],$long['list'][1][$id][1],'The list gives the reason the domain and customer pages give'); }
@@ -151,9 +172,10 @@ expect($long['batch'][2]<=2*count($contacts),'Each order\'s contact step is read
 // What is left is read per open request (its holding and account for the release check), never per domain or per attempt.
 expect($long['batch'][0]<=140,'Staff status for 200 domains reads at most 140 queries, actual: '.$long['batch'][0]);
 
-// The batch says what each domain's own read says.
+// The batch says what each domain's own read says. Without an expiry date only its own page names the request.
 $fresh=[]; foreach ($page() as $d) { $fresh[$d->id]=DomainDecisions::status($d->fresh()); }
-same($fresh,$long['batch'][1],'The page batch gives each domain the status its own read gives');
+$open=array_flip($ids($undated));
+same(array_diff_key($fresh,$open),array_diff_key($long['batch'][1],$open),'The page batch gives each domain the status its own read gives');
 // A request's send history read for the page decides as a read of that request alone.
 $requests=Operation::withAcquisitionStep()->whereIn('id',array_map(fn(Operation $op)=>$op->id,[...$histories,...$contacts]))->get()->all();
 Operation::loadAcquisitionAttempts($requests,sends:true);

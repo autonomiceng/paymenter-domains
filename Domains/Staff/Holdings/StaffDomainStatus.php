@@ -19,7 +19,7 @@ final class StaffDomainStatus
     /** Request states that move on their own. */
     public const MOVING = ['queued', 'pending'];
     /** Same words as the request page (RequestStatus). */
-    private const UNPAID = 'Customer has not paid the invoice. Not sent yet.';
+    public const UNPAID = 'Customer has not paid the invoice. Not sent yet.';
     private const NO_CODE = 'Customer has not added the auth code. Not sent yet.';
     private const NO_SETUP = 'Customer has not finished setup. Not sent yet.';
     private const REGISTERING = 'Registration in progress.';
@@ -28,6 +28,8 @@ final class StaffDomainStatus
     /** Steps that wait on the customer or on work already running. Every other step is a job for staff. */
     private const WAITING = [TransferChecks::AUTO_TRANSFER,self::UNPAID, self::NO_CODE, self::NO_SETUP, self::REGISTERING, self::TRANSFERRING];
     private const CHECK = 'Check the domain.';
+    /** The status already says that the expiry is missing. */
+    public const NO_EXPIRY = 'Check the domain at the registrar.';
     /** Customers are sent to support (DomainPage::LATE, RESTORE). Staff are support, so they get this step instead. */
     public const LATE = 'Check with the registrar whether this domain can still be renewed.';
     /** Redemption has no renewal: the registrar restores it, for a fee, while the window lasts. */
@@ -72,6 +74,8 @@ final class StaffDomainStatus
         // Staff read the customer's head word, then that request in their step. Amber only when staff must act.
         $unknown = !isset(DomainStatus::STATES[$state]);
         $behind = in_array($state, ['held', 'uncertain'], true) ? $op : ($unknown ? $waiting : null);
+        // The alert repeats the status word. The status and this step say it once.
+        if ($state === 'active_no_expiry' && $named === 'unknown_expiry') { $step = self::NO_EXPIRY; }
         if ($behind) {
             if ($step === self::CHECK) {
                 $line = RequestFacts::status($behind, accounts: $accounts);
@@ -136,6 +140,7 @@ final class StaffDomainStatus
             'redemption' => [self::RESTORE, true],
             'departed', 'departed_deleted' => [null, false],
             'registration_rejected', 'transfer_rejected', 'cancelled' => [null, true],
+            'active_no_expiry' => [self::NO_EXPIRY, false],
             default => [self::CHECK, false],
         }, null];
     }
