@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
+use App\Admin\Pages\Settings;
 use Filament\Actions\Action;
 use Filament\Forms\Components\{Radio,TextInput};
 use Filament\Notifications\Notification;
@@ -109,9 +110,10 @@ class DomainSettings extends SettingsPage
     {
         $saved=SiteRules::read('reminders');$label=SiteRules::LABELS['reminders'];$on=$saved['enabled']??false;
         $edit=Sheet::edit(SiteRuleActions::reminders(),'schedule for '.lcfirst($label))->label('Edit schedule');
-        $sub=($on?'':'Saved schedule: ').SiteRules::describe('reminders',$saved).($on&&ReminderDelivery::mailOff()?'. Reminders can’t go out. Check Settings → Mail.':'');
+        $sub=($on?'':'Saved schedule: ').SiteRules::describe('reminders',$saved);
         $row=$saved===null?SettingsRow::make($label,Value::state(State::CouldntRead,Reader::Staff,'No reminders go out until you save new days.'))->actions($edit)
             :SettingsRow::toggle($label,$on,SiteRuleActions::toggle('reminders'),$sub)->also($edit);
+        if($on&&ReminderDelivery::mailOff()){$row->warning('Reminders can’t go out. Check','Settings → Mail',Settings::canAccess()?Settings::getUrl(['tab'=>'mail::data::tab']):null);}
         return $row->help('We skip reminders while payment is in progress.');
     }
     private static function lateRenewal(): SettingsRow

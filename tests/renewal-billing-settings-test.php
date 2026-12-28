@@ -102,6 +102,16 @@ $kept=$open();fixtureSaveRule($u,'reminders',['on'=>false]);
 $kept->setActionData(['issue_days'=>'40','due_days'=>'10','reason'=>'Another rule changed meanwhile'])->callMountedAction()->assertNotified();
 same(['issue'=>40,'due'=>10],BillingCalendar::timing(),'A save of another rule leaves this form current');
 
+// Reminders that are on while the site sends no mail say so on their own line. Only staff who can open the mail settings get the link.
+$warned=static function(App\Models\User $reader,bool $on,bool $mailOff)use($u): array {
+    fixtureSaveRule($u,'reminders',['on'=>$on]);config(['settings.mail_disable'=>$mailOff,'mail.from.address'=>'shop@example.test']);
+    $page=new DOMDocument;@$page->loadHTML('<?xml encoding="utf-8" ?>'.Livewire::actingAs($reader)->test(DomainSettings::class)->html());$row=new DOMXPath($page);
+    return [$row->query('//*[@data-piece="warning"][@data-domains-tone="warn"]')->length,$row->evaluate('string(//*[@data-piece="warning"]//a/@href)')];
+};
+$mail=App\Admin\Pages\Settings::getUrl(['tab'=>'mail::data::tab']);$admin=staffUser(['*']);
+same([[1,$mail],[1,''],[0,''],[0,'']],[$warned($admin,true,true),$warned($u,true,true),$warned($admin,true,false),$warned($admin,false,true)],'A mail fault stands apart from the schedule and leads to its setting');
+Auth::setUser($u);config(['settings.mail_disable'=>false]);
+
 // Values that can't be read stop what depends on them until staff save new ones.
 fixtureRules($enom,['due_days'=>BillingCalendar::MIN_DUE-1]);commerceReject(fn()=>BillingCalendar::timing());same(null,SiteRules::read('renewal_billing'),'An invalid calendar is reported, never repaired');
 fixtureReminders(['before_days'=>'[366]']);same(null,ReminderSchedules::read(),'Unreadable days send no reminders');
