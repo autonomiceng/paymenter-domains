@@ -6,8 +6,8 @@ use Illuminate\Support\HtmlString;
 /** The Auto-renew row's line: how renewals are set to be paid. Staff may see the scheduled invoice day, never a promised charge date or amount. */
 final class RenewalPayment
 {
-    /** While something holds the next invoice, in a list row and on the page. Why is ours to know and fix. */
-    public const PAUSED = 'No renewal invoice';
+    /** While something holds the next invoice, in a list row and on the page. Why is ours to know and fix. A missed invoice has its own word, State::NoRenewalInvoice. */
+    public const PAUSED = 'No invoice scheduled';
     public static function paused(bool $complimentary): string
     { return $complimentary ? 'We can’t renew this domain automatically right now.' : 'We can’t send a renewal invoice for this domain right now.'; }
     /** The owner's line. link: the words in it that open url, or Payment methods without one; null for none.
@@ -18,11 +18,14 @@ final class RenewalPayment
             ['text' => $text, 'action' => $ticket] = DomainPage::supportCheck(DomainPage::LATE, $support);
             return ['text' => rtrim('Online renewal is closed. '.$text.' '.($ticket['label'] ?? '')), 'link' => $ticket['label'] ?? null, 'url' => $ticket['url'] ?? null];
         }
-        if ($on && ($domain->renewalPaused || $domain->renewalMissing && !$domain->complimentary)) {
+        if ($on && ($domain->renewalPaused || $domain->renewalMissing)) {
             // A suspected departure has its own notice, with the way to reach us.
             if ($domain->departureSuspected) { return ['text' => '', 'link' => null]; }
             $ticket = Missing::ticket($support);
-            return ['text' => ($domain->renewalPaused ? self::paused($domain->complimentary) : 'Your renewal invoice isn’t issued yet.').' '.($ticket['label'] ?? 'Contact support.'), 'link' => $ticket['label'] ?? null, 'url' => $ticket['url'] ?? null];
+            // A missed invoice can't wait: without one the domain expires.
+            [$says, $when] = $domain->renewalPaused ? [self::paused($domain->complimentary), ''] : ['We didn’t issue a renewal invoice.', ' now'];
+            $step = ($ticket['label'] ?? 'Contact support').$when;
+            return ['text' => $says.' '.$step.($ticket ? '' : '.'), 'link' => $ticket ? $step : null, 'url' => $ticket['url'] ?? null];
         }
         // The Auto Pay slot gives the day of a planned charge, so the row only names its card.
         if ($card = self::plannedCard($domain)['name'] ?? null) { return ['text' => $card, 'link' => null]; }

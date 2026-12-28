@@ -78,6 +78,8 @@ final class DomainDecisions
     ];
     private const OWNER_OFF='Turned off by customer';
     public const NO_ACCOUNT='Registrar account not found. Check Registrars.';
+    /** In the page's rows, for what its Departure check rows already say. */
+    public const SEE_DEPARTURE='See Departure check.';
     public const CHECK_KEY='Ask your site admin to check the encryption key.', LATER='Try again later.';
     public const UNREADABLE="Can't read saved data. ".self::CHECK_KEY;
     public const READ_FAILED='Couldn’t load the details. '.self::LATER;
@@ -135,7 +137,7 @@ final class DomainDecisions
                 AdoptionRenewalEligibility::unproven($d)=>AdoptionRenewalEligibility::STAFF,default=>null};
             // The value the customer reads. The line says why no invoice goes out, also beside one already issued.
             $value=$renewal===null?null:DomainStates::autoRenew($d,$off!==null,$state?->next);
-            $why=$off??(($hold=$state?->next?->hold)===null?null:self::held($hold));
+            $hold=$state?->next?->hold;$why=$off??($hold===null?null:self::held($hold));
             $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread):Facts::row($value,sub:$why);
             $f['Renewal price']=self::price($d,$service,$observation);
             if ($renewal !== null) {
@@ -153,7 +155,6 @@ final class DomainDecisions
                 }
                 $f['Renewal']['help'] = null;
             }
-            $expired=BillingCalendar::reached($d->provider_expires_at?->format('Y-m-d'), app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC')));
             $fenced=RenewalOwnership::blocked($d);
             $f['Renewal']['ownerOff']=!$fenced&&$off===self::OWNER_OFF;
             if ($fenced) { $f['Renewal']['sub']=ObligationAlerts::LABELS[RenewalOwnership::REVIEW]; $f['Renewal']['help']=null; }
@@ -169,8 +170,8 @@ final class DomainDecisions
                 $invoice=null;
             }
             elseif (!$fenced&&($shared['due']??null)!==null) { $f['Next invoice']=['due'=>$shared['due'],...Facts::row(StaffTime::due($shared['due'],StaffTime::pastDue($shared['due'],$now)))]; }
-            // An invoice whose day passed was not issued.
-            elseif (!$fenced&&!$off&&!$expired&&$state?->renewal==='On'&&$state->next?->missing($now->setTimezone(new \DateTimeZone('UTC')))) { $f['Next invoice']=Facts::row(State::NotIssuedYet->label(),sub:'Check the registrar account.'); }
+            // An invoice whose day passed was not issued. With a hold, the Auto-renew row gives the cause and the fix.
+            elseif ($value==='On'&&DomainStates::invoiceMissing($d,$state?->next,$now)) { $f['Next invoice']=[...Facts::row(State::NotIssued->label(),sub:$hold===null?'Check the registrar account.':null),'label'=>'Renewal invoice','explained'=>$hold!==null]; }
             // The customer's page shows the same: a restore fee instead of the renewal rows in redemption.
             if (DomainStates::managed($d,null,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now()))[0]==='redemption') {
                 unset($f['Renewal'],$f['Renewal price'],$f['Next invoice']);
@@ -310,6 +311,8 @@ final class DomainDecisions
                 continue;
             }
             $fact=$f[$row];
+            // The row says that the invoice is missing, and Auto-renew says why.
+            if ($code==='missing_obligation'&&($fact['explained']??false)) { continue; }
             if ($code==='observation_review'&&(str_ends_with((string)$fact['sub'],'Stopped until resumed.')||($resumeNotice&&in_array($fact['value'],['Read stopped',StaffDomainSync::COULDNT_READ],true)))) { continue; }
             if ($fact['sub']!==null&&$fact['sub']!==$cause) { $fact['plain']??=StaffDomainStatus::sentence($fact['sub']); }
             $fact['sub']=$fact['sub']===null||$fact['sub']===$cause?$cause:StaffDomainStatus::sentence($fact['sub']).' '.$cause;
@@ -397,9 +400,10 @@ final class DomainDecisions
     private const ORDERS_PAUSED='orders paused';
     /** Words a head uses for each (RequestFacts, DomainEditActions, Labels). */
     private const ORDERS_WORDS=[self::ORDERS_OFF=>['registrar requests are off','turn registrar requests on','requests off'],self::ORDERS_PAUSED=>[self::ORDERS_PAUSED]];
-    /** What the head or its notice already says about orders, the Registrar row leaves out. $said: their plain text. */
+    /** What the head or its notice already says, the rows leave out: about orders the Registrar row, and that the account is missing every row. $said: their plain text. */
     public static function besideHead(array $facts, ?string $said): array
     {
+        if (str_contains((string)$said,self::NO_ACCOUNT)) { foreach (['Renewal','Registrar'] as $row) { if (($facts[$row]['sub']??null)===self::NO_ACCOUNT) { $facts[$row]['sub']=null; } } }
         $said=strtolower((string)$said);
         foreach (self::ORDERS_WORDS as $row=>$words) {
             if (!array_filter($words,fn(string $w)=>str_contains($said,$w))) { continue; }

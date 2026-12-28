@@ -66,6 +66,9 @@ final class DomainStates
      * $off: the domain's own renewals stop. */
     public static function autoRenew(Domain $d, bool $off, ?NextInvoice $next): string
     { return $off || $d->adoptionPending() || AdoptionRenewalEligibility::unproven($d) ? 'Off' : ($next?->paused() ? 'Paused' : 'On'); }
+    /** For staff: billing should have issued this term's renewal invoice and didn't, on an active domain that hasn't expired. The customer's answer also knows a settled one (DomainState::invoiceMissing). */
+    public static function invoiceMissing(Domain $d, ?NextInvoice $next, \DateTimeImmutable $now): bool
+    { return $d->status === 'active' && BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now) > 0 && ($next?->missing($now) ?? false); }
     /** One owned domain's customer state from batch-loaded inputs. The Domains list and the domain page both call this. */
     public static function project(Domain $d, DomainStateInputs $in, \DateTimeImmutable $now): DomainState
     {

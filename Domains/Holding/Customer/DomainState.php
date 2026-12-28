@@ -20,9 +20,9 @@ final readonly class DomainState
         public ?NextInvoice $next = null, public bool $imported = false, public ?int $daysLeft = null, public array $invoiceLink = []) {}
     /** Auto-renew is on, but a hold keeps the next invoice from going out. */
     public function paused(): bool { return !$this->renewalOff && ($this->next?->paused() ?? false); }
-    /** No invoice was issued though its day has passed. */
+    /** No invoice was issued though its day has passed and the domain hasn't expired. */
     public function invoiceMissing(\DateTimeImmutable $now): bool
-    { return $this->daysLeft !== null && $this->invoice() === [] && ($this->next?->missing($now) ?? false); }
+    { return $this->renewal === 'On' && $this->daysLeft > 0 && $this->invoice() === [] && ($this->next?->missing($now) ?? false); }
     /** The renewal invoice a reader without a Renew now action sees: the current one, a settled one, or an imported domain's missing one. */
     public function invoice(): array
     { return $this->cycle ?? $this->retained ?? ($this->imported ? ['status' => 'review'] : []); }

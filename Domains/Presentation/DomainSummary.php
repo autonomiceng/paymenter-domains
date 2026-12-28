@@ -6,9 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
  * testEnvironment: registrar test environment.
  * demo: seeded demo data (DemoData::is), for owned domains.
  * statusState/statusReason: the DomainStatus state and reason from DomainStates; null state shows no pill.
- * daysLeft: whole days from today to the expiry date. renewalInvoiceMissing: auto-renew is on and the renewal invoice
- * should exist by now but does not, before expiry (the list shows Expired after it). renewalInvoiceOverdue: the same, kept after expiry
- * for the detail page. renewalPaused: DomainState::paused(). expiryWaits: what the missing expiry waits for (import, registration or transfer).
+ * daysLeft: whole days from today to the expiry date. renewalInvoiceMissing, renewalPaused: DomainState::invoiceMissing() and paused(). expiryWaits: what the missing expiry waits for (import, registration or transfer).
  * order, complimentary: as on OwnedDomain.
  * abandoned: a cart order closed unpaid and never sent. Staff keep the record; customer lists leave it out. */
 final readonly class DomainSummary
@@ -42,7 +40,6 @@ final readonly class DomainSummary
         public ?string $renewalGoesAt=null,
         public bool $renewalClosed=false,
         public bool $renewalInvoiceCancelled=false,
-        public bool $renewalInvoiceOverdue=false,
         public bool $complimentary=false,
         public bool $renewalPaused=false
     ) {}

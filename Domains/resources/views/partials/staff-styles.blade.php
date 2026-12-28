@@ -451,7 +451,7 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell .fi-ta-col{min-height:0;padding:0}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td:is(.fi-ta-cell-provider-expires-at,.fi-ta-cell-auto-renew) .fi-ta-text-item:has(.domains-panel-val){display:flex;align-items:center;gap:4px}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-provider-expires-at .fi-ta-text-item:has(time):before{content:"Expires"}
-.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-auto-renew .fi-ta-text-item:has(.domains-panel-val):before{content:"Auto-renew"}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-auto-renew .fi-ta-text-item:has(.domains-panel-val):not(:has([data-domains-tone=warn])):before{content:"Auto-renew"}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-created-at{grid-area:2/2;justify-self:end}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td:is(.fi-ta-cell-created-at,.fi-ta-cell-provider-expires-at,.fi-ta-cell-auto-renew,.fi-ta-cell-note) .fi-ta-text{font-size:13px;color:var(--panel-fg-2)}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-note a[href*="/registrar-requests/"] .fi-ta-text.domains-note-two{color:var(--panel-cyan,var(--primary-500))}

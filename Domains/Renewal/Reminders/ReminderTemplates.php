@@ -112,7 +112,7 @@ BLADE;
         $paid="@if(\$renewal['card'])We're refunding {{ \$renewal['card'] }} to your original payment method.@if(\$renewal['credit']) We added {{ \$renewal['credit'] }} to your account credit.@endif @elseif(\$renewal['credit'])"
             ."The {{ \$renewal['amount'] }} you paid is now account credit.@endif ";
         // True in every state without invoice or auto-renew facts, so it names neither.
-        $plain=static fn(string $line,string $end=''):string=>'@elseif($plain ?? false)'.$line."This domain hasn't been renewed yet. ".self::RENEW.$end;
+        $plain=static fn(string $line,string $end=''):string=>'@elseif($paused ?? false)'.$line.'Auto-renew is paused. Open a ticket to check your renewal.'.$end.'@elseif($plain ?? false)'.$line."This domain hasn't been renewed yet. ".self::RENEW.$end;
         // The day to pay by is the due date, or the last moment a payment still renews the domain once that has passed or a payment failed.
         $late='($payment_failed ?? false) || $overdue';
         $payBy='{{ ('.$late.') && ($last_payment ?? false) ? $last_payment : $due }}';

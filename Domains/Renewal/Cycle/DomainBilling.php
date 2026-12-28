@@ -216,7 +216,7 @@ final class DomainBilling
         $hold = array_key_exists('service', $l) ? RenewalHold::of($l) : null;
         return new NextInvoice($scheduled ?? $dates, match (true) { $owned => NoInvoice::Owned,
             RenewalStop::stopped($l) || AdoptionRenewalEligibility::unproven($d) => NoInvoice::Off, $dates === null => $hold !== null ? NoInvoice::Held : NoInvoice::Undated, self::refuses($l, $now, $bindings) => NoInvoice::Refused,
-            $scheduled === null => NoInvoice::Late, $hold !== null => NoInvoice::Held, default => null }, $hold);
+            $scheduled === null => NoInvoice::Late, $hold !== null => NoInvoice::Held, default => null }, $hold, $d->price_mode === 'complimentary');
     }
 
     /** invoice()'s own checks for a new annual renewal, on the rows the caller read. Without the catalogue rows none is asked.

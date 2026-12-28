@@ -138,11 +138,12 @@ class ListDomains extends RecordListPage
     {
         if (DomainDecisions::ended($d)) { return null; }
         $auto = self::suspected($d) === null ? null : $this->row($d)['autoRenew'];
-        // Why it is paused or off is on the domain page.
+        // Why it is paused or off is on the domain page. On would hide that an invoice is missing.
+        if ($auto !== null && $this->row($d)['invoiceMissing']) { return Value::state(State::NoRenewalInvoice, Reader::Staff); }
         return match ($auto) { null => Value::state(State::CouldntRead, Reader::Staff), 'Paused' => Value::state(State::Paused, Reader::Staff),
             'On' => Value::plain(Plain::On), default => Value::plain(Plain::Off) };
     }
-    /** 'autoRenew': DomainStates::autoRenew(), null when its saved data cannot be read. 'sync': StaffDomainSync::sync(). 'read': its ReadState. 'noAccount': no registrar account matches. 'status' and 'note': DomainDecisions::status() and note(). */
+    /** 'autoRenew': DomainStates::autoRenew(), null when its saved data cannot be read. 'invoiceMissing': DomainStates::invoiceMissing(). 'sync': StaffDomainSync::sync(). 'read': its ReadState. 'noAccount': no registrar account matches. 'status' and 'note': DomainDecisions::status() and note(). */
     private function row(Domain $record): array
     {
         $records = $this->getTableRecords();
@@ -171,7 +172,8 @@ class ListDomains extends RecordListPage
             // The short Note shows one clause. A general reason like “Order cancelled” would hide the open review.
             $noted = in_array($status['alert'] ?? null, ['departure_review', 'acquisition_late_money'], true)
                 ? [...$status, 'reason' => null] : $status;
-            return [$d->id => ['autoRenew' => $in['off'] === null ? null : DomainStates::autoRenew($d, $in['off'], $next), 'sync' => $sync, 'read' => $read, 'noAccount' => $account === null, 'status' => $status,
+            $auto = $in['off'] === null ? null : DomainStates::autoRenew($d, $in['off'], $next);
+            return [$d->id => ['autoRenew' => $auto, 'invoiceMissing' => $auto === 'On' && DomainStates::invoiceMissing($d, $next, $now), 'sync' => $sync, 'read' => $read, 'noAccount' => $account === null, 'status' => $status,
                 'note' => DomainDecisions::note($noted, $sync, $account === null, $d, $read)]];
         })->all();
     }

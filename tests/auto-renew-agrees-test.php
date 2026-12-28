@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Li
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Plain, RenewalPayment, State};
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 
 // The customer's list reads the wall clock.
@@ -22,7 +23,7 @@ staffPanel();
 storefrontViews(); // The staff panel put the site's own layout back.
 $row=static fn()=>DB::table('domains_domains')->where('id',$d->id);$account=Account::where('server_id',$d->server_id);
 $set=static fn(array $policy)=>$d->fresh()->forceFill(['renewal_policy'=>[...$d->renewal_policy??[],...$policy]])->save();
-$words=[State::Paused->label(),Plain::On->label(),Plain::Off->label()];
+$missed=State::NoRenewalInvoice->label();$words=[$missed,State::Paused->label(),Plain::On->label(),Plain::Off->label()];
 $word=static function(string $text)use($words):?string{foreach($words as $word){if(str_starts_with(trim($text),$word)){return $word;}}return null;};
 $list=static function()use($owners,$user):DOMXPath{
     $request=Illuminate\Http\Request::create('/domains');$request->setUserResolver(static fn()=>$user);$request->setLaravelSession(app('session')->driver());
@@ -43,7 +44,9 @@ foreach($expiries as $when=>$expiry){
     $row()->update(['provider_expires_at'=>$expiry]);same(substr($expiry,0,10),$d->fresh()->provider_expires_at->format('Y-m-d'),'Fixture: '.$when);
     foreach([[true,Plain::On->label()],[false,State::Paused->label()]] as [$requests,$expected]){
         $account->update(['processing_enabled'=>$requests]);
-        same(array_fill(0,4,$expected),$said(),($requests?'Requests on, ':'Requests off, ').$when.': every place agrees');
+        // Once its day has passed, both lists lead with the missing invoice. A held one can still go out.
+        $lists=$requests&&$expiry<'2028'?$missed:$expected;
+        same([$expected,$lists,$expected,$lists],$said(),($requests?'Requests on, ':'Requests off, ').$when.': every place agrees');
         same(!$requests,str_contains($cell(),RenewalPayment::PAUSED),'Only a paused row says that no invoice is coming: '.$when);
         // The domain's own Off is the answer whatever the account does.
         $set(['owner_auto_renew'=>false]);same(array_fill(0,4,Plain::Off->label()),$said(),'Turned off by the customer, '.$when);$set(['owner_auto_renew'=>true]);
@@ -97,13 +100,21 @@ $row()->update((array)$real);
 $late=$clock->now()->modify('+3 days')->format('Y-m-d H:i:s');
 foreach([true,false] as $requests){
     $account->update(['processing_enabled'=>$requests]);
-    $restore('domains_domains',(int)$d->id,['provider_expires_at'=>$late],static function()use($said,$cell,$page,$owners,$d,$staffRow,$requests,&$subs):void{
-        same(array_fill(0,4,Plain::On->label()),$said(),'Too late for this term: every place agrees');
-        same([true,false],[$owners->present($d->fresh())->renewalMissing,str_contains($cell(),RenewalPayment::PAUSED)],'The missing invoice wins over the hold');
-        expect(str_contains($cell(),State::NotIssuedYet->label()),'The list says the invoice is not issued');
+    $restore('domains_domains',(int)$d->id,['provider_expires_at'=>$late],static function()use($said,$list,$page,$owners,$d,$staffRow,$requests,$missed,$clock,&$subs):void{
+        same([Plain::On->label(),$missed,Plain::On->label(),$missed],$said(),'Too late for this term: both pages keep the setting and both lists lead with the missing invoice');
+        same(true,$owners->present($d->fresh())->renewalMissing,'The missing invoice wins over the hold');
+        same(route('tickets.create'),$list()->evaluate('string(//tbody//td[@data-label="Auto-renew"]//a/@href)'),'The list links the way to reach us');
         same(1.0,$page()->evaluate('count(//*[@id="auto-renew"]//span[contains(@class,"domains-sub")]//a)'),'The page links the way to reach us');
         same(!$requests,$staffRow()['sub']===$subs['requests'],'Staff still read what holds it');
-        same(State::NotIssuedYet->label(),DomainDecisions::for($d->fresh())['Next invoice']['value'],'Staff read that the invoice is missing, not that it could not be read');
+        $facts=static fn():array=>DomainDecisions::for($d->fresh());$invoice=$facts()['Next invoice'];
+        same([State::NotIssued->label(),$requests],[$invoice['value'],$invoice['sub']!==null],'Staff read that the invoice is missing, with a step only where Auto-renew gives none');
+        // Its alert repeats a row whose cause and fix are already on the page, and nothing else.
+        $alert=ObligationAlerts::record($d->fresh(),'missing_obligation',$clock->now()->getTimestamp());
+        same($requests,(bool)($facts()['Next invoice']['alert']??false),'The alert adds to the row only without a known cause');DB::table('domains_obligation_alerts')->where('alert_key',$alert)->delete();
+        // A complimentary domain gets no ordinary invoice, so none is missing.
+        DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>'complimentary']);
+        same([false,false],[in_array($missed,$said(),true),isset($facts()['Next invoice'])],'A complimentary domain misses no invoice');
+        DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>'standard']);
     });
 }
 // An invoice issued for this term is the answer, though something holds the next.

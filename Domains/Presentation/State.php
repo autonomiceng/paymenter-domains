@@ -23,8 +23,6 @@ enum State: string implements HasLabel
 
     #[Entry([State::Checking, State::CouldntRead], 'A value never read, or waiting its turn, with nothing for anyone to do. Checking is a read happening now and Couldn\'t read is a read that failed.', 'Replaces calm Missing, Not read, Unknown and Not checked. Ilya, Nov 12, 2026, decision 4.')]
     case NotReadYet = 'not_read_yet';
-    #[Entry([State::NotReadYet, State::Delayed], 'A renewal invoice we have not issued yet. Not read yet is a value read from elsewhere and Delayed is late work that needs someone.', 'Replaces Couldn\'t read on a renewal invoice not issued yet, Nov 13, 2026, DS-panel-system pages r1.')]
-    case NotIssuedYet = 'not_issued_yet';
     #[Entry([State::NotSupported, State::Paused], 'We don\'t sell it, by choice or because the registrar doesn\'t offer it. Not supported means it can\'t be done at all.', 'Not offered and Not sold merged into it. Ilya, Nov 12, 2026, decision 2.')]
     case NotForSale = 'not_for_sale';
     #[Entry([State::NotForSale, State::OrdersPaused], 'A registrar account whose New sales are off: it keeps its domains and still sends. Not for sale is one TLD.', 'Ilya, Dec 24, 2026: the New sales switch.')]
@@ -81,6 +79,10 @@ enum State: string implements HasLabel
     case Delayed = 'delayed';
     #[Entry([State::NotReadYet, State::CouldntRead], 'Data that was read but is older than it should be. Not read yet was never read.', 'Stale and Cost out of date merged into it. DESIGN.md Panels, Nov 12, 2026.')]
     case OutOfDate = 'out_of_date';
+    #[Entry([State::Paused, State::NotIssued], 'In a list, a domain whose renewal invoice should be out and isn\'t, so it expires unless someone acts. Paused is a hold with time left.', 'Domain list review, Dec 28, 2026.')]
+    case NoRenewalInvoice = 'no_renewal_invoice';
+    #[Entry([State::NoRenewalInvoice, State::Delayed], 'On the domain page, the same missing invoice beside its own label. Delayed is late work that still runs.', 'Replaces Not issued yet, which read as on its way. Domain list review, Dec 28, 2026.')]
+    case NotIssued = 'not_issued';
 
     #[Entry([State::Failed, State::NotReadYet], 'The last read of a value failed. Failed is a job or change that broke.', 'Replaces red Missing, Couldn\'t check and Unreadable. Ilya, Nov 12, 2026, decision 4.')]
     case CouldntRead = 'couldnt_read';
@@ -104,12 +106,13 @@ enum State: string implements HasLabel
     {
         return match ($this) {
             self::Ok => 'OK', self::Active => 'Active', self::Completed => 'Completed', self::Paid => 'Paid', self::ForSale => 'For sale',
-            self::NotReadYet => 'Not read yet', self::NotIssuedYet => 'Not issued yet', self::NotForSale => 'Not for sale', self::NotSelling => 'Not selling', self::NotSupported => 'Not supported', self::NotConnected => 'Not connected',
+            self::NotReadYet => 'Not read yet', self::NotForSale => 'Not for sale', self::NotSelling => 'Not selling', self::NotSupported => 'Not supported', self::NotConnected => 'Not connected',
             self::Paused => 'Paused', self::Stopped => 'Stopped', self::Cancelled => 'Cancelled', self::TransferredAway => 'Transferred away', self::Deleted => 'Deleted', self::NotRecognized => 'Not recognized', self::Unpaid => 'Unpaid',
             self::Checking => 'Checking', self::Queued => 'Queued', self::Running => 'Running', self::PendingRegistration => 'Pending registration',
             self::PendingTransfer => 'Pending transfer', self::UnderReview => 'Under review',
             self::NotSet => 'Not set', self::NeedsReview => 'Needs review', self::ActionRequired => 'Action required', self::OrdersPaused => 'Requests off', self::SearchPaused => 'Domain search paused',
             self::ExpiresToday => 'Expires today', self::LowBalance => 'Low balance', self::BelowCost => 'Below cost', self::Delayed => 'Delayed', self::OutOfDate => 'Out of date',
+            self::NoRenewalInvoice => 'No renewal invoice', self::NotIssued => 'Not issued',
             self::CouldntRead => 'Couldn\'t read', self::Failed => 'Failed', self::Suspended => 'Suspended', self::ConnectionFailed => 'Connection failed', self::Expired => 'Expired', self::Redemption => 'Redemption', self::Ending => 'Ending',
         };
     }
@@ -124,9 +127,9 @@ enum State: string implements HasLabel
             self::UnderReview => $reader === Reader::Staff ? Tone::Attention : Tone::Progress,
             self::Unpaid => $reader === Reader::Staff ? Tone::Progress : Tone::Attention,
             self::Ok, self::Active, self::Completed, self::Paid, self::ForSale => Tone::Ok,
-            self::NotReadYet, self::NotIssuedYet, self::NotForSale, self::NotSelling, self::NotSupported, self::NotConnected, self::Paused, self::Stopped, self::Cancelled, self::TransferredAway, self::Deleted, self::NotRecognized => Tone::Off,
+            self::NotReadYet, self::NotForSale, self::NotSelling, self::NotSupported, self::NotConnected, self::Paused, self::Stopped, self::Cancelled, self::TransferredAway, self::Deleted, self::NotRecognized => Tone::Off,
             self::Checking, self::Queued, self::Running, self::PendingRegistration, self::PendingTransfer, self::Ending => Tone::Progress,
-            self::NotSet, self::NeedsReview, self::ActionRequired, self::OrdersPaused, self::SearchPaused, self::ExpiresToday, self::LowBalance, self::BelowCost, self::Delayed, self::OutOfDate => Tone::Attention,
+            self::NotSet, self::NeedsReview, self::ActionRequired, self::OrdersPaused, self::SearchPaused, self::ExpiresToday, self::LowBalance, self::BelowCost, self::Delayed, self::OutOfDate, self::NoRenewalInvoice, self::NotIssued => Tone::Attention,
             self::CouldntRead, self::Failed, self::Suspended, self::ConnectionFailed, self::Expired, self::Redemption => Tone::Failed,
         };
     }

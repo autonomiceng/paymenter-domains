@@ -42,13 +42,6 @@ final class CustomerValues
     public static function unread(?string $cause, bool $calm = false): Value
     { return Value::state($calm || Missing::needsNothing($cause) ? State::NotReadYet : State::CouldntRead, Reader::Customer, self::sentence($cause)); }
 
-    /** A renewal invoice that is due to exist and doesn't: not a failed read, so it reads Not issued yet, with the expected date under it. */
-    public static function notIssued(?string $cause): Value
-    {
-        $rest = $cause === null ? '' : trim(preg_replace('/^Not issued yet\.?/', '', $cause));
-        return Value::state(State::NotIssuedYet, Reader::Customer, self::sentence($rest));
-    }
-
     /** A reason line is a sentence; one that is empty or reads as a word is left out. */
     private static function sentence(?string $text): ?string
     { return $text === null || trim($text) === '' || Fact::isWord($text) ? null : $text; }

@@ -180,7 +180,12 @@ class ViewDomain extends RecordDetailPage
                 if (isset($facts['DNS records'])) { $sub=$facts['DNS records']['sub']??null;
                     $facts['DNS records']['sub']=$sub instanceof Htmlable?new \Illuminate\Support\HtmlString(e($case[1]).' '.$sub->toHtml()):trim($case[1].' '.(string)$sub); }
             }
-            if (in_array($facts['Renewal']['value']??null,['On','Paused'],true)) { $facts['Renewal']=[...$facts['Renewal'],'tone'=>null,'alert'=>false]; } $facts['Next invoice']=['value'=>'Paused','sub'=>($facts['Next invoice']['value']??null)==='Paused'?$facts['Next invoice']['sub']:null,'url'=>null,'tone'=>null];
+            // The evidence and the action are in Departure check. The invoice row stays for an invoice that waits.
+            if (($facts['Renewal']['value']??null)!==null) {
+                $facts['Renewal']['sub']=$why=str_replace(\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::LABELS[\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership::REVIEW],DomainDecisions::SEE_DEPARTURE,(string)$facts['Renewal']['sub']);
+                if ($facts['Renewal']['value']!=='Off'||$why===DomainDecisions::SEE_DEPARTURE) { $facts['Renewal']=[...$facts['Renewal'],'tone'=>null,'alert'=>false]; }
+            }
+            if (($facts['Next invoice']['value']??null)!=='Paused') { unset($facts['Next invoice']); }
             // Rows that confirmation changes say so in their own helper, for staff who may confirm.
             if (\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()) { $facts=\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::pageFacts($d,$facts); } }
         if ($this->edits()['held']) { $facts=DomainDecisions::whileHeld($facts,$this->edits()['first']??null); }
@@ -733,7 +738,7 @@ class ViewDomain extends RecordDetailPage
                 return DomainRows::row($label,$fact,[$view],besideAction:true)->named($name,'view_dns');
             }
         }
-        $row=DomainRows::row($label,$fact,$side,$label==='Open invoice'?DomainSlots::invoiceLabel($fact):(self::SHOWN[$label]??null))->named($name,$name===null?null:$this->sheet()->action($name));
+        $row=DomainRows::row($label,$fact,$side,$label==='Open invoice'?DomainSlots::invoiceLabel($fact):$fact['label']??self::SHOWN[$label]??null)->named($name,$name===null?null:$this->sheet()->action($name));
         if ($this->departureSuspected()) { if (in_array($label,['Nameservers','Contacts'],true)) { return $row->blocked('Paused while we check this domain.'); }
             // Phase B: nothing serves registrar DNS once the registry lists another registrar, so Edit is muted.
             if ($stopped!==null) { return $row->blocked($stopped); } if ($label==='Renewal'&&($this->cachedActions['resume']??null)?->isVisible()) { return $row->blocked('Auto-renew can turn on once this domain is back in our registrar account.'); } }
