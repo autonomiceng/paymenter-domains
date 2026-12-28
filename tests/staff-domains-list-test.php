@@ -9,7 +9,8 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
 use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts as Alerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNote};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainSync;
 staffPanel();[$held,$active,$longHeld]=staffData();Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
@@ -111,7 +112,7 @@ $status=DomainDecisions::status($domain);
 same(['action_required',null,false],[$status['key'],$status['step'],$status['act']],'An unpaid renewal cannot take the contact step or create a staff task');
 // The list, the domain page and a host's service pages say the same: one note, one sentence, and nothing for staff who can't view domains.
 $told=static function() use ($list,$active): array {
-    [$columns,$records]=$list(); $row=$records[$active->id];
+    $reader=auth()->user(); [$columns,$records]=$list(); auth()->setUser($reader); $row=$records[$active->id];
     $cell=trim(html_entity_decode(strip_tags((string)$columns['note']->record($row)->formatState($columns['note']->record($row)->getState())),ENT_QUOTES));
     $page=\Livewire\Livewire::test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$row->id])->assertSuccessful()->html();
     $dom=new DOMDocument();@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$page);$notice=(new DOMXPath($dom))->query('//*[@data-piece="page-notice"]')->item(0);
@@ -135,4 +136,25 @@ $observation['facts']['verification']=['required'=>false,'suspension'=>null];
 $domain->update(['observation'=>$observation]);
 same(false,$flagged(),'Plain Unverified adds no staff task');
 same(null,$told()[3],'A domain that needs nobody has no notice on its service');
+// Off the domain page the notice is the page's own, with the link that settles it, and both lists say the same.
+auth()->setUser(staffUser([Staff::VIEW,'admin.domains.manage','admin.invoices.update']));
+$same=static function(string $case) use ($told): array { [$cell,$note,$page,$notice]=$told();
+    expect($cell!==''&&$cell===$note,$case.': both lists say the same: '.json_encode([$cell,$note]));
+    expect(str_starts_with(($notice['text']??'').' '.($notice['link']['label']??''),rtrim($page,'.')),$case.': the service page opens with the domain page’s notice: '.json_encode([$page,$notice]));
+    return [$cell,$notice]; };
+$renewal=DB::table('domains_operations')->where('operation_key','list-current-renewal');$expiry=$active->fresh()->provider_expires_at->format('Y-m-d');
+$stop=DB::table('domains_observation_work')->insertGetId(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,'domain_id'=>$active->id,'phase'=>'holding',
+    'generation'=>$active->authority_generation,'due_at'=>0,'safe_code'=>'records_incomplete','tries'=>5]);
+Alerts::record($active->fresh(),'unknown_price',time());
+expect(str_contains($same('Stopped sync and an open alert')[1]['text'],DomainDecisions::alertCause('unknown_price')),'A stopped sync hides no other alert');
+Alerts::record($active->fresh(),'acquisition_late_money',time(),(int)$renewal->value('id'),'late');
+expect(str_contains($same('Stopped sync and late money')[1]['link']['url']??'','invoices/'.$invoiceId),'Late money keeps its invoice while sync is stopped');
+DB::table('domains_obligation_alerts')->where('domain_id',$active->id)->delete();DB::table('domains_observation_work')->where('id',$stop)->delete();
+DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>null]);$renewal->update(['state'=>'held','safe_code'=>'registrar_refused_funds']);
+Alerts::record($active->fresh(),'unknown_expiry',time());
+expect(str_ends_with($same('No expiry date and a held request')[1]['link']['url']??'','/'.$renewal->value('id')),'The request to check is linked, not only the missing date');
+DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>$expiry]);
+$observation['renewal_ownership']=['identity'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($active->fresh()),'owned'=>false];
+$active->fresh()->update(['observation'=>$observation]);
+same(rtrim(DomainNote::DEPARTURE,'.'),$same('Suspected departure')[0],'Both lists give the departure its next step');
 echo "Staff Domains list: Auto-renew on every state, one demo-paused definition and a fixed query count passed.\n";$nativeSuccessful=true;

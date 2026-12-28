@@ -96,12 +96,8 @@ class ListDomains extends RecordListPage
     {
         parent::rendering();
         $this->getTable()->getColumn('note')->extraAttributes(['class'=>'domains-note-two'],merge:true)->formatStateUsing(function(?string $state,Domain $record) {
-            if (!($suspected=DomainNote::suspected($record))) {
-                $line=DomainNote::short($record,$note=$this->note($record));
-                return $suspected===null||$note['next']===null?$line:new HtmlString(e($line).'. '.view('domains::components.panel.fact',['fact'=>Fact::next($note['next'],'Next check')])->render());
-            }
-            $cause=DomainDecisions::alertCause('departure_review',$record);$delayed=\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::attention($record,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp())['state']==='delayed';
-            return new \Illuminate\Support\HtmlString(($delayed?Value::state(State::Delayed,Reader::Staff,'Check the departure. Expires '.(Fact::day($record->provider_expires_at)?->text??'unknown').'.'):Value::fact(Fact::entered($cause)))->toHtml());
+            $line=DomainNote::short($record,$note=$this->note($record));
+            return DomainNote::suspected($record)!==false||$note['next']===null?$line:new HtmlString(e($line).'. '.view('domains::components.panel.fact',['fact'=>Fact::next($note['next'],'Next check')])->render());
         });
     }
     /** Every word has to match the customer's name or email, so a full name finds them. */

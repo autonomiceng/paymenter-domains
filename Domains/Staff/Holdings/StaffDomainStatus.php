@@ -72,6 +72,10 @@ final class StaffDomainStatus
         // Staff read the customer's head word, then that request in their step. Amber only when staff must act.
         $unknown = !isset(DomainStatus::STATES[$state]);
         $behind = in_array($state, ['held', 'uncertain'], true) ? $op : ($unknown ? $waiting : null);
+        // Without an expiry date the request that waits for staff is the way to one, so the step names it. One still running is not.
+        if ($state === 'active_no_expiry' && ($step === self::CHECK || $named === 'unknown_expiry') && $waiting && ($line = RequestFacts::status($waiting, accounts: $accounts))['tone'] === 'warning') {
+            [$step, $request] = [self::sentence($line['reason'] ?? RequestStatus::UNCONFIRMED).self::check($waiting->id), (int) $waiting->id]; $named = null;
+        }
         if ($behind) {
             if ($step === self::CHECK) {
                 $line = RequestFacts::status($behind, accounts: $accounts);

@@ -1,0 +1,165 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
+use Filament\Actions\Action;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts, RegistrarRows, Sheet};
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ContactCheck, ObservationRecords};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, DomainStatus, Reader, RecordFamilies, RequestStatus, StaffTime, State, Tone};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{PaidUncertainty, RequestFacts};
+/** What a domain waits for, line by line, each with the one link that settles it. This is the only place that decides it: the domain
+ * page draws the lines, and a host's page about the service says them in one text (said()). */
+final class PageNotice
+{
+    private array|false|null $own=false;
+    private ?array $head=null;
+    /** The page's values, each read once per request. $facts: its rows, read only when a line asks about an invoice. $action: its buttons by name, absent away from the page. */
+    public function __construct(private readonly Domain $d, private readonly array $status, private readonly array $edits, private readonly ?array $notice,
+        private readonly array $records, private readonly \Closure $facts, private readonly ?\Closure $action=null) {}
+    /** The notice away from the domain page. */
+    private static function away(Domain $d): self
+    {
+        $records=RecordFamilies::read($d,app(Clock::class)->now()); $notice=DomainNotices::notice($d,$records); $edits=DomainEditActions::for($d);
+        // A read that is late or tries again runs by itself, so only the money beside it asks for staff.
+        if (($notice['resume']??false)&&(($notice['retry']??false)||$records['notice']!==State::Failed)) { $notice=DomainNotices::paymentNotice($d); }
+        // This one links the service, where the reader is.
+        if (($notice['title']??null)===DomainNotices::NEAR_DUE) { unset($notice['action']); }
+        return new self($d,DomainDecisions::status($d),$edits,$notice,$records,fn()=>DomainDecisions::for($d,$notice,$records,null,$edits));
+    }
+    /** The lines that ask staff to act, as one text up to the first link: later lines wait for that step. A state other than the domain's own is named, as on the page. Null while nobody has to act.
+     * @return ?array{text:string,link:?array{label:string,url:string}} */
+    public static function said(Domain $d): ?array
+    {
+        $page=self::away($d); $text=[]; $link=null;
+        foreach ($page->lines() as [$state,$words,$action]) {
+            $words=trim(html_entity_decode(strip_tags((string)RegistrarRows::sentence($words)),ENT_QUOTES|ENT_HTML5));
+            if ($words==='') { continue; }
+            $text[]=($state===$page->state()?'':$state->label().'. ').$words;
+            if (($url=$action?->getUrl())!==null) { $link=['label'=>(string)$action->getLabel(),'url'=>$url]; break; }
+        }
+        return $text===[]?null:['text'=>implode(' ',$text),'link'=>$link];
+    }
+    /** @return list<array{0:State,1:mixed,2:?Action}> what staff have to do, in the page's order */
+    private function lines(): array
+    {
+        $own=$this->own(); $hold=$this->hold(); $request=$this->requestLine(); ['page'=>$lead,'section'=>$section]=$this->steps($request!==null);
+        // The page has a stopped read in its section, under what couldn't be read, and another open alert on its own row. Here both are lines.
+        if ($this->readStopped()) {
+            $words=implode(' ',array_map(fn(array $line)=>(string)RegistrarRows::sentence($line[1]),$section));
+            $section=[[$this->state(),(str_starts_with($words,'Sync stopped')?'':'Sync stopped. ').$words,last($section)[2]]];
+            if (!$request&&!$hold&&$this->status['act']&&!in_array($this->status['alert'],[null,'observation_review','acquisition_late_money'],true)) { array_unshift($section,[$this->state(),$this->status['step'],null]); }
+        } else { $section=array_filter($section,fn(array $line)=>$this->asks($line[0])); }
+        // The page has the deadline in a slot of its own.
+        if (isset($own['due'])) { $own['text'].=' '.DomainPage::VERIFY_BY.' '.$own['due'].'.'; }
+        return [...($own?[[$this->state(),$own['text'],$own['link']]]:[]),...$lead,...($hold&&$this->asks($hold[0])?[$hold]:[]),
+            ...($request?[$request]:[]),...array_values($section)];
+    }
+    public function state(): State { return State::forKey((string)($this->status['key']??''))??State::UnderReview; }
+    private function suspected(): bool { return DomainNote::suspected($this->d)===true; }
+    public function late(): bool { return !DomainDecisions::ended($this->d)&&$this->records['notice']!==null; }
+    /** A read that stopped. Its notice stands in the section of what couldn't be read. */
+    public function readStopped(): bool { return !$this->suspected()&&$this->late()&&($this->notice['resume']??false); }
+    /** Whether a line in this state asks staff to act. Work that runs by itself does not. */
+    private function asks(State $state): bool
+    { return match($state->tone(Reader::Staff)){Tone::Attention,Tone::Failed=>true,Tone::Progress=>false,default=>(bool)$this->status['act']}; }
+    public function head(): array { return $this->head??=DomainNotices::head($this->d,$this->status,$this->edits['request'],$this->notice); }
+    /** What leads, which the sheet does not say again: a suspected departure, else the owner's contact step, else the domain's own step past expiry, else a renewal the registrar has not confirmed, with its request.
+     * A read that stopped never takes the own step's place. Late money (alone, or with its invoice on a read notice) does, and an invoice the
+     * customer can pay is the renewal on offer, so then nobody is sent to the registrar to ask. @return ?array{text:string,link:?Action,due?:?string,request?:true} the words and the one link that settles them. request: that link is the request the status names */
+    public function own(): ?array
+    {
+        if ($this->own!==false) { return $this->own; }
+        if ($this->suspected()) { return $this->own=['text'=>DomainNote::DEPARTURE,'link'=>null]; }
+        $held=$this->edits['request']; $notice=$this->notice; $step=DomainDecisions::statusLine($this->status);
+        $past=($notice===null||($notice['resume']??false)&&!array_key_exists('invoice',$notice))&&in_array($step,StaffDomainStatus::OWN,true)&&(($this->facts)()['Open invoice']['action']??null)!=='pay'?$step:null;
+        $owner=$this->owner();
+        if ($owner&&$this->verification()||$past) { return $this->own=$owner??['text'=>$past,'link'=>null]; }
+        $op=$held||!($id=$this->status['request'])?null:Operation::find($id);
+        $url=$op?->action==='renew'&&$op->state==='uncertain'?DomainNotices::requestUrl(['request'=>$op->id]):null;
+        if ($url===null&&$owner) { return $this->own=$owner; }
+        return $this->own=$url===null?null:['text'=>'Renewal under review.','link'=>Sheet::link('under_review','Open request #'.$op->id,$url),'request'=>true];
+    }
+    /** The owner's contact step for staff to pass on, with the contact form when new details settle it. @return ?array{text:string,link:?Action,due:?string} */
+    private function owner(): ?array
+    {
+        // A registrar suspension can have no cause we know, and still say whom to ask.
+        $check=$this->verification(); $owner=$this->status['owner']??null;
+        $text=DomainPage::verification($check,Reader::Staff)??($owner===null?null:StaffDomainStatus::sentence($owner));
+        if ($text===null) { return null; }
+        $contacts=(ContactCheck::of($check)===ContactCheck::UpdateContacts||$owner===DomainStatus::STATES['contacts_incomplete'][1])&&!empty($this->edits['rows']['Contacts']);
+        $url=$contacts?Facts::url(fn()=>DomainResource::getUrl('settings',['record'=>$this->d,'kind'=>'contacts'])):null;
+        return ['text'=>$text,'link'=>$url===null?null:Sheet::link('edit_contacts_now','Edit contacts',$url),'due'=>StaffTime::day($check['due']??null)];
+    }
+    /** What the registrar says about the contact email, while the state is about it. */
+    public function verification(): array
+    { return in_array($this->state(),[State::ActionRequired,State::Suspended],true)?ObservationRecords::verification($this->d):[]; }
+    /** The request beside a stopped read: the read's notice has its own button, so the request gets its own line unless the leading line links it. */
+    public function request(): ?array
+    { return $this->readStopped()&&!$this->edits['request']&&$this->status['request']&&!isset($this->own()['request'])?$this->status:null; }
+    /** @return ?array{0:State,1:mixed,2:?Action} */
+    public function requestLine(): ?array
+    { return ($status=$this->request())===null?null:[State::NeedsReview,...RegistrarRows::line(DomainNotices::stepHtml($status,false),'request_status')]; }
+    /** The request that holds changes, in its own word: Checking or Delayed while its checks are scheduled, Under review once
+     * staff must record the registrar's answer. Names both held sections and links the request. @return ?array{0:State,1:string,2:?Action,3:?int} the last is its next check */
+    public function hold(): ?array
+    {
+        if ($this->suspected()||($id=$this->edits['request'])===null||($op=Operation::find($id))===null) { return null; }
+        $op->setRelation('domain',$this->d);
+        $url=DomainNotices::requestUrl(['request'=>$op->id]);
+        $link=$url?Sheet::go('held_request','Open request #'.$op->id,$url):null;
+        $what=['renew'=>'the renewal','register'=>'the registration','transfer'=>'the transfer'][$op->action]??'request #'.$op->id;
+        $who=PaidUncertainty::registrar($op);
+        $held='DNS and registration changes wait until ';
+        return match(RequestFacts::answerState($op)) {
+            'checking'=>[PaidUncertainty::waitState($op),$held.$who.' confirms '.$what.'.',$link,RegistrarCheck::status($op)['next_at']??null],
+            null=>[State::UnderReview,$held.'request #'.$op->id.' is checked.',$link,null],
+            default=>[State::UnderReview,$held.$who.'’s answer on '.$what.' is recorded.',$link,null],
+        };
+    }
+    /** What the domain's state waits for. What staff have to do stands in the page's notice; a stopped read and work that runs by itself stay in their section.
+     * $requestLinked: another line already links the request the status names. @return array{page:list<array{0:State,1:mixed,2:?Action}>,section:list<array{0:State,1:mixed,2:?Action}>} */
+    public function steps(bool $requestLinked): array
+    {
+        if ($this->suspected()) { return ['page'=>[],'section'=>[]]; }
+        $steps=$this->step($requestLinked||isset($this->own()['request']));
+        if ($this->readStopped()) { return ['page'=>[],'section'=>$steps]; }
+        [$page,$section]=collect($steps)->partition(fn(array $line)=>$this->asks($line[0]))->map(fn($lines)=>$lines->values()->all())->all();
+        return compact('page','section');
+    }
+    /** The notice's cause and links, else the hold, else the status step unless the leading line says it. A change the page stopped following says so here too.
+     * A stopped read's title is its own item, so DomainRows::notice puts a failed read's cause in its place alone. @return list<array{0:State,1:mixed,2:?Action}> */
+    private function step(bool $requestLinked): array
+    {
+        $d=$this->d; $status=$this->status; $notice=$this->notice; $held=$this->edits['request']; $word=$this->state();
+        if ($notice===null) {
+            if ($held!==null||isset($this->own()['request'])) { return []; }
+            $step=$this->head()['step']; $due=($this->facts)()['Next invoice']['due']??null;
+            if ($step===null||$due&&$step===RequestStatus::earlyRenewal($due)||in_array(DomainDecisions::statusLine($status),StaffDomainStatus::OWN,true)) { return []; }
+            [$line,$link]=RegistrarRows::line($step,'status_link');
+            return $line===null?[]:[[$word,$line,$link]];
+        }
+        $request=DomainNotices::headRequest($d,$status,$held,$notice);
+        if (($notice['resume']??false)&&$request&&!$held&&!$requestLinked) { $notice['action']=['label'=>'Check request #'.$request,'url'=>DomainNotices::requestUrl(['request'=>$request])]; }
+        if ($d->adoptionPending() && Staff::can(Staff::ADOPT_PREVIEW)) { $notice['action'] ??= ['label'=>'Import domains','url'=>DomainResource::getUrl('adopt')]; }
+        $links=array_values(array_filter([$notice['action']??null,$notice['link']??null],fn(?array $l)=>$l!==null&&($l['url']??null)!==null));
+        if (($next=DomainDecisions::nextStep($notice['title']??null))!==null) { $notice['title']=$next; }
+        $state=match($notice['tone']??null){'danger'=>$next!==null?State::CouldntRead:State::Failed,'warning'=>$word->tone(Reader::Staff)===Tone::Attention?$word:State::NeedsReview,default=>$word};
+        $action=($notice['sync']??false)&&$this->action?Sheet::button(($this->action)('sync_now')):(isset($links[0])?Sheet::link('notice_link',$links[0]['label'],$links[0]['url']):null);
+        if ($this->action===null) { if (($notice['sync']??false)||($notice['restart']??false)) { $notice['body']=trim(($notice['body']??'').' '.StaffDomainSync::stoppedStep($d,' on the domain')); } }
+        elseif ($notice['restart']??false) {
+            $resume=($this->action)('resume_observation');
+            if ($resume?->isVisible()) { $action=$resume; }
+            else { $notice['body']=trim(($notice['body']??'').' '.StaffDomainSync::restart($d,false)); }
+        }
+        if ($notice['resume']??false) { $state=$this->records['notice']??$state; }
+        $rest=trim((string)($notice['body']??''));
+        return $this->readStopped()?[[$state,(string)($notice['title']??''),$rest===''?$action:null],...($rest===''?[]:[[$state,$rest,$action]])]
+            :[[$state,implode(' ',array_filter([$notice['title']??null,$notice['body']??null])),$action]];
+    }
+}

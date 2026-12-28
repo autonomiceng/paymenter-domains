@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNote, StaffDomainInputs};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNote, PageNotice, StaffDomainInputs};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
@@ -128,10 +128,10 @@ final class Reads
         });
         return $statuses;
     }
-    /** What a domain service needs now, in full sentences, with the one link that settles it, for staff who can view domains. Null while nobody has to act.
+    /** What a domain service needs now: the words of the domain page's own notice, with its link, for staff who can view domains. Null while nobody has to act.
      * @return ?array{text:string,link:?array{label:string,url:string}} */
     public static function staffServiceNotice(int $serviceId): ?array
-    { return self::staffCanView()&&($d=Domain::where('service_id',$serviceId)->first())?DomainNote::full($d):null; }
+    { return self::staffCanView()&&($d=Domain::where('service_id',$serviceId)->first())?PageNotice::said($d):null; }
     private static function staffCanView(): bool
     { try{Staff::requireView();return true;}catch(HttpException $error){if($error->getStatusCode()!==403){throw $error;}return false;} }
     /** Every word staffServiceStatuses can give, so a filter keeps a word no row shows today. @return list<string> */
