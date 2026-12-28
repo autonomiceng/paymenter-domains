@@ -15,6 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateWrites a
 
 class EditConfiguration extends RecordDetailPage
 {
+    public const REGISTRATION_DNS_CHANGED = 'New registrations with hosting use the edited nameservers.';
+    public const REGISTRATION_DNS_UNCHANGED = 'Registration nameservers stay the same.';
     protected const PAGE_CLASSES = [...parent::PAGE_CLASSES, 'domains-template-detail'];
     protected static string $resource = RoutingProfileResource::class;
     public array $data = [];
@@ -64,7 +66,7 @@ class EditConfiguration extends RecordDetailPage
             if ($nsChanged && !$changes) { $changes[] = 'Nameserver order changes.'; }
             if ($changes) {
                 $effect = $nsChanged && $this->defaultId
-                    ? 'New registrations with hosting use the edited nameservers.' : 'Registration nameservers stay the same.';
+                    ? self::REGISTRATION_DNS_CHANGED : self::REGISTRATION_DNS_UNCHANGED;
                 $rows[] = Row::make('What saving changes', Value::fact(Fact::lines($changes),
                     $effect.' Existing domains keep their live nameservers and records.'));
             }
