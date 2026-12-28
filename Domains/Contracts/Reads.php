@@ -14,7 +14,6 @@ use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffDomainInputs};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
@@ -136,8 +135,6 @@ final class Reads
             ->mapWithKeys(static fn(Operation $op)=>[(int)$op->id=>['domain'=>$op->domain?->domain,'action'=>$op->action,'label'=>Labels::action($op->action),
                 'completed_at'=>$op->state==='succeeded'&&$op->safe_code!=='registration_correction_required'?$op->completed_at?->getTimestamp():null]])->all();
     }
-    /** When a runtime turn last got through every producer, or null. A runtime job that failed before then has been made up for. */
-    public static function runtimeFinished(): ?int { return FairDueScan::finished('runtime')?:null; }
     /** The stock notification templates Domains installs, as template key => field => default value. Needs no database.
      * @return array<string,array<string,mixed>> */
     public static function stockTemplates(): array { return ReminderTemplates::definitions(); }

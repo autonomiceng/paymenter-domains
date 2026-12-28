@@ -53,9 +53,6 @@ $runtime = new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork
 $runtime->tick();
 same($clock->now()->getTimestamp(), \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::finished(),'Operation work completes despite a broken binding');
 same(2, $independent, 'Independent holding and feed producers still run');
-same($clock->now()->getTimestamp(), \Paymenter\Extensions\Servers\Domains\Contracts\Reads::runtimeFinished(), 'A turn that reached every producer records when');
-$clock->instant=$clock->now()->modify('+1 second');$runtime->tickOperations();
-same($clock->now()->getTimestamp()-1, \Paymenter\Extensions\Servers\Domains\Contracts\Reads::runtimeFinished(), 'A turn over requests alone is not a full one');
 foreach (['registrar_balance', 'publication'] as $producer) {
     expect((bool) array_filter($failures, static fn ($f) => $f['producer'] === $producer && $f['row_id'] === (int) $badAccount->server_id),
         'Broken binding is recorded at its gate: '.$producer);

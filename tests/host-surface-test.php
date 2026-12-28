@@ -152,7 +152,6 @@ $store(['state' => 'succeeded', 'safe_code' => 'registration_correction_required
 same(null, $done(), 'A registration that still needs a correction is not done');
 $store(['state' => 'succeeded', 'safe_code' => null]);
 same(Illuminate\Support\Carbon::parse('2026-10-01 12:00:00')->getTimestamp(), $done(), 'A finished request says when');
-same(null, Reads::runtimeFinished(), 'No full runtime turn has run here');
 
 // CartNotice: a host hides its totals without a price and clears the notice when it changes a line.
 $cart = commerceCart($user);

@@ -178,9 +178,7 @@ final readonly class RuntimeWork
         foreach($local as $kind=>$run){$ring[]=[0,fn()=>$this->accounts($kind,$run,in_array($kind,['refund','complimentary'],true)?0:60),'resume_only'=>$kind==='complimentary'];}
         foreach($optional as $kind=>$run){$ring[]=[$kind==='registrar_balance'?25:0,$operationsOnly?null:fn()=>$this->attempt($kind,$run)];}
         // Dispatch paid requests and run local work before starting any routine reads.
-        FairDueScan::ring($this->clock,$ring,$operationsOnly?null:function():void {
-            $all=ReadSweep::rotate($this->clock,fn($kind)=>$this->attempt($kind,fn()=>$this->ports->initialManagedRecordObservations($kind)));
-            if($all){FairDueScan::save('runtime',0,['finished_at'=>$this->clock->now()->getTimestamp()]);}
-        });
+        FairDueScan::ring($this->clock,$ring,$operationsOnly?null:fn()=>ReadSweep::rotate($this->clock,
+            fn($kind)=>$this->attempt($kind,fn()=>$this->ports->initialManagedRecordObservations($kind))));
     }
 }
