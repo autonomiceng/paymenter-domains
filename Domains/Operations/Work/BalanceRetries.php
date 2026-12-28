@@ -69,7 +69,9 @@ final class BalanceRetries
     /** Transfers retry failed reads and local daily limits, except Enom TEST transfers, which also wait for TEST funds. */
     private static function supported(Operation $op): bool
     {
-        return $op->action==='register'||$op->action==='transfer'&&(self::readHold($op)||in_array($op->safe_code,self::DAILY_LIMITS,true)||Profiles::of($op->registrar_key)?->testTransfersWaitForFunds
+        return $op->action==='register'||$op->action==='transfer'&&(self::readHold($op)||in_array($op->safe_code,self::DAILY_LIMITS,true)
+            ||$op->safe_code==='write_rate_limited'&&self::active($op)
+            ||Profiles::of($op->registrar_key)?->testTransfersWaitForFunds
             &&Account::where('server_id',$op->server_id)->value('environment')==='test');
     }
     /** Called with the domain and operation locked, after a definitely-unsent finish. */

@@ -37,11 +37,12 @@ final readonly class OwnedDnsController
         // No list to show, or it is not the one in use: the domain page says why.
         if (!$page) { return redirect()->route('domains.domains.show',$domain); }
         $entry=$page->entry($request->query('edit'));
+        $types=$page->types(null);
         $form=match(true) {
-            !$page->editable||$page->unsupported()=>null,
-            $page->failed!==null=>$page->failed,
-            $entry!==null=>['key'=>$entry['key'],'row'=>$entry['row'],'delete'=>$request->boolean('delete')],
-            $request->boolean('add')&&!$page->full=>['key'=>null,'row'=>DnsRecord::blank($page->hostsUnread()?'SRV':'A')],
+            !$page->editable||!$types=>null,
+            $page->failed!==null&&isset($types[$page->failed['row']['type']])=>$page->failed,
+            $entry!==null&&(!$page->unsupported()||$entry['action']==='srv')=>['key'=>$entry['key'],'row'=>$entry['row'],'delete'=>$request->boolean('delete')],
+            $request->boolean('add')&&!$page->full=>['key'=>null,'row'=>DnsRecord::blank(array_key_first($types))],
             default=>null,
         };
         return $this->page($request,$d,$page,$form,switch:!$form&&$request->boolean('switch')&&($page->saved['ready']??false)?'ask':null);
@@ -56,7 +57,8 @@ final readonly class OwnedDnsController
             // Text records keep their spaces, so the body is read as it was sent.
             $in=RawPost::body($request);$row=is_array($in['record']??null)?array_filter($in['record'],is_string(...)):[];$old=$page->entry($in['key']??null);
             if (($in['do']??null)==='switch') { return $this->use($request,$d,$page,$in,$nonce); }
-            if ($page->unsupported()) {
+            $srv=$old ? $old['action']==='srv' : ($row['type']??null)==='SRV'&&isset($page->types(null)['SRV']);
+            if ($page->unsupported() && !$srv) {
                 if (!$page->editable || ($in['do']??null)!=='remove_unsupported' || $page->digest!==($in['digest']??null)) {
                     throw new \DomainException(ManagementForms::RECORDS_REQUIRED);
                 }

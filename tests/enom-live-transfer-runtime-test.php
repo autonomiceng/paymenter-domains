@@ -136,6 +136,13 @@ foreach (['daily_call_cap'=>1, 'daily_spend_limit_usd'=>'20.00'] as $limit=>$low
     config([$key => $allowed]);
     $setTime($clock->now()->modify('+901 seconds'));
     $reset();
+    if ($limit === 'daily_call_cap') {
+        $GLOBALS['enomWire']['reply'] = static fn(array $form):string => $form['Command']==='GetBalance' ? 'malformed' : $setupReply($form);
+        app(RuntimeWork::class)->operation($limited->id);
+        same(['GetBalance'],array_column($GLOBALS['enomWire']['forms'],'Command'),'A deferred balance check sends no transfer');
+        $setTime($clock->now()->modify('+1801 seconds'));
+        $reset();
+    }
     app(RuntimeWork::class)->operation($limited->id);
     same(1, array_count_values(array_column($GLOBALS['enomWire']['forms'], 'Command'))['TP_CreateOrder'] ?? 0,
         'The paid transfer goes through once when the limit rises: '.$limit);

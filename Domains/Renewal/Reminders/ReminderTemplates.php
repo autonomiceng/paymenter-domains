@@ -55,7 +55,7 @@ final class ReminderTemplates
 
 @if($verification_subject)Look for **{{ $verification_subject }}**@if($address) in {{ $address }}@endif. @elseif($address)Check {{ $address }}. @endif Check spam too.@if($verification_subject) One message may cover several domains.@endif
 
-If you can’t find the message, @if($support_url)<a href="{{ $support_url }}">contact support</a>.@else contact support.@endif
+@if($support_url)If you can’t find the message, <a href="{{ $support_url }}">contact support</a>.@endif
 BLADE;
         $find.="\n\n".$button('domain_url','View domain');
         $cutoff="Enter it by **{{ \$deadline }}**.\n\n".$button('domain_url','Enter auth code')."\n\n".self::RETURNED;

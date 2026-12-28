@@ -137,7 +137,7 @@ final class RegistrarFacts
         return $label.' for '.\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($reasons[$label]).'.'.(isset(TldFacts::FIXES[$label])?' '.TldFacts::FIXES[$label]:'');
     }
     /** Registrar requests list words that are still open: all but Completed, Failed and Cancelled. */
-    public const OPEN_REQUESTS=['awaiting_payment','action_required','in_progress','on_hold','under_review','delayed'];
+    public const OPEN_REQUESTS=['awaiting_payment','action_required','in_progress','queued','on_hold','under_review','delayed'];
     /** Requests on this account, counted with the Registrar requests list's own query and Status filter, so each count's link opens exactly
      * those rows. 'staff' holds the statuses that wait on staff (the menu count), by status.
      * @return array{open:int,staff:array<string,int>} */

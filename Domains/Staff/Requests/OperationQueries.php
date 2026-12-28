@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 final class OperationQueries
 {
     public static function bound(Builder $q): Builder
@@ -42,23 +43,25 @@ final class OperationQueries
 
     private static function statusCandidates(Builder $q): array
     {
-        $automatic=[];$delayed=[];$staff=[];
+        $automatic=[];$delayed=[];$staff=[];$queued=[];
         (clone $q)->reorder()->withAcquisitionStep()->withCloseAuthority()->where(fn($q)=>$q
             ->where(fn($q)=>$q->where('action','transfer')->whereIn('state',OperationEvent::SENT))
             ->orWhere(fn($q)=>$q->whereIn('action',['register','renew'])->where('state','uncertain'))
             ->orWhere(fn($q)=>$q->where('action','register')->where('state','held')->where('safe_code',ContactProfileHold::CODE))
+            ->orWhere(fn($q)=>$q->where('state','held')->whereIn('safe_code',BalanceRetries::DAILY_LIMITS))
             ->orWhere(RefundCandidates::staffCandidates(...)))
-            ->chunkById(200,function($rows)use(&$automatic,&$delayed,&$staff):void{
+            ->chunkById(200,function($rows)use(&$automatic,&$delayed,&$staff,&$queued):void{
                 Operation::loadAcquisitionAttempts($rows);
                 [$renewals,$known]=self::checkReads($rows);
                 foreach ($rows as $op) {
+                    if (RequestFacts::queuedRetry($op)) { $queued[]=(int)$op->id; continue; }
                     if (RefundCandidates::waitsForStaff($op)) { $staff[]=(int)$op->id; continue; }
                     $check=RequestFacts::checkState($op,$known[$op->server_id]??null,$renewals[(int)$op->id]??null);
                     if ($check===State::Delayed || TransferChecks::delayedTransfer($op)) { $delayed[]=(int)$op->id; }
                     elseif ($check===State::Checking || TransferChecks::automaticTransfer($op)) { $automatic[]=(int)$op->id; }
                 }
             },'domains_operations.id','id');
-        return [$automatic, $delayed, $staff];
+        return [$automatic, $delayed, $staff, $queued];
     }
 
     /** A renewal still being confirmed reads its attempt, domain, account and server. Loaded once for a chunk, picked by plain columns: [attempts by request, known reads by server]. */
@@ -71,14 +74,15 @@ final class OperationQueries
     }
     private static function applyStatus(Builder $q, array $keys, array $ordersOff, array $candidates): Builder
     {
-        [$automatic, $delayed, $staff] = $candidates;
+        [$automatic, $delayed, $staff, $queued] = $candidates;
         $in=fn(string $state)=>in_array(RequestStatus::key($state),$keys,true);
-        return $q->where(function($query)use($automatic,$delayed,$staff,$keys,$in,$ordersOff):void {
+        return $q->where(function($query)use($automatic,$delayed,$staff,$queued,$keys,$in,$ordersOff):void {
+        if(in_array('queued',$keys,true)){$query->orWhereIntegerInRaw('domains_operations.id',$queued);}
         if(in_array('in_progress',$keys,true)){$query->orWhereIn('domains_operations.id',$automatic);}
         if(in_array('delayed',$keys,true)){$query->orWhereIn('domains_operations.id',$delayed);}
         if(in_array('under_review',$keys,true)){$query->orWhereIntegerInRaw('domains_operations.id',$staff);}
-        $query->orWhere(function($q)use($automatic,$delayed,$staff,$in,$keys,$ordersOff):void {
-        $q->whereIntegerNotInRaw('domains_operations.id',[...$automatic,...$delayed,...$staff])->where(function($q) use ($in,$keys,$ordersOff) {
+        $query->orWhere(function($q)use($automatic,$delayed,$staff,$queued,$in,$keys,$ordersOff):void {
+        $q->whereIntegerNotInRaw('domains_operations.id',[...$automatic,...$delayed,...$staff,...$queued])->where(function($q) use ($in,$keys,$ordersOff) {
             if (in_array('on_hold',$keys,true)) { $q->orWhere(fn($held)=>self::heldAcquisition($held,$ordersOff)); }
             $q->orWhere(function($q) use ($in,$ordersOff) {
             $q->whereNot(fn($held)=>self::heldAcquisition($held,$ordersOff))->where(function($q) use ($in,$ordersOff) {

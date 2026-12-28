@@ -167,7 +167,9 @@ final class RequestFacts
         try { \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($op,$op->domain); return true; } catch (\DomainException) { return false; }
     }
     /** Staff holds on purchases use Under review on the rail, list and request page. */
-    public const STATUSES = [...RequestStatus::SET, 'on_hold'=>RequestStatus::SET['under_review'], 'delayed'=>['Delayed','warning']];
+    public const STATUSES = [...RequestStatus::SET, 'on_hold'=>RequestStatus::SET['under_review'], 'delayed'=>['Delayed','warning'], 'queued'=>['Queued','info']];
+    public static function queuedRetry(Operation $op): bool
+    { return in_array($op->safe_code,BalanceRetries::DAILY_LIMITS,true) && BalanceRetries::pending($op); }
     /** A transfer reads as held only when staff held it; a transfer waiting on its old registrar keeps its own word. */
     public const HELD_TRANSFER_CODE = 'staff_review_required';
     public static function heldAcquisition(Operation $op, bool $ordersOff=false): bool
@@ -209,8 +211,9 @@ final class RequestFacts
             if (($op->safe_code==='provider_auto_renew_unconfirmed'||\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::stoppedOrder($op))
                 && RegistrarCheck::stopped($op)) { [$status['label'],$status['tone']]=[State::NeedsReview->label(),'warning']; }
         } catch (\Throwable) {}
-        if (in_array($op->safe_code,BalanceRetries::DAILY_LIMITS,true) && BalanceRetries::pending($op)) {
-            return ['label'=>State::Queued->label(),'tone'=>'info','reason'=>$status['reason']];
+        if (self::queuedRetry($op)) {
+            [$status['label'],$status['tone']]=self::STATUSES['queued'];
+            return $status;
         }
         if (!self::heldAcquisition($op,$off)) { return $status; }
         [$status['label'],$status['tone']]=self::STATUSES['on_hold'];
