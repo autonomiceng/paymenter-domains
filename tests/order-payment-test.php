@@ -104,10 +104,12 @@ foreach ([$new('payment-processing-placeholder.com',false),$new('payment-transfe
     $bill=Invoice::findOrFail($purchase->invoice_id);$page=$detail($purchase);
     same(['unpaid','pending',[route('invoices.show',$bill)],[$bill->due_at->format('Y-m-d')]],[$page['status']['state'],$page['invoice']['state'],$page['invoice']['links'],$page['due']['dates']],'The unpaid order names its own invoice and deadline');
     same([true,[route('invoices.show',['invoice'=>$bill,'pay'=>1])],[]],[isset($page['cancel_order']),$page['pay']['links'],array_intersect(['expires','auto_renew','notice'],array_keys($page))],'Only order actions appear before payment');
-    expect(str_contains($page['pay']['text'],Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge((string)$bill->remaining)),'Pay carries the invoice balance');
+    $left=Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge((string)$bill->remaining);
+    same($left,$page['amount_due']['value'],'The amount to pay stands beside Pay');
     $row=new DomainSummary(...[...get_object_vars($summary($owners->present($purchase->domain)->order)),'statusState'=>$unpaidStatus[0]]);
     $list=storefrontDom(view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$row],1,25)])->render());
     same(1,$list->query('//a[@href="'.route('invoices.show',$bill).'"]')->length,'order.pay: One invoice action on the list');
+    same($left,trim($list->evaluate('string(//*[@class="domains-list-due"])')),'The list shows the amount beside Pay too');
     same(null,DomainListRow::cells($row)['expires'],'No expiry read error before payment');
     // Render both terminal and held order projections through the same page as the payable order.
     $bill->forceFill(['status'=>'cancelled'])->saveQuietly();

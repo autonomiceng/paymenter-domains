@@ -23,6 +23,7 @@
 @media (max-width: 719px) {
     .domains .domains-head--page ~ .domains-notice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
     .domains .domains-head--page ~ .domains-notice > a { grid-column: 2; justify-self: start; }
+    .domains .domains-head--page ~ .domains-notice > .domains-btn { justify-self: stretch; }
 }
 .domains .domains-cols { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 2.25rem; align-items: start; }
 .domains .domains-sheet { --e-field: var(--e-bg); min-width: 0; background: var(--e-panel); border: 1px solid var(--e-line); border-radius: .5rem; }

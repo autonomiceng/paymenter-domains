@@ -34,9 +34,21 @@ final class DomainPage
     /** Held or unconfirmed work without a scheduled status check needs review instead of a completion estimate. */
     public static function orderHeld(array $order): bool
     { return in_array($order['progress'] ?? null, ['held', 'uncertain'], true) && !($order['retrying'] ?? false); }
-    /** The invoice action in a Domains list row. */
+    /** The invoice action in a Domains list row, with the amount it asks for. */
     public static function orderPayment(array $order): ?array
-    { return ($order['state'] ?? null) === 'unpaid' ? ['url' => $order['invoice'], 'label' => ($order['processing'] ?? false) ? 'Open invoice' : 'Pay invoice'] : null; }
+    { return ($order['state'] ?? null) === 'unpaid' ? ['url' => $order['invoice'], 'amount' => $order['left'] ?? null, 'label' => ($order['processing'] ?? false) ? 'Open invoice' : 'Pay'] : null; }
+    /** The notice of a renewal invoice to pay, or null with nothing to say. A failed payment that Auto Pay follows up is blue and leaves Pay in
+     * the head. Amber holds the page's Pay: a payment failed, the card of the planned charge may be declined, or the last day is near.
+     * A host's own invoice page can say the same (Reads::renewalPayment, config domains.renewal_failure and domains.renewal_card). */
+    public static function payNotice(OwnedDomain $d, DomainSheet $sheet): ?array
+    {
+        $bill = $d->invoiceLink; $failed = $bill['failure'] ?? null; $card = RenewalPayment::cardWarning($d);
+        if ($sheet->head !== 'pay' || !isset($bill['pay_by'])) { return null; }
+        if ($failed !== null && $d->autoPayCovers) { return ['tone' => 'prog', 'text' => $failed, 'action' => null]; }
+        $by = $failed !== null || $bill['near'] && ($card !== null || !$d->autoPayCovers) ? 'Pay by '.$bill['pay_by'].' to keep '.$d->name.'.' : null;
+        $text = implode(' ', array_filter([$failed ?? $card, $by]));
+        return $text === '' ? null : ['tone' => 'warn', 'text' => $text, 'action' => ['label' => 'Pay', 'url' => $bill['url'].'?pay=1', 'button' => true, 'key' => 'pay']];
+    }
     /** The one notice at the top of the page: text, tone, the reason keys it covers, its one action and the state of a domain or order that ended, or null when nothing needs doing.
      * Amber (warn) means the customer has a step. Work that is ours reads blue (ours()), as Under review does. */
     public static function notice(OwnedDomain $d, ?string $support = null, ?DomainSummary $s = null): ?array
@@ -148,8 +160,6 @@ final class DomainPage
     }
     /** Beside the current expiry while a paid renewal is under way, so it never reads as the new date. */
     public const EXPIRY_PENDING = 'It updates when the renewal completes.';
-    /** The open renewal invoice's last charge failed, whether Auto Pay or a card made it. */
-    public const DECLINED = 'The last payment failed. Pay the invoice with another card.';
     /** An unread registrar record on the customer page: a calm word per row, and one note above the rows. */
     public const NOT_READ = Missing::NOT_READ;
     public const NOT_READ_NOTE = 'Nameservers, contacts and DNS records show here once we’ve read them from the registrar.';
@@ -215,7 +225,7 @@ final class DomainPage
         if (isset($d->order['reviewInvoice'])) { $invoice = ['action' => 'order']; }
         if (($invoice['action'] ?? null) === 'pay' && !$d->autoPay) { $invoice['covers'] ??= false; }
         return DomainSheet::of($d->redemption, $records, $invoice, [
-            'offered' => isset($d->renewNow['url']) && !$d->departureSuspected, 'expired' => $d->status === State::Expired->label(), 'by' => $d->renewBy !== null || isset($d->invoiceLink['pay_by']), 'ended' => self::ended($d),
+            'offered' => isset($d->renewNow['url']) && !$d->departureSuspected, 'expired' => $d->status === State::Expired->label(), 'by' => $d->renewBy !== null, 'ended' => self::ended($d),
             // Cancelled at the end of its term: a status that says more keeps its own word.
             'ending' => $d->renewalOff === 'cancellation' && in_array($d->status, [State::Active->label(), State::ExpiresToday->label()], true)]);
     }
@@ -264,13 +274,13 @@ final class DomainPage
             'expires' => $expires['missing'] || $date !== null || isset($expires['value'])
                 ? ['label' => self::expiryLabel($date === null ? null : $d->daysLeft ?? $s?->daysLeft), 'value' => $expires['value'] ?? $date, 'date' => $d->expiry, 'support' => isset($expires['value']) && ($expires['support'] ?? true)] + $expires : null,
             'returned' => self::returned($d->order['money'] ?? null),
-            'renew_by' => isset($d->invoiceLink['pay_by']) ? ['label' => 'Last day to pay', 'value' => $d->invoiceLink['pay_by']]
-                : ($d->renewBy === null ? null : ['value' => StaffTime::day($d->renewBy), 'date' => $d->renewBy]),
+            'renew_by' => $d->renewBy === null ? null : ['value' => StaffTime::day($d->renewBy), 'date' => $d->renewBy],
             'renewal_price' => $renews && $d->renewalPrice ? ['value' => $d->complimentary ? $d->renewalPrice : MoneyDisplay::perYear($d->renewalPrice)] : null,
             'restore_fee' => $d->restoreFee === null ? null : ['value' => $d->restoreFee],
             'invoice' => self::invoice($d, $sheet),
+            'amount_due' => isset($d->invoiceLink['left']) ? ['value' => $d->invoiceLink['left']] : null,
             'due' => ($due = $d->renewalDue ?? $d->renewalInvoice['due'] ?? null) === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'date' => $due, 'state' => $d->renewalPastDue ? 'past_due' : null],
-            'auto_pay' => [...self::collection($d) ?? ['value' => self::autoPayWord($d->autoPayCovers, $d->invoiceLink['auto_pay'] ?? null)], 'state' => $d->autoPayCovers ? 'on' : 'off', 'url' => $d->actions['autoPay'] ?? null],
+            'auto_pay' => [...self::collection($d) ?? ['value' => self::autoPayWord($d->autoPayCovers, $d->invoiceLink['auto_pay_paused'] ?? false)], 'state' => $d->autoPayCovers ? 'on' : 'off', 'url' => $d->actions['autoPay'] ?? null],
         ];
         $shown=array_filter(array_replace($sheet->slots, array_intersect_key($slots, $sheet->slots)));
         if ($due=$d->verification['due']??null) { $shown['verify_by']=['label'=>self::VERIFY_BY,'date'=>$due,'value'=>StaffTime::day($due)]; }
@@ -280,17 +290,17 @@ final class DomainPage
     public static function past(?int $daysLeft): bool { return $daysLeft !== null && $daysLeft < 0; }
     /** The expiry slot's name for both readers, by the days left. */
     public static function expiryLabel(?int $daysLeft): string { return self::past($daysLeft) ? 'Expired on' : 'Expires'; }
-    /** The day Auto Pay charges the open invoice or tries it again, in the invoice page's own words; null without a planned day. */
+    /** The day Auto Pay charges the open invoice or tries it again; null without a planned day. */
     private static function collection(OwnedDomain $d): ?array
     {
         $plan = $d->invoiceLink['collection'] ?? null;
         if (!$plan || !$d->autoPayCovers) { return null; }
         $day = $plan['retry'] ? $plan['retry_day'] : $plan['day'];
-        return ['value' => ($plan['retry'] ? 'Next try ' : 'Charges ').StaffTime::day($day), 'date' => $day];
+        return ['value' => StaffTime::day($day), 'date' => $day];
     }
-    /** $standing: why Auto Pay does not collect this invoice (DomainStates::autoPayStanding). */
-    public static function autoPayWord(?bool $covers, ?string $standing = null): string
-    { return match ($covers) { true => 'On', false => match ($standing) { 'stopped' => 'Won’t try again', 'paused' => 'Paused', default => 'Not for this invoice' }, null => 'Off' }; }
+    /** Whether Auto Pay collects this invoice. $paused: the gateway takes no payments now (DomainStates::autoPayPaused). */
+    public static function autoPayWord(?bool $covers, bool $paused = false): string
+    { return match ($covers) { true => 'On', false => $paused ? 'Paused' : 'Off for this invoice', null => 'Off' }; }
     /** The invoice by its number with where it stands. Its action (DomainStates::renewalInvoice): pay and open link it, support asks for help unless the notice already does. */
     private static function invoice(OwnedDomain $d, DomainSheet $sheet): ?array
     {
@@ -301,8 +311,7 @@ final class DomainPage
         $goes = $d->renewNow['goes'] ?? $d->renewalInvoice['goes'] ?? null; $word = self::invoiceWord($state); $name = $d->invoiceLink['name'] ?? null;
         if (($d->order['state'] ?? null) === 'unpaid') { return ['label' => 'Invoice', 'state' => $state, 'value' => CustomerValues::invoice($name), 'url' => $d->invoiceLink['url']]; }
         return ['state' => $state, 'value' => $name === null ? $word : CustomerValues::invoice($name).' ('.$word.')', 'url' => in_array($action, ['pay', 'open'], true) ? $d->invoiceLink['url'] : null, 'support' => $action === 'support' && !self::late($d, $sheet) && !self::renewalClosed($d, $sheet), ...match ($state) {
-            'pending' => $action === 'pay' && ($d->renewNow['declined'] ?? false) ? ['note' => self::DECLINED] : [],
-            'processing', 'closed', 'cancelled' => [],
+            'pending', 'processing', 'closed', 'cancelled' => [],
             'paid' => $goes ? ['note' => RenewalRepeatWait::GOES, 'at' => $goes] : [],
             'returned' => ['note' => $d->renewNow['note'] ?? $d->renewalInvoice['note'] ?? null],
             default => ['note' => ($d->invoiceLink['paid'] ?? false) ? 'Payment received.' : 'Renewal being checked.'],

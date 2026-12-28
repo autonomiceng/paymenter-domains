@@ -111,5 +111,6 @@
 @include('domains::partials.demo-tag-colors')
 .domains a:focus-visible,.domains summary:focus-visible { outline:2px solid var(--e-accent);outline-offset:3px; }
 .domains fieldset{min-width:0}.domains .domains-checkbox{overflow-wrap:anywhere}
+.domains .domains-list-pay{display:flex;align-items:center;gap:.75rem;margin-top:.375rem}
 .domains-name-cell{min-width:11rem}.domains-name-cell .domains-domain{display:inline-block}
 @media(max-width:719px){.domains-stackable .domains-name-cell{min-width:0;grid-column:1}.domains-stackable td.domains-cell-wide{grid-column:1/-1}.domains-list td.domains-end{grid-column:2;grid-row:1}}

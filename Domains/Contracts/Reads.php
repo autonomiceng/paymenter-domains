@@ -66,7 +66,8 @@ final class Reads
         $domain = $op->domain()->nativeOwner($ownerId)->first();
         $now = app(Clock::class)->now();
         if (!$domain || DomainStates::renewalHold($op,$domain,$now) !== null) { return null; }
-        return ['domain'=>$domain->domain,'last_payment'=>DomainStates::lastPayment($op,$domain,$now)];
+        $last = DomainStates::lastPayment($op,$domain,$now);
+        return ['domain'=>$domain->domain,'last_payment'=>$last,'near'=>DomainStates::near($last,$now)];
     }
 
     /** Any of these native services is a Domains holding, whatever its state. */

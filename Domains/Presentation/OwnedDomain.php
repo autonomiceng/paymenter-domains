@@ -18,12 +18,12 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
  * syncPaused: a demo domain whose demo registrar is off while a real test registrar account is in use; its synced values are Missing.
  * testEnvironment: registered through a registrar account in test mode. demo: seeded demo data (DemoData::is); views show Demo over Test.
  * owner: the registrant's name and email as last stored (a confirmed contact change, else the registration request); null when none is on file or for list rows.
- * order: a pending order's payment (PendingOrder::order): state unpaid, paid or cancelled, kind registration or transfer, invoice url when unpaid, reviewInvoice [name, url] for ended orders under review; empty otherwise.
+ * order: a pending order's payment (PendingOrder::order): state unpaid, paid or cancelled, kind registration or transfer, invoice url and what is left to pay when unpaid, reviewInvoice [name, url] for ended orders under review; empty otherwise.
  * autoPay: this service's saved payment method can be charged, so a scheduled renewal invoice is charged to it.
  * autoPayAccount: the account's Auto Pay switch on Payment methods is On, even when this service is not linked.
  * restoreFee: the restore fee at the registrar that holds the domain, with one year of renewal; null when unknown or for list rows, whose history is empty too.
  * redemption: only a restore is possible, so the page shows that fee instead of the renewal rows.
- * invoiceLink: the pending order invoice or this expiry's renewal invoice in any status, redemption included: its name, url, payment status, the customer's action (DomainStates::renewalInvoice), what is left to pay and, when Auto Pay won't collect it, why (DomainStates::autoPayStanding).
+ * invoiceLink: the pending order invoice or this expiry's renewal invoice in any status, redemption included: its name, url, payment status, the customer's action (DomainStates::renewalInvoice), what is left to pay, how its last payment failed, by when it can be paid (near: within a week) and whether a pause keeps Auto Pay from collecting it (DomainStates::autoPayPaused).
  * complimentary: we fund this domain's renewals, whatever renewalPrice says; false while setup is pending.
  * history: what happened to the domain (Holding\History\DomainHistory).
  * renewNow: eligible owner renewal request: url, terms and last request date

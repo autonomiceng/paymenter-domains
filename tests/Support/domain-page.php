@@ -21,7 +21,7 @@ function domainPage(string $html): array
     foreach ($x->query('//*[@data-piece="notice"]') as $notice) { $page['notices'][] = domainPageEntry($x, $notice); }
     if ($history = $x->query('//section[@id="history"]')->item(0)) { $page['history'] = array_map(fn ($step) => domainPageEntry($x, $step), iterator_to_array($x->query('.//li|.//*[@data-piece="list-empty"]', $history))); }
     // An answer nobody could read has no slot, so one with no key is found by its name or its answer.
-    foreach ([DomainSheet::SLOTS['auto_pay'], DomainPage::autoPayWord(false), DomainPage::autoPayWord(false, 'stopped'), DomainPage::autoPayWord(false, 'paused')] as $said) { same(0, $x->query('//text()[normalize-space(.)="'.$said.'"][not(ancestor::*[@data-domains-key]) and not(ancestor::dialog)]')->length, 'Auto Pay is said only in its slot: '.$said); }
+    foreach ([DomainSheet::SLOTS['auto_pay'], DomainPage::autoPayWord(false), DomainPage::autoPayWord(false, true)] as $said) { same(0, $x->query('//text()[normalize-space(.)="'.$said.'"][not(ancestor::*[@data-domains-key]) and not(ancestor::dialog)]')->length, 'Auto Pay is said only in its slot: '.$said); }
     if (($state = $page['invoice']['state'] ?? null) && !in_array($page['status']['state'] ?? null, ['unpaid', 'processing'], true)) {
         expect(str_contains($page['invoice']['text'], DomainPage::invoiceWord($state)), 'The renewal invoice says the state it is in');
     }
@@ -43,7 +43,7 @@ function domainPageEntry(DOMXPath $x, DOMElement $node): array
     foreach ([...State::cases(), ...Plain::cases()] as $case) { if ($case->label() === $value) { $state ??= $case->value; } }
     // Auto Pay on gives the day it charges, or says On. Off says why, or Off.
     if ($node->getAttribute('data-domains-key') === 'auto_pay') { expect(match ($state) { 'on' => $read('.//time'.$seen.'/@datetime') !== [] || $value === DomainPage::autoPayWord(true),
-        'off' => in_array($value, [Plain::Off->label(), ...array_map(static fn ($why) => DomainPage::autoPayWord(false, $why), [null, 'stopped', 'paused'])], true), default => false }, 'Auto Pay says the state it is in: '.$text); }
+        'off' => in_array($value, [Plain::Off->label(), DomainPage::autoPayWord(false), DomainPage::autoPayWord(false, true)], true), default => false }, 'Auto Pay says the state it is in: '.$text); }
     $entry = ['text' => $text, 'value' => $value, 'counts' => array_map('intval', $counts[0]), 'state' => $state, 'dates' => $read('.//time'.$seen.'/@datetime'), 'invoice' => preg_match('/(?:INV-|#)\w+/', $text, $m) ? $m[0] : null,
         // Each place on the DNS records row: its key, whether it is in use, and where its own controls lead (links, then staff actions).
         'places' => array_map(static fn ($li) => [$li->getAttribute('data-domains-place'), $li->hasAttribute('data-domains-in-use'), [...array_map(static fn ($a) => $a->value, iterator_to_array($x->query('.//a/@href|.//form/@action', $li))), ...$mounts($x->query('.//@*[name()="wire:click"]', $li))]], iterator_to_array($x->query('.//*[@data-domains-place]', $node))),

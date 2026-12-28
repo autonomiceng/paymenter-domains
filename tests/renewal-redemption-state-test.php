@@ -78,7 +78,8 @@ $clock->instant=$at;
 // While we check whether the domain left, the customer still sees the invoice, with no way to pay it.
 $slots=static fn():array=>DomainPage::slots($owners->present($d->fresh(),false),null,null);
 DB::table('invoice_transactions')->insert(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'failed','created_at'=>now(),'updated_at'=>now()]);
-same([route('invoices.show',$invoice),DomainPage::DECLINED],[$slots()['invoice']['url']??null,$slots()['invoice']['note']??null],'An open renewal invoice links to its payment and says the last one failed');
+$page=$owners->present($d->fresh());$notice=DomainPage::payNotice($page,DomainPage::sheet($page));
+same([route('invoices.show',$invoice),null,'warn',true,'pay'],[$slots()['invoice']['url']??null,$slots()['invoice']['note']??null,$notice['tone'],str_contains($notice['text'],$page->invoiceLink['pay_by']),$notice['action']['key']],'After a failed payment one notice holds Pay and says by when, and no slot repeats it');
 $d->fresh()->forceFill(['observation'=>[...$renewable,'renewal_ownership'=>['identity'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($d->fresh()),'owned'=>false,'at'=>$clock->now()->format(DATE_ATOM)]]])->saveQuietly();
 $refusesPay('departure_suspected','gateway-1');
 $gone=$slots();same(['pending',null,null,false],[$gone['invoice']['state']??null,$gone['invoice']['url']??null,$gone['invoice']['note']??null,isset($gone['due'])],'A suspected departure keeps the invoice and takes the payment away, after a failed one too');

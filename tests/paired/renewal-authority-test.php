@@ -117,16 +117,16 @@ $staff = staffUser(['admin.domains.view']);
 $answer = static function () use ($domain, $clock, $staff): array {
     $page = (new OwnedDomains($clock, new OwnerPorts))->present($domain->fresh());
     auth()->setUser($staff); $renewal = DomainDecisions::for($domain->fresh())['Renewal']['sub']; auth()->forgetUser();
-    $said = array_filter([null, 'stopped', 'paused'], static fn ($why) => str_contains($renewal, DomainPage::autoPayWord(false, $why)));
-    return [$page->autoPayCovers, $page->invoiceLink['auto_pay'] ?? null, DomainPage::slots($page, null, null)['auto_pay']['value'], array_values($said)];
+    $said = array_filter([false, true], static fn ($paused) => str_contains($renewal, DomainPage::autoPayWord(false, $paused)));
+    return [$page->autoPayCovers, $page->invoiceLink['auto_pay_paused'] ?? null, DomainPage::slots($page, null, null)['auto_pay']['value'], array_values($said)];
 };
 same(RenewalState::Waiting, $schedule()['state'], 'The new invoice waits for its next try'); $waiting = $answer();
 same([true, null, []], [$waiting[0], $waiting[1], $waiting[3]], 'A waiting try is covered');
 $bundled = Gateway::withoutEvents(static fn () => Gateway::create(['name'=>'Bundled', 'extension'=>'Stripe', 'type'=>'gateway', 'enabled'=>false]));
-same([[false, 'paused', DomainPage::autoPayWord(false, 'paused'), ['paused']], RenewalState::Waiting], [$answer(), $schedule()['state']], 'Paused payments keep the waiting try');
+same([[false, true, DomainPage::autoPayWord(false, true), [true]], RenewalState::Waiting], [$answer(), $schedule()['state']], 'Paused payments keep the waiting try');
 Gateway::withoutEvents(static fn () => $bundled->forceDelete());
 same($waiting, $answer(), 'The try has its day again once payments resume');
 for ($tries = 0; $schedule()['state'] === RenewalState::Waiting && $tries < 5; $tries++) { $scan(); }
-same([[false, 'stopped', DomainPage::autoPayWord(false, 'stopped'), ['stopped']], RenewalState::Stopped, 'pending'], [$answer(), $schedule()['state'], $invoice->fresh()->status], 'The last decline ends the tries');
+same([[false, false, DomainPage::autoPayWord(false), [false]], RenewalState::Stopped, 'pending'], [$answer(), $schedule()['state'], $invoice->fresh()->status], 'The last decline ends the tries');
 echo "paired case: renewal authority context, recheck, calendar, Auto-renew Off and unbound\n";
 $nativeSuccessful = true;

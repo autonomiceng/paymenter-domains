@@ -13,6 +13,7 @@
     $authCode = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::authCode($domain, $support);
     $sheet = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($domain, $support);
     $sections = array_map(array_keys(...), $sheet->rows);
+    $payNotice = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::payNotice($domain, $sheet);
     $reason = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::statusReason($domain, $notice, $sheet);
     $state = \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::labelled($sheet->status ?? $domain->status, $reason);
     if ($authCode) { $sections += ['Registration' => []]; }
@@ -42,14 +43,14 @@
 <x-slot:actions>
 @isset($domain->actions['cancel'])<button class="domains-btn domains-btn--outline-danger domains-btn--sm" type="submit" form="cancel-order" data-domains-key="cancel_order">Cancel order</button>@endisset
 @if ($domain->departureSuspected && isset($sections['Registration']) && in_array('auto_renew', $sections['Registration'], true))<button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" data-domains-key="renew" aria-disabled="true" aria-describedby="departure-pause">Renew now</button>
-@elseif ($sheet->head === 'pay')<a class="domains-btn domains-btn--primary domains-btn--sm" data-domains-key="pay" href="{{ $domain->invoiceLink['url'] }}?pay=1">{{ ($domain->invoiceLink['shared'] ?? false) ? 'Pay invoice ·' : 'Pay' }} {{ $domain->invoiceLink['left'] ?? 'invoice' }}</a>
+@elseif ($sheet->head === 'pay')@unless ($payNotice['action'] ?? null)<a class="domains-btn domains-btn--primary domains-btn--sm" data-domains-key="pay" href="{{ $domain->invoiceLink['url'] }}?pay=1">Pay</a>@endunless
 @elseif ($sheet->head === 'keep_support')<a class="domains-btn domains-btn--secondary domains-btn--sm" data-domains-key="keep_support" href="{{ $support }}">Ask support to keep this domain</a>
 @elseif ($sheet->head === 'renew')<a class="domains-btn domains-btn--secondary domains-btn--sm" data-domains-key="renew" data-dialog-open href="{{ $domain->actions['show'] }}?edit=renew#edit-renew">Renew now</a>@endif</x-slot:actions>
 </x-domains::customer.head>
 @if ($domain->departureSuspected)<p class="domains-hint" id="departure-pause">Renewal and changes are paused while we check whether this domain moved. @include('domains::partials.contact-support')</p>@endif
 @include('domains::partials.notices', ['fieldKeys'=>['target','nameservers','contact','dns','srv','ds','glue']])
 @if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']" :state="$notice['state'] ?? null">{{ $notice['text'] }}</x-domains::customer.notice>@endif
-@if ($cardWarning = \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::cardWarning($domain))<x-domains::customer.notice tone="warn">{{ $cardWarning }}@isset($domain->actions['autoPay']) Replace it in <a class="domains-a" href="{{ $domain->actions['autoPay'] }}">Payment methods</a>.@endisset</x-domains::customer.notice>@endif
+@if ($payNotice)<x-domains::customer.notice :tone="$payNotice['tone']" :action="$payNotice['action']">{{ $payNotice['text'] }}</x-domains::customer.notice>@endif
 <x-domains::customer.split>
 @if ($unpaid)
 <x-domains::customer.section id="domain-order" :title="$domain->order['kind'] === 'transfer' ? 'Domain transfer' : 'Domain registration'">

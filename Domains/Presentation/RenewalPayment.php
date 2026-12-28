@@ -29,7 +29,7 @@ final class RenewalPayment
     /** The card of a planned Auto Pay charge as the host describes it (config domains.renewal_card): its name, and a warning when it may be declined. */
     private static function plannedCard(OwnedDomain $domain): array
     { return $domain->autoPayCovers ? $domain->invoiceLink['collection']['card'] ?? [] : []; }
-    /** Why the planned charge may be declined, said under the head where the invoice and its Auto Pay day are. */
+    /** Why the planned charge may be declined, for the notice that holds Pay (DomainPage::payNotice). */
     public static function cardWarning(OwnedDomain $domain): ?string
     { return self::plannedCard($domain)['warning'] ?? null; }
     /** The customer turned Auto-renew off and we paused renewal invoices, so turning it on would do nothing yet. */
