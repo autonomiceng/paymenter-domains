@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
 use App\Models\{Service,User};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Profiles,RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates,OwnedDomains};
@@ -70,6 +70,11 @@ final class Reads
         $last = DomainStates::lastPayment($op,$domain,$now);
         return ['domain'=>$domain->domain,'last_payment'=>$last,'near'=>DomainStates::near($last,$now),'agreement_id'=>$domain->service?->billing_agreement_id];
     }
+
+    /** Whether only a payment pause keeps Auto Pay from this renewal invoice, as the domain page says. False for a renewal it may not collect,
+     * such as one the customer asked for. The whole permission check runs, so ask only while the gateway takes no payments. */
+    public static function autoPayPaused(int $invoiceId): bool
+    { return (new AutoPayAuthorization(app(Clock::class)))->answer($invoiceId)['paused']; }
 
     /** Any of these native services is a Domains holding, whatever its state. */
     public static function hasHoldingForServices(array $serviceIds): bool { return Domain::whereIn('service_id',$serviceIds)->exists(); }

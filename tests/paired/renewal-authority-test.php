@@ -13,7 +13,7 @@ use App\Models\{BillingAgreement, Gateway};
 use Illuminate\Support\Facades\{Exceptions, Mail, Queue};
 use Paymenter\Extensions\Gateways\AeStripe\DomainsRenewal;
 use Paymenter\Extensions\Gateways\AeStripe\Payments\{Attempt, RenewalState};
-use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, Reads, RenewalAuthority};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, OwnerAutoRenew};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -114,8 +114,9 @@ same([['create'], [], null, 'cancelled', false, 1], [$sent, $schedule(), Attempt
 require dirname(__DIR__, 2).'/Domains/routes/owned.php'; app('router')->getRoutes()->refreshNameLookups();
 $owner->set($user, $domain->id, true); $invoice = $billing->invoice($domain->id);
 $staff = staffUser(['admin.domains.view']);
-$answer = static function () use ($domain, $clock, $staff): array {
+$answer = static function () use ($domain, $clock, $staff, $invoice): array {
     $page = (new OwnedDomains($clock, new OwnerPorts))->present($domain->fresh());
+    same($page->invoiceLink['auto_pay_paused'] ?? false, Reads::autoPayPaused((int) $invoice->id), 'A host reads the answer the page gives');
     auth()->setUser($staff); $renewal = DomainDecisions::for($domain->fresh())['Renewal']['sub']; auth()->forgetUser();
     $said = array_filter([false, true], static fn ($paused) => str_contains($renewal, DomainPage::autoPayWord(false, $paused)));
     return [$page->autoPayCovers, $page->invoiceLink['auto_pay_paused'] ?? null, DomainPage::slots($page, null, null)['auto_pay']['value'], array_values($said)];

@@ -216,7 +216,7 @@ $epochResults['refusal']=[$di->fresh()->status,count(DomainRenewalGateway::$call
 $asked=$holder('asked');$askedBill=$billing->invoice($asked->id,$user);
 $pausedFor=static fn()=>(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($asked->fresh());
 DomainRenewalGateway::$paused=true;$page=$pausedFor();
-same([(int)$askedBill->id,false,false],[$page->invoiceLink['id'],$page->autoPayCovers,$page->invoiceLink['auto_pay_paused']],'A renewal the customer asked for is not paused');
+same([(int)$askedBill->id,false,false,false],[$page->invoiceLink['id'],$page->autoPayCovers,$page->invoiceLink['auto_pay_paused'],\Paymenter\Extensions\Servers\Domains\Contracts\Reads::autoPayPaused((int)$askedBill->id)],'A renewal the customer asked for is not paused');
 same($says('off'),$said($asked),'Staff read the same answer for it');DomainRenewalGateway::$paused=false;
 DomainRenewalGateway::$mode='paid'; $count=count(DomainRenewalGateway::$calls);
 $unsupported=$holder('unsupported'); $otherGateway=Gateway::create(['name'=>'Other','extension'=>'OtherSaved','type'=>'gateway','enabled'=>true]);
