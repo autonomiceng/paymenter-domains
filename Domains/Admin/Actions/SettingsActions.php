@@ -442,12 +442,14 @@ final class SettingsActions
             [$reason,$step]=RegistrarFacts::refusedLogin((string)Account::where('server_id',$server)->value('registrar_key'),$refusal);
             Notification::make()->danger()->title("Couldn't sync prices")->body(RegistrarFacts::linked($reason.' '.($step??'Edit API credentials.'),'Edit API credentials',$server))->send();return;
         }
+        // The last failure before this read: the new read can fail before the page looks again.
+        $failed=StaffCatalogue::routed()?->progress($server)['failed_at']??null;
         SettingsCatalogue::queueSync((int)Auth::id(),$server,$key);
         $progress=StaffCatalogue::routed()?->progress($server);
         $failure=$progress['failure']??null;
         $due=$progress['due_at']??null;
         $now=app(Clock::class)->now()->getTimestamp();
-        if($due!==null||$failure===null){$page->priceReads[$server]=['started'=>$now,'failed'=>$progress['failed_at']??null];}
+        if($due!==null||$failure===null){$page->priceReads[$server]=['started'=>$now,'failed'=>$failed];}
         if($failure!==null&&($due===null||$due>$now)){
             $next=$due===null?(TldFacts::syncStep($failure)?:'Check this registrar account on Registrars.'):'Next update '.StaffTime::at((int)$due).'.';
             $cause=strtok(TldFacts::currentCause($server,$failure),'.');

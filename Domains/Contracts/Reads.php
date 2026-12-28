@@ -72,11 +72,11 @@ final class Reads
     }
 
     /** The unpaid renewal on this invoice that the owner ordered before its bill was due to come: its domain and the expiry it keeps
-     * when the invoice is cancelled. Null for a scheduled renewal and any other invoice. @return ?array{domain:string,expires:string} */
+     * when the invoice is cancelled. A part payment leaves it unpaid. Null for a scheduled renewal and any other invoice. @return ?array{domain:string,expires:string} */
     public static function earlyRenewal(int $invoiceId): ?array
     {
-        $op = Operation::where(['invoice_id'=>$invoiceId,'action'=>'renew','state'=>'waiting'])->with('domain')->first();
-        if (!$op || RenewalCycles::early($op) === null) { return null; }
+        $op = Operation::where(['invoice_id'=>$invoiceId,'action'=>'renew','state'=>'waiting'])->with('domain','invoice')->first();
+        if ($op?->invoice?->status !== 'pending' || RenewalCycles::early($op) === null) { return null; }
         return ['domain'=>$op->domain->domain,'expires'=>$op->base_expires_at->format('Y-m-d')];
     }
 

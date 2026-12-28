@@ -240,15 +240,18 @@ class Storefront
         AccountPageReads::during(function () use ($names, $transferOnly, $answers, &$results, &$groups): void {
             $asked = [];
             foreach ($names as $key => [$input]) {
-                try { $asked[$key] = self::named($input); } catch (\Throwable $error) { $results[$key] = $error; }
+                try {
+                    $read = self::named($input);
+                    // Whatever a live transfer check finds, or fails to find, is newer than what the last search kept.
+                    if ($transferOnly && $answers === null) { $this->forgetAnswer($read[0]); }
+                    $asked[$key] = $read;
+                } catch (\Throwable $error) { $results[$key] = $error; }
             }
             try { $shop = $this->shop(array_values(array_unique(array_column($asked, 1)))); }
             catch (\Throwable $error) { $results += array_fill_keys(array_keys($asked), $error); return; }
             foreach ($asked as $key => [$name, $ending]) {
                 try {
-                    // Whatever a live transfer check finds, or fails to find, is newer than what the last search kept.
-                    if ($transferOnly && $answers === null) { $this->forgetAnswer($name); }
-                    $row = $this->prepare($name, $ending, $shop, $transferOnly, $names[$key][1] && !$transferOnly);
+                    $row = $this->prepare($name, $ending, $shop, $transferOnly, $names[$key][1] && !$transferOnly, $answers);
                     if ($row instanceof \Closure || !isset($row['read'])) { $results[$key] = $row; continue; }
                     $kept = $answers?->availability($row['read']['selection']->fingerprint, $name);
                     if ($kept === null) { $groups[$row['read']['selection']->serverId][$key] = $row['read']; continue; }
@@ -339,7 +342,7 @@ class Storefront
     }
 
     /** The result decided before any registrar read, ['read' => what the availability read needs], or the transfer check still to run. $shop is shop() of its ending. */
-    private function prepare(string $name, string $ending, array $shop, bool $transferOnly, bool $suggestion): array|\Closure
+    private function prepare(string $name, string $ending, array $shop, bool $transferOnly, bool $suggestion, ?SearchAnswers $answers = null): array|\Closure
     {
         $base = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending)-1), 'tld' => $ending, 'status' => 'taken',
             'testEnvironment' => ($shop['environments'][$ending] ?? null) === 'test'];
@@ -357,7 +360,7 @@ class Storefront
         }
         $offers = $this->registerOffers($display);
         if (!$offers && !$transfer) { return [...$base, 'status' => 'held']; }
-        if (!$offers) { return $suggestion ? [...$base, 'status' => 'held'] : fn () => $this->transferResult($name, $transfer, $base, $transferOnly); }
+        if (!$offers) { return $suggestion ? [...$base, 'status' => 'held'] : fn () => $this->transferResult($name, $transfer, $base, $transferOnly, answers: $answers); }
         return ['read' => ['name' => $name, 'base' => $base, 'offers' => $offers, 'transfer' => $transfer, 'suggestion' => $suggestion,
             'selection' => reset($offers)['selection']]];
     }

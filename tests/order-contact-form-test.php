@@ -150,6 +150,8 @@ $contact['address1']='43 Account Street';Illuminate\Support\Once::flush();
 Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class)->set('use_credits',false)
     ->call('checkout',['contact'=>$contact,'save_account'=>true])->assertHasNoErrors();
 same(['address'=>'43 Account Street','phone'=>'+1.2065550142','phone_ext'=>'+1.2065550142 ext 7'],$user->properties()->whereIn('key',['address','phone','phone_ext'])->orderBy('key')->pluck('value','key')->all(),'An address-only save keeps the extension');
+OrderContact::saveAccount($user,ContactDetails::collect($user)['registrant'],str_repeat(' ',64).'(206) 555-0142 x7 ');
+same('+1.2065550142 ext 7',$user->properties()->where('key','phone_ext')->value('value'),'Spaces around the typed phone keep the extension');
 $user->properties()->where('key','phone')->update(['value'=>'+1.2065550143']);
 same('+1.2065550143',ContactDetails::draft($user)['phone'],"An earlier number's extension is not shown beside a new one");
 same([], $state->calls, 'Inline contact recovery performs no direct provider sends');
