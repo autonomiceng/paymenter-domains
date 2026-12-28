@@ -49,12 +49,12 @@ try{$confirm($a);}catch(DomainException $e){same(\Paymenter\Extensions\Servers\D
 finally{DB::table($intentTable)->where('user_id',$owner->id)->delete();}
 expect($blocked,'Marked owner cannot confirm valid adoption');same(0,Domain::count(),'Marked adoption creates no holding');same($before,scenarioMoney(),'Marked adoption preserves native money');
 
-$refuse(fn () => $confirm($a, $other), 'Another actor cannot use request key', 'Import request changed. Check the domain again.');
-$refuse(fn () => $confirm($a, digest: str_repeat('f', 64)), 'Digest change refused', 'Import request changed. Check the domain again.');
+$refuse(fn () => $confirm($a, $other), 'Another actor cannot use request key', 'Import request changed. Review the import again.');
+$refuse(fn () => $confirm($a, digest: str_repeat('f', 64)), 'Digest change refused', 'Import request changed. Review the import again.');
 $clock->time = (new DateTimeImmutable($a->evidence['read_started_at']))->modify('+120 seconds');
-$refuse(fn () => $confirm($a), 'Evidence expires at 120 seconds', 'Details changed or expired. Check the domain again.');
+$refuse(fn () => $confirm($a), 'Evidence expires at 120 seconds', 'Details changed or expired. Review the import again.');
 $clock->time = (new DateTimeImmutable($a->evidence['read_started_at']))->modify('-1 second');
-$refuse(fn () => $confirm($a), 'Future evidence refused', 'Details changed or expired. Check the domain again.');
+$refuse(fn () => $confirm($a), 'Future evidence refused', 'Details changed or expired. Review the import again.');
 $clock->time = new DateTimeImmutable('2026-10-19T00:00:00Z');
 foreach ($permissions as $permission) {
     DB::table('roles')->where('id', $staff->role_id)->update(['permissions' => json_encode(array_values(array_diff($permissions, [$permission])))]);
@@ -66,7 +66,7 @@ foreach ([['orders', $order->id, 'user_id', $other->id], ['services', $service->
     ['services', $service->id, 'status', 'suspended'], ['services', $service->id, 'quantity', 2], ['services', $service->id, 'expires_at', '2027-10-20'],
     ['domains_prices', Price::where('server_id', $tld->server_id)->where('action', 'renew')->sole()->id, 'revision', 999]] as [$table, $id, $field, $value]) {
     $old = DB::table($table)->where('id', $id)->value($field); DB::table($table)->where('id', $id)->update([$field => $value]);
-    $refuse(fn () => $confirm($a), 'Changed '.$table.'.'.$field.' refused', $table === 'domains_prices' ? 'Details changed or expired. Check the domain again.' : ($field === 'status' ? 'mapping_unconfirmed' : 'Holding native authority changed.'));
+    $refuse(fn () => $confirm($a), 'Changed '.$table.'.'.$field.' refused', $table === 'domains_prices' ? 'Details changed or expired. Review the import again.' : ($field === 'status' ? 'mapping_unconfirmed' : 'Holding native authority changed.'));
     DB::table($table)->where('id', $id)->update([$field => $old]);
 }
 $settings = $service->product->server->settings()->where('key', 'domains_credentials')->sole();
@@ -94,10 +94,10 @@ DB::table('domains_domains')->where('id', $collision->id)->delete();
 $payloads = $wire->payloads;
 foreach ($payloads as $key => $value) { $wire->payloads[$key] = str_replace(['10/19/2027', '11:14:00 PM'], ['10/18/2026', '5:00:30 PM'], $value); }
 $expiring = $preview(); $clock->time = $clock->time->modify('+60 seconds');
-$refuse(fn () => $confirm($expiring), 'Registrar expiry crossing inside preview lifetime refused', 'Details changed or expired. Check the domain again.');
+$refuse(fn () => $confirm($expiring), 'Registrar expiry crossing inside preview lifetime refused', 'Details changed or expired. Review the import again.');
 $clock->time = new DateTimeImmutable('2026-10-19T00:00:00Z'); $wire->payloads = $payloads;
 $wire->payloads['GetRenew'] = '<auto-renew>true</auto-renew>';
-$refuse(fn () => $confirm($a), 'Registrar auto-renew changed after review', 'Details changed or expired. Check the domain again.');
+$refuse(fn () => $confirm($a), 'Registrar auto-renew changed after review', 'Details changed or expired. Review the import again.');
 $wire->payloads = $payloads;
 $wire->during = static fn () => expect(DB::transactionLevel() === 0, 'Confirmation provider read is outside locks');
 $before = scenarioMoney(); $calls = count($wire->calls); $ops = Operation::count(); $nativeIds = [$order->id, $service->id, $owner->id, $product->id, $plan->id];

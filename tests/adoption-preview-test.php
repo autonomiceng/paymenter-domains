@@ -6,6 +6,7 @@ require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/adoption-preview.php';
 require_once __DIR__.'/Support/fixture-cases.php';
+require_once __DIR__.'/Support/observation-work.php';
 use App\Models\{Invoice, Order, Server, Service, ServiceCancellation};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -126,7 +127,7 @@ same('ready', $reader->preview($target, $context)->code, 'Existing bound definit
 $before = count($wire->calls);
 DB::transaction(function () use ($reader, $target, $context): void { try { $reader->preview($target, $context); expect(false, 'Outer transaction forbidden'); } catch (LogicException) {} });
 same($before, count($wire->calls), 'No provider read under caller locks');
-// TEST rehearsal remains non-confirmable even for a staff role with every writer permission.
+// A registrar sandbox alone says nothing about whether the customer could be billed for real.
 $commit = new \Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionCommit($mapping, $bindings, $clock);
 DB::table('roles')->where('id',$staff->role_id)->update(['permissions'=>json_encode($commit::PERMISSIONS)]);
 config(['domains.adoption.enabled'=>true]); staffPanel();
@@ -138,7 +139,43 @@ foreach ($page->get('accounts') as $_) { $page->call('scan'); }
 $page->call('choose',$binding->serverId,'example.com')->set('reason','Synthetic TEST rehearsal')->call('check')->assertSet('review.details.test_only',true);
 $before=[Domain::count(),count($wire->calls)]; $denied=false;
 try { $commit->confirm($page->get('ticket'),$staff); } catch (\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRefused) { $denied=true; }
-expect($denied,'Writer refuses TEST review'); same($before,[Domain::count(),count($wire->calls)],'TEST confirm reads and writes nothing');
+expect($denied,'Writer refuses test imports without verified test payments'); same($before,[Domain::count(),count($wire->calls)],'TEST confirm reads and writes nothing');
+};
+$cases['test_import']=static function()use($fixture):void {extract($fixture);
+    config(['domains.adoption.enabled'=>true, 'domains.test_payments'=>true]);
+    \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
+    $bindings->setProcessing($binding->serverId, true, syntheticActivation());
+    $commit = new \Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionCommit($mapping,$bindings,$clock);
+    DB::table('roles')->where('id',$staff->role_id)->update(['permissions'=>json_encode([...$commit::PERMISSIONS,'admin.orders.create','admin.services.create'])]);
+    staffPanel();
+    app()->instance(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionReader::class,$reader);
+    app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
+    app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);
+    app()->instance($commit::class,$commit);
+    $wire->payloads['GetDomains'] = '<GetDomains><tab>IOwn</tab><Result>True</Result><domain-list>
+        <domain><sld>example</sld><tld>com</tld><expiration-date>10/19/2027</expiration-date></domain></domain-list>
+        <StartPosition>1</StartPosition><EndPosition>1</EndPosition><NextRecords>0</NextRecords><DomainCount>1</DomainCount></GetDomains>';
+    $page=\Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\AdoptDomain::class);
+    foreach ($page->get('accounts') as $_) { $page->call('scan'); }
+    $page->call('choose',$binding->serverId,'example.com')->set('reason','Checked original order')->call('check')->assertSet('review.details.test_only',true);
+    $last = fn () => \Paymenter\Extensions\Servers\Domains\Holding\Adoption\ImportInventory::lastCheck(Account::where('server_id',$binding->serverId)->sole());
+    same(1,$last()['count'],'Listed service counted before import');
+    $ticket=$page->get('ticket');
+    $other=Account::where('registrar_key','namesilo');
+    $other->update(['environment'=>'live']);
+    try { $commit->confirm($ticket,$staff); throw new RuntimeException('Allowed a test import after a live account appeared'); }
+    catch (\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRefused) {}
+    $other->update(['environment'=>'test']);
+    $page->call('mountAction','confirm',[],['schemaComponent'=>'content.importActions'])->assertHasNoErrors();
+    $d=Domain::sole();
+    same(0,$last()['count'],'Import removes a listed name from the count');
+    same([$d->id,$service->id,$owner->id,'test','active'],[$page->get('adoptedId'),$d->service_id,$d->user_id,$d->snapshot['holding']['environment'],$service->fresh()->status],
+        'The test shop assigns the reviewed service with test provenance');
+    same([0,0],[Invoice::count(),Operation::count()],'No invoice or registrar order on test import');
+    $observer=new \Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation($bindings,$clock,
+        new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock));
+    observationFixtureScheduler($observer,$clock,$fixturePorts)->tick(2);
+    same($d->domain,$d->fresh()->observation['facts']['name']??null,'A confirmed test import participates in normal sync');
 };
 // Adoption native route, invoice history, calendar and synthetic live site guards.
 $cases['guards']=static function()use($fixture):void {extract($fixture);

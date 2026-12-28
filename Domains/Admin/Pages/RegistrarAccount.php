@@ -23,6 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SiteSettingMissing;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\ImportInventory;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, RegistrarFacts, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{DetailPage,Section};
@@ -203,6 +204,7 @@ class RegistrarAccount extends DetailPage
             $control = $isSwitch ? ($r['buttons'][0] ?? ($r['action'] ? $this->setup($r['action']) : null)) : null;
             [, $link] = RegistrarRows::line($r['cause'] ?? null, 'row');
             $row = RegistrarRows::row($r, $isSwitch ? $r['also'] ?? [] : [...$this->side($r), $link], $control !== null && $control->isVisible() ? $control : null);
+            if ($r['label'] === 'Domains') { $row->named('account-domains'); }
             // Checking the balance or syncing prices calls the registrar, so the notice blocks both.
             if ($this->pause !== null && in_array($r['label'], [self::AVAILABLE, 'TLD prices'], true) && $r['buttons'][0]->isVisible()) { $row->blockedBy($this->pause); }
             if ($r['label'] === self::AVAILABLE) { $row->key('balance')->target(request()->query('review') === 'balance'); }
@@ -259,10 +261,20 @@ class RegistrarAccount extends DetailPage
         try { $domains = DomainResource::getUrl('index', ['filters' => ['server_id' => ['value' => (string) $s->id]]]); } catch (\Throwable) { $domains = null; }
         $count = Domain::where('server_id', $s->id)->count();
         $buttons = $count === 0 ? [] : [self::named(Sheet::go('view_domains', 'View', $domains), 'View domains')];
+        $value = $count.' in the shop';
+        $when = null;
         if ($domains !== null && Staff::can(Staff::ADOPT_PREVIEW)) {
+            $check = ImportInventory::lastCheck($a);
+            $left = $check['count'] ?? null;
+            if ($left !== null) {
+                $value .= $left ? ' · '.$left.' to import' : ($check['blocked'] ? ' · '.$check['blocked'].' blocked' : ' · Nothing to import');
+                $when = 'Checked '.StaffTime::at($check['at']).'.';
+            } else {
+                $when = $check ? "Couldn't check for imports." : 'Imports haven’t been checked yet.';
+            }
             $buttons[] = Sheet::go('adopt', 'Import domains', DomainResource::getUrl('adopt', ['account'=>$s->id]));
         }
-        return [...$rows, [...self::fact('Domains', (string) $count), 'buttons' => $buttons], ...$requests];
+        return [...$rows, [...self::fact('Domains', $value, $when), 'buttons' => $buttons], ...$requests];
     }
     private function balanceRows(Account $a): array
     {

@@ -18,12 +18,14 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{RefusalCode, Review, StaffContext, Target};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, State};
+use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, StaffTime, State};
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices;
-use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionDraft, AdoptionReader, AdoptionRefused, AdoptionRenewalEligibility, ImportInventory};
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionDraft, AdoptionReader, AdoptionRefused, AdoptionRenewalEligibility, AdoptionSite, ImportInventory};
 
 class AdoptDomain extends Page
 {
@@ -38,18 +40,31 @@ class AdoptDomain extends Page
     #[Locked] public ?int $adoptedId = null;
     #[Locked] public ?string $refusal = null;
     public ?string $customer = null;
+    public ?string $originalOrderDate = null;
     public string $reason = '';
     public bool $stop = false;
     public bool $standard = false;
 
-    public function getTitle(): string { return 'Import domains'; }
-    public function getBreadcrumb(): string { return $this->getTitle(); }
-    private function canConfirm(): bool
+    public function getTitle(): string
+    { return $this->ticket ? 'Review import' : ($this->target ? 'Import domain' : 'Import domains'); }
+    public function getBreadcrumb(): string { return 'Import domains'; }
+
+    private function blocked(): ?string
     {
-        return !$this->review['details']['test_only'] && config('domains.adoption.enabled', false) === true
-            && collect(AdoptionCommit::PERMISSIONS)->every(fn ($p) => Staff::can($p))
-            && ($this->target['service'] || AdoptionDraft::allowed(Staff::viewer(Auth::user())));
+        $r = $this->review['details'];
+        if ($r['test_only'] && (!($r['test_import_allowed'] ?? false) || !AdoptionSite::allows($r['environment']))) {
+            return 'To import a test domain, use a shop with test payments and only test registrar accounts.';
+        }
+        if (config('domains.adoption.enabled', false) !== true) { return 'Imports are off. Ask the site administrator to turn them on.'; }
+        if (!collect(AdoptionCommit::PERMISSIONS)->every(fn ($p) => Staff::can($p))
+            || (!$this->target['service'] && !AdoptionDraft::allowed(Staff::viewer(Auth::user())))) {
+            return 'Your role can only review this import. Ask the site administrator for permission to import.';
+        }
+        return null;
     }
+
+    private function today(): string
+    { return app(Clock::class)->now()->setTimezone(StaffTime::zone())->format('Y-m-d'); }
 
     public function mount(): void
     {
@@ -91,10 +106,16 @@ class AdoptDomain extends Page
         $group = $this->accounts[$id] ?? abort(422);
         $this->reset('adoptedId', 'refusal');
         $inventory = app(ImportInventory::class);
-        unset($group['names'], $group['error']);
+        unset($group['names'], $group['error'], $group['unsupported']);
         try { $group['names'] = $inventory->scan($id); }
-        catch (\BadMethodCallException) { $group['error'] = 'Not supported by this registrar.'; }
+        catch (\BadMethodCallException) {
+            $registrar = RegistrarFacts::account($id)?->registrar_key;
+            $group['unsupported'] = true;
+            $group['error'] = $registrar && !app(AccountBindings::class)->hasRegistrar($registrar)
+                ? RegistrarFacts::off($registrar) : 'Not supported by this registrar.';
+        }
         catch (\Throwable $e) { $this->diagnostic($e, 'inventory'); $group['error'] = "Couldn't get the full list."; }
+        $group['checked'] = app(Clock::class)->now()->getTimestamp();
         $this->accounts[$id] = $group;
         $pending = $this->pending();
         $this->rows = $inventory->unmatched(array_diff_key($this->accounts, $pending));
@@ -102,6 +123,7 @@ class AdoptDomain extends Page
         // Keep all claims until the last account has had a chance to report a duplicate.
         if (!$pending) {
             foreach ($this->accounts as $id => $group) {
+                $inventory->remember($id, $group, $this->rows[$id] ?? []);
                 $this->accounts[$id]['names'] = array_intersect_key($group['names'] ?? [], $this->rows[$id] ?? []);
             }
         }
@@ -114,14 +136,16 @@ class AdoptDomain extends Page
         abort_unless($row && !$row['problem'] && !$this->target && !$this->pending(), 422);
         $this->reset('adoptedId', 'refusal', 'review');
         $this->target = compact('account', 'name') + $row;
+        $this->js('window.scrollTo(0,0)');
         unset($this->cachedSchemas['content']);
     }
 
     public function cancel(): void
     {
-        if (!$this->ticket) { $this->reset('target', 'reason', 'customer', 'stop'); }
+        if (!$this->ticket) { $this->reset('target', 'reason', 'customer', 'originalOrderDate', 'stop'); }
         $this->reset('review', 'ticket', 'standard', 'refusal');
         $this->resetValidation();
+        $this->js('window.scrollTo(0,0)');
         unset($this->cachedSchemas['content']);
     }
 
@@ -130,13 +154,17 @@ class AdoptDomain extends Page
         $t = $this->target;
         abort_unless($t && !$this->ticket, 422);
         $this->validate(['reason' => ['required', 'max:500', 'regex:'.StaffReason::SINGLE_LINE]]
-            + ($t['service'] ? [] : ['customer' => ['required', 'integer', 'min:1', 'exists:users,id']]),
-            ['reason.required' => 'Enter how you verified ownership.', 'customer.required' => 'Choose a customer.']);
+            + ($t['service'] ? ['originalOrderDate' => 'prohibited'] : [
+                'customer' => ['required', 'integer', 'min:1', 'exists:users,id'],
+                'originalOrderDate' => ['nullable', 'date_format:Y-m-d', 'after:1970-01-01', 'before_or_equal:'.$this->today()],
+            ]),
+            ['reason.required' => 'Enter how you verified ownership.', 'customer.required' => 'Choose a customer.',
+                'originalOrderDate.date_format' => 'Enter a valid order date.', 'originalOrderDate.before_or_equal' => 'Choose today or an earlier date.']);
         $this->reset('refusal', 'standard');
         try {
             $target = new Target($t['name'], $t['service'], $t['customer'] ?? (int) $this->customer, $t['account'],
                 Environment::from($this->accounts[$t['account']]['environment']));
-            $context = new StaffContext((int) Auth::id(), trim($this->reason), $this->stop);
+            $context = new StaffContext((int) Auth::id(), trim($this->reason), $this->stop, $this->originalOrderDate ?: null);
             $result = app(AdoptionReader::class)->preview($target, $context);
             if ($result->code === Review::READY) {
                 $this->review = $result->jsonSerialize(); $this->ticket = $result->ticket();
@@ -148,7 +176,7 @@ class AdoptDomain extends Page
 
     public function confirm(): void
     {
-        abort_unless($this->ticket && $this->canConfirm(), 403);
+        abort_unless($this->ticket && $this->blocked() === null, 403);
         try {
             $d = app(AdoptionCommit::class)->confirm($this->ticket, Auth::user(),
                 $this->standard && Review::renewalCase($this->review['details']) === 'unproven');
@@ -157,7 +185,7 @@ class AdoptDomain extends Page
         }
         $this->adoptedId = (int) $d->id;
         unset($this->accounts[$d->server_id]['names'][$d->domain], $this->rows[$d->server_id][$d->domain]);
-        $this->reset('target', 'reason', 'customer', 'stop', 'standard', 'ticket');
+        $this->reset('target', 'reason', 'customer', 'originalOrderDate', 'stop', 'standard', 'ticket');
         $this->js('window.scrollTo(0,0)');
         unset($this->cachedSchemas['content']);
     }
@@ -189,7 +217,7 @@ class AdoptDomain extends Page
     private static function refused(\Throwable $e): string
     {
         return match ($e instanceof AdoptionRefused ? $e->reason : null) {
-            RefusalCode::VerificationChanged, RefusalCode::RequestChanged => 'Not imported: the check expired or a detail changed. Nothing was changed or charged. Check the domain again.',
+            RefusalCode::VerificationChanged, RefusalCode::RequestChanged => 'Not imported: the check expired or a detail changed. Nothing was changed or charged. Review the import again.',
             RefusalCode::Permission => 'Not imported: your role is missing a permission. Nothing was changed or charged. Ask the site administrator to check your role.',
             RefusalCode::ResultReview, RefusalCode::IdentityReview, RefusalCode::HoldingReview => 'Not imported: saved records for this name do not match this check. Nothing was changed or charged. Check the domain before you try again.',
             RefusalCode::Disabled => 'Not imported: import is off on this site. Nothing was changed or charged. Ask the site administrator.',
@@ -208,6 +236,11 @@ class AdoptDomain extends Page
     public function content(Schema $schema): Schema
     {
         if ($this->ticket) { return $schema->components([Sheet::single($this->summary())]); }
+        if ($this->target) {
+            $id = $this->target['account'];
+            return $schema->components([Sheet::single([Sheet::section($this->target['name'], $this->fields(),
+                $this->accounts[$id]['label'], key: 'account'.$id)])]);
+        }
         $sections = [];
         $pending = $this->pending();
         $owners = collect($this->rows)->flatMap(fn ($group) => array_column($group, 'customer'))->filter()->unique();
@@ -217,37 +250,34 @@ class AdoptDomain extends Page
         elseif (!$pending && !array_filter($this->rows) && !array_column($this->accounts, 'error')) {
             $sections[] = self::line('empty', 'No domains to import from '.collect($this->accounts)->pluck('label')->join(', ', ' or ').'.');
         } else {
-            $query = $this->target ? '' : strtolower(trim($this->domainSearch));
+            $query = strtolower(trim($this->domainSearch));
             $found = false;
-            if (!$this->target) {
-                $sections[] = TextInput::make('domainSearch')->label('Search domains to import')->hiddenLabel()
-                    ->placeholder('Search domains to import')->prefixIcon('heroicon-m-magnifying-glass')
-                    ->live(debounce: 250)->extraFieldWrapperAttributes(['class'=>'domains-import-search']);
-            }
+            $sections[] = TextInput::make('domainSearch')->label('Search domains to import')->hiddenLabel()
+                ->placeholder('Search domains to import')->prefixIcon('heroicon-m-magnifying-glass')
+                ->live(debounce: 250)->extraFieldWrapperAttributes(['class'=>'domains-import-search']);
             foreach ($this->accounts as $id => $group) {
                 $rows = [];
                 if (isset($pending[$id])) { $rows[] = Row::notice('loading-'.$id, Value::state(State::Checking, Reader::Staff)); }
                 if ($error = $group['error'] ?? null) {
-                    $rows[] = Row::notice('failed-'.$id, Value::warning($error), $this->target ? null : Sheet::button(Action::make('retry'.$id)->label('Try again')->action(fn () => $this->scan($id))))->named('inventory-retry');
+                    $rows[] = !empty($group['unsupported']) ? self::line('failed-'.$id, $error)->named('import-warning')
+                        : Row::notice('failed-'.$id, Value::warning($error), Sheet::button(Action::make('retry'.$id)->label('Try again')->action(fn () => $this->scan($id))))->named('inventory-retry');
                 }
                 $index = 0;
                 foreach ($this->rows[$id] ?? [] as $name => $row) {
                     $key = 'choose'.$id.'_'.($index++);
                     if ($query !== '' && !str_contains(strtolower($name), $query)) { continue; }
                     $found = true;
-                    $open = ($this->target['account'] ?? null) === $id && $this->target['name'] === $name;
-                    $label = $row['service'] ? 'Check domain' : 'Choose customer';
-                    $button = $pending || $this->target || $row['problem'] ? null : Sheet::button(Action::make($key)->label($label)
-                        ->extraAttributes(['aria-label' => $label.' for '.$name])->action(fn () => $this->choose($id, $name)));
+                    $button = $pending || $row['problem'] ? null : Sheet::button(Action::make($key)->label('Import')
+                        ->extraAttributes(['aria-label' => 'Import '.$name])->action(fn () => $this->choose($id, $name)));
                     $expiry = $row['day'] ? 'Expires '.Fact::day($row['day'])->text : null;
-                    $rows[] = Row::noticeText($key, Value::fact(Fact::host($name) ?? Fact::entered($name), $expiry), $button)->named('inventory');
-                    if ($row['problem']) { $rows[] = self::line($key.'-problem', $row['problem']); }
-                    elseif ($row['service']) {
+                    $note = $row['problem'];
+                    if (!$note && $row['service']) {
                         $owner = $labels[$row['customer']] ?? null;
                         $label = $owner ? $owner->name.', '.$owner->email : 'Customer #'.$row['customer'];
-                        $rows[] = self::line($key.'-owner', $label.' · Service #'.$row['service']);
+                        $note = $label.' · Service #'.$row['service'];
                     }
-                    if ($open) { array_push($rows, ...$this->fields()); }
+                    $nameFact = $note ? Fact::lines([$name, $note]) : (Fact::host($name) ?? Fact::entered($name));
+                    $rows[] = Row::noticeText($key, Value::fact($nameFact, $expiry), $button)->named('inventory');
                 }
                 if (!$rows && $query !== '') { continue; }
                 $sections[] = Sheet::section($group['label'], $rows ?: [self::line('empty'.$id, 'No domains to import.')], key: 'account'.$id);
@@ -262,11 +292,14 @@ class AdoptDomain extends Page
     private function fields(): array
     {
         $fields = [];
-        if (!$this->target['service']) {
+        if ($this->target['service']) {
+            $fields[] = TextEntry::make('owner')->label('Customer')
+                ->state(self::customerLabel($this->target['customer']).' · Service #'.$this->target['service']);
+        } else {
             $fields[] = match (true) {
                 !Staff::can('admin.users.view') => TextInput::make('customer')->label('Customer ID')->required()->inputMode('numeric'),
                 filled($this->customer) => TextEntry::make('owner')->label('Customer')->state(self::customerLabel((int) $this->customer))
-                    ->hintAction(Action::make('changeCustomer')->label('Change')->action(fn () => $this->clearCustomer())),
+                    ->afterContent(Action::make('changeCustomer')->label('Change')->link()->action(fn () => $this->clearCustomer())),
                 default => Select::make('customer')->label('Customer')->searchable()->required()->live()->placeholder('Search by name or email')
                     ->getSearchResultsUsing(fn (string $search) => self::customerOptions($search))
                     ->getOptionLabelUsing(fn ($value) => self::customerLabel((int) $value)),
@@ -274,17 +307,24 @@ class AdoptDomain extends Page
         }
         $fields[] = TextInput::make('reason')->label('How did you verify ownership?')->required()->maxLength(500)
             ->helperText('Omit contact details and passwords.');
+        if (!$this->target['service']) {
+            $fields[] = TextInput::make('originalOrderDate')->type('date')->label('Original order date')
+                ->extraInputAttributes(['min' => '1970-01-02', 'max' => $this->today()])->helperText('Leave blank to use today.')
+                ->extraFieldWrapperAttributes(['class' => 'domains-import-date']);
+        }
         $fields[] = Checkbox::make('stop')->extraInputAttributes(['checked' => $this->stop])->label('Do not renew')->helperText('No renewal invoice, reminder or request will go out.')->columnSpanFull();
-        $rows = [Group::make($fields)->columns($this->target['service'] ? 1 : 2)->extraAttributes(['class' => 'domains-import-fields'])];
-        if ($this->refusal) { $rows[] = self::line('failed', $this->refusal); }
-        $rows[] = $this->footer(Action::make('check')->label('Check domain')->action(fn () => $this->check()));
+        $rows = [Group::make($fields)->extraAttributes(['class' => 'domains-import-fields'])];
+        $rows[] = $this->footer(Action::make('check')->label('Review import')->action(fn () => $this->check()), $this->refusal);
         return $rows;
     }
 
-    private function footer(?Action $submit): Actions
+    private function footer(?Action $submit, ?string $message): Group
     {
-        $cancel = Sheet::button(Action::make('cancel')->label('Cancel')->action(fn () => $this->cancel()));
-        return Actions::make(array_filter([$cancel, $submit]))->key('importActions')->alignEnd()->extraAttributes(['class' => 'domains-import-actions']);
+        $cancel = Sheet::button(Action::make('cancel')->label($this->ticket ? 'Back' : 'Cancel')->action(fn () => $this->cancel()));
+        $rows = [];
+        if ($message) { $rows[] = self::line('consequence', $message)->named($this->refusal ? 'import-warning' : null); }
+        $rows[] = Actions::make(array_filter([$submit, $cancel]))->key('importActions')->extraAttributes(['class' => 'domains-import-actions']);
+        return Group::make($rows)->extraAttributes(['class' => 'domains-import-footer']);
     }
 
     public function clearCustomer(): void
@@ -306,12 +346,13 @@ class AdoptDomain extends Page
     {
         $r = $this->review['details']; $calendar = $r['calendar'];
         $identity = [
-            self::pair(Row::make('Domain', Value::fact(Fact::host($r['name']))),
-                Row::make('Registrar account', Value::fact(Fact::entered($this->accounts[$this->target['account']]['label'])))),
+            Row::make('Registrar account', Value::fact(Fact::entered($this->accounts[$this->target['account']]['label']))),
             Row::make('Customer', Value::fact(Fact::entered(self::customerLabel($r['customer_id'])))),
             Row::make('Service', Value::fact(Fact::words($r['service_id'] ? '#'.$r['service_id'] : 'New annual domain service'))),
         ];
-        if ($r['test_only']) { $identity[] = self::line('test', $this->review['message']); }
+        if (!$r['service_id']) {
+            $identity[] = Row::make('Order date', Value::fact(Fact::day($r['original_order_date'] ?? $this->today())));
+        }
         if ($r['history']) { $identity[] = Row::make('Past invoices', Value::fact(Fact::lines(array_map(fn ($i) => 'Invoice #'.$i['invoice_id'].' ('.ucfirst($i['status']).')', $r['history'])))); }
         $expiry = strlen($r['expiry']) === 10 ? Fact::day($r['expiry']) : Fact::date(strtotime($r['expiry']), Reader::Staff);
         $terms = [Row::make('Expires', Value::fact($expiry))];
@@ -326,12 +367,12 @@ class AdoptDomain extends Page
         if ($r['do_not_renew']) {
             $terms[] = Row::make('Renewal', Value::fact(Fact::words('Do not renew'), 'No invoice, reminder or renewal request.'));
         } elseif (!$r['renewal_eligibility']['eligible'] && !($manual && $this->standard)) {
-            $terms[] = Row::make('Annual charge', Value::fact(Fact::words('Unconfirmed'),
+            $terms[] = Row::make('Renewal price', Value::fact(Fact::words('Unconfirmed'),
                 trim(AdoptionRenewalEligibility::STAFF.' '.Review::priceNotice($warning, false))))->named('import-info');
         } elseif ($r['complimentary']) {
-            $terms[] = Row::make('Annual charge', Value::fact(Fact::words('Complimentary ($0.00)'), Review::priceNotice($warning, false)))->named('import-info');
+            $terms[] = Row::make('Renewal price', Value::fact(Fact::words('Complimentary ($0.00)'), Review::priceNotice($warning, false)))->named('import-info');
         } else {
-            $terms[] = Row::make('Annual charge', Value::fact(Fact::moneyText(Fact::money($r['gross'])->text.' including tax'),
+            $terms[] = Row::make('Renewal price', Value::fact(Fact::moneyText(Fact::money($r['gross'])->text.' including tax'),
                 Review::priceNotice($warning)))->named('import-price');
             if ($calendar) {
                 $window = BillingCalendar::reached($calendar['issue'], app(Clock::class)->now());
@@ -339,15 +380,11 @@ class AdoptDomain extends Page
                     Row::make('Payment due', Value::fact(Fact::day($calendar['due']))));
             }
         }
-        if ($near) { $terms[] = self::line('cutoff', DomainNotices::NEAR_DUE)->named('import-cutoff'); }
-        $submit = $note = null;
-        if ($this->canConfirm()) {
-            $note = $window ? 'Import charges nothing. The renewal invoice may go out immediately.' : 'No charge or renewal now.';
-            $submit = Action::make('confirm')->label('Confirm import')->action(fn () => $this->confirm());
-        } elseif (!$r['test_only']) { $terms[] = self::line('preview', 'Preview only. Ask your site admin to enable imports and check your permissions.'); }
-        $terms[] = $note ? Group::make([self::line('consequence', $note), $this->footer($submit)])
-            ->extraAttributes(['class' => 'domains-import-footer']) : $this->footer($submit);
-        return [Sheet::section('Review import', $identity), Sheet::section('Renewal', $terms)];
+        if ($near) { $terms[] = self::line('cutoff', DomainNotices::NEAR_DUE)->named('import-warning'); }
+        $blocked = $this->blocked();
+        $note = $window ? 'Import charges nothing. The renewal invoice may go out immediately.' : 'Nothing is charged now.';
+        $terms[] = $this->footer($blocked ? null : Action::make('confirm')->label('Import domain')->action(fn () => $this->confirm()), $blocked ?? $note);
+        return [Sheet::section($r['name'], $identity), Sheet::section('Renewal', $terms)];
     }
 
     private function completed(Domain $d): Row
@@ -364,6 +401,6 @@ class AdoptDomain extends Page
         };
         return Row::notice('done', Value::state(State::Completed, Reader::Staff, $d->domain.' · '.self::customerLabel($d->user_id).' · Service #'.$d->service_id)->note($outcome),
             Sheet::go('holding', 'View domain', DomainResource::getUrl('view', ['record' => $d->id])))
-            ->named($outcome === DomainNotices::NEAR_DUE ? 'import-cutoff' : null);
+            ->named($outcome === DomainNotices::NEAR_DUE ? 'import-warning' : null);
     }
 }

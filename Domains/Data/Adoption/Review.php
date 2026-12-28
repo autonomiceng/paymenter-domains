@@ -35,13 +35,13 @@ final readonly class Review implements \JsonSerializable
         self::IDENTITY_UNCONFIRMED => "Couldn't confirm the exact name, account owner or registrar domain ID.",
         self::PREVIEW_FAILED => "Couldn't finish the check. Try again later. If it repeats, contact the site administrator.",
         self::READ_FAILED => "Couldn't read from the registrar. Try again later.",
-        self::AUTO_RENEW_ON => 'Registrar auto-renew is on. Turn it off at the registrar, then check again.',
+        self::AUTO_RENEW_ON => 'Registrar auto-renew is on. Turn it off at the registrar, then review the import again.',
         self::AUTO_RENEW_UNKNOWN => "Couldn't confirm that registrar auto-renew is off.",
         self::EXPIRY_UNCONFIRMED => "Couldn't confirm the exact expiry at the registrar.",
         self::EXPIRY_DISAGREES => 'The registrar expiry differs from another read or the old record. Fix the dates first.',
         self::EXPIRED => 'This domain has expired. Import needs a future expiry.',
         self::STATE_UNCONFIRMED => "Couldn't confirm the domain is active with no hold or redemption.",
-        self::CHANGED => 'The service, permissions, account or price changed during the check. Check again.',
+        self::CHANGED => 'The service, permissions, account or price changed during the check. Review the import again.',
         self::PRICE_UNCONFIRMED => "Couldn't confirm the annual price, charge, tax or invoice timing.",
     ];
     public static function priceNotice(?string $code, bool $showPrice = true): ?string
@@ -50,11 +50,10 @@ final readonly class Review implements \JsonSerializable
         if ($code === 'below_cost') { return 'Annual price is below registrar cost. Check the margin. No price floor is applied.'; }
         return 'Current registrar cost unknown.'.($showPrice ? ' Check the saved price.' : '');
     }
-    /** Which renewal sentence applies: test, off, unproven, unconfirmed or on. */
+    /** Which renewal sentence applies: off, unproven, unconfirmed or on. */
     public static function renewalCase(array $details): string
     {
         return match (true) {
-            ($details['test_only'] ?? false) => 'test',
             ($details['do_not_renew'] ?? false) => 'off',
             ($details['renewal_eligibility']['reason'] ?? null) === 'imported_renewal_unproven' => 'unproven',
             ($details['renewal_eligibility']['eligible'] ?? false) !== true => 'unconfirmed',
@@ -65,5 +64,5 @@ final readonly class Review implements \JsonSerializable
     { if (!isset(self::LABELS[$code])) { throw new \InvalidArgumentException('Unknown adoption review.'); } }
     public function ticket(): ?string { return $this->evidence ? encrypt($this->evidence) : null; }
     public function jsonSerialize(): array
-    { return ['code' => $this->code, 'message' => ($this->code === 'ready' && ($this->details['test_only'] ?? false) ? 'Test only. No real domain is imported.' : self::LABELS[$this->code]), 'details' => $this->details, 'observed_at' => isset($this->evidence['read_started_at']) ? strtotime($this->evidence['read_started_at']) : null, 'can_confirm' => false, 'live_anchor_eligible' => false]; }
+    { return ['code' => $this->code, 'message' => ($this->code === 'ready' && ($this->details['test_only'] ?? false) ? 'This domain exists only in the registrar’s test system.' : self::LABELS[$this->code]), 'details' => $this->details, 'observed_at' => isset($this->evidence['read_started_at']) ? strtotime($this->evidence['read_started_at']) : null, 'can_confirm' => false, 'live_anchor_eligible' => false]; }
 }

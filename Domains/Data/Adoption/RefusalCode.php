@@ -17,8 +17,8 @@ enum RefusalCode: string
     {
         return match ($this) {
             self::Disabled => 'Import is off on this site.',
-            self::VerificationChanged => 'Details changed or expired. Check the domain again.',
-            self::RequestChanged => 'Import request changed. Check the domain again.',
+            self::VerificationChanged => 'Details changed or expired. Review the import again.',
+            self::RequestChanged => 'Import request changed. Review the import again.',
             self::Permission => "You don't have permission to import domains.",
             self::ResultReview => 'Import result needs a check.',
             self::IdentityReview => 'Domain records need a check.',

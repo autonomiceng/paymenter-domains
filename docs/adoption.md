@@ -16,7 +16,7 @@ Importing is off by default. There is no panel setting: the server administrator
 on in the site configuration.
 
 1. Check that the site passes the import checks in [Runtime](runtime.md) and
-   [Adoption preview](design/adoption-preview.md): the live registrar account, the
+   [Adoption preview](design/adoption-preview.md): the registrar account, the
    renewal price, managed DNS and saved records.
 2. Let open customer, order and service edits finish.
 3. In the Paymenter site, create `config/domains.php` only if it does not exist.
@@ -32,27 +32,41 @@ on in the site configuration.
    (`admin.services.update`).
 
 Staff with View domains and Preview domain import can open **Domains → Import domains**,
-refresh the accounts and check a name even while imports are off. Test accounts allow
-rehearsal only. Confirmation requires enabled imports and all five permissions above.
+refresh the accounts and review a name even while imports are off. Confirmation requires
+enabled imports and all five permissions above.
 Creating an order and service also requires `admin.orders.create` and `admin.services.create`.
 Staff with `admin.users.view` can search by name or email. Other staff enter a customer ID.
+
+A test registrar account can complete an import only in a shop with test payments
+(`domains.test_payments` returns or is strictly true) and no live registrar accounts.
+The domain exists only in the registrar’s test system. Use a separate test shop with test
+customers. The order, service and any subsequent renewal invoices stay in that shop.
+Switching to real payments or adding a live registrar blocks further renewal billing for
+these imports. Before a test shop takes real payments, cancel its unpaid test invoices
+and end its test services, or start with a clean database.
 
 ## Import one domain
 
 1. End any service for this name in another registrar extension. Domains cannot distinguish
    it from hosting. Hosting for the same name can stay.
-2. Open **Domains → Import domains**. Each registrar account lists its remaining names by
-   expiry. **Refresh** reads the accounts again. If one fails, try that account again or
-   continue with another. Existing services can still be checked during an outage.
-3. Choose the customer. For an existing service, check its customer and service number.
-   Record how you verified ownership in one line of up to 500 characters. Omit contact
-   details and passwords.
+2. Open **Domains → Import domains**, or **Import domains** on one registrar account.
+   The account page shows how many domains are in the shop and how many were available
+   at the last check. **Import domains** always reads the list again, even when the count is zero.
+   The list sorts names by expiry. **Refresh** reads the accounts again. If one fails,
+   retry that account or continue with another. Existing services remain available to review.
+3. Select **Import** beside the name. Choose the customer or check the customer and
+   service number already shown. Record how you verified ownership in one line of up to
+   500 characters. Omit contact details and passwords. For a new service, you can enter
+   the **Original order date** from your old system. Use today or an earlier day.
+   The new order and service start on that date in the shop’s calendar. Leave it blank
+   to record the current time. Order counts follow this date. Renewal dates follow the
+   registrar expiry.
 4. Choose **Do not renew** to stop renewal invoices, reminders and renewal requests.
-   An existing stop stays in force. Select **Check domain** and review the expiry, price,
+   An existing stop stays in force. Select **Review import** to check the order date, expiry, price,
    invoice dates and any warnings. The annual charge includes tax. Complimentary renewals
    require current funding approval and the same registrar price checks.
-5. Select **Confirm import** within two minutes. This checks the registrar again. Changed
-   details require a fresh review. **Cancel** discards the review and keeps your edits.
+5. Select **Import domain** within two minutes to assign the domain. This checks the registrar again. Changed
+   details require a fresh review. **Back** keeps your edits. **Cancel** on the form returns to the list.
    If you lose the reply, look up the name in Domains before trying again.
 
 Renewals use the price in effect when the invoice is made. From the payment due date

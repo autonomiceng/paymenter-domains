@@ -8,13 +8,22 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{RefusalCode, Review, StaffContext, Target};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 
 /** The annual service before Paymenter assigns its three keys. */
 final readonly class AdoptionDraft
 {
-    public function __construct(public array $identity, public string $gross) {}
+    public function __construct(public array $identity, public string $gross, public ?\DateTimeImmutable $orderedAt = null) {}
+
+    /** A date on the site's calendar. Midnight is never later than the time of import on that day. */
+    public static function orderTime(string $date, \DateTimeImmutable $now): ?\DateTimeImmutable
+    {
+        $day = StaffTime::calendarDay($date, StaffTime::zone());
+        if (!$day || $day->format('Y-m-d') !== $date || $day > $now || $day->getTimestamp() < 1) { return null; }
+        return $day->setTimezone(now()->getTimezone());
+    }
 
     public static function allowed(?User $actor): bool
     { return $actor?->hasPermission('admin.orders.create') && $actor->hasPermission('admin.services.create'); }
@@ -47,7 +56,7 @@ final readonly class AdoptionDraft
         if (!self::allowed($staff) || DB::transactionLevel() !== 1) { throw new AdoptionRefused(RefusalCode::Permission); }
         $n = $this->identity; $now = now();
         $timestamps = ['created_at' => $now, 'updated_at' => $now];
-        $owner = ['user_id' => $n['user_id'], 'currency_code' => 'USD'] + $timestamps;
+        $owner = ['user_id' => $n['user_id'], 'currency_code' => 'USD', 'created_at' => $this->orderedAt ?? $now, 'updated_at' => $now];
         $order = DB::table('orders')->insertGetId($owner);
         $service = DB::table('services')->insertGetId($owner + ['order_id' => $order, 'product_id' => $n['product_id'],
             'plan_id' => $n['annual_plan_id'], 'price' => $this->gross, 'quantity' => 1, 'label' => $n['domain_property'], 'status' => 'pending']);

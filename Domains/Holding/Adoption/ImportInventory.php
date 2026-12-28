@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Adoption;
 
+use Illuminate\Support\Facades\Cache;
 use App\Models\{Server, Service};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
@@ -26,6 +27,41 @@ final readonly class ImportInventory
             'label' => ($names[$a->server_id] ?? 'Account #'.$a->server_id).($a->environment === 'test' ? ' (Test)' : ''),
             'environment' => $a->environment,
         ]])->all();
+    }
+
+    /** Last complete inventory, for staff only. A local service can be checked even when it was absent from the list. */
+    public static function lastCheck(Account $account): ?array
+    { return rescue(fn () => Cache::get(self::key($account))); }
+
+    private static function key(Account $account): string
+    { return 'domains.import.'.$account->server_id.'.'.$account->account_fingerprint; }
+
+    public function remember(int $server, array $group, array $rows): void
+    {
+        $listed = []; $blocked = 0;
+        foreach ($rows as $name => $row) {
+            if (!$row['day']) { continue; }
+            if ($row['problem']) { ++$blocked; continue; }
+            $listed[hash('sha256', $name)] = true;
+        }
+        $check = ['count' => isset($group['error']) ? null : count($listed), 'at' => $group['checked'],
+            'blocked' => $blocked, 'listed' => $listed];
+        rescue(fn () => Cache::forever(self::key(Account::where('server_id', $server)->sole()), $check));
+    }
+
+    /** A local confirmation does not make the registrar read any newer. */
+    public static function imported(Domain $domain): void
+    {
+        rescue(function () use ($domain) {
+            $account = Account::where('server_id', $domain->server_id)->sole();
+            $check = self::lastCheck($account);
+            $name = hash('sha256', $domain->domain);
+            if (isset($check['listed'][$name])) {
+                unset($check['listed'][$name]);
+                $check['count'] = count($check['listed']);
+                Cache::forever(self::key($account), $check);
+            }
+        });
     }
 
     public function scan(int $server): array

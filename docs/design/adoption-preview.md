@@ -33,7 +33,9 @@ uses its batch route. Each account gets a 90-second background context, with the
 `ImportInventory` rejects the whole account on a missing page, bad date, repeated name or
 inconsistent count. A failed account keeps eligible local services available for exact checks.
 Canonical claims are compared within each environment. Existing holdings hide matching names
-except pending imports. Verified departures release their old service. No inventory is saved.
+except pending imports. Verified departures release their old service. The cache holds the check time, counts and hashes of actionable listed names per account
+fingerprint. A failed scan clears the count. After commit only a name present in that
+check reduces the count. The check time stays the same. The account page never fetches inventory.
 Inventory provides no ownership, renewal or billing evidence.
 
 ## Exact reads
@@ -57,7 +59,10 @@ timestamp. Conflicting fields refuse the import.
 `AdoptionReader::preview` requires current view and dedicated adopt-preview permission. It captures revision/intent
 digests before unlocked reads, rechecks current native/account/site/catalogue state, and returns normalized evidence in an encrypted, actor-bound review ticket, valid for 120 seconds. No preview row is saved. Effective/requested DNR intent is covered by the reviewed digest.
 Ready/refused projections expose no account/provider identifiers, raw replies, credentials or request authority.
-TEST is rehearsal only; the import action and writer use the same current permission and review admission rule.
+For test accounts, `AdoptionSite` requires test payments and no live registrar account.
+Preview binds that result to the ticket. The writer checks again, and `HoldingIdentitySource`
+requires the recorded environment to match the current account and still be allowed before
+it authorizes a renewal. Registrar sync continues through normal account processing.
 
 The native service must have null expiry, exact annual registration route, quantity one/USD and matching order owner.
 Pending IDs/dates must agree; competing registrar services, unresolved debt or operations without bound
@@ -70,7 +75,10 @@ Billing and preview share the validated issue/due calendar (21/7 defaults). The 
 the original unexpired term. A native end-of-period cancellation forces effective DNR. The preview never
 creates or deletes one.
 
-Check domain requires an ownership reason. Without a service, `AdoptionDraft` uses unsaved
+Review import requires an ownership reason. An optional original order day for a new
+service enters the reviewed intent and ticket. The order and service alone get that day
+at site midnight, stored in the app time zone. Blank uses the current time. Existing
+services reject the field. Without a service, `AdoptionDraft` uses unsaved
 native models with null IDs. The same checks bind the owner, product, annual plan, quantity,
 USD price, tax, current funding, role, calendar and revisions. Both native create grants are
 required when confirming a draft and checked again under lock.
@@ -87,7 +95,7 @@ both the draft digest and the final digest with assigned IDs for local replay.
 Pending imports compare fresh expiry against encrypted `source_expiry`, falling back to a retained
 provider date. Missing/invalid pending source dates require separate qualification; the preview never substitutes a
 registrar date for an unknown source date. New matched services without a pending source still require all fresh
-provider expiry reads to agree. TEST success is labelled rehearsal; live success can be confirmed only by permitted staff with imports enabled.
+provider expiry reads to agree.
 
 Pending holdings are matched by canonical name even when their reservation is null. Preview keeps their ID and takes no reservation; Confirm takes it (`AdoptionCommit`). Competing names or reservations still refuse.
 
