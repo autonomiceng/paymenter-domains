@@ -417,13 +417,16 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-holdings-list [data-domains-table] .fi-ta-table,.domains-holdings-list .fi-ta-table tbody{display:block;width:100%;min-width:0}
 .domains-holdings-list .fi-ta-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .domains-holdings-list .fi-ta-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:12px 16px;gap:4px 8px;align-items:start}
-.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell{position:static;width:auto;min-width:0;max-width:none;padding:0;grid-column:1/-1;white-space:normal;overflow-wrap:anywhere}
+.domains-holdings-list [data-domains-table] .fi-ta-table .fi-ta-row>td.fi-ta-cell{position:static;height:auto;width:auto;min-width:0;max-width:none;padding:0;grid-column:1/-1;white-space:normal;overflow-wrap:anywhere}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell :is(.fi-ta-text,.fi-ta-text-item,.domains-list-note){margin:0;padding:0;white-space:normal;line-height:20px;max-width:100%;overflow-wrap:anywhere}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td:is(.fi-ta-cell-status,.fi-ta-cell-state){grid-area:2/1}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-customer{grid-area:2/2;justify-self:end;text-align:end}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-provider-expires-at{grid-column:1}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-auto-renew{grid-column:2;justify-self:end}
-.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-auto-renew .fi-ta-text-item:before{content:"Auto-renew "}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell .fi-ta-col{min-height:0;padding:0}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td:is(.fi-ta-cell-provider-expires-at,.fi-ta-cell-auto-renew) .fi-ta-text-item:has(.domains-panel-val){display:flex;align-items:baseline;gap:4px}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-provider-expires-at .fi-ta-text-item:has(time):before{content:"Expires"}
+.domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-auto-renew .fi-ta-text-item:has(.domains-panel-val):before{content:"Auto-renew"}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td.fi-ta-cell-created-at{grid-area:2/2;justify-self:end}
 .domains-holdings-list [data-domains-table] .fi-ta-row>td:is(.fi-ta-cell-created-at,.fi-ta-cell-provider-expires-at,.fi-ta-cell-auto-renew,.fi-ta-cell-note) .fi-ta-text{font-size:13px;color:var(--panel-fg-2)}
 .domains-holdings-list .domains-dn{max-width:min(32ch,100%)}
