@@ -45,7 +45,8 @@ When Enom leaves the country options empty, checkout uses Paymenter's countries 
 Checkout groups [Google's secure TLDs](https://support.enom.com/support/solutions/articles/201000065382-google-registry-domain-policies)
 and [.day](https://www.registry.google/policies/registration/day/) in one HTTPS notice before payment.
 [.new](https://www.registry.google/policies/registration/new/) and [.channel](https://www.registry.google/policies/registration/channel/)
-also have use restrictions. The theme must show `domains::cart-notice` above the items
+also have use restrictions. The theme must show `domains::cart-notice` above the items,
+or pass it `['registry' => false]` and show `domains::cart-registry` before the order button,
 and submit the `domains::checkout-contact` form. Place order sends the current contact and each
 domain's registry choices directly to checkout. Field guidance does not save anything. Checkout validates
 the whole contact again and updates account details only with separate consent on a successful order.

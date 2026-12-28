@@ -132,11 +132,10 @@
 .domains .domains-notice .domains-notice__title { display: block; font: 600 1rem/1.375rem var(--font-display, inherit); }
 .domains .domains-notice--cart p { margin-top: .125rem; }
 @media (max-width: 40rem) { .domains .domains-notice--cart { padding: .75rem .875rem .75rem .75rem; } }
-.domains .domains-https.domains-notice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem .75rem; border-top: 0; border-bottom: 1px solid var(--e-line); }
-.domains .domains-https p { grid-column: 1 / -1; font-size: .84375rem; line-height: 1.1875rem; } .domains .domains-https p a { white-space: nowrap; } .domains .domains-https p .domains-i { display: inline; vertical-align: -.1875em; margin-left: .125rem; }
-.domains .domains-https > a { grid-area: 1 / 2; justify-self: start; display: inline-flex; align-items: center; gap: .25rem; min-height: 1.5rem; font-weight: 500; }
-.domains .domains-https > a:not(:hover) { text-decoration: none; }
-@media (max-width: 639px), (pointer: coarse) { .domains .domains-https > a { grid-area: auto / 1; min-height: 2.75rem; } }
+.domains .domains-https .domains-notice__title { display: flex; flex-wrap: wrap; column-gap: .75rem; } .domains .domains-https .domains-notice__title span { overflow-wrap: anywhere; }
+.domains .domains-https a { white-space: nowrap; } .domains .domains-https .domains-i { display: inline; vertical-align: -.1875em; margin-left: .125rem; }
+.domains .domains-https > div > a { display: inline-flex; align-items: center; min-height: 1.5rem; margin-top: .25rem; font-weight: 500; }
+@media (max-width: 639px), (pointer: coarse) { .domains .domains-https > div > a { min-height: 2.75rem; margin-top: 0; } }
 .domains-was { margin-right: .625rem; color: hsl(var(--color-muted)); font: 400 .9375rem/1 var(--font-sans, inherit); letter-spacing: 0; text-decoration-thickness: 1px; }
 .domains .domains-testbar { display: flex; align-items: center; gap: .5rem; padding: .5rem .875rem; font-size: .8125rem; border-radius: .5rem;
     color: var(--e-warn); border: 1px dashed color-mix(in srgb, var(--e-warn) 55%, transparent); background: color-mix(in srgb, var(--e-warn) 7%, transparent); }
