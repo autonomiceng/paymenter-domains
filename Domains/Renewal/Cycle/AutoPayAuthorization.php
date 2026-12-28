@@ -77,11 +77,18 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
     public function renewalAutoPayStillAllowed(int $invoiceId, array $expected): bool
     { return ($current=$this->current($invoiceId))!==null && $current===$expected; }
 
-    /** Whether Auto Pay covers an issued invoice, for the pages: the final check's answer, then the gateway's, which knows its retries. Null when either can't be read, which is not a "no". */
-    public function collects(int $invoiceId): ?bool
+    /** Whether Auto Pay covers an issued invoice, for the pages: the final check's answer, then the gateway's, which knows its retries. Null when either can't be read, which is not a "no".
+     * paused: Auto Pay may collect this invoice, but the gateway takes no payments now. An invoice it may not collect is never paused.
+     * @return array{covers:?bool,paused:bool} */
+    public function answer(int $invoiceId): array
     {
-        try { return DB::transaction(fn():?bool=>$this->current($invoiceId)===null?false:StripeGateway::covers(Invoice::findOrFail($invoiceId))); }
-        catch(\Exception $error) { UnexpectedError::log($error,'renewal Auto Pay answer',$invoiceId);return null; }
+        try {
+            return DB::transaction(function()use($invoiceId):array{
+                if($this->current($invoiceId)===null){return ['covers'=>false,'paused'=>false];}
+                $covers=StripeGateway::covers(Invoice::findOrFail($invoiceId));
+                return ['covers'=>$covers,'paused'=>$covers===false&&rescue(StripeGateway::paused(...))===true];
+            });
+        } catch(\Exception $error) { UnexpectedError::log($error,'renewal Auto Pay answer',$invoiceId);return ['covers'=>null,'paused'=>false]; }
     }
 
     /** The whole check with plain reads: no locks and no writes. */

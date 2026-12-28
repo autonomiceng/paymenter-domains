@@ -23,7 +23,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
  * autoPayAccount: the account's Auto Pay switch on Payment methods is On, even when this service is not linked.
  * restoreFee: the restore fee at the registrar that holds the domain, with one year of renewal; null when unknown or for list rows, whose history is empty too.
  * redemption: only a restore is possible, so the page shows that fee instead of the renewal rows.
- * invoiceLink: the pending order invoice or this expiry's renewal invoice in any status, redemption included: its name, url, payment status, the customer's action (DomainStates::renewalInvoice), what is left to pay, how its last payment failed, by when it can be paid (near: within a week) and whether a pause keeps Auto Pay from collecting it (DomainStates::autoPayPaused).
+ * invoiceLink: the pending order invoice or this expiry's renewal invoice in any status, redemption included: its name, url, payment status, the customer's action (DomainStates::renewalInvoice), what is left to pay, how its last payment failed, by when it can be paid (near: within a week) and whether a pause keeps Auto Pay from collecting it (DomainStates::autoPay).
  * complimentary: we fund this domain's renewals, whatever renewalPrice says; false while setup is pending.
  * history: what happened to the domain (Holding\History\DomainHistory).
  * renewNow: eligible owner renewal request: url, terms and last request date

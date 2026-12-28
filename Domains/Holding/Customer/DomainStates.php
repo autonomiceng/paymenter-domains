@@ -143,12 +143,10 @@ final class DomainStates
         $state = self::managed($d, null, BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now))[0];
         return in_array($state, ['redemption', 'departure_suspected'], true) ? $state : null;
     }
-    /** Whether the linked method covers the open renewal invoice. Null without a payable invoice or a linked method, or when it can't be read. */
-    public static function autoPay(Domain $d, ?DomainState $state, Clock $clock): ?bool
-    { return ($state?->invoiceLink['action'] ?? null) === 'pay' && RenewalAutoPay::ready($d->service) ? (new AutoPayAuthorization($clock))->collects($state->invoiceLink['id']) : null; }
-    /** Auto Pay covers no invoice while the gateway takes no payments. Otherwise one it doesn't cover is off for that invoice alone. */
-    public static function autoPayPaused(): bool
-    { return rescue(static fn () => \Paymenter\Extensions\Servers\Domains\Money\StripeGateway::paused()) === true; }
+    /** Whether the linked method covers the open renewal invoice, and whether only a payment pause keeps it from that. Covers is null without a payable invoice or a linked method, or when it can't be read.
+     * @return array{covers:?bool,paused:bool} */
+    public static function autoPay(Domain $d, ?DomainState $state, Clock $clock): array
+    { return ($state?->invoiceLink['action'] ?? null) === 'pay' && RenewalAutoPay::ready($d->service) ? (new AutoPayAuthorization($clock))->answer($state->invoiceLink['id']) : ['covers' => null, 'paused' => false]; }
     /** cycle() for a page: unreadable renewal settings show no renewal invoice, since the status already says we are checking the domain. */
     private static function readCycle(Domain $d, DomainStateInputs $in, \DateTimeImmutable $now): array
     { try { return RenewalStop::policy($d) === null ? [] : self::cycle($d, $in, $now); } catch (\Throwable) { return ['current' => ['status' => 'review']]; } }

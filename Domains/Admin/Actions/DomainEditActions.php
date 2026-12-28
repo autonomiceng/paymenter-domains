@@ -80,7 +80,7 @@ final class DomainEditActions
         foreach (DomainDecisions::CHANGES as $label=>$setting) {
             if (($progress[$setting]['pending']??false)||$setting==='dns'&&($progress['nameservers']['pending']??false)) { unset($rows[$label]); }
         }
-        return ['rows'=>$rows,'autoPay'=>$page->autoPayCovers,'reads'=>$reads,'authCode'=>app(OwnedDomains::class)->offersAuthCode($d),'authCodeRoute'=>$m['auth_code_email']['recipient']??null,...($page->changesUnavailable?self::held($d,$page->changesRefused):['held'=>null,'note'=>null,'request'=>null])];
+        return ['rows'=>$rows,'autoPay'=>['covers'=>$page->autoPayCovers,'paused'=>$page->invoiceLink['auto_pay_paused']??false],'reads'=>$reads,'authCode'=>app(OwnedDomains::class)->offersAuthCode($d),'authCodeRoute'=>$m['auth_code_email']['recipient']??null,...($page->changesUnavailable?self::held($d,$page->changesRefused):['held'=>null,'note'=>null,'request'=>null])];
     }
     /** @return array{held:string,note:string|HtmlString|null,request:?int,first:?string,paused?:string} what is really in the way, from the engine's own refusal; a request is named only when one is.
      * paused: said above the rows when they give the step themselves. first: the step that comes before any edit, for rows whose own words point at a blocked button. */

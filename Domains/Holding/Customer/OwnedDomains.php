@@ -168,9 +168,9 @@ final readonly class OwnedDomains
             if (RenewalAutoPay::ready($service)) { $invoiceLink['collection']=rescue(fn()=>DomainStates::collection($open,$service)); }
             if ($state->cycle['declined']??false) { $invoiceLink['failure']=DomainStates::failure($open); }
         }
-        $covers=$forms?DomainStates::autoPay($d,$state,$this->clock):null;
+        ['covers'=>$covers,'paused'=>$paused]=$forms?DomainStates::autoPay($d,$state,$this->clock):['covers'=>null,'paused'=>false];
         if ($covers===true&&!isset($invoiceLink['collection'])) { $invoiceLink['undated']=StripeGateway::dates(); }
-        if ($covers===false) { $invoiceLink['auto_pay_paused']=DomainStates::autoPayPaused(); }
+        if ($covers===false) { $invoiceLink['auto_pay_paused']=$paused; }
         $rejected=$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null;
         $page=new OwnedDomain($d->domain,$pill['label'],$pill['tone'],$d->provider_expires_at?->format('Y-m-d'),$renewal,$price,
             $actions,$setup,$transfer,$management,$test,$unavailable,$renewalDue, changesRefused:$unavailable?$refused:null, history:$forms?self::history($d,$in):[], renewalInvoice:$renewalInvoice, renewalPastDue:StaffTime::pastDue($renewalDue,$this->clock->now()),
