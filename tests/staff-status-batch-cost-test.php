@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Admin\Support\NavigationCount;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry, ObservationRecords};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, OperationEvent, Operations, OperationWriter, StepKey, Transition};
@@ -23,7 +24,9 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, Reque
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainQueries, StaffDomainInputs, StaffDomainSync};
 
 $instant=new DateTimeImmutable(NATIVE_FIXTURE_INSTANT);
-staffPanel(); [$namesilo, $seed]=staffData(); $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
+staffPanel(); [$namesilo, $seed]=staffData();
+// The viewer may confirm a departure, so a list that read its money for each row would show here.
+$viewer=staffUser([Staff::VIEW,'admin.domains.manage',HoldingDeparture::PERMISSION]); Auth::setUser($viewer);
 Schema::disableForeignKeyConstraints();
 // Reads run and retry daily only while Orders are on.
 Account::whereIn('server_id',[$seed->server_id,$namesilo->server_id])->update(['processing_enabled'=>true]);
@@ -104,6 +107,8 @@ $later=array_map(fn()=>$domain('b','active','transfer','succeeded'),range(1,5));
 $undated=array_map(fn()=>$domain('b','active','transfer','succeeded'),range(1,5));
 $request($undated[0],'nameservers','uncertain');
 DB::table('domains_domains')->whereIn('id',array_map(fn(Domain $d)=>$d->id,$undated))->update(['provider_expires_at'=>null]);
+// Later the registrar stops listing these, and the stopped sync's alert leads.
+$gone=array_map(fn()=>$domain('b','active','transfer','succeeded'),range(1,2));
 // The rest of the page: ordinary active domains.
 while ($domains<200) { $domain('z','active','transfer','succeeded'); }
 $page=static fn()=>Domain::where('domain','like','batch-%')->with(['latestAcquisition'=>fn($q)=>$q->withAcquisitionStep()])->orderBy('id')->get();
@@ -138,10 +143,15 @@ $measure=static function() use ($count,$batch,$notes,$list,$attention): array {
 };
 
 $short=$measure();
-// Longer histories and more daily retries: every request tried again ten times, five more syncs stopped and retrying, four open requests on domains without an expiry date.
+// Longer histories and more daily retries: every request tried again ten times, five more syncs stopped and retrying, four open requests on domains without an expiry date, two suspected departures.
 foreach ($histories as $op) { $retried($op,10); }
 foreach ($later as $d) { $stopped($d,'read_failed'); ObligationAlerts::record($d,'observation_review',$instant->getTimestamp()); }
 foreach ([['renew','queued'],['renew','held'],['nameservers','queued'],['nameservers','uncertain']] as $i=>[$action,$state]) { $request($undated[$i+1],$action,$state); }
+foreach ($gone as $d) {
+    $d->update(['observation'=>[...$d->observation??[],'renewal_ownership'=>['identity'=>ObservationRecords::identity($d),'owned'=>false,'at'=>$instant->format(DATE_ATOM)]]]);
+    same(true,DepartureChecks::suspected($d->fresh()),'Fixture: the domain may have left the account');
+    $stopped($d,'read_unavailable'); ObligationAlerts::record($d,'observation_review',$instant->getTimestamp());
+}
 $long=$measure();
 $queries=static fn(array $m)=>array_map(fn(array $r)=>$r[0],$m);
 echo 'Staff status batch queries for 200 domains: '.json_encode(['short history'=>$queries($short),'long history'=>$queries($long),'contact step reads'=>$long['batch'][2]])."\n";
@@ -153,7 +163,7 @@ $own=[]; foreach ($page() as $d) { $own[$d->id]=HoldingReadRetry::status($d)['re
 same(array_fill_keys($daily,$due),array_filter($own),'Fixture: seven syncs read again daily, each at its own next check');
 same([],array_intersect($daily,$long['attention'][1]),'A daily retry is not in Needs attention');
 same([],array_diff($ids($needStaff),$long['attention'][1]),'A stop that needs staff is');
-same($queries($short),$queries($long),'Status reads do not grow with request history, daily sync retries or their saved alerts');
+same($queries($short),$queries($long),'Status reads do not grow with request history, daily sync retries, suspected departures or their saved alerts');
 $shared=static fn(int $id)=>RecordFamilies::read(Domain::findOrFail($id),$instant);
 same('read_deadline',$shared($retrying[1]->id)['failure_code'],'The timeout keeps its own code');
 foreach ($daily as $id) { same($shared($id)['read_cause'],$long['list'][1][$id][1],'The list gives the reason the domain and customer pages give'); }

@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Presentation\State;
 final class DomainNote
 {
     /** A domain the registrar no longer lists, until staff settle its Departure check. */
-    public const DEPARTURE=self::NOT_OURS.' Check whether it was transferred away.';
+    public const DEPARTURE=self::NOT_OURS.' '.self::DEPARTURE_STEP;
+    public const DEPARTURE_STEP='Check whether it was transferred away.';
     private const NOT_OURS='Not in our registrar account.';
     /** A list has one line for the note. */
     private const SHORT=['/^Registrar refused the order: /'=>'Refused: ','/^Check with the registrar whether this domain can still be (renewed|restored)$/'=>'Check if it can still be $1'];

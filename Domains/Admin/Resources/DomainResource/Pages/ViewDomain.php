@@ -319,8 +319,8 @@ class ViewDomain extends RecordDetailPage
     public function sync_nowAction(): Action
     {
         // Record reads use registrar calls; Sync now lets staff request them only when needed. Under review it queues the
-        // same departure read as Check again, so the two share one pending read.
-        return Action::make('sync_now')->label('Sync now')->color('gray')->disabled(fn()=>SyncDomainRecords::pending($this->getRecord()))->visible(fn()=>StaffDomainSync::syncNow($this->getRecord()))
+        // same departure read as Check again, so it stands only where the notice has the confirm step instead.
+        return Action::make('sync_now')->label('Sync now')->color('gray')->disabled(fn()=>SyncDomainRecords::pending($this->getRecord()))->visible(fn()=>StaffDomainSync::syncNow($d=$this->getRecord())||$this->departureSuspected()&&$d->status==='active'&&\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::ready($d))
             ->action(function():void {
                 if (!Staff::can('admin.domains.manage')) { abort(403); }
                 try {
@@ -527,7 +527,7 @@ class ViewDomain extends RecordDetailPage
             'not_registered'=>Value::fact($fact::entered('Not registered')),null=>Value::state(State::NotReadYet,Reader::Staff),default=>Value::state(State::CouldntRead,Reader::Staff,'The public registry got no clear answer.')};
         // The next step stays after the automatic recheck: only a person can look at the registrar and settle it (phase B).
         // Once staff may confirm, the page notice has that step. Until then the row says what blocks it.
-        $open=Sheet::link('departure_registrar',\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN,\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::url(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::accountUrl((int)$d->server_id)));
+        $open=Sheet::go('departure_registrar',\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN,\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::url(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::accountUrl((int)$d->server_id)));
         $rows=[Row::make('Departure check',Value::fact($fact::entered('Next step: look for the domain at '.$registrar),'Then use Check again.'))->actions($open)->key('row-departure-next-step'),
             Row::make('First read',$first)->key('row-first-read')];
         if (\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()) {
