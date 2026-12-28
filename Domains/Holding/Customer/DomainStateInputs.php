@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalCycles, RenewalStop};
@@ -27,8 +26,6 @@ final class DomainStateInputs
 {
     private Collection $acquisitions, $cycles, $invoices, $items, $transactions, $cancel, $servers, $accounts;
     private ?array $timing = null;
-    /** @var array<int,bool> invoicesScheduled() by server id. */
-    private array $sends = [];
     /** @var array<int,true> ownedCycles() of these domains. */
     private array $owned = [];
     /** Invoice IDs with a recorded or processing payment. */
@@ -156,11 +153,6 @@ final class DomainStateInputs
     public function money(?Collection $more = null): \Closure
     { $this->paid = $this->paid->concat($more ?? []); return InvoiceMoney::reader($this->paid, $this->projected); }
     public function account(Domain $d): ?Account { return $this->accounts->get($d->server_id)?->first(); }
-    /** Whether renewal invoices go out by themselves on this domain's registrar account. */
-    public function invoicesScheduled(Domain $d): bool
-    {
-        return $this->sends[(int) $d->server_id] ??= Accounts::sendsRenewalInvoices($this->account($d));
-    }
     /** The renewal price the page shows (HolderPricing::shown). */
     public function price(Domain $d, \App\Models\Service $service, \DateTimeImmutable $now): string
     { $this->prices ??= HolderPricing::memo($this->domains); return HolderPricing::shown($d, $service, $now, $this->prices); }

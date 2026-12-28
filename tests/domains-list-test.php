@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 
 $op=$newTransfer(placeholderComFixtureName('domains-list-placeholder.com'),0,false,false); $d=$op->domain; storefrontViews();
+DB::table('services')->where('id',$d->service_id)->update(['status'=>'active']); // A domain renews with an active service.
 $controller=new OwnedDomainController($owners);
 $request=Request::create('/domains');$request->setUserResolver(fn()=>$user);$request->setLaravelSession(app('request')->session());
 $norm=static fn(?DOMNode $n)=>$n?preg_replace('/\s+/',' ',trim($n->textContent)):null;

@@ -15,6 +15,6 @@ enum NoInvoice
     case Refused;
     /** The day the invoice would be due is here. Scheduled billing issues none from then on. */
     case Late;
-    /** Renewal invoices don't go out on this registrar account now. */
-    case Paused;
+    /** Something holds this domain's renewal invoices: NextInvoice::$hold says what. */
+    case Held;
 }

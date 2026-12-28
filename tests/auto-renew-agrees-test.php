@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Li
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Plain, RenewalPayment, State};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalHold;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 
 [$d]=$make(placeholderComFixtureName('auto-renew-placeholder.com'),false);
@@ -46,10 +47,38 @@ foreach($expiries as $when=>$expiry){
         $set(['owner_auto_renew'=>false]);same(array_fill(0,4,Plain::Off->label()),$said(),'Turned off by the customer, '.$when);$set(['owner_auto_renew'=>true]);
     }
 }
+// Only staff restarting invoices ends a pause with a promise. Everything else says what is so, on the page and in the list, and staff read the reason.
+$held=static function(RenewalHold $hold,string $why)use($said,$cell,$d,$owners,$user,$clock,$staff):void{
+    same(array_fill(0,4,State::Paused->label()),$said(),$why.': every place agrees');
+    $page=storefrontDom(view('domains::show',['domain'=>$shown=$owners->present($d->fresh()),'summary'=>(new DomainSummaries)->one($user,(int)$d->id,$clock->now()->getTimestamp())])->render())->evaluate('string(//*[@id="auto-renew"])');
+    same($hold,$shown->renewalHold,$why.': the reason');
+    foreach(['page'=>$page,'list'=>$cell()] as $place=>$text){same([$hold->resumes(),!$hold->resumes()],[str_contains($text,RenewalPayment::PAUSED),str_contains($text,RenewalPayment::HELD)],$why.': the customer\'s '.$place.' promises a restart only when that is all it takes');}
+    Auth::setUser($staff);same(DomainDecisions::held($hold),DomainDecisions::for($d->fresh())['Renewal']['sub'],$why.': staff read the reason');
+};
+$row()->update(['provider_expires_at'=>'2028-08-01 00:00:00']);$account->update(['processing_enabled'=>false]);$held(RenewalHold::Requests,'Requests off');
+$restore=static function(string $table,int $id,array $values,Closure $check):void{
+    $was=(array)DB::table($table)->where('id',$id)->first(array_keys($values));DB::table($table)->where('id',$id)->update($values);
+    try{$check();}finally{DB::table($table)->where('id',$id)->update($was);}
+};
+$accountId=(int)$account->value('id');$serviceId=(int)$d->service_id;
+foreach([true,false] as $requests){
+    $account->update(['processing_enabled'=>$requests]);$with=$requests?', requests on':', requests off';
+    $restore('domains_domains',(int)$d->id,['account_fingerprint'=>str_repeat('0',64)],static fn()=>$held(RenewalHold::Account,'Another account on the same server'.$with));
+    $restore('domains_accounts',$accountId,['stable_identity'=>encrypt('someone-else',false)],static fn()=>$held(RenewalHold::Unreadable,'An account record that names another login'.$with));
+    $restore('domains_accounts',$accountId,['environment'=>'unknown'],static fn()=>$held(RenewalHold::Unreadable,'An account in no known environment'.$with));
+    $restore('services',$serviceId,['status'=>'suspended'],static fn()=>$held(RenewalHold::Service,'A service that is not active'.$with));
+    $set(['automatic_spend_paused'=>true]);$held(RenewalHold::Spending,'Orders paused for the domain'.$with);$set(['automatic_spend_paused'=>false]);
+    $restore('domains_domains',(int)$d->id,['price_mode'=>'complimentary'],static fn()=>$held(RenewalHold::Funding,'Complimentary, but the customer no longer is'.$with));
+    // Nothing renews before the order is through, so an open order promises nothing about renewals.
+    $restore('domains_domains',(int)$d->id,['status'=>'registration_pending','provider_expires_at'=>null],static function()use($owners,$d,$cell,$said):void{
+        same([null,false,false],[$owners->present($d->fresh())->renewalHold,str_contains($cell(),RenewalPayment::PAUSED),str_contains($cell(),RenewalPayment::HELD)],'A pending order is not held');
+        same(Plain::On->label(),$said()[3],'A pending order keeps its own setting in the staff list');
+    });
+}
 // The account holds renewals for another reason than its switch.
 $account->update(['processing_enabled'=>true]);$site=config('domains.enom_identity.environment');$other=config('domains.namesilo_account.environment');
 config(['domains.enom_identity.environment'=>'live','domains.namesilo_account.environment'=>'live']);
-same(array_fill(0,4,State::Paused->label()),$said(),'Requests on, but the account can not renew on this site: every place agrees');
+$held(RenewalHold::Site,'Requests on, but the account belongs to the other environment');
 config(['domains.enom_identity.environment'=>$site,'domains.namesilo_account.environment'=>$other]);
 // An imported domain whose price staff still have to confirm is Off, not Paused: the switch would not renew it.
 $real=$row()->first(['provenance','snapshot','server_id','registrar_key','account_fingerprint']);$import=Account::where('registrar_key','namesilo')->firstOrFail();
@@ -64,10 +93,18 @@ $account->update(['processing_enabled'=>false]);
 same(array_fill(0,4,State::Paused->label()),$said(),'An open invoice, requests off: every place agrees');
 // The answer costs the list nothing: the same reads On or Paused, and none for each further domain.
 $reads=static function(array $ids)use($user,$clock):array{DB::flushQueryLog();DB::enableQueryLog();$rows=(new DomainSummaries)->batch($user,$ids,$clock->now()->getTimestamp());$n=count(DB::getQueryLog());DB::disableQueryLog();
-    return [$n,count(array_filter($rows,static fn($s)=>$s->renewalPaused))];};
+    return [$n,count(array_filter($rows,static fn($s)=>$s->renewalHold!==null))];};
 $copy=static function(string $table,int $id,array $values):int{$from=(array)DB::table($table)->where('id',$id)->first();unset($from['id']);return DB::table($table)->insertGetId([...$from,...$values]);};
 $more=[];foreach(range(1,8) as $i){$name='auto-renew-'.$i.'.test';$more[]=$copy('domains_domains',(int)$d->id,['domain'=>$name,'sld'=>'auto-renew-'.$i,'reservation_name'=>$name,'service_id'=>$copy('services',(int)$d->service_id,[]),'provider_domain_id'=>null]);}
 [$few,$fewPaused]=$reads([$d->id,$more[0]]);[$many,$manyPaused]=$reads([$d->id,...$more]);
 same([2,9],[$fewPaused,$manyPaused],'Each domain on the paused account says so');same($few,$many,'Seven more paused domains add no reads');
 $account->update(['processing_enabled'=>true]);same([$many,0],$reads([$d->id,...$more]),'On reads as often as Paused');
+// The staff list asks the same for one domain and for nine.
+Auth::setUser($staff);$fromStaff=static function(int $rows)use($d,$more,$staff):int{
+    DB::table('domains_domains')->whereIn('id',$more)->update(['price_mode'=>$rows>1?'complimentary':'standard']);
+    $page=Livewire::actingAs($staff)->test(ListDomains::class)->instance();$records=$page->getTableRecords();
+    $domains=$rows>1?$records:$records->where('id',$d->id);$page->getTable();DB::flushQueryLog();DB::enableQueryLog();
+    (fn()=>\Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::during(fn()=>$this->read(collect($domains->all()))))->call($page);
+    $n=count(DB::getQueryLog());DB::disableQueryLog();return $n;};
+$one=$fromStaff(1);$nine=$fromStaff(9);same($one+1,$nine,'More rows add only the one read of who is complimentary');
 $nativeSuccessful=true;echo "One answer about Auto-renew passed. List queries for 9 domains: $many.\n";

@@ -207,15 +207,16 @@ final class DomainBilling
 
     /** The next scheduled renewal invoice, or why there is none. Read-only: invoice() proves the same again under its locks.
      * $l: HoldingLocks' rows, or the ones a batch read. $owned: a renewal for this expiry exists that billing won't replace (DomainStateInputs::ownedCycles for a batch).
-     * $sends: Accounts::billsRenewals(). $timing: the site's invoice days, null when they can't be read. $now: billing's clock, in its own time zone. $bindings: as in refuses(). */
-    public static function nextInvoice(array $l, bool $owned, bool $sends, ?array $timing, \DateTimeImmutable $now, ?AccountBindings $bindings = null): NextInvoice
+     * With $l['service'] and $l['account'] it asks RenewalHold too. $timing: the site's invoice days, null when they can't be read. $now: billing's clock, in its own time zone. $bindings: as in refuses(). */
+    public static function nextInvoice(array $l, bool $owned, ?array $timing, \DateTimeImmutable $now, ?AccountBindings $bindings = null): NextInvoice
     {
         $d = $l['domain'];
         $dates = $timing && $d->provider_expires_at ? BillingCalendar::dates($d->provider_expires_at, ...$timing) : null;
         $scheduled = $dates ? BillingCalendar::scheduled($dates, $d->registrar_key, $now, $d->price_mode === 'complimentary') : null;
+        $hold = array_key_exists('service', $l) ? RenewalHold::of($l) : null;
         return new NextInvoice($scheduled ?? $dates, match (true) { $owned => NoInvoice::Owned,
             RenewalStop::stopped($l) || AdoptionRenewalEligibility::unproven($d) => NoInvoice::Off, $dates === null => NoInvoice::Undated, self::refuses($l, $now, $bindings) => NoInvoice::Refused,
-            $scheduled === null => NoInvoice::Late, !$sends => NoInvoice::Paused, default => null });
+            $scheduled === null => NoInvoice::Late, $hold !== null => NoInvoice::Held, default => null }, $hold);
     }
 
     /** invoice()'s own checks for a new annual renewal, on the rows the caller read. Without the catalogue rows none is asked.

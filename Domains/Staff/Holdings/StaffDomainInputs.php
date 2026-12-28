@@ -21,8 +21,8 @@ final class StaffDomainInputs
     /** Renewal request states that still have a next step. */
     /** @param iterable<Domain> $domains
      * @param ?array $ordersOff an OperationQueries::ordersOffAccounts() snapshot, shared with the list's Status filter. Null reads it when a row needs it.
-     * @return array<int,array{alerts:list<array{code:string,request:?int,failed:bool}>,late:bool,renewal:?Operation,off:?bool,invoice:?Invoice,closed:bool,waiting:?Operation,orders_off:bool,accounts:?array,reads:ReadStates}> by domain id.
-     * off: automatic renewal is off, null when its saved data can't be read. invoice and closed: what PendingOrder::order reads. waiting: the newest request not finished.
+     * @return array<int,array{alerts:list<array{code:string,request:?int,failed:bool}>,late:bool,renewal:?Operation,off:?bool,invoice:?Invoice,closed:bool,service:?Service,waiting:?Operation,orders_off:bool,accounts:?array,reads:ReadStates}> by domain id.
+     * off: automatic renewal is off, null when its saved data can't be read. invoice and closed: what PendingOrder::order reads. service: its id, status and customer. waiting: the newest request not finished.
      * orders_off: Orders are off for the account of a queued registration or transfer request. accounts: the snapshot the row's note and step read.
      * reads: the page's registrar read states (ReadStates), read once if a row asks.
      * $release: for the alert count, which needs only whether staff must act. Each row then carries release, the page's registrar accounts and
@@ -49,7 +49,7 @@ final class StaffDomainInputs
             })
             ->with('invoice')->orderBy('domain_id')->orderBy('id')->get()->groupBy('domain_id');
         $services=$domains->pluck('service_id')->filter()->unique()->values()->all();
-        $statuses=Service::whereIn('id',$services)->pluck('status','id');
+        $held=Service::whereIn('id',$services)->get(['id','status','user_id'])->keyBy('id');
         $cancel=NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id',$services)->get(),$services,true);
         $invoices=Invoice::whereIn('id',$domains->map(fn(Domain $d)=>$d->latestAcquisition?->invoice_id)->filter()->unique()->all())->get(['id','user_id','status'])->keyBy('id');
         // A cancelled order's payment and a renewal's settled money can change whether an alert still waits for staff.
@@ -80,7 +80,8 @@ final class StaffDomainInputs
                 })->values()->all(),
                 'late'=>$rows->contains('code','acquisition_late_money'),
                 'renewal'=>$current&&in_array($current->state,OperationEvent::OPEN,true)?$current:null,'off'=>$off,
-                'invoice'=>(int)$invoice?->user_id===(int)$d->user_id?$invoice:null,'closed'=>PendingOrder::closed($statuses->get($d->service_id),$stops->isNotEmpty()),'waiting'=>$waiting->get($d->id),
+                'invoice'=>(int)$invoice?->user_id===(int)$d->user_id?$invoice:null,'closed'=>PendingOrder::closed($held->get($d->service_id)?->status,$stops->isNotEmpty()),'waiting'=>$waiting->get($d->id),
+                'service'=>$held->get($d->service_id),
                 'orders_off'=>$queued->has($d->getKey())&&OperationQueries::ordersOff($d->latestAcquisition,$ordersOff),'accounts'=>$ordersOff,'reads'=>$reads,
                 'order_money'=>$moneyFor,...($accounts?['release'=>$accounts]:[])];
         }

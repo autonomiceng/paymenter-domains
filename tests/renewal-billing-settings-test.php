@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, BusinessSetting, SettingsInventory, SiteRules, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);
@@ -133,8 +132,7 @@ $page=static fn()=>Livewire::actingAs($switcher)->test(\Paymenter\Extensions\Ser
 $shown=function()use($enom,$binding,$switcher):array {
     Auth::setUser($switcher);$account=Account::where('server_id',$enom->id)->sole();
     $rows=array_column(AccountChecklist::setup($account,['label'=>'Active','reason'=>null]),'value','label');
-    $domain=(new Domain)->forceFill(['server_id'=>$enom->id,'registrar_key'=>'enom','billing_managed'=>true]);
-    return [(new Accounts($binding))->featureAccepted('renewal'),Accounts::billsRenewals($account),DomainDecisions::accountRenewalsOff($domain),$rows[AccountChecklist::REQUESTS],isset($rows['Renewals'])];
+    return [(new Accounts($binding))->featureAccepted('renewal'),Accounts::billsRenewals($account),Accounts::renewalHold($account)!==null,$rows[AccountChecklist::REQUESTS],isset($rows['Renewals'])];
 };
 $on=(bool)Account::where('server_id',$enom->id)->sole()->processing_enabled;
 if(!$on){$page()->callMountedAction();}

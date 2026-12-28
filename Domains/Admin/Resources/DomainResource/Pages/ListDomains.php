@@ -18,6 +18,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage, Section};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Reader, State};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalHold;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** Domains > Domains, a List page: every domain with its status, next step, customer, expiry, renewal and registrar. */
 class ListDomains extends RecordListPage
 {
@@ -134,12 +136,9 @@ class ListDomains extends RecordListPage
     private function renewal(Domain $d): ?Value
     {
         if (DomainDecisions::ended($d)) { return null; }
-        $suspected = self::suspected($d);
-        if ($suspected) { return Value::state(State::Paused,Reader::Staff); }
-        $row = $this->row($d);
-        if ($suspected === null) { return Value::state(State::CouldntRead, Reader::Staff); }
-        // Why it is paused or off is on the domain page.
-        return match ($row['autoRenew']) { null => Value::state(State::CouldntRead, Reader::Staff), 'Paused' => Value::state(State::Paused, Reader::Staff),
+        $suspected = self::suspected($d); $auto = $suspected === null ? null : $this->row($d)['autoRenew'];
+        // Why it is paused or off is on the domain page. A suspected departure pauses what is On.
+        return match ($suspected && $auto === 'On' ? 'Paused' : $auto) { null => Value::state(State::CouldntRead, Reader::Staff), 'Paused' => Value::state(State::Paused, Reader::Staff),
             'On' => Value::plain(Plain::On), default => Value::plain(Plain::Off) };
     }
     /** 'autoRenew': DomainStates::autoRenew(), null when its saved data cannot be read. 'sync': StaffDomainSync::sync(). 'read': its ReadState. 'noAccount': no registrar account matches. 'status' and 'note': DomainDecisions::status() and note(). */
@@ -151,26 +150,29 @@ class ListDomains extends RecordListPage
         if (!array_key_exists($record->id, $cached)) {
             $page = collect(method_exists($records, 'items') ? $records->items() : $records->all())->filter(fn ($r) => $r instanceof Domain);
             if (!$page->contains('id', $record->id)) { $page = collect([$record]); }
-            $accounts = Account::whereIn('server_id', $page->pluck('server_id')->unique()->values()->all())->get();
-            $inputs = StaffDomainInputs::for($page, $this->orders());
-            $sends = [];
-            foreach ($page as $d) {
-                $account = $accounts->first(fn (Account $a) => (int) $a->server_id === (int) $d->server_id && $a->registrar_key === $d->registrar_key
-                    && $a->account_fingerprint === $d->account_fingerprint);
-                // One switch read per account on the page.
-                $scheduled = $sends[(int) $d->server_id] ??= Accounts::sendsRenewalInvoices($accounts->firstWhere('server_id', (int) $d->server_id));
-                $off = $inputs[$d->id]['off'];
-                $read = $inputs[$d->id]['reads']->of($d);
-                $sync = StaffDomainSync::sync($d, $account, $read->stopped, accountLoaded: true);
-                $status = DomainDecisions::status($d, $inputs[$d->id]);
-                // The short Note shows one clause. A general reason like “Order cancelled” would hide the open review.
-                $noted = in_array($status['alert'] ?? null, ['departure_review', 'acquisition_late_money'], true)
-                    ? [...$status, 'reason' => null] : $status;
-                $cached[$d->id] = ['autoRenew' => $off === null ? null : DomainStates::autoRenew($d, $off, $scheduled), 'sync' => $sync, 'read' => $read, 'noAccount' => $account === null, 'status' => $status,
-                    'note' => DomainDecisions::note($noted, $sync, $account === null, $d, $read)];
-            }
+            $cached = AccountPageReads::during(fn (): array => $this->read($page)) + $cached;
             $this->rows[$records] = $cached;
         }
         return $cached[$record->id];
+    }
+    /** row() for every domain on the page. */
+    private function read(\Illuminate\Support\Collection $page): array
+    {
+        $accounts = Account::whereIn('server_id', $page->pluck('server_id')->unique()->values()->all())->get()->keyBy('server_id');
+        $inputs = StaffDomainInputs::for($page, $this->orders());
+        $free = $page->where('price_mode', 'complimentary')->pluck('user_id')->unique()->all();
+        $free = $free ? ComplimentaryAccounts::among($free) : [];
+        return $page->mapWithKeys(function (Domain $d) use ($accounts, $inputs, $free): array {
+            $in = $inputs[$d->id]; $account = $accounts->get($d->server_id); $account = $d->registeredWith($account) ? $account : null;
+            $hold = RenewalHold::of(['domain' => $d, 'service' => $in['service'], 'account' => $account, 'complimentary' => isset($free[(int) $d->user_id])]);
+            $read = $in['reads']->of($d);
+            $sync = StaffDomainSync::sync($d, $account, $read->stopped, accountLoaded: true);
+            $status = DomainDecisions::status($d, $in);
+            // The short Note shows one clause. A general reason like “Order cancelled” would hide the open review.
+            $noted = in_array($status['alert'] ?? null, ['departure_review', 'acquisition_late_money'], true)
+                ? [...$status, 'reason' => null] : $status;
+            return [$d->id => ['autoRenew' => $in['off'] === null ? null : DomainStates::autoRenew($d, $in['off'], $hold), 'sync' => $sync, 'read' => $read, 'noAccount' => $account === null, 'status' => $status,
+                'note' => DomainDecisions::note($noted, $sync, $account === null, $d, $read)]];
+        })->all();
     }
 }

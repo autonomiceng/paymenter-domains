@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Profile as NameSilo
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, AccountFacts, LiveApproval, LocalAccountEnrollment,
 };
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalHold;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomLive, EnomSales};
 
 final readonly class Accounts
@@ -87,17 +88,30 @@ final readonly class Accounts
     /** Whether renewal invoices go out by themselves for this account: Registrar requests are on and nothing holds them. */
     public static function billsRenewals(Account $account): bool
     { return $account->processing_enabled && !self::holdsRenewalInvoices(AccountBindings::binding($account)); }
-    /** billsRenewals() for a page. Without an account, or with one whose connection can't be read, no renewal invoice goes out. */
-    public static function sendsRenewalInvoices(?Account $account): bool
-    { try { return $account !== null && self::billsRenewals($account); } catch (\Exception) { return false; } }
+    /** billsRenewals() with the reason, read once per page. A database error is not an answer. */
+    public static function renewalHold(Account $account): ?RenewalHold
+    {
+        return \Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account): ?RenewalHold {
+            try {
+                $binding = AccountBindings::binding($account); $site = self::siteEnvironment($binding);
+                return match (true) {
+                    self::billsRenewals($account) => null,
+                    $site !== null && $site !== $binding->environment => RenewalHold::Site,
+                    default => $account->getRawOriginal('processing_enabled') ? RenewalHold::Approval : RenewalHold::Requests,
+                };
+            } catch (\PDOException $error) { throw $error; } catch (\Exception|\ValueError) { return RenewalHold::Unreadable; }
+        });
+    }
 
     /** Once the site names this registrar's environment, an account that can't send renewals gets no new invoice: a paid one
      * would sit with no renewal behind it. That includes an account from the other environment, which never sends. */
     public static function holdsRenewalInvoices(AccountBinding $binding): bool
     {
-        $site = config($binding->registrarKey === 'enom' ? 'domains.enom_identity.environment' : 'domains.namesilo_account.environment');
-        return Environment::tryFrom((string) $site) !== null && !(new self($binding))->featureAccepted('renewal');
+        return self::siteEnvironment($binding) !== null && !(new self($binding))->featureAccepted('renewal');
     }
+    /** The environment this site names for the registrar, or null when it names none. */
+    private static function siteEnvironment(AccountBinding $binding): ?Environment
+    { return Environment::tryFrom((string) config($binding->registrarKey === 'enom' ? 'domains.enom_identity.environment' : 'domains.namesilo_account.environment')); }
 
     /** Built-in Enom discovery needs management acceptance. Other runtimes supply their own reader. */
     public function recordDiscoveryAccepted(): bool

@@ -7,8 +7,8 @@ use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Dns\CompanyLabels, Re
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalRepeatWait, RenewalRetries};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, NoInvoice, RenewalAutoPay, RenewalCycles, RenewalRedemption, RenewalStop};
-use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, NoInvoice, RenewalAutoPay, RenewalCycles, RenewalHold, RenewalRedemption, RenewalStop};
+use Paymenter\Extensions\Servers\Domains\Money\{Allocations\FundsWaits, Complimentary\ComplimentaryAccounts};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ContactCheck, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
@@ -62,24 +62,25 @@ final class DomainStates
         if ($state === 'transfer_rejected' || $rejected === 'transfer') { return 'transfer_stays'; }
         return ($order['state'] ?? null) === 'cancelled' ? 'order_cancelled' : $state;
     }
-    /** Auto-renew as every page and list says it, for customers and staff: Off, Paused while its account sends no renewal invoices, or On.
-     * $off: the domain's own renewals stop. $scheduled: Accounts::sendsRenewalInvoices(). */
-    public static function autoRenew(Domain $d, bool $off, bool $scheduled): string
-    { return $off || $d->adoptionPending() || AdoptionRenewalEligibility::unproven($d) ? 'Off' : ($scheduled || !$d->billing_managed ? 'On' : 'Paused'); }
+    /** Auto-renew as every page and list says it, for customers and staff: Off, Paused while billing issues no invoice for it, or On.
+     * $off: the domain's own renewals stop. */
+    public static function autoRenew(Domain $d, bool $off, ?RenewalHold $hold): string
+    { return $off || $d->adoptionPending() || AdoptionRenewalEligibility::unproven($d) ? 'Off' : ($hold === null ? 'On' : 'Paused'); }
     /** One owned domain's customer state from batch-loaded inputs. The Domains list and the domain page both call this. */
     public static function project(Domain $d, DomainStateInputs $in, \DateTimeImmutable $now): DomainState
     {
         $daysLeft = BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now); $stops = $in->stops($d);
         if ($d->adoptionPending()) { return new DomainState(['adoption_pending', null], [], null, $stops, '', true, daysLeft: $daysLeft); }
-        $op = $in->acquisition($d); $policy = $stops['policy']; $autoRenew = self::autoRenew($d, RenewalStop::stopped($stops), $in->invoicesScheduled($d)); $off = $autoRenew === 'Off';
+        $op = $in->acquisition($d); $policy = $stops['policy']; $off = RenewalStop::stopped($stops) || AdoptionRenewalEligibility::unproven($d);
         $order = $op ? PendingOrder::order($d, $op, $in->invoice($op->invoice_id, $d), PendingOrder::closed($in->service($d)?->status, $in->stopped($d)), $in->paying(), $in->money(), $now) : [];
         if (($order['state'] ?? null) === 'unpaid') { $bill = $in->invoice($op->invoice_id, $d); $order['processing'] = $in->paymentProcessing($bill); $order['left'] = $order['processing'] ? null : $in->left($bill); }
         $status = $policy === null ? ['needs_review', null] : PendingOrder::orderStatus(self::managed($d, $op, $daysLeft), $d, $order);
         $renewal = $policy !== null && $d->status === 'active' ? ($off ? 'Off' : 'On') : '';
         $cycle = self::readCycle($d, $in, $now);
-        $next = DomainBilling::nextInvoice($stops, $in->owned($d), $in->invoicesScheduled($d), $in->timing(), $now);
+        $rows = ['service' => $in->service($d), 'account' => $in->account($d), ...($d->price_mode === 'complimentary' ? ['complimentary' => ComplimentaryAccounts::shown((int) $d->user_id)] : [])];
+        $next = DomainBilling::nextInvoice([...$stops, ...$rows], $in->owned($d), $in->timing(), $now);
         $imported = $d->provenance === 'adopted' && $renewal === 'On' && $d->provider_expires_at !== null && in_array($next->none, [NoInvoice::Undated, NoInvoice::Late], true);
-        return new DomainState($status, $order, $op, $stops, $renewal, $off, $cycle['current'] ?? null, $cycle['retained'] ?? null, $cycle['due'] ?? null, $next, $imported, $daysLeft, self::renewalInvoice($d, $in, $now, $cycle), $autoRenew === 'Paused');
+        return new DomainState($status, $order, $op, $stops, $renewal, $off, $cycle['current'] ?? null, $cycle['retained'] ?? null, $cycle['due'] ?? null, $next, $imported, $daysLeft, self::renewalInvoice($d, $in, $now, $cycle));
     }
     /** The renewal invoice customers and staff both show: which one, its payment status, and what a customer can do with it now.
      * status: pending, processing, paid, review, closed, cancelled or returned, null once settled and replaceable. open: it is still owed.

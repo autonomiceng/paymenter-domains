@@ -58,6 +58,9 @@ final class ComplimentaryAccounts
     /** Whether this account's prices read as free, asked once for the page being drawn. Never authority for a price. */
     public static function shown(int $user):bool
     {return AccountPageReads::get(__METHOD__,$user,static fn()=>self::authorization($user)!==null);}
+    /** The same answer for the customers of one list, in one read. @param list<int> $users @return array<int,true> */
+    public static function among(array $users):array
+    {return DB::table('domains_complimentary_accounts')->whereIn('user_id',$users)->where('enabled',true)->pluck('user_id')->mapWithKeys(static fn($id)=>[(int)$id=>true])->all();}
     public static function authorization(int $user,bool $lock=false):?array
     {
         $a=self::current($user,$lock);return ($a['enabled']??false)?$a:null;

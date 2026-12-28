@@ -25,7 +25,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainPage, Presentation\DomainSheet, Presentation\DomainStatus, Presentation\Missing, Presentation\RecordFamilies, Presentation\RequestStatus, Presentation\StaffTime, Presentation\State, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalHold, RenewalOwnership};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -133,15 +133,15 @@ final class DomainDecisions
                 RenewalStop::blocksExisting($renewal)=>'Service cancellation pending',$cancel=>'Cancels at period end',
                 (bool)($policy['renewals_stopped']??false)=>'Stopped by staff',RenewalStop::ownerOff($renewal)=>self::OWNER_OFF,
                 AdoptionRenewalEligibility::unproven($d)=>AdoptionRenewalEligibility::STAFF,default=>null};
-            // The value the customer reads. Paused: the account sends no renewal invoices, and the line says why.
-            $value=$renewal===null?null:DomainStates::autoRenew($d,$off!==null,!self::accountRenewalsOff($d));
-            if ($value==='Paused') { $off=Account::page((int)$d->server_id)?->processing_enabled===false?self::ACCOUNT_RENEWALS_OFF:self::ACCOUNT_CANT_RENEW; }
+            // The value the customer reads. Paused: billing issues no invoice, and the line says why.
+            $hold=$state?->next?->hold; $value=$renewal===null?null:DomainStates::autoRenew($d,$off!==null,$hold);
+            if ($value==='Paused') { $off=self::held($hold); }
             $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread):Facts::row($value,sub:$off);
             $f['Renewal price']=self::price($d,$service,$observation);
             if ($renewal !== null) {
                 $autoPay = \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay::ready($service);
                 // Off: the line gives the reason. On: the customer's words.
-                $f['Renewal']['sub'] = $off ?: (\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting(($in??DomainStateInputs::one($d))->invoicesScheduled($d), $d->price_mode === 'complimentary', $autoPay ? (string) $service->billingAgreement->name : null) ?: null);
+                $f['Renewal']['sub'] = $off ?: (\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting($account!==null&&Accounts::renewalHold($account)===null, $d->price_mode === 'complimentary', $autoPay ? (string) $service->billingAgreement->name : null) ?: null);
                 // Use the same calendar as the renewal worker. An issued or missed invoice has its own row.
                 $next=$state?->next;
                 if (!$off && !$invoice && $next && $next->none===null && $next->dates && !RenewalOwnership::blocked($d)) {
@@ -155,6 +155,8 @@ final class DomainDecisions
             }
             $expired=BillingCalendar::reached($d->provider_expires_at?->format('Y-m-d'), app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC')));
             $fenced=RenewalOwnership::blocked($d);
+            // It renews again once the account sends and the domain is known to be ours.
+            $f['Renewal']['waits']=$value==='Paused'&&($hold===RenewalHold::Ownership||$hold->resumes());
             $f['Renewal']['ownerOff']=!$fenced&&$off===self::OWNER_OFF;
             if ($fenced) { $f['Renewal']['sub']=ObligationAlerts::LABELS[RenewalOwnership::REVIEW]; $f['Renewal']['help']=null; }
             // An ownership fence pauses collection too; existing debt stays accessible in Open invoice.
@@ -266,9 +268,19 @@ final class DomainDecisions
     public const ACCOUNT_RENEWALS_OFF='Registrar requests are off. No renewal invoice goes out.';
     /** The switch is on, but this site or a missing approval holds the account's renewals. */
     public const ACCOUNT_CANT_RENEW='This registrar account can’t send renewals. No renewal invoice goes out.';
-    /** No renewal invoice goes out by itself on this domain's registrar account. */
-    public static function accountRenewalsOff(Domain $d): bool
-    { return !Accounts::sendsRenewalInvoices(Account::page((int)$d->server_id)); }
+    /** Why Auto-renew is Paused, for staff. */
+    public static function held(RenewalHold $hold): string
+    {
+        return match ($hold) {
+            RenewalHold::Requests=>self::ACCOUNT_RENEWALS_OFF, RenewalHold::Approval,RenewalHold::Site=>self::ACCOUNT_CANT_RENEW,
+            RenewalHold::Account=>'No registrar account matches this domain. No renewal invoice goes out.',
+            RenewalHold::Unreadable=>'The registrar account’s saved record can’t be read. No renewal invoice goes out.',
+            RenewalHold::Ownership=>ObligationAlerts::LABELS[RenewalOwnership::REVIEW],
+            RenewalHold::Service=>'The service isn’t active. No renewal invoice goes out.',
+            RenewalHold::Funding=>'This customer’s domains are no longer complimentary. No renewal invoice goes out.',
+            RenewalHold::Spending=>'Orders are paused for this domain. No renewal invoice goes out.',
+        };
+    }
     /** Safe cause text shared by the domain page and the list. Unknown saved kinds still need review. With the domain, a stopped sync names the control these staff have. */
     public static function alertCause(string $code, ?Domain $d=null): string
     { if($code==='departure_review'&&$d){$a=\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::attention($d,app(Clock::class)->now()->getTimestamp());return ($a['state']==='delayed'?'Delayed. ':'').'Check the departure. Not in our registrar account. Expires '.(\Paymenter\Extensions\Servers\Domains\Presentation\Fact::day($a['expiry'])?->text??'unknown').'.';} return $code==='observation_review'?'Sync stopped. '.StaffDomainSync::stoppedStep($d):(ObligationAlerts::LABELS[$code]??'Domain alert needs review.'); }
@@ -410,7 +422,7 @@ final class DomainDecisions
     public static function account(Domain $d): ?Account
     {
         $account=Account::page((int)$d->server_id);
-        return $account?->registrar_key===$d->registrar_key&&$account?->account_fingerprint===$d->account_fingerprint?$account:null;
+        return $d->registeredWith($account)?$account:null;
     }
     /** The annual price row and the amount of one scheduled payment. */
     private static function price(Domain $d, ?\App\Models\Service $service, ?array $observation): array

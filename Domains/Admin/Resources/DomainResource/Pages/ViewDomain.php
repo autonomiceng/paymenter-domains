@@ -26,7 +26,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,V
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Presentation\DomainPage, Presentation\DomainSheet, Presentation\Fact, Presentation\Reader, Presentation\RequestStatus, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
+use Paymenter\Extensions\Servers\Domains\Renewal\{BillingCalendar, Cycle\RenewalHold};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords,ReadProjection};
@@ -180,7 +181,11 @@ class ViewDomain extends RecordDetailPage
                 if (isset($facts['DNS records'])) { $sub=$facts['DNS records']['sub']??null;
                     $facts['DNS records']['sub']=$sub instanceof Htmlable?new \Illuminate\Support\HtmlString(e($case[1]).' '.$sub->toHtml()):trim($case[1].' '.(string)$sub); }
             }
-            if (($facts['Renewal']['value']??null)==='On') { $facts['Renewal']=[...$facts['Renewal'],'value'=>'Paused','sub'=>'Set to On. Resumes if the domain is still ours.','tone'=>null,'alert'=>false]; } $facts['Next invoice']=['value'=>'Paused','sub'=>($facts['Next invoice']['value']??null)==='Paused'?$facts['Next invoice']['sub']:null,'url'=>null,'tone'=>null];
+            // The preference, then what it waits for. Any other hold keeps its own line.
+            if (($facts['Renewal']['value']??null)==='On'||($facts['Renewal']['waits']??false)) {
+                $account=DomainDecisions::account($d);$waits=$account===null?RenewalHold::Account:Accounts::renewalHold($account);
+                $facts['Renewal']=[...$facts['Renewal'],'value'=>'Paused','sub'=>'Set to On. '.($waits===null?'Resumes if the domain is still ours.':DomainDecisions::held($waits)),'tone'=>null,'alert'=>false];
+            } $facts['Next invoice']=['value'=>'Paused','sub'=>($facts['Next invoice']['value']??null)==='Paused'?$facts['Next invoice']['sub']:null,'url'=>null,'tone'=>null];
             // Rows that confirmation changes say so in their own helper, for staff who may confirm.
             if (\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()) { $facts=\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::pageFacts($d,$facts); } }
         if ($this->edits()['held']) { $facts=DomainDecisions::whileHeld($facts,$this->edits()['first']??null); }

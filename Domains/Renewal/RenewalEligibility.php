@@ -29,21 +29,30 @@ final class RenewalEligibility
         if (!in_array($d->status, Domain::REGISTERED, true)
             || $phase !== RenewalPhase::Settlement && ($l['service']->status !== 'active'
                 || ($obligation !== null ? RenewalStop::blocksRenewal($l) : ($manual ? RenewalStop::blocked($l) : RenewalStop::stopped($l))))
-            || $phase === RenewalPhase::Issue && !($d->price_mode === 'standard'
-                || $d->price_mode === 'complimentary' && ComplimentaryAccounts::authorization((int) $l['service']->user_id))) {
+            || $phase === RenewalPhase::Issue && !self::funded($l)) {
             return RenewalCode::Authority;
         }
         if ($phase !== RenewalPhase::Settlement && AdoptionRenewalEligibility::unproven($d)) { return RenewalCode::Authority; }
         if ($request && $request->years !== 1 && AdoptionRenewalEligibility::annualOnly($d)) { return RenewalCode::Term; }
         if ($phase === RenewalPhase::Execution && ($request === null || !self::current($l, $request))) { return RenewalCode::Anchor; }
         $spends = $phase === RenewalPhase::Issue || $phase === RenewalPhase::Execution;
-        if ($spends && ($d->renewal_policy['automatic_spend_paused'] ?? false)) { return RenewalCode::Paused; }
+        if ($spends && self::spendingPaused($d)) { return RenewalCode::Paused; }
         $anchor = HoldingAnchor::resolve($l); $prior = $anchor->operation;
         if ($l['operations']->contains(static fn (Operation $op) => $op->id !== $prior?->id && $op->id !== $obligation?->id
             && RenewalAuthority::blocksRenewal($op, $l))) { return RenewalCode::Prior; }
         if ($spends && $prior && !RenewalAuthority::costAnchored($prior)) { return RenewalCode::Cost; }
         return $anchor;
     }
+
+    /** New renewals have a price: the ordinary one, or none while the customer's domains are complimentary.
+     * $l['complimentary']: that answer when a page has already read it. */
+    public static function funded(array $l): bool
+    {
+        return match ($l['domain']->price_mode) { 'standard' => true,
+            'complimentary' => $l['complimentary'] ?? ComplimentaryAccounts::authorization((int) $l['service']->user_id) !== null, default => false };
+    }
+    public static function spendingPaused(Domain $d): bool
+    { return (bool) ($d->renewal_policy['automatic_spend_paused'] ?? false); }
 
     /** The request still names the holding's generation, confirmed revision, expiry and registrar id. */
     public static function current(array $l, RenewalRequest $request): bool
