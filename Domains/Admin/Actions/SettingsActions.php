@@ -414,7 +414,7 @@ final class SettingsActions
     {
         return Action::make('sync_prices_'.$server)->label(fn()=>$named?(\App\Models\Server::find($server)?->name ?? 'Server #'.$server):'Sync prices')->color('gray')
             ->visible(fn()=>self::canSee(Staff::POLICY)&&self::canSee(Review::permission('import'))&&self::syncOffered(Account::page($server)))
-            ->requiresConfirmation()->modalHeading($tld===null?'Sync prices':'Sync prices for every TLD on this account?')
+            ->requiresConfirmation()->modalHeading($tld===null?'Sync prices?':'Sync prices for every TLD on this account?')
             ->modalDescription(fn()=>$tld===null?self::description('import'):'Gets current costs from the registrar for every TLD this account sells, not only .'.$tld.'. It runs in the background.')
             ->modalSubmitActionLabel('Sync prices')
             ->fillForm(fn()=>['review_key'=>Review::ticket((int)Auth::id(),$server,null,'import',Review::stamp($server,null))])

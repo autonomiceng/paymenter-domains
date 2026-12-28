@@ -73,7 +73,7 @@ final class AccountMoneyHoldActions
         try{StaffOperationReview::requirePermission(Auth::user(),'release',null);$holds=self::open($customer);}catch(\Exception){return [];}
         return array_map(function($hold)use($customer): Action {
             $key=AccountMoneyHolds::key($hold['dispute']);
-            return Action::make('release_money_hold_'.$key)->label('Release hold')->requiresConfirmation()->modalHeading('Release hold')
+            return Action::make('release_money_hold_'.$key)->label('Release hold')->requiresConfirmation()->modalHeading('Release hold?')
                 ->modalSubmitActionLabel('Release hold')->modalDescription(fn()=>self::releaseNote($customer,$hold))
                 ->action(function()use($customer,$key):void {
                     try{AccountMoneyHolds::release(Auth::user(),$customer,$key);Notification::make()->success()->title('Hold released')->send();}
