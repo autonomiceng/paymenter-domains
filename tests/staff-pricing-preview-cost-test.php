@@ -90,6 +90,23 @@ $sync->call('pollPrices')->assertSuccessful();
 same(['success'],array_column(fixtureNotifications(),'status'),'The initiating list reports a successful feed');
 expect(!str_contains($sync->html(),'wire:poll.'),'After the read finishes the list is idle');
 
+// Asked within a minute of a failed read, the next one is booked for the end of that minute. The page follows it to its answer.
+$offerWork=static fn(array $work,array $row)=>DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['offer_work'=>OfferState::json($work)]+$row);
+$at=$clock->now()->getTimestamp();$failed=['offer_feed_tried_at'=>$at-10,'offer_feed_failed_at'=>$at-10,'offer_feed_failure'=>'read_unavailable'];
+$offerWork(['tries'=>1,'feed_due'=>$at+110]+$work,$failed);
+$sync=Livewire::actingAs($actor)->test(WhatYouSell::class)->callAction('sync_prices_'.$binding->serverId)->assertHasNoActionErrors();
+$booked=OfferState::decode(DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('offer_work'));
+same($at+50,$booked['feed_due'],'The next read starts a minute after the last one');fixtureNotifications();
+$sync->call('pollPrices')->assertSuccessful();
+same([true,[]],[str_contains($sync->html(),'wire:poll.'),fixtureNotifications()],'A booked read stays under observation');
+pinStaffClock($clock->instant=$now->modify('+51 seconds'));
+$sync->call('pollPrices')->assertSuccessful();
+same([true,[]],[str_contains($sync->html(),'wire:poll.'),fixtureNotifications()],'Its turn has come');
+$offerWork(['tries'=>2,'feed_due'=>$at+651]+$booked,['offer_feed_tried_at'=>$at+51,'offer_feed_failed_at'=>$at+51]);
+$sync->call('pollPrices')->assertSuccessful();
+same([false,['warning']],[str_contains($sync->html(),'wire:poll.'),array_column(fixtureNotifications(),'status')],'When it fails too, the page says so and stops');
+pinStaffClock($clock->instant=$now);$offerWork($work,['offer_feed_tried_at'=>$at,'offer_feed_failed_at'=>null,'offer_feed_failure'=>null]);
+
 // Changing the markup unit clears the old markup, and a blank one cannot be saved.
 $probe->setValue(null,[StaffCatalogue::class=>$source]);
 try {

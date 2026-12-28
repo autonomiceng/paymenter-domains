@@ -439,13 +439,14 @@ final class SettingsActions
         $progress=StaffCatalogue::routed()?->progress($server);
         $failure=$progress['failure']??null;
         $due=$progress['due_at']??null;
-        if($failure!==null&&($due===null||$due>app(Clock::class)->now()->getTimestamp())){
+        $now=app(Clock::class)->now()->getTimestamp();
+        if($due!==null||$failure===null){$page->priceReads[$server]=['started'=>$now];}
+        if($failure!==null&&($due===null||$due>$now)){
             $next=$due===null?(TldFacts::syncStep($failure)?:'Check this registrar account on Registrars.'):'Next update '.StaffTime::at((int)$due).'.';
             $cause=strtok(TldFacts::currentCause($server,$failure),'.');
             Notification::make()->warning()->title('Price sync delayed')->body($cause.'. '.$next)->send();
             return;
         }
-        $page->priceReads[$server]=['started'=>app(Clock::class)->now()->getTimestamp()];
         Notification::make()->success()->title('Price sync queued')->send();
     }
     /** Live preview: each sold term's cost, current price and the price saving would publish. */

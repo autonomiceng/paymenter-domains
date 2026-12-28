@@ -276,14 +276,15 @@ final class DomainPage
         return $sent !== '' ? 'Look for the verification email'.$sent.' and follow the link. Check spam too.'
             : 'The domain owner needs to follow the link in the registrar’s verification email.';
     }
-    /** The customer's notice for that step. Unless it names the address, the contacts can be what to change: it opens their form, or support where this domain has none. */
+    /** The customer's notice for that step. Unless it names the address, the contacts can be what to change: it opens their form, or the way to reach support where this domain has none. */
     public static function verificationNotice(OwnedDomain $d, DomainSheet $sheet, ?array $support): ?array
     {
         $text = self::verification($d->verification, Reader::Customer);
         if ($text === null) { return null; }
         $edit = !isset($d->verification['email']) && $sheet->action('contacts') === 'contacts' ? self::editContacts($d, 'Edit contacts') : null;
-        if (!isset($d->verification['email']) && ContactCheck::of($d->verification) !== ContactCheck::UpdateContacts) {
-            $text .= ' If the address is out of date, '.($edit ? 'update the contacts.' : 'open a ticket.');
+        $step = $edit ? 'update the contacts' : lcfirst($support['label'] ?? '');
+        if ($step !== '' && !isset($d->verification['email']) && ContactCheck::of($d->verification) !== ContactCheck::UpdateContacts) {
+            $text .= ' If the address is out of date, '.$step.'.';
         }
         return ['text' => $text, 'action' => $edit ?? $support];
     }

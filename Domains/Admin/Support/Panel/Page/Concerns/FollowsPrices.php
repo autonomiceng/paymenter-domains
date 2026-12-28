@@ -47,7 +47,9 @@ trait FollowsPrices
             $state = $progress['state'] ?? 'idle';
             // A second click inside the account's one-minute limit can still say Ready
             // for the previous feed. Follow the new read and all of its local saves.
-            if (in_array($state, ['running', 'queued'], true) || ($state === 'ready' && !empty($progress['interactive']))) {
+            // A read booked for later still shows the failure before it, until its own turn.
+            $booked = $state === 'retrying' && isset($progress['due_at']) && ($progress['failed_at'] ?? 0) <= $read['started'];
+            if ($booked || in_array($state, ['running', 'queued'], true) || ($state === 'ready' && !empty($progress['interactive']))) {
                 if (empty($read['slow']) && $now >= $read['started'] + 120) {
                     Notification::make()->warning()->title('Price sync is taking longer than usual')->body(Server::find($server)?->name)->send();
                     $this->priceReads[$server]['slow'] = true;

@@ -134,6 +134,7 @@ class ViewOperation extends RecordDetailPage
     {
         if ($this->checkStarted === null) { return null; }
         $elapsed = app(Clock::class)->now()->getTimestamp() - $this->checkStarted;
+        // A registrar can take hours, so an open page keeps asking after 15 minutes: once a minute, and rarely while its tab is hidden.
         return $elapsed >= 900 ? ['pollRequest', 60] : ['pollRequest', $elapsed >= 120 ? 10 : 2, true];
     }
 

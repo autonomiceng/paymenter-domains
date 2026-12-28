@@ -4,13 +4,14 @@ declare(strict_types=1);
 require __DIR__.'/Support/management.php';
 require __DIR__.'/Support/owner-management-ready.php';
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Crypt, DB};
+use Illuminate\Support\Facades\{Crypt, DB, Log};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
-use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, Missing, OwnedDomain, RecordFamilies};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Data\DomainSnapshot;
 use Paymenter\Extensions\Servers\Domains\Data\TransferStatus;
@@ -53,6 +54,23 @@ $notice=static fn(DOMXPath $dom)=>$dom->evaluate('string(//*[contains(.,"verific
 $verify('earlier@former.example');
 $dom=$page('The verification notice');
 expect(str_contains($notice($dom),'update the contacts')&&$dom->query('//a[@data-domains-key="edit_contacts"][@data-dialog-open]')->length===1,'Without the address, the notice opens the contacts form');
+// With no form to open, it names the way to reach support that this site has, or none.
+$paused=new OwnedDomain(...['departureSuspected'=>true]+get_object_vars($owners->present($d->fresh())));$sheet=DomainPage::sheet($paused,null);
+$step=static function() use ($paused,$sheet):array { $support=Missing::ticket(Missing::supportUrl());$shown=DomainPage::verificationNotice($paused,$sheet,$support);return [$shown['text'],$shown['action']['url']??null,$support['label']??null]; };
+config(['settings.tickets_disabled'=>true,'domains.support_url'=>null]);[$plain,$url]=$step();same(null,$url,'No way to reach support, no button');
+config(['domains.support_url'=>'mailto:help@shop.example']);[$text,$url,$label]=$step();
+same(['mailto:help@shop.example',true],[$url,$text!==$plain&&str_starts_with($text,$plain)&&str_contains($text,lcfirst($label))],'An email link is named as its button is');
+config(['settings.tickets_disabled'=>false]);[$text,$url,$other]=$step();
+same([Missing::ticketUrl(),true],[$url,$other!==$label&&str_contains($text,lcfirst($other))],'The ticket form is named as its button is');
+config(['domains.support_url'=>null]);
+
+// Whatever keeps the saved owner from being read, the address stays out. Only a failure nobody expects is logged, without its message.
+$logged=[];Log::listen(static function($event)use(&$logged):void{$logged[]=[$event->level,$event->context];});
+DB::table('domains_operations')->where('id',$registration->id)->update(['payload'=>'unreadable']);
+same([null,[]],[SavedContacts::customerVerification($d->fresh())['email'],$logged],'Unreadable details name no address');
+$broken=new class extends Domain { protected $table='domains_domains';public function operations():\Illuminate\Database\Eloquent\Relations\HasMany { throw new RuntimeException('earlier@former.example'); } };
+same(null,SavedContacts::customerVerification($broken->newQuery()->findOrFail($d->id))['email'],'A failed read names no address');
+same([1,'warning',$d->id,false],[count($logged),$logged[0][0]??null,$logged[0][1]['record']??null,str_contains(json_encode($logged),'@')],'The failure is logged without the address');
 $store($payload);$own=$payload['contacts']['registrant']['email_address'];$verify($own);
 expect(str_contains($notice($page('The verification notice for the saved owner')),$own),'The address saved here is named');
 $store(array_diff_key($payload,['contacts'=>1]));$read();

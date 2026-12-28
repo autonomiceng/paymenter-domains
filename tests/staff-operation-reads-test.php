@@ -223,12 +223,21 @@ foreach([4=>['recheck',88],5=>['resume_reads',89]] as $polls=>[$action,$limit]){
 DB::table($resume->getTable())->where('id',$resume->id)->update(['policy'=>$resume->getRawOriginal('policy')]);
 same($resume->getRawOriginal(),$resume->fresh()->getRawOriginal(),'Deciding on copies writes nothing');
 $p=$resume->policy;$p['reconciliation']=['polls'=>5];$resume->update(['policy'=>$p]);$original=$resume->fresh()->acquisitionAttempt()?->attempt();
+$start=$clock->now();
 $resumedPage=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$resume->id])->callAction('resume_reads')->assertNotified('Status checks restarted')
     ->assertSee('Status checks restarted')->assertActionHidden('resume_reads')->assertActionVisible('recheck');
 expect(str_contains($resumedPage->html(),'wire:poll.'),'The request page follows a restarted status check');
 same('scheduled',$resume->fresh()->policy['status_check']['outcome'],'Resume clears stale status');same($clock->now()->getTimestamp(),$resume->fresh()->policy['status_check']['next_at'],'Resume is due immediately');same(0,$resume->fresh()->policy['reconciliation']['polls'],'request.check-restart: Bounded read budget reset');same($original,$resume->fresh()->acquisitionAttempt()?->attempt(),'Read resume cannot reset attempt');
 $resumedPage->call('pollRequest')->assertSuccessful();
 expect(str_contains($resumedPage->html(),'wire:poll.'),'The request follows its pending check');
+// The registrar can take hours: the page asks less often as it waits, and keeps asking.
+$pace=[];
+foreach([0,119,120,899,900,86400] as $seconds){
+    $clock->instant=$start->modify('+'.$seconds.' seconds');
+    $pace[$seconds]=preg_match('/wire:poll\.(\d+)s/',$resumedPage->call('$refresh')->html(),$found)?(int)$found[1]:null;
+}
+$clock->instant=$start;
+same([0=>2,119=>2,120=>10,899=>10,900=>60,86400=>60],$pace,'A waiting page asks every 2, then 10, then 60 seconds');
 // A worker books the next check before leaving the transaction to read the registrar.
 $reading=(new ReflectionMethod($reconcile,'capture'))->invoke($reconcile,$resume->id,new RegistrarCheck($clock));
 expect($reading!==null,'The restarted check acquired a read');
