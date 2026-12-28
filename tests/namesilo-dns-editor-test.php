@@ -129,6 +129,11 @@ $bad=['digest'=>'XYZ']+$ds[0];
 foreach([[$bad],[$ds[0],$bad]] as $rows){
     $read($rows);same([false,true],[isset(ObservationProjection::sections($d->fresh())['ds']),DsState::nameserversWait($d->fresh())],'A partly read DS list: '.count($rows));}
 same($remove,(function()use($move,$user,$d){try{$move('other.example.net',$user);}catch(OwnerFormValidation $e){return $e->messages($d->domain,[],$d->registrar_key)['nameservers'];}})(),'So a partly read list blocks the switch');
+// While requests are paused the page has no reason to give, so no button on it is off.
+$dnsSend(['record'=>['type'=>'A','name'=>'shop','value'=>'192.0.2.7']]);same('succeeded',$drive()->state,'A saved list can be edited');$read([]);
+$buttons=static function()use($dnsOpen):array{$dom=storefrontDom($dnsOpen()->getContent());return [$dom->query('//*[@data-piece="notice"]//a[@href]')->length,$dom->query('//a[@aria-disabled="true"]')->length];};
+$requests=static fn(bool $on)=>Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['processing_enabled'=>$on]);
+$open=$buttons();$requests(false);same([[1,0],[0,0]],[$open,$buttons()],'dns.registrar: The switch is offered, and gone while requests are paused');$requests(true);
 same([302,1],$switch([]),'dns.registrar: A domain without DS records can switch');
 // The nameserver editor's registrar choice, without script, shows this registrar's own nameservers to confirm: the ones the switch above sent.
 $own=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of('namesilo')->nameservers;

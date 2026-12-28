@@ -23,7 +23,7 @@
 <x-slot:actions>@if (!$form && !$blocked && $page->types(null) && ($page->editable || $stopped))<a class="domains-btn domains-btn--{{ $saved && !$busy ? 'primary' : 'secondary' }} domains-btn--sm" @if ($page->editable && !$page->full) href="{{ $here }}?add=1" @else aria-disabled="true" aria-describedby="dns-stopped" @endif>Add record</a>@endif</x-slot:actions>
 </x-domains::customer.head>
 @if ($saved && !$moving && !$blocked)
-<x-domains::customer.notice tone="warn" :action="$form ? null : ['label' => 'Change nameservers', 'url' => $saved['ready'] ? $here.'?switch=1#confirm-nameservers' : null, 'button' => true, 'tone' => 'secondary', 'dialog' => true]">{{ OwnerRecords::SAVED_EFFECT }}</x-domains::customer.notice>
+<x-domains::customer.notice tone="warn" :action="$form || !$saved['ready'] && $saved['wait'] === null && !$stopped ? null : ['label' => 'Change nameservers', 'url' => $saved['ready'] ? $here.'?switch=1#confirm-nameservers' : null, 'button' => true, 'tone' => 'secondary', 'dialog' => true]">{{ OwnerRecords::SAVED_EFFECT }}</x-domains::customer.notice>
 @endif
 <div class="domains-sheet" data-piece="sheet">
 <section class="domains-panel" aria-label="DNS records">
