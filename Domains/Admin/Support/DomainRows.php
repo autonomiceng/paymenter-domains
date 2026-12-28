@@ -74,7 +74,7 @@ final class DomainRows
     /** One notice for a section from its items, most urgent first: their sentences in order, with the first action.
      * A failed read says since when the records are incomplete in place of its shared reason and its times. Under it
      * staff keep any step they have, that its retries stopped, and the fixed cause or saved error the reader kept
-     * (HoldingReadRetry::reason, ReadFailure::detail). The rows below keep what was last confirmed.
+     * (HoldingReadRetry::reason, ReadFailure::detail). Diagnostic details stay in the saved read. The rows below keep what was last confirmed.
      * @param list<array{0:State,1:mixed,2:?Action}> $items */
     public static function notice(string $key, array $items, string $record, ?array $read=null): ?Row
     {
@@ -87,7 +87,6 @@ final class DomainRows
             $value = Value::stateAt(State::CouldntRead, Reader::Staff, 'Incomplete since', Fact::date($since, Reader::Staff));
             $step = implode(' ', array_filter([$said(array_filter($items, static fn (array $i): bool => RegistrarRows::sentence($i[1]) !== ($read['read_cause'] ?? null))), $stopped, $read['read_reason'] ?? null]));
             if ($step !== '') { $value = $value->note($step); }
-            if ($read['read_error'] ?? null) { $value = $value->detail(...array_filter(array_map(Fact::code(...), explode(' at ', $read['read_error'])))); }
             return Row::notice($key, $value, $action);
         }
         // A read with no failure time keeps its reason.

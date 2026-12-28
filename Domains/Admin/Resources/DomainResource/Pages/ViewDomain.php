@@ -365,8 +365,9 @@ class ViewDomain extends RecordDetailPage
         $this->heldNotice=$suspected?null:$this->requestHold($d,$edits['request']);
         $heldIn=$this->heldNotice?null:($recordsHeld?self::HELD_SECTION:array_key_first($placed));
         $items=$this->noticeItems($d,$late,$heldIn);
-        // A read problem is a notice about the records, at the top of DNS (P-NTC-5), beside when they were last read.
-        $statusIn=$readNotice?self::HELD_SECTION:(array_key_first($placed)??self::HELD_SECTION);
+        // Keep a contact read failure with the registration, away from the DNS records.
+        $readSection=($read['failed_family']??null)==='contacts'&&isset($placed['Registration'])?'Registration':self::HELD_SECTION;
+        $statusIn=$readNotice?$readSection:(array_key_first($placed)??self::HELD_SECTION);
         if ($requestStatus) {
             [$line,$requestLink]=RegistrarRows::line(DomainNotices::stepHtml($requestStatus,false),'request_status');
             $items['Registration'][]=[State::NeedsReview,$line,$requestLink];
@@ -375,7 +376,7 @@ class ViewDomain extends RecordDetailPage
         if ($suspected) { unset($items[self::HELD_SECTION]); $items['Registration'][]=[State::UnderReview,DepartureChecks::PAUSED,null]; }
         $notices=[];
         foreach ($items as $title=>$list) {
-            $readHere=$readNotice&&$title===self::HELD_SECTION;
+            $readHere=$readNotice&&$title===$readSection;
             // The head names the domain's state, so a notice in that same state gives only its cause, next step and link.
             if (!$readHere&&count($list)===1&&$list[0][0]===$this->headState()&&($line=\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarRows::sentence($list[0][1]))!==null) { $notices[$title]=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows::notice($line,null,$list[0][2]); continue; }
             if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title),$readHere?$read:null))!==null) { $notices[$title]=$row; } }
@@ -604,6 +605,11 @@ class ViewDomain extends RecordDetailPage
     /** A family row: the saved value with the family's read state under it when the read is not complete. */
     private function familyRow(array $family, ?array $fact, array $side): Row
     {
+        if ($family['kind']==='contacts' && $family['state']==='complete' && !$family['read_failed']
+            && ($incomplete=\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteOwner($this->getRecord()))) {
+            $labels=array_map(fn($field)=>strtolower(DomainEditActions::CONTACT[$field]),$incomplete['missing']);
+            $fact['value']=Value::state(State::NeedsReview,Reader::Staff,'Missing '.implode(', ', $labels).'.');
+        }
         if ($family['moving']??false) { return DomainRows::row($family['label'],['value'=>Value::state(State::Checking,Reader::Staff)])->named('dns'); }
         // With nothing saved yet, a read on its way says Checking, as the customer's row does. Saved data that can't be read keeps its next step, and a change that failed keeps its text.
         $checking=in_array($fact['value']??null,[null,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ],true)&&!in_array($fact['sub']??null,[DomainDecisions::CHECK_KEY,DomainDecisions::LATER],true)&&empty($fact['stopped'])&&DomainRows::family($family)->waits();

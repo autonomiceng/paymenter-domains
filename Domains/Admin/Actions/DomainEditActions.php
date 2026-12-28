@@ -31,7 +31,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, Regis
 /** Staff edits on the domain page: the owner's form path and every check it runs, credited to the staff member. */
 final class DomainEditActions
 {
-    private const CONTACT=['first_name'=>'First name','last_name'=>'Last name','organization_name'=>'Organization','address1'=>'Address','address2'=>'Address line 2','city'=>'City',
+    public const CONTACT=['first_name'=>'First name','last_name'=>'Last name','organization_name'=>'Organization','address1'=>'Address','address2'=>'Address line 2','city'=>'City',
         'state_province'=>'State or province','postal_code'=>'Postal code','country'=>'Country code','email_address'=>'Email','phone'=>'Phone'];
     /** The hold with no known cause. */
     public const HELD="Changes are on hold right now. Reload this page. If it keeps happening, check the alerts on this page.";
@@ -121,12 +121,13 @@ final class DomainEditActions
     private static function contacts(Domain $d, array $m): array
     {
         if (!isset($m['actions']['contacts'])) { return []; }
+        $observed=\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::incompleteOwner($d);
         $form=array_map(fn(string $field)=>TextInput::make($field)->label(self::CONTACT[$field])->maxLength($m['limits'][$field]),array_keys($m['limits']));
-        return [self::edit($d,'contacts','Edit','Edit contacts',[...$form,Hidden::make('opened_contacts_digest')],
+        return [self::edit($d,'contacts','Edit','Edit contacts',[...$form,Hidden::make('opened_contacts_digest'),Hidden::make('opened_owner_digest')],
             fn(array $data)=>['role'=>'all','contact'=>array_map(fn($value)=>(string)($value??''),array_intersect_key($data,$m['limits']))],
             'Used for every contact on this domain. '.ManagementForms::CONTACTS_RISK,
-            self::contactFill($m['saved'],$m['limits']),'Save',
-            bound:['opened_contacts_digest'=>$m['digest']])];
+            self::contactFill($observed['owner']??$m['saved'],$m['limits']),'Save',
+            bound:['opened_contacts_digest'=>$m['digest'],'opened_owner_digest'=>hash('sha256',json_encode($observed,JSON_THROW_ON_ERROR))])];
     }
     /** The saved details, with the phone as people write it, as on the customer form. Saving it stores the same value. */
     private static function contactFill(array $saved, array $limits): array
