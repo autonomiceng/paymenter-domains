@@ -203,7 +203,7 @@ final class SellTable
                 $this->saleFacts[$server.':'.$name]=['offers'=>[],'facts'=>null];
             }
         }
-        foreach($this->lines as &$lines){usort($lines,static fn(Tld $a,Tld $b)=>$a->server_id<=>$b->server_id);}unset($lines);
+        foreach($this->lines as &$lines){usort($lines,fn(Tld $a,Tld $b)=>($this->sells($b)<=>$this->sells($a))?:($a->server_id<=>$b->server_id));}unset($lines);
         foreach($rows as $row){
             foreach($this->lines[$row->tld]??[] as $line){
                 if($line->exists&&$this->sells($line)||!isset($this->mains[$row->tld])&&(int)$line->server_id===(int)$row->server_id){$this->mains[$row->tld]=$line;}
@@ -278,7 +278,7 @@ final class SellTable
         return $action!=='renew'&&$this->isForSale($main)
             &&in_array($this->facts()[self::key($main)]['offers'][$action.':'.$this->years]->decision->reason??null,['staff_stopped','renewal_stopped','staff_term_stopped','seller_changed'],true);
     }
-    /** One line's cost or profit cell. The higher of two or more profits wins. A loss is red only where customers can order.
+    /** One line's cost or profit cell. Highlight a gain from switching away from the seller. A loss is red only where customers can order.
      * @return array{text:?string,tone:?string,hint:?string} */
     public function amount(OfferRow $row,Tld $line,string $action,string $field): array
     {
@@ -286,8 +286,9 @@ final class SellTable
         $figures=$this->figures($row,$line,$action);
         if($figures[$field]===null){return $this->main($row)?->is($line)&&$this->limit($line,$action)===null?$this->cell($row,$action,$field):self::cellOf(null);}
         if($field==='cost'){return self::cellOf(MoneyDisplay::exact($figures['cost'])??$figures['cost'],$figures['old']?'gray':null);}
-        $others=array_map(fn(Tld $other)=>$this->figures($row,$other,$action)['profit'],array_values(array_filter($this->lines($row),static fn(Tld $other)=>!$other->is($line))));
-        $tone=self::tone($figures['profit'],...$others);
+        $seller=$this->main($row);
+        $current=$seller&&!$seller->is($line)&&$this->isForSale($seller)?$this->figures($row,$seller,$action)['profit']:null;
+        $tone=self::tone($figures['profit'],$current);
         return self::cellOf(MoneyDisplay::charge($figures['profit']),$tone==='danger'&&!$this->isForSale($line)?null:$tone,self::loss($figures['below_cost'],$figures['loses_money']));
     }
     /** Why a line that shows a cost has no profit, when the last price read is too old. */

@@ -27,8 +27,9 @@
         .domains-sell-state,.domains-sell-table td .domains-help-beside{display:inline-flex;flex:none;align-items:center;gap:4px;padding:0}.domains-sell-table .fi-ta-table .fi-ta-row td.fi-ta-cell :is(.fi-badge,.fi-badge *,.domains-help){flex:none;max-width:none;overflow:visible}
         {{-- An empty status mark, in the same place as the filled one. --}}
         .domains-sell-mark{display:inline-flex;flex:none;align-items:center;gap:7px;height:26px;margin-inline-start:-6px;padding:0 8px 0 6px;border-radius:6px;font-weight:500;color:var(--sell-quiet)}.domains-sell-mark svg{width:14px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round}
+        .domains-amount-key{display:none}button.domains-sell-mark{color:var(--panel-cyan,var(--primary-600))}
         button.domains-sell-mark:is(:hover,:focus-visible){background:color-mix(in srgb,var(--sell-quiet) 16%,transparent);color:var(--sell-strong)}button.domains-sell-mark:focus-visible{outline:2px solid var(--primary-500)}
-        .domains-sell-table .fi-ta-table :is(.domains-sell-register,.domains-sell-renew,.domains-sell-transfer).domains-sell-price,.domains-sell-table .fi-ta-table .fi-ta-header-group-cell{border-inline-start:1px solid var(--sell-rule)}
+        .domains-sell-table .fi-ta-table :is(.domains-sell-register,.domains-sell-renew,.domains-sell-transfer).domains-sell-cost,.domains-sell-table .fi-ta-table .fi-ta-header-group-cell{border-inline-start:1px solid var(--sell-rule)}
         .domains-sell-table .fi-ta-table tr>:first-child{padding-inline-start:var(--sell-edge)}.domains-sell-table .fi-ta-table thead tr>:last-child,.domains-sell-table .fi-ta-row>:last-child .domains-account-line{padding-inline-end:14px}.domains-sell-table thead .fi-ta-selection-cell{text-align:start}.domains-sell-table .fi-ta-table-head-groups-row{border:0}
         {{-- The tick box and the TLD stay in view while a narrow screen scrolls the amounts. --}}
         .domains-sell-table :is(.fi-ta-selection-cell,.domains-sell-pin){position:sticky;left:0;z-index:1;background:var(--sell-card)}
@@ -46,34 +47,50 @@
             .domains-sell-table .fi-ta-header-toolbar>div:last-child{flex-wrap:wrap;width:100%;row-gap:.75rem}.domains-sell-table .fi-ta-header-toolbar>.fi-ta-actions:not(:has(>:not([style*="display: none"]))){display:none}
             .domains-sell-choices{flex:1 0 100%;flex-wrap:nowrap}.domains-sell-choices .fi-input-wrp{flex:1 1 auto;min-width:0}
             .domains-sell-table .fi-ta-header-toolbar .fi-ta-search-field{flex:1 0 100%;width:auto;max-width:none}
-            {{-- A TLD is one block: its prices beside its name, then each registrar's costs with its profits under them. --}}
+            {{-- One grid for the price, then each registrar's costs and profit. Keep the native sort and selection controls. --}}
+            .domains-sell-table :is(.fi-ta-ctn,.fi-ta-content-ctn,.fi-ta-main){overflow:visible}
             .domains-sell-table .fi-ta-table,.domains-sell-table .fi-ta-table>tbody{display:block;width:100%;min-width:0}
-            .domains-sell-table .fi-ta-table>thead,.domains-sell-table .fi-ta-row{display:grid;grid-template-columns:26px minmax(0,1fr) repeat(3,66px);align-items:center;width:100%;padding:8px 16px 10px;border-bottom:1px solid var(--sell-rule)}
-            .domains-sell-table .fi-ta-table>thead>tr{display:contents}.domains-sell-table .fi-ta-table>thead :is(th,td){display:none;width:auto;min-width:0;height:22px!important;padding:0!important;border:0!important;line-height:22px}
-            .domains-sell-table .fi-ta-table>thead .fi-ta-selection-cell{display:block;grid-area:1/1}.domains-sell-table .fi-ta-table>thead .domains-sell-pin{display:block;grid-area:1/2;justify-self:start;position:static;background:none}
-            .domains-sell-table .fi-ta-table>thead .fi-ta-header-group-cell{display:block;grid-row:2;font-size:12.5px;text-align:end}
-            .domains-sell-table .fi-ta-table>thead .fi-ta-header-cell.domains-sell-register{display:block;grid-column:2;justify-self:end;width:62px;text-align:start}
-            .domains-sell-table .fi-ta-table>thead .fi-ta-header-cell-sort-btn{flex-direction:row;justify-content:flex-start;width:auto;height:22px;min-height:0;margin:0;padding:0}.domains-sell-table .domains-help-beside>.fi-icon-btn.domains-help{width:44px;height:44px;margin:-12px -10px}
-            .domains-sell-table .fi-ta-table>thead .fi-ta-header-cell-register-price{grid-row:1}.domains-sell-table .fi-ta-table>thead .fi-ta-header-cell-register-cost{grid-row:2}.domains-sell-table .fi-ta-table>thead .fi-ta-header-cell-register-profit{grid-row:3}
+            .domains-sell-table .fi-ta-table>thead,.domains-sell-table .fi-ta-row{display:grid;grid-template-columns:25px minmax(0,1.35fr) 1.22fr 1fr 1fr;align-items:center;width:100%;padding:0 12px 5px;border-bottom:1px solid var(--sell-rule)}
+            .domains-sell-table .fi-ta-table>thead{position:sticky;top:4rem;z-index:3;background:var(--sell-card);padding-block:8px}
+            .domains-sell-table .fi-ta-table>thead>tr{display:contents}
+            .domains-sell-table .fi-ta-table>thead :is(th,td){display:none;width:auto;min-width:0;height:auto!important;padding:0!important;border:0!important;font-size:12px}
+            .domains-sell-table .fi-ta-table>thead .fi-ta-selection-cell{display:block;grid-area:1/1}
+            .domains-sell-table .fi-ta-table>thead .domains-sell-pin{display:block;grid-area:1/2;justify-self:start;position:static;background:none}
+            .domains-sell-table .fi-ta-table>thead .fi-ta-header-group-cell{display:block;grid-row:1;text-align:end}
+            .domains-sell-table .fi-ta-table>thead .fi-ta-header-cell-register-cost:has(button){display:block;grid-area:1/2;justify-self:end;margin-right:13px}
+            .domains-sell-table .fi-ta-table>thead .fi-ta-header-cell-sort-btn{flex-direction:row;justify-content:flex-start;width:auto;min-height:24px;margin:0;padding:0;gap:1px;font-size:12px}
+            .domains-sell-table .fi-ta-header-cell-sort-btn svg{width:12px}
+            .domains-sell-table .fi-ta-table>thead .fi-ta-header-cell-register-price{display:block;grid-area:1/2;justify-self:end;margin-right:-8px}
+            .domains-sell-table thead .domains-help-beside{font-size:0}
             .domains-sell-table .fi-ta-row>td.fi-ta-cell{display:block;width:auto;min-width:0;height:auto!important;padding:0!important;border:0;grid-column:1/-1}
             .domains-sell-table .fi-ta-row>td.fi-ta-cell:has(.domains-account-lines),.domains-sell-table .fi-ta-row .fi-ta-col:has(.domains-account-lines),.domains-sell-table .domains-account-lines{display:contents}
-            .domains-sell-table .fi-ta-row>td.fi-ta-selection-cell{grid-area:1/1;position:static;padding:0!important}.domains-sell-table .fi-ta-row>td.domains-sell-pin{grid-area:1/2;position:static;background:none}
-            .domains-sell-table .fi-ta-row .fi-ta-text{padding:0!important}
-            .domains-sell-table .domains-account-line{align-self:end;height:24px;grid-row:calc(2 + 10*var(--nth,0));min-width:0;padding-inline:0!important}
-            .domains-sell-table .domains-sell-price .domains-account-line{grid-row:1;height:32px;font-weight:500}
-            .domains-sell-table .fi-ta-cell-registrar .domains-account-line{grid-column:1/3}.domains-sell-table .fi-ta-cell-registrar .domains-account-line+.domains-account-line{margin-top:6px}
-            {{-- One block behind the seller's two rows. --}}
-            .domains-sell-table td:not(.domains-sell-more) .domains-line-marked{background:none}.domains-sell-table td.fi-ta-cell-registrar .domains-line-marked{grid-column:1/-1;grid-row-end:span 2;align-self:stretch;align-items:flex-start;height:auto;min-height:46px;margin-inline:-8px;padding:2px 8px!important;border-radius:6px;background:var(--sell-band)}
-            .domains-sell-table .fi-ta-cell-status .domains-account-line{grid-column:1/-1;justify-self:start;grid-row:calc(3 + 10*var(--nth,0));height:auto;min-height:22px;overflow:visible}
-            .domains-sell-table .domains-sell-profit .domains-account-line{grid-row:calc(3 + 10*var(--nth,0));font-size:13px;height:22px}
-            .domains-sell-table :is(td .domains-account-line,.fi-ta-header-group-cell):is(.domains-sell-register *,.domains-sell-register){grid-column:3}.domains-sell-table :is(td .domains-account-line,.fi-ta-header-group-cell):is(.domains-sell-renew *,.domains-sell-renew){grid-column:4}.domains-sell-table :is(td .domains-account-line,.fi-ta-header-group-cell):is(.domains-sell-transfer *,.domains-sell-transfer){grid-column:5}
-            .domains-sell-table .domains-account-line:has(>.domains-amount-limit){grid-row:calc(2 + 10*var(--nth,0))/span 2;align-self:start;width:auto;height:auto;margin:4px 0 0}.domains-sell-table .domains-amount-limit{display:block;width:auto;margin:0;white-space:normal;text-align:end;font-size:12px;line-height:16px}
+            .domains-sell-table .fi-ta-row>td.fi-ta-selection-cell{grid-area:1/1;position:static;padding:0!important}
+            .domains-sell-table .fi-ta-row>td.domains-sell-pin{grid-area:1/2;position:static;background:none}
+            .domains-sell-table .fi-ta-row .fi-ta-text{padding:0!important;min-height:36px;display:flex;align-items:center;font-size:13px;white-space:normal;overflow-wrap:anywhere}
+            .domains-sell-table .fi-ta-row:has(.domains-long-tld) td.domains-sell-pin{grid-column:2/-1}
+            .domains-sell-table .fi-ta-row:has(.domains-long-tld) .domains-sell-price .domains-account-line:not(:has(.domains-amount-limit)){grid-row:2;height:24px}
+            .domains-sell-table :is(.domains-account-line,.domains-amount-key){height:21px;grid-row:calc(3 + 10*var(--nth,0));min-width:0;padding-inline:0!important;font-size:13px}
+            .domains-sell-table .domains-account-line:empty{display:none}
+            .domains-sell-table .domains-sell-price .domains-account-line{grid-row:1;height:36px;font-weight:600;color:var(--sell-strong)}
+            .domains-sell-table .fi-ta-cell-registrar .domains-account-line{grid-column:1/3;font-weight:500;height:30px}
+            .domains-sell-table .fi-ta-cell-status .domains-account-line{grid-column:3/-1;min-height:30px;height:auto}
+            .domains-sell-table .fi-ta-cell-status .domains-account-line:has(button.domains-sell-mark){min-height:38px}
+            .domains-sell-table td:not(.domains-sell-more) .domains-line-marked{background:none}
+            .domains-sell-table .fi-ta-row:has(.domains-line-marked)::before{content:"";grid-area:3/1/6/-1;align-self:stretch;background:var(--sell-band);margin-inline:-12px;pointer-events:none}
+            .domains-sell-table .domains-amount-key{display:block;grid-column:1/3;color:var(--sell-quiet);padding-left:8px!important}
+            .domains-sell-table .domains-sell-cost :is(.domains-account-line,.domains-amount-key){grid-row:calc(4 + 10*var(--nth,0))}
+            .domains-sell-table .domains-sell-profit :is(.domains-account-line,.domains-amount-key){grid-row:calc(5 + 10*var(--nth,0))}
+            .domains-sell-table :is(.domains-sell-register .domains-account-line,.fi-ta-header-group-cell.domains-sell-register){grid-column:3}
+            .domains-sell-table :is(.domains-sell-renew .domains-account-line,.fi-ta-header-group-cell.domains-sell-renew){grid-column:4}
+            .domains-sell-table :is(.domains-sell-transfer .domains-account-line,.fi-ta-header-group-cell.domains-sell-transfer){grid-column:5}
+            .domains-sell-table .fi-ta-row .domains-account-line:has(>.domains-amount-limit){grid-row:calc(4 + 10*var(--nth,0))/span 2;align-self:start;height:auto;font-weight:400;color:var(--sell-quiet)}
+            .domains-sell-table .domains-amount-limit{display:block;width:auto;margin:0;padding-inline-start:6px;white-space:normal;text-align:end;font-size:12px;line-height:18px}
             {{-- A column staff turned on follows its registrar's amounts, named and on its own row. --}}
             .domains-sell-table .domains-sell-more .domains-account-line{grid-column:1/-1;justify-content:space-between;gap:12px;font-size:13px}.domains-sell-table .domains-sell-more .domains-account-line::before{content:attr(data-label)}
-            .domains-sell-table .fi-ta-cell-account-name .domains-account-line{grid-row:calc(4 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-holders .domains-account-line{grid-row:calc(5 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-terms .domains-account-line{grid-row:calc(6 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-three-years .domains-account-line{grid-row:calc(7 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-restore-cost .domains-account-line{grid-row:calc(8 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-privacy .domains-account-line{grid-row:calc(9 + 10*var(--nth,0))}
+            .domains-sell-table .fi-ta-cell-account-name .domains-account-line{grid-row:calc(6 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-holders .domains-account-line{grid-row:calc(7 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-terms .domains-account-line{grid-row:calc(8 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-three-years .domains-account-line{grid-row:calc(9 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-restore-cost .domains-account-line{grid-row:calc(10 + 10*var(--nth,0))}.domains-sell-table .fi-ta-cell-privacy .domains-account-line{grid-row:calc(11 + 10*var(--nth,0))}
             .domains-sell-table .fi-ta-cell-pricing .domains-account-line{grid-row:200}
             .domains-sell-table .fi-ta-row>td.fi-ta-cell-renewal{display:flex;align-items:center;justify-content:space-between;gap:12px;grid-row:200;font-size:13px}.domains-sell-table .fi-ta-cell-renewal::before{content:attr(data-label);color:var(--sell-quiet)}.domains-sell-table .fi-ta-cell-renewal .fi-ta-col{width:auto}
-            .domains-sell-mark{position:relative;height:22px}button.domains-sell-mark::after{content:"";position:absolute;inset:-11px 0}
+            .domains-sell-mark{position:relative;height:22px}button.domains-sell-mark::after{content:"";position:absolute;inset:-8px 0}
         }
         .domains-move{--move-rule:var(--gray-200);--move-quiet:var(--gray-600);display:grid;gap:10px;font-size:14px;line-height:20px;color:var(--gray-950)}.dark .domains-move{--move-rule:#ffffff1f;--move-quiet:var(--panel-fg-2,var(--gray-400));color:#fff}
         .fi-btn-group.domains-move-choice{width:100%;padding:3px;border:1px solid var(--gray-300);box-shadow:none}.dark .fi-btn-group.domains-move-choice{border-color:#ffffff33}
