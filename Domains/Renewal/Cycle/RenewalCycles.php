@@ -233,7 +233,7 @@ final readonly class RenewalCycles
         return LateRenewalQuote::deadline($op) ?? ($op->base_expires_at
             ? new \DateTimeImmutable($op->base_expires_at->format('Y-m-d'), $zone) : null);
     }
-    /** An early renewal nobody paid closes after a week, or at once when staff cancel its invoice: nothing is owed yet and the scheduled invoice still comes on its date. */
+    /** An early renewal nobody paid closes after a week, or at once when its invoice is cancelled: nothing is owed yet and the scheduled invoice still comes on its date. */
     public function closeEarlyUnpaid(int $domainId): void
     {
         OperationClaims::outside(); $seed = Domain::findOrFail($domainId); $now = $this->clock->now(); $cutoff = $now->modify('-'.self::EARLY_DAYS.' days');
@@ -242,6 +242,12 @@ final readonly class RenewalCycles
         if (!$seed->operations()->where('action', 'renew')->where('state', 'waiting')->where($closable)->exists()) { return; }
         self::retirePicked($seed, static fn ($op, $l) => ($op->created_at <= $cutoff || $l['invoices']->firstWhere('id', $op->invoice_id)?->status === 'cancelled')
             && self::early($op, $now) !== null, self::EARLY_REASON, $this->clock);
+    }
+    /** The same right after an invoice is cancelled, so its owner can renew again at once. */
+    public function closeEarlyCancelled(int $invoiceId): void
+    {
+        $domain = Operation::where(['invoice_id' => $invoiceId, 'action' => 'renew', 'state' => 'waiting'])->value('domain_id');
+        if ($domain !== null) { $this->closeEarlyUnpaid((int) $domain); }
     }
     /** Due date of a renewal invoice nobody has paid while its issue date is still ahead. */
     public static function early(Operation $op, ?\DateTimeImmutable $now = null): ?string

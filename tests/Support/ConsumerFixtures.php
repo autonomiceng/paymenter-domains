@@ -466,7 +466,7 @@ final class ConsumerFixtures
             'nameservers_refused' => ['nameservers', 'rejected', 'management_provider_refused'],
             'nameservers_retired' => ['nameservers', 'rejected', 'management_retired'],
             'nameservers_failed' => ['nameservers', 'rejected', 'management_preparation_failed'],
-            'renewal_waiting' => ['renew', OperationEvent::Wait, null],
+            'renewal_waiting', 'renewal_early' => ['renew', OperationEvent::Wait, null],
             default => null,
         };
         if ($notice !== null || $scenario === 'transfer_awaiting_code') { self::requireSyntheticRun(); }
@@ -487,10 +487,12 @@ final class ConsumerFixtures
             $policy = ['offline_demo' => true];
             if ($action === 'lock') { $policy['management'] = ['input' => ['locked' => $scenario === 'lock_on']]; }
             $line = $invoiceItemId === null ? null : InvoiceItem::findOrFail($invoiceItemId);
-            if ($scenario === 'renewal_waiting') {
+            if (in_array($scenario, ['renewal_waiting', 'renewal_early'], true)) {
                 if (!$line || !$domain->provider_expires_at) { throw new \DomainException('A renewal needs its native invoice line and holding expiry.'); }
                 $policy['price'] = ['annual_gross' => (string) $line->price];
                 $policy['calendar'] = ['expiry' => $domain->provider_expires_at->format('Y-m-d'), 'due' => $line->invoice->due_at->format('Y-m-d')];
+                // Ordered early: its scheduled invoice comes on a later day.
+                if ($scenario === 'renewal_early') { $policy['calendar']['issue'] = $policy['calendar']['due'] = $domain->provider_expires_at->modify('-1 day')->format('Y-m-d'); }
             }
             $queued = in_array($state, self::TERMINAL, true) || $state === OperationEvent::Wait;
             $op = Operation::create(\operationRow([

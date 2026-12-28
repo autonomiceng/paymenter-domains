@@ -24,6 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffReason, StaffReviewRefused};
@@ -325,7 +326,7 @@ final readonly class AcquisitionRetirement
             if(!$invoice->wasChanged('status')||$invoice->status!=='cancelled'){return;}
             $id=(int)$invoice->id;
             DB::afterCommit(static function()use($id):void {
-                try{app(self::class)->closeUnpaid($id,PayCheck::notice('cancelled'));}
+                try{app(self::class)->closeUnpaid($id,PayCheck::notice('cancelled'));app(RenewalCycles::class)->closeEarlyCancelled($id);}
                 catch(\Throwable $e){Log::warning('Domains invoice closure deferred.',['invoice_id'=>$id,'exception_class'=>$e::class]);}
             });
         });

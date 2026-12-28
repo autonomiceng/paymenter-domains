@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
 use App\Models\{Service,User};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Profiles,RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, RenewalStop};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, RenewalCycles, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates,OwnedDomains};
@@ -69,6 +69,15 @@ final class Reads
         if (!$domain || DomainStates::renewalHold($op,$domain,$now) !== null) { return null; }
         $last = DomainStates::lastPayment($op,$domain,$now);
         return ['domain'=>$domain->domain,'last_payment'=>$last,'near'=>DomainStates::near($last,$now),'agreement_id'=>$domain->service?->billing_agreement_id];
+    }
+
+    /** The unpaid renewal on this invoice that the owner ordered before its bill was due to come: its domain and the expiry it keeps
+     * when the invoice is cancelled. Null for a scheduled renewal and any other invoice. @return ?array{domain:string,expires:string} */
+    public static function earlyRenewal(int $invoiceId): ?array
+    {
+        $op = Operation::where(['invoice_id'=>$invoiceId,'action'=>'renew','state'=>'waiting'])->with('domain')->first();
+        if (!$op || RenewalCycles::early($op) === null) { return null; }
+        return ['domain'=>$op->domain->domain,'expires'=>$op->base_expires_at->format('Y-m-d')];
     }
 
     /** Whether only a payment pause keeps Auto Pay from this renewal invoice, as the domain page says. False for a renewal it may not collect,
