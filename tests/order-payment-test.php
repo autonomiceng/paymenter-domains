@@ -165,6 +165,9 @@ $priced=static fn(array $order,string $price)=>new DomainSummary(...[...get_obje
 same(null,DomainListRow::renewal($priced($comp,\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL))['note'],'A pending complimentary row says Complimentary once');
 same(['Complimentary','Complimentary'],[\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL,DomainListRow::renewal($priced(['state'=>'active'],\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL))['note']],'Complimentary has no billing period');
 same('$10.99 / year',DomainListRow::renewal($priced(['state'=>'active'],'$10.99'))['note'],'The paid renewal shows its annual rate');
+$pausedRow=static fn(string $price):array=>array_intersect_key(DomainListRow::renewal(new DomainSummary(...[...get_object_vars($priced(['state'=>'active'],$price)),'renewalPaused'=>true])),['value'=>0,'note'=>0]);
+same([['value'=>'Paused','note'=>\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL],['value'=>'Paused','note'=>\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::PAUSED]],
+    [$pausedRow(\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL),$pausedRow('$10.99')],'A paused complimentary renewal stays Complimentary; a paid one names no price');
 same(null,$notice['action'],'A paid registration in progress does not prompt a support ticket');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('/tickets/create'),DomainPage::notice($owned([...$paid,'progress'=>'held']),'/tickets/create')['action'],'A held registration still offers support');
 // Work that is ours reads blue; amber is for a step the customer owns. The Off switch is the reason we give first.

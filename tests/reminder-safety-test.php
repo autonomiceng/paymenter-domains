@@ -45,6 +45,11 @@ same([$d->domain,true,true],[$held->data['domain'],$held->data['plain'],$held->d
 same('generic',trim(Illuminate\Support\Facades\Blade::render('@if($plain ?? false)@if($paused ?? false)promise @else generic @endif @endif',$held->data)),'An edited earlier template promises nothing');
 same([0,0,1,1],array_map($missing,['2027-09-18','2027-09-21','2027-09-27','2027-10-01']),'The alert opens on the issue day and stays open');
 config(['domains.enom_identity.environment'=>null]);
+// Spending paused for the one domain: billing refuses that renewal, and its customer reads the same notice.
+[$d]=$make(placeholderComFixtureName('spending-paused-placeholder.com'),false);$clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');
+$d->update(['renewal_policy'=>[...$d->renewal_policy,'automatic_spend_paused'=>true]]);
+expect($reminders->remind($d->id),'The 30 day notice goes out while spending is paused');$held=Mail::queued(DomainNotice::class)->last();
+same([$d->domain,true,true,null],[$held->data['domain'],$held->data['plain'],$held->data['renewal_held'],$held->data['invoice_on']],'The 30 day notice says that auto-renew is paused and promises no invoice');
 [$d]=$make(placeholderComFixtureName('renewal-off-placeholder.com'),false);ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Synthetic request']);
 $cancelCounts=[App\Models\Invoice::count(),Paymenter\Extensions\Servers\Domains\Models\Operation::count()];
 same(null,$billing->invoice($d->id),'Scheduled billing quietly skips a native cancellation before the notice');

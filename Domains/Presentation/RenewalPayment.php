@@ -24,8 +24,9 @@ final class RenewalPayment
             $ticket = Missing::ticket($support);
             // A missed invoice can't wait: without one the domain expires.
             [$says, $when] = $domain->renewalPaused ? [self::paused($domain->complimentary), ''] : ['We didn’t issue a renewal invoice.', ' now'];
-            $step = ($ticket['label'] ?? 'Contact support').$when;
-            return ['text' => $says.' '.$step.($ticket ? '' : '.'), 'link' => $ticket ? $step : null, 'url' => $ticket['url'] ?? null];
+            // With no way to reach us set up, the line only says what is wrong.
+            $step = $ticket ? $ticket['label'].$when : null;
+            return ['text' => rtrim($says.' '.$step), 'link' => $step, 'url' => $ticket['url'] ?? null];
         }
         // The Auto Pay slot gives the day of a planned charge, so the row only names its card.
         if ($card = self::plannedCard($domain)['name'] ?? null) { return ['text' => $card, 'link' => null]; }

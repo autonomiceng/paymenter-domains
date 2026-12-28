@@ -84,6 +84,10 @@ foreach([true,false] as $requests){
         same(Plain::On->label(),$said()[3],'A pending order keeps its own setting in the staff list');
     });
 }
+// With no way to reach us set up, the page only says what is wrong.
+$account->update(['processing_enabled'=>false]);$bare=static fn():string=>trim(preg_replace('/\s+/u',' ',storefrontDom(view('domains::show',['domain'=>$owners->present($d->fresh())])->render())->evaluate('string(//*[@id="auto-renew"])')));
+expect(str_contains($bare(),'Open a ticket'),'A paused renewal offers a ticket');config(['settings.tickets_disabled'=>true,'domains.support_url'=>null]);
+same([true,false],[str_contains($bare(),RenewalPayment::paused(false)),preg_match('/Contact support|Open a ticket/',$bare())===1],'Without tickets or a support link it points at neither');config(['settings.tickets_disabled'=>false]);
 // The account holds renewals for another reason than its switch.
 $account->update(['processing_enabled'=>true]);$site=config('domains.enom_identity.environment');$other=config('domains.namesilo_account.environment');
 config(['domains.enom_identity.environment'=>'live','domains.namesilo_account.environment'=>'live']);
@@ -138,4 +142,11 @@ Auth::setUser($staff);$fromStaff=static function(int $rows)use($d,$staff):int{
     (fn()=>\Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::during(fn()=>$this->read(collect($domains->all()))))->call($page);
     $n=count(DB::getQueryLog());DB::disableQueryLog();return $n;};
 $one=$fromStaff(1);$nine=$fromStaff(9);same($one,$nine,'More rows add no reads');
+// A cancelled renewal can be replaced once billing's proof holds, which also asks who else names its invoice: once for the whole list.
+$cancelled=Paymenter\Extensions\Servers\Domains\Models\Operation::where('invoice_id',$bill->id)->sole();MoneyFacts::retireUnpaid($cancelled,$clock);$cancelled->refresh();same('renewal_cancelled_unpaid',$cancelled->safe_code,'Fixture: the renewal closed unpaid');
+$owned=static function()use($d):array{$all=Paymenter\Extensions\Servers\Domains\Models\Domain::orderBy('id')->get();return array_map(static fn(array $in):bool=>$in['owned'],Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainInputs::for($all));};
+$one=$fromStaff(1);
+foreach($more as $id){DB::table('domains_domains')->where('id',$id)->update(['provider_expires_at'=>$saved]);
+    $copy('domains_operations',(int)$cancelled->id,['domain_id'=>$id,'operation_key'=>'copy-'.$id,'invoice_id'=>$copy('invoices',(int)$bill->id,['number'=>null]),'invoice_item_id'=>null]);}
+same($one,$fromStaff(9),'Eight more cancelled renewals add no reads');same(false,$owned()[$d->id],'The proven one can be replaced');
 $nativeSuccessful=true;echo "One answer about Auto-renew passed. List queries for 9 domains: $many.\n";

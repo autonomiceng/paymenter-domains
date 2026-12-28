@@ -121,7 +121,8 @@ final class RenewalReminders
             if($offset!==30){return null;}
             // With no invoice to promise, the notice says so. A template that staff edited may know only the plain one, or a branch on
             // $paused that promises when renewals resume, so that name stays unused. Staff get the alert once the issue day is here.
-            if($next->none===NoInvoice::Held){$data=['plain'=>true,'renewal_held'=>true];}
+            // Billing refuses some held renewals outright, as with spending paused for the domain: the customer's page says Paused for those too.
+            if($next->none===NoInvoice::Held||($next->none===NoInvoice::Refused&&$next->hold!==null)){$data=['plain'=>true,'renewal_held'=>true];}
             elseif($next->none!==null){return null;}
             else{$data['invoice_on']=StaffTime::day($next->dates['issue']);}
         }

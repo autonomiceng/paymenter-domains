@@ -108,8 +108,8 @@ final class DomainListRow
         // Complimentary is said once per row: a pending complimentary order's Expires already says it. Past its date a domain has no ordinary yearly price to promise.
         $price = !$s->renewalInvoiceMissing && $s->renewalPrice && !DomainPage::past($s->daysLeft) && !($s->complimentary && (self::expires($s)['funding'] ?? false))
             ? ($s->complimentary ? $s->renewalPrice : MoneyDisplay::perYear($s->renewalPrice)) : null;
-        // While paused, the row says so instead of the price. What happened to an invoice still comes first.
-        if ($value === 'Paused') { $price = DomainPage::past($s->daysLeft) || $s->complimentary ? null : RenewalPayment::PAUSED; }
+        // While paused, the row says so instead of the price; a complimentary one never gets an invoice, so it stays Complimentary. What happened to an invoice still comes first.
+        if ($value === 'Paused' && !$s->complimentary) { $price = DomainPage::past($s->daysLeft) ? null : RenewalPayment::PAUSED; }
         // Under review is blue, as on the domain page: the check is ours.
         return ['value' => $value, 'note' => $s->renewalInvoiceCancelled?DomainPage::INVOICE['cancelled']:($s->renewalInvoicePaid ? DomainPage::PAID_LABEL.' '.strtolower(DomainPage::INVOICE['paid']).($s->renewalGoesAt ? '. '.RenewalRepeatWait::GOES : '') : ($s->renewalInvoiceReview ? DomainPage::PAID_LABEL.': '.DomainPage::INVOICE['review'] : $price)),
             'noteState' => $s->renewalInvoiceReview ? ['label' => DomainPage::INVOICE['review'], 'tone' => 'prog'] : null,
