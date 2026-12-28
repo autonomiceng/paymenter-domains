@@ -19,8 +19,9 @@ Paymenter must take new upstream releases without an extension release. Ship an 
   database: staff's off-sale choices and the saved prices, in the same number of queries for any cart. A registrar is asked
   when a name joins the cart and again at checkout, where the names without a current check go together (one list call, or
   up to six checks at once). The accounts of a cart are asked side by side within one deadline and each name keeps its own
-  outcome, so a slow or refusing account costs only its own names, and the next click asks only about those. The order
-  still needs a confirmed answer for every name. Registration checks finish before the native transaction;
+  outcome, so a slow, stopped or refusing account or a product that can't be sold costs only its own names. The notice
+  lists every name that isn't confirmed, and the next click asks only about those. The order still needs a confirmed
+  answer for every name. Registration checks finish before the native transaction;
   the signed page memo binds acceptance to the displayed lines and retail. No other component, native class,
   route, request or database resolver is changed. Native Cart and Livewire lifecycle dependencies are pinned in
   the checkout upgrade tripwire. Saved retail preserves notices across tabs. A missing or stale displayed quote needs a new click because only

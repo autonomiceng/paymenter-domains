@@ -7,6 +7,7 @@ use App\Admin\Resources\OrderResource\Pages\CreateOrder;
 use App\Admin\Resources\UserResource;
 use App\Classes\Cart as NativeCart;
 use App\Models\{Cart, CartItem, Order, Product, Service, User};
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\{Auth, DB, Event, Log};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
@@ -15,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\AccountMoneyHolds;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
-    AcquisitionOffers, CheckoutCheckExpired, CheckoutEligibility, CheckoutRefreshBudget, SaleSelection,
+    AcquisitionOffers, CheckoutCheckExpired, CheckoutEligibility, CheckoutRefreshBudget, SaleSelection, SharedRead,
 };
 use Paymenter\Extensions\Servers\Domains\Installation\{FreshInstallation, Verification};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, ReadDeferred};
@@ -118,12 +119,13 @@ class CartAdmission
             self::PRICE => ($sameOffer ? ($original[self::PRICE] ?? null) : null) ?? json_encode([$retail], JSON_THROW_ON_ERROR)];
     }
 
-    /** One fresh mapping batch per cart pass. A product can have lines with different plans. */
-    private function mappedLines(bool $reloadProducts = false): \Generator
+    /** One fresh mapping batch per cart pass. A product can have lines with different plans.
+     * @param ?Collection $reload lines whose products are read again, instead of the cart's lines as they are loaded */
+    private function mappedLines(?Collection $reload = null): \Generator
     {
-        $items = NativeCart::items();
+        $items = $reload ?? NativeCart::items();
         if ($items->isEmpty()) { return; }
-        $products = ($reloadProducts ? Product::findOrFail($items->pluck('product_id')->all())
+        $products = ($reload ? Product::findOrFail($items->pluck('product_id')->all())
             : $items->map(static fn (CartItem $item): Product => $item->product))->keyBy('id');
         $mappings = $this->native->mappings($products);
         foreach ($items as $item) {
@@ -142,41 +144,56 @@ class CartAdmission
     /** When the cart page opens: is every line still for sale, from local reads only. The registrar is asked about a name
      * when it joins the cart and again at checkout, so opening a cart never waits for one and spends none of its calls. */
     public function open(): void
-    { if ($cart = $this->ownCart()) { $this->saleLines($cart); } }
+    { if ($cart = $this->ownCart()) { self::decide($this->saleLines($cart)); } }
 
-    /** Before native checkout only: every line's price and availability, asked again where the last answer no longer stands. */
+    /** Before native checkout only: every line's price and availability, asked again where the last answer no longer stands.
+     * A line refused at any step keeps its reason, the others go on, and decide() ends the check for the whole cart. */
     public function refresh(): void
     {
         if (!$cart = $this->ownCart()) { return; }
-        $batch = new CheckoutRefreshBudget; $lines = $this->saleLines($cart);
-        $quoted = $this->eligibility->quoted(array_map(fn ($line) => [self::token($line['item']), $line['name'], $this->identity($line['item'])], $lines));
-        $complimentary = $lines && ComplimentaryAccounts::authorization((int) Auth::id()); $checks = [];
-        foreach ($lines as $id => ['item' => $item, 'mapping' => $mapping, 'name' => $name, 'selection' => $selection]) {
-            $charge = static function (SaleSelection $selection) use ($item, $complimentary): void {
-                if ($complimentary) { self::overrideRetail($item, '0.00'); }
-                elseif (isset($selection->catalogue['order_quote'])) { self::overrideRetail($item, $selection->catalogue['retail']); }
-            };
-            $tld = $mapping['tld'];
-            if (isset($quoted[$id]) && $quoted[$id]->serverId === (int) $tld->server_id && $quoted[$id]->fingerprint === $tld->account_fingerprint) {
-                try { $this->catalogue()->validate($quoted[$id], name: $name); $selection = $quoted[$id]; }
-                catch (\DomainException) { /* An expired or changed quote gives way to the price on sale now. */ }
-            }
-            if ($selection) { $charge($selection); }
-            $checks[$id] = ['token' => self::token($item), 'name' => $name, 'identity' => $this->identity($item), 'server' => (int) $tld->server_id, 'selection' => $selection,
-                'price' => function (?ReadLimiter $limiter) use ($name, $mapping, $tld, $batch, $charge): SaleSelection {
-                    $selection = $this->catalogue()->checkoutSelection($name, $tld->tld, $mapping['action'], $mapping['term'], null, $batch,
-                        (int) $tld->server_id, $tld->account_fingerprint, $limiter);
-                    $charge($selection); return $selection;
-                }];
+        $batch = new CheckoutRefreshBudget; $lines = $this->saleLines($cart); $checks = [];
+        $sold = array_filter($lines, static fn ($line) => $line['refused'] === null);
+        $quoted = $this->eligibility->quoted(array_map(fn ($line) => [self::token($line['item']), $line['name'], $this->identity($line['item'])], $sold));
+        $complimentary = $sold && ComplimentaryAccounts::authorization((int) Auth::id());
+        foreach ($sold as $id => $line) {
+            try { $checks[$id] = $this->check($line, $quoted[$id] ?? null, $complimentary, $batch); }
+            catch (\Throwable $error) { $lines[$id]['refused'] = $error; }
         }
-        $outcomes = $this->eligibility->refreshAll($checks, $batch); $refused = [];
+        $outcomes = $this->eligibility->refreshAll($checks, $batch);
         // What was confirmed is kept beside a refusal, so the next click asks only about the rest.
-        foreach ($checks as $id => ['name' => $name]) {
-            $outcome = $outcomes[$id];
-            try { is_string($outcome) ? $this->saveCheck($lines[$id]['item'], $outcome) : throw $outcome; }
-            catch (\Throwable $error) { $refused[$name] = $error; }
+        foreach (array_keys($checks) as $id) {
+            try { is_string($outcomes[$id]) ? $this->saveCheck($lines[$id]['item'], $outcomes[$id]) : throw $outcomes[$id]; }
+            catch (\Throwable $error) { $lines[$id]['refused'] = $error; }
         }
-        if ($refused) { throw new CartLinesUnconfirmed($refused); }
+        self::decide($lines);
+    }
+
+    /** The one decision for the cart: it goes on only when no line was refused. */
+    private static function decide(array $lines): void
+    {
+        $refused = array_filter($lines, static fn ($line) => $line['refused'] !== null);
+        if ($refused) { throw new CartLinesUnconfirmed(array_column($refused, 'refused', 'name')); }
+    }
+
+    /** What CheckoutEligibility::refreshAll() needs to confirm this line. */
+    private function check(array $line, ?SaleSelection $quoted, bool $complimentary, CheckoutRefreshBudget $batch): array
+    {
+        ['item' => $item, 'mapping' => $mapping, 'name' => $name, 'selection' => $selection] = $line; $tld = $mapping['tld'];
+        $charge = static function (SaleSelection $selection) use ($item, $complimentary): void {
+            if ($complimentary) { self::overrideRetail($item, '0.00'); }
+            elseif (isset($selection->catalogue['order_quote'])) { self::overrideRetail($item, $selection->catalogue['retail']); }
+        };
+        if ($quoted && $quoted->serverId === (int) $tld->server_id && $quoted->fingerprint === $tld->account_fingerprint) {
+            try { $this->catalogue()->validate($quoted, name: $name); $selection = $quoted; }
+            catch (\DomainException) { /* An expired or changed quote gives way to the price on sale now. */ }
+        }
+        if ($selection) { $charge($selection); }
+        return ['token' => self::token($item), 'name' => $name, 'identity' => $this->identity($item), 'server' => (int) $tld->server_id, 'selection' => $selection,
+            'price' => function (?ReadLimiter $limiter) use ($name, $mapping, $tld, $batch, $charge): SaleSelection {
+                $selection = $this->catalogue()->checkoutSelection($name, $tld->tld, $mapping['action'], $mapping['term'], null, $batch,
+                    (int) $tld->server_id, $tld->account_fingerprint, $limiter);
+                $charge($selection); return $selection;
+            }];
     }
 
     private function ownCart(): ?Cart
@@ -186,20 +203,21 @@ class CartAdmission
         return $cart->exists && ($cart->user_id === null || (int) $cart->user_id === (int) Auth::id()) ? $cart : null;
     }
 
-    /** Every domain line with what it buys now, in the same number of reads for any cart. Lines staff took off sale are
-     * removed and reported with CartLinesRemoved before anything is asked, so a later failure can't swallow the notice.
-     * @return array<int, array{item: CartItem, mapping: array, name: string, selection: ?SaleSelection}> by cart line */
+    /** Every domain line with what it buys now, in the same number of reads for any cart whose lines can all be read. A line
+     * that can't be sold carries the reason. Lines staff took off sale are removed and reported with CartLinesRemoved before
+     * anything is asked, so a later failure can't swallow the notice.
+     * @return array<int, array{item: CartItem, name: string, refused: ?\Throwable, mapping?: array, selection?: ?SaleSelection}> by cart line */
     private function saleLines(Cart $cart): array
     {
-        $lines = $removed = [];
-        foreach ($this->mappedLines(reloadProducts: true) as [$item, $mapping, $product]) {
-            $lines[$item->id] = compact('item', 'mapping', 'product') + ['name' => $this->name($item, $mapping)];
+        $items = NativeCart::items()->keyBy('id')->all(); $removed = [];
+        $lines = !$items ? [] : SharedRead::perLine($items, $this->readLines(...));
+        foreach ($lines as $id => $line) {
+            if ($line instanceof \Throwable) {
+                $name = $items[$id]->checkout_config['domain'] ?? null;
+                $lines[$id] = ['item' => $items[$id], 'name' => is_string($name) ? $name : '', 'refused' => $line];
+            } elseif ($line['closed']) { $removed[$id] = [$line['name'], $line['item']->product_id, $line['item']->plan_id]; }
         }
-        if (!$lines) { return []; }
-        $sales = $this->catalogue()->lines(array_map(static fn ($line) => $line['mapping'], $lines));
-        foreach ($sales as $id => $sale) {
-            if ($sale['closed']) { $removed[$id] = [$lines[$id]['name'], $lines[$id]['item']->product_id, $lines[$id]['item']->plan_id]; }
-        }
+        $closed = $removed;
         if ($removed) {
             $removed = DB::transaction(function () use ($cart, $removed): array {
                 $query = CartItem::where('cart_id', $cart->id)->where(function ($q) use ($removed): void {
@@ -219,10 +237,20 @@ class CartAdmission
             throw new CartLinesRemoved(array_values($removed));
         }
         // Another tab replaced an off-sale line before the delete. It is no longer the line read here.
-        $lines = array_diff_key($lines, array_filter($sales, static fn ($sale) => $sale['closed']));
-        foreach ($lines as $id => &$line) {
-            self::requireLine($line['item'], $line['product'], $line['mapping']);
-            $line['selection'] = $sales[$id]['selection'];
+        return array_diff_key($lines, $closed);
+    }
+
+    /** The domain lines among these. Throws when one of them can't be sold as it is. @param array<int, CartItem> $items */
+    private function readLines(array $items): array
+    {
+        $lines = [];
+        foreach ($this->mappedLines(collect($items)) as [$item, $mapping, $product]) {
+            $lines[$item->id] = compact('item', 'mapping', 'product') + ['name' => $this->name($item, $mapping), 'refused' => null];
+        }
+        if (!$lines) { return []; }
+        foreach ($this->catalogue()->lines(array_map(static fn ($line) => $line['mapping'], $lines)) as $id => $sale) {
+            $lines[$id] += $sale;
+            if (!$sale['closed']) { self::requireLine($lines[$id]['item'], $lines[$id]['product'], $lines[$id]['mapping']); }
         }
         return $lines;
     }

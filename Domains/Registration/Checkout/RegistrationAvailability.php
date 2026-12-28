@@ -89,9 +89,11 @@ final class RegistrationAvailability
         $batch?->remainingMilliseconds(); $deadline = $context->deadline;
         if ($batch && $deadline < $started->modify('+10 seconds') && $clock->now() >= $deadline) { throw new CheckoutRefreshTimeout; }
         $context->binding->requireMatch($result->binding);
-        if ($result->disposition !== Disposition::Accepted || $result->evidence()->premium !== false || $result->evidence()->available !== true
-            || !$result->evidence()->allowsRegistrationTerm($selection->term)
-            || $clock->now() >= $deadline) { throw new EligibilityUnconfirmed($result->registrarCode); }
+        if ($result->disposition !== Disposition::Accepted || $clock->now() >= $deadline) { throw new EligibilityUnconfirmed($result->registrarCode); }
+        if ($result->evidence()->premium !== false || $result->evidence()->available !== true
+            || !$result->evidence()->allowsRegistrationTerm($selection->term)) {
+            throw new EligibilityUnconfirmed($result->registrarCode, $result->evidence()->available === false);
+        }
         return $result->evidence()->registrationTerms?->terms ?? TermSupport::years();
     }
 }

@@ -169,7 +169,7 @@ final class Rdap
         $headers = ['Accept: application/rdap+json, application/json'];
         try {
             return CurlExchange::exchange($url, null, $headers, $timeout, self::BODY_LIMIT,
-                fn () => $this->curl($url, $timeout, $pins, $headers, $context));
+                fn () => $this->curl($url, $timeout, $pins, $headers, $context), account: false);
         } catch (SendFailure) {
             throw new RuntimeException('Lookup response is unavailable.');
         }

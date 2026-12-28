@@ -16,9 +16,10 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
-use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, CurlGroup};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\EligibilityUnconfirmed;
+use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, CurlGroup, Transport};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutRefreshTimeout, EligibilityUnconfirmed};
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartNotice;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 
 $fixture = offerCommerceFixture(); extract($fixture);
@@ -102,13 +103,66 @@ expect($notice['names'] !== [] && !in_array('price.net', $notice['names'], true)
 foreach ($prices as $row) { DB::table('domains_prices')->where('id', $row->id)->update((array) $row); }
 $slow = null; echo "Late quote passed.\n";
 
+// A line that can't be sold as it is refuses only itself, though its price and cost are still good.
+$stops = [
+    'an account with new sales off' => static fn (bool $off) => DB::table('domains_accounts')->where('server_id', $other->serverId)->update(['sales_enabled' => !$off]),
+    'a product that lost its ending' => static fn (bool $off) => DB::table('products')->where('id', $second['product']->id)
+        ->update(['slug' => $off ? 'synthetic-moved' : $second['product']->slug]),
+];
+foreach ($stops as $why => $stop) {
+    $label = 'stop'.array_search($why, array_keys($stops), true); [$cart, $lines] = $fill(2, $label); $stop(true); $page = $open($cart);
+    $opened = CartNotice::get($page->instance()); $notice = $click($cart, $page);
+    same([["$label.net"], ["$label.net"], 2, [1, 2], $orders + 1], [$opened['names'], $notice['names'], count(array_keys($asked, [$binding->serverId, 'availability'])), $kept($lines), Order::count()],
+        "The others are checked beside $why, and the notice names that domain alone");
+    $stop(false);
+}
+echo "Stopped line passed.\n";
+
 // A transfer at one account is checked beside a registration another refuses.
 fixtureTestTransfers(App\Models\Server::find($binding->serverId));
 $transfer = $native->product($tlds[0], 'transfer'); $reads->transferable = true; $cart = commerceCart($user);
 $lines = ['net' => commerceAdd($cart, $second['product'], 'beside.net'), 'move' => commerceAdd($cart, $transfer, placeholderComFixtureName('moves-placeholder.com'))];
 $clock->instant = $clock->instant->modify('+6 minutes'); $page = $open($cart); $slow = $other->serverId; $seconds = 0; $notice = $click($cart, $page);
 same([['move'], ['beside.net']], [$kept($lines), $notice['names']], 'A refused registration leaves a transfer checked');
-echo "Transfer beside a refusal passed.\n";
+$slow = null; echo "Transfer beside a refusal passed.\n";
+
+// Names refused for different reasons are all in the notice, on every try.
+$cart = commerceCart($user); $names = [placeholderComFixtureName('taken-placeholder.com'), 'late.net'];
+commerceAdd($cart, $com, $names[0]); commerceAdd($cart, $second['product'], $names[1]); $moves = commerceAdd($cart, $transfer, placeholderComFixtureName('mixed-placeholder.com'));
+$clock->instant = $clock->instant->modify('+6 minutes'); $page = $open($cart); $reads->available = false;
+$during = static function (int $server) use ($other): void { if ($server === $other->serverId) { throw new CheckoutRefreshTimeout; } };
+$prices = DB::table('domains_prices')->where('server_id', $other->serverId)->get();
+foreach ($prices as $row) {
+    $cost = json_decode(costEvidence($row), true);
+    $cost['observed_at'] = $clock->instant->modify('-49 hours')->format(DATE_ATOM); $cost['fresh_until'] = $clock->instant->modify('-1 hour')->format(DATE_ATOM);
+    DB::table('domains_prices')->where('id', $row->id)->update(costColumns(json_encode($cost)));
+}
+foreach (['first', 'second'] as $try) {
+    $notice = $click($cart, $page);
+    same([$names, true, true], [$notice['names'], str_contains($notice['text'], $names[0]), str_contains($notice['text'], $names[1])], "The $try notice lists both refused names");
+}
+same(['move'], $kept(['move' => $moves]), 'The third name is confirmed');
+foreach ($prices as $row) { DB::table('domains_prices')->where('id', $row->id)->update((array) $row); }
+$reads->available = true; $during = null; echo "Mixed reasons passed.\n";
+
+// Transfers also ask a public service. Its answer says nothing about an account that is down.
+app()->bind(Transport::class, static fn () => new class implements Transport {
+    public function exchange(string $url, ?string $body, array $headers, int $timeoutMs, int $bodyLimit): array
+    { return str_contains($url, 'registrar') ? ['status' => 503, 'body' => ''] : ['status' => 200, 'body' => '{"services":[]}']; }
+});
+$cart = commerceCart($user);
+foreach (['down-1', 'down-2'] as $label) { commerceAdd($cart, $transfer, placeholderComFixtureName("$label-placeholder.com")); }
+$clock->instant = $clock->instant->modify('+6 minutes'); $page = $open($cart); $public = 0;
+$row = DB::table('domains_read_budgets')->where('server_id', $binding->serverId); $since = $clock->instant->getTimestamp() - 60;
+(clone $row)->update(['down_since' => $since, 'down_until' => 0]);
+$during = static function () use (&$public): void {
+    CurlExchange::exchange('https://registrar.example.com/', null, [], 1000, 1000, static fn () => throw new LogicException('Synthetic only'));
+    $public += (new Rdap)->precheck('down-placeholder.com')['allowed'] ? 1 : 0;
+    throw new EligibilityUnconfirmed('500');
+};
+$click($cart, $page); $during = null; app()->offsetUnset(Transport::class);
+same([2, $since], [$public, (int) (clone $row)->value('down_since')], 'A public answer leaves the outage mark of the account');
+echo "Outage mark passed.\n";
 
 // Whether an account answered decides if its reads pause. A neighbour's reply must not count for it.
 $seen = []; CurlExchange::$answered = null;

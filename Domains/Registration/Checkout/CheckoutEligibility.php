@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\RecordsNotFoundException;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter, RegistrarDriver};
@@ -69,20 +70,22 @@ class CheckoutEligibility
         $reader = function () use (&$driver, $server): RegistrarDriver { return $driver ??= $this->bindings->reader($server); };
         try {
             $ready = array_filter($lines, static fn ($line) => $line['selection'] !== null);
-            $outcomes = $this->ask($ready, $reader, $batch);
+            $this->ask($ready, $reader, $batch, $outcomes);
             if (!$unpriced = array_diff_key($lines, $ready)) { return $outcomes; }
             $prices = RegistrationAvailability::each(array_map(static fn ($line) => $line['price'], $unpriced), $reader(), $this->clock, $batch); $ready = [];
             foreach ($prices as $id => $price) {
                 if ($price instanceof SaleSelection) { $ready[$id] = ['selection' => $price] + $unpriced[$id]; } else { $outcomes[$id] = $price; }
             }
-            return $outcomes + $this->ask($ready, $reader, $batch);
+            $this->ask($ready, $reader, $batch, $outcomes);
+            return $outcomes;
         } catch (\Throwable $error) { return $outcomes + array_fill_keys(array_keys($lines), $error); }
     }
 
-    /** @param \Closure(): RegistrarDriver $reader */
-    private function ask(array $lines, \Closure $reader, CheckoutRefreshBudget $batch): array
+    /** Adds each line's outcome as it is known, so an account that stops later takes none back.
+     * @param \Closure(): RegistrarDriver $reader */
+    private function ask(array $lines, \Closure $reader, CheckoutRefreshBudget $batch, array &$outcomes): void
     {
-        $outcomes = $this->standing($lines);
+        $outcomes += $this->standing($lines);
         $register = array_filter(array_diff_key($lines, $outcomes), static fn ($line) => $line['selection']->action === 'register');
         $transfer = array_diff_key($lines, $outcomes, $register);
         $keys = array_map(static fn ($line) => self::refreshKey($line['name'], $line['selection'], $line['identity']), $register);
@@ -92,7 +95,7 @@ class CheckoutEligibility
         $outcomes += $this->standing($found);
         $outcomes += array_filter(array_map(self::keptRefusal(...), $saved));
         $register = array_diff_key($register, $outcomes);
-        if (!$register && !$transfer) { return $outcomes; }
+        if (!$register && !$transfer) { return; }
         $driver = $reader();
         foreach ($register as $id => $line) {
             if ($driver->binding()->fingerprint !== $line['selection']->fingerprint) { $outcomes[$id] = new \DomainException(self::ACCOUNT_CHANGED); }
@@ -109,21 +112,16 @@ class CheckoutEligibility
             $outcomes[$id] = $this->issue(EligibilityReceipt::issue($name, $selection, $identity, null, $started), $answers[$id]);
             Cache::put($keys[$id], $outcomes[$id], EligibilityReceipt::LIFETIME_SECONDS);
         }
-        return $outcomes + RegistrationAvailability::each(array_map(fn ($line) => fn (?ReadLimiter $limiter): string =>
+        $outcomes += RegistrationAvailability::each(array_map(fn ($line) => fn (?ReadLimiter $limiter): string =>
             $this->observeFresh($line['name'], $line['selection'], $line['identity'], $batch, CallConsumer::Cart, $limiter, $driver), $transfer), $driver, $this->clock, $batch);
     }
 
     /** The lines whose offer moved, each with its reason. One set of reads while every offer stands. @return array<int, \Throwable> */
     private function changed(array $lines): array
     {
-        if (!$lines) { return []; }
-        try { $this->catalogue()->validateAll(array_column($lines, 'selection', 'name')); return []; }
-        catch (\DomainException $error) { if (count($lines) === 1) { return [array_key_first($lines) => $error]; } }
-        $changed = [];
-        foreach ($lines as $id => ['name' => $name, 'selection' => $selection]) {
-            try { $this->catalogue()->validate($selection, name: $name); } catch (\DomainException $error) { $changed[$id] = $error; }
-        }
-        return $changed;
+        return !$lines ? [] : SharedRead::perLine($lines, function (array $lines): array {
+            $this->catalogue()->validateAll(array_column($lines, 'selection', 'name')); return [];
+        });
     }
 
     /** One cache read for any number of checks. @return array<string, mixed> */
@@ -187,7 +185,7 @@ class CheckoutEligibility
             $previous = $this->require($token, $name, $identity, true);
             $receipt = Cache::get('domains.checkout.'.$token);
             return EligibilityReceipt::reusable($receipt, $previous, $selection, $this->clock);
-        } catch (\DomainException) { return false; }
+        } catch (\DomainException|RecordsNotFoundException) { return false; }
     }
 
     /** Registration reads share one read per cart/name/account/offer. */
@@ -213,10 +211,10 @@ class CheckoutEligibility
 
     /** Coalesce failed reads briefly too; every other guard keeps its typed refusal. */
     private static function keepRefusal(string $key, EligibilityUnconfirmed $refused): void
-    { Cache::put($key, ['refusal' => 'eligibility_unconfirmed', 'registrar_code' => $refused->registrarCode], 10); }
+    { Cache::put($key, ['refusal' => 'eligibility_unconfirmed', 'registrar_code' => $refused->registrarCode, 'taken' => $refused->taken], 10); }
 
     private static function keptRefusal(mixed $kept): ?EligibilityUnconfirmed
-    { return is_array($kept) && ($kept['refusal'] ?? null) === 'eligibility_unconfirmed' ? new EligibilityUnconfirmed($kept['registrar_code'] ?? null) : null; }
+    { return is_array($kept) && ($kept['refusal'] ?? null) === 'eligibility_unconfirmed' ? new EligibilityUnconfirmed($kept['registrar_code'] ?? null, $kept['taken'] ?? false) : null; }
 
     private function issue(array $receipt, array $terms): string
     {

@@ -22,6 +22,7 @@ final class CurlExchange
     /** At most 8 seconds of the time left may go to connecting. Set again just before a send, when the checks have used some. */
     public static function limits(int $timeoutMs): array
     { return [CURLOPT_CONNECTTIMEOUT_MS => min(8000, $timeoutMs), CURLOPT_TIMEOUT_MS => $timeoutMs]; }
+    /** @param bool $account the reply comes from the account's registrar. A public service's reply says nothing about the account. */
     public static function exchange(
         string $url,
         #[\SensitiveParameter] ?string $body,
@@ -29,11 +30,12 @@ final class CurlExchange
         int $timeoutMs,
         int $bodyLimit,
         #[\SensitiveParameter] \Closure $curl,
+        bool $account = true,
     ): array {
         $app = function_exists('app') ? \app() : null;
-        self::$answered ??= false;
+        if ($account) { self::$answered ??= false; }
         $reply = $app?->bound(Transport::class) ? $app->make(Transport::class)->exchange($url, $body, $headers, $timeoutMs, $bodyLimit) : $curl();
-        self::$answered = self::$answered || ($reply['status'] ?? null) === 200;
+        if ($account) { self::$answered = self::$answered || ($reply['status'] ?? null) === 200; }
         return $reply;
     }
 }
