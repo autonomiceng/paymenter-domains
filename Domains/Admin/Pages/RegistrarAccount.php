@@ -124,12 +124,13 @@ class RegistrarAccount extends DetailPage
         $checks = $this->checks();
         return [Section::make('System checks', [RegistrarRows::checks([...$checks['failing'], ...$checks['passing']])], null, 'system_checks')];
     }
-    /** On a phone the System checks sit under the whole page, so the head links to them while one needs staff. */
+    /** On a phone the API calls row and the System checks sit far down the page, so the head links to them while one needs staff. */
     protected function head(): Head
     {
-        $failing = count($this->checks()['failing']);
-        return $failing === 0 ? $this->accountHead()
-            : $this->accountHead()->link('Review '.$failing.' '.($failing === 1 ? 'check' : 'checks'), '#content.system_checks', phone: true);
+        $failing = count($this->checks()['failing']);$head = $this->accountHead();
+        if (in_array($this->headState(), [State::SearchPaused, State::Paused], true)) { $head->link('API calls', '#domains-panel-content-sheet-api-row-api-calls', phone: true); }
+        return $failing === 0 ? $head
+            : $head->link('Review '.$failing.' '.($failing === 1 ? 'check' : 'checks'), '#content.system_checks', phone: true);
     }
     /** System checks for this account, failing first, without what the page's connection notice already says. @return array{failing:list<array>,passing:list<array>} */
     public function checks(): array

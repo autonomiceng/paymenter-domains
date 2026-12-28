@@ -9,6 +9,7 @@ final class AccountStatus
     /** key => [label, tone] */
     public const SET = [
         'active' => ['Active', 'success'], 'orders_paused' => ['Requests off', 'warning'], 'not_selling' => ['Not for sale', 'warning'], 'sales_off' => ['Not selling', 'gray'],
+        'search_paused' => ['Domain search paused', 'warning'], 'calls_paused' => ['Paused', 'gray'],
         'not_connected' => ['Not connected', 'gray'], 'connection_failed' => ['Connection failed', 'danger'],
     ];
     /** AccountBindings::configurationStatus() => [status key, default reason line] */
@@ -39,6 +40,9 @@ final class AccountStatus
     /** A connected account that sends requests with New sales off, as staff chose: nothing to fix.
      * @return array{label:string,tone:string,reason:null} */
     public static function salesOff(): array { return ['label' => self::SET['sales_off'][0], 'tone' => self::SET['sales_off'][1], 'reason' => null]; }
+    /** A connected account with nothing else wrong whose search ('search_paused') or every call ('calls_paused') waits for the daily limit to reset.
+     * @return array{label:string,tone:string,reason:string} */
+    public static function waiting(string $key, string $reason): array { return ['label' => self::SET[$key][0], 'tone' => self::SET[$key][1], 'reason' => $reason]; }
     /** A connected account with Orders on that sells no TLD. $reason names the cause and its fix, so staff must act.
      * @return array{label:string,tone:string,reason:string,act:true} */
     public static function notSelling(string $reason): array

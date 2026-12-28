@@ -9,16 +9,20 @@ require __DIR__.'/Support/offer-commerce.php';
 require_once __DIR__.'/Support/staff-tlds.php';
 use App\Models\{Server, Setting};
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Field;
+use Filament\Infolists\Components\TextEntry;
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer, CallLimits, Offers};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{ApiCallLimits, TestReservationPolicy};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{ApiCallLimits, EnomSendRefused, TestReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SettingsInventory, StaffSettingsReview as Review, StaffSettingsWrites};
 
@@ -30,11 +34,17 @@ $nameSilo = Server::create(['name' => 'Synthetic NameSilo account', 'type' => 's
 $owner = staffUser(array_keys(Staff::permissions())); config(['domains.namesilo_account.environment' => 'test']);
 $secondBinding = $bindings->configure($nameSilo, 'namesilo', Environment::Test, ['token' => 'synthetic-namesilo'], new Review($owner->id, $nameSilo, null, 'configure',
     Review::ticket($owner->id, $nameSilo, null, 'configure', Review::stamp($nameSilo, null)), 'Synthetic account enrollment'));
+$numbers = static function (string $text): array { preg_match_all('/\d[\d,]*/', $text, $found); return $found[0]; };
 $staff = staffUser([Staff::VIEW, Staff::POLICY, Review::permission('call_limits')]); Auth::setUser($staff);
 $account = static fn (int $server): Account => Account::where('server_id', $server)->sole();
 $page = static fn (int $server) => Livewire::actingAs($staff)->test(RegistrarAccount::class, ['account' => $server])->assertSuccessful();
 $dialog = static fn (int $server) => $page($server)->mountAction(TestAction::make('call_limits_'.$server)->schemaComponent(true, 'content'));
 $field = static fn ($livewire, string $name) => $livewire->instance()->getSchema($livewire->instance()->getMountedActionSchemaName())->getComponentByStatePath($name);
+$entry = static fn ($livewire): string => (string) collect($livewire->instance()->getSchema($livewire->instance()->getMountedActionSchemaName())->getFlatComponents())
+    ->first(static fn ($component): bool => $component instanceof TextEntry && $component->getName() === 'site_day')?->getState();
+$dom = static function (int $server) use ($page): DOMXPath { $document = new DOMDocument; @$document->loadHTML('<?xml encoding="utf-8">'.$page($server)->html()); return new DOMXPath($document); };
+$rowId = static fn (int $server): ?string => $dom($server)->query('//*[contains(@id, "row-api-calls") and @data-domains-row]')->item(0)?->getAttribute('id');
+$phoneLink = static fn (int $server): ?string => $dom($server)->query('//a[@data-domains-phone]')->item(0)?->getAttribute('href');
 $saved = static fn (int $server): ?string => Setting::where(['settingable_id' => $server, 'key' => SettingsInventory::SEARCH_SHARE])->first()?->value;
 $sent = static function (CallConsumer $consumer, int $most = 1000) use ($account, $enom): int {
     $uid = $account($enom)->stable_identity;
@@ -54,15 +64,19 @@ same([['day' => 100, 'minute' => 6000], 40, null], [ApiCallLimits::forAccount($a
 DB::table('domains_enom_live_calls')->delete();
 same(40, $sent(CallConsumer::Storefront), 'Search gets 40 of 100 calls until staff save another share');
 $row = RegistrarFacts::calls($account($enom));
-same(['40 of 100 used', 'Domain search paused', true], [$row['value'], $row['state']?->label(), str_starts_with($row['sub'], 'Search pauses at 40 to save calls for orders. Resets ')], 'The row says why search paused');
-$page($enom)->assertSee('Raise limit');
+same([['40', '100'], State::SearchPaused, '40'], [$numbers($row['value']), $row['state'], $numbers($row['sub'])[0]], 'The row has the count, the limit and where search pauses');
 $raise = $dialog($enom);
 expect($field($raise, 'search')->isAutofocused(), 'A paused search opens the dialog at its share');
-$raise->assertMountedActionModalSee('Pauses at 40 of 100 calls. Still paused with 40 used.')->assertMountedActionModalSee('Up to 70%, so checkout, renewals and paid orders keep the rest.')->assertMountedActionModalDontSee('On a busy search day');
-$raise->setActionData(['search' => '50'])->assertMountedActionModalSee('Pauses at 50 of 100 calls. Search works again when you save.')->assertMountedActionModalDontSee('On a busy search day');
-$raise->setActionData(['search' => '55'])->assertMountedActionModalSee('On a busy search day, price updates wait for the reset.');
-$raise->setActionData(['search' => '65'])->assertMountedActionModalSee('On a busy search day, price updates and domain refreshes wait for the reset.');
-$raise->setActionData(['day' => '30'])->assertMountedActionModalSee('40 used, so every call stops, orders too.');
+// [the numbers under a field, how many of its lines are amber]
+$under = static function ($livewire, string $name) use ($field, $numbers): array {
+    $html = $field($livewire, $name)->getChildSchema(Field::BELOW_CONTENT_SCHEMA_KEY)->toHtml();
+    return [$numbers(strip_tags(str_replace('<br>', ' ', $html))), substr_count($html, 'domains-warn')];
+};
+same([['40', '100', '40', '70'], 1], $under($raise, 'search'), 'The share that paused search still pauses it, and the ceiling stands below');
+same([['50', '100', '10', '70'], 0], $under($raise->setActionData(['search' => '50']), 'search'), 'A higher share says how many more calls the daily limit allows');
+same([['55', '100', '15'], 1], $under($raise->setActionData(['search' => '55']), 'search'), 'Its cost to other work replaces the ceiling');
+same([['70'], 0], $under($raise->setActionData(['search' => '80']), 'search'), 'Above the ceiling only the ceiling shows');
+same(1, $under($raise->setActionData(['day' => '30']), 'day')[1], 'A daily limit under the count warns');
 
 // The ceiling holds in the form and in the write.
 $raise->setActionData(['day' => '100', 'search' => '71', 'reason' => 'Synthetic search share'])->callMountedAction()->assertHasActionErrors(['search']);
@@ -82,9 +96,7 @@ same(['60', 60, $before], [$saved($enom), CallLimits::search($enom), DB::table('
 same([20, 0, 0, 20], array_map($sent, [CallConsumer::Storefront, CallConsumer::Catalogue, CallConsumer::Holding, CallConsumer::Cart]), 'Search goes on to 60; prices and refreshes wait; carts keep their part');
 same(20, $sent(CallConsumer::Registration, 20), 'Paid orders keep the last part');
 $history = TldFacts::accountHistory($enom);
-same(1, count(array_filter($history, static fn (array $line): bool => str_contains(json_encode($line, JSON_UNESCAPED_UNICODE), 'Domain search: 40% → 60%'))), 'History has the change');
-same([1, 1], array_map(static fn (string $label): int => count(array_filter($history, static fn (array $line): bool => str_contains(json_encode($line), $label))), ['Daily calls: ', 'Calls per minute: ']),
-    'and names only the limits that changed');
+same(['40', '60'], $numbers($history[0]['reason']), 'History has the share before and after, and no limit that stayed');
 try { $write($enom, ['day' => 100, 'minute' => 6000, 'search' => 60]); $said = null; } catch (DomainException $error) { $said = $error->getMessage(); }
 same('Call limits unchanged.', $said, 'Saving the same values changes nothing');
 
@@ -105,12 +117,33 @@ $search = static function () use ($calls, $secondBinding): int {
     return $sent;
 };
 same(40, $search(), 'NameSilo search stops at the same share');
-same('Domain search paused', RegistrarFacts::calls($account($nameSilo))['state']?->label(), 'and its row says so');
+same(State::SearchPaused, RegistrarFacts::calls($account($nameSilo))['state'], 'and its row says so');
 $form = $dialog($nameSilo);
 same([null, null, true], [$field($form, 'day'), $field($form, 'minute'), $field($form, 'search')->isAutofocused()], 'Only the share is edited here');
-$form->assertMountedActionModalSee('Pauses at 40 of 100 calls.')->setActionData(['search' => '70', 'reason' => 'Synthetic search share'])->callMountedAction()->assertHasNoActionErrors();
+same(['100'], $numbers($entry($form)), 'The limit the site sets is shown beside it');
+$form->setActionData(['search' => '70', 'reason' => 'Synthetic search share'])->callMountedAction()->assertHasNoActionErrors();
 same([70, 30, 40], [CallLimits::search($nameSilo), $search(), CallLimits::search($enom)], 'The next search uses it, and the other account keeps its own');
-$page($nameSilo)->assertSee('View')->assertSee('Raise limit');
+
+// The page's head never reads Active while the account's own calls keep customers from searching.
+$state = static fn (int $server): string => trim((string) $dom($server)->query('//*[@data-domains-record="registrar-'.$server.'" and @data-domains-key="status"]')->item(0)?->textContent);
+$usedToday = static fn (int $calls) => DB::table('domains_enom_live_calls')->update(['used' => $calls]);
+DB::table('domains_accounts')->update(['processing_enabled' => true]);
+foreach ([[$enom, 200, 80], [$nameSilo, 100, 70]] as [$server, $limit, $stops]) {
+    $usedToday($stops - 1); same(State::Active->label(), $state($server), 'Nothing waits below the share');
+    $usedToday($stops); same(State::SearchPaused->label(), $state($server), 'Search waits');
+    same('#'.$rowId($server), $phoneLink($server), 'On a phone the head links to the row');
+    $usedToday($limit); same(State::Paused->label(), $state($server), 'Every call waits');
+    DB::table('domains_accounts')->where('server_id', $server)->update(['processing_enabled' => false]);
+    same(State::OrdersPaused->label(), $state($server), 'Requests off comes first');
+}
+
+// A refused test send names the place that can fix it: the account's page once the account exists, the server config before that.
+config([TestReservationPolicy::PER_DAY => 'invalid']); DB::table('domains_accounts')->where('server_id', $enom)->update(['call_limits' => null]);
+$refusal = static fn (int $server): string => SettingsRefusals::refusal(new EnomSendRefused('bad_setting'), 'configure', ['environment' => 'test', 'uid' => 'synthetic-first-login'], $server);
+$first = Server::create(['name' => 'Synthetic first connection', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true])->id;
+same([true, false], array_map(static fn (string $text): bool => str_contains($text, TestReservationPolicy::PER_DAY), [$refusal($first), $refusal($enom)]), 'Only a first connection is sent to the server config');
+expect(str_contains($refusal($enom), 'API calls'), 'A saved account is sent to its row');
+config([TestReservationPolicy::PER_DAY => 100]);
 
 // After a full minute made visitors wait, the button of the minute's row opens the same form at Calls per minute.
 DB::table('domains_read_budgets')->updateOrInsert(['server_id' => $enom], ['account_fingerprint' => $account($enom)->account_fingerprint, 'window_at' => 0, 'used' => 0,

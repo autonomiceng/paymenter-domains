@@ -25,7 +25,8 @@ class RegistrarHistory extends HistoryPage
     {
         $status = $this->status();$a = $this->record();
         $why = match ($status['label']) {
-            AccountStatus::SET['connection_failed'][0], AccountStatus::SET['not_connected'][0] => $status['reason'],
+            AccountStatus::SET['connection_failed'][0], AccountStatus::SET['not_connected'][0],
+            AccountStatus::SET['search_paused'][0], AccountStatus::SET['calls_paused'][0] => $status['reason'],
             AccountStatus::SET['orders_paused'][0] => $a !== null && DemoData::paused($a) ? $status['reason'] : null, default => null,
         };
         return $why === null ? $this->accountHead() : $this->accountHead()->detail(rtrim($why, '.').'.');

@@ -74,7 +74,14 @@ final class RegistrarFacts
         if (DemoData::paused($account)) { return AccountStatus::for($configuration,false,AccountStatus::DEMO_PAUSED); }
         if (Accounts::salesStop($account)===RuntimeReason::SalesOff) { return AccountStatus::salesOff(); }
         if ($account->processing_enabled&&($why=self::notSelling($account, $sales))!==null) { return AccountStatus::notSelling($why); }
-        return AccountStatus::for($configuration,(bool)$account->processing_enabled);
+        return ($account->processing_enabled?self::waiting($account):null)??AccountStatus::for($configuration,(bool)$account->processing_enabled);
+    }
+    /** The status of an account whose search, or every call, waits for the daily limit to reset. Null while calls go out. */
+    public static function waiting(Account $account): ?array
+    {
+        $calls=self::calls($account);
+        $key=match($calls['state']??null){State::SearchPaused=>'search_paused',State::Paused=>'calls_paused',default=>null};
+        return $key===null?null:AccountStatus::waiting($key,'API calls: '.$calls['value'].'. '.$calls['sub']);
     }
     /** What the registrar refused, the step when the fix is in its own account, and the refusal in a few words. @return array{string,?string,string} */
     public static function refusedLogin(string $registrar, ?string $refusal): array
@@ -164,6 +171,8 @@ final class RegistrarFacts
             AccountStatus::SET['not_selling'][0] => State::NotForSale,
             AccountStatus::SET['not_connected'][0] => State::NotConnected,
             AccountStatus::SET['connection_failed'][0] => State::ConnectionFailed,
+            AccountStatus::SET['search_paused'][0] => State::SearchPaused,
+            AccountStatus::SET['calls_paused'][0] => State::Paused,
             default => State::Active,
         };
     }
@@ -225,7 +234,7 @@ final class RegistrarFacts
     }
 
     private const LIMIT_UNSET='Daily call limit not set.';
-    /** Each Enom login shares our saved cap; TEST uses a 24-hour window and Live resets at UTC midnight. A reached limit reads Paused,
+    /** Each Enom login shares our saved cap; TEST uses a 24-hour window and Live resets at UTC midnight, which staff read in their own time. A reached limit reads Paused,
      * because calls resume by themselves; a missing or 0 limit stays Failed, because staff must fix it.
      * @return ?array{value:?string,tone:?string,state:?State,sub:?string,help:?string} */
     public static function calls(Account $account): ?array
@@ -248,18 +257,18 @@ final class RegistrarFacts
         }
         $full = $usage['used'] >= $usage['limit']; $stops = $full ? null : CallLimits::searchStops($usage['limit'], (int) $account->server_id);
         $search = !$full && $usage['used'] >= $stops;
-        return ['value'=>number_format($usage['used']).' of '.number_format($usage['limit']).($search ? ' used' : ''), 'tone'=>null,
+        return ['value'=>number_format($usage['used']).' of '.number_format($usage['limit']).($full || $search ? ' used' : ''), 'tone'=>null,
             'state'=>$full ? State::Paused : ($search ? State::SearchPaused : null),
-            'sub'=>implode(' ', array_filter([$full ? 'Limit reached.' : ($search ? 'Search pauses at '.number_format($stops).' to save calls for orders.' : null), $usage['resets']])) ?: null, 'help'=>$help];
+            'sub'=>implode(' ', array_filter([$full ? 'Orders wait too.' : 'Search pauses at '.number_format($stops).'.', $usage['resets'] === null ? null : $usage['resets'].'.'])), 'help'=>$help];
     }
     /** What the account has called against its daily limit, and when that count starts again. 'off' is a TEST limit of 0. Null when a part can't be read.
      * @return ?array{used:int,limit:?int,resets:?string,off:bool} */
     public static function usage(Account $account): ?array
     {
-        $midnight = 'Resets at midnight UTC';
+        $midnight = static fn (): string => 'Resets '.StaffTime::at(app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))->modify('tomorrow')->getTimestamp());
         if (!Profiles::of($account->registrar_key)?->editableCallLimits) {
             $calls = self::nameSiloCalls($account);
-            return $calls === null ? null : ['used'=>$calls['used'], 'limit'=>$calls['limit'], 'resets'=>$midnight, 'off'=>false];
+            return $calls === null ? null : ['used'=>$calls['used'], 'limit'=>$calls['limit'], 'resets'=>$midnight(), 'off'=>false];
         }
         if ($account->environment !== 'live') {
             $u = Offers::enomTestUsage($account);
@@ -270,7 +279,7 @@ final class RegistrarFacts
         try {
             $binding = AccountBindings::binding($account);
             $limit = Offers::reservations($binding)->limits($binding)['daily_call_cap'] ?? 0;
-            return ['used'=>CallReservations::loginUsage($binding->registrarKey, $account->stable_identity, $binding->environment)['used'], 'limit'=>$limit, 'resets'=>$midnight, 'off'=>false];
+            return ['used'=>CallReservations::loginUsage($binding->registrarKey, $account->stable_identity, $binding->environment)['used'], 'limit'=>$limit, 'resets'=>$midnight(), 'off'=>false];
         } catch (\PDOException $error) { throw $error; } catch (\Exception) { return null; }
     }
     /** This minute's use of Calls per minute, and when a full minute last made visitors wait for search. Null where staff can't set it.

@@ -74,12 +74,12 @@ final class TestReservationPolicy implements CallReservationPolicy
         } catch(\Throwable) { $day=$minute=$until=null; }
         return ['day'=>$day,'day_until'=>$until,'day_limit'=>$perDay,'minute'=>$minute,'minute_limit'=>$perMinute];
     }
-    /** Plain staff facts for one login, or only the limits when the login is not known yet. */
-    public static function facts(?string $uid): string
+    /** Plain staff facts for one login, or only the limits when the login is not known yet. $saved: the account exists, so staff can edit its limits. */
+    public static function facts(?string $uid, bool $saved = true): string
     {
         $u=self::usage((string)$uid);
         // Before there is an account to edit, only the site's own settings hold the limits.
-        $fix=$uid===null||$uid===''?' '.self::PER_DAY.' and '.self::PER_MINUTE.' in the server config.':null;
+        $fix=!$saved?' '.self::PER_DAY.' and '.self::PER_MINUTE.' in the server config.':null;
         if($u['day_limit']===null||$u['minute_limit']===null){return 'Our Enom test call limits aren’t valid, so no test requests are sent. '.($fix===null?'Set them with Edit on API calls.':'Check'.$fix);}
         if($u['day_limit']===0||$u['minute_limit']===0){return 'Our Enom test call limit is 0, so no test requests are sent. '.($fix===null?'Raise it with Edit on API calls.':'Raise'.$fix);}
         if($uid===null||$uid===''){return 'Our test send limit allows '.$u['day_limit'].' Enom test requests per login per 24-hour window and '.$u['minute_limit'].' per minute.';}

@@ -117,7 +117,7 @@ final class AccountChecklist
     private static function sales(Account $a): array
     {
         $on=(bool)$a->sales_enabled;
-        return self::row(self::SALES,$on?'On':'Off',$on?'success':null,$on&&!$a->processing_enabled?State::Paused->label():null,'sales','New registrations and transfers in. Renewals, DNS and contacts go on when this is off.');
+        return self::row(self::SALES,$on?'On':'Off',$on?'success':null,$on&&!$a->processing_enabled?'Paused while registrar requests are off.':null,'sales','New registrations and transfers in. Renewals, DNS and contacts go on when this is off.');
     }
     public const SALES='New sales';
     public const REQUESTS='Registrar requests';

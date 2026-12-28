@@ -179,7 +179,9 @@ td.domains-history-detail{min-width:20rem}
    These neutral fallbacks also work without a panel skin. --}}
 .domains-sec .domains{min-width:0}
 .domains-sec .domains-card{margin:0}
-.domains-sec .domains-card>div{display:grid;grid-template-columns:156px minmax(0,1fr);gap:16px;align-items:start;min-height:44px;padding:8px 24px;border-top:1px solid var(--panel-line-soft,color-mix(in srgb,currentColor 20%,transparent))}
+{{-- The label column of every row and of the fields under it: its longest label with a "?" fits on a full sheet, and a narrow sheet leaves the room to the values. A skin can set it. --}}
+:where(:root){--panel-label:clamp(160px,28%,188px)}
+.domains-sec .domains-card>div{display:grid;grid-template-columns:var(--panel-label) minmax(0,1fr);gap:16px;align-items:start;min-height:44px;padding:8px 24px;border-top:1px solid var(--panel-line-soft,color-mix(in srgb,currentColor 20%,transparent))}
 .domains-sec .domains-card dt{font-weight:400;color:var(--panel-fg-2,inherit)}
 .domains-sec .domains-card dd{color:var(--panel-fg,inherit);margin:0;min-width:0;overflow-wrap:anywhere}
 .domains-sec .domains-card .domains-mono{font-family:var(--panel-font-mono,ui-monospace,monospace);font-weight:600}
@@ -248,10 +250,14 @@ td.domains-history-detail{min-width:20rem}
 @media(max-width:39.99rem){.domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns),:has(>.domains-panel-row-a a.fi-ac-link-action[href])):has(>.domains-panel-row-a:not(:empty))>.domains-panel-row-k{grid-column:1}
 .domains-sheet .domains-panel-row:not([data-domains-actions],[data-domains-row=notice],:has(.domains-choose-dns),:has(>.domains-panel-row-a a.fi-ac-link-action[href]))>.domains-panel-row-a:not(:empty){grid-area:1/2/span 2;align-self:center}}
 {{-- Two actions on a phone: their own line under the value, from the left. Real specificity, so a skin's end alignment can't put them back beside the value. --}}
+{{-- Beside its checks on a small laptop a sheet has no room for a value and two buttons, so the buttons stand under the value. --}}
+@media(min-width:68.75rem) and (max-width:79.99rem){.domains-split .domains-panel-row[data-domains-actions]:not([data-domains-row=notice]){row-gap:8px}
+.domains-split .domains-panel-row[data-domains-actions]:not([data-domains-row=notice])>:is(.domains-panel-row-v,.domains-panel-row-a){grid-column:2/-1}
+.domains-split .domains-panel-row[data-domains-actions]:not([data-domains-row=notice])>.domains-panel-row-a,.domains-split .domains-panel-row[data-domains-actions]:not([data-domains-row=notice])>.domains-panel-row-a .fi-ac{justify-content:flex-start}}
 @media(max-width:39.99rem){.domains-panel-row[data-domains-actions]>.domains-panel-row-a,.domains-panel-row[data-domains-actions]>.domains-panel-row-a .fi-ac{grid-column:1/-1;justify-content:flex-start}}
 :where(.domains-panel-nw){white-space:nowrap}:where(.domains-panel-nw .domains-help){display:inline-flex;vertical-align:middle}
 :where(.domains-panel-blocked){cursor:not-allowed}
-@media(min-width:40rem){:where(.domains-panel-row){grid-template-columns:156px minmax(0,1fr) auto}:where(.domains-panel-row-k){grid-column:auto}}
+@media(min-width:40rem){:where(.domains-panel-row){grid-template-columns:var(--panel-label) minmax(0,1fr) auto}:where(.domains-panel-row-k){grid-column:auto}}
 :where(.domains-panel-row[data-domains-row=notice]){grid-template-columns:minmax(0,1fr) auto}
 {{-- A hold on the whole page is one notice under the page head: its state mark and a 1px edge in the state's tone, no
    tint. The edge replaces the row's divider. Real specificity, so a skin's notice divider can't draw inside it. --}}
@@ -334,9 +340,9 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .fi-modal-window.domains-template-dialog .fi-modal-footer-actions{justify-content:flex-end}
 .domains-template-editor{padding:clamp(1rem,2vw,1.5rem)}
 .domains-template-editor-footer{padding:1rem clamp(1rem,2vw,1.5rem)}
-{{-- Template names end where the New registrations value starts (24px padding + 156px label + 16px gap = 196px, less
-   the cells' 20px and 6px padding), so Nameservers lines up under it. Long names wrap. Enabled keeps a gutter. --}}
-.domains-template-list .fi-ta-row>td:first-child .domains-panel-val{width:164px;white-space:normal;overflow-wrap:anywhere}
+{{-- Template names end where the New registrations value starts (24px padding + the label column + 16px gap, less
+   the cells' padding, so 8px more than the full 188px column), so Nameservers lines up under it. Long names wrap. Enabled keeps a gutter. --}}
+.domains-template-list .fi-ta-row>td:first-child .domains-panel-val{width:196px;white-space:normal;overflow-wrap:anywhere}
 .domains-template-list .fi-ta-header-cell-enabled,.domains-template-list .fi-ta-cell-enabled .fi-ta-text{padding-inline-start:24px}
 .domains-cell-details{white-space:normal;overflow-wrap:anywhere}
 .domains-cell-details summary{cursor:pointer}
@@ -352,9 +358,9 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-page-history .fi-ta-cell-change .fi-ta-text{font-weight:500}
 .domains-page-history .fi-ta-cell-reason .fi-ta-text{overflow-wrap:anywhere}
 @media(min-width:40rem){
-    :is(.domains-price-fields,#template-editor,.domains-price-dialog) .fi-fo-field:not(.fi-fo-checkbox-wrp,.domains-sales-actions *,.domains-fee-pair *){display:grid;grid-template-columns:156px minmax(0,1fr);gap:12px 16px;align-items:center}
+    :is(.domains-price-fields,#template-editor,.domains-price-dialog) .fi-fo-field:not(.fi-fo-checkbox-wrp,.domains-sales-actions *,.domains-fee-pair *){display:grid;grid-template-columns:var(--panel-label) minmax(0,1fr);gap:12px 16px;align-items:center}
     :is(.domains-price-fields,#template-editor,.domains-price-dialog) .fi-fo-field>.fi-fo-field-content-ctn{grid-column:2}
-    .domains-sales-actions{display:grid;grid-template-columns:156px minmax(0,1fr);gap:16px;align-items:center}
+    .domains-sales-actions{display:grid;grid-template-columns:var(--panel-label) minmax(0,1fr);gap:16px;align-items:center}
     .domains-template-editor .domains-sales-actions>.fi-sc{display:flex;gap:24px}
     .domains-sales-actions::before{content:"What to sell";color:var(--panel-fg-2,inherit)}
 }
@@ -368,7 +374,8 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
     :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table>tbody{display:block;width:100%;min-width:0}
     :is(.domains-template-list,.domains-registrar-list) .fi-ta-table>thead{position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}
     .domains-page-history .fi-ta-table>thead,.domains-page-history .fi-ta-table>thead>tr{display:flex;justify-content:space-between;width:100%}
-    .domains-page-history thead tr>:is(.fi-ta-header-cell-reason,.fi-ta-header-cell-by){display:none}
+    .domains-page-history thead tr>.fi-ta-header-cell{display:flex;align-items:center;padding-block:0;line-height:20px}
+    .domains-page-history thead tr>.fi-ta-header-cell:is(.fi-ta-header-cell-reason,.fi-ta-header-cell-by){display:none}
     :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table .fi-ta-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px 16px;align-items:center}
     :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table .fi-ta-row>td.fi-ta-cell{position:static;min-width:0;width:auto!important;height:auto!important;padding:0!important;grid-column:1/-1;white-space:normal;animation:none}
     :is(.domains-template-list,.domains-registrar-list,.domains-page-history) .fi-ta-table .fi-ta-row>td .fi-ta-text{min-height:0;white-space:normal;overflow-wrap:anywhere;padding:0;line-height:21px}
@@ -396,12 +403,12 @@ a.domains-history-title:hover{text-decoration:underline;text-underline-offset:3p
 .domains-editor .fi-grid{row-gap:16px}
 .domains-contact-heading{font-size:16px;line-height:24px;font-weight:600;color:var(--panel-fg,inherit)}
 .domains-editor .fi-grid-col:has(.domains-contact-address){border-top:1px solid var(--panel-line-soft);padding-top:20px;margin-top:4px}
-.domains-renewal-years.fi-fo-field{padding-inline:24px;grid-template-columns:156px minmax(0,1fr);column-gap:16px}
+.domains-renewal-years.fi-fo-field{padding-inline:24px;grid-template-columns:var(--panel-label) minmax(0,1fr);column-gap:16px}
 .domains-renewal-years.fi-fo-field .fi-fo-field-content-col{grid-column:auto}
 .domains-panel-row a.domains-link:not(:hover,:focus-visible){text-decoration:none}
-{{-- The auth code and registrar warnings are sentences. The skin normally keeps a short state on one line. --}}
-.domains-panel-row:is([data-domains-key=auth_code_email],[data-domains-key=auto_renew],[data-domains-key=registrar]) .domains-panel-st[data-domains-tone=warn]{white-space:normal;align-items:flex-start}
-.domains-panel-row:is([data-domains-key=auth_code_email],[data-domains-key=auto_renew],[data-domains-key=registrar]) .domains-panel-st[data-domains-tone=warn]::before{margin-top:2px}
+{{-- The skin keeps a state on one line. A row's warning may be a sentence, or stand in a narrow sheet, so it wraps before it reaches the buttons. --}}
+.domains-panel-row:not([data-domains-row=notice])>.domains-panel-row-v .domains-panel-st[data-domains-tone=warn]{white-space:normal;align-items:flex-start}
+.domains-panel-row:not([data-domains-row=notice])>.domains-panel-row-v .domains-panel-st[data-domains-tone=warn]::before{margin-top:2px}
 .domains-panel-row[data-domains-key=refund]{row-gap:0}
 .domains-panel-row[data-domains-key=refund] .domains-panel-row-a .fi-ac-link-action{min-height:0;padding:0}
 .domains-editor-fields{position:relative}
