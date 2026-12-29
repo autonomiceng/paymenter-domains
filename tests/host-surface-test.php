@@ -166,7 +166,8 @@ $has('Checked lookup', $dns->status($user, $user->id, $domain->id, $reference), 
 
 $auto = DomainChanges::AutoRenew;
 $review = $auto->preview($user, $user->id, $domain->id, ['enabled'=>false]);
-$has('Auto-renew preview', $review['change'], 'domain', 'before', 'after', 'charge_now', 'invoices', 'calendar', 'future_billing', 'auto_pay_method');
+$has('Auto-renew preview', $review['change'], 'domain', 'before', 'after', 'charge_now', 'invoices', 'calendar', 'future_billing', 'auto_pay_method',
+    'bill_on_next_scan', 'next_invoice');
 $has('Auto-renew invoice', $review['change']['invoices'][0], 'invoice_id', 'number', 'status', 'due', 'years', 'expiry', 'currency',
     'total_minor', 'due_minor', 'effect', 'processing', 'stop_auto_pay');
 

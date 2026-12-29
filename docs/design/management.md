@@ -243,6 +243,13 @@ service has a supported `auto_pay_method`. The expiry and configured issue and d
 `calendar` describe the regular cycle. Eligibility, price and payment authority are checked at
 issue. The switch itself issues no invoice, charges nothing and sends no registrar request.
 
+When `bill_on_next_scan` is true, show `next_invoice` before requesting approval. It gives the
+one-year term, current and expected expiry, due date, currency, total, automatic account credit and
+balance in minor units. Credit pays all or none. `auto_pay_possible` means the balance may be
+collected by the saved method if still authorized at issue. The writer repeats this decision under
+lock. An issue window opening, price change or different credit payment stops the switch with
+`billing_changed`. `billing_busy` means the transaction rolled back due to contention.
+
 Show every entry in `invoices`, including earlier cycles. Each identifies its term, base expiry,
 status, due day, total, balance and payments in progress. Amounts are minor units of the named
 currency. Off can `cancel` the invoice and request, `close_request` for an already cancelled bill,

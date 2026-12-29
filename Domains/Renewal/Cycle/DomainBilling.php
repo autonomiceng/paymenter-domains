@@ -70,6 +70,32 @@ final class DomainBilling
         return $decision->value;
     }
 
+    /** What the next billing scan could issue with the owner's stop lifted. Only the copy is changed. */
+    public function afterEnabling(array $l, array $dates): ?array
+    {
+        $now = $this->clock->now();
+        if (!BillingCalendar::reached($dates['issue'], $now)) { return null; }
+        $d = $l['domain'] = clone $l['domain'];
+        $d->renewal_policy = [...($d->renewal_policy ?? []), 'owner_auto_renew'=>true];
+        if (self::expired($d, $now)) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
+        $plan = $this->plan($l, false, 1, checked: true);
+        if (!$plan || isset($plan['invoice'])) { return null; }
+        RenewalCycles::nextCleared($l);
+        $total = PricingRule::minor($plan['amount'] ?? '0.00');
+        $credit = self::usesCredit($l, $total) ? $total : 0;
+        return ['years'=>1, 'expiry'=>$plan['calendar']['expiry'], 'due'=>$plan['calendar']['due'],
+            'expected_expiry'=>TermSupport::extend($d->provider_expires_at, 1)->format('Y-m-d'),
+            'currency'=>'USD', 'total_minor'=>$total, 'credit_minor'=>$credit, 'due_minor'=>$total - $credit,
+            'auto_pay_possible'=>$total > $credit && RenewalAutoPay::ready($l['service'])];
+    }
+
+    /** Scheduled billing applies credit only if it pays the full balance. */
+    private static function usesCredit(array $l, int $remaining): bool
+    {
+        return $remaining > 0 && config('settings.credits_auto_use', true) && $l['credit']
+            && PricingRule::minor($l['credit']->amount) >= $remaining;
+    }
+
     /** Resolve the invoice or quote under the writer locks. Checked decisions never repair a prior request. */
     private function plan(array $l, bool $manual, ?int $years, ?array $late = null, ?array $shown = null, bool $checked = false): ?array
     {
@@ -141,10 +167,8 @@ final class DomainBilling
             }
             // Match native renewal credit policy; HoldingLocks already locked the invoice-currency credit row.
             // A late order showed no total, so its customer pays the invoice after seeing it.
-            $credit = $l['credit'];
             $remaining = PricingRule::minor($invoice->fresh()->remaining);
-            if (($late === null || !$manual) && config('settings.credits_auto_use', true) && $remaining > 0
-                && $credit && PricingRule::minor($credit->amount) >= $remaining) {
+            if (($late === null || !$manual) && self::usesCredit($l, $remaining)) {
                 AccountCredit::post($l, Posting::autoPay((int) $invoice->id, $remaining));
             }
             (new AutoPayAuthorization($this->clock))->issued($operation, $invoice->fresh(), $l, !$manual);

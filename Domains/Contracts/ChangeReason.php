@@ -29,6 +29,7 @@ enum ChangeReason: string
     case InvalidChoice = 'invalid_choice';
     case AlreadySet = 'already_set';
     case BillingChanged = 'billing_changed';
+    case BillingBusy = 'billing_busy';
     case RenewalUnavailable = 'renewal_unavailable';
     case InvoiceReview = 'invoice_review';
     case PaymentOpen = 'payment_open';
@@ -48,7 +49,7 @@ enum ChangeReason: string
             self::ReferenceConflict => 'investigate',
             self::NoRequest, self::OutcomeUnavailable => 'check_status',
             self::BillingChanged, self::InvalidPreview, self::TargetChanged, self::RecordChanged, self::RecordsChanged, self::DelegationChanged => 'preview_again',
-            self::EarlierRequest, self::ReadUnavailable => 'wait',
+            self::BillingBusy, self::EarlierRequest, self::ReadUnavailable => 'wait',
             self::RenewalUnavailable, self::InvoiceReview, self::PaymentOpen, self::PaymentUnavailable,
             self::Retired, self::PreparationFailed, self::DefinitelyUnsent, self::TestLimit,
             self::AmbiguousRecord, self::RecordsUnavailable, self::OtherSteps, self::ManagementUnavailable, self::ProviderRefused => 'domain_page',

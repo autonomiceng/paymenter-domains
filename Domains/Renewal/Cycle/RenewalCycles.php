@@ -72,9 +72,15 @@ final readonly class RenewalCycles
     /** All new debt and complimentary authority pass the same proved cycle before creating anything. */
     public static function issue(array $l, \Closure $create): mixed
     {
+        return $create(self::nextCleared($l));
+    }
+
+    /** A checked preview proves the exact same new cycle and clearance without creating debt. */
+    public static function nextCleared(array $l): string
+    {
         $cycle = self::cycle($l); $key = self::proveNext($l, $cycle);
         PaymentClearance::requireClear($l, $cycle->where('funding_basis', 'paid_invoice')->pluck('invoice_id'));
-        return $create($key);
+        return $key;
     }
     /** A retained retirement can reach cycle selection; its current money proof is checked there. */
     public static function replacementCandidate(Operation $op, Domain $d): bool

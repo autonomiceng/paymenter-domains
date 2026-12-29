@@ -135,8 +135,11 @@ final readonly class CheckedAutoRenew
             $proof[] = [$op->id, $op->invoice_item_id, $op->operation_key, $op->state, $op->policy['renewal_auto_pay'] ?? null,
                 $payments->map->getRawOriginal()->values()->all(), $invoice->adjustmentNotes->map->getRawOriginal()->values()->all()];
         }
+        $calendar = BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing());
+        try { $next = $enabled ? app(DomainBilling::class)->afterEnabling($l, $calendar) : null; }
+        catch (\DomainException) { ($submitting ? ChangeReason::BillingChanged : ChangeReason::RenewalUnavailable)->stop(); }
         $change = ['domain'=>$d->domain, 'before'=>!$enabled, 'after'=>$enabled, 'charge_now'=>false, 'invoices'=>$invoices,
-            'calendar'=>BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing()),
+            'calendar'=>$calendar, 'bill_on_next_scan'=>$next !== null, 'next_invoice'=>$next,
             'future_billing'=>!$enabled ? 'off' : ($d->price_mode === 'complimentary' ? 'complimentary' : 'price_at_issue'),
             'auto_pay_method'=>RenewalAutoPay::ready($service)];
         $last = Audit::rows('domain', (int)$d->id, ['owner_auto_renew','cold:owner_auto_renew'], 1, lock: true)->first();
