@@ -16,6 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\{BillingCalendar, PaymentClearance};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 
 /** One local billing preference. A payment cancellation would need its own approval and receipt. */
@@ -103,6 +104,7 @@ final readonly class CheckedAutoRenew
         $service->setRelation('billingAgreement', $agreement);
         $invoices = $proof = [];
         foreach ($l['operations'] as $op) {
+            if ($enabled && RenewalReplacements::undecided($op, $d)) { ChangeReason::InvoiceReview->stop(); }
             if ($op->action !== 'renew' || in_array($op->state, RequestStatus::FINISHED, true)) { continue; }
             if ($op->funding_basis !== 'paid_invoice' || count($invoices) >= 100) { ChangeReason::InvoiceReview->stop(); }
             try { $invoice = DomainBilling::existingInvoice($op, $l, allowCancelled: true); }
@@ -139,7 +141,8 @@ final readonly class CheckedAutoRenew
         try { $next = $enabled ? app(DomainBilling::class)->afterEnabling($l, $calendar) : null; }
         catch (\DomainException) { ($submitting ? ChangeReason::BillingChanged : ChangeReason::RenewalUnavailable)->stop(); }
         $change = ['domain'=>$d->domain, 'before'=>!$enabled, 'after'=>$enabled, 'charge_now'=>false, 'invoices'=>$invoices,
-            'calendar'=>$calendar, 'bill_on_next_scan'=>$next !== null, 'next_invoice'=>$next,
+            'calendar'=>$calendar, 'bill_on_next_scan'=>isset($next['invoice']), 'next_invoice'=>$next['invoice'] ?? null,
+            'renew_now_by'=>$next['renew_now_by'] ?? null, 'renew_now_available'=>$next['renew_now_available'] ?? null,
             'future_billing'=>!$enabled ? 'off' : ($d->price_mode === 'complimentary' ? 'complimentary' : 'price_at_issue'),
             'auto_pay_method'=>RenewalAutoPay::ready($service)];
         $last = Audit::rows('domain', (int)$d->id, ['owner_auto_renew','cold:owner_auto_renew'], 1, lock: true)->first();

@@ -254,6 +254,13 @@ collected by the saved method if still authorized at issue. The writer repeats t
 lock. An issue window opening, price change or different credit payment stops the switch with
 `billing_changed`. `billing_busy` means the transaction rolled back due to contention.
 
+If `renew_now_by` has a date, the next scan cannot give enough notice to issue this term's bill.
+Turning On still works for future terms. Show the last order day and offer Renew now when
+`renew_now_available` is true. Otherwise direct the customer to support before that deadline.
+A returned renewal whose replacement decision is still open stops On with `invoice_review`.
+Only the normal recovery or staff decision can authorize a replacement. A later preview will
+include any new bill and the credit that could pay it.
+
 Show every entry in `invoices`, including earlier cycles. Each identifies its term, base expiry,
 status, due day, total, balance and payments in progress. Amounts are minor units of the named
 currency. Off can `cancel` the invoice and request, `close_request` for an already cancelled bill,

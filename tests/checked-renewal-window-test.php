@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 
 app()->instance(Clock::class, $clock);
 app()->instance(DomainBilling::class, $billing);
+[$near] = $holder(placeholderComFixtureName('checked-too-late-placeholder.com'));
 [$d,$binding] = $holder(placeholderComFixtureName('checked-window-placeholder.com'));
 $clock->instant = new DateTimeImmutable('2027-09-26T23:59:59Z');
 activeCommerceFacts($clock->now(), $clock->now()->modify('+30 days'), $fixturePorts);
@@ -68,5 +69,33 @@ same('confirmed', $send($updated)['state'], 'An unchanged forecast permits On');
 same([true,10000,$before[2]], [$d->fresh()->renewal_policy['owner_auto_renew'],$cash(),Invoice::count()], 'Saving On itself issues and charges nothing');
 $issued = $billing->invoice($d->id);
 same(['paid',1300,8700], [$issued->status,PricingRule::minor($issued->total),$cash()], 'Native scheduled billing follows the forecast');
+
+$preference->set($user, $near->id, false);
+$offer = static fn() => $kind->preview($user, $user->id, $near->id, ['enabled'=>true]);
+$nearRef = bin2hex(random_bytes(32));
+$approve = static fn($p) => $kind->submit($user, $user->id, $near->id, $nearRef, $p['token']);
+$timely = $offer();
+same(true, $timely['change']['bill_on_next_scan'], 'The renewal is still in time for a scheduled invoice');
+$clock->instant = new DateTimeImmutable('2027-10-15T12:00:00Z');
+$late = $offer();
+same('preview', $late['state'], 'The owner can still turn On after the last scheduled issue day');
+same([false,null,'2027-10-17',true], [$late['change']['bill_on_next_scan'],$late['change']['next_invoice'],
+    $late['change']['renew_now_by'],$late['change']['renew_now_available']],
+    'With no time for notice the current term needs a manual order before expiry');
+same('billing_changed', $approve($timely)['reason'], 'The old offer to issue a bill cannot silently become a manual renewal');
+fixtureRules($server, ['early_renewal'=>false]);
+$disabled = $offer()['change'];
+same([false,'2027-10-17',false], [$disabled['bill_on_next_scan'],$disabled['renew_now_by'],$disabled['renew_now_available']],
+    'When ordering is off the user still needs to act but the host cannot offer a manual order');
+same('billing_changed', $approve($late)['reason'], 'Manual order availability is part of the approval');
+fixtureRules($server, ['early_renewal'=>true]);
+$standing = [Invoice::count(),$cash()];
+same('confirmed', $approve($late)['state'], 'Future renewals are enabled');
+try { $billing->invoice($near->id); throw new RuntimeException('Scheduled billing should be outside its calendar'); }
+catch (\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $error) {
+    same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::OutsideCalendar, $error->reason, 'The ordinary scan cannot invoice this term');
+}
+same($standing, [Invoice::count(),$cash()], 'No new invoice or credit payment');
+same('2027-10-17', $billing->renewalChoices($near->fresh())['order_by'], 'The ordinary manual order uses the displayed last day');
 $nativeSuccessful = true;
 echo "Checked invoice window passed.\n";

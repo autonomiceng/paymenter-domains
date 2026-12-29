@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDecisions;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\{AccountComplimentaryRenewals, ComplimentaryInvoices};
 use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceDescription, MoneyOutcome, MoneyRequest};
-use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeCandidates, RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, SettingsInventory};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
@@ -78,15 +78,28 @@ final class DomainBilling
         $d = $l['domain'] = clone $l['domain'];
         $d->renewal_policy = [...($d->renewal_policy ?? []), 'owner_auto_renew'=>true];
         if (self::expired($d, $now)) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
-        $plan = $this->plan($l, false, 1, checked: true);
+        if ($reason = RuntimeCandidates::billingReason($d)) { throw new RuntimeIneligible($reason); }
+        try { $plan = $this->plan($l, false, 1, checked: true); }
+        catch (RuntimeIneligible $e) {
+            // The issue day has arrived but the scan cannot give enough notice. Check the manual route before offering it.
+            if ($e->reason !== RuntimeReason::OutsideCalendar) { throw $e; }
+            $last = BillingCalendar::lastDay($d, $now->getTimezone());
+            if (BillingCalendar::passed($last, $now)) { throw $e; }
+            try {
+                $this->plan($l, true, 1, checked: true);
+                RenewalCycles::nextCleared($l);
+                $available = true;
+            } catch (\DomainException) { $available = false; }
+            return ['renew_now_by'=>$last, 'renew_now_available'=>$available];
+        }
         if (!$plan || isset($plan['invoice'])) { return null; }
         RenewalCycles::nextCleared($l);
         $total = PricingRule::minor($plan['amount'] ?? '0.00');
         $credit = self::usesCredit($l, $total) ? $total : 0;
-        return ['years'=>1, 'expiry'=>$plan['calendar']['expiry'], 'due'=>$plan['calendar']['due'],
+        return ['invoice'=>['years'=>1, 'expiry'=>$plan['calendar']['expiry'], 'due'=>$plan['calendar']['due'],
             'expected_expiry'=>TermSupport::extend($d->provider_expires_at, 1)->format('Y-m-d'),
             'currency'=>'USD', 'total_minor'=>$total, 'credit_minor'=>$credit, 'due_minor'=>$total - $credit,
-            'auto_pay_possible'=>$total > $credit && RenewalAutoPay::ready($l['service'])];
+            'auto_pay_possible'=>$total > $credit && RenewalAutoPay::ready($l['service'])]];
     }
 
     /** Scheduled billing applies credit only if it pays the full balance. */
