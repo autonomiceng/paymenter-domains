@@ -300,9 +300,9 @@ final readonly class RenewalCycles
             'operation_key' => $op->operation_key, 'generation' => $op->authority_generation, 'invoice_id' => $invoice->id,
             'before' => ['invoice' => $invoice->status, 'operation' => $op->state],
             'after' => ['invoice' => 'cancelled', 'operation' => 'rejected']];
-        $invoice->update(['status' => 'cancelled']);
-        Operations::apply($op, OperationEvent::Close, ['safe_code' => 'renewal_cancelled_unpaid', 'completed_at' => $clock->now(),
-            'policy' => [...($op->policy ?? []), 'unpaid_retirement' => $audit]]);
+        if (!$invoice->update(['status' => 'cancelled'])) { throw new \DomainException('Renewal invoice cancellation failed.'); }
+        if (!Operations::apply($op, OperationEvent::Close, ['safe_code' => 'renewal_cancelled_unpaid', 'completed_at' => $clock->now(),
+            'policy' => [...($op->policy ?? []), 'unpaid_retirement' => $audit]])) { throw new \DomainException('Renewal closure failed.'); }
         // The closure proof is the terminal row alone.
         $terminal = ['operation_key' => $op->operation_key, 'generation' => $op->authority_generation, 'invoice_id' => $invoice->id, 'transactions' => []];
         if ((new OperationWriter($clock))->recordTerminal((int) $op->id, 'renewal_cancelled_unpaid', $terminal)

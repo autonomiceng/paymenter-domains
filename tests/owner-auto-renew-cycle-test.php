@@ -62,8 +62,18 @@ $billed=static function(string $case)use($holder,$clock,$billing,$fixturePorts,$
 };
 $failures=[];
 foreach([
-    'unpaid'=>static function()use($billed,$daily,$open,$ownerOn,$save,$billing,$renewals,$user,$clock):void {
+    'unpaid'=>static function()use($billed,$daily,$open,$ownerOn,$save,$billing,$renewals,$user,$clock,$preference):void {
         [$d,,$invoice,$op]=$billed('unpaid');
+        foreach ([$invoice, $op] as $row) {
+            $veto = $row;
+            $row::updating(static function ($saving) use (&$veto) {
+                if ($veto?->is($saving)) { $veto = null; return false; }
+            });
+            try { $preference->set($user, $d->id, false); $refused = false; }
+            catch (DomainException) { $refused = true; }
+            same([null,true,true,'pending','waiting'], [$veto,$refused,$ownerOn($d),$invoice->fresh()->status,$op->fresh()->state],
+                'Off requires both invoice cancellation and request closure');
+        }
         $save($d,false);same([false,'cancelled','rejected'],[$ownerOn($d),$invoice->fresh()->status,$op->fresh()->state],'Off cancels the open renewal');
         $daily($d);same([[],1],[$open($d),$renewals($d)->count()],'The daily run issues nothing while Off');
         $save($d,true);$daily($d);$daily($d);$fresh=$open($d);
