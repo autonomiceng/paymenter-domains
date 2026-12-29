@@ -32,7 +32,7 @@ trait CreditsRejectedRequests
     public function refundHeld(User $actor, int $id, string $reason, ?StaffOperationReview $review = null): ?array
     {
         OperationClaims::outside(); $seed = Operation::findOrFail($id)->domain()->firstOrFail();
-        $closed = MoneyDecisions::staffStep(function () use ($seed, $actor, $id, $reason, $review): bool {
+        $closed = AcquisitionRetirement::manual((int) $seed->user_id, function () use ($seed, $actor, $id, $reason, $review): bool {
             $l = HoldingLocks::take($seed, (int) $actor->id, foreignInvoices:true); $review?->check($l); $staffId = StaffFinancialRights::require($l, $reason);
             $op = $l['operations']->firstWhere('id', $id);
             if (!$op) { throw new \DomainException('Missing refund obligation.'); }
