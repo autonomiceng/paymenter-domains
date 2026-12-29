@@ -134,4 +134,8 @@ debts stay payable and issued obligations keep their path, registrar spending in
 first to stop that. Native end-of-period rows mean the same. Resume may delete only reviewed end-of-period rows.
 Neither action sends a registrar request, deletes a registration or changes registrar auto-renew.
 
+[Checked Auto-renew](management.md#checked-auto-renew) changes the owner's preference. It uses
+the same unpaid retirement as the domain page. The decision rolls back if cancellation or closure
+fails. Only the ordinary page can seek cancellation of an open payment outside the transaction.
+
 Upgrade rules are in [extension conventions](../paymenter-extension-conventions.md#keeping-paymenter-upgradable).

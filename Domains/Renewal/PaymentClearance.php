@@ -71,6 +71,13 @@ final class PaymentClearance
         catch (PaymentClearanceFailure $e) { throw new \DomainException($e->getMessage(), 0, $e->openInvoices === null ? $e : null); }
     }
 
+    /** A checked decision can inspect payments under the same locks. No second pass or cancellation. */
+    public static function withoutCancellation(int $user, \Closure $work): mixed
+    {
+        if (DB::transactionLevel() !== 0) { throw new \LogicException('Renewal payments clear outside transactions.'); }
+        return self::configured($user)->decide($work);
+    }
+
     public static function run(int $user, \Closure $work): mixed
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Renewal payments clear outside transactions.'); }

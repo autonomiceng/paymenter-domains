@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Contracts\ChangeReason;
@@ -151,6 +152,7 @@ final readonly class CheckedDnsChange
     {
         $this->requireActor($locked['domain'], $actor);
         if ($actor !== (int)$locked['user']->id) { ChangeAccess::permission($locked['staff']); }
+        if (Audit::used(ChangeReference::eventKey($key), lock: true)) { ChangeReason::ReferenceConflict->stop(); }
         $op = $locked['operations']->firstWhere('operation_key', $key);
         if ($op) { $this->requireSame($op, $locked['domain'], $actor); }
         return $op;

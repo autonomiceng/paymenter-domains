@@ -173,16 +173,24 @@ final readonly class RenewalCycles
     {
         $save = null;
         $closed = self::decide($seed, static function (array $l) use ($check, $clock, &$save): array {
-            $save = $check ? $check($l) : null; $off = $save ? null : self::offSince($l['domain']);
-            $closed = self::retireEligible($l, static fn ($op): bool => $save !== null || ($off !== null && $op->created_at < $off), self::OFF_REASON, $clock);
-            if ($save === null) { return $closed; }
-            foreach ($l['operations'] as $op) {
-                if (self::payable($op, $l) && self::offEffect($op, $l) !== 'keep') { throw new \DomainException(self::OFF_REFUSED); }
-            }
-            $save();
+            $save = $check ? $check($l) : null;
+            $closed = self::closeForOffLocked($l, $clock, changing: $save !== null);
+            if ($save) { $save(); }
             return $closed;
         }, $staff);
         if ($closed === null && $save) { throw new \DomainException(self::OFF_REFUSED); }
+    }
+
+    /** The caller saves the switch in this same decision. A later cleanup only closes earlier orders. */
+    public static function closeForOffLocked(array $l, Clock $clock, bool $changing): array
+    {
+        $off = $changing ? null : self::offSince($l['domain']);
+        $closed = self::retireEligible($l, static fn ($op): bool => $changing || ($off !== null && $op->created_at < $off), self::OFF_REASON, $clock);
+        if (!$changing) { return $closed; }
+        foreach ($l['operations'] as $op) {
+            if (self::payable($op, $l) && self::offEffect($op, $l) !== 'keep') { throw new \DomainException(self::OFF_REFUSED); }
+        }
+        return $closed;
     }
     /** When the customer or staff last turned Auto-renew off; null while it is on. */
     private static function offSince(Domain $d): ?\DateTimeInterface

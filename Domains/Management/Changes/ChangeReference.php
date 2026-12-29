@@ -10,6 +10,7 @@ final readonly class ChangeReference
 {
     public string $hex;
     public string $operationKey;
+    public string $eventKey;
 
     public function __construct(int $owner, string $reference)
     {
@@ -19,5 +20,8 @@ final readonly class ChangeReference
         if (!preg_match('/^[a-f0-9]{64}$/D', $reference)) { ChangeReason::InvalidReference->stop(); }
         $this->hex = $reference;
         $this->operationKey = 'manage:checked:'.$owner.':'.$reference;
+        $this->eventKey = self::eventKey($this->operationKey);
     }
+
+    public static function eventKey(string $operationKey): string { return hash('sha256', $operationKey); }
 }

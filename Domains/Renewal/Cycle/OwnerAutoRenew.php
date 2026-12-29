@@ -7,10 +7,12 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Contracts\{ChangeReason, Clock};
 use Paymenter\Extensions\Servers\Domains\{Models\Domain, Holding\Retention\DepartureChecks, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ChangeReference;
+use Paymenter\Extensions\Servers\Domains\Renewal\PaymentClearance;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
@@ -57,6 +59,25 @@ final readonly class OwnerAutoRenew
             if($save=$check(HoldingLocks::take($seed))){$save();}
         });
     }
+    public function submitChecked(User $actor, Domain $seed, ChangeReference $ref, CheckedAutoRenew $approved): array
+    {
+        $saved = false;
+        try {
+            return PaymentClearance::withoutCancellation((int)$seed->user_id, function () use ($actor, $seed, $ref, $approved, &$saved): array {
+                $l = HoldingLocks::take($seed, (int)$actor->id);
+                if ($existing = $approved->check($l, (int)$actor->id, $ref)) { return $existing; }
+                if (!$approved->enabled) { RenewalCycles::closeForOffLocked($l, $this->clock, changing: true); }
+                $id = $this->save($l, $actor, $approved->enabled, $ref->eventKey, $approved->digest());
+                $saved = true;
+                return ['event_id'=>$id, 'enabled'=>$approved->enabled];
+            });
+        } catch (\Exception $error) {
+            // A failure in commit or a callback after commit is not evidence that nothing changed.
+            if ($saved) { ChangeReason::OutcomeUnavailable->stop(); }
+            throw $error;
+        }
+    }
+
     /** When the owner's choice last changed, from its audit row. */
     public static function changedAt(int $domain): ?CarbonImmutable
     {
@@ -76,12 +97,13 @@ final readonly class OwnerAutoRenew
         if ($refusal=self::staffOffRefusal($l)) { throw new StaffReviewRefused($refusal); }
         $this->save($l,$l['staff'],false);
     }
-    private function save(array $l,User $actor,bool $enabled): void
+    private function save(array $l,User $actor,bool $enabled,?string $key=null,?string $digest=null): int
     {
         $d=$l['domain'];
         if(!$d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'owner_auto_renew'=>$enabled]])){throw new \DomainException('Auto-renew could not be saved.');}
-        Audit::append($d->id,'owner_auto_renew',['actor_id'=>(int)$actor->id,
+        return Audit::append($d->id,'owner_auto_renew',['actor_id'=>(int)$actor->id,
+            ...($digest === null ? [] : ['checked'=>$digest]),
             'before_revision'=>$enabled?'off':'on','after_revision'=>$enabled?'on':'off',
-            'data'=>['enabled'=>$enabled],'at'=>$this->clock->now()],null,'domain',(int)$d->user_id);
+            'data'=>['enabled'=>$enabled],'at'=>$this->clock->now()],$key,'domain',(int)$d->user_id);
     }
 }

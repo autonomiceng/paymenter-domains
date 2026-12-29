@@ -232,6 +232,30 @@ reason with `Contracts\ChangeReason::from`. Follow `next` to correct input, prev
 open the domain page (`domain_page`), check status, investigate a reference conflict or stop for
 denied access. A missing result proves nothing. The host retains any refusal before admission.
 
+### Checked Auto-renew
+
+Use `DomainChanges::AutoRenew` with one boolean, `['enabled'=>false]` for Off or `true` for On.
+Staff also need the holding's Stop or Resume permission respectively. This changes the owner's
+preference. It cannot remove a staff stop, adoption restriction or native cancellation.
+
+Show `before`, `after`, `future_billing` (off, complimentary or priced at issue), and whether the
+service has a supported `auto_pay_method`. The expiry and configured issue and due days in
+`calendar` describe the regular cycle. Eligibility, price and payment authority are checked at
+issue. The switch itself issues no invoice, charges nothing and sends no registrar request.
+
+Show every entry in `invoices`, including earlier cycles. Each identifies its term, base expiry,
+status, due day, total, balance and payments in progress. Amounts are minor units of the named
+currency. Off can `cancel` the invoice and request, `close_request` for an already cancelled bill,
+or `keep_processing` until the payment succeeds or fails. Payment can still renew the domain.
+A failed payment can leave the bill eligible for cleanup. `unchanged` leaves an obligation alone.
+`stop_auto_pay` gives the amount, Unix time and retry flag of a scheduled charge that will stop.
+An open payment requiring a cancellation, partial payment or uncertain charge needs the domain
+page. Preview and submit use the same locked payment checks. Neither can send a cancellation.
+
+A confirmation includes `event_id` and the saved `enabled` value. A repeat or later status call
+returns that choice even if the owner has changed it since. `already_set` requires no action.
+A callback can fail after commit. For `outcome_unavailable` check status by reference.
+
 ## DNS changes from another extension
 
 Use `Contracts\DnsChanges` with the authenticated owner and the Domains ID. Show the owner the

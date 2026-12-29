@@ -67,6 +67,7 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 - domain.renew: Renew now, and go straight to the invoice.
 - domain.renew-price: Renew now bills only the price and expiry date it showed.
 - domain.auto-renew: Turn Auto-renew off, which cancels a renewal invoice with no payment on it, and on again.
+- domain.checked-auto-renew: Approve the Auto-renew switch with its invoice and payment effects and recover the result once saved.
 - domain.auto-renew-paying: A renewal invoice whose payment is processing stays when Auto-renew is turned off.
 - domain.renewal: A paid renewal renews the domain, paid by hand or by Auto Pay.
 - domain.renewal-off: A renewal paid with Auto-renew off still renews the domain, and it stays off.
@@ -128,6 +129,7 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 - staff.auth-code-email: Have the auth code emailed to the domain's owner.
 - staff.contacts: Change a customer's contact details.
 - staff.auto-renew: Turn Auto-renew off for a customer.
+- staff.checked-auto-renew: Change a customer's Auto-renew preference with both people recorded.
 - staff.resume: Turn renewals on again after staff stopped them.
 - staff.free-renewal: Renew a domain once without an invoice, at the registrar cost staff saw.
 - staff.free-cost: Approve a higher registrar cost for a request we pay, and it goes on.

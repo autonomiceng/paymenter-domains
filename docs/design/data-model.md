@@ -106,6 +106,12 @@ Steps, attempts and evidence reference their parent with restricting foreign key
 | `domains_native_intents` (`Holding/Identity/NativeIntentSchema.php`) | One row per native service Domains is cancelling or retiring, so the native lifecycle guard allows it | `NativeCancellation` |
 | `domains_user_deletions` (`Holding/Identity/UserDeletionSchema.php`) | One row per customer whose deletion Domains accepted | `NativeUserDeletion` |
 
+A [checked Auto-renew change](management.md#checked-auto-renew) keys its existing `owner_auto_renew`
+event with the SHA-256 of the owner-scoped management key. Its encrypted details include a digest
+of the approved effect. The switch, any invoice closures and this receipt commit together. Both
+writers check operation and event keys while holding the owner row. A cold event remains readable.
+Erasure leaves the key spent and removes the result.
+
 ## Encrypted fields
 
 Encrypted with the app key. Losing the key makes them unreadable; keep old keys in `APP_PREVIOUS_KEYS` until every

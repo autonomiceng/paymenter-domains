@@ -176,7 +176,7 @@ final class DomainHistory
     {
         foreach (Audit::rows('domain', (int) $this->d->id, ['owner_auto_renew', RegistrarChanges::KIND], 100, owner: (int) $this->d->user_id) as $row) {
             $data = rescue(static fn () => Audit::details($row)['data'], [], false); $at = \Carbon\CarbonImmutable::parse($row->occurred_at, 'UTC');
-            if ($row->kind === 'owner_auto_renew') { if (isset($data['enabled'])) { $this->add('auto_renew', 'done', $at, ['on' => (bool) $data['enabled']], [(int) $row->actor_id, false]); } }
+            if ($row->kind === 'owner_auto_renew') { if (isset($data['enabled'])) { $this->add('auto_renew', 'done', $at, ['on' => (bool) $data['enabled']], [(int) $row->actor_id, (int)$row->actor_id !== (int)$row->owner_id]); } }
             elseif (isset($data['setting'])) { $this->add($data['setting'], 'found', $at, in_array($data['setting'], ['lock', 'privacy'], true) ? ['on' => (bool) $data['to']] : ['from' => $data['from'], 'to' => $data['to']]); }
         }
     }

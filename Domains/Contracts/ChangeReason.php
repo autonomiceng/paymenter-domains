@@ -13,6 +13,7 @@ enum ChangeReason: string
     case InvalidReference = 'invalid_reference';
     case ReferenceConflict = 'reference_conflict';
     case NoRequest = 'no_request';
+    case OutcomeUnavailable = 'outcome_unavailable';
     case InvalidPreview = 'invalid_preview';
     case TargetChanged = 'target_changed';
     case InvalidRecord = 'invalid_record';
@@ -25,6 +26,13 @@ enum ChangeReason: string
     case EarlierRequest = 'earlier_request';
     case ReadUnavailable = 'read_unavailable';
     case ManagementUnavailable = 'management_unavailable';
+    case InvalidChoice = 'invalid_choice';
+    case AlreadySet = 'already_set';
+    case BillingChanged = 'billing_changed';
+    case RenewalUnavailable = 'renewal_unavailable';
+    case InvoiceReview = 'invoice_review';
+    case PaymentOpen = 'payment_open';
+    case PaymentUnavailable = 'payment_unavailable';
     case ProviderRefused = 'management_provider_refused';
     case Retired = 'management_retired';
     case PreparationFailed = 'management_preparation_failed';
@@ -35,11 +43,13 @@ enum ChangeReason: string
     {
         return match ($this) {
             self::NotOwner, self::Permission => 'denied',
-            self::InvalidReference, self::InvalidRecord => 'correct_input',
+            self::AlreadySet => 'no_change',
+            self::InvalidChoice, self::InvalidReference, self::InvalidRecord => 'correct_input',
             self::ReferenceConflict => 'investigate',
-            self::NoRequest => 'check_status',
-            self::InvalidPreview, self::TargetChanged, self::RecordChanged, self::RecordsChanged, self::DelegationChanged => 'preview_again',
+            self::NoRequest, self::OutcomeUnavailable => 'check_status',
+            self::BillingChanged, self::InvalidPreview, self::TargetChanged, self::RecordChanged, self::RecordsChanged, self::DelegationChanged => 'preview_again',
             self::EarlierRequest, self::ReadUnavailable => 'wait',
+            self::RenewalUnavailable, self::InvoiceReview, self::PaymentOpen, self::PaymentUnavailable,
             self::Retired, self::PreparationFailed, self::DefinitelyUnsent, self::TestLimit,
             self::AmbiguousRecord, self::RecordsUnavailable, self::OtherSteps, self::ManagementUnavailable, self::ProviderRefused => 'domain_page',
         };
