@@ -104,7 +104,7 @@ final readonly class CheckedAutoRenew
         $service->setRelation('billingAgreement', $agreement);
         $invoices = $proof = [];
         foreach ($l['operations'] as $op) {
-            if ($enabled && RenewalReplacements::undecided($op, $d)) { ChangeReason::InvoiceReview->stop(); }
+            if ($enabled && RenewalReplacements::undecided($op, $d)) { ($submitting ? ChangeReason::BillingChanged : ChangeReason::InvoiceReview)->stop(); }
             if ($op->action !== 'renew' || in_array($op->state, RequestStatus::FINISHED, true)) { continue; }
             if ($op->funding_basis !== 'paid_invoice' || count($invoices) >= 100) { ChangeReason::InvoiceReview->stop(); }
             try { $invoice = DomainBilling::existingInvoice($op, $l, allowCancelled: true); }

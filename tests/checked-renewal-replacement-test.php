@@ -32,8 +32,9 @@ $before = Invoice::count();
 $amount = PricingRule::minor($op->amount);
 same(['paid',false,$amount], [$invoice->fresh()->status,RenewalReplacements::recorded($op->fresh()->policy),$credit()], 'Returned funding keeps its paid invoice until recovery');
 $blocked = $preview();
-same(['refused','domain_page'], [$blocked['state'],$blocked['next'] ?? null], 'A replacement still needs a decision');
-same('domain_page', $on($paid)['next'], 'The earlier paid invoice cannot hide new debt');
+same(['refused','invoice_review','domain_page'], [$blocked['state'],$blocked['reason'],$blocked['next']], 'A replacement still needs a decision');
+$stale = $on($paid);
+same(['refused','billing_changed','preview_again'], [$stale['state'],$stale['reason'],$stale['next']], 'The return changed the approved forecast');
 same([false,false,$before,$amount], [RenewalReplacements::recorded($op->fresh()->policy),$d->fresh()->renewal_policy['owner_auto_renew'],Invoice::count(),$credit()],
     'Refusal leaves recovery to the scan and does not spend returned credit');
 RenewalReplacements::recoverDomain($d->fresh(),$clock);
