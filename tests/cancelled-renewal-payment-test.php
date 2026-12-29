@@ -229,12 +229,21 @@ foreach(['off'=>'2027-09-27T12:00:00Z','expire'=>'2027-10-18T11:59:00Z','early'=
         'off'=>static function()use($clock,$user,$od):void{try{(new OwnerAutoRenew($clock))->set($user,$od->id,false);}catch(DomainException){}}};
     $seen=static fn()=>serialize([$open->fresh()->getRawOriginal(),$oi->fresh()->status,$od->fresh()->renewal_policy]);
     if ($path === 'off') {
+        app()->instance(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling::class, $billing);
+        $renew = DomainChanges::RenewNow;
+        $reuse = static fn() => $renew->preview($user, $user->id, $od->id, ['years'=>1]);
+        $bill = $reuse();
+        same($oi->id, $bill['change']['invoice_id'], 'The unpaid invoice is available before the payment starts');
         $checked = DomainChanges::AutoRenew;
         $preview = static fn() => $checked->preview($user, $user->id, $od->id, ['enabled'=>false]);
         $before = $seen();
         $review = $preview();
         MoneyReceiptGateway::$openPayments[$oi->id] = 'cancellable';
         $ref = bin2hex(random_bytes(32));
+        $join = $renew->submit($user, $user->id, $od->id, $ref, $bill['token']);
+        same('refused', $join['state'], 'An unposted payment blocks an earlier approval');
+        same(['payment_open','domain_page','payment_open','no_request'], [$join['reason'],$join['next'],$reuse()['reason'],
+            $renew->status($user, $user->id, $od->id, $ref)['reason']], 'An unposted payment prevents reuse and leaves no receipt');
         $result = $checked->submit($user, $user->id, $od->id, $ref, $review['token']);
         same(['payment_open','domain_page','payment_open'], [$result['reason'],$result['next'],$preview()['reason']],
             'An open payment blocks both the offer and a previously approved cancellation');
@@ -247,8 +256,6 @@ foreach(['off'=>'2027-09-27T12:00:00Z','expire'=>'2027-10-18T11:59:00Z','early'=
     MoneyReceiptGateway::$openPayments[$oi->id]='cancellable';$run();
     same(['cancelled','rejected',$path!=='off'],[$oi->fresh()->status,$open->fresh()->state,$od->fresh()->renewal_policy['owner_auto_renew']??true],'Once AE cancels it the close proceeds: '.$path);
     if ($path === 'off') {
-        app()->instance(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling::class, $billing);
-        $renew = DomainChanges::RenewNow;
         $replacement = static fn() => $renew->preview($user, $user->id, $od->id, ['years'=>1]);
         $plan = $replacement();
         same('preview', $plan['state'], 'The retired invoice can be replaced before a payment appears');

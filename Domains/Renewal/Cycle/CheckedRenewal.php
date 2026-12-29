@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 
-use App\Models\Invoice;
+use App\Classes\Price;
+use App\Models\{Invoice, TaxRate};
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
@@ -11,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{Pricing\PricingRule, TermSup
 use Paymenter\Extensions\Servers\Domains\Contracts\ChangeReason;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeAccess, ChangeReference};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
+use Paymenter\Extensions\Servers\Domains\Renewal\{BillingCalendar, PaymentClearance};
 
 /** Approve an invoice only. No authority to collect, repair prior orders or contact a registrar. */
 final readonly class CheckedRenewal
@@ -62,6 +63,7 @@ final readonly class CheckedRenewal
         if (!$this->reused) {
             // A native listener may veto or alter the new invoice. Check its actual line, date and authority before commit.
             DomainBilling::existingInvoice($op, [...$l, 'invoices'=>collect([$invoice]), 'items'=>$invoice->items], $this->years);
+            if (self::invoiceTax($l, $invoice) !== $this->price['tax']) { ChangeReason::PriceChanged->stop(); }
             if ($invoice->status !== 'pending' || $invoice->transactions()->exists()
                 || PricingRule::minor($invoice->remaining) !== $this->price['total_minor'] || isset($op->policy['renewal_auto_pay'])) {
                 ChangeReason::BillingChanged->stop();
@@ -94,24 +96,32 @@ final readonly class CheckedRenewal
         }
         if ($reused) {
             [$line, $facts] = self::existing($l, $plan['invoice'], $plan['existing']);
+            $tax = self::invoiceTax($l, $plan['invoice']);
             $proof[] = $facts;
         } else {
             $proof[] = [RenewalCycles::nextCleared($l), $plan];
             $total = PricingRule::minor($plan['amount']);
+            // Paymenter extracts tax once from the invoice line, even for an exclusive annual catalogue.
+            $price = new Price(['price'=>$plan['amount'], 'currency'=>$l['service']->currency, 'tax'=>$l['tax']]);
+            $tax = ['minor'=>PricingRule::minor($price->tax), 'basis'=>self::basis($l['tax'])];
             $line = ['invoice_id'=>null, 'number'=>null, 'status'=>'pending', 'years'=>$years,
                 'expected_expiry'=>TermSupport::extend($d->provider_expires_at, $years)->format('Y-m-d'),
                 'due'=>$plan['calendar']['due'], 'order_by'=>BillingCalendar::lastDay($d, $now->getTimezone()),
-                'total_minor'=>$total, 'due_minor'=>$total, 'tax_minor'=>$total - $years * PricingRule::minor($plan['price']['annual_net']),
+                'total_minor'=>$total, 'due_minor'=>$total,
                 'annual_service_minor'=>PricingRule::minor($plan['annual']['annual_gross']), 'processing'=>[], 'auto_pay'=>null];
         }
         $issue = $reused ? $plan['existing']->policy['calendar']['issue'] : $plan['calendar']['issue'];
-        $early = $reused ? RenewalCycles::early($plan['existing'], $now) !== null : !BillingCalendar::reached($issue, $now);
+        $early = !$reused && !BillingCalendar::reached($issue, $now);
+        $close = $reused && RenewalCycles::canRetireUnpaid($plan['existing'], $l)
+            ? RenewalCycles::earlyCloseAt($plan['existing'], $now) : null;
+        if ($close && $close <= $now) { ChangeReason::InvoiceReview->stop(); }
         $change = ['domain'=>$d->domain, 'requested_years'=>$years, 'reused'=>$reused, 'currency'=>'USD',
             'expiry'=>$d->provider_expires_at->format('Y-m-d'), 'charge_now'=>false, 'credit_applied_minor'=>0,
             'regular_issue'=>$issue, 'early_unpaid_days'=>$early ? RenewalCycles::EARLY_DAYS : null,
+            'early_close_at'=>$close?->getTimestamp(), 'tax_minor'=>$tax['minor'],
             'earlier_invoices'=>$previous] + $line;
-        $price = array_intersect_key($line, array_flip(['total_minor','tax_minor','annual_service_minor']));
-        $digest = hash('sha256', json_encode([$target,$d->confirmed_revision,$change,$proof], JSON_THROW_ON_ERROR));
+        $price = ['tax'=>$tax, 'total_minor'=>$line['total_minor'], 'annual_service_minor'=>$line['annual_service_minor']];
+        $digest = hash('sha256', json_encode([$target,$d->confirmed_revision,$change,$tax,$proof], JSON_THROW_ON_ERROR));
         if ($approved) {
             if ($approved->price !== $price) { ChangeReason::PriceChanged->stop(); }
             if (!hash_equals($approved->digest, $digest)) { ChangeReason::BillingChanged->stop(); }
@@ -121,15 +131,31 @@ final readonly class CheckedRenewal
         return compact('change', 'token');
     }
 
+    private static function basis(TaxRate|int $rate): ?array
+    {
+        return $rate ? [$rate->name, PricingRule::units((string)$rate->rate, 2), $rate->country] : null;
+    }
+
+    private static function invoiceTax(array $l, Invoice $invoice): array
+    {
+        $invoice->setRelation('user', $l['user'])->setRelation('snapshot', $invoice->snapshot()->lockForUpdate()->first());
+        $basis = self::basis($invoice->tax);
+        // Without a snapshot the native helper can return a rate cached before we locked the user.
+        if (!(config('settings.invoice_snapshot', true) && $invoice->snapshot?->tax_name) && $basis !== self::basis($l['tax'])) {
+            ChangeReason::PriceChanged->stop();
+        }
+        return ['minor'=>PricingRule::minor($invoice->formattedItemsTotal->tax), 'basis'=>$basis];
+    }
+
     private static function existing(array $l, Invoice $invoice, Operation $op): array
     {
         if ($op->funding_basis !== 'paid_invoice' || !in_array($invoice->status, ['pending','paid'], true)
-            || !in_array($op->state, ['waiting','queued','held'], true) || !RenewalCycles::registrarVirgin($op)
-            || !isset($op->policy['price']['annual_net'])) { ChangeReason::InvoiceReview->stop(); }
+            || !in_array($op->state, ['waiting','queued','held'], true) || !RenewalCycles::registrarVirgin($op)) { ChangeReason::InvoiceReview->stop(); }
+        // A gateway may have claimed a payment before the first invoice transaction appears.
+        PaymentClearance::requireClear($l, [(int)$invoice->id]);
         $agreement = isset($op->policy['renewal_auto_pay']) ? CheckedInvoice::method($l['service']) : null;
         [$line, $proof] = CheckedInvoice::read($l, $invoice, $op);
         $line += ['expected_expiry'=>$op->expected_expires_at->format('Y-m-d'), 'order_by'=>null,
-            'tax_minor'=>PricingRule::minor($op->amount) - (int)$op->term * PricingRule::minor($op->policy['price']['annual_net']),
             'annual_service_minor'=>null];
         return [$line, [$proof, $agreement?->getRawOriginal()]];
     }

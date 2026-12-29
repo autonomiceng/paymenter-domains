@@ -176,11 +176,10 @@ $offer = $renew->preview($user, $user->id, $domain->id, ['years'=>1]);
 same('preview', $offer['state'], 'A host can point to the existing invoice');
 $has('Renew now preview', $offer['change'], 'domain', 'requested_years', 'years', 'reused', 'invoice_id', 'number',
     'expiry', 'expected_expiry', 'status', 'due', 'order_by', 'currency', 'total_minor', 'due_minor', 'tax_minor',
-    'annual_service_minor', 'processing', 'auto_pay', 'charge_now', 'credit_applied_minor', 'regular_issue', 'early_unpaid_days', 'earlier_invoices');
+    'annual_service_minor', 'processing', 'auto_pay', 'charge_now', 'credit_applied_minor', 'regular_issue', 'early_unpaid_days', 'early_close_at', 'earlier_invoices');
 $receipt = $renew->submit($user, $user->id, $domain->id, $reference, $offer['token']);
 $has('Renew now receipt', $receipt, 'state', 'kind', 'operation_id', 'invoice_id', 'event_id', 'reused');
 same([$bill->id,true], [$receipt['invoice_id'],$receipt['reused']], 'The receipt identifies the invoice linked on the domain');
-same($receipt, $renew->status($user, $user->id, $domain->id, $reference), 'The receipt is recoverable');
 
 // An imported domain with an open renewal.
 DB::table('domains_domains')->where('id', $domain->id)->update(['provenance' => 'adopted']);

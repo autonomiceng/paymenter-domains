@@ -32,6 +32,8 @@ $money = static fn() => [Invoice::count(),DB::table('invoice_transactions')->cou
 [$daily] = $holding('scheduled');
 [$staffDomain] = $holding('staff');
 [$rollback] = $holding('rollback');
+[$inclusive] = $holding('inclusive');
+[$exclusive] = $holding('exclusive');
 $clock->instant = new DateTimeImmutable('2027-09-27T12:00:00Z');
 activeCommerceFacts($clock->now(), $clock->now()->modify('+30 days'), $fixturePorts);
 $observeRenewalCost($binding);
@@ -165,6 +167,43 @@ same('permission_required', $status($staffDomain, $staffRef, staffUser(['admin.d
 DB::table('domains_domains')->where('id', $staffDomain->id)->update(['user_id'=>$other->id]);
 same('not_owner', $status($staffDomain, $staffRef)['reason'], 'A former owner loses receipt access');
 same($issued, $status($staffDomain, $staffRef, $viewer), 'Authorized readers can still find the prior receipt');
+
+// The invoice extracts tax from the full line, including when the catalogue already includes it.
+config(['settings.tax_enabled'=>true,'settings.tax_type'=>'inclusive','settings.invoice_snapshot'=>true]);
+$rate = App\Models\TaxRate::create(['name'=>'Tax','country'=>'all','rate'=>20]);
+Illuminate\Support\Once::flush();
+$quote = $preview($inclusive);
+same([1040,173], [$quote['change']['total_minor'],$quote['change']['tax_minor']], 'An inclusive renewal discloses the tax in the full price');
+$rate->update(['rate'=>25]);
+Illuminate\Support\Once::flush();
+same('price_changed', $submit($inclusive, $key(), $quote)['reason'], 'A change in tax alone needs new approval');
+$quote = $preview($inclusive);
+$alter = true;
+Operation::created(static function ($row) use (&$alter, $inclusive): void {
+    if ($alter && $row->domain_id === $inclusive->id && $row->action === 'renew') {
+        $alter = false;
+        Invoice::findOrFail($row->invoice_id)->snapshot()->update(['tax_rate'=>20]);
+    }
+});
+$before = $money();
+same('price_changed', $submit($inclusive, $key(), $quote)['reason'], 'An altered invoice snapshot cannot commit');
+same([false,$before], [$alter,$money()], 'The mismatched invoice and receipt are rolled back');
+$issued = $submit($inclusive, $key(), $quote);
+same('confirmed', $issued['state'], 'The inclusive order succeeds');
+$bill = Invoice::findOrFail($issued['invoice_id']);
+same(PricingRule::minor($bill->formattedItemsTotal->tax), $quote['change']['tax_minor'], 'The approved tax matches the new invoice');
+$rate->update(['rate'=>8.25]);
+Illuminate\Support\Once::flush();
+config(['settings.tax_type'=>'exclusive']);
+same($quote['change']['tax_minor'], $preview($inclusive)['change']['tax_minor'], 'Reuse keeps the issued tax snapshot');
+$quote = $preview($exclusive, 2);
+$issued = $submit($exclusive, $key(), $quote);
+same('confirmed', $issued['state'], 'The exclusive order succeeds');
+$bill = Invoice::findOrFail($issued['invoice_id']);
+same(PricingRule::minor($bill->formattedItemsTotal->tax), $quote['change']['tax_minor'], 'Two years round as one invoice line');
+$rate->delete();
+Illuminate\Support\Once::flush();
+config(['settings.tax_enabled'=>false]);
 
 // Fail after the debt exists but before the receipt. A database error cannot leave an orphan invoice.
 $plan = $preview($rollback);
