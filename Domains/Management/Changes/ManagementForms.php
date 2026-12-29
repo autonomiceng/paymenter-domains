@@ -64,8 +64,18 @@ final readonly class ManagementForms
             default=>false,
         };
         if ($risky&&($p['confirmed']??null)!=='1') { throw new OwnerConfirmRequired; }
+        return $this->queue($actor, $d, $action, $payload, $nonce, $records ? [ObservationRecords::identity($d), $p['preimage_digest']] : null, $contactsDigest, $observedDigest);
+    }
+    /** The caller has already confirmed the preview, including any deletion. */
+    public function submitChecked(User $owner, Domain $d, string $reference, CheckedDnsChange $checked): Operation
+    { return $this->queue($owner, $d, 'dns', $checked->input(), $reference, checked: $checked); }
+
+    private function queue(User $actor, Domain $d, string $action, #[\SensitiveParameter] array $payload, string $nonce,
+        ?array $recordIdentity = null, ?string $contactsDigest = null, ?string $observedDigest = null, ?CheckedDnsChange $checked = null): Operation
+    {
         $engine=Runtime::management($d,$this->management); $driver=$this->ports->forDomain($d);
-        $op=$engine->request($actor,(int)$d->id,$action,$payload,$nonce,$driver,recordIdentity:$records?[ObservationRecords::identity($d),$p['preimage_digest']]:null,contactsDigest:$contactsDigest,observedDigest:$observedDigest);
+        $op=$engine->request($actor,(int)$d->id,$action,$payload,$nonce,$driver,recordIdentity:$recordIdentity, contactsDigest:$contactsDigest, observedDigest:$observedDigest, checked:$checked);
+        if ($checked && !$op->wasRecentlyCreated) { return $op; }
         if (in_array($action,['lock','privacy_enable','privacy_disable','nameservers','contacts','contact_profile','dns','srv','forwarding','auth_code_email'],true)) { ManagementStart::afterResponse($op,$engine,$driver); }
         return $op;
     }

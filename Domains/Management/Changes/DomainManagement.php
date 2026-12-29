@@ -89,13 +89,16 @@ final class DomainManagement
                 $now = $this->clock->now(); $until = $now->modify('+360 seconds');
                 $token = $this->attempts->claim($op, $until);
                 Operations::apply($op, OperationEvent::Claim, ['payload'=>$op->policy['management']['input']]);
-                return [$this->descriptor($op, $l), HoldingLocks::take($l['domain'], (int)$op->authorized_by)['stamp'], $token];
+                // The delegation gates preparation. Once sent, a later switch must not prevent readback.
+                $request = $this->descriptor($op, $l, $op->policy['management']['checked_dns']['nameservers'] ?? null);
+                return [$request, HoldingLocks::take($l['domain'], (int)$op->authorized_by)['stamp'], $token];
             });
             $ctx = new RequestContext($r->binding, self::consumer($op), $origin, $deadline, new RequestBudget(10), $this->clock, Runtime::limiter());
             $driver->preparedRecords();
             $prepared = $driver->prepare($r, $ctx);
             $records = $driver->preparedRecords();
             [$r, $stamp, $evidence] = $this->locked($seed, $id, $driver, function ($l, $op) use ($prepared, $driver, $stamp, $records, $token): array {
+                if (isset($op->policy['management']['checked_dns'])) { CheckedDnsChange::requireHolding($l['domain'], $op->policy['management']['checked_dns']); }
                 if ($l['stamp'] !== $stamp) { throw new \DomainException('Management authority changed during preparation.'); }
                 if (!self::holds($op, $token, false)) { throw new \DomainException('Management claim changed.'); }
                 $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action); $this->features->requireManagement();
@@ -188,6 +191,7 @@ final class DomainManagement
         if (!$g?->matches($r, $ctx, $driver)) { throw new \DomainException('No live management grant.'); }
         $read = $this->locked($g->seed, $g->operationId, $driver, function ($l, $op) use ($g, $ctx, $r, $driver): ReadToken {
             $this->features->requireManagement(); $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action);
+            if (isset($op->policy['management']['checked_dns'])) { CheckedDnsChange::requireHolding($l['domain'], $op->policy['management']['checked_dns']); }
             if (!$this->accepted || $l['stamp'] !== $g->stamp || $ctx->deadline < $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+25 seconds')
                 || !self::holds($op, $g->attempt, false)) { throw new \DomainException('Management authority changed.'); }
             $driver->requireAtSeal($r, $ctx);
@@ -226,8 +230,8 @@ final class DomainManagement
     /** This worker still holds its own attempt, before or after the seal. */
     private static function holds(Operation $op, AttemptToken $token, bool $sealed): bool
     { return ($worker = Operations::worker($op)) !== null && $worker->token == $token && $worker->sealed() === $sealed; }
-    private function descriptor(Operation $op, array $l): ManagementRequest
-    { return new ManagementRequest(AccountBindings::binding($l['account']), $op->operation_key, $l['domain']->domain, $op->action, $op->payload ?? [], $l['domain']->provider_domain_id,$op->managementAttempt()?->ack['order_id']??null,$op->managementAttempt()?->ack['profile_id']??null, (int) $l['domain']->id, ManagementSequence::context($op,$l)); }
+    private function descriptor(Operation $op, array $l, ?array $approvedNameservers = null): ManagementRequest
+    { return new ManagementRequest(AccountBindings::binding($l['account']), $op->operation_key, $l['domain']->domain, $op->action, $op->payload ?? [], $l['domain']->provider_domain_id,$op->managementAttempt()?->ack['order_id']??null,$op->managementAttempt()?->ack['profile_id']??null, (int) $l['domain']->id, ManagementSequence::context($op,$l), $approvedNameservers); }
     private function locked(Domain $seed, int $id, ManagementProtocol $driver, \Closure $use, bool $authorize = true): mixed
     {
         return FreshTransaction::run(function () use ($seed, $id, $driver, $use, $authorize): mixed {

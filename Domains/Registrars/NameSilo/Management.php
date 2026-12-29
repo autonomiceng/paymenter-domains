@@ -143,6 +143,12 @@ class Management extends ManagementProtocol
             'Forwarded'=>is_string($address) && preg_match('~^https?://~i',$address) && filter_var($address,FILTER_VALIDATE_URL)?$address:true,
             'Custom DNS','Parked'=>false, default=>null,
         };
+        if ($r->approvedNameservers !== null) {
+            $hosts = $info->value('nameservers');
+            if (!is_array($hosts)) { throw new \DomainException(self::DNS_CHANGED); }
+            $r->requireDelegation(ManagementPayload::nameservers(array_map(fn($row) => $row['nameserver'] ?? null, $hosts)));
+            if ($forwarding) { throw new ManagementStopped('records_changed'); }
+        }
         if ($r->action==='dns' && $forwarding) { throw new \DomainException(self::DNS_CHANGED); }
         return ['verification'=>$verification, 'locked' => self::flag($info->value('locked')), 'privacy' => self::flag($info->value('private')),
             'forwarding'=>$forwarding, 'method'=>$info->value('forward_type'),
@@ -308,7 +314,10 @@ class Management extends ManagementProtocol
     private function prepareDns(ManagementRequest $r, RequestContext $c): array
     {
         $this->owned($r, $c);
-        if (DnsSequence::records($r->sequence()['preimage']) !== DnsSequence::records($this->dnsInventory($r, $c))) { throw new \DomainException(self::DNS_CHANGED); }
+        if (DnsSequence::records($r->sequence()['preimage']) !== DnsSequence::records($this->dnsInventory($r, $c))) {
+            if ($r->approvedNameservers !== null) { throw new ManagementStopped('records_changed'); }
+            throw new \DomainException(self::DNS_CHANGED);
+        }
         DnsSequence::mapping($r->name, $r->payload()['delta']); return $r->payload();
     }
     private function applyDns(ManagementRequest $r, RequestContext $c): ManagementResult

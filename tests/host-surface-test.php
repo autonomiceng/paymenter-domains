@@ -12,8 +12,10 @@ use Illuminate\Support\Facades\{Auth, DB};
 use Illuminate\Support\{Once, Str};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
-use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
+use Paymenter\Extensions\Servers\Domains\Contracts\{DnsChanges, Reads};
+use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{NativePresenter, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceTotals;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\StaffRefund;
@@ -123,7 +125,7 @@ $told = $presenter->invoiceHistory($user, (int) $sold->invoice_id);
 $has('invoiceHistory()', $told[$sold->invoice_item_id][0], 'kind', 'outcome', 'title', 'lines', 'at', 'invoice');
 same([], $presenter->invoiceHistory($staff, (int) $sold->invoice_id), 'invoiceHistory() is only for the invoice\'s own customer');
 
-// A renewal with its invoice open, and imported.
+// A renewal with its invoice open.
 [$renewal, $domain, , $bill] = $makeRenewal($named('renewal'), false);
 same([true, null], [is_string(InvoiceTotals::noteRefusal($bill)), InvoiceTotals::noteRefusal($closed->invoice->fresh())], 'noteRefusal() says why an open request takes no note');
 $clock->instant = new DateTimeImmutable('2027-09-28T12:00:00Z');
@@ -131,6 +133,31 @@ $id = (int) $renewal->service_id;
 same(route('invoices.show', $bill), $presenter->services($user, [$id])[$id]->renewNow['invoice'], 'services() links the open renewal invoice');
 same([(int) $renewal->invoice_item_id => $id], $presenter->invoiceServices($user, (int) $bill->id), 'invoiceServices() maps each line to its service');
 $has('invoice()', $presenter->invoice($user, (int) $bill->id)[$renewal->invoice_item_id], 'testEnvironment');
+
+// A host shows the change and stores the opaque token separately, even when the old row and TTL are null.
+app()->instance(OwnerPorts::class, $ports);
+$domain = $domain->fresh();
+$domain->observation = ObservationProjection::recordNameservers($domain,
+    NameserverEvidence::observed(['dns1.name-services.com', 'dns2.name-services.com'], 'enom_getdns', $clock->now()));
+ObservationRecords::save($domain, ['dns' => ['state' => 'complete', 'records' => []]], $clock->now(), $ports->forDomain($domain)->observationCapabilities());
+$record = ['type'=>'A','name'=>'www','value'=>'192.0.2.1'];
+$preview = DnsChanges::preview($user, $domain->id, null, $record);
+$has('DNS preview()', $preview, 'state', 'change', 'token');
+same('preview', $preview['state'], 'The owner can preview an addition');
+expect(is_string($preview['token']) && $preview['token'] !== '', 'The token is a nonempty string');
+$change = $preview['change'];
+$has('DNS preview() change', $change, 'domain', 'before', 'after', 'in_use', 'ttl_seconds');
+same([$domain->domain, null, $record['value'], true, null],
+    [$change['domain'], $change['before'], $change['after']['value'], $change['in_use'], $change['ttl_seconds']],
+    'The host sees an addition to the active list without a reported TTL');
+
+// A host gets the same refusal shape on all three calls when the user does not own the domain.
+$reference = bin2hex(random_bytes(32));
+$has('DNS preview()', DnsChanges::preview($staff, $domain->id, null, $record), 'state', 'reason');
+$has('DNS submit()', DnsChanges::submit($staff, $domain->id, $reference, ''), 'state', 'operation_id', 'reason');
+$has('DNS status()', DnsChanges::status($staff, $domain->id, $reference), 'state', 'operation_id', 'reason');
+
+// An imported domain with an open renewal.
 DB::table('domains_domains')->where('id', $domain->id)->update(['provenance' => 'adopted']);
 same('pending', $read($renewal)->renewalInvoice['state'], 'An imported domain names its renewal invoice state');
 $clock->instant = new DateTimeImmutable('2027-10-18T11:59:00Z');

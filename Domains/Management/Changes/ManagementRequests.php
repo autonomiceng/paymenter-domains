@@ -45,28 +45,36 @@ trait ManagementRequests
     private function emailCooling(array $l): bool
     { return $l['operations']->contains(fn($op)=>$op->action==='auth_code_email'&&(in_array($op->state,['queued','succeeded','uncertain'],true)||Operations::worker($op)!==null)&&ManagementProgress::emailAgain($op)>$this->clock->now()); }
     public function request(User $actor, int $id, string $action, #[\SensitiveParameter] array $payload, string $nonce,
-        ManagementProtocol $driver, string $reason = 'owner_request', ?string $correction = null, ?array $recordIdentity = null, ?string $contactsDigest = null, ?string $observedDigest = null): Operation
+        ManagementProtocol $driver, string $reason = 'owner_request', ?string $correction = null, ?array $recordIdentity = null, ?string $contactsDigest = null, ?string $observedDigest = null, ?CheckedDnsChange $checked = null): Operation
     {
-        return EntryDeadline::run($this->clock, fn ($deadline) => $this->requestEntered($actor, $id, $action, $payload, $nonce, $driver, $reason, $correction, $recordIdentity, $deadline, $contactsDigest, $observedDigest), EntryDeadline::INTERACTIVE_SECONDS);
+        return EntryDeadline::run($this->clock, fn ($deadline) => $this->requestEntered($actor, $id, $action, $payload, $nonce, $driver, $reason, $correction, $recordIdentity, $deadline, $contactsDigest, $observedDigest, $checked), EntryDeadline::INTERACTIVE_SECONDS);
     }
     private function requestEntered(User $actor, int $id, string $action, #[\SensitiveParameter] array $payload, string $nonce,
-        ManagementProtocol $driver, string $reason, ?string $correction, ?array $recordIdentity, \DateTimeImmutable $deadline, ?string $contactsDigest, ?string $observedDigest): Operation
+        ManagementProtocol $driver, string $reason, ?string $correction, ?array $recordIdentity, \DateTimeImmutable $deadline, ?string $contactsDigest, ?string $observedDigest, ?CheckedDnsChange $checked): Operation
     {
         OperationClaims::outside(); self::capability($action);
         if (!preg_match('/^[a-f0-9]{64}$/D', $nonce) || !in_array($reason,['owner_request','staff_correction'],true)) { throw new \DomainException('Invalid management request identity.'); }
         $seed = Domain::findOrFail($id);
-        [$plan, $sequenceStamp, $existing] = $this->planRequest($driver, $seed, $actor, $action, $payload, $nonce, $deadline, $correction);
+        if ($checked && ($action !== 'dns' || $correction !== null || $payload !== $checked->input())) { throw new ManagementStopped('invalid_preview'); }
+        $key = $checked ? CheckedDnsChange::key((int)$actor->id, $nonce) : 'manage:'.$id.':'.$nonce;
+        [$plan, $sequenceStamp, $existing] = $this->planRequest($driver, $seed, $actor, $action, $payload, $key, $deadline, $correction, $checked);
         if ($existing) { return $existing; }
-        return FreshTransaction::run(function () use ($seed, $actor, $action, $payload, $nonce, $driver, $reason, $correction, $recordIdentity, $plan, $sequenceStamp, $contactsDigest, $observedDigest): Operation {
-            $l = HoldingLocks::take($seed, (int) $actor->id); $d = $l['domain']; $this->authority($l, (int) $actor->id, $action, $driver, correction: $correction);
+        return FreshTransaction::run(function () use ($seed, $actor, $action, $payload, $key, $driver, $reason, $correction, $recordIdentity, $plan, $checked, $sequenceStamp, $contactsDigest, $observedDigest): Operation {
+            $l = HoldingLocks::take($seed, (int) $actor->id); $d = $l['domain'];
+            if ($checked && ($existing = $checked->existing($l, (int)$actor->id, $key))) { return $existing; }
+            $this->authority($l, (int) $actor->id, $action, $driver, correction: $correction);
             if ($action === 'contacts' && (($contactsDigest !== null && !hash_equals(SavedContacts::contactsFormDigest($d, $l['operations']), $contactsDigest))
                 || ($observedDigest !== null && !hash_equals(SavedContacts::observedDigest(SavedContacts::incompleteContacts($d)), $observedDigest)))) {
                 throw new OwnerFormStale;
             }
-            if ($sequenceStamp!==null && $sequenceStamp!==$l['stamp']) { throw new \DomainException('Management changed while reading inventory.'); }
+            if ($sequenceStamp !== null && $sequenceStamp !== $l['stamp']) {
+                if ($checked) { throw new ManagementStopped('records_changed'); }
+                throw new \DomainException('Management changed while reading inventory.');
+            }
             if ($recordIdentity!==null && $recordIdentity!==[ObservationRecords::identity($d),OwnerRecords::forDomain($d)[$action.'_digest']??null]) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
-            $clean = $driver->validate($action, $payload, $d->domain); $key = 'manage:'.$seed->id.':'.$nonce;
+            $clean = $driver->validate($action, $payload, $d->domain);
             $clean = $driver->freeze($key, $d->domain, $action, $clean, (int) $d->id);
+            $checked?->requireCurrent($d, $clean);
             if ($correction !== null) { ManagementCorrections::require($l, $action, $clean, $correction); }
             $old = $l['operations']->firstWhere('operation_key', $key);
             if ($old) {
@@ -74,12 +82,14 @@ trait ManagementRequests
                 return $old;
             }
             $this->recordsFree($d,$action,$correction);
+            if ($checked) { $checked->requirePlan($plan, $driver->prerequisite($action, $clean)); }
             // The domain lock serializes both actors, and a new choice replaces unsent ones for the same setting.
             $configuration=ManagementSequence::configuration($l);
             $pending=$l['operations']->sortByDesc('id')->filter(fn($peer)=>in_array($action,['lock','nameservers','contacts','contact_profile','dns','srv','auth_code_email'],true)
                 && ChangeRequest::is($peer) && ManagementSequence::parentKey($peer->policy['management'] ?? null)===null && ManagementProgress::setting($peer->action)===ManagementProgress::setting($action)
                 && $peer->authority_generation===$d->authority_generation && $peer->account_fingerprint===$d->account_fingerprint
                 && (ManagementProgress::pending($peer,$d) || ManagementSequence::unsent($peer,$l['operations'],$configuration)));
+            if ($checked && $pending->isNotEmpty()) { throw new ManagementStopped('earlier_request'); }
             // A claimed/sealed write owns the setting, even if a newer unsent choice is queued.
             $unsent=fn($peer)=>!ManagementSequence::started($peer,$l['operations']) && ManagementEvidence::idle($peer) && !$peer->invoice_id && !$peer->managementAttempt()?->sealed();
             $keep=$pending->first(fn($peer)=>!$unsent($peer))
@@ -97,10 +107,11 @@ trait ManagementRequests
             if ($action === 'auth_code_email' && $this->emailCooling($l)) { throw new \DomainException(ManagementProgress::EMAIL_COOLING); }
             $policy = ['management' => ['actor_id' => (int) $actor->id, 'reason' => (int)$actor->id===(int)$l['service']->user_id?'owner_request':'staff_correction', 'input' => $clean,
                 'at' => $this->clock->now()->format(DATE_ATOM), 'generation' => $d->authority_generation, ...self::from($d, $action, $clean, $l['operations']), ...($correction !== null ? ['correction' => $correction, 'correction_link' => CorrectionProgress::link($l, $correction, $action)] : [])]];
+            if ($checked) { $policy['management']['checked_dns'] = $checked->checks; }
             $data = ['domain_id' => $d->id, 'service_id' => $d->service_id, 'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key,
                 'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation, 'authorized_by' => (int) $actor->id,
                 'operation_key' => $key, 'action' => $action, 'term' => 1, 'funding_basis' => 'non_billable_management', 'state' => 'queued', 'payload' => $clean, 'policy' => $policy];
-            return ManagementSequence::create($data, $driver->prerequisite($action, $clean), $plan);
+            return ManagementSequence::create($data, $checked ? null : $driver->prerequisite($action, $clean), $plan);
         });
     }
     /** What a change replaces, for history: the nameservers the registrar last confirmed, so support can put them back, or the names of the contact fields that change, never a value. */
@@ -125,15 +136,18 @@ trait ManagementRequests
     private static function forwardFree(Domain $d, string $action): bool
     { return !in_array($action, ['nameservers', 'dns', 'srv', 'forwarding'], true) || !(ManagementProgress::for($d)['forwarding']['pending'] ?? false); }
     private function planRequest(ManagementProtocol $driver, Domain $seed, User $actor, string $action,
-        #[\SensitiveParameter] array $payload, string $nonce, \DateTimeImmutable $deadline, ?string $correction): array
+        #[\SensitiveParameter] array $payload, string $key, \DateTimeImmutable $deadline, ?string $correction, ?CheckedDnsChange $checked): array
     {
         $plan=null;$sequenceStamp=null;
         if ($driver->sequences($action)) {
             if ($correction!==null) { throw new \DomainException('Sequenced correction unsupported.'); }
-            [$input,$sequenceStamp,$binding,$configuration,$existing,$confirmed]=FreshTransaction::run(function()use($seed,$actor,$action,$payload,$nonce,$driver):array {
-                $l=HoldingLocks::take($seed,(int)$actor->id);$this->authority($l,(int)$actor->id,$action,$driver);
-                $input=$driver->validate($action,$payload,$l['domain']->domain);$key='manage:'.$seed->id.':'.$nonce;
+            [$input,$sequenceStamp,$binding,$configuration,$existing,$confirmed]=FreshTransaction::run(function()use($seed,$actor,$action,$payload,$key,$driver,$checked):array {
+                $l=HoldingLocks::take($seed,(int)$actor->id);
+                if ($checked && ($existing = $checked->existing($l, (int)$actor->id, $key))) { return [null,null,null,null,$existing,[]]; }
+                $this->authority($l,(int)$actor->id,$action,$driver);
+                $input=$driver->validate($action,$payload,$l['domain']->domain);
                 $input=$driver->freeze($key,$l['domain']->domain,$action,$input,(int)$seed->id);
+                $checked?->requireCurrent($l['domain'], $input);
                 $old=$l['operations']->firstWhere('operation_key',$key);
                 if ($old && ($old->action!==$action || (int)$old->authorized_by!==(int)$actor->id
                     || ManagementSequence::intent($old->policy['management'] ?? null)!==$input)) { throw new \DomainException('Management key reused.'); }
@@ -142,8 +156,8 @@ trait ManagementRequests
                 return [$input,$l['stamp'],AccountBindings::binding($l['account']),$configuration,$old,ManagementSequence::confirmed($l,$action,$input,$configuration)];
             });
             if ($existing) { return [null, null, $existing]; }
-            $r=new ManagementRequest($binding,'manage:'.$seed->id.':'.$nonce,$seed->domain,$action,$input,$seed->provider_domain_id,domainId:(int)$seed->id,
-                sequence:$confirmed?['confirmed'=>$confirmed]:null);
+            $r=new ManagementRequest($binding,$key,$seed->domain,$action,$input,$seed->provider_domain_id,domainId:(int)$seed->id,
+                sequence:$confirmed?['confirmed'=>$confirmed]:null, approvedNameservers:$checked?->checks['nameservers'] ?? null);
             $consumer=(int)$actor->id===(int)$seed->user_id?CallConsumer::CustomerManagement:CallConsumer::StaffManagement;
             $context=new RequestContext($binding,$consumer,RequestOrigin::Interactive,$deadline,new RequestBudget(10),$this->clock,Runtime::limiter());
             try { $plan=$driver->plan($r,$context); }
