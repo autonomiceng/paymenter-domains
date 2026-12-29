@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/owner-auto-renew.php';
 require_once __DIR__.'/Support/money-receipt.php';
 
-use App\Models\{BillingAgreement, Credit, Gateway, Invoice};
+use App\Models\{BillingAgreement, Credit, Gateway, Invoice, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Facts, OfferState};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, Reads};
@@ -15,6 +15,14 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 class PlannedCard extends MoneyReceiptGateway
 {
     public static string $when = 'due';
+    public static int $reads = 0;
+    public function savedCards(User $user, iterable $agreements): array
+    {
+        self::$reads++;
+        $out = [];
+        foreach ($agreements as $a) { $out[$a->id] = ['usable'=>true, 'identity'=>self::$when === 'unverified' ? null : 'verified']; }
+        return $out;
+    }
     public function supportsBillingAgreements(): bool { return Gateway::where('enabled',true)->exists() && self::$when !== 'paused'; }
     public function autoPayTiming(Invoice $invoice): ?array
     {
@@ -57,11 +65,24 @@ PlannedCard::$when = 'unknown';
 same(['unknown',null], [$one()['charge_state'],$one()['planned_charge']], 'An unreadable card calendar cannot name a day');
 PlannedCard::$when = 'late';
 same(['none',null], [$one()['charge_state'],$one()['planned_charge']], 'A first attempt beyond the collection cutoff is suppressed');
+PlannedCard::$when = 'unverified';
+same(['unknown',null], [$one()['charge_state'],$one()['planned_charge']], 'A calendar cannot confirm an unverified method');
 PlannedCard::$when = 'due';
 config(['settings.credits_auto_use'=>true]);
 $credit = Credit::updateOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'10.40']);
-same(null, $one()['planned_charge'], 'Credit covering the whole invoice leaves no card charge');
+$cover = ['currency'=>'USD','balance_minor'=>1040,'invoice_minor'=>1040,'charge_without_credit'=>'2027-10-11'];
+PlannedCard::$reads = 0;
+foreach (Reads::plannedRenewals($user, [$d->id,$second->id]) as $row) {
+    same(['none',null,$cover], [$row['charge_state'],$row['planned_charge'],$row['credit_cover']],
+        'The same balance can cover either bill, with a card day if another bill spends it first');
+}
+same(1, PlannedCard::$reads, 'The gateway checks the whole page together');
+$second->service->update(['billing_agreement_id'=>null]);
+$noCard = Reads::plannedRenewals($user, [$second->id])[$second->id];
+same(['none',null], [$noCard['charge_state'],$noCard['credit_cover']], 'Without a saved method credit hides no card day');
+$second->service->update(['billing_agreement_id'=>$card->id]);
 $credit->update(['amount'=>'10.39']);
+same(null, $one()['credit_cover'], 'Partial credit does not suppress collection');
 fixtureRules($server, ['issue_days'=>24,'due_days'=>9]);
 same($plan('2027-09-24','2027-10-09','2027-10-09'), $dates(), 'A settings change moves the unissued bill and short credit leaves the charge');
 $queries = static function ($ids) use ($user) {
@@ -73,6 +94,12 @@ $queries = static function ($ids) use ($user) {
     return $count;
 };
 same($queries([$d->id]), $queries([$d->id,$second->id]), 'Listing another service and card adds no queries');
+[$another] = seedCommerceCatalogue($bindings, $fixturePorts, $clock->now(), \Paymenter\Extensions\Servers\Domains\Data\Environment::Test, 'com', null, ['namesilo'], []);
+$fields = ['server_id','registrar_key','account_fingerprint'];
+DB::table('domains_domains')->where('id',$second->id)->update($another->only($fields));
+// NameSilo TEST checks its local enrollment and credential revision once for the account.
+same(true, $queries([$d->id,$second->id]) <= $queries([$d->id]) + 4, 'Processing checks reuse the loaded server and settings on a second registrar');
+DB::table('domains_domains')->where('id',$second->id)->update($second->only($fields));
 same($before, Invoice::count(), 'Reading creates no invoice');
 same([], PlannedCard::$renewalDispatches, 'Forecasting cannot start collection');
 $clock->instant = new DateTimeImmutable('2027-10-05T12:00:00Z');

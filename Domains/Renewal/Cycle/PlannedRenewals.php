@@ -26,6 +26,7 @@ final class PlannedRenewals
                 ->with(['service.billingAgreement.gateway.settings','service.user.properties'])->get()->keyBy('id');
             if ($domains->isEmpty()) { return []; }
             $in = DomainStateInputs::of($domains);
+            $methods = self::methods($domains->pluck('service')->filter(RenewalAutoPay::ready(...)));
             $managed = RuntimeCandidates::billing(Domain::whereKey($domains->keys()))->pluck('id')->flip();
             $credit = Credit::where(['user_id'=>$owner->id, 'currency_code'=>'USD'])->first();
             $endings = static fn($q) => $q->whereIn('server_id',$domains->pluck('server_id')->unique())->whereIn('tld',$domains->pluck('tld')->unique());
@@ -37,7 +38,8 @@ final class PlannedRenewals
             $out = [];
             foreach ($domains as $id => $d) {
                 $rows = $in->stops($d) + ['service'=>$in->service($d), 'account'=>$in->account($d), 'credit'=>$credit,
-                    'catalogue'=>$terms, 'tld'=>$tlds->get($key($d)), 'prices'=>$prices->get($key($d), [])];
+                    'catalogue'=>$terms, 'tld'=>$tlds->get($key($d)), 'prices'=>$prices->get($key($d), []),
+                    'methods'=>$methods, 'account_facts'=>$in->accountFacts()];
                 try { $out[$id] = self::plan($rows, $in, $managed->has($id), $now); }
                 catch (\DomainException|DecryptException|\InvalidArgumentException) { $out[$id] = self::without('unavailable', 'unknown'); }
             }
@@ -47,8 +49,7 @@ final class PlannedRenewals
 
     private static function without(string $reason, string $state = 'none'): array
     {
-        return ['state'=>$state, 'reason'=>$reason, 'planned_issue'=>null, 'planned_due'=>null,
-            'planned_charge'=>null, 'charge_state'=>$state];
+        return ['state'=>$state, 'reason'=>$reason, 'planned_issue'=>null, 'planned_due'=>null] + self::charge($state);
     }
 
     private static function plan(array $l, DomainStateInputs $in, bool $managed, \DateTimeImmutable $now): array
@@ -73,7 +74,9 @@ final class PlannedRenewals
         if (!$d->billing_managed || !in_array($d->status, Domain::REGISTERED, true)) { return self::without('not_managed'); }
         if ($next->hold === RenewalHold::Ownership) { return self::without('departure_review'); }
         if ($next->hold !== null) { return self::without('paused'); }
-        if ($next->none === NoInvoice::Late) { return self::without('too_late'); }
+        if ($next->none === NoInvoice::Late) {
+            return DomainBilling::late($l, $now) ? self::without('late_renewal_check', 'unknown') : self::without('too_late');
+        }
         if (!$managed || $next->none === NoInvoice::Undated || ($l['policy']['billing_anchor']['expiry'] ?? null) !== $d->provider_expires_at?->format('Y-m-d')) {
             return self::without('unavailable', 'unknown');
         }
@@ -86,29 +89,52 @@ final class PlannedRenewals
         if (!$offer['retail']) { return self::without('unavailable', 'unknown'); }
         $issue = max($next->dates['issue'], $now->format('Y-m-d'));
         $due = $next->dates['due'];
-        try { $day = self::cardDay($l, $offer['retail']->retail, $issue, $due); $charge = $day === null ? 'none' : 'planned'; }
-        catch (\Exception) { $day = null; $charge = 'unknown'; }
-        return ['state'=>'planned', 'reason'=>null, 'planned_issue'=>$issue, 'planned_due'=>$due,
-            'planned_charge'=>$day, 'charge_state'=>$charge];
+        try { $charge = self::card($l, $offer['retail']->retail, $issue, $due); }
+        catch (\Exception) { $charge = self::charge('unknown'); }
+        return ['state'=>'planned', 'reason'=>null, 'planned_issue'=>$issue, 'planned_due'=>$due] + $charge;
     }
 
-    private static function cardDay(array $l, string $retail, string $issue, string $due): ?string
+    /** One local enrollment read per gateway for this batch of services. */
+    private static function methods(\Illuminate\Support\Collection $services): array
+    {
+        $methods = [];
+        foreach ($services->groupBy('billingAgreement.gateway_id') as $group) {
+            $s = $group->first();
+            $agreements = $group->pluck('billingAgreement')->keyBy('id');
+            try {
+                $stripe = StripeGateway::checked($s->billingAgreement->gateway);
+                if (!$stripe->takesPayments()) { continue; }
+                $stripe->generation($s->user);
+                $verified = $stripe->verifiedMethods($s->user, $agreements);
+                foreach ($agreements as $id => $agreement) { $methods[$id] = ($verified[$id] ?? false) ? $stripe : null; }
+            } catch (\Exception) {
+                foreach ($agreements as $id => $agreement) { $methods[$id] = null; }
+            }
+        }
+        return $methods;
+    }
+
+    private static function charge(string $state, ?string $day = null, ?array $cover = null): array
+    {
+        return ['planned_charge'=>$day, 'charge_state'=>$state, 'credit_cover'=>$cover];
+    }
+
+    private static function card(array $l, string $retail, string $issue, string $due): array
     {
         $s = $l['service'];
-        if ($s->subscription_id || $s->currency_code !== 'USD' || !RenewalAutoPay::ready($s)) { return null; }
-        $gross = NativeDomainGuard::gross($retail, HoldingNativeLocks::tax($s->user));
-        if (DomainBilling::usesCredit($l, PricingRule::minor($gross))) { return null; }
-        $gateway = $s->billingAgreement->gateway;
-        $stripe = AccountPageReads::get(__METHOD__, $gateway->id.'|'.$s->user_id, static function () use ($gateway, $s): ?StripeGateway {
-            $stripe = StripeGateway::checked($gateway);
-            if (!$stripe->takesPayments()) { return null; }
-            $stripe->generation($s->user); // Issuing must be able to freeze this owner's consent.
-            return $stripe;
-        });
-        if (!$stripe) { return null; }
+        if ($s->subscription_id || $s->currency_code !== 'USD' || !$s->billing_agreement_id || !array_key_exists($s->billing_agreement_id, $l['methods'])) {
+            return self::charge('none');
+        }
+        $stripe = $l['methods'][$s->billing_agreement_id];
+        if (!$stripe) { return self::charge('unknown'); }
         $invoice = new Invoice(['user_id'=>$s->user_id, 'currency_code'=>'USD', 'status'=>Invoice::STATUS_PENDING, 'due_at'=>$due]);
         $invoice->setRelation('user', $s->user);
         $schedule = AutoPayAuthorization::schedule($stripe, $invoice, $l['domain'], $l['domain']->registrar_key);
-        return $schedule === null ? null : ($schedule ? $schedule['timing']['day'] : $issue);
+        if ($schedule === null) { return self::charge('none'); }
+        $day = $schedule ? $schedule['timing']['day'] : $issue;
+        $total = PricingRule::minor(NativeDomainGuard::gross($retail, HoldingNativeLocks::tax($s->user)));
+        if (!DomainBilling::usesCredit($l, $total)) { return self::charge('planned', $day); }
+        return self::charge('none', cover: ['currency'=>'USD', 'balance_minor'=>PricingRule::minor($l['credit']->amount),
+            'invoice_minor'=>$total, 'charge_without_credit'=>$day]);
     }
 }

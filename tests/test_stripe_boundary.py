@@ -8,7 +8,7 @@ from pathlib import Path
 from test_registrar_api_imports import BASE, BLADE_PHP, NOISE, ROOT, names
 
 ADAPTER = 'Money/StripeGateway.php'
-METHODS = ('autoPayDefault', 'withReceiptScope', 'allocateReceiptReturn',
+METHODS = ('autoPayDefault', 'savedCards', 'withReceiptScope', 'allocateReceiptReturn',
            'receiptReturnStatus', 'receiptLedger', 'receiptLedgerProjection', 'receiptReversals',
            'receiptPostingFacts', 'receiptPostingFactsFor', 'receiptLedgerProjectionFor',
            'receiptReversalProjection', 'lostDisputes', 'accountDisputes', 'accountDisputesFor', 'cancelInvoicePayments', 'invoicePaymentOpen',

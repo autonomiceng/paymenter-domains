@@ -18,6 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalCy
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountFacts;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** What DomainStates::project and OwnedDomains::pages read for a set of owned domains, in a fixed number of queries for up to 250 domains.
@@ -26,6 +27,7 @@ use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 final class DomainStateInputs
 {
     private Collection $acquisitions, $cycles, $invoices, $items, $transactions, $cancel, $servers, $accounts;
+    private AccountFacts $facts;
     private ?array $timing = null;
     /** @var array<int,true> ownedCycles() of these domains. */
     private array $owned = [];
@@ -92,7 +94,9 @@ final class DomainStateInputs
         $in->servers = Server::with('settings')->whereIn('id', [...array_map(fn ($d) => $d->server_id, $domains), ...$waiting->pluck('server_id')->all()])->get()->keyBy('id');
         // One read of the current cycles' attempt facts serves every registrar check line on the page.
         $in->renewals = RenewalAttempt::loaded($in->cycles);
-        $in->accounts = Account::whereIn('server_id', $in->servers->keys())->get()->groupBy('server_id');
+        $accounts = Account::whereIn('server_id', $in->servers->keys())->get();
+        $in->facts = new AccountFacts($accounts, $in->servers);
+        $in->accounts = $accounts->groupBy('server_id');
         $in->owned = self::ownedCycles($domains, $services, $in->cycles);
         return $in;
     }
@@ -156,6 +160,7 @@ final class DomainStateInputs
     public function money(?Collection $more = null): \Closure
     { $this->paid = $this->paid->concat($more ?? []); return InvoiceMoney::reader($this->paid, $this->projected); }
     public function account(Domain $d): ?Account { return $this->accounts->get($d->server_id)?->first(); }
+    public function accountFacts(): AccountFacts { return $this->facts; }
     /** The renewal price the page shows (HolderPricing::shown). */
     public function price(Domain $d, \App\Models\Service $service, \DateTimeImmutable $now): string
     { $this->prices ??= HolderPricing::memo($this->domains); return HolderPricing::shown($d, $service, $now, $this->prices); }

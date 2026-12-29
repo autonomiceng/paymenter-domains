@@ -29,7 +29,8 @@ final class Reads
 
     /** Unissued customer bills for the current term, keyed by owned domain id. Days are estimates under today's settings.
      * @param list<int> $domainIds Up to 250 ids.
-     * @return array<int,array{state:string,reason:?string,planned_issue:?string,planned_due:?string,planned_charge:?string,charge_state:string}> */
+     * @return array<int,array{state:string,reason:?string,planned_issue:?string,planned_due:?string,planned_charge:?string,charge_state:string,
+     *     credit_cover:?array{currency:string,balance_minor:int,invoice_minor:int,charge_without_credit:string}}> */
     public static function plannedRenewals(User $owner, array $domainIds): array
     { return app(DomainBilling::class)->plannedRenewals($owner, $domainIds); }
 

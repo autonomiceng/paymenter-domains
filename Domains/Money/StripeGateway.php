@@ -56,6 +56,13 @@ final readonly class StripeGateway
     public function timing(Invoice $invoice): ?array
     { return method_exists($this->gateway,'autoPayTiming') ? $this->gateway->autoPayTiming($invoice) : null; }
     public function takesPayments(): bool { return $this->gateway->supportsBillingAgreements(); }
+    /** Agreement id => whether the card is locally verified and usable. No contact with Stripe. */
+    public function verifiedMethods(User $user, iterable $agreements): array
+    {
+        if (!method_exists($this->gateway,'savedCards')) { return []; }
+        return array_map(static fn($card) => ($card['usable'] ?? false) && isset($card['identity']),
+            $this->gateway->savedCards($user, $agreements));
+    }
     public function generation($user): int { return $this->gateway->autoPayGeneration($user); }
     public function dispatch($invoice): void { $this->gateway->chargeDomainsRenewal($invoice); }
     /** Outside transactions: true only when no payment remains open on the invoice. False defers, even after a success. */

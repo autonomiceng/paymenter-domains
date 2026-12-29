@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceDescription, Money
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeCandidates, RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, SettingsInventory};
-use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
+use Paymenter\Extensions\Servers\Domains\Support\{AccountPageReads, FreshTransaction};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{AccountCredit, Posting};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
@@ -265,7 +265,7 @@ final class DomainBilling
             // Existing payable debt keeps its frozen terms, even when the feature is switched off.
             if($l['operations']->contains(fn($op)=>$op->action==='renew'&&$op->base_expires_at==$d->provider_expires_at&&!RenewalCycles::replacementCandidate($op, $d))){return null;}
             $b=AccountBindings::binding($l['account']);
-            if(!self::late($l,$this->clock)||($years!==null&&$years!==1)){throw new RuntimeIneligible(RuntimeReason::OutsideCalendar);}
+            if(!self::late($l,$this->clock->now())||($years!==null&&$years!==1)){throw new RuntimeIneligible(RuntimeReason::OutsideCalendar);}
             $this->requireRequest($l,$manual,1,true);
             return [$b,$l['stamp'],new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($d->id,$d->authority_generation,$d->confirmed_revision,$d->provider_expires_at->format('Y-m-d'),$d->provider_domain_id,manual:$manual)];
         };
@@ -401,7 +401,7 @@ final class DomainBilling
         $l = HoldingLocks::page($d, catalogue: $this->catalogue);
         $l['settings'] = $l['server']->settings()->orderBy('id')->get();
         RenewalCycles::next($l);
-        $late = self::late($l, $this->clock);
+        $late = self::late($l, $this->clock->now());
         $this->requireRequest($l, true, $late ? 1 : null, $late);
         $support = self::renewalTerms($l, $this->clock->now(), $late);
         if ($late) { return ['terms' => ($support[1]['available'] ?? false) ? [1] : [], 'order_by' => null, 'late' => true]; }
@@ -458,11 +458,14 @@ final class DomainBilling
     }
 
     /** The domain expired and its account still takes late renewals. */
-    private static function late(array $l, Clock $clock): bool
+    public static function late(array $l, \DateTimeImmutable $now): bool
     {
         $d = $l['domain'];
-        return self::expired($d, $clock->now()) && Profiles::of($d->registrar_key)?->allowsLate($d->tld, $d->provider_expires_at->format('Y-m-d'), $clock->now())
-            && LateRenewal::accepted(AccountBindings::binding($l['account']));
+        if (!self::expired($d, $now) || !Profiles::of($d->registrar_key)?->allowsLate($d->tld, $d->provider_expires_at->format('Y-m-d'), $now)) {
+            return false;
+        }
+        $accepted = static fn() => LateRenewal::accepted(AccountBindings::binding($l['account']));
+        return isset($l['account_facts']) ? AccountPageReads::get(__METHOD__, (int)$d->server_id, $accepted) : $accepted();
     }
 
     public static function expired(Domain $domain, \DateTimeImmutable $now): bool { return BillingCalendar::reached($domain->provider_expires_at?->format('Y-m-d'), $now); }
