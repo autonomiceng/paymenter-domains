@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/namesilo-dns-form.php';
 
 use App\Models\Server;
+use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Contracts\{ChangeReason, DnsChanges, DomainChanges};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -148,6 +149,9 @@ $ms->during = $revoke;
 Cache::flush();
 $management->run($op->id, $driver);
 same([], $wire->writes, 'Revoking management before the seal prevents dispatch');
+foreach ([Reader::Staff, Reader::Customer] as $reader) {
+    same(hash('sha256',$reference), domainHistory($d, $reader, 'dns')[0]['reference'], 'The approved DNS change carries its host reference');
+}
 $viewer = staffUser(['admin.domains.view']);
 $read = static fn($actor) => $dns->status($actor, $user->id, $d->id, $reference);
 same(['refused','permission_required'], array_values(array_intersect_key($read($viewer), array_flip(['state','reason']))), 'View-only staff recover the recorded refusal');

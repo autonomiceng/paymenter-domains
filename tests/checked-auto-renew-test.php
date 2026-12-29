@@ -92,6 +92,9 @@ $staffDone = $submit($next, $staffRef, $staffOff, $staff);
 same($staffDone, $lookup($next, $staffRef), 'The customer can recover the staff change');
 same('permission_required', $preview($next, true, $staff)['reason'], 'Resume requires its own permission');
 $row = DB::table(Audit::TABLE)->find($staffDone['event_id']);
+foreach ([Reader::Staff, Reader::Customer] as $reader) {
+    same(hash('sha256',$staffRef), domainHistory($next, $reader, 'auto_renew')[0]['reference'], 'The host can match an approved switch to its request');
+}
 same([$staff->id,$user->id,false], [$row->actor_id,$row->owner_id,Audit::details($row)['data']['enabled']], 'staff.checked-auto-renew: The event keeps both people');
 same($staff->first_name.' '.$staff->last_name, domainHistory($next, Reader::Staff, 'auto_renew')[0]['who'], 'Staff see the acting staff member');
 expect(domainHistory($next, Reader::Customer, 'auto_renew')[0]['who'] !== null, 'The customer can distinguish a staff change');
@@ -133,9 +136,13 @@ same(['confirmed',false,1], [$receipt['state'],$on($late),$events($late)], 'Look
 same($receipt, $submit($late, $lateRef, $choice), 'A replay after the callback does no work');
 same('billing_changed', $submit($late, $key(), $choice)['reason'], 'A new request cannot use the old choice');
 $preference->set($user, $late->id, true);
+same(1, count(array_filter(domainHistory($late, Reader::Customer, 'auto_renew'), fn($e)=>$e['reference'] === null)), 'The ordinary switch has no host reference');
 same('billing_changed', $submit($late, $key(), $choice)['reason'], 'A full cycle through Off and On invalidates an older preview');
 $stored = DB::table(Audit::TABLE)->where('id', $receipt['event_id']);
-$stored->update(['kind'=>'cold:owner_auto_renew']);
+$sweep = $clock->now()->modify('+14 months')->getTimestamp();
+\Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention::tick($sweep);
+same(['cold:owner_auto_renew','owner_auto_renew'], [$stored->value('kind'), DB::table(Audit::TABLE)->find($staffDone['event_id'])->kind],
+    'Ordinary owner receipts go cold while staff replay evidence stays active');
 same($receipt, $lookup($late, $lateRef), 'A cold receipt still proves the original switch');
 $stored->update(['details'=>'unreadable']);
 same('outcome_unavailable', $lookup($late, $lateRef)['reason'], 'Unreadable history does not prove refusal');

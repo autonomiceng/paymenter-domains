@@ -67,7 +67,7 @@ final readonly class OwnerAutoRenew
                 $l = HoldingLocks::take($seed, (int)$actor->id);
                 if ($existing = $approved->check($l, (int)$actor->id, $ref)) { return $existing; }
                 if (!$approved->enabled) { RenewalCycles::closeForOffLocked($l, $this->clock, changing: true); }
-                $id = $this->save($l, $actor, $approved->enabled, $ref->eventKey, $approved->digest());
+                $id = $this->save($l, $actor, $approved->enabled, $ref, $approved->digest());
                 $saved = true;
                 return ['event_id'=>$id, 'enabled'=>$approved->enabled];
             });
@@ -97,13 +97,13 @@ final readonly class OwnerAutoRenew
         if ($refusal=self::staffOffRefusal($l)) { throw new StaffReviewRefused($refusal); }
         $this->save($l,$l['staff'],false);
     }
-    private function save(array $l,User $actor,bool $enabled,?string $key=null,?string $digest=null): int
+    private function save(array $l,User $actor,bool $enabled,?ChangeReference $ref=null,?string $digest=null): int
     {
         $d=$l['domain'];
         if(!$d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'owner_auto_renew'=>$enabled]])){throw new \DomainException('Auto-renew could not be saved.');}
         return Audit::append($d->id,'owner_auto_renew',['actor_id'=>(int)$actor->id,
-            ...($digest === null ? [] : ['checked'=>$digest]),
+            ...($ref === null ? [] : ['checked'=>$digest, 'reference'=>$ref->hex]),
             'before_revision'=>$enabled?'off':'on','after_revision'=>$enabled?'on':'off',
-            'data'=>['enabled'=>$enabled],'at'=>$this->clock->now()],$key,'domain',(int)$d->user_id);
+            'data'=>['enabled'=>$enabled],'at'=>$this->clock->now()],$ref?->eventKey,'domain',(int)$d->user_id);
     }
 }

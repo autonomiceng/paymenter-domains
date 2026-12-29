@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, ManagementProgress, ManagementSequence};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeReference, ManagementEvidence, ManagementProgress, ManagementSequence};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome;
@@ -48,7 +48,7 @@ final class DomainHistory
     private readonly array $policy;
     private function __construct(private readonly Domain $d, private readonly DomainStateInputs $in, private readonly Reader $reader, private readonly \DateTimeImmutable $now)
     { $this->policy = rescue(static fn () => $d->renewal_policy, null, false) ?? []; }
-    /** @return list<array{kind:string,outcome:string,facts:array,tone:string,title:string,lines:list<string|\Illuminate\Support\HtmlString>,who:?string,at:?\DateTimeInterface,request:?int,invoice:?Invoice}> */
+    /** @return list<array{kind:string,outcome:string,facts:array,tone:string,title:string,lines:list<string|\Illuminate\Support\HtmlString>,who:?string,at:?\DateTimeInterface,request:?int,reference:?string,invoice:?Invoice}> */
     public static function entries(Domain $d, DomainStateInputs $in, Reader $reader): array
     {
         $history = new self($d, $in, $reader, app(Clock::class)->now());
@@ -56,8 +56,8 @@ final class DomainHistory
         return $history->read();
     }
     /** @param string $outcome done; queued or held (never sent); sent or review (at the registrar); refused, unsent or unconfirmed (closed); found at the registrar; cancelled */
-    private function add(string $kind, string $outcome, ?\DateTimeInterface $at, array $facts = [], ?array $by = null, ?Operation $op = null, ?Invoice $invoice = null): void
-    { $this->entries[] = compact('kind', 'outcome', 'facts', 'at', 'by', 'invoice') + ['request' => $op?->id]; }
+    private function add(string $kind, string $outcome, ?\DateTimeInterface $at, array $facts = [], ?array $by = null, ?Operation $op = null, ?Invoice $invoice = null, ?string $reference = null): void
+    { $this->entries[] = compact('kind', 'outcome', 'facts', 'at', 'by', 'invoice', 'reference') + ['request' => $op?->id]; }
     /** This holding's newest requests and the steps of their plans, with everything read about them here in batches, once for both readers. @return array{0:Collection,1:Collection,2:array<int,RenewalAttempt>,3:Collection} */
     private static function load(Domain $d, array $policy): array
     {
@@ -135,7 +135,12 @@ final class DomainHistory
             if ($reason !== null) { $facts['reason'] = StaffDomainStatus::sentence($reason); }
         }
         if ($outcome === 'unsent') { $facts['code'] = $op->safe_code; }
-        $this->add($kind, $outcome, in_array($outcome, self::CLOSED, true) ? $op->completed_at ?? $op->created_at : $op->created_at, $facts, $by, $op, $invoice);
+        $reference = null;
+        if ($op->action === 'dns' && ($op->policy['management']['checked_dns']['target'][2] ?? null) === (int)$this->d->user_id) {
+            $reference = ChangeReference::fromOperation((int)$this->d->user_id, $op->operation_key);
+        }
+        $this->add($kind, $outcome, in_array($outcome, self::CLOSED, true) ? $op->completed_at ?? $op->created_at : $op->created_at,
+            $facts, $by, $op, $invoice, $reference);
     }
     /** Orders are off for this queued request's account. Only staff read that. */
     private function paused(Operation $op): bool
@@ -175,9 +180,13 @@ final class DomainHistory
     private function events(): void
     {
         foreach (Audit::rows('domain', (int) $this->d->id, ['owner_auto_renew', RegistrarChanges::KIND], 100, owner: (int) $this->d->user_id) as $row) {
-            $data = rescue(static fn () => Audit::details($row)['data'], [], false); $at = \Carbon\CarbonImmutable::parse($row->occurred_at, 'UTC');
-            if ($row->kind === 'owner_auto_renew') { if (isset($data['enabled'])) { $this->add('auto_renew', 'done', $at, ['on' => (bool) $data['enabled']], [(int) $row->actor_id, (int)$row->actor_id !== (int)$row->owner_id]); } }
-            elseif (isset($data['setting'])) { $this->add($data['setting'], 'found', $at, in_array($data['setting'], ['lock', 'privacy'], true) ? ['on' => (bool) $data['to']] : ['from' => $data['from'], 'to' => $data['to']]); }
+            $entry = rescue(static fn () => Audit::details($row), [], false);
+            $data = $entry['data'] ?? []; $at = \Carbon\CarbonImmutable::parse($row->occurred_at, 'UTC');
+            if ($row->kind === 'owner_auto_renew') {
+                if (!isset($data['enabled'])) { continue; }
+                $this->add('auto_renew', 'done', $at, ['on'=>(bool)$data['enabled']], [(int)$row->actor_id, (int)$row->actor_id !== (int)$row->owner_id],
+                    reference: $entry['reference'] ?? null);
+            } elseif (isset($data['setting'])) { $this->add($data['setting'], 'found', $at, in_array($data['setting'], ['lock', 'privacy'], true) ? ['on' => (bool) $data['to']] : ['from' => $data['from'], 'to' => $data['to']]); }
         }
     }
     private function end(): void

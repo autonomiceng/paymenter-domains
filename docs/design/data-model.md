@@ -108,7 +108,7 @@ Steps, attempts and evidence reference their parent with restricting foreign key
 
 A [checked Auto-renew change](management.md#checked-auto-renew) keys its existing `owner_auto_renew`
 event with the SHA-256 of the owner-scoped management key. Its encrypted details include a digest
-of the approved effect. The switch, any invoice closures and this receipt commit together. Both
+of the approved effect and the normalized caller reference for History. The switch, any invoice closures and this receipt commit together. Both
 writers check operation and event keys while holding the owner row. A cold event remains readable.
 Erasure leaves the key spent and removes the result.
 

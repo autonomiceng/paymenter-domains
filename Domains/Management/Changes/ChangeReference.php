@@ -23,5 +23,11 @@ final readonly class ChangeReference
         $this->eventKey = self::eventKey($this->operationKey);
     }
 
+    /** Only the digest in this customer's checked request namespace can label a history row. */
+    public static function fromOperation(int $owner, string $key): ?string
+    {
+        return preg_match('/^manage:checked:'.$owner.':([a-f0-9]{64})$/D', $key, $match) ? $match[1] : null;
+    }
+
     public static function eventKey(string $operationKey): string { return hash('sha256', $operationKey); }
 }

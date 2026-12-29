@@ -227,6 +227,10 @@ operations permissions under lock. DNS checks staff again at dispatch. The owner
 staff change. Staff with View domains can look up a result with the original owner ID even after
 ownership changes. Neither customer can use that past ownership to look it up.
 
+History rows have a nullable `reference`. A checked DNS or Auto-renew change carries the original
+owner's reference as 64 lowercase hex digits. UUID callers match the SHA-256 of the lowercase UUID.
+Look up any host label by that reference and the authorized owner. An ordinary change has no label.
+
 Results include `kind`, `state`, `operation_id`, `reason` and `next`. The caller can match a non-null
 reason with `Contracts\ChangeReason::from`. Follow `next` to correct input, preview again, wait,
 open the domain page (`domain_page`), check status, investigate a reference conflict or stop for
