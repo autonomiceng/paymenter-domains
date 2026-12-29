@@ -165,6 +165,8 @@ $dns = DomainChanges::Dns;
 $has('Checked preview', $dns->preview($user, $user->id, $domain->id, ['after'=>$record]), 'kind', 'actor_id', 'owner_id', 'state', 'change', 'token');
 $has('Checked submit', $dns->submit($user, $user->id, $domain->id, $reference, ''), 'kind', 'state', 'reason', 'next', 'operation_id');
 $has('Checked lookup', $dns->status($user, $user->id, $domain->id, $reference), 'kind', 'state', 'reason', 'next', 'operation_id');
+$has('Checked lookups', DomainChanges::statuses($user, [['kind'=>'dns','domain_id'=>$domain->id,'reference'=>$reference]])[$reference],
+    'kind', 'state', 'reason', 'next', 'operation_id');
 
 $auto = DomainChanges::AutoRenew;
 $review = $auto->preview($user, $user->id, $domain->id, ['enabled'=>false]);

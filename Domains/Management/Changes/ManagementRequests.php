@@ -117,6 +117,7 @@ trait ManagementRequests
             $policy = ['management' => ['actor_id' => (int) $actor->id, 'reason' => (int)$actor->id===(int)$l['service']->user_id?'owner_request':'staff_correction', 'input' => $clean,
                 'at' => $this->clock->now()->format(DATE_ATOM), 'generation' => $d->authority_generation, ...self::from($d, $action, $clean, $l['operations']), ...($correction !== null ? ['correction' => $correction, 'correction_link' => CorrectionProgress::link($l, $correction, $action)] : [])]];
             if ($checked) { $policy['management']['checked_dns'] = $checked->checks; }
+            if ($checked?->record) { $policy['management']['checked_record'] = $checked->record; }
             $data = ['domain_id' => $d->id, 'service_id' => $d->service_id, 'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key,
                 'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation, 'authorized_by' => (int) $actor->id,
                 'operation_key' => $key, 'action' => $action, 'term' => 1, 'funding_basis' => 'non_billable_management', 'state' => 'queued', 'payload' => $clean, 'policy' => $policy];

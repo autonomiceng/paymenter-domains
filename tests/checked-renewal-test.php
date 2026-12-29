@@ -102,6 +102,12 @@ $joined = $submit($d, $otherRef, $reuse);
 same([true,$bill->id,$op->id,1], [$joined['reused'],$joined['invoice_id'],$joined['operation_id'],$requests($d)->count()],
     'domain.checked-renew-reuse: Reuse records the precise prior invoice without making another');
 same($joined, $status($d, $otherRef), 'Reuse has its own durable receipt');
+$batch = DomainChanges::statuses($user, [
+    ['kind'=>'renew_now','domain_id'=>$d->id,'reference'=>$ref],
+    ['kind'=>'renew_now','domain_id'=>$d->id,'reference'=>$otherRef],
+]);
+same([$ref=>$done,$otherRef=>$joined], $batch, 'The invoice and its reuse stay separate in one lookup');
+same('no_request', $status($otherDomain,$ref)['reason'], 'A different owned domain cannot recover the invoice');
 expect($done['event_id'] !== $joined['event_id'], 'Separate references do not share a receipt');
 same($done, $status($d, $ref), 'An additional caller cannot change who created the invoice');
 $auto = DomainChanges::AutoRenew;

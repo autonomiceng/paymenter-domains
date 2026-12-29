@@ -20,7 +20,8 @@ final readonly class CheckedDnsChange
 {
     private const VERSION = 1;
 
-    private function __construct(public array $checks, private ?int $revision, private array $input, private ?array $step) {}
+    private function __construct(public array $checks, private ?int $revision, private array $input, private ?array $step,
+        public ?array $record) {}
 
     public function action(): string { return isset($this->checks['switch']) ? 'nameservers' : 'dns'; }
     public function input(): array { return $this->input; }
@@ -101,7 +102,11 @@ final readonly class CheckedDnsChange
     private static function offer(Domain $d, array $view, array $checks, array $input, ?array $step): array
     {
         // Only the opaque token crosses the storage boundary. No display fields are parsed on submission.
-        $token = Crypt::encryptString(json_encode(['checked_dns_version'=>self::VERSION, 'checks'=>$checks,
+        $record = isset($checks['switch']) ? null : [
+            'action'=>$view['before'] === null ? 'add' : ($view['after'] === null ? 'delete' : 'change'),
+            'in_use'=>$view['in_use'],
+        ];
+        $token = Crypt::encryptString(json_encode(['checked_dns_version'=>self::VERSION, 'checks'=>$checks, 'record'=>$record,
             'revision'=>$d->confirmed_revision, 'input'=>$input, 'step'=>$step], JSON_THROW_ON_ERROR));
         return ['change'=>$view, 'token'=>$token];
     }
@@ -111,7 +116,7 @@ final readonly class CheckedDnsChange
         try { $data = json_decode(Crypt::decryptString($token), true, flags: JSON_THROW_ON_ERROR); }
         catch (DecryptException|\JsonException) { throw new ManagementStopped('invalid_preview'); }
         if (($data['checked_dns_version'] ?? null) !== self::VERSION) { throw new ManagementStopped('invalid_preview'); }
-        $checked = new self($data['checks'], $data['revision'], $data['input'], $data['step']);
+        $checked = new self($data['checks'], $data['revision'], $data['input'], $data['step'], $data['record'] ?? null);
         if ($checked->action() !== $action) { ChangeReason::InvalidPreview->stop(); }
         return $checked;
     }

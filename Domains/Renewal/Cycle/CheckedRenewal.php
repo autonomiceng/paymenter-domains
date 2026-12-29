@@ -46,9 +46,9 @@ final readonly class CheckedRenewal
     }
 
     /** A cycle can have several references. Only the event identifies the exact invoice this caller got. */
-    public static function receipt(ChangeReference $ref, int $domain, ?int $actor = null, ?string $digest = null): ?array
+    public static function receipt(ChangeReference $ref, int $domain, ?int $actor = null, ?string $digest = null, ?array $events = null): ?array
     {
-        $event = $ref->event(self::EVENT, $domain, $actor, $digest);
+        $event = $ref->event(self::EVENT, $domain, $actor, $digest, $events);
         if (!$event) { return null; }
         $data = $event['data'];
         if (!is_int($data['invoice_id'] ?? null) || !is_int($data['operation_id'] ?? null)

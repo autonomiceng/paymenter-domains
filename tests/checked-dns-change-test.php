@@ -4,6 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/Support/owner-records.php';
 
 use App\Helpers\ExtensionHelper;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ChangeReference;
 use Illuminate\Support\Facades\{Cache, Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\{DnsChanges, DomainChanges};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
@@ -35,6 +37,8 @@ same('  keep  ', $text['change']['after']['value'], 'The preview preserves the s
 $reference = $key();
 $send = static fn(string $approved) => DnsChanges::submit($user, $d->id, $reference, $approved);
 $status = static fn() => DnsChanges::status($user, $d->id, $reference);
+$request = static fn($d, $ref, $kind='dns') => ['kind'=>$kind,'domain_id'=>$d->id,'reference'=>$ref];
+$read = static fn($d, $ref) => DomainChanges::statuses($user, [$request($d,$ref)])[$ref];
 same('no_request', $status()['reason'], 'No operation has committed');
 same('invalid_preview', $send(substr($change, 10))['reason'], 'An unreadable token is refused');
 $wrongVersion = json_decode(Crypt::decryptString($change), true);
@@ -63,12 +67,15 @@ foreach (['local','registrar','during'] as $source) {
     $ref = $key();
     $queued = DnsChanges::submit($user, $d->id, $ref, $inactive);
     same('waiting', $queued['state'], 'The saved list edit was admitted');
+    $saved = $read($d,$ref);
+    same(['waiting','change',false], [$saved['state'],$saved['action'],$saved['in_use']], 'A saved edit carries its approved scope');
     if ($source === 'registrar') { $state->ns = $nameservers; }
     elseif ($source === 'during') { $state->during = static fn() => $answers($nameservers); }
     else { $answers($nameservers); }
     $management->run($queued['operation_id'], $driver);
     $stopped = DnsChanges::status($user, $d->id, $ref);
     same(['refused','delegation_changed'], [$stopped['state'],$stopped['reason']], 'A changed delegation closes the request before sending');
+    same($stopped['reason'], $read($d,$ref)['reason'], 'The batch preserves the dispatch refusal');
     same(0, count(array_filter($state->calls, fn($call)=>$call[0]==='SetHosts')), 'No write on delegation change');
     same($stopped, DnsChanges::submit($user, $d->id, $ref, $inactive), 'Recover the original refusal');
     same('reference_conflict', DnsChanges::submit($user, $d->id, $ref, $change)['reason'], 'A different approved delegation cannot reuse the reference');
@@ -101,6 +108,8 @@ $management->run($waiting['operation_id'], $driver);
 $confirmed = $status();
 same(['state'=>'confirmed','reason'=>null,'operation_id'=>$waiting['operation_id']], $confirmed, 'Registrar readback confirmed the operation');
 same($confirmed, $send($change), 'An exact replay survives its own changed list');
+$original = $read($d,$reference);
+same(['confirmed','change',true], [$original['state'],$original['action'],$original['in_use']], 'The saved result identifies the approved edit');
 same(['mail'=>'  preserve me  ','www'=>'192.0.2.2'], array_column($state->dns, 'address', 'name'), 'Only the approved record changed on the wire');
 $management->run($waiting['operation_id'], $driver);
 same(1, count(array_filter($state->calls, fn($call)=>$call[0]==='SetHosts')), 'The write happened once');
@@ -115,6 +124,7 @@ ObservationRecords::save($elsewhere, ['dns'=>['state'=>'complete','records'=>[]]
 $another = DnsChanges::preview($user, $elsewhere->id, null, $after)['token'];
 same('reference_conflict', DnsChanges::submit($user, $elsewhere->id, $reference, $another)['reason'], 'One reference is bound to one domain');
 same(0, $elsewhere->operations()->where('action','dns')->count(), 'No second operation');
+same($read($elsewhere,$key()), $read($elsewhere,$reference), 'A reference for a different owned domain looks absent');
 $state->name = $d->domain;
 $save([$txt, array_replace($a, ['address'=>'192.0.2.2'])]);
 
@@ -132,6 +142,7 @@ same('succeeded', $management->run($page->id, $driver)->state, 'The queued page 
 same($before['value'], array_column($state->dns, 'address', 'name')['www'], 'The ordinary edit reached the registrar');
 expect(!in_array('GetDNS', array_column($state->calls, 0), true), 'An ordinary save needs no additional delegation read');
 same($confirmed, $status(), 'The first reference still describes its own request');
+same($original, $read($d,$reference), 'Changing delegation later cannot change which zone the approval affected');
 $answers($nameservers);
 $state->ns = $nameservers;
 foreach (['refused'=>'refused', 'SetHosts'=>'unknown'] as $fault=>$expected) {
@@ -143,6 +154,7 @@ foreach (['refused'=>'refused', 'SetHosts'=>'unknown'] as $fault=>$expected) {
     $calls = $state->calls;
     $result = DnsChanges::status($user, $d->id, $ref);
     same($expected, $result['state'], 'Distinguish registrar refusal from an unanswered write');
+    same('delete', $read($d,$ref)['action'], 'An unresolved deletion still identifies what was asked for');
     if ($expected === 'refused') { same('management_provider_refused', $result['reason'], 'The refusal has a reason'); }
     same($calls, $state->calls, 'Reading an outcome sends nothing');
 }
@@ -163,6 +175,11 @@ expect(is_int($independent['operation_id']) && $independent['operation_id'] !== 
 same($independent, DnsChanges::status($other, $peer->id, $reference), 'The second owner recovers the queued edit');
 same($confirmed, $status(), 'The first owner still recovers the confirmed edit');
 same('not_owner', DnsChanges::status($other, $d->id, $reference)['reason'], 'Knowing a reference gives no access to another domain');
+$peerResult = DomainChanges::statuses($other, [$request($peer,$reference)])[$reference];
+same(['waiting','add',$independent['operation_id']], [$peerResult['state'],$peerResult['action'],$peerResult['operation_id']],
+    'The second owner sees the second operation even with the same reference');
+same($read($peer,$key()), $read($peer,$reference), 'Even a real reference reveals nothing about a domain outside the account');
+same($original, $read($d,$reference), 'The first owner sees only the first operation');
 
 // An accepted staff change loses its authority before a worker starts.
 require_once __DIR__.'/Support/staff-panel.php';
@@ -192,5 +209,46 @@ $autoRef = $key();
 same('confirmed', $auto->submit($user, $user->id, $elsewhere->id, $autoRef, $off['token'])['state'], 'The same domain can have its own billing change');
 same('reference_conflict', $queue($autoRef)['reason'], 'A billing reference cannot queue a staff DNS change');
 same('invalid_preview', $auto->submit($user, $user->id, $elsewhere->id, $key(), $token)['reason'], 'A DNS token cannot approve billing');
+
+// A page of distinct retained receipts and management requests. A lookup may never read the registrar.
+$calls = $state->calls;
+$page = [$request($d,$reference), $request($elsewhere,$autoRef,'auto_renew'), $request($elsewhere,$ref)];
+$expected = [$reference=>$original, $autoRef=>$auto->status($user,$user->id,$elsewhere->id,$autoRef),
+    $ref=>$dns->status($user,$user->id,$elsewhere->id,$ref)];
+DB::transaction(static function () use (&$page, &$expected, $request, $user, $elsewhere, $autoRef, $key): void {
+    while (count($page) < 300) {
+        $reference = $key();
+        $page[] = $request($elsewhere,$reference,'auto_renew');
+        $change = new ChangeReference($user->id, $reference);
+        $event = Audit::append($elsewhere->id, 'owner_auto_renew', ['actor_id'=>$user->id, 'checked'=>$key(),
+            'reference'=>$change->hex, 'data'=>['enabled'=>false]], $change->eventKey, 'domain', $user->id);
+        $expected[$reference] = array_replace($expected[$autoRef], ['event_id'=>$event]);
+    }
+});
+$queries = static function (int $count) use ($user,$page,$expected) {
+    DB::enableQueryLog(); DB::flushQueryLog();
+    $rows = DomainChanges::statuses($user,array_slice($page,0,$count));
+    $n = count(DB::getQueryLog()); DB::disableQueryLog();
+    same(array_slice($expected,0,$count,true), $rows, 'domain.checked-statuses: Each reference keeps its own receipt and outcome');
+    return $n;
+};
+same($queries(1), $queries(300), 'A mixed page has the same query count as one confirmed DNS edit');
+same([$reference=>$original], DomainChanges::statuses($user, [$page[0],$page[0]]), 'Repeated lookups use the same key');
+same([], DomainChanges::statuses($user, []), 'An empty page needs no results');
+same('invalid_reference', $read($d,'bad')['reason'], 'The lookup refuses invalid references');
+try { DomainChanges::statuses($user,[$page[0],$request($elsewhere,$reference)]); throw new RuntimeException('Ambiguous reference allowed'); }
+catch (InvalidArgumentException) {}
+while (count($page) < 1000) { $page[] = $request($d,$key()); }
+same(1000, count(DomainChanges::statuses($user,$page)), 'The largest allowed batch includes missing entries');
+try { DomainChanges::statuses($user,[...$page,$request($d,$key())]); throw new RuntimeException('Oversized batch allowed'); }
+catch (InvalidArgumentException) {}
+same($calls, $state->calls, 'Checking references never reaches the registrar');
+// Old encrypted requests had no record summary. The registrar's current delegation cannot supply it.
+$operation = $d->operations()->findOrFail($original['operation_id']);
+$policy = $operation->policy;
+unset($policy['management']['checked_record']);
+$operation->policy = $policy;
+DB::table('domains_operations')->where('id',$operation->id)->update(['policy'=>$operation->getAttributes()['policy']]);
+same(array_diff_key($original,['action'=>true,'in_use'=>true]), $read($d,$reference), 'An older confirmation remains valid without qualifiers');
 $nativeSuccessful=true;
 echo "checked-dns-change-test.php passed\n";

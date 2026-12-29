@@ -237,6 +237,25 @@ reason with `Contracts\ChangeReason::from`. Follow `next` to correct input, prev
 open the domain page (`domain_page`), check status, investigate a reference conflict or stop for
 denied access. A missing result proves nothing. The host retains any refusal before admission.
 
+For one owner's page, pass up to 1,000 requests to `DomainChanges::statuses($owner, $requests)`.
+Each entry has an integer `domain_id`, a `kind` of `dns`, `nameservers`, `auto_renew` or `renew_now`,
+and the original `reference`. The result maps each supplied reference to the same answer as `status`.
+One reference can name only one kind and domain in a call. The read uses local rows and up to
+five queries for the page. The owner must still own the domain, service and order.
+
+Use both `state` and `reason`. A matching receipt gives `confirmed`, including a cold event.
+A management change can be `waiting`, `sent` pending readback, `refused` or `unknown` with an
+operation id while the outcome remains unresolved. An unknown result with `reason=no_request`
+means no matching record is visible. This includes an erased receipt and a reference for
+another owner or domain. Losing access to the domain itself gives `not_owner` for every reference.
+Unreadable evidence gives `outcome_unavailable`. Never submit again to resolve any of these cases.
+
+When recorded, a DNS result gives the approved `action` (`add`, `change` or `delete`) and `in_use`.
+False means the edit concerned saved records outside the active delegation. An Auto-renew receipt
+gives `enabled`. If the switch applied to later years only, `renewal_step` records the advice at
+approval (`renew_now` or `support`). Older receipts can lack these qualifiers. Check current
+eligibility separately before offering a new order.
+
 ### Checked nameservers
 
 Use `DomainChanges::Nameservers` with `['nameservers'=>['ns1.example.net','ns2.example.net']]`.

@@ -91,6 +91,8 @@ same('billing_changed', $approve($late)['reason'], 'Manual order availability is
 fixtureRules($server, ['early_renewal'=>true]);
 $standing = [Invoice::count(),$cash()];
 same('confirmed', $approve($late)['state'], 'Future renewals are enabled');
+$later = DomainChanges::statuses($user, [['kind'=>'auto_renew','domain_id'=>$near->id,'reference'=>$nearRef]])[$nearRef];
+same([true,'renew_now'], [$later['enabled'],$later['renewal_step']], 'A recovered switch still says that this term needs its own order');
 try { $billing->invoice($near->id); throw new RuntimeException('Scheduled billing should be outside its calendar'); }
 catch (\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $error) {
     same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::OutsideCalendar, $error->reason, 'The ordinary scan cannot invoice this term');

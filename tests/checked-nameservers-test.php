@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Contracts\DomainChanges;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementPayload, OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 
@@ -116,6 +117,7 @@ same($queue, $send($ref, $token, $editor), 'A lost response cannot duplicate the
 same('reference_conflict', DomainChanges::Dns->status($user, $user->id, $d->id, $ref)['reason'], 'Status checks the kind');
 $run($queue);
 $confirmed = $status($ref);
+$finished = $ref;
 same(['confirmed',$outside,1], [$confirmed['state'],$state->ns,$writes()], 'The registrar readback confirms one change');
 same($confirmed, $send($ref, $token, $editor), 'A duplicate after readback needs no new inventory or write');
 $entry = domainHistory($d->fresh(), Reader::Staff, 'nameservers')[0];
@@ -137,6 +139,14 @@ $run($queue);
 same(['unknown',2], [$status($ref)['state'],$writes()], 'A lost send result stays unknown');
 $state->fault = '';
 $calls = $state->calls;
+EventRetention::tick($clock->now()->modify('+4 years')->getTimestamp());
+$absent = $key();
+$rows = DomainChanges::statuses($user, array_map(static fn($key) =>
+    ['kind'=>'nameservers','domain_id'=>$d->id,'reference'=>$key], [$finished,$ref,$absent]));
+same([$confirmed,$status($ref)], [$rows[$finished],$rows[$ref]], 'Confirmed and unresolved sends both survive the retention sweep');
+same(['unknown',null,$queue['operation_id'],'no_request',null],
+    [$rows[$ref]['state'],$rows[$ref]['reason'],$rows[$ref]['operation_id'],$rows[$absent]['reason'],$rows[$absent]['operation_id']],
+    'A lost reply keeps its request, distinct from a reference that never reached the writer');
 same($status($ref), $send($ref, $move['token']), 'Duplicate submission recovers only the unresolved outcome');
 same($calls, $state->calls, 'Status and replay perform no registrar reads or writes');
 $run($queue);

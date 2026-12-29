@@ -34,18 +34,27 @@ final readonly class ChangeReference
 
     public static function eventKey(string $operationKey): string { return hash('sha256', $operationKey); }
 
-    /** With an approval the writer holds the owner row. Check both namespaces using current reads. */
-    public function event(string $kind, int $domain, ?int $actor = null, ?string $digest = null): ?array
+    /** Read only receipts belonging to this owner. The individual check still verifies the subject and kind. */
+    public static function events(int $owner, array $keys): array
+    {
+        return DB::table(Audit::TABLE)->where('owner_id', $owner)->whereIn('notice_key', $keys)->get()->keyBy('notice_key')->all();
+    }
+
+    /** A writer holds the owner row and always checks both namespaces using current reads. */
+    public function event(string $kind, int $domain, ?int $actor = null, ?string $digest = null, ?array $events = null): ?array
     {
         $writing = $digest !== null;
         if ($writing && Operation::where('operation_key', $this->operationKey)->lockForUpdate()->first()) {
             ChangeReason::ReferenceConflict->stop();
         }
-        $row = DB::table(Audit::TABLE)->where('notice_key', $this->eventKey)
+        $row = !$writing && $events !== null ? ($events[$this->eventKey] ?? null) : DB::table(Audit::TABLE)->where('notice_key', $this->eventKey)
             ->when($writing, static fn($q) => $q->lockForUpdate())->first();
-        if (!$row || (!$writing && $row->kind === 'expired')) { return null; }
-        if ($row->subject_type !== 'domain' || (int)$row->subject_id !== $domain || (int)$row->owner_id !== $this->owner
-            || !in_array($row->kind, [$kind,'cold:'.$kind], true)) { ChangeReason::ReferenceConflict->stop(); }
+        if (!$row) { return null; }
+        if ($row->kind === 'expired' || $row->subject_type !== 'domain' || (int)$row->subject_id !== $domain || (int)$row->owner_id !== $this->owner) {
+            if ($writing) { ChangeReason::ReferenceConflict->stop(); }
+            return null;
+        }
+        if (!in_array($row->kind, [$kind,'cold:'.$kind], true)) { ChangeReason::ReferenceConflict->stop(); }
         try { $entry = Audit::details($row); }
         catch (\DomainException) { ChangeReason::OutcomeUnavailable->stop(); }
         if (!is_string($entry['checked'] ?? null) || ($entry['actor_id'] ?? null) !== (int)$row->actor_id

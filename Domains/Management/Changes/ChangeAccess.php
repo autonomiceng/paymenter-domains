@@ -22,8 +22,11 @@ final class ChangeAccess
             if ($lookup) { return Domain::findOrFail($id); }
             self::permission($viewer);
         }
-        return Domain::whereKey($id)->where('user_id', $owner)->nativeOwner($owner)->firstOrFail();
+        return self::owned($owner)->whereKey($id)->firstOrFail();
     }
+
+    public static function owned(int $owner): \Illuminate\Database\Eloquent\Builder
+    { return Domain::where('user_id', $owner)->nativeOwner($owner); }
 
     /** The writer supplies the user and role from HoldingLocks, even on a replay. */
     public static function permission(?User $staff, ?string $extra = null): void
