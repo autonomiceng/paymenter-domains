@@ -165,19 +165,20 @@ $state->ns = $inside;
 $management->reconcile($queue['operation_id'], $driver);
 same(['confirmed',3], [$status($ref)['state'],$writes()], 'Only the approved set confirms on readback');
 
-$state->glue[$child] = '3fff:1::abcd';
+// Quad9 resolver addresses are compared offline. No queries are sent.
+$state->glue[$child] = '2620:fe::fe';
 $save();
 $hosts = [$child,$outside[1]];
 $switch = $preview($hosts);
 same('preview', $switch['state'], 'A child nameserver with IPv6 glue can be approved');
-$state->glue[$child] = '3FFF:1::ABCE';
+$state->glue[$child] = '2620:FE::9';
 $run($send($ref = $key(), $switch['token']));
 same(['nameservers_glue',3], [$status($ref)['reason'],$writes()], 'A different IPv6 address stops the switch');
-$state->glue[$child] = '3fff:0001:0000:0000:0000:0000:0000:abcd';
+$state->glue[$child] = '2620:00fe:0000:0000:0000:0000:0000:00fe';
 $save();
 $queued = $send($ref = $key(), $switch['token']);
 same('waiting', $queued['state'], 'Expanding the same saved IPv6 address keeps the approval current');
-$state->glue[$child] = '3FFF:1::ABCD';
+$state->glue[$child] = '2620:FE::FE';
 $run($queued);
 same(['confirmed',4,$hosts], [$status($ref)['state'],$writes(),$state->ns], 'An uppercase reply for the approved IPv6 address allows one switch');
 

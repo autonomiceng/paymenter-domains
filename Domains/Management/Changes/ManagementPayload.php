@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
+use Symfony\Component\HttpFoundation\IpUtils;
 class ManagementPayload
 {
     /** SHA-1, SHA-256 and SHA-384 digests in hex characters (RFCs 4034, 4509, 6605). */
@@ -70,13 +71,16 @@ class ManagementPayload
     }
     public static function publicIp(#[\SensitiveParameter] string $ip): void
     {
-        $b = filter_var($ip, FILTER_VALIDATE_IP) ? @inet_pton($ip) : false;
-        if ($b === false) { throw new \DomainException('Invalid glue address.'); }
-        $ranges = strlen($b) === 4 ? ['0.0.0.0/8','10.0.0.0/8','100.64.0.0/10','127.0.0.0/8','169.254.0.0/16','172.16.0.0/12','192.0.0.0/24','192.0.2.0/24','192.168.0.0/16','198.18.0.0/15','198.51.100.0/24','203.0.113.0/24','224.0.0.0/3']
-            : ['::/127','::ffff:0:0/96','64:ff9b::/96','64:ff9b:1::/48','100::/64','2001:db8::/32','2001::/23','fc00::/7','fe80::/10','ff00::/8'];
-        foreach ($ranges as $range) { [$network, $bits] = explode('/', $range); $n = inet_pton($network); $bytes = intdiv((int) $bits, 8); $rest = (int) $bits % 8;
-            if (strncmp($b, $n, $bytes) === 0 && ($rest === 0 || ((ord($b[$bytes]) ^ ord($n[$bytes])) & (0xFF << (8 - $rest)) & 0xFF) === 0)) { throw new \DomainException('Glue requires a public address.'); }
-        }
+        if (!filter_var($ip, FILTER_VALIDATE_IP)) { throw new \DomainException('Invalid glue address.'); }
+        $ranges = str_contains($ip, ':') ? [
+            '::/127', '::ffff:0:0/96', '64:ff9b::/96', '64:ff9b:1::/48', '100::/64',
+            '2001:db8::/32', '2001::/23', '3fff::/20', 'fc00::/7', 'fe80::/10', 'ff00::/8',
+        ] : [
+            '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16',
+            '172.16.0.0/12', '192.0.0.0/24', '192.0.2.0/24', '192.168.0.0/16', '198.18.0.0/15',
+            '198.51.100.0/24', '203.0.113.0/24', '224.0.0.0/3',
+        ];
+        if (IpUtils::checkIp($ip, $ranges)) { throw new \DomainException('Glue requires a public address.'); }
     }
     public static function canonical(string $kind, #[\SensitiveParameter] array $rows): array
     {
