@@ -5,7 +5,10 @@ require_once __DIR__.'/Support/operation-row.php';
 require __DIR__.'/Support/acquisition-retirement.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Illuminate\Support\Facades\Auth;
+use App\Models\Gateway;
+use Illuminate\Support\Facades\{Auth, DB, Log};
+use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
 // Match the installed after-commit wake used by the original modal scenarios.
 AcquisitionRetirement::boot();
@@ -25,6 +28,33 @@ $cases['success']=static function()use($fixture):void{extract($fixture);
     $paid=$new(placeholderComFixtureName('unpaid-refusal-placeholder.com'));Auth::login($staff);
     Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$paid->domain_id])->assertActionDoesNotExist('retire_unpaid');
     $viewOnly=staffUser(['admin.domains.view']);Livewire\Livewire::actingAs($viewOnly)->test($pageClass,['record'=>$paid->domain_id])->assertActionDoesNotExist('retire_unpaid');
+};
+$cases['removed-gateway']=static function()use($fixture,$retirement,$clock,$user):void{extract($fixture);
+    $order=$new(placeholderComFixtureName('removed-gateway-placeholder.com'),false);
+    $other=$new(placeholderComFixtureName('removed-gateway-transfer-placeholder.com'),false,action:'transfer');
+    $account=Account::where('server_id',$order->server_id)->sole();
+    DB::table('domains_operations')->where('id',$order->id)->update(['created_at'=>$clock->now()->modify('-2 hours')]);
+    DB::table('migrations')->insert(['migration'=>StripeGateway::INSTALL_MIGRATION,'batch'=>1]);
+    $gateway=Gateway::create(['name'=>'Synthetic','extension'=>'AeStripe','type'=>'gateway','enabled'=>false]);
+    $warnings=[];
+    Log::listen(static function($event)use(&$warnings):void{
+        if(($event->context['producer']??null)==='acquisition_retirement'){$warnings[]=$event->context['reason'];}
+    });
+    $retirement->expireUnpaid($account);
+    StoredWait::unpaid($order,'pending')->check('A disabled gateway with missing files still blocks expiry');
+    commerceReject(fn()=>$retirement->retire($other->domain_id,owner:$user));
+    StoredWait::codeBeforePayment($other)->check('An unreadable gateway keeps the transfer code');
+    $page=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$order->domain_id])->mountAction('retire_unpaid');
+    $refused=submitStaffAction($page,['reason'=>'Cancel the unpaid order']);
+    $gateway->delete();
+    $retirement->expireUnpaid($account);
+    $retirement->retire($other->domain_id,owner:$user);
+    foreach([$order,$other] as $op){
+        same(['cancelled',null],[$op->domain->fresh()->status,$op->domain->fresh()->reservation_name],'Removal allows native unpaid closure');
+    }
+    $refused->assertNotified(Filament\Notifications\Notification::make()
+        ->danger()->title("Couldn't cancel order")->body("Payments couldn't be checked. Repair the AE Stripe extension and try again."));
+    same(['ae_stripe_repair_required'],$warnings,'Expiry identifies the extension to repair');
 };
 // Both unpaid acquisition actions explain registrar evidence and other requests without blaming one cause.
 foreach(['register','transfer'] as $action){foreach(['provider','sibling'] as $cause){

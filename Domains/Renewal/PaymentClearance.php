@@ -19,7 +19,7 @@ final class PaymentClearance
     {
         $row = null;
         try {
-            $row = StripeGateway::discover()[0] ?? null;
+            $row = StripeGateway::clearanceRow();
             return new self($user, $row === null ? null : (int) $row->id, $row ? StripeGateway::checked($row) : null);
         } catch (\Throwable $e) {
             if (MoneyDecisions::contention($e)) { throw $e; }
@@ -27,10 +27,18 @@ final class PaymentClearance
         }
     }
 
-    private static function unavailable(\Throwable $e): never
+    private static function unavailable(\Throwable $e, bool $unreadable = true): never
     {
         if (MoneyDecisions::contention($e)) { throw $e; }
-        throw new PaymentClearanceFailure(previous: $e);
+        throw new PaymentClearanceFailure(previous: $e, unreadable: $unreadable);
+    }
+
+    private function refresh(): self
+    {
+        $fresh = self::configured($this->user);
+        if ($fresh->failure) { self::unavailable($fresh->failure); }
+        if (!$fresh->owner || $fresh->row !== $this->row) { throw new PaymentClearanceFailure; }
+        return $fresh;
     }
 
     private function decide(\Closure $work, ?PaymentClearanceFailure &$demand = null): mixed
@@ -77,15 +85,12 @@ final class PaymentClearance
             }
             $clear = true;
             foreach ($invoices as $invoice) {
-                $fresh = self::configured($user);
-                if (!$fresh->owner || $fresh->row !== $scope->row) { throw new PaymentClearanceFailure; }
+                $fresh = $scope->refresh();
                 try { if (!$fresh->owner->cancel($invoice)) { $clear = false; } }
-                catch (\Throwable $error) { self::unavailable($error); }
+                catch (\Throwable $error) { self::unavailable($error, unreadable: false); }
             }
             if (!$clear) { throw $e; }
-            $fresh = self::configured($user);
-            if (!$fresh->owner || $fresh->row !== $scope->row) { throw new PaymentClearanceFailure; }
-            return $fresh->decide($work);
+            return $scope->refresh()->decide($work);
         }
     }
 

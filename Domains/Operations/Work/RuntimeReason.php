@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Work;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
+use Paymenter\Extensions\Servers\Domains\Renewal\{Execution\RenewalRefused, PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 /** Closed vocabulary only: never derive a diagnostic from an exception message. */
@@ -27,6 +27,7 @@ enum RuntimeReason: string
     public static function failure(\Throwable $e): string
     {
         return match(true){
+            PaymentClearanceFailure::needsRepair($e)=>'ae_stripe_repair_required',
             $e instanceof EnomSendRefused=>'enom_test_call_cap',
             $e instanceof WriteHeld=>$e->reason,
             $e instanceof RenewalRefused=>$e->reason->value,

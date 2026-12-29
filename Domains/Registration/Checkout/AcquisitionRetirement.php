@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
-use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDiagnostics, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
@@ -51,6 +51,7 @@ final readonly class AcquisitionRetirement
         try {
             return $staff ? MoneyDecisions::staffStep($work, PaymentClearance::transaction($user)) : PaymentClearance::run($user, $work);
         } catch (PaymentClearanceFailure $e) {
+            if ($staff && $e->unreadable) { throw new StaffReviewRefused(PaymentClearanceFailure::REPAIR, 0, $e); }
             throw new \DomainException($e->openInvoices === null ? UnpaidAcquisitionProof::UNPROVEN : UnpaidAcquisitionProof::PAYMENT_SEEN, 0, $e);
         }
     }
@@ -325,7 +326,7 @@ final readonly class AcquisitionRetirement
                 ||(!$d->operations()->whereIn('action',['register','transfer'])->whereIn('invoice_id',Invoice::select('id')->where('status','cancelled'))->exists()
                     &&$service->status!=='cancelled'&&!($service->status==='pending'&&$service->created_at<$this->clock->now()->modify('-'.max(0,(int)config('settings.cronjob_order_cancel',7)).' days')))){return;}
             try{$this->retire($id);}catch(\DomainException){$this->askStaff($d);}
-        }catch(\Throwable $e){Log::warning('Domains acquisition retirement deferred.',['domain_id'=>$id,'exception_class'=>$e::class]);}
+        }catch(\Throwable $e){Log::warning('Domains acquisition retirement deferred.',['domain_id'=>$id,'exception_class'=>$e::class,'reason'=>RuntimeReason::failure($e)]);}
     }
 
     private static function closedOrder(Invoice $invoice): bool
@@ -343,7 +344,7 @@ final readonly class AcquisitionRetirement
             $id=(int)$invoice->id;
             DB::afterCommit(static function()use($id):void {
                 try{app(self::class)->closeUnpaid($id,PayCheck::notice('cancelled'));app(RenewalCycles::class)->closeEarlyCancelled($id);}
-                catch(\Throwable $e){Log::warning('Domains invoice closure deferred.',['invoice_id'=>$id,'exception_class'=>$e::class]);}
+                catch(\Throwable $e){Log::warning('Domains invoice closure deferred.',['invoice_id'=>$id,'exception_class'=>$e::class,'reason'=>RuntimeReason::failure($e)]);}
             });
         });
         Service::updated(static function(Service $s):void {

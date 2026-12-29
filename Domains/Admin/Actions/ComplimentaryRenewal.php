@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Actions;
+use Paymenter\Extensions\Servers\Domains\Renewal\PaymentClearanceFailure;
 use Filament\Actions\Action;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale;
@@ -56,7 +57,14 @@ final class ComplimentaryRenewal
                     if(!$term||json_encode($terms)!==($data['seen']??null)){throw new OwnerFormStale;}
                     app(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::class)->complimentary((int)$d->id,Auth::user(),$term['years'],new \Paymenter\Extensions\Servers\Domains\Data\Money($term['cost'],'USD'),'staff_complimentary_renewal');
                     \Filament\Notifications\Notification::make()->success()->title('Renewal queued')->send();
-                } catch(\Throwable $error){\Filament\Notifications\Notification::make()->danger()->title('Could not renew')->body(UnexpectedError::explain($error,'free renewal',$d->id,$error instanceof OwnerFormStale?OwnerFormStale::AGAIN:'Reload the domain and check its renewal terms and registrar cost.'))->send();}
+                } catch(\Throwable $error){
+                    $reason=match(true){
+                        $error instanceof OwnerFormStale=>OwnerFormStale::AGAIN,
+                        PaymentClearanceFailure::needsRepair($error)=>PaymentClearanceFailure::REPAIR,
+                        default=>'Reload the domain and check its renewal terms and registrar cost.',
+                    };
+                    \Filament\Notifications\Notification::make()->danger()->title('Could not renew')->body(UnexpectedError::explain($error,'free renewal',$d->id,$reason))->send();
+                }
             });
     }
 }

@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Money;
 use App\Helpers\ExtensionHelper;
 use App\Models\{Gateway, Invoice, User};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Gateways\AeStripe\{Contracts\ReceiptOwner, Contracts\RenewalCalendar, ReceiptPresence};
+use Paymenter\Extensions\Gateways\AeStripe\{AeStripe, Contracts\ReceiptOwner, Contracts\RenewalCalendar, ReceiptPresence};
 /** The configured receipt owner, not a gateway capability protocol. */
 final readonly class StripeGateway
 {
@@ -15,6 +15,16 @@ final readonly class StripeGateway
     public static function known(?Gateway $row): bool { return $row?->extension===self::EXTENSION; }
     public static function discover(bool $deleted=true): array
     { return Gateway::query()->when($deleted,fn($q)=>$q->withTrashed())->where('extension',self::EXTENSION)->orderBy('id')->with('settings')->limit(1)->get()->all(); }
+    /** Only unpaid closure and replacement may disregard a deleted gateway whose code has also been removed. */
+    public static function clearanceRow(): ?Gateway
+    {
+        $row = self::discover()[0] ?? null;
+        if ($row?->trashed() && !interface_exists(ReceiptOwner::class) && !class_exists(AeStripe::class)) {
+            // A later installation, even disabled, still needs its payment records checked.
+            return self::discover(false)[0] ?? null;
+        }
+        return $row;
+    }
     /** AE's own check of its live settlement listener and invoice hook. False when AE source is missing. */
     public static function paidGateBooted(): bool
     { return class_exists(ReceiptPresence::class) && ReceiptPresence::settlementGuardActive(); }

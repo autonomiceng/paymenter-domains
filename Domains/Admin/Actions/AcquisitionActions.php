@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Actions;
+use Paymenter\Extensions\Servers\Domains\Renewal\PaymentClearanceFailure;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Filament\Actions\Action;
 use Filament\Forms\Components\{Hidden,Textarea};
@@ -22,6 +23,7 @@ final class AcquisitionActions
     public const DESCRIPTION='Closes the unpaid order and releases the domain name.';
     /** Service refusals => the dialog's failure line. Unknown refusals get the generic line. */
     private const FAILURES=[
+        PaymentClearanceFailure::REPAIR=>PaymentClearanceFailure::REPAIR,
         StaffHoldingReview::STAFF_REQUIRED=>"You don't have permission to cancel orders.",
         MoneyDecisions::BUSY=>MoneyDecisions::BUSY,
         AcquisitionRetirement::REASON_REQUIRED=>'Enter a reason.',

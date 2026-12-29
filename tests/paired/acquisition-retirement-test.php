@@ -64,6 +64,8 @@ same($count + 1, Invoice::count(), 'Only the cleared invoice gets a replacement 
 $sentOrder = $new(placeholderComFixtureName('recent-payment-placeholder.com'), false);
 $recent = $attempt($sentOrder, 'requires_confirmation');
 Attempt::claim($user, $recent, 1, []);
+// Paymenter has deleted the gateway, but its installed code still knows about the attempt.
+$gatewayRow->delete();
 foreach ([1, 2] as $visit) {
     same(['invoice'=>null, 'also'=>[]], $retirement->closeUnpaid($recent->id, PayCheck::notice('expired')),
         'A recent payment cannot be cancelled or replaced');

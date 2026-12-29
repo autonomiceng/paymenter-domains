@@ -12,6 +12,11 @@ too, because AE can hold a payment before any native row shows it. Domains check
 registration or transfer and before closing or replacing renewal debt. If a payment is open, `Renewal/PaymentClearance`
 rolls back the decision and asks AE to clear the invoice outside the locks. Only a clear answer allows a fresh decision
 under the locks. A successful payment, funds in flight or an unavailable answer leaves the order in place.
+
+For unpaid closure and replacement, deleting the gateway in Paymenter and removing its files leaves only the native
+payment checks. If the files remain, Domains still checks the deleted gateway for outstanding payments. If a configured
+gateway, even a disabled one, is missing its code or cannot read its records, the order stays open. Staff see a request
+to repair AE Stripe and the background job reports `ae_stripe_repair_required`.
 Domains checks for lost disputes separately, holding the account and retaining recovery when a loss can be read.
 
 If a locked Close needs a card share, Domains rolls it back, checks each receipt's owner outside the locks, then retries
