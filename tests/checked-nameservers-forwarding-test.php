@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Contracts\DomainChanges;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 
-$setup('checked-forward', [], ['ns1.namesilo.com','ns2.namesilo.com']);
+$setup('checked-forward', [], ['ns1.example.org','ns2.example.org']);
 $wire->fault = 'down';
 $url = 'https://example.net/';
 $ms->info = ['traffic_type'=>'Forwarded','forward_url'=>$url];

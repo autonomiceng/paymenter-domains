@@ -52,7 +52,7 @@ final class RegistrarRegistry
         if (Profiles::of($registrar)?->ipv4GlueOnly) { return implode(', ',Glue::addresses($input)); }
         $ip=ManagementPayload::text($input,64);
         ManagementPayload::publicIp($ip);
-        return strtolower($ip);
+        return inet_ntop(inet_pton($ip));
     }
     public static function observationCapabilities(string $registrar, bool $extended=false): array
     {
