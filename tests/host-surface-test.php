@@ -147,13 +147,15 @@ same('preview', $preview['state'], 'The owner can preview an addition');
 expect(is_string($preview['token']) && $preview['token'] !== '', 'The token is a nonempty string');
 $change = $preview['change'];
 $has('DNS preview() change', $change, 'domain', 'before', 'after', 'in_use', 'ttl_seconds');
-same([$domain->domain, null, $record['value'], true, null],
-    [$change['domain'], $change['before'], $change['after']['value'], $change['in_use'], $change['ttl_seconds']],
+same([$domain->domain, null, $record['type'], $record['name'], $record['value'], true, null],
+    [$change['domain'], $change['before'], $change['after']['type'], $change['after']['name'], $change['after']['value'],
+        $change['in_use'], $change['ttl_seconds']],
     'The host sees an addition to the active list without a reported TTL');
 
 // A host gets the same refusal shape on all three calls when the user does not own the domain.
 $reference = bin2hex(random_bytes(32));
-$has('DNS preview()', DnsChanges::preview($staff, $domain->id, null, $record), 'state', 'reason');
+$refused = DnsChanges::preview($staff, $domain->id, null, $record);
+same(['refused', 'not_owner'], [$refused['state'], $refused['reason']], 'Staff cannot preview a change as the owner');
 $has('DNS submit()', DnsChanges::submit($staff, $domain->id, $reference, ''), 'state', 'operation_id', 'reason');
 $has('DNS status()', DnsChanges::status($staff, $domain->id, $reference), 'state', 'operation_id', 'reason');
 
