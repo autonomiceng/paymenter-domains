@@ -1,26 +1,33 @@
-# Domains extension work
+# Domains for Paymenter
 
-One MIT Paymenter server extension that sells and manages domains through Enom and NameSilo.
+This MIT extension sells and manages domains through Enom and NameSilo. Follow [CONTRIBUTING](CONTRIBUTING.md)
+for scope, commits, attribution and pull requests. Report vulnerabilities through [SECURITY](SECURITY.md).
 
-## Where code lives
+## Before changing code
 
-- `Domains/` is the runtime. [Layout](docs/design/layout.md) names the feature folder that owns each kind of
-  code. Put every class in the folder that owns its job, never in a shared `Services/` folder.
-- Provider protocols live in `Domains/Registrars/<Provider>/`. The wire clients in `Registrars/<Provider>/Api/`
-  name only their own namespace and the shared types listed in `tests/test_registrar_api_imports.py`.
-  Other code reaches providers through `Registrars/Dispatch/` and shares types in `Registrars/Contract/`.
-- AE Stripe is resolved and called only through `Domains/Money/StripeGateway.php` (checked by `tests/test_stripe_boundary.py`).
-- A directory under `Domains/` holds at most 40 PHP files of its own (`tests/test_directory_sizes.py`, no exceptions). Split a full
-  folder by job and add the new folder to the layout guide.
-- `tests/registrar-reverse-imports.json` lists direct provider references and can only shrink. Call
-  `Registrars/Dispatch/` instead of adding an entry.
-- Literal exception-message matches and silent Throwable catch-alls may only decrease (tests/test_failure_patterns.py).
-- Offline tests are in `tests/`, development tools in `scripts/`, design notes in `docs/design/`.
-- The [data model](docs/design/data-model.md) covers table owners, times, encryption, settings and lock order.
+- Read the [extension conventions](docs/paymenter-extension-conventions.md#keeping-paymenter-upgradable).
+  Keep Paymenter, its schema, gateways and themes as shipped. Do not use container rebinding, route remaps, global hooks
+  and version gates so Paymenter can upgrade independently.
+- Use native [services and invoices](docs/design/native-lifecycle.md). Preserve invoice history and complimentary
+  renewal cycles. Give each domain one renewal authority. Verify funding for the term and current ownership before
+  spending. Resolve an unknown order outcome before sending again.
+- Work offline with synthetic fixtures. Keep credentials, customer data, transfer codes, raw replies and private
+  `.local/` files out of commits and packages. Authenticated provider calls, funding, staging or production access,
+  deployments, migrations and releases require explicit permission. Claim only what you verified.
+
+## Where code goes
+
+Follow the [layout](docs/design/layout.md) under `Domains/`. Group classes by job. Keep shared services out of a catch-all folder. Split and document a directory
+before it exceeds 40 direct PHP files. Only `Domains/Money/StripeGateway.php` resolves or calls AE Stripe.
+
+Under `Domains/Registrars/`, reach providers through `Dispatch/` and share types in `Contract/`. Each provider's
+`Api/` may reference only itself and [allowed types](tests/test_registrar_api_imports.py). Shrink existing exceptions
+as you work. Never add direct provider references, [literal exception-message matches or silent Throwable catch-alls](tests/test_failure_patterns.py).
 
 ## Build and test
 
-Read [testing](docs/testing.md) for Linux prerequisites, receipts and optional AE Stripe coverage. From the repository root run
+Read [testing](docs/testing.md) for Linux prerequisites, optional AE Stripe coverage and receipts. From the root,
+bootstrap after cloning or changing pins. Only bootstrap downloads dependencies. The build verifies the ZIP and manifest in a fresh `dist/`.
 
 ```sh
 python3 scripts/bootstrap.py --download
@@ -28,83 +35,21 @@ python3 scripts/test.py --all
 python3 scripts/build.py
 ```
 
-Only bootstrap downloads dependencies. The build writes and verifies the ZIP and manifest in a fresh `dist/`.
-See the [release runbook](docs/release-runbook.md) before installing or upgrading.
+Before committing, run `python3 scripts/affected.py --files <changed paths>` for native tests. Repeat with
+`--suite <category>` for each affected category in `tests/suites.json`. Pass paths after each shard label to
+`python3 scripts/test.py --only <paths>`. Run MariaDB separately.
 
-Before a commit, run `python3 scripts/affected.py --files <changed paths>` for native tests. Add `--suite <category>`
-for each affected category in `tests/suites.json`. Pass the test paths after each shard label to
-`python3 scripts/test.py --only <paths>`. Run MariaDB paths separately.
+Check data, access, actions, status, links and money. Assert wording only for refusal reasons, escaping, consent,
+legal text and accessible names. Follow the [word list](docs/wording.md#words) on pages and in mail.
+Call a holding a domain.
 
-Check data and who sees it, actions, status, links, money, refusal reasons, escaping, consent, legal text and
-accessible names. Avoid assertions on other copy. Keep code names internal. Use [the word list](docs/wording.md#words)
-on pages and in mail. A holding is a domain.
+## Guides by change
 
-## Docs
-
-Read the relevant pages before changing code. Link to the owner of each rule.
-
-| Page | Read it when you |
-| --- | --- |
-| [README](README.md) | install the extension or turn on registrar writes |
-| [CONTRIBUTING](CONTRIBUTING.md) | open a pull request |
-| [SECURITY](SECURITY.md) | report a vulnerability |
-| [Domains/README](Domains/README.md) | look for the runtime entry points |
-| [Layout](docs/design/layout.md) | add, move or name a class, or change what a host panel or theme calls |
-| [Data model](docs/design/data-model.md) | change a table, an encrypted field, a setting store, a time column or a lock |
-| [Extension conventions](docs/paymenter-extension-conventions.md) | touch anything Paymenter owns |
-| [Native lifecycle](docs/design/native-lifecycle.md) | change how native services, invoices, cancellations or editors relate to domains |
-| [Testing](docs/testing.md) | run, choose, add or delete tests |
-| [Wording](docs/wording.md) | write words a customer or staff member reads |
-| [Runtime](docs/runtime.md) | change scheduling, workers, queues or what a theme reads |
-| [Release runbook](docs/release-runbook.md) | release, upgrade, roll back or change a deployment setting |
-| [Retention](docs/retention.md) | change what is kept or deleted, or customer deletion |
-| [NameSilo facts](docs/design/namesilo-provider-facts.md) | change any registrar behavior: confirmed facts, Enom and NameSilo differences, unchecked items |
-| [NameSilo API contract](docs/design/api-contract.md) | change a NameSilo command, field or reply code |
-| [Enom driver](docs/design/enom-driver.md) | change an Enom read, price or order check |
-| [Offer feeds](docs/design/offer-feeds.md) | change price syncs, terms, registry fields or closed TLDs |
-| [Catalogue quarantine](docs/design/catalogue.md) | change how an unusable price row is handled |
-| [Live approval](docs/design/live-activation.md) | change Registrar requests or Live site settings |
-| [Local account enrollment](docs/design/local-account-binding.md) | change how a NameSilo key is connected |
-| [NameSilo admitted transport](docs/design/namesilo-admitted-transport.md) | change how NameSilo requests are sent and counted |
-| [NameSilo TEST runtime](docs/namesilo-test-runtime.md) | set up or change NameSilo TEST |
-| [NameSilo profiles](docs/design/namesilo-profile-operations.md) | change NameSilo contact profiles |
-| [Transfers](docs/design/transfers.md) | change transfer checks, codes, sends or completion |
-| [Management](docs/design/management.md) | change a domain change: nameservers, contacts, lock, DNS, DS or glue |
-| [Management sequences](docs/design/management-sequence.md) | change one-record-at-a-time DNS or DS changes |
-| [NameSilo DNS](docs/design/namesilo-dns-primitives.md) and [DS](docs/design/namesilo-ds-primitives.md) | change NameSilo record reads or writes |
-| [Observation](docs/design/observation.md) | change scheduled registrar reads or record inventory |
-| [Receipt returns](docs/receipt-returns.md) | change refunds, account credit or AE Stripe returns |
-| [Complimentary accounts](docs/complimentary-accounts.md) | change free domains for a customer |
-| [Reminders](docs/design/reminders.md) | change customer notices or staff alerts |
-| [Staff settings](docs/design/staff-settings.md) | change New sales, late renewal, TLD prices or the card fee |
-| [Registrar balances](docs/design/registrar-balances.md) | change balance reads or the renewal forecast |
-| [Imports](docs/adoption.md), [preview](docs/design/adoption-preview.md), [NameSilo import](docs/design/namesilo-import.md) | change domain import |
-| [NameSilo adapter](Domains/Registrars/NameSilo/README.md) | change NameSilo reads, prices or order history |
-| [Phone library](Domains/Management/Contacts/Phone/README.md) | update the bundled phone number library |
-| [scripts](scripts/README.md), [tests](tests/README.md) | change a development tool or the test layout |
-
-## Provider and upgrade rules
-
-Before changing provider behavior, read [API contract](docs/design/api-contract.md) and
-[NameSilo facts and differences from Enom](docs/design/namesilo-provider-facts.md). Preserve unknown outcomes and acceptance gates. Before implementation, read
-[extension conventions](docs/paymenter-extension-conventions.md). Runtime, billing and UI integration require a
-scoped implementation task.
-
-Keep Paymenter core, authentication, bundled gateways and server integrations, themes and native schema upstream.
-Use native services and invoices. Registrar spending requires verified funding, current ownership and a resolved
-prior outcome. Preserve invoice history, complimentary renewal cycles and uncertain operations. Coexistence with
-another registrar must assign exactly one renewal authority per domain.
-
-Paymenter must stay upgradable without extension releases. Follow
-[Keeping Paymenter upgradable](docs/paymenter-extension-conventions.md#keeping-paymenter-upgradable): no container
-rebinding, native route remaps, global hooks or version gates.
-
-## Data and authority
-
-Provider credentials, customer and contact data, transfer codes and raw account responses belong in local private
-storage. Use synthetic public fixtures. Ignored `.local/` research files may exist in a maintainer checkout. Keep
-them out of commits and packages. Offline work is the default. Authenticated provider calls, account funding,
-staging or production access, deployments, migrations and releases need explicit task authority.
-
-Use the configured Git identity and signing settings. Preserve upstream copyright and contributor attribution when
-adapting MIT code. Public release claims must match actual evidence.
+| Change | Read first |
+|---|---|
+| Tables, encryption, settings, locks | [Data model](docs/design/data-model.md), [retention](docs/retention.md) |
+| Registrar behavior | [Provider differences](docs/design/namesilo-provider-facts.md), [API contract](docs/design/api-contract.md), [Enom](docs/design/enom-driver.md), [NameSilo](Domains/Registrars/NameSilo/README.md) |
+| Domain operations | [Management](docs/design/management.md), [record sequences](docs/design/management-sequence.md), [transfers](docs/design/transfers.md), [imports](docs/adoption.md) |
+| Prices and billing | [Offers](docs/design/offer-feeds.md), [settings](docs/design/staff-settings.md), [refunds](docs/receipt-returns.md), [free domains](docs/complimentary-accounts.md) |
+| Background work | [Runtime](docs/runtime.md), [observation](docs/design/observation.md), [reminders](docs/design/reminders.md) |
+| Install, activate or upgrade | [Setup](README.md), [live approval](docs/design/live-activation.md), [release runbook](docs/release-runbook.md) |
