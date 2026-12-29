@@ -132,7 +132,11 @@ final readonly class CheckedDnsChange
         $management = $op->policy['management'] ?? null;
         $actor = (int)$op->authorized_by;
         $target = $management['checked_dns']['target'] ?? [];
-        if (!$op->names($d) || ($target[2] ?? null) !== $owner || ($target[0]['domain_id'] ?? null) !== $d->id
+        $original = $target[0] ?? [];
+        if ($op->domain_id !== $d->id || ($original['domain_id'] ?? null) !== $op->domain_id || ($target[2] ?? null) !== $owner
+            || ($target[1] ?? null) !== $op->service_id || ($original['server_id'] ?? null) !== $op->server_id
+            || ($original['registrar'] ?? null) !== $op->registrar_key || ($original['fingerprint'] ?? null) !== $op->account_fingerprint
+            || ($original['generation'] ?? null) !== $op->authority_generation || $op->funding_basis !== 'non_billable_management'
             || ($owner === (int)$d->user_id && $target !== ChangeAccess::target($d, $actor))
             || ($target[3] ?? $owner) !== $actor || $op->action !== 'dns' || ($management['actor_id'] ?? null) !== $actor
             || ($management['reason'] ?? null) !== ($actor === $owner ? 'owner_request' : 'staff_correction')

@@ -27,12 +27,20 @@ final class ManagementEvidence
     }
     public static function resolved(Operation $op,Domain $d): bool
     {
-        $p=$op->policy['management']??null;$r=ManagementReadRecovery::latest($op);$m=$op->managementAttempt();
-        if(!$p||$op->domain_id!==$d->id||$op->service_id!==$d->service_id||$op->server_id!==$d->server_id||$op->registrar_key!==$d->registrar_key
-            ||$op->account_fingerprint!==$d->account_fingerprint||$op->authority_generation!==$d->authority_generation){return false;}
+        return $op->names($d) && self::recorded($op, $d);
+    }
+    /** Only the historical result of an unbilled change. It confers no authority over the current holding. */
+    public static function historical(Operation $op): bool
+    {
+        return $op->funding_basis === 'non_billable_management' && self::recorded($op, null);
+    }
+    private static function recorded(Operation $op, ?Domain $d): bool
+    {
+        if (!($op->policy['management'] ?? null)) { return false; }
+        $r=ManagementReadRecovery::latest($op);$m=$op->managementAttempt();
         if(self::idle($op)||self::staffFailed($op)){return true;}
         if($op->state==='rejected'&&$op->funding_basis==='non_billable_management'&&$op->completed_at!==null&&$m?->sealed()&&$m->refusal===['operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'action'=>$op->action]){return true;}
-        if($op->state==='rejected'&&$op->returnDecided()){try{RefundProof::requireUnsent($op,$d);return true;}catch(\Exception){return false;}}
+        if($d&&$op->state==='rejected'&&$op->returnDecided()){try{RefundProof::requireUnsent($op,$d);return true;}catch(\Exception){return false;}}
         return $op->state==='succeeded'&&$op->completed_at!==null&&$m?->sealed()
             &&($r['operation_key']??null)===$op->operation_key&&($r['generation']??null)===$op->authority_generation&&($r['action']??null)===$op->action
             &&(($r['confirmed']??null)===true||$op->action==='auth_code_email'&&($r['email_accepted']??null)===true)

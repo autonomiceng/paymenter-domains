@@ -151,9 +151,10 @@ same([], $wire->writes, 'Revoking management before the seal prevents dispatch')
 $viewer = staffUser(['admin.domains.view']);
 $read = static fn($actor) => $dns->status($actor, $user->id, $d->id, $reference);
 same(['refused','permission_required'], array_values(array_intersect_key($read($viewer), array_flip(['state','reason']))), 'View-only staff recover the recorded refusal');
-Illuminate\Support\Facades\DB::table('domains_domains')->where('id', $d->id)->update(['user_id'=>$viewer->id]);
+Illuminate\Support\Facades\DB::table('domains_domains')->where('id', $d->id)->update(['user_id'=>$viewer->id,'authority_generation'=>$d->authority_generation + 1]);
 same('not_owner', $read($user)['reason'], 'The old owner cannot recover the result after reassignment');
-same($op->id, $read($staff)['operation_id'], 'Staff look up the original owner after reassignment');
+$past = $read($staff);
+same([$op->id,'refused','permission_required'], [$past['operation_id'],$past['state'],$past['reason']], 'Staff can check an earlier generation after reassignment');
 $role->newQuery()->whereKey($role->id)->update(['permissions'=>'[]']);
 same('permission_required', $read($staff)['reason'], 'Losing view access closes historical lookup');
 $nativeSuccessful = true;

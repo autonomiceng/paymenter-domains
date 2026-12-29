@@ -49,7 +49,7 @@ enum DomainChanges: string
             $op = $d->operations()->where('operation_key', $ref->operationKey)->first();
             if (!$op) { return $this->result('unknown', ChangeReason::NoRequest); }
             CheckedDnsChange::requireScope($op, $d, $ownerId);
-            return $this->operation($op, $d);
+            return $this->operation($op);
         } catch (ModelNotFoundException|\DomainException $error) { return $this->refusal($error); }
     }
 
@@ -65,15 +65,15 @@ enum DomainChanges: string
             $d = ChangeAccess::domain($actor, (int)$d->user_id, (int)$d->id);
             $checked->requireSame($op, $d, (int)$actor->id);
         }
-        return $this->operation($op, $d);
+        return $this->operation($op);
     }
 
-    private function operation(Operation $op, Domain $d): array
+    private function operation(Operation $op): array
     {
         $attempt = $op->managementAttempt();
         $state = match (true) {
-            $op->state === 'succeeded' && ManagementEvidence::resolved($op, $d) => 'confirmed',
-            $op->state === 'rejected' && ManagementEvidence::resolved($op, $d) && !ManagementEvidence::staffFailed($op) => 'refused',
+            $op->state === 'succeeded' && ManagementEvidence::historical($op) => 'confirmed',
+            $op->state === 'rejected' && ManagementEvidence::historical($op) && !ManagementEvidence::staffFailed($op) => 'refused',
             in_array($op->state, ['pending','uncertain'], true) && $attempt?->sendState() === SendState::Sent
                 && isset($attempt->ack['record_id']) => 'sent',
             !$attempt?->sealed() && (in_array($op->state, ['queued','waiting'], true) || ManagementEvidence::recoverable($op)) => 'waiting',

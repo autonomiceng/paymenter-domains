@@ -26,6 +26,10 @@ enum ChangeReason: string
     case ReadUnavailable = 'read_unavailable';
     case ManagementUnavailable = 'management_unavailable';
     case ProviderRefused = 'management_provider_refused';
+    case Retired = 'management_retired';
+    case PreparationFailed = 'management_preparation_failed';
+    case DefinitelyUnsent = 'management_definitely_unsent';
+    case TestLimit = 'enom_test_management_call_cap';
 
     public function next(): string
     {
@@ -36,6 +40,7 @@ enum ChangeReason: string
             self::NoRequest => 'check_status',
             self::InvalidPreview, self::TargetChanged, self::RecordChanged, self::RecordsChanged, self::DelegationChanged => 'preview_again',
             self::EarlierRequest, self::ReadUnavailable => 'wait',
+            self::Retired, self::PreparationFailed, self::DefinitelyUnsent, self::TestLimit,
             self::AmbiguousRecord, self::RecordsUnavailable, self::OtherSteps, self::ManagementUnavailable, self::ProviderRefused => 'domain_page',
         };
     }
