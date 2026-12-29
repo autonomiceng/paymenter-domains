@@ -8,10 +8,16 @@ an `AeStripe` gateway row and an available `Contracts\ReceiptOwner` interface. I
 gateway through Paymenter and accepts it only if it implements that interface.
 Native payments from other gateways return as atomic account credit. A known AE Stripe gateway with an incomplete
 or unreadable contract refuses money authority instead of falling back to credit, for payments from other gateways
-too, because AE can hold a payment before any native row shows it. For the same reason renewal debt closes or is replaced
-only when AE has no payment open on its invoice: `Renewal/PaymentClearance` rolls the decision back, cancels the open
-payments outside the locks and replays it, and an unreadable owner never counts as clear. Even then, Domains attempts the
-lost-dispute read separately, holding the account and retaining recovery when a loss can be read.
+too, because AE can hold a payment before any native row shows it. Domains checks with AE before closing an unpaid
+registration or transfer and before closing or replacing renewal debt. If a payment is open, `Renewal/PaymentClearance`
+rolls back the decision and asks AE to clear the invoice outside the locks. Only a clear answer allows a fresh decision
+under the locks. A successful payment, funds in flight or an unavailable answer leaves the order in place.
+
+For unpaid closure and replacement, deleting the gateway in Paymenter and removing its files leaves only the native
+payment checks. If the files remain, Domains still checks the deleted gateway for outstanding payments. If a configured
+gateway, even a disabled one, is missing its code or cannot read its records, the order stays open. Staff see a request
+to repair AE Stripe and the background job reports `ae_stripe_repair_required`.
+Domains checks for lost disputes separately, holding the account and retaining recovery when a loss can be read.
 
 If a locked Close needs a card share, Domains rolls it back, checks each receipt's owner outside the locks, then retries
 inside the gateway scope, checking the exact receipt, owner and amount under the locks. The allocation and local

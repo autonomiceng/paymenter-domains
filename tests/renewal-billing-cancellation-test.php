@@ -2,7 +2,9 @@
 // Enom 444f31c/b561b9f domain-billing and billing-integration scenarios; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/reconciliation-fixture.php';
-use App\Models\{Invoice, Service};
+use App\Models\{Gateway, Invoice, Service};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
 use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage};
@@ -52,4 +54,20 @@ expect($drawn['notice']['links']!==[]&&strpos($drawn['notice']['text'],$confirmi
 expect($drawn['invoice']['state']==='review'&&!str_contains($drawn['invoice']['text'],$wait),'Nameserver correction: the renewal row does not say no action is needed');
 same($before,$ledger(),'Page, list and notices are read-only');
 DB::table('invoice_transactions')->where('id',$payment)->delete();DB::table('domains_operations')->where('id',$cycle->id)->update($raw);
+// The deleted row of an earlier installation must not hide a configured replacement with missing files.
+$gateway=static fn()=>Gateway::create(['name'=>'Synthetic','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);
+$gateway()->delete();
+$current=$gateway();
+$cycles=new RenewalCycles($bindings,$clock);
+$clock->instant=new DateTimeImmutable('2027-10-18T12:00:00Z');
+$warnings=[];
+Illuminate\Support\Facades\Log::listen(static function($event)use(&$warnings):void{
+    if(($event->context['producer']??null)==='renewal_expiry'){$warnings[]=$event->context['reason'];}
+});
+(new RuntimeDiagnostics($clock))->attempt('renewal_expiry',fn()=>$cycles->expireUnpaid($o->id),$o->id);
+StoredWait::unpaid($cycle,'cancelled')->check('Missing gateway code keeps the unpaid renewal');
+$current->delete();
+$cycles->expireUnpaid($o->id);
+same('renewal_cancelled_unpaid',$cycle->fresh()->safe_code,'Removing the gateway allows unpaid retirement');
+same(['ae_stripe_repair_required'],$warnings,'Renewal expiry identifies the extension to repair');
 echo "Native cancellation billing passed\n";$nativeSuccessful=true;

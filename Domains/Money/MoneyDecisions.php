@@ -20,9 +20,9 @@ final class MoneyDecisions
     }
 
     /** One staff step in a transaction of its own. A row that stayed busy refuses it with nothing changed, so staff can try again. */
-    public static function staffStep(\Closure $work): mixed
+    public static function staffStep(\Closure $work, ?\Closure $transaction = null): mixed
     {
-        try { return FreshTransaction::run($work); }
+        try { return ($transaction ?? FreshTransaction::run(...))($work); }
         catch (\Throwable $error) { throw self::contention($error) ? new StaffReviewRefused(self::BUSY, 0, $error) : $error; }
     }
 

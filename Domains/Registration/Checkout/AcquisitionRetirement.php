@@ -19,12 +19,13 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
-use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDiagnostics, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
+use Paymenter\Extensions\Servers\Domains\Renewal\{PaymentClearance, PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffReason, StaffReviewRefused};
@@ -44,12 +45,21 @@ final readonly class AcquisitionRetirement
     {
         return $invoice->items->count()>1 && $invoice->items->whereNotIn('id',Operation::where('invoice_id',$invoice->id)->whereNotNull('waiver_note_id')->pluck('invoice_item_id'))->count()>1;
     }
+    /** Manual refusals leave the order intact. Automatic scans must defer without opening a staff review. */
+    public static function manual(int $user, \Closure $work, bool $staff = true): mixed
+    {
+        try {
+            return $staff ? MoneyDecisions::staffStep($work, PaymentClearance::transaction($user)) : PaymentClearance::run($user, $work);
+        } catch (PaymentClearanceFailure $e) {
+            if ($staff && $e->unreadable) { throw new StaffReviewRefused(PaymentClearanceFailure::REPAIR, 0, $e); }
+            throw new \DomainException($e->openInvoices === null ? UnpaidAcquisitionProof::UNPROVEN : UnpaidAcquisitionProof::PAYMENT_SEEN, 0, $e);
+        }
+    }
     public function retire(int $id,?User $actor=null,?string $ticket=null,?string $reason=null,?User $owner=null): void
     {
         OperationClaims::outside();
         $seed=Domain::findOrFail($id);
-        $step=$actor?MoneyDecisions::staffStep(...):FreshTransaction::run(...);
-        $step(function()use($seed,$actor,$ticket,$reason,$owner):void {
+        $work=function()use($seed,$actor,$ticket,$reason,$owner):void {
             $l=HoldingLocks::take($seed,$actor?(int)$actor->id:null,foreignInvoices:true);
             $d=$l['domain'];
             $s=$l['service'];
@@ -68,7 +78,9 @@ final readonly class AcquisitionRetirement
                 throw new \DomainException(self::SHARED_INVOICE);
             }
             $this->closeLocked($l,$op,$actor?(int)$l['staff']->id:null,$reason??'Native unpaid cancellation',PayCheck::notice('cancelled'));
-        });
+        };
+        if ($actor || $owner) { self::manual((int)$seed->user_id, $work, $actor !== null); }
+        else { PaymentClearance::run((int)$seed->user_id, $work); }
     }
     /** Closes every unsent order on one unpaid invoice. Issued lines cannot change, so any other items move to a new invoice.
      * A refused order keeps its name and goes to staff: the proof found something only a person can judge. */
@@ -81,7 +93,7 @@ final readonly class AcquisitionRetirement
         foreach(Operation::where('invoice_id',$invoiceId)->whereIn('action',['register','transfer'])->orderBy('id')->pluck('domain_id') as $id){
             try{
                 $seed=Domain::findOrFail($id);
-                try{$moved=FreshTransaction::run(function()use($seed,$notice,$catalogueGuard):?int {
+                try{$moved=PaymentClearance::run((int)$seed->user_id,function()use($seed,$notice,$catalogueGuard):?int {
                     $l=HoldingLocks::take($seed,null,foreignInvoices:true,released:$seed->reservation_name===null,beforeCatalogue:$catalogueGuard);
                     if(($closed=self::releasedClosure($l['domain'],$l['operations']))!==null){
                         $this->resolveReview($l['domain']);
@@ -97,6 +109,10 @@ final readonly class AcquisitionRetirement
                     $moved=$closed->policy['unpaid_retirement']['reissued_invoice']??null;
                 }
                 $reissued=$moved??$reissued;$names[]=$seed->domain;
+            }catch(PaymentClearanceFailure $e){
+                // The payment belongs to the whole invoice. Do not try again for a sibling order.
+                if($e->openInvoices===null){throw $e;}
+                break;
             }catch(\Throwable $e){$failure??=$e;} // One unreadable order keeps its name for the next scan; the others still close.
         }
         if($failure!==null){throw $failure;}
@@ -184,6 +200,7 @@ final readonly class AcquisitionRetirement
         if(DB::transactionLevel()!==1||!DB::connection()->getPdo()->inTransaction()||($l['advisory']??true)){throw new \LogicException('Order closure requires retirement locks.');}
         if(UnpaidAcquisitionProof::require($l)!==$op){throw new \DomainException('Order changed. Review the request before cancelling.');}
         $d=$l['domain'];$s=$l['service'];$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
+        PaymentClearance::requireClear($l,[$op->invoice_id]);
         $audit=self::withNotice(['actor_id'=>$actor,'reason'=>$reason,'at'=>$this->clock->now()->format(DATE_ATOM),
             'before'=>['service'=>$s->status,'invoice'=>$invoice->status,'domain'=>$d->status,'operation'=>$op->state],
             'after'=>['service'=>'cancelled','invoice'=>$shared?'pending':'cancelled','domain'=>'cancelled','operation'=>'rejected']], $notice);
@@ -309,7 +326,7 @@ final readonly class AcquisitionRetirement
                 ||(!$d->operations()->whereIn('action',['register','transfer'])->whereIn('invoice_id',Invoice::select('id')->where('status','cancelled'))->exists()
                     &&$service->status!=='cancelled'&&!($service->status==='pending'&&$service->created_at<$this->clock->now()->modify('-'.max(0,(int)config('settings.cronjob_order_cancel',7)).' days')))){return;}
             try{$this->retire($id);}catch(\DomainException){$this->askStaff($d);}
-        }catch(\Throwable $e){Log::warning('Domains acquisition retirement deferred.',['domain_id'=>$id,'exception_class'=>$e::class]);}
+        }catch(\Throwable $e){Log::warning('Domains acquisition retirement deferred.',['domain_id'=>$id,'exception_class'=>$e::class,'reason'=>RuntimeReason::failure($e)]);}
     }
 
     private static function closedOrder(Invoice $invoice): bool
@@ -327,7 +344,7 @@ final readonly class AcquisitionRetirement
             $id=(int)$invoice->id;
             DB::afterCommit(static function()use($id):void {
                 try{app(self::class)->closeUnpaid($id,PayCheck::notice('cancelled'));app(RenewalCycles::class)->closeEarlyCancelled($id);}
-                catch(\Throwable $e){Log::warning('Domains invoice closure deferred.',['invoice_id'=>$id,'exception_class'=>$e::class]);}
+                catch(\Throwable $e){Log::warning('Domains invoice closure deferred.',['invoice_id'=>$id,'exception_class'=>$e::class,'reason'=>RuntimeReason::failure($e)]);}
             });
         });
         Service::updated(static function(Service $s):void {
