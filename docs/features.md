@@ -120,6 +120,7 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 - staff.sync-resume: Start the reads of a domain again after they stopped.
 - staff.dns-prepare: Open the registrar’s current records and prepare them for a customer before switching nameservers.
 - staff.dns: Change a customer's DNS records.
+- staff.checked-dns: Submit an approved DNS edit for a customer once and look up the result by reference.
 - staff.srv: Change a customer's SRV records.
 - staff.nameservers: Change a customer's nameservers.
 - staff.lock: Change a customer's transfer lock.

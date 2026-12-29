@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\{Auth, DB};
 use Illuminate\Support\{Once, Str};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
-use Paymenter\Extensions\Servers\Domains\Contracts\{DnsChanges, Reads};
+use Paymenter\Extensions\Servers\Domains\Contracts\{DnsChanges, DomainChanges, Reads};
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{NativePresenter, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
@@ -158,6 +158,11 @@ $refused = DnsChanges::preview($staff, $domain->id, null, $record);
 same(['refused', 'not_owner'], [$refused['state'], $refused['reason']], 'Staff cannot preview a change as the owner');
 $has('DNS submit()', DnsChanges::submit($staff, $domain->id, $reference, ''), 'state', 'operation_id', 'reason');
 $has('DNS status()', DnsChanges::status($staff, $domain->id, $reference), 'state', 'operation_id', 'reason');
+
+$dns = DomainChanges::Dns;
+$has('Checked preview', $dns->preview($user, $user->id, $domain->id, ['after'=>$record]), 'kind', 'actor_id', 'owner_id', 'state', 'change', 'token');
+$has('Checked submit', $dns->submit($user, $user->id, $domain->id, $reference, ''), 'kind', 'state', 'reason', 'next', 'operation_id');
+$has('Checked lookup', $dns->status($user, $user->id, $domain->id, $reference), 'kind', 'state', 'reason', 'next', 'operation_id');
 
 // An imported domain with an open renewal.
 DB::table('domains_domains')->where('id', $domain->id)->update(['provenance' => 'adopted']);

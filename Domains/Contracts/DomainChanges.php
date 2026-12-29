@@ -1,0 +1,106 @@
+<?php
+// MIT. See LICENSE.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Contracts;
+
+use App\Models\User;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Paymenter\Extensions\Servers\Domains\Data\SendState;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{
+    ChangeAccess, ChangeReference, CheckedDnsChange, DomainManagement, ManagementEvidence, ManagementForms, ManagementStopped, OwnerFormValidation, OwnerPorts,
+};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailed};
+
+/** The host authenticates the actor and consumes approval once. The writer checks the approved effect. */
+enum DomainChanges: string
+{
+    case Dns = 'dns';
+
+    public function preview(User $actor, int $ownerId, int $domainId, #[\SensitiveParameter] array $input): array
+    {
+        try {
+            $d = ChangeAccess::domain($actor, $ownerId, $domainId);
+            $preview = match ($this) {
+                self::Dns => CheckedDnsChange::preview($d, (int)$actor->id, app(OwnerPorts::class)->forDomain($d), $input),
+            };
+            return ['state'=>'preview', 'kind'=>$this->value, 'actor_id'=>(int)$actor->id, 'owner_id'=>$ownerId] + $preview;
+        } catch (ModelNotFoundException|\DomainException $error) { return $this->refusal($error); }
+    }
+
+    public function submit(User $actor, int $ownerId, int $domainId, string $reference, #[\SensitiveParameter] string $token): array
+    {
+        try {
+            $d = ChangeAccess::domain($actor, $ownerId, $domainId);
+            $ref = new ChangeReference($ownerId, $reference);
+            return match ($this) {
+                self::Dns => $this->dns($actor, $d, $ref, CheckedDnsChange::open($token)),
+            };
+        } catch (ModelNotFoundException|\DomainException $error) { return $this->refusal($error); }
+    }
+
+    /** Database only. Staff supply the original owner even after a change of ownership. */
+    public function status(User $reader, int $ownerId, int $domainId, string $reference): array
+    {
+        try {
+            $d = ChangeAccess::domain($reader, $ownerId, $domainId, lookup: true);
+            $ref = new ChangeReference($ownerId, $reference);
+            $op = $d->operations()->where('operation_key', $ref->operationKey)->first();
+            if (!$op) { return $this->result('unknown', ChangeReason::NoRequest); }
+            CheckedDnsChange::requireScope($op, $d, $ownerId);
+            return $this->operation($op, $d);
+        } catch (ModelNotFoundException|\DomainException $error) { return $this->refusal($error); }
+    }
+
+    private function dns(User $actor, Domain $d, ChangeReference $ref, CheckedDnsChange $checked): array
+    {
+        $checked->requireActor($d, (int)$actor->id);
+        try {
+            $op = app(ManagementForms::class)->submitChecked($actor, $d, $ref->hex, $checked);
+        } catch (UniqueConstraintViolationException|ModelNotFoundException|\DomainException $error) {
+            // A concurrent submission can finish while the inventory read is in flight.
+            $op = Operation::where('operation_key', $ref->operationKey)->first();
+            if (!$op) { throw $error; }
+            $d = ChangeAccess::domain($actor, (int)$d->user_id, (int)$d->id);
+            $checked->requireSame($op, $d, (int)$actor->id);
+        }
+        return $this->operation($op, $d);
+    }
+
+    private function operation(Operation $op, Domain $d): array
+    {
+        $attempt = $op->managementAttempt();
+        $state = match (true) {
+            $op->state === 'succeeded' && ManagementEvidence::resolved($op, $d) => 'confirmed',
+            $op->state === 'rejected' && ManagementEvidence::resolved($op, $d) && !ManagementEvidence::staffFailed($op) => 'refused',
+            in_array($op->state, ['pending','uncertain'], true) && $attempt?->sendState() === SendState::Sent
+                && isset($attempt->ack['record_id']) => 'sent',
+            !$attempt?->sealed() && (in_array($op->state, ['queued','waiting'], true) || ManagementEvidence::recoverable($op)) => 'waiting',
+            default => 'unknown',
+        };
+        $reason = $state === 'refused' ? ChangeReason::tryFrom((string)$op->safe_code) ?? ChangeReason::ManagementUnavailable : null;
+        return $this->result($state, $reason, (int)$op->id);
+    }
+
+    private function refusal(\Throwable $error): array
+    {
+        $reason = match (true) {
+            $error instanceof ModelNotFoundException => ChangeReason::NotOwner,
+            $error instanceof ManagementStopped => ChangeReason::tryFrom($error->reason) ?? ChangeReason::ManagementUnavailable,
+            $error instanceof OwnerFormValidation => ChangeReason::InvalidRecord,
+            $error instanceof ReadFailed, $error instanceof ReadDeferred => ChangeReason::ReadUnavailable,
+            $error->getMessage() === DomainManagement::PRIOR_UNRESOLVED => ChangeReason::EarlierRequest,
+            $error->getMessage() === ManagementProtocol::DNS_CHANGED => ChangeReason::RecordsChanged,
+            $error->getMessage() === ManagementForms::RECORDS_REQUIRED => ChangeReason::RecordsUnavailable,
+            default => ChangeReason::ManagementUnavailable,
+        };
+        return $this->result('refused', $reason);
+    }
+
+    private function result(string $state, ?ChangeReason $reason = null, ?int $operation = null): array
+    {
+        return ['state'=>$state, 'reason'=>$reason?->value, 'operation_id'=>$operation, 'kind'=>$this->value,
+            'next'=>$reason?->next() ?? ($state === 'confirmed' ? null : 'check_status')];
+    }
+}

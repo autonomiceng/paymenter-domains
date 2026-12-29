@@ -98,7 +98,7 @@ final class DomainManagement
             $prepared = $driver->prepare($r, $ctx);
             $records = $driver->preparedRecords();
             [$r, $stamp, $evidence] = $this->locked($seed, $id, $driver, function ($l, $op) use ($prepared, $driver, $stamp, $records, $token): array {
-                if (isset($op->policy['management']['checked_dns'])) { CheckedDnsChange::requireHolding($l['domain'], $op->policy['management']['checked_dns']); }
+                if (isset($op->policy['management']['checked_dns'])) { CheckedDnsChange::requireHolding($l['domain'], $op->policy['management']['checked_dns'], (int)$op->authorized_by); }
                 if ($l['stamp'] !== $stamp) { throw new \DomainException('Management authority changed during preparation.'); }
                 if (!self::holds($op, $token, false)) { throw new \DomainException('Management claim changed.'); }
                 $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action); $this->features->requireManagement();
@@ -158,6 +158,12 @@ final class DomainManagement
             if (!$op) { throw new \DomainException('Management unavailable.'); }
             if ($read && !$this->attempts->close($read)) { return $op; }
             $facts = $token ? OperationAttempts::attempt($token, true) : null;
+            // Revoked before the claim. A later grant must not revive this approval or close another worker's attempt.
+            if (!$token && $error instanceof ManagementStopped && isset($op->policy['management']['checked_dns'])
+                && in_array($op->state, OperationEvent::CLAIMABLE, true) && ManagementEvidence::idle($op)) {
+                Operations::apply($op, OperationEvent::Close, ['safe_code'=>$error->reason, 'completed_at'=>$this->clock->now()]);
+                return $op;
+            }
             if (!$token || !self::holds($op, $token, $facts?->sealed() ?? false) || (!$read && $facts->sealed())) { return $op; }
 
             $sealed = $facts->sealed();
@@ -191,7 +197,7 @@ final class DomainManagement
         if (!$g?->matches($r, $ctx, $driver)) { throw new \DomainException('No live management grant.'); }
         $read = $this->locked($g->seed, $g->operationId, $driver, function ($l, $op) use ($g, $ctx, $r, $driver): ReadToken {
             $this->features->requireManagement(); $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action);
-            if (isset($op->policy['management']['checked_dns'])) { CheckedDnsChange::requireHolding($l['domain'], $op->policy['management']['checked_dns']); }
+            if (isset($op->policy['management']['checked_dns'])) { CheckedDnsChange::requireHolding($l['domain'], $op->policy['management']['checked_dns'], (int)$op->authorized_by); }
             if (!$this->accepted || $l['stamp'] !== $g->stamp || $ctx->deadline < $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+25 seconds')
                 || !self::holds($op, $g->attempt, false)) { throw new \DomainException('Management authority changed.'); }
             $driver->requireAtSeal($r, $ctx);
@@ -240,7 +246,11 @@ final class DomainManagement
             if (!$op || !ChangeRequest::is($op) || $op->authority_generation !== $l['domain']->authority_generation
                 || $op->account_fingerprint !== $l['domain']->account_fingerprint || $op->service_id !== $l['domain']->service_id
                 || $op->registrar_key !== $l['domain']->registrar_key || $op->server_id !== $l['domain']->server_id) { throw new \DomainException('Management binding changed.'); }
-            if ($authorize) { ManagementSequence::requireCurrent($l, $op); $this->authority($l, (int)$op->authorized_by, $op->action, $driver, $op->policy['management']['correction'] ?? null);
+            if ($authorize) {
+                if (isset($op->policy['management']['checked_dns']) && (int)$op->authorized_by !== (int)$l['user']->id) {
+                    ChangeAccess::permission($l['staff']);
+                }
+                ManagementSequence::requireCurrent($l, $op); $this->authority($l, (int)$op->authorized_by, $op->action, $driver, $op->policy['management']['correction'] ?? null);
                 if (isset($op->policy['management']['correction'])) { ManagementCorrections::require($l, $op->action, $op->policy['management']['input'], $op->policy['management']['correction']); } } return $use($l, $op);
         });
     }

@@ -203,6 +203,35 @@ keeps the switch closed. If the lists changed, the customer sees the new records
 
 Enom's SRV list can be unread while the DNS list is there. The page then says so and never calls the list empty or whole.
 
+## Checked changes
+
+A trusted host chooses a case of `Contracts\DomainChanges`. For `Dns`, supply `before` and `after` as
+[below](#dns-changes-from-another-extension). The original owner-only API uses the same writer.
+
+```php
+$kind = DomainChanges::Dns;
+$preview = $kind->preview($actor, $ownerId, $domainId, ['before'=>$old, 'after'=>$new]);
+// After the host has consumed the approval and committed its reference:
+$result = $kind->submit($actor, $ownerId, $domainId, $reference, $preview['token']);
+$result = $kind->status($reader, $ownerId, $domainId, $reference);
+```
+
+Pass the authenticated user and the account that owns the domain separately. Show the returned
+`change` with its `kind`, `actor_id` and `owner_id`. Keep it together with the opaque `token` privately.
+The host obtains approval, sets its lifetime and consumes it once before submission outside any
+transaction. Use a unique UUID or its SHA-256 in lowercase hex. A reference belongs to one owner
+across actors, domains and changes. Never resubmit to recover from an unanswered call.
+
+The writer checks the customer or the staff member's current View domains and Manage domain
+operations permissions under lock. DNS checks staff again at dispatch. The owner can look up a
+staff change. Staff with View domains can look up a result with the original owner ID even after
+ownership changes. Neither customer can use that past ownership to look it up.
+
+Results include `kind`, `state`, `operation_id`, `reason` and `next`. The caller can match a non-null
+reason with `Contracts\ChangeReason::from`. Follow `next` to correct input, preview again, wait,
+open the domain page (`domain_page`), check status, investigate a reference conflict or stop for
+denied access. A missing result proves nothing. The host retains any refusal before admission.
+
 ## DNS changes from another extension
 
 Use `Contracts\DnsChanges` with the authenticated owner and the Domains ID. Show the owner the
