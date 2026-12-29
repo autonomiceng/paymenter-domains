@@ -67,8 +67,8 @@ final readonly class ManagementForms
         return $this->queue($actor, $d, $action, $payload, $nonce, $records ? [ObservationRecords::identity($d), $p['preimage_digest']] : null, $contactsDigest, $observedDigest);
     }
     /** The caller has already confirmed the preview, including any deletion. */
-    public function submitChecked(User $owner, Domain $d, string $reference, CheckedDnsChange $checked): Operation
-    { return $this->queue($owner, $d, 'dns', $checked->input(), $reference, checked: $checked); }
+    public function submitChecked(User $actor, Domain $d, string $reference, CheckedDnsChange $checked): Operation
+    { return $this->queue($actor, $d, 'dns', $checked->input(), $reference, checked: $checked); }
 
     private function queue(User $actor, Domain $d, string $action, #[\SensitiveParameter] array $payload, string $nonce,
         ?array $recordIdentity = null, ?string $contactsDigest = null, ?string $observedDigest = null, ?CheckedDnsChange $checked = null): Operation

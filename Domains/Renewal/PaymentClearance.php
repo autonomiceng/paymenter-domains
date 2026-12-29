@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal;
 use App\Models\Invoice;
+use Paymenter\Extensions\Servers\Domains\Contracts\ChangeReason;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Money\{MoneyDecisions, StripeGateway};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
@@ -69,6 +70,18 @@ final class PaymentClearance
     {
         try { return self::run($user, $work); }
         catch (PaymentClearanceFailure $e) { throw new \DomainException($e->getMessage(), 0, $e->openInvoices === null ? $e : null); }
+    }
+
+    /** A checked decision can inspect payments under the same locks. No second pass or cancellation. */
+    public static function withoutCancellation(int $user, \Closure $work): mixed
+    {
+        if (DB::transactionLevel() !== 0) { throw new \LogicException('Renewal payments clear outside transactions.'); }
+        try { return self::configured($user)->decide($work); }
+        catch (\Exception $error) {
+            // Only classify contention after the payment owner has rolled back the whole decision.
+            if (DB::transactionLevel() === 0 && MoneyDecisions::contention($error)) { ChangeReason::BillingBusy->stop(); }
+            throw $error;
+        }
     }
 
     public static function run(int $user, \Closure $work): mixed

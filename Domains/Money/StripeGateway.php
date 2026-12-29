@@ -102,16 +102,25 @@ final readonly class StripeGateway
     /** Whether the gateway names the day of a first charge. One that does promises nothing while it names none. */
     public static function dates(): bool
     { $gateway=self::installed();return $gateway!==null&&method_exists($gateway,'autoPayFirstCharge'); }
-    /** A saved grant alone cannot promise collection. Use the invoice's live first charge and retry reads. */
-    public static function collection(Invoice $invoice): ?array
+    /** A saved grant alone cannot promise collection. Ask for the first charge or the next retry. */
+    private static function schedule(Invoice $invoice): array|int|null
     {
         $gateway = self::installed();
         if (!$gateway) { return null; }
-        if (method_exists($gateway,'autoPayFirstCharge') && ($first = $gateway->autoPayFirstCharge($invoice))) {
-            return ['day'=>$first['day'],'retry'=>false,'charge'=>$first];
-        }
-        $retry = method_exists($gateway,'autoPayRetryAt') ? $gateway->autoPayRetryAt($invoice) : null;
-        return $retry ? ['retry_day'=>self::customerTime($invoice,$retry)->format('Y-m-d'),'retry'=>true] : null;
+        if (method_exists($gateway,'autoPayFirstCharge') && ($first = $gateway->autoPayFirstCharge($invoice))) { return $first; }
+        return method_exists($gateway,'autoPayRetryAt') ? $gateway->autoPayRetryAt($invoice) : null;
+    }
+    /** A checked cancellation shows the scheduled debit that ends with this invoice. */
+    public static function scheduledCharge(Invoice $invoice): ?array
+    {
+        $when = self::schedule($invoice);
+        return $when ? ['at'=>is_array($when) ? $when['first_at'] : $when, 'retry'=>is_int($when)] : null;
+    }
+    public static function collection(Invoice $invoice): ?array
+    {
+        $when = self::schedule($invoice);
+        if (is_array($when)) { return ['day'=>$when['day'],'retry'=>false,'charge'=>$when]; }
+        return $when ? ['retry_day'=>self::customerTime($invoice,$when)->format('Y-m-d'),'retry'=>true] : null;
     }
     /** The host's invoice calendar also owns retries and payment deadlines. Keep UTC on hosts without it. */
     public static function customerTime(Invoice $invoice, int $at): \DateTimeImmutable

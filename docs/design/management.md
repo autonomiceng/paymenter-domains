@@ -203,6 +203,77 @@ keeps the switch closed. If the lists changed, the customer sees the new records
 
 Enom's SRV list can be unread while the DNS list is there. The page then says so and never calls the list empty or whole.
 
+## Checked changes
+
+A trusted host chooses a case of `Contracts\DomainChanges`. For `Dns`, supply `before` and `after` as
+[below](#dns-changes-from-another-extension). The original owner-only API uses the same writer.
+
+```php
+$kind = DomainChanges::Dns;
+$preview = $kind->preview($actor, $ownerId, $domainId, ['before'=>$old, 'after'=>$new]);
+// After the host has consumed the approval and committed its reference:
+$result = $kind->submit($actor, $ownerId, $domainId, $reference, $preview['token']);
+$result = $kind->status($reader, $ownerId, $domainId, $reference);
+```
+
+Pass the authenticated user and the account that owns the domain separately. Show the returned
+`change` with its `kind`, `actor_id` and `owner_id`. Keep it together with the opaque `token` privately.
+The host obtains approval, sets its lifetime and consumes it once before submission outside any
+transaction. Use a unique UUID or its SHA-256 in lowercase hex. A reference belongs to one owner
+across actors, domains and changes. Never resubmit to recover from an unanswered call.
+
+The writer checks the customer or the staff member's current View domains and Manage domain
+operations permissions under lock. DNS checks staff again at dispatch. The owner can look up a
+staff change. Staff with View domains can look up a result with the original owner ID even after
+ownership changes. Neither customer can use that past ownership to look it up.
+
+History rows have a nullable `reference`. A checked DNS or Auto-renew change carries the original
+owner's reference as 64 lowercase hex digits. UUID callers match the SHA-256 of the lowercase UUID.
+Look up any host label by that reference and the authorized owner. An ordinary change has no label.
+
+Results include `kind`, `state`, `operation_id`, `reason` and `next`. The caller can match a non-null
+reason with `Contracts\ChangeReason::from`. Follow `next` to correct input, preview again, wait,
+open the domain page (`domain_page`), check status, investigate a reference conflict or stop for
+denied access. A missing result proves nothing. The host retains any refusal before admission.
+
+### Checked Auto-renew
+
+Use `DomainChanges::AutoRenew` with one boolean, `['enabled'=>false]` for Off or `true` for On.
+Staff also need the holding's Stop or Resume permission respectively. This changes the owner's
+preference. It cannot remove a staff stop, adoption restriction or native cancellation.
+
+Show `before`, `after`, `future_billing` (off, complimentary or priced at issue), and whether the
+service has a supported `auto_pay_method`. The expiry and configured issue and due days in
+`calendar` describe the regular cycle. Eligibility, price and payment authority are checked at
+issue. The switch itself issues no invoice, charges nothing and sends no registrar request.
+
+When `bill_on_next_scan` is true, show `next_invoice` before requesting approval. It gives the
+one-year term, current and expected expiry, due date, currency, total, automatic account credit and
+balance in minor units. Credit pays all or none. `auto_pay_possible` means the balance may be
+collected by the saved method if still authorized at issue. The writer repeats this decision under
+lock. An issue window opening, price change or different credit payment stops the switch with
+`billing_changed`. `billing_busy` means the transaction rolled back due to contention.
+
+If `renew_now_by` has a date, the next scan cannot give enough notice to issue this term's bill.
+Turning On still works for future terms. Show the last order day and offer Renew now when
+`renew_now_available` is true. Otherwise direct the customer to support before that deadline.
+A returned renewal whose replacement decision is still open stops On with `invoice_review`.
+Only the normal recovery or staff decision can authorize a replacement. A later preview will
+include any new bill and the credit that could pay it.
+
+Show every entry in `invoices`, including earlier cycles. Each identifies its term, base expiry,
+status, due day, total, balance and payments in progress. Amounts are minor units of the named
+currency. Off can `cancel` the invoice and request, `close_request` for an already cancelled bill,
+or `keep_processing` until the payment succeeds or fails. Payment can still renew the domain.
+A failed payment can leave the bill eligible for cleanup. `unchanged` leaves an obligation alone.
+`stop_auto_pay` gives the amount, Unix time and retry flag of a scheduled charge that will stop.
+An open payment requiring a cancellation, partial payment or uncertain charge needs the domain
+page. Preview and submit use the same locked payment checks. Neither can send a cancellation.
+
+A confirmation includes `event_id` and the saved `enabled` value. A repeat or later status call
+returns that choice even if the owner has changed it since. `already_set` requires no action.
+A callback can fail after commit. For `outcome_unavailable` check status by reference.
+
 ## DNS changes from another extension
 
 Use `Contracts\DnsChanges` with the authenticated owner and the Domains ID. Show the owner the

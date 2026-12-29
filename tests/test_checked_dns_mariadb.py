@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A competing inventory update and two submissions of the same DNS approval."""
+"""Checked changes wait for the current inventory, expiry and reference under the writer locks."""
 # MIT. See LICENSE.
 import json
 import subprocess
@@ -13,7 +13,7 @@ def exercise(command, php_args, env, scratch):
     env = dict(env, DNS_BARRIERS=str(scratch))
     command('dns-seed', script, env=dict(env, DNS_PHASE='seed'), timeout=180)
     proofs = []
-    for case in ('sibling', 'duplicate'):
+    for case in ('sibling', 'shared', 'expiry', 'switch', 'duplicate'):
         cell = dict(env, DNS_CASE=case)
         with (logs/(case+'.stdout')).open('xb') as stdout, (logs/(case+'.stderr')).open('xb') as stderr:
             first = subprocess.Popen(script, cwd=ROOT, env=dict(cell, DNS_PHASE='first'), stdout=stdout, stderr=stderr)

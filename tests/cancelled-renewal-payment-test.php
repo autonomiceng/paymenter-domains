@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\OwnerAutoRenew;
+use Paymenter\Extensions\Servers\Domains\Contracts\DomainChanges;
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 $cash=static fn()=>PricingRule::minor((string)(Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));
 $paid=[];Event::listen(\App\Events\Invoice\Paid::class,static function($event)use(&$paid):void {$paid[]=(int)$event->invoice->id;});
@@ -227,6 +228,20 @@ foreach(['off'=>'2027-09-27T12:00:00Z','expire'=>'2027-10-18T11:59:00Z','early'=
         'expire'=>static fn()=>$cycles->expireUnpaid($od->id),'early'=>static fn()=>$cycles->closeEarlyUnpaid($od->id),
         'off'=>static function()use($clock,$user,$od):void{try{(new OwnerAutoRenew($clock))->set($user,$od->id,false);}catch(DomainException){}}};
     $seen=static fn()=>serialize([$open->fresh()->getRawOriginal(),$oi->fresh()->status,$od->fresh()->renewal_policy]);
+    if ($path === 'off') {
+        $checked = DomainChanges::AutoRenew;
+        $preview = static fn() => $checked->preview($user, $user->id, $od->id, ['enabled'=>false]);
+        $before = $seen();
+        $review = $preview();
+        MoneyReceiptGateway::$openPayments[$oi->id] = 'cancellable';
+        $ref = bin2hex(random_bytes(32));
+        $result = $checked->submit($user, $user->id, $od->id, $ref, $review['token']);
+        same(['payment_open','domain_page','payment_open'], [$result['reason'],$result['next'],$preview()['reason']],
+            'An open payment blocks both the offer and a previously approved cancellation');
+        same([[], 'cancellable', $before], [MoneyReceiptGateway::$cancelledInvoices, MoneyReceiptGateway::$openPayments[$oi->id], $seen()],
+            'Checked Off never asks the gateway to cancel a payment');
+        same('no_request', $checked->status($user, $user->id, $od->id, $ref)['reason'], 'No switch event for the refused approval');
+    }
     MoneyReceiptGateway::$openPayments[$oi->id]='kept';$before=$seen();$run();
     same($before,$seen(),'An open AE payment with no native row blocks the close: '.$path);
     MoneyReceiptGateway::$openPayments[$oi->id]='cancellable';$run();

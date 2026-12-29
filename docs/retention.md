@@ -7,6 +7,8 @@ The runtime examines at most 100 events using its own native setting cursor, res
 Completed audit events and reminder receipts remain active for 13 calendar months, then become cold encrypted history. Cold payloads expire three calendar years after the event or notice closing time. Events keep their opaque replay keys; non-owner review keys keep a comparison digest. A notice keeps its key through every outcome.
 
 Unresolved sends, financial evidence, registrar operations and staff replay claims remain active.
+This includes a checked Auto-renew switch made by staff for a customer. It records both people for
+review and replay. A customer's own switch follows ordinary event retention.
 
 Events have a UTC occurrence time and encrypted details. Only known ordinary events with a proven instant and readable details become cold. Unknown events, malformed dates, unreadable events and missing ownership remain retained. Open notice claims are never classified as completed history.
 

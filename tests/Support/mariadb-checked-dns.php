@@ -7,7 +7,7 @@ PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Bui
 
 use App\Models\User;
 use Illuminate\Support\Facades\{Artisan, DB, Queue, Schema};
-use Paymenter\Extensions\Servers\Domains\Contracts\{DnsChanges, ReadLimiter};
+use Paymenter\Extensions\Servers\Domains\Contracts\{DnsChanges, DomainChanges, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
@@ -40,6 +40,7 @@ if ($phase === 'seed') {
     $installedFixture = true;
     $fixtureRegistrars = ['enom'];
     require __DIR__.'/management.php';
+    \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
     [$d,$driver] = $holding(placeholderComFixtureName('checked-dns-lock-placeholder.com'),
         NameserverEvidence::observed(['dns1.name-services.com','dns2.name-services.com'], 'enom_getdns', $clock->now()));
     ObservationRecords::save($d, $zone('old'), $clock->now(), $driver->observationCapabilities());
@@ -62,7 +63,9 @@ app()->instance(OwnedDomains::class, new OwnedDomains($clock, app(OwnerPorts::cl
 $d = Domain::findOrFail((int)file_get_contents($root.'/domain'));
 $owner = User::findOrFail($d->user_id);
 $reference = hash('sha256', $case);
-$submit = static fn($approved) => DnsChanges::submit($owner, $d->id, $reference, $approved);
+$auto = DomainChanges::AutoRenew;
+$switch = static fn($approved) => $auto->submit($owner, $owner->id, $d->id, $reference, $approved);
+$submit = in_array($case, ['switch','expiry'], true) ? $switch : static fn($approved) => DnsChanges::submit($owner, $d->id, $reference, $approved);
 $wait = static function (Closure $ready): void {
     $end = mariadbClock()+20;
     while (!$ready()) {
@@ -72,10 +75,14 @@ $wait = static function (Closure $ready): void {
 };
 $file = $root.'/'.$case;
 if ($phase === 'first') {
-    $preview = DnsChanges::preview($owner, $d->id, ['type'=>'A','name'=>'www','value'=>'192.0.2.1'], ['type'=>'A','name'=>'www','value'=>'192.0.2.2']);
-    same('preview', $preview['state'], 'A complete list can be edited');
+    if (in_array($case, ['switch','shared','expiry'], true)) {
+        $choice = $auto->preview($owner, $owner->id, $d->id, ['enabled'=>$case !== 'shared']);
+        same('preview', $choice['state'], 'The first writer can review the switch');
+    }
+    $preview = in_array($case, ['switch','expiry'], true) ? $choice : DnsChanges::preview($owner, $d->id, ['type'=>'A','name'=>'www','value'=>'192.0.2.1'], ['type'=>'A','name'=>'www','value'=>'192.0.2.2']);
+    same('preview', $preview['state'], 'The competing submission has a valid approval');
     $block = static function () use ($file, $wait, $preview): void {
-        same(1, DB::transactionLevel(), 'The first writer still holds its locks');
+        expect(DB::transactionLevel() > 0, 'The first writer still holds its locks');
         file_put_contents($file.'.json', json_encode($preview['token'], JSON_THROW_ON_ERROR));
         $wait(static fn()=>is_file($file.'.connection'));
         $writer = (int)file_get_contents($file.'.connection');
@@ -83,7 +90,15 @@ if ($phase === 'first') {
             .' JOIN information_schema.INNODB_TRX r ON r.trx_id=w.requesting_trx_id JOIN information_schema.INNODB_TRX b ON b.trx_id=w.blocking_trx_id'
             .' WHERE r.trx_mysql_thread_id=? AND b.trx_mysql_thread_id=CONNECTION_ID()', [$writer])->n > 0);
     };
-    if ($case === 'sibling') {
+    if (in_array($case, ['switch','shared'], true)) {
+        Domain::updated($block);
+        same('confirmed', $switch($choice['token'])['state'], 'The first switch committed');
+    } elseif ($case === 'expiry') {
+        DB::transaction(static function () use ($d, $block): void {
+            DB::table('domains_domains')->where('id', $d->id)->update(['provider_expires_at'=>'2028-10-18']);
+            $block();
+        });
+    } elseif ($case === 'sibling') {
         DB::transaction(static function () use ($d, $zone, $clock, $block): void {
             $held = Domain::whereKey($d->id)->lockForUpdate()->firstOrFail();
             ObservationRecords::save($held, $zone('new'), $clock->now(), app(OwnerPorts::class)->forDomain($held)->observationCapabilities());
@@ -101,7 +116,16 @@ $approved = json_decode(file_get_contents($file.'.json'), true, flags: JSON_THRO
 file_put_contents($file.'.connection', (string)DB::selectOne('SELECT CONNECTION_ID() AS id')->id);
 $result = $submit($approved);
 $requests = $d->operations()->where('action','dns');
-if ($case === 'sibling') {
+if ($case === 'shared') {
+    same(['reference_conflict',0,false], [$result['reason'],$requests->count(),$d->fresh()->renewal_policy['owner_auto_renew']],
+        'A DNS write waiting on the same owner cannot spend the switch reference');
+} elseif ($case === 'expiry') {
+    same(['billing_changed',false], [$result['reason'],$d->fresh()->renewal_policy['owner_auto_renew']], 'An expiry changed under the lock');
+} elseif ($case === 'switch') {
+    same([true,'confirmed',2], [$result['enabled'],$result['state'],DB::table('domains_events')->where('kind','owner_auto_renew')->count()],
+        'Two overlapping On submissions share one event after Off');
+    same($result, $auto->status($owner, $owner->id, $d->id, $reference), 'Both callers can recover the same commit');
+} elseif ($case === 'sibling') {
     same(['refused','records_changed',0], [$result['state'],$result['reason'],$requests->count()], 'A sibling changed while the writer waited');
 } else {
     same(['state'=>'waiting','reason'=>null,'operation_id'=>$requests->sole()->id], $result, 'Only one operation was admitted');

@@ -72,9 +72,15 @@ final readonly class RenewalCycles
     /** All new debt and complimentary authority pass the same proved cycle before creating anything. */
     public static function issue(array $l, \Closure $create): mixed
     {
+        return $create(self::nextCleared($l));
+    }
+
+    /** A checked preview proves the exact same new cycle and clearance without creating debt. */
+    public static function nextCleared(array $l): string
+    {
         $cycle = self::cycle($l); $key = self::proveNext($l, $cycle);
         PaymentClearance::requireClear($l, $cycle->where('funding_basis', 'paid_invoice')->pluck('invoice_id'));
-        return $create($key);
+        return $key;
     }
     /** A retained retirement can reach cycle selection; its current money proof is checked there. */
     public static function replacementCandidate(Operation $op, Domain $d): bool
@@ -173,16 +179,24 @@ final readonly class RenewalCycles
     {
         $save = null;
         $closed = self::decide($seed, static function (array $l) use ($check, $clock, &$save): array {
-            $save = $check ? $check($l) : null; $off = $save ? null : self::offSince($l['domain']);
-            $closed = self::retireEligible($l, static fn ($op): bool => $save !== null || ($off !== null && $op->created_at < $off), self::OFF_REASON, $clock);
-            if ($save === null) { return $closed; }
-            foreach ($l['operations'] as $op) {
-                if (self::payable($op, $l) && self::offEffect($op, $l) !== 'keep') { throw new \DomainException(self::OFF_REFUSED); }
-            }
-            $save();
+            $save = $check ? $check($l) : null;
+            $closed = self::closeForOffLocked($l, $clock, changing: $save !== null);
+            if ($save) { $save(); }
             return $closed;
         }, $staff);
         if ($closed === null && $save) { throw new \DomainException(self::OFF_REFUSED); }
+    }
+
+    /** The caller saves the switch in this same decision. A later cleanup only closes earlier orders. */
+    public static function closeForOffLocked(array $l, Clock $clock, bool $changing): array
+    {
+        $off = $changing ? null : self::offSince($l['domain']);
+        $closed = self::retireEligible($l, static fn ($op): bool => $changing || ($off !== null && $op->created_at < $off), self::OFF_REASON, $clock);
+        if (!$changing) { return $closed; }
+        foreach ($l['operations'] as $op) {
+            if (self::payable($op, $l) && self::offEffect($op, $l) !== 'keep') { throw new \DomainException(self::OFF_REFUSED); }
+        }
+        return $closed;
     }
     /** When the customer or staff last turned Auto-renew off; null while it is on. */
     private static function offSince(Domain $d): ?\DateTimeInterface
@@ -300,9 +314,9 @@ final readonly class RenewalCycles
             'operation_key' => $op->operation_key, 'generation' => $op->authority_generation, 'invoice_id' => $invoice->id,
             'before' => ['invoice' => $invoice->status, 'operation' => $op->state],
             'after' => ['invoice' => 'cancelled', 'operation' => 'rejected']];
-        $invoice->update(['status' => 'cancelled']);
-        Operations::apply($op, OperationEvent::Close, ['safe_code' => 'renewal_cancelled_unpaid', 'completed_at' => $clock->now(),
-            'policy' => [...($op->policy ?? []), 'unpaid_retirement' => $audit]]);
+        if (!$invoice->update(['status' => 'cancelled'])) { throw new \DomainException('Renewal invoice cancellation failed.'); }
+        if (!Operations::apply($op, OperationEvent::Close, ['safe_code' => 'renewal_cancelled_unpaid', 'completed_at' => $clock->now(),
+            'policy' => [...($op->policy ?? []), 'unpaid_retirement' => $audit]])) { throw new \DomainException('Renewal closure failed.'); }
         // The closure proof is the terminal row alone.
         $terminal = ['operation_key' => $op->operation_key, 'generation' => $op->authority_generation, 'invoice_id' => $invoice->id, 'transactions' => []];
         if ((new OperationWriter($clock))->recordTerminal((int) $op->id, 'renewal_cancelled_unpaid', $terminal)

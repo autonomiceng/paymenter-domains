@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDecisions;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\{AccountComplimentaryRenewals, ComplimentaryInvoices};
 use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceDescription, MoneyOutcome, MoneyRequest};
-use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeCandidates, RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, SettingsInventory};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
@@ -47,91 +47,17 @@ final class DomainBilling
         if ($actor && (int)$actor->id !== (int)$seed->user_id) { throw new \DomainException('Domain renewal is unavailable.'); }
         $late = $this->lateQuote($seed, $actor !== null, $years);
         if ($late === MoneyOutcome::Deferred) { return null; }
-        // A late renewal shows no total.
-        $agreed = static function (string $total) use ($shown, $late): void { if ($shown !== null && $shown['total'] !== ($late === null ? $total : null)) { throw new OwnerFormStale; } };
-        $issue = function (array $l) use ($actor, $years, $late, $shown, $agreed): ?Invoice {
-            $d = $l['domain']; $s = $l['service'];
-            if ($l['identity_source']['kind'] === 'adoption') { HoldingAnchor::resolve($l); }
-            if ($actor && (int) $actor->id !== (int) $l['user']->id) { throw new \DomainException('Domain renewal is unavailable.'); }
-            if (RenewalStop::adopted($l)) {
-                if ($actor) { throw new \DomainException(self::RENEWAL_OFF); }
-                return null;
+        $issue = function (array $l) use ($actor, $years, $late, $shown): ?Invoice {
+            if ($actor && (int)$actor->id !== (int)$l['user']->id) { throw new \DomainException('Domain renewal is unavailable.'); }
+            $manual = $actor !== null;
+            $plan = $this->plan($l, $manual, $years, $late, $shown);
+            if (!$plan || isset($plan['invoice'])) { return $plan['invoice'] ?? null; }
+            // A late renewal shows no total.
+            if ($shown !== null && $shown['total'] !== ($late === null ? ($plan['amount'] ?? '0.00') : null)) { throw new OwnerFormStale; }
+            if ($l['domain']->price_mode === 'complimentary') {
+                return AccountComplimentaryRenewals::issue($l, $plan['years'], $plan['calendar'], $this->clock, $late);
             }
-            // A native cancellation disables scheduled billing without touching retained debts.
-            if ($actor === null && RenewalStop::stopped($l)) { return null; }
-            if (!$d->provider_expires_at) { throw new RuntimeIneligible(RuntimeReason::MissingAnchor); }
-            if ($shown !== null && $shown['expiry'] !== $d->provider_expires_at->format('Y-m-d')) { throw new OwnerFormStale; }
-            $key = RenewalCycles::key($d);
-            // Issued debt keeps its calendar, term and amount through later configuration changes.
-            $existing = $l['operations']->filter(fn ($op) => $op->operation_key === $key || str_starts_with($op->operation_key, $key.':replacement:'))->last();
-            if($existing){RenewalReplacements::recover($existing,$l,$this->clock);}
-            if ($existing && !RenewalCycles::replacementCandidate($existing, $d)) {
-                // Only a restore helps in redemption, so an old Renew now form is not sent on to the invoice.
-                if ($actor && RenewalRedemption::current($d)) { throw new RenewalRefused(RenewalCode::Restore); }
-                if ($actor && self::expired($d, $this->clock->now()) && (!isset($existing->policy['renewal']['late']) || RenewalCycles::expiredInvoice($existing, $this->clock->now()))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
-                return self::existingInvoice($existing, $l, $years);
-            }
-            $years ??= 1;
-            // Scheduled renewals stay annual; longer terms are owner requests only.
-            if ($actor === null && $years !== 1) { throw new \DomainException('Scheduled renewals are annual.'); }
-            $calendar = $this->requireRequest($l, $actor !== null, $years, $late !== null);
-            $terms = self::renewalTerms($l, $this->clock->now(), $late !== null);
-            if (!$actor && !($terms[$years]['available'] ?? false)) { return null; }
-            $cap = TermSupport::cap($terms, $years);
-            $term = $terms[$years]['rule'];
-            if($d->price_mode==='complimentary'){
-                if($late!==null&&($l['stamp']!==$late['stamp']||$late['valid_until']<=$this->clock->now()->modify('+25 seconds'))){throw new \DomainException('Renewal quote changed. Try again.');}
-                $agreed('0.00');
-                return AccountComplimentaryRenewals::issue($l,$years,$calendar,$this->clock,$late);
-            }
-            if ($late !== null && ($l['stamp'] !== $late['stamp'] || $late['valid_until'] <= $this->clock->now()->modify('+25 seconds') || !LateRenewal::accepted(AccountBindings::binding($l['account'])))) { throw new \DomainException('Renewal quote changed. Try again.'); }
-            // The service keeps its normal annual price even when this invoice uses another bracket.
-            $price = $this->native->project($l);
-            if ($years > 1) { $price = self::termPrice($l, $years, Pricing::rule($l['tld'])); }
-            if ($late !== null) { $price = LateRenewalQuote::price($l, $late, $price); }
-            $amount = PricingRule::total($price['annual_gross'], $years); $agreed($amount);
-            return RenewalCycles::issue($l, function (string $key) use ($d, $s, $l, $actor, $calendar, $years, $amount, $term, $cap, $late, $price): Invoice {
-                $invoice = new Invoice(['user_id' => $s->user_id, 'currency_code' => 'USD', 'status' => Invoice::STATUS_PENDING, 'due_at' => $calendar['due']]);
-                $invoice->send_create_email = false; $invoice->save();
-                $item = $invoice->items()->create(['reference_type' => null, 'reference_id' => null, 'quantity' => 1, 'price' => $amount,
-                    'description' => InvoiceDescription::renewal($d->domain, $d->provider_expires_at, $years)]);
-                $cost = $l['offer']['cost']?->total ?? null;
-                if ($term === null) { $cap = $cost !== null && $years === 1 ? ['amount' => PricingRule::decimal(PricingRule::units($cost), 4), 'currency' => 'USD'] : null; }
-                if ($late !== null) { $cap = $late['cost']; }
-                $operation = Operations::issue(['domain_id' => $d->id, 'service_id' => $s->id, 'server_id' => $d->server_id,
-                    'registrar_key' => $d->registrar_key, 'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation,
-                    'invoice_id' => $invoice->id, 'invoice_item_id' => $item->id, 'operation_key' => $key, 'action' => 'renew', 'term' => $years,
-                    'funding_basis' => 'paid_invoice', 'state' => 'waiting', 'base_expires_at' => $calendar['expiry'], 'expected_expires_at' => TermSupport::extend($d->provider_expires_at, $years)->format('Y-m-d'),
-                    'policy' => ['calendar' => $calendar, 'price' => $price, 'renewal' => ['confirmed_revision' => $d->confirmed_revision,
-                        'provider_domain_id' => $d->provider_domain_id, 'cost_cap' => $cap, ...($term !== null ? ['term_rule' => $term] : []), ...($late !== null ? ['late' => ['expiry' => $late['expiry'], 'deadline' => $late['deadline']]] : []), 'term' => $years, 'product_id' => (int) $s->product_id, 'annual_plan_id' => (int) $s->plan_id,
-                        'user_id' => (int) $s->user_id, 'order_id' => (int) $s->order_id]], 'payload' => []]);
-                if ($price['staff_alert'] !== null || $price['retained']) {
-                    $d->update(['observation' => [...($d->observation ?? []), 'renewal_price_alert' => ['operation_key' => $key,
-                        'code' => $price['staff_alert'] ?? 'unknown_margin', 'at' => $this->clock->now()->format(DATE_ATOM)]]]);
-                }
-                // Match native renewal credit policy; HoldingLocks already locked the invoice-currency credit row.
-                // A late order showed no total, so its customer pays the invoice after seeing it.
-                $credit = $l['credit'];
-                $remaining = PricingRule::minor($invoice->fresh()->remaining);
-                if (($late === null || $actor === null) && config('settings.credits_auto_use', true) && $remaining > 0
-                    && $credit && PricingRule::minor($credit->amount) >= $remaining) {
-                    AccountCredit::post($l, Posting::autoPay((int) $invoice->id, $remaining));
-                }
-                (new AutoPayAuthorization($this->clock))->issued($operation, $invoice->fresh(), $l, $actor === null);
-                // Core's "new invoice" mail and bell row were held back above because the line did not exist yet. Send them once
-                // the invoice commits, unless credit or Auto Pay already paid it (the paid mail covers that). The bill stands
-                // by then, so a failed notice is reported and does not fail the billing that already committed.
-                $id = $invoice->id;
-                DB::afterCommit(static function () use ($id): void {
-                    try {
-                        $issued = Invoice::find($id);
-                        if ($issued && $issued->status === Invoice::STATUS_PENDING) { event(new \App\Events\Invoice\Finalized($issued, true)); }
-                    } catch (\Throwable $error) {
-                        report(new \RuntimeException("The new invoice notice for renewal invoice {$id} failed. The invoice is still due.", previous: $error));
-                    }
-                });
-                return $invoice->fresh();
-            });
+            return $this->issue($l, $plan, $manual, $late)[0];
         };
         if ($actor !== null) { return PaymentClearance::manual((int) $seed->user_id, fn () => $issue(HoldingLocks::take($seed, catalogue: $this->catalogue))); }
         $decision = MoneyDecisions::run(new MoneyRequest($seed), function (array $l) use ($issue): ?Invoice {
@@ -142,6 +68,137 @@ final class DomainBilling
         if ($decision->error instanceof PaymentClearanceFailure && $decision->error->openInvoices !== null) { return null; }
         if ($decision->error !== null) { throw $decision->error; }
         return $decision->value;
+    }
+
+    /** What the next billing scan could issue with the owner's stop lifted. Only the copy is changed. */
+    public function afterEnabling(array $l, array $dates): ?array
+    {
+        $now = $this->clock->now();
+        if (!BillingCalendar::reached($dates['issue'], $now)) { return null; }
+        $d = $l['domain'] = clone $l['domain'];
+        $d->renewal_policy = [...($d->renewal_policy ?? []), 'owner_auto_renew'=>true];
+        if (self::expired($d, $now)) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
+        if ($reason = RuntimeCandidates::billingReason($d)) { throw new RuntimeIneligible($reason); }
+        try { $plan = $this->plan($l, false, 1, checked: true); }
+        catch (RuntimeIneligible $e) {
+            // The issue day has arrived but the scan cannot give enough notice. Check the manual route before offering it.
+            if ($e->reason !== RuntimeReason::OutsideCalendar) { throw $e; }
+            $last = BillingCalendar::lastDay($d, $now->getTimezone());
+            if (BillingCalendar::passed($last, $now)) { throw $e; }
+            try {
+                $this->plan($l, true, 1, checked: true);
+                RenewalCycles::nextCleared($l);
+                $available = true;
+            } catch (\DomainException) { $available = false; }
+            return ['renew_now_by'=>$last, 'renew_now_available'=>$available];
+        }
+        if (!$plan || isset($plan['invoice'])) { return null; }
+        RenewalCycles::nextCleared($l);
+        $total = PricingRule::minor($plan['amount'] ?? '0.00');
+        $credit = self::usesCredit($l, $total) ? $total : 0;
+        return ['invoice'=>['years'=>1, 'expiry'=>$plan['calendar']['expiry'], 'due'=>$plan['calendar']['due'],
+            'expected_expiry'=>TermSupport::extend($d->provider_expires_at, 1)->format('Y-m-d'),
+            'currency'=>'USD', 'total_minor'=>$total, 'credit_minor'=>$credit, 'due_minor'=>$total - $credit,
+            'auto_pay_possible'=>$total > $credit && RenewalAutoPay::ready($l['service'])]];
+    }
+
+    /** Scheduled billing applies credit only if it pays the full balance. */
+    private static function usesCredit(array $l, int $remaining): bool
+    {
+        return $remaining > 0 && config('settings.credits_auto_use', true) && $l['credit']
+            && PricingRule::minor($l['credit']->amount) >= $remaining;
+    }
+
+    /** Resolve the invoice or quote under the writer locks. Checked decisions never repair a prior request. */
+    private function plan(array $l, bool $manual, ?int $years, ?array $late = null, ?array $shown = null, bool $checked = false): ?array
+    {
+        $d = $l['domain'];
+        if ($l['identity_source']['kind'] === 'adoption') { HoldingAnchor::resolve($l); }
+        if (RenewalStop::adopted($l)) {
+            if ($manual) { throw new \DomainException(self::RENEWAL_OFF); }
+            return null;
+        }
+        // A native cancellation disables scheduled billing without touching retained debts.
+        if (!$manual && RenewalStop::stopped($l)) { return null; }
+        if (!$d->provider_expires_at) { throw new RuntimeIneligible(RuntimeReason::MissingAnchor); }
+        if ($shown !== null && $shown['expiry'] !== $d->provider_expires_at->format('Y-m-d')) { throw new OwnerFormStale; }
+        $key = RenewalCycles::key($d);
+        // Issued debt keeps its calendar, term and amount through later configuration changes.
+        $existing = $l['operations']->filter(fn ($op) => $op->operation_key === $key || str_starts_with($op->operation_key, $key.':replacement:'))->last();
+        if ($existing && !$checked) { RenewalReplacements::recover($existing, $l, $this->clock); }
+        if ($existing && !RenewalCycles::replacementCandidate($existing, $d)) {
+            // Only a restore helps in redemption, so an old Renew now form is not sent on to the invoice.
+            if ($manual && RenewalRedemption::current($d)) { throw new RenewalRefused(RenewalCode::Restore); }
+            if ($manual && self::expired($d, $this->clock->now()) && (!isset($existing->policy['renewal']['late']) || RenewalCycles::expiredInvoice($existing, $this->clock->now()))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
+            return ['existing'=>$existing, 'invoice'=>self::existingInvoice($existing, $l, $checked ? null : $years)];
+        }
+        $years ??= 1;
+        // Scheduled renewals stay annual; longer terms are owner requests only.
+        if (!$manual && $years !== 1) { throw new \DomainException('Scheduled renewals are annual.'); }
+        $calendar = $this->requireRequest($l, $manual, $years, $late !== null);
+        $terms = self::renewalTerms($l, $this->clock->now(), $late !== null);
+        if (!$manual && !($terms[$years]['available'] ?? false)) { return null; }
+        $cap = TermSupport::cap($terms, $years);
+        $term = $terms[$years]['rule'];
+        if($d->price_mode==='complimentary'){
+            if($late!==null&&($l['stamp']!==$late['stamp']||$late['valid_until']<=$this->clock->now()->modify('+25 seconds'))){throw new \DomainException('Renewal quote changed. Try again.');}
+            return compact('calendar', 'years');
+        }
+        if ($late !== null && ($l['stamp'] !== $late['stamp'] || $late['valid_until'] <= $this->clock->now()->modify('+25 seconds') || !LateRenewal::accepted(AccountBindings::binding($l['account'])))) { throw new \DomainException('Renewal quote changed. Try again.'); }
+        $annual = $this->native->quote($l);
+        $price = $years > 1 ? self::termPrice($l, $years, Pricing::rule($l['tld'])) : $annual;
+        if ($late !== null) { $price = LateRenewalQuote::price($l, $late, $price); }
+        $amount = PricingRule::total($price['annual_gross'], $years);
+        return compact('calendar', 'years', 'cap', 'term', 'annual', 'price', 'amount');
+    }
+
+    /** Only the chosen plan reaches the service projection and invoice insert. @return array{Invoice, Operation} */
+    private function issue(array $l, array $plan, bool $manual, ?array $late): array
+    {
+        $d = $l['domain']; $s = $l['service'];
+        ['calendar'=>$calendar, 'years'=>$years, 'amount'=>$amount, 'term'=>$term, 'cap'=>$cap, 'price'=>$price] = $plan;
+        // The service keeps its normal annual price even when this invoice uses another bracket.
+        if ($this->native->project($l) !== $plan['annual']) { throw new OwnerFormStale; }
+        return RenewalCycles::issue($l, function (string $key) use ($d, $s, $l, $manual, $calendar, $years, $amount, $term, $cap, $late, $price): array {
+            $invoice = new Invoice(['user_id' => $s->user_id, 'currency_code' => 'USD', 'status' => Invoice::STATUS_PENDING, 'due_at' => $calendar['due']]);
+            $invoice->send_create_email = false; $invoice->save();
+            $item = $invoice->items()->create(['reference_type' => null, 'reference_id' => null, 'quantity' => 1, 'price' => $amount,
+                'description' => InvoiceDescription::renewal($d->domain, $d->provider_expires_at, $years)]);
+            $cost = $l['offer']['cost']?->total ?? null;
+            if ($term === null) { $cap = $cost !== null && $years === 1 ? ['amount' => PricingRule::decimal(PricingRule::units($cost), 4), 'currency' => 'USD'] : null; }
+            if ($late !== null) { $cap = $late['cost']; }
+            $operation = Operations::issue(['domain_id' => $d->id, 'service_id' => $s->id, 'server_id' => $d->server_id,
+                'registrar_key' => $d->registrar_key, 'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation,
+                'invoice_id' => $invoice->id, 'invoice_item_id' => $item->id, 'operation_key' => $key, 'action' => 'renew', 'term' => $years,
+                'funding_basis' => 'paid_invoice', 'state' => 'waiting', 'base_expires_at' => $calendar['expiry'], 'expected_expires_at' => TermSupport::extend($d->provider_expires_at, $years)->format('Y-m-d'),
+                'policy' => ['calendar' => $calendar, 'price' => $price, 'renewal' => ['confirmed_revision' => $d->confirmed_revision,
+                    'provider_domain_id' => $d->provider_domain_id, 'cost_cap' => $cap, ...($term !== null ? ['term_rule' => $term] : []), ...($late !== null ? ['late' => ['expiry' => $late['expiry'], 'deadline' => $late['deadline']]] : []), 'term' => $years, 'product_id' => (int) $s->product_id, 'annual_plan_id' => (int) $s->plan_id,
+                    'user_id' => (int) $s->user_id, 'order_id' => (int) $s->order_id]], 'payload' => []]);
+            if ($price['staff_alert'] !== null || $price['retained']) {
+                $d->update(['observation' => [...($d->observation ?? []), 'renewal_price_alert' => ['operation_key' => $key,
+                    'code' => $price['staff_alert'] ?? 'unknown_margin', 'at' => $this->clock->now()->format(DATE_ATOM)]]]);
+            }
+            // Match native renewal credit policy; HoldingLocks already locked the invoice-currency credit row.
+            // A late order showed no total, so its customer pays the invoice after seeing it.
+            $remaining = PricingRule::minor($invoice->fresh()->remaining);
+            if (($late === null || !$manual) && self::usesCredit($l, $remaining)) {
+                AccountCredit::post($l, Posting::autoPay((int) $invoice->id, $remaining));
+            }
+            (new AutoPayAuthorization($this->clock))->issued($operation, $invoice->fresh(), $l, !$manual);
+            // Core's "new invoice" mail and bell row were held back above because the line did not exist yet. Send them once
+            // the invoice commits, unless credit or Auto Pay already paid it (the paid mail covers that). The bill stands
+            // by then, so a failed notice is reported and does not fail the billing that already committed.
+            $id = $invoice->id;
+            DB::afterCommit(static function () use ($id): void {
+                try {
+                    $issued = Invoice::find($id);
+                    if ($issued && $issued->status === Invoice::STATUS_PENDING) { event(new \App\Events\Invoice\Finalized($issued, true)); }
+                } catch (\Throwable $error) {
+                    report(new \RuntimeException("The new invoice notice for renewal invoice {$id} failed. The invoice is still due.", previous: $error));
+                }
+            });
+            return [$invoice->fresh(), $operation];
+        });
     }
 
     /** Fetch late evidence outside invoice locks. A deferred capture stops issuance until the billing scan revisits it. */

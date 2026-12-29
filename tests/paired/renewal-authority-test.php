@@ -13,7 +13,7 @@ use App\Models\{BillingAgreement, Gateway};
 use Illuminate\Support\Facades\{Exceptions, Mail, Queue};
 use Paymenter\Extensions\Gateways\AeStripe\DomainsRenewal;
 use Paymenter\Extensions\Gateways\AeStripe\Payments\{Attempt, RenewalState};
-use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, Reads, RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges, Reads, RenewalAuthority};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, OwnerAutoRenew};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -88,7 +88,26 @@ $scan = static function () use ($clock, $schedule, $gateway, &$sent): array {
     $clock->instant = $clock->now()->setTimestamp((int) $due['due_at']);
     $sent = []; $gateway->retryChargeAttempts(); return $due;
 };
-$sent = []; $owner->set($user, $domain->id, false); $gateway->retryChargeAttempts();
+$sent = [];
+$checked = DomainChanges::AutoRenew;
+$review = $checked->preview($user, $user->id, $domain->id, ['enabled'=>false]);
+same('preview', $review['state'], 'A waiting retry has a known effect');
+$line = $review['change']['invoices'][0];
+same([$invoice->id, 'cancel', $nextTry(), true, $line['due_minor']], [$line['invoice_id'], $line['effect'],
+    $line['stop_auto_pay']['at'], $line['stop_auto_pay']['retry'], $line['stop_auto_pay']['amount_minor']],
+    'The customer sees the exact retry that will stop');
+$ref = bin2hex(random_bytes(32));
+$attemptSwitch = static fn() => $checked->submit($user, $user->id, $domain->id, $ref, $review['token']);
+$originalName = $agreement->name;
+BillingAgreement::whereKey($agreement->id)->update(['name'=>'Revised payment method']);
+same('billing_changed', $attemptSwitch()['reason'], 'The reviewed saved method changed');
+same([[], 'pending', $line['stop_auto_pay']['at']], [$sent, $invoice->fresh()->status, $nextTry()], 'The old approval leaves the invoice and retry alone');
+BillingAgreement::whereKey($agreement->id)->update(['name'=>$originalName]);
+$review = $checked->preview($user, $user->id, $domain->id, ['enabled'=>false]);
+$done = $checked->submit($user, $user->id, $domain->id, $ref, $review['token']);
+same('confirmed', $done['state'], 'The approved retry stops with its invoice');
+same($done, $checked->status($user, $user->id, $domain->id, $ref), 'A lost reply needs no gateway call');
+$gateway->retryChargeAttempts();
 same([[], 'cancelled', [], null, []], [$sent, $invoice->fresh()->status, $schedule(), $nextTry(), $reports->reported()],
     'Auto-renew Off ends the waiting retry with its invoice, and nothing is sent');
 $owner->set($user, $domain->id, true); $invoice = $billing->invoice($domain->id);

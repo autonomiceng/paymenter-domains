@@ -4,8 +4,9 @@ declare(strict_types=1);
 require __DIR__.'/Support/namesilo-dns-form.php';
 
 use App\Models\Server;
+use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Contracts\DnsChanges;
+use Paymenter\Extensions\Servers\Domains\Contracts\{ChangeReason, DnsChanges, DomainChanges};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 
 $setup('checked-dns', [$a, $txt]);
@@ -117,5 +118,48 @@ $ms->route = 'apibatch';
 $management->reconcile($queued['operation_id'], $driver);
 same('confirmed', DnsChanges::status($user, $d->id, $ref)['state'], 'Only a subsequent matching readback confirms the update');
 same(['dnsUpdateRecord'], $wire->writes, 'Readback failure never repeats the update');
+
+// Pass the caller separately from the owner. A role loaded by the caller is not authority.
+$setup('checked-staff', [$a,$txt]);
+ObservationRecords::save($d, ['dns'=>['state'=>'complete','records'=>$wire->records]], $clock->now(), $driver->observationCapabilities());
+$dns = DomainChanges::Dns;
+$reference = (string)Illuminate\Support\Str::uuid();
+$input = ['before'=>$old,'after'=>$next];
+$review = $dns->preview($staff, $user->id, $d->id, $input);
+same([$staff->id,$user->id,$next['value']], [$review['actor_id'],$review['owner_id'],$review['change']['after']['value']], 'The preview is for this actor and customer');
+$sendAs = static fn($actor) => $dns->submit($actor, $user->id, $d->id, $reference, $review['token']);
+same('target_changed', $sendAs($user)['reason'], 'The customer cannot use a staff approval');
+$role = $staff->role;
+$rights = $role->permissions;
+$revoke = static fn() => $role->newQuery()->whereKey($role->id)->update(['permissions'=>json_encode(['admin.domains.view'])]);
+$restore = static fn() => $role->newQuery()->whereKey($role->id)->update(['permissions'=>json_encode($rights)]);
+$revoke();
+same(ChangeReason::Permission->value, $sendAs($staff)['reason'], 'A role change stops admission');
+$restore();
+$ms->during = $revoke;
+same('permission_required', $sendAs($staff)['reason'], 'The writer checks staff again after planning');
+same(0, $d->operations()->where('action','dns')->count(), 'No operation survived the refusal');
+$restore();
+$waiting = $sendAs($staff);
+$op = $d->operations()->findOrFail($waiting['operation_id']);
+same([$staff->id, $user->id], [$op->authorized_by, $op->policy['management']['checked_dns']['target'][2]], 'The operation records both people');
+same($waiting, $dns->status($user, $user->id, $d->id, hash('sha256', $reference)), 'The customer can look up a staff edit');
+same($waiting, $sendAs($staff), 'staff.checked-dns: A repeated approval returns its operation');
+$ms->during = $revoke;
+Cache::flush();
+$management->run($op->id, $driver);
+same([], $wire->writes, 'Revoking management before the seal prevents dispatch');
+foreach ([Reader::Staff, Reader::Customer] as $reader) {
+    same(hash('sha256',$reference), domainHistory($d, $reader, 'dns')[0]['reference'], 'The approved DNS change carries its host reference');
+}
+$viewer = staffUser(['admin.domains.view']);
+$read = static fn($actor) => $dns->status($actor, $user->id, $d->id, $reference);
+same(['refused','permission_required'], array_values(array_intersect_key($read($viewer), array_flip(['state','reason']))), 'View-only staff recover the recorded refusal');
+Illuminate\Support\Facades\DB::table('domains_domains')->where('id', $d->id)->update(['user_id'=>$viewer->id,'authority_generation'=>$d->authority_generation + 1]);
+same('not_owner', $read($user)['reason'], 'The old owner cannot recover the result after reassignment');
+$past = $read($staff);
+same([$op->id,'refused','permission_required'], [$past['operation_id'],$past['state'],$past['reason']], 'Staff can check an earlier generation after reassignment');
+$role->newQuery()->whereKey($role->id)->update(['permissions'=>'[]']);
+same('permission_required', $read($staff)['reason'], 'Losing view access closes historical lookup');
 $nativeSuccessful = true;
 echo "checked-dns-sequence-test.php passed\n";

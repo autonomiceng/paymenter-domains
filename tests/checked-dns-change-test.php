@@ -5,7 +5,7 @@ require __DIR__.'/Support/owner-records.php';
 
 use App\Helpers\ExtensionHelper;
 use Illuminate\Support\Facades\{Cache, Crypt, DB};
-use Paymenter\Extensions\Servers\Domains\Contracts\DnsChanges;
+use Paymenter\Extensions\Servers\Domains\Contracts\{DnsChanges, DomainChanges};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
@@ -163,5 +163,34 @@ expect(is_int($independent['operation_id']) && $independent['operation_id'] !== 
 same($independent, DnsChanges::status($other, $peer->id, $reference), 'The second owner recovers the queued edit');
 same($confirmed, $status(), 'The first owner still recovers the confirmed edit');
 same('not_owner', DnsChanges::status($other, $d->id, $reference)['reason'], 'Knowing a reference gives no access to another domain');
+
+// An accepted staff change loses its authority before a worker starts.
+require_once __DIR__.'/Support/staff-panel.php';
+$editor = staffUser(['admin.domains.view','admin.domains.manage']);
+$dns = DomainChanges::Dns;
+$driver = $secondDriver;
+$state->name = $elsewhere->domain;
+$state->dns = $state->calls = [];
+$token = $dns->preview($editor, $user->id, $elsewhere->id, ['after'=>$after])['token'];
+$queue = static fn($ref) => $dns->submit($editor, $user->id, $elsewhere->id, $ref, $token);
+$queued = $queue($ref = $key());
+$editor->role->update(['permissions'=>['admin.domains.view']]);
+Cache::flush();
+$management->run($queued['operation_id'], $driver);
+same('permission_required', $dns->status($user, $user->id, $elsewhere->id, $ref)['reason'], 'A revoked staff edit ends before any preparation');
+$editor->role->update(['permissions'=>['admin.domains.view','admin.domains.manage']]);
+$management->run($queued['operation_id'], $driver);
+same([], $state->calls, 'Restoring a role cannot revive a stopped edit');
+$queued = $queue($ref = $key());
+$management->run($queued['operation_id'], $driver);
+same('confirmed', $dns->status($user, $user->id, $elsewhere->id, $ref)['state'], 'An authorized staff edit is confirmed for the customer');
+same(1, count(array_filter($state->calls, fn($call)=>$call[0]==='SetHosts')), 'Only one of the staff edits reached the registrar');
+$auto = DomainChanges::AutoRenew;
+$off = $auto->preview($user, $user->id, $elsewhere->id, ['enabled'=>false]);
+same('reference_conflict', $auto->submit($user, $user->id, $elsewhere->id, $ref, $off['token'])['reason'], 'The staff DNS reference cannot switch billing');
+$autoRef = $key();
+same('confirmed', $auto->submit($user, $user->id, $elsewhere->id, $autoRef, $off['token'])['state'], 'The same domain can have its own billing change');
+same('reference_conflict', $queue($autoRef)['reason'], 'A billing reference cannot queue a staff DNS change');
+same('invalid_preview', $auto->submit($user, $user->id, $elsewhere->id, $key(), $token)['reason'], 'A DNS token cannot approve billing');
 $nativeSuccessful=true;
 echo "checked-dns-change-test.php passed\n";

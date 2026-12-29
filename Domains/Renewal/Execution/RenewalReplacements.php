@@ -51,11 +51,16 @@ final class RenewalReplacements
     /** Staff confirm a restore, which ends this expiry. That also decides its refunded renewals, so they never hold up the next year. */
     public static function restored(array $l,int $actorId,Clock $clock): void
     { foreach($l['operations'] as $op){self::decide($op,$l,$actorId,$clock);} }
+    /** Recovery must decide this return before an approval can rely on the invoice still owning the cycle. */
+    public static function undecided(Operation $op, Domain $d): bool
+    {
+        return $op->action === 'renew' && $op->state === 'rejected' && $op->safe_code === 'refund_approved'
+            && $op->base_expires_at?->format('Y-m-d') === $d->provider_expires_at?->format('Y-m-d')
+            && !self::recorded($op->policy);
+    }
     private static function decide(Operation $op,array $l,?int $actorId,Clock $clock): bool
     {
-        if($op->action!=='renew'||$op->state!=='rejected'||$op->safe_code!=='refund_approved'
-            ||$op->base_expires_at?->format('Y-m-d')!==$l['domain']->provider_expires_at?->format('Y-m-d')
-            ||self::recorded($op->policy)||!self::settled($op,$l)) { return false; }
+        if (!self::undecided($op, $l['domain']) || !self::settled($op,$l)) { return false; }
         Operations::apply($op, OperationEvent::Note, ['policy'=>self::withDecision($op->policy, ['actor_id'=>$actorId,'operation_key'=>$op->operation_key,
             'generation'=>$op->authority_generation,'expiry'=>$op->base_expires_at->format('Y-m-d'),'at'=>$clock->now()->format(DATE_ATOM)])]);
         return true;

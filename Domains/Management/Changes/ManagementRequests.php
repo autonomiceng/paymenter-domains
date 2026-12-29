@@ -56,7 +56,7 @@ trait ManagementRequests
         if (!preg_match('/^[a-f0-9]{64}$/D', $nonce) || !in_array($reason,['owner_request','staff_correction'],true)) { throw new \DomainException('Invalid management request identity.'); }
         $seed = Domain::findOrFail($id);
         if ($checked && ($action !== 'dns' || $correction !== null || $payload !== $checked->input())) { throw new ManagementStopped('invalid_preview'); }
-        $key = $checked ? CheckedDnsChange::key((int)$actor->id, $nonce) : 'manage:'.$id.':'.$nonce;
+        $key = $checked ? (new ChangeReference((int)$seed->user_id, $nonce))->operationKey : 'manage:'.$id.':'.$nonce;
         [$plan, $sequenceStamp, $existing] = $this->planRequest($driver, $seed, $actor, $action, $payload, $key, $deadline, $correction, $checked);
         if ($existing) { return $existing; }
         return FreshTransaction::run(function () use ($seed, $actor, $action, $payload, $key, $driver, $reason, $correction, $recordIdentity, $plan, $checked, $sequenceStamp, $contactsDigest, $observedDigest): Operation {
@@ -74,7 +74,7 @@ trait ManagementRequests
             if ($recordIdentity!==null && $recordIdentity!==[ObservationRecords::identity($d),OwnerRecords::forDomain($d)[$action.'_digest']??null]) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
             $clean = $driver->validate($action, $payload, $d->domain);
             $clean = $driver->freeze($key, $d->domain, $action, $clean, (int) $d->id);
-            $checked?->requireCurrent($d, $clean);
+            $checked?->requireCurrent($d, $clean, (int)$actor->id);
             if ($correction !== null) { ManagementCorrections::require($l, $action, $clean, $correction); }
             $old = $l['operations']->firstWhere('operation_key', $key);
             if ($old) {
@@ -147,7 +147,7 @@ trait ManagementRequests
                 $this->authority($l,(int)$actor->id,$action,$driver);
                 $input=$driver->validate($action,$payload,$l['domain']->domain);
                 $input=$driver->freeze($key,$l['domain']->domain,$action,$input,(int)$seed->id);
-                $checked?->requireCurrent($l['domain'], $input);
+                $checked?->requireCurrent($l['domain'], $input, (int)$actor->id);
                 $old=$l['operations']->firstWhere('operation_key',$key);
                 if ($old && ($old->action!==$action || (int)$old->authorized_by!==(int)$actor->id
                     || ManagementSequence::intent($old->policy['management'] ?? null)!==$input)) { throw new \DomainException('Management key reused.'); }
