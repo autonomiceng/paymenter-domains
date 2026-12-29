@@ -3,11 +3,13 @@
 declare(strict_types=1);
 require __DIR__.'/Support/owner-records.php';
 
+use App\Helpers\ExtensionHelper;
 use Illuminate\Support\Facades\{Cache, Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\DnsChanges;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{CheckedDnsChange, DomainManagement, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
 
 app()->instance(OwnedDomains::class, $owners);
 app()->instance(OwnerPorts::class, $ports);
@@ -49,7 +51,6 @@ $answers(['ns1.example.net','ns2.example.net']);
 same('records_changed', $send($change)['reason'], 'Preparing a list for later is different from changing a live list');
 $answers($nameservers);
 $other = commerceUser();
-expect(CheckedDnsChange::key($user->id, $reference) !== CheckedDnsChange::key($other->id, $reference), 'Two owners can use the same reference independently');
 same('not_owner', DnsChanges::submit($other, $d->id, $reference, $change)['reason'], 'Only the owner can submit');
 same([], $state->calls, 'Reading, preview and admission made no registrar calls');
 
@@ -122,11 +123,17 @@ storefrontViews();
 $dnsSend(['key'=>$dnsKey('A','192.0.2.2'), 'record'=>$before]);
 $page = $d->operations()->where('action','dns')->latest('id')->firstOrFail();
 expect($page->id !== $waiting['operation_id'], 'The page saved a new request');
+same('queued', $page->state, 'The ordinary edit is waiting when the nameservers change');
+$answers($outside);
+$state->ns = $outside;
 Cache::flush();
 $state->calls = [];
-same('succeeded', $management->run($page->id, $driver)->state, 'The normal page edit is confirmed');
+same('succeeded', $management->run($page->id, $driver)->state, 'The queued page edit still updates the saved list after a nameserver switch');
+same($before['value'], array_column($state->dns, 'address', 'name')['www'], 'The ordinary edit reached the registrar');
 expect(!in_array('GetDNS', array_column($state->calls, 0), true), 'An ordinary save needs no additional delegation read');
 same($confirmed, $status(), 'The first reference still describes its own request');
+$answers($nameservers);
+$state->ns = $nameservers;
 foreach (['refused'=>'refused', 'SetHosts'=>'unknown'] as $fault=>$expected) {
     Cache::flush();
     $ref = $key();
@@ -139,5 +146,22 @@ foreach (['refused'=>'refused', 'SetHosts'=>'unknown'] as $fault=>$expected) {
     if ($expected === 'refused') { same('management_provider_refused', $result['reason'], 'The refusal has a reason'); }
     same($calls, $state->calls, 'Reading an outcome sends nothing');
 }
+
+// A second customer can use the same reference for a separate purchase and recover only their own edit.
+$name = placeholderComFixtureName('checked-dns-peer-placeholder.com');
+$cart = commerceCart($other);
+commerceAdd($cart, $product, $name);
+commerceCheckout($other, $cart)->assertHasNoErrors();
+$fundedRegistration = Domain::where('domain', $name)->sole()->operations()->sole();
+ExtensionHelper::addPayment((int)$fundedRegistration->invoice_id, null, $fundedRegistration->amount);
+[$peer, $peerDriver] = $holding($name);
+ObservationRecords::save($peer, ['dns'=>['state'=>'complete','records'=>[]]], $clock->now(), $peerDriver->observationCapabilities());
+$token = DnsChanges::preview($other, $peer->id, null, $after)['token'];
+$independent = DnsChanges::submit($other, $peer->id, $reference, $token);
+same('waiting', $independent['state'], 'The same reference is available to a different owner');
+expect(is_int($independent['operation_id']) && $independent['operation_id'] !== $confirmed['operation_id'], 'The owners have distinct operations');
+same($independent, DnsChanges::status($other, $peer->id, $reference), 'The second owner recovers the queued edit');
+same($confirmed, $status(), 'The first owner still recovers the confirmed edit');
+same('not_owner', DnsChanges::status($other, $d->id, $reference)['reason'], 'Knowing a reference gives no access to another domain');
 $nativeSuccessful=true;
 echo "checked-dns-change-test.php passed\n";
