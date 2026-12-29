@@ -147,7 +147,7 @@ class Management extends ManagementProtocol
             $hosts = $info->value('nameservers');
             if (!is_array($hosts)) { throw new \DomainException(self::DNS_CHANGED); }
             $r->requireDelegation(ManagementPayload::nameservers(array_map(fn($row) => $row['nameserver'] ?? null, $hosts)));
-            if ($forwarding) { throw new ManagementStopped('records_changed'); }
+            if ($r->action === 'dns' && $forwarding) { throw new ManagementStopped('records_changed'); }
         }
         if ($r->action==='dns' && $forwarding) { throw new \DomainException(self::DNS_CHANGED); }
         return ['verification'=>$verification, 'locked' => self::flag($info->value('locked')), 'privacy' => self::flag($info->value('private')),
@@ -180,6 +180,21 @@ class Management extends ManagementProtocol
         $this->writeCommand($r->action);
         if (in_array($r->action, ['contacts','contact_profile'], true)) { $this->contactsAllowed($r->name, $r->domainId); }
         $facts=$this->owned($r, $c);
+        if ($switch = $r->approvedSwitch) {
+            if ($facts['forwarding'] !== $switch['forwarding']) { throw new ManagementStopped('records_changed'); }
+            $body = $this->dsBody($r, $c);
+            $ds = Ds::inventory($body);
+            if (Ds::keyRecords($body) || $ds['records']) { throw new ManagementStopped('nameservers_ds'); }
+            if ($ds['state'] !== 'complete') { throw new ManagementStopped('records_unavailable'); }
+            if ($switch['glue'] && array_diff_assoc($switch['glue'], $this->glue($r, $c))) {
+                throw new ManagementStopped('nameservers_glue');
+            }
+            if ($zone = $switch['zone']) {
+                $inventory = $this->dnsInventory($r, $c);
+                if ($inventory['state'] !== 'complete') { throw new ManagementStopped('records_unavailable'); }
+                if (DnsSequence::digest($inventory, byId:true) !== $zone['dns']) { throw new ManagementStopped('records_changed'); }
+            }
+        }
         if ($r->action==='forwarding') {
             $p=$r->payload()+$this->forwardState($r,$c,$facts);
             if ($facts['forwarding']!==$p['before'] || !Profile::facts()->hostsDns($p['nameservers'])
@@ -268,7 +283,9 @@ class Management extends ManagementProtocol
             case 'nameservers':
                 $rows = $facts['nameservers']; if (!is_array($rows) || !array_is_list($rows)) { break; }
                 $actual = ManagementPayload::nameservers(array_map(fn ($row) => $row['nameserver'] ?? null, $rows)); $desired = $p['nameservers'];
-                sort($actual); sort($desired); $ok = $actual === $desired; $facts = ['nameservers' => $actual,'forwarding'=>$facts['forwarding']]; break;
+                sort($actual); sort($desired);
+                $ok = $actual === $desired && ($r->approvedSwitch === null || $facts['forwarding'] === false);
+                $facts = ['nameservers' => $actual,'forwarding'=>$facts['forwarding']]; break;
             case 'lock': $ok = $facts['locked'] === $p['locked']; $facts = ['locked' => $facts['locked']]; break;
             case 'privacy_enable': case 'privacy_disable':
                 $ok = $facts['privacy'] === ($r->action === 'privacy_enable'); $facts = ['enabled' => $facts['privacy']]; break;

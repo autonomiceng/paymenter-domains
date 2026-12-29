@@ -147,11 +147,18 @@ $sweep = $clock->now()->modify('+14 months')->getTimestamp();
 same(['cold:owner_auto_renew','owner_auto_renew'], [$stored->value('kind'), DB::table(Audit::TABLE)->find($staffDone['event_id'])->kind],
     'Ordinary owner receipts go cold while staff replay evidence stays active');
 same($receipt, $lookup($late, $lateRef), 'A cold receipt still proves the original switch');
+$batch = static fn() => DomainChanges::statuses($user, [
+    ['kind'=>'auto_renew','domain_id'=>$late->id,'reference'=>$lateRef],
+    ['kind'=>'auto_renew','domain_id'=>$d->id,'reference'=>$ref],
+]);
+same([$lateRef=>$receipt,$ref=>$done], $batch(), 'The approved choice survives another switch and the move to cold history');
 $stored->update(['details'=>'unreadable']);
 same('outcome_unavailable', $lookup($late, $lateRef)['reason'], 'Unreadable history does not prove refusal');
+same($done, $batch()[$ref], 'Damaged evidence does not hide an unrelated receipt');
 same('unknown', $submit($late, $lateRef, $choice)['state'], 'Unreadable history prevents a second write');
 $stored->update(Audit::remnant());
 same('unknown', $lookup($late, $lateRef)['state'], 'Erased history reveals no past choice');
+same('no_request', $batch()[$lateRef]['reason'], 'An erased receipt has no visible outcome');
 same('reference_conflict', $submit($late, $lateRef, $preview($late, false))['reason'], 'An erased reference stays spent');
 same(true, $on($late), 'The later choice survives both forms of replay');
 $nativeSuccessful = true;

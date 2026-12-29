@@ -127,6 +127,8 @@ same([], $presenter->invoiceHistory($staff, (int) $sold->invoice_id), 'invoiceHi
 
 // A renewal with its invoice open.
 [$renewal, $domain, , $bill] = $makeRenewal($named('renewal'), false);
+$has('plannedRenewals()', Reads::plannedRenewals($user, [$domain->id])[$domain->id],
+    'state', 'reason', 'planned_issue', 'planned_due', 'planned_charge', 'charge_state', 'credit_cover');
 same([true, null], [is_string(InvoiceTotals::noteRefusal($bill)), InvoiceTotals::noteRefusal($closed->invoice->fresh())], 'noteRefusal() says why an open request takes no note');
 $clock->instant = new DateTimeImmutable('2027-09-28T12:00:00Z');
 $id = (int) $renewal->service_id;
@@ -163,6 +165,8 @@ $dns = DomainChanges::Dns;
 $has('Checked preview', $dns->preview($user, $user->id, $domain->id, ['after'=>$record]), 'kind', 'actor_id', 'owner_id', 'state', 'change', 'token');
 $has('Checked submit', $dns->submit($user, $user->id, $domain->id, $reference, ''), 'kind', 'state', 'reason', 'next', 'operation_id');
 $has('Checked lookup', $dns->status($user, $user->id, $domain->id, $reference), 'kind', 'state', 'reason', 'next', 'operation_id');
+$has('Checked lookups', DomainChanges::statuses($user, [['kind'=>'dns','domain_id'=>$domain->id,'reference'=>$reference]])[$reference],
+    'kind', 'state', 'reason', 'next', 'operation_id');
 
 $auto = DomainChanges::AutoRenew;
 $review = $auto->preview($user, $user->id, $domain->id, ['enabled'=>false]);

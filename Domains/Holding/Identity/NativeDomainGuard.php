@@ -410,7 +410,8 @@ final class NativeDomainGuard
 
     public static function gross(string $retail, \App\Models\TaxRate|int $tax): string
     {
-        $price = new \App\Classes\Price(['price' => $retail, 'currency' => \App\Models\Currency::where('code', 'USD')->sole()],
+        $currency = \Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::get(__METHOD__, 'USD', fn () => \App\Models\Currency::where('code', 'USD')->sole());
+        $price = new \App\Classes\Price(['price' => $retail, 'currency' => $currency],
             apply_exclusive_tax: true, tax: $tax);
         return RetailLine::decimal($price->price);
     }

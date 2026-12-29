@@ -426,12 +426,12 @@ final class AccountBindings
     }
 
     /** Guard for later engine claim/dispatch; never grants admission by itself. A page passes the server and account it just read. */
-    public function requireProcessing(AccountBinding $expected, ?Server $server = null, ?Account $account = null): void
+    public function requireProcessing(AccountBinding $expected, ?Server $server = null, ?Account $account = null, ?AccountFacts $facts = null): void
     {
-        $server = $this->server($expected->serverId, loaded: $server);
+        $server = $this->server($expected->serverId, loaded: $server ?? $facts?->server($expected->serverId));
         $account ??= Account::where('server_id', $expected->serverId)->firstOrFail();
         $expected->requireMatch($this->binding($account));
-        $this->configuration($account, true, $server, advisory: true);
+        $this->configuration($account, true, $server, advisory: true, facts: $facts);
         if (!$account->processing_enabled) { throw new RuntimeIneligible(RuntimeReason::ProcessingOff); }
     }
 
@@ -525,7 +525,8 @@ final class AccountBindings
             // Where the site connects this registrar by local enrollment, an account without the record is refused.
             if ($this->registry->localEnrollment($binding->registrarKey)) {
                 $this->localEnrollmentRevision($account, $credentials, $server, $advisory, $facts);
-            } elseif (LocalAccountEnrollment::enrolled($account) || LocalAccountEnrollment::recorded($server)) {
+            } elseif (LocalAccountEnrollment::enrolled($account) || ($facts
+                ? $server->settings->contains('key', LocalAccountEnrollment::KEY) : LocalAccountEnrollment::recorded($server))) {
                 throw new \DomainException('Local enrollment requires its original composition.');
             }
             return $credentials;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
 use App\Models\{Service,User};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Profiles,RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, RenewalCycles, RenewalStop};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalCycles, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates,OwnedDomains};
@@ -26,6 +26,13 @@ final class Reads
     /** @return array{issue:int,due:int} Days before the end of the paid term. */
     public static function invoiceDays(): array
     { return \Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar::timing(); }
+
+    /** Unissued customer bills for the current term, keyed by owned domain id. Days are estimates under today's settings.
+     * @param list<int> $domainIds Up to 250 ids.
+     * @return array<int,array{state:string,reason:?string,planned_issue:?string,planned_due:?string,planned_charge:?string,charge_state:string,
+     *     credit_cover:?array{currency:string,balance_minor:int,invoice_minor:int,charge_without_credit:string}}> */
+    public static function plannedRenewals(User $owner, array $domainIds): array
+    { return app(DomainBilling::class)->plannedRenewals($owner, $domainIds); }
 
     /** Earliest grant deadline among accounts selling or retaining scheduled renewals. */
     public static function renewalAutoPayCutoff(string $expiry): ?int

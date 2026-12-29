@@ -151,6 +151,22 @@ final class Management extends ManagementProtocol
             if ($p['target']) { foreach (['@','www'] as $name) { $p['records'][]=['name'=>$name,'type'=>'URL','address'=>$p['target']]; } }
         }
         if ($r->approvedNameservers !== null) { $r->requireDelegation(ManagementRead::nameservers($this->get($r,$c,R::Nameservers))); }
+        if ($switch = $r->approvedSwitch) {
+            if (ManagementRead::records($this->get($r,$c,R::Ds), 'ds')) { throw new ManagementStopped('nameservers_ds'); }
+            foreach ($switch['glue'] as $host=>$ip) {
+                if (ManagementRead::glue($this->get($r,$c,R::HostStatus,['CheckNSName'=>$host]), $host) !== $ip) {
+                    throw new ManagementStopped('nameservers_glue');
+                }
+            }
+            if ($zone = $switch['zone']) {
+                foreach (['dns'=>R::Hosts, 'srv'=>R::Srv] as $family=>$command) {
+                    $reply = $this->get($r,$c,$command);
+                    try { $rows = ManagementRead::records($reply, $family, saved:true); }
+                    catch (\DomainException) { throw new ManagementStopped('records_unavailable'); }
+                    if (ManagementInput::digest($rows, $family) !== $zone[$family]) { throw new ManagementStopped('records_changed'); }
+                }
+            }
+        }
         if(in_array($a,['dns','srv'],true)) {
             $rows=ManagementRead::records($this->get($r,$c,$a==='dns'?R::Hosts:R::Srv),$a,saved:true); $this->preparedRecords=[$a=>['records'=>$rows]];
             if (ManagementInput::digest($rows,$a) !== $p['preimage_digest']) {
@@ -221,7 +237,7 @@ final class Management extends ManagementProtocol
             $profile=Profiles::of($this->binding->registrarKey);
             $actual=ManagementRead::nameservers($v); $desired=$p['nameservers']; sort($actual); sort($desired);
             $ok=($p['use_default']??false)===true ? $profile->hostsDns($actual)
-                : ($actual===$desired || $profile->hostsDns($actual) && $profile->hostsDns($desired));
+                : ($actual===$desired || $r->approvedSwitch === null && $profile->hostsDns($actual) && $profile->hostsDns($desired));
             $facts=['nameservers'=>$actual];
         }
         elseif($a==='lock'){$state=Driver::flag($v->value('reg-lock'));$ok=$state===$p['locked'];$facts=['locked'=>$state];}

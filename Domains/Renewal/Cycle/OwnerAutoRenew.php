@@ -52,7 +52,7 @@ final readonly class OwnerAutoRenew
             }
             if(!self::available($l)){throw new \DomainException('Auto-renew cannot be changed for this domain.');}
             // Nothing to save, so an old form can't cancel what the customer ordered after turning it off.
-            return $enabled===!RenewalStop::ownerOff($l)?null:fn()=>$this->save($l,$actor,$enabled);
+            return $enabled===!RenewalStop::ownerOff($l)?null:fn()=>$this->save($l,$actor,['enabled'=>$enabled]);
         };
         if(!$enabled){RenewalCycles::turnOff($seed,$this->clock,$check);return;}
         FreshTransaction::run(static function()use($seed,$check):void {
@@ -65,11 +65,12 @@ final readonly class OwnerAutoRenew
         try {
             return PaymentClearance::withoutCancellation((int)$seed->user_id, function () use ($actor, $seed, $ref, $approved, &$saved): array {
                 $l = HoldingLocks::take($seed, (int)$actor->id);
-                if ($existing = $approved->check($l, (int)$actor->id, $ref)) { return $existing; }
+                $choice = $approved->check($l, (int)$actor->id, $ref);
+                if (isset($choice['event_id'])) { return $choice; }
                 if (!$approved->enabled) { RenewalCycles::closeForOffLocked($l, $this->clock, changing: true); }
-                $id = $this->save($l, $actor, $approved->enabled, $ref, $approved->digest());
+                $id = $this->save($l, $actor, $choice, $ref, $approved->digest());
                 $saved = true;
-                return ['event_id'=>$id, 'enabled'=>$approved->enabled];
+                return ['event_id'=>$id] + $choice;
             });
         } catch (\Exception $error) {
             // A failure in commit or a callback after commit is not evidence that nothing changed.
@@ -95,15 +96,16 @@ final readonly class OwnerAutoRenew
         if (RenewalStop::ownerOff($l)) { return; }
         if (($l['advisory']??true) || DB::transactionLevel()!==1) { throw new \LogicException('Staff changes require holding locks.'); }
         if ($refusal=self::staffOffRefusal($l)) { throw new StaffReviewRefused($refusal); }
-        $this->save($l,$l['staff'],false);
+        $this->save($l,$l['staff'],['enabled'=>false]);
     }
-    private function save(array $l,User $actor,bool $enabled,?ChangeReference $ref=null,?string $digest=null): int
+    private function save(array $l,User $actor,array $choice,?ChangeReference $ref=null,?string $digest=null): int
     {
+        $enabled = $choice['enabled'];
         $d=$l['domain'];
         if(!$d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'owner_auto_renew'=>$enabled]])){throw new \DomainException('Auto-renew could not be saved.');}
         return Audit::append($d->id,'owner_auto_renew',['actor_id'=>(int)$actor->id,
             ...($ref === null ? [] : ['checked'=>$digest, 'reference'=>$ref->hex]),
             'before_revision'=>$enabled?'off':'on','after_revision'=>$enabled?'on':'off',
-            'data'=>['enabled'=>$enabled],'at'=>$this->clock->now()],$ref?->eventKey,'domain',(int)$d->user_id);
+            'data'=>$choice,'at'=>$this->clock->now()],$ref?->eventKey,'domain',(int)$d->user_id);
     }
 }

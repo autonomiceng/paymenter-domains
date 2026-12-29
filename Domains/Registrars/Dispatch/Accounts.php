@@ -87,12 +87,12 @@ final readonly class Accounts
     }
 
     /** Why no renewal invoice goes out for this account, or null: billing's own checks, read once per page. A database error is thrown. */
-    public static function renewalHold(Account $account): ?RenewalHold
+    public static function renewalHold(Account $account, ?AccountFacts $facts = null): ?RenewalHold
     {
-        return \Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account): ?RenewalHold {
+        return \Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account, $facts): ?RenewalHold {
             try {
                 $binding = AccountBindings::binding($account);
-                app(AccountBindings::class)->requireProcessing($binding, account: $account);
+                app(AccountBindings::class)->requireProcessing($binding, account: $account, facts: $facts);
                 return self::holdsRenewalInvoices($binding) ? RenewalHold::Connection : null;
             } catch (RuntimeIneligible) { return $account->getRawOriginal('processing_enabled') ? RenewalHold::Connection : RenewalHold::Requests;
             } catch (\PDOException $error) { throw $error; } catch (\Exception|\ValueError) { return RenewalHold::Connection; }

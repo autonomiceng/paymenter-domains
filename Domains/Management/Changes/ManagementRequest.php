@@ -10,7 +10,7 @@ final readonly class ManagementRequest
     private \SensitiveParameterValue $sequenceData;
     public function __construct(public AccountBinding $binding, public string $key, public string $name,
         public string $action, #[\SensitiveParameter] array $payload, public ?string $providerId = null, public ?string $orderId = null, public ?string $profileId = null, public ?int $domainId = null, #[\SensitiveParameter] ?array $sequence = null,
-        public ?array $approvedNameservers = null)
+        public ?array $approvedNameservers = null, #[\SensitiveParameter] public ?array $approvedSwitch = null)
     { $this->sequenceData = new \SensitiveParameterValue($sequence); $this->data = new \SensitiveParameterValue(json_decode(json_encode($payload, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR)); }
     public function requireDelegation(array $nameservers): void
     {

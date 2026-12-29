@@ -2,6 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Illuminate\Support\Facades\Cache;
+use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{LateRenewal, Profiles};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
@@ -16,12 +18,18 @@ require __DIR__.'/Support/registration-refusal-reply.php';
 $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release','admin.domains.operations.refund','admin.domains.operations.resume_reads','admin.invoices.update']);
 $clock->instant=$today=new DateTimeImmutable('2027-11-12T12:00:00Z');
 $observeRenewal();
-$lateBilling=new Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling($renewBindings,$guard,$clock,catalogue:$GLOBALS['caps']);
+$lateBilling=new DomainBilling($renewBindings,$guard,$clock,catalogue:$GLOBALS['caps']);
+app()->instance(DomainBilling::class,$lateBilling);
 $cycles=new Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles($renewBindings,$clock);
 $wire->status='Expired (grace period)';$wire->commands=[];
 $invoice=static fn(int $years=1)=>$lateBilling->invoice($holding->id,$user,$years);
 commerceReject($invoice);
+$forecast=static fn()=>Reads::plannedRenewals($user,[$holding->id])[$holding->id];
+same('too_late',$forecast()['reason'],'No bill is possible when late renewal is off');
 fixtureRules($server,['late_renewal'=>true]);
+$latePlan=$forecast();
+same(['unknown','late_renewal_check',null,null,null,[]],[$latePlan['state'],$latePlan['reason'],$latePlan['planned_issue'],
+    $latePlan['planned_due'],$latePlan['planned_charge'],$wire->commands],'Only a fresh grace check can decide whether the scan issues a bill');
 commerceReject(fn()=>$invoice(2));
 same([],$wire->commands,'A disabled or multi-year late renewal makes no reads');
 $profile=Profiles::of($binding->registrarKey);

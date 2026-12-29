@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 $nativeSuccessful = false;
 Queue::fake(); Mail::fake(); $reports = Exceptions::fake();
-$user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']);
+$customer = $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']);
 $intents = $sent = []; $onCreate = null;
 fakePairedStripe(function ($method, $path, $data) use (&$intents, &$sent, &$onCreate) {
     $post = $method === 'post';
@@ -70,6 +70,12 @@ $owner = new OwnerAutoRenew($clock);
 
 // A saved card and enough account credit are both available. Approval is for the invoice alone.
 app()->instance(DomainBilling::class, $billing);
+activeCommerceFacts($clock->now(), $clock->now()->modify('+30 days'), $ports);
+$customer->update(['value'=>'']);
+$plan = Reads::plannedRenewals($user, [$domain->id])[$domain->id];
+same(['planned','unknown',null,null,[]], [$plan['state'],$plan['charge_state'],$plan['planned_charge'],$plan['credit_cover'],$sent],
+    'A saved agreement without the gateway customer mapping cannot establish a card day');
+$customer->update(['value'=>'cus_fixture']);
 $order = DomainChanges::RenewNow;
 config(['settings.credits_auto_use'=>true]);
 $credit = Credit::updateOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'100.00']);

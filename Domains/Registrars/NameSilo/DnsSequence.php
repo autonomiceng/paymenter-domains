@@ -12,7 +12,7 @@ final class DnsSequence
     /** What the form shows. IDs and TTLs remain on the server. */
     public static function editor(array $inventory): array
     {
-        $digest=self::digest($inventory);$plain=static fn(array $row)=>array_diff_key(self::fields($row),['record_id'=>true,'ttl'=>true]);
+        $digest=self::digest($inventory, byId:false);$plain=static fn(array $row)=>array_diff_key(self::fields($row),['record_id'=>true,'ttl'=>true]);
         $fixed=array_map($plain,array_values(array_filter($inventory['records'],static fn($row)=>!Dns::writable($row))));
         return ['records'=>array_map($plain,self::editable($inventory)),'fixed'=>$fixed,'digest'=>$digest];
     }
@@ -32,8 +32,13 @@ final class DnsSequence
         }
         return ['records'=>$desired,'preimage'=>$inventory['records']];
     }
-    private static function digest(array $inventory): string
-    { return hash('sha256',json_encode(array_values(self::records($inventory,false)),JSON_THROW_ON_ERROR)); }
+    /** The form binds row positions. A nameserver change binds the set, including IDs and TTLs. */
+    public static function digest(array $inventory, bool $byId): string
+    {
+        $rows = self::records($inventory, false);
+        if ($byId) { ksort($rows, SORT_STRING); }
+        return hash('sha256', json_encode(array_values($rows), JSON_THROW_ON_ERROR));
+    }
 
     public static function plan(string $name, array $inventory, array $desired): array
     {

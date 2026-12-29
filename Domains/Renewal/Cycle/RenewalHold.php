@@ -31,7 +31,7 @@ enum RenewalHold
             self::departed($d) => self::Ownership,
             !$d->billing_managed || !in_array($d->status, Domain::REGISTERED, true) => null,
             !$d->registeredWith($l['account']) => self::Account,
-            default => Accounts::renewalHold($l['account']) ?? match (true) {
+            default => Accounts::renewalHold($l['account'], $l['account_facts'] ?? null) ?? match (true) {
                 $l['service']?->status !== 'active' => self::Service,
                 (bool) (RenewalStop::policy($d)['automatic_spend_paused'] ?? false) => self::Spending,
                 default => null,

@@ -16,6 +16,9 @@ enum ChangeReason: string
     case OutcomeUnavailable = 'outcome_unavailable';
     case InvalidPreview = 'invalid_preview';
     case TargetChanged = 'target_changed';
+    case InvalidNameservers = 'invalid_nameservers';
+    case NameserversDs = 'nameservers_ds';
+    case NameserversGlue = 'nameservers_glue';
     case InvalidRecord = 'invalid_record';
     case AmbiguousRecord = 'ambiguous_record';
     case RecordChanged = 'record_changed';
@@ -47,14 +50,14 @@ enum ChangeReason: string
         return match ($this) {
             self::NotOwner, self::Permission => 'denied',
             self::AlreadySet => 'no_change',
-            self::InvalidTerm, self::InvalidChoice, self::InvalidReference, self::InvalidRecord => 'correct_input',
+            self::InvalidNameservers, self::InvalidTerm, self::InvalidChoice, self::InvalidReference, self::InvalidRecord => 'correct_input',
             self::ReferenceConflict => 'investigate',
             self::NoRequest, self::OutcomeUnavailable => 'check_status',
             self::PriceChanged, self::BillingChanged, self::InvalidPreview, self::TargetChanged, self::RecordChanged, self::RecordsChanged, self::DelegationChanged => 'preview_again',
             self::BillingBusy, self::EarlierRequest, self::ReadUnavailable => 'wait',
             self::RenewalUnavailable, self::InvoiceReview, self::PaymentOpen, self::PaymentUnavailable,
             self::Retired, self::PreparationFailed, self::DefinitelyUnsent, self::TestLimit,
-            self::AmbiguousRecord, self::RecordsUnavailable, self::OtherSteps, self::ManagementUnavailable, self::ProviderRefused => 'domain_page',
+            self::NameserversDs, self::NameserversGlue, self::AmbiguousRecord, self::RecordsUnavailable, self::OtherSteps, self::ManagementUnavailable, self::ProviderRefused => 'domain_page',
         };
     }
 

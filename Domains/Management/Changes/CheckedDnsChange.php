@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 
+use App\Models\User;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
@@ -14,13 +15,15 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarRegistry};
 
-/** A single record edit. Keep the full replacement and registrar identifiers inside the shop. */
+/** One record edit or nameserver replacement. Keep the full replacement and registrar identifiers inside the shop. */
 final readonly class CheckedDnsChange
 {
     private const VERSION = 1;
 
-    private function __construct(public array $checks, private ?int $revision, private array $input, private ?array $step) {}
+    private function __construct(public array $checks, private ?int $revision, private array $input, private ?array $step,
+        public ?array $record) {}
 
+    public function action(): string { return isset($this->checks['switch']) ? 'nameservers' : 'dns'; }
     public function input(): array { return $this->input; }
     public function __debugInfo(): array { return []; }
 
@@ -85,18 +88,37 @@ final readonly class CheckedDnsChange
         }
         $view = ['domain'=>$d->domain, 'in_use'=>RegistrationDns::registrarDns($d), 'before'=>$before, 'after'=>$after,
             'ttl_seconds'=>$step['input']['delta']['after']['ttl'] ?? $step['input']['delta']['before']['ttl'] ?? null];
+        return self::offer($d, $view, $checks, $input, $step);
+    }
+
+    public static function nameservers(User $actor, Domain $d, ManagementProtocol $driver, #[\SensitiveParameter] array $edit): array
+    {
+        $input = CheckedNameservers::input($d, $driver, $edit);
+        app(DomainManagement::class)->checkNameservers($actor, $d, $driver);
+        [$view, $checks] = CheckedNameservers::review($d, (int)$actor->id, $input['nameservers']);
+        return self::offer($d, $view, $checks, $input, null);
+    }
+
+    private static function offer(Domain $d, array $view, array $checks, array $input, ?array $step): array
+    {
         // Only the opaque token crosses the storage boundary. No display fields are parsed on submission.
-        $token = Crypt::encryptString(json_encode(['checked_dns_version'=>self::VERSION, 'checks'=>$checks,
+        $record = isset($checks['switch']) ? null : [
+            'action'=>$view['before'] === null ? 'add' : ($view['after'] === null ? 'delete' : 'change'),
+            'in_use'=>$view['in_use'],
+        ];
+        $token = Crypt::encryptString(json_encode(['checked_dns_version'=>self::VERSION, 'checks'=>$checks, 'record'=>$record,
             'revision'=>$d->confirmed_revision, 'input'=>$input, 'step'=>$step], JSON_THROW_ON_ERROR));
         return ['change'=>$view, 'token'=>$token];
     }
 
-    public static function open(#[\SensitiveParameter] string $token): self
+    public static function open(#[\SensitiveParameter] string $token, string $action = 'dns'): self
     {
         try { $data = json_decode(Crypt::decryptString($token), true, flags: JSON_THROW_ON_ERROR); }
         catch (DecryptException|\JsonException) { throw new ManagementStopped('invalid_preview'); }
         if (($data['checked_dns_version'] ?? null) !== self::VERSION) { throw new ManagementStopped('invalid_preview'); }
-        return new self($data['checks'], $data['revision'], $data['input'], $data['step']);
+        $checked = new self($data['checks'], $data['revision'], $data['input'], $data['step'], $data['record'] ?? null);
+        if ($checked->action() !== $action) { ChangeReason::InvalidPreview->stop(); }
+        return $checked;
     }
 
     public function requireActor(Domain $d, int $actor): void
@@ -106,7 +128,8 @@ final readonly class CheckedDnsChange
 
     public function requireCurrent(Domain $d, #[\SensitiveParameter] array $clean, int $actor): void
     {
-        if ($clean !== $this->input || $d->confirmed_revision !== $this->revision || self::checks($d, OwnerRecords::forDomain($d), $actor) !== $this->checks) {
+        if ($clean !== $this->input || $d->confirmed_revision !== $this->revision
+            || self::current($d, $this->checks, $actor) !== $this->checks) {
             throw new ManagementStopped('records_changed');
         }
     }
@@ -118,7 +141,13 @@ final readonly class CheckedDnsChange
         $nameservers = OwnedDomains::storedNameservers($d) ?? [];
         sort($nameservers);
         if ($nameservers !== $checks['nameservers']) { throw new ManagementStopped('delegation_changed'); }
-        if (self::checks($d, OwnerRecords::forDomain($d), $actor) !== $checks) { throw new ManagementStopped('records_changed'); }
+        if (self::current($d, $checks, $actor) !== $checks) { throw new ManagementStopped('records_changed'); }
+    }
+
+    private static function current(Domain $d, array $checks, int $actor): array
+    {
+        return isset($checks['switch']) ? CheckedNameservers::review($d, $actor, $checks['switch']['after'])[1]
+            : self::checks($d, OwnerRecords::forDomain($d), $actor);
     }
 
     public function requirePlan(?array $plan, ?array $prerequisite): void
@@ -128,7 +157,7 @@ final readonly class CheckedDnsChange
         }
     }
 
-    public static function requireScope(Operation $op, Domain $d, int $owner): void
+    public static function requireScope(Operation $op, Domain $d, int $owner, string $action = 'dns'): void
     {
         $management = $op->policy['management'] ?? null;
         $actor = (int)$op->authorized_by;
@@ -139,7 +168,8 @@ final readonly class CheckedDnsChange
             || ($original['registrar'] ?? null) !== $op->registrar_key || ($original['fingerprint'] ?? null) !== $op->account_fingerprint
             || ($original['generation'] ?? null) !== $op->authority_generation || $op->funding_basis !== 'non_billable_management'
             || ($owner === (int)$d->user_id && $target !== ChangeAccess::target($d, $actor))
-            || ($target[3] ?? $owner) !== $actor || $op->action !== 'dns' || ($management['actor_id'] ?? null) !== $actor
+            || ($target[3] ?? $owner) !== $actor || $op->action !== $action
+            || isset($management['checked_dns']['switch']) !== ($action === 'nameservers') || ($management['actor_id'] ?? null) !== $actor
             || ($management['reason'] ?? null) !== ($actor === $owner ? 'owner_request' : 'staff_correction')
             || isset($management['correction']) || ManagementSequence::parentKey($management) !== null
             || ManagementSequence::prerequisite($management) !== null || count($management['sequence']['steps'] ?? []) > 1) {
@@ -162,7 +192,7 @@ final readonly class CheckedDnsChange
     public function requireSame(Operation $op, Domain $d, int $actor): void
     {
         $this->requireActor($d, $actor);
-        self::requireScope($op, $d, (int)$d->user_id);
+        self::requireScope($op, $d, (int)$d->user_id, $this->action());
         $management = $op->policy['management'] ?? null;
         if ($management['checked_dns'] !== $this->checks || ManagementSequence::replayInput($management) !== $this->input
             || ($management['input'] ?? null) !== ($this->step['input'] ?? $this->input)) {

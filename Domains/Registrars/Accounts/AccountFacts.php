@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 final readonly class AccountFacts
 {
     private const SETTINGS=[SettingsInventory::CREDENTIALS,SettingsInventory::VERIFIED_CREDENTIALS,SettingsInventory::LOCAL_ENROLLMENT,SettingsInventory::LIVE_ACTIVATION];
-    private function __construct(public Collection $accounts,public Collection $servers) {}
+    public function __construct(public Collection $accounts,public Collection $servers) {}
     public static function page(): ?self {return AccountPageReads::shared(self::class,self::load(...));}
     private static function load(): self
     {

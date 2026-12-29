@@ -20,6 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, Read
 enum DomainChanges: string
 {
     case Dns = 'dns';
+    case Nameservers = 'nameservers';
     case AutoRenew = 'auto_renew';
     case RenewNow = 'renew_now';
 
@@ -30,6 +31,7 @@ enum DomainChanges: string
             $preview = match ($this) {
                 self::RenewNow => app(DomainBilling::class)->previewChecked($d, (int)$actor->id, $input),
                 self::AutoRenew => CheckedAutoRenew::preview($d, (int)$actor->id, $input),
+                self::Nameservers => CheckedDnsChange::nameservers($actor, $d, app(OwnerPorts::class)->forDomain($d), $input),
                 self::Dns => CheckedDnsChange::preview($d, (int)$actor->id, app(OwnerPorts::class)->forDomain($d), $input),
             };
             return ['state'=>'preview', 'kind'=>$this->value, 'actor_id'=>(int)$actor->id, 'owner_id'=>$ownerId] + $preview;
@@ -44,7 +46,7 @@ enum DomainChanges: string
             return match ($this) {
                 self::RenewNow => $this->confirmed(app(DomainBilling::class)->submitChecked($d, (int)$actor->id, $ref, CheckedRenewal::open($token))),
                 self::AutoRenew => $this->confirmed(app(OwnerAutoRenew::class)->submitChecked($actor, $d, $ref, CheckedAutoRenew::open($token))),
-                self::Dns => $this->dns($actor, $d, $ref, CheckedDnsChange::open($token)),
+                self::Dns, self::Nameservers => $this->management($actor, $d, $ref, CheckedDnsChange::open($token, $this->value)),
             };
         } catch (ModelNotFoundException|PaymentClearanceFailure|DecryptException|\DomainException $error) { return $this->refusal($error); }
     }
@@ -52,21 +54,75 @@ enum DomainChanges: string
     /** Database only. Staff supply the original owner even after a change of ownership. */
     public function status(User $reader, int $ownerId, int $domainId, string $reference): array
     {
+        $one = [['kind'=>$this->value, 'domain_id'=>$domainId, 'reference'=>$reference]];
+        if ((int)$reader->id === $ownerId) { return self::statuses($reader, $one)[$reference]; }
         try {
             $d = ChangeAccess::domain($reader, $ownerId, $domainId, lookup: true, invoice: $this === self::RenewNow);
-            $ref = new ChangeReference($ownerId, $reference);
-            if ($this !== self::Dns) {
-                $receipt = $this === self::RenewNow ? CheckedRenewal::receipt($ref, $domainId) : CheckedAutoRenew::receipt($ref, $domainId);
-                return $receipt ? $this->confirmed($receipt) : $this->result('unknown', ChangeReason::NoRequest);
-            }
-            $op = $d->operations()->where('operation_key', $ref->operationKey)->first();
-            if (!$op) { return $this->result('unknown', ChangeReason::NoRequest); }
-            CheckedDnsChange::requireScope($op, $d, $ownerId);
-            return $this->operation($op);
-        } catch (ModelNotFoundException|PaymentClearanceFailure|DecryptException|\DomainException $error) { return $this->refusal($error); }
+            return self::lookup($ownerId, $one, [$domainId=>$d])[$reference];
+        } catch (ModelNotFoundException|\DomainException $error) { return $this->refusal($error); }
     }
 
-    private function dns(User $actor, Domain $d, ChangeReference $ref, CheckedDnsChange $checked): array
+    /** Local results keyed by the caller's original reference.
+     * @param list<array{kind:string,domain_id:int,reference:string}> $requests Up to 1,000 requests. */
+    public static function statuses(User $owner, array $requests): array
+    {
+        if (!$requests) { return []; }
+        if (count($requests) > 1000) { throw new \InvalidArgumentException('At most 1000 change references per page.'); }
+        $byReference = [];
+        foreach ($requests as $request) {
+            if (!is_string($request['kind'] ?? null) || !self::tryFrom($request['kind']) || !is_int($request['domain_id'] ?? null)
+                || !is_string($request['reference'] ?? null)) {
+                throw new \InvalidArgumentException('Supply the kind, domain id and reference for each change.');
+            }
+            $key = $request['reference'];
+            $prior = $byReference[$key] ?? null;
+            if ($prior && ($prior['kind'] !== $request['kind'] || $prior['domain_id'] !== $request['domain_id'])) {
+                throw new \InvalidArgumentException('A reference can only identify one change.');
+            }
+            $byReference[$key] = $request;
+        }
+        $ids = array_unique(array_column($byReference, 'domain_id'));
+        $domains = $owner->id ? ChangeAccess::owned((int)$owner->id)->whereKey($ids)->get()->keyBy('id')->all() : [];
+        return self::lookup((int)$owner->id, $byReference, $domains);
+    }
+
+    /** Only domains for which this reader has access enter the lookup. */
+    private static function lookup(int $owner, array $requests, array $domains): array
+    {
+        $out = $pending = $eventKeys = $operationKeys = [];
+        foreach ($requests as $request) {
+            $kind = self::from($request['kind']);
+            $key = $request['reference'];
+            $domain = $domains[$request['domain_id']] ?? null;
+            if (!$domain) { $out[$key] = $kind->result('refused', ChangeReason::NotOwner); continue; }
+            try { $ref = new ChangeReference($owner, $key); }
+            catch (ManagementStopped $error) { $out[$key] = $kind->refusal($error); continue; }
+            $out[$key] = $kind->result('unknown', ChangeReason::NoRequest);
+            $pending[$key] = [$kind, $domain, $ref];
+            if ($kind === self::AutoRenew || $kind === self::RenewNow) { $eventKeys[] = $ref->eventKey; }
+            else { $operationKeys[] = $ref->operationKey; }
+        }
+        if (!$pending) { return $out; }
+        $events = ChangeReference::events($owner, $eventKeys);
+        $operations = Operation::whereIn('operation_key', $operationKeys)->whereIn('domain_id', array_keys($domains))->get()->keyBy('operation_key');
+        Operation::loadManagementAttempts($operations);
+        foreach ($pending as $key => [$kind, $domain, $ref]) {
+            try {
+                if ($kind === self::AutoRenew || $kind === self::RenewNow) {
+                    $receipt = $kind === self::RenewNow ? CheckedRenewal::receipt($ref, $domain->id, events: $events)
+                        : CheckedAutoRenew::receipt($ref, $domain->id, events: $events);
+                    if ($receipt) { $out[$key] = $kind->confirmed($receipt); }
+                } elseif (($op = $operations->get($ref->operationKey)) && $op->domain_id === $domain->id) {
+                    CheckedDnsChange::requireScope($op, $domain, $owner, $kind->value);
+                    $out[$key] = $kind->operation($op);
+                }
+            } catch (DecryptException) { $out[$key] = $kind->result('unknown', ChangeReason::OutcomeUnavailable); }
+            catch (\DomainException $error) { $out[$key] = $kind->refusal($error); }
+        }
+        return $out;
+    }
+
+    private function management(User $actor, Domain $d, ChangeReference $ref, CheckedDnsChange $checked): array
     {
         $checked->requireActor($d, (int)$actor->id);
         try {
@@ -93,7 +149,12 @@ enum DomainChanges: string
             default => 'unknown',
         };
         $reason = $state === 'refused' ? ChangeReason::tryFrom((string)$op->safe_code) ?? ChangeReason::ManagementUnavailable : null;
-        return $this->result($state, $reason, (int)$op->id);
+        $result = $this->result($state, $reason, (int)$op->id);
+        $record = $op->policy['management']['checked_record'] ?? null;
+        if ($this === self::Dns && is_bool($record['in_use'] ?? null) && in_array($record['action'] ?? null, ['add','change','delete'], true)) {
+            $result += ['action'=>$record['action'], 'in_use'=>$record['in_use']];
+        }
+        return $result;
     }
 
     private function refusal(\Throwable $error): array
@@ -102,8 +163,8 @@ enum DomainChanges: string
             $error instanceof ModelNotFoundException => ChangeReason::NotOwner,
             $error instanceof ManagementStopped => ChangeReason::tryFrom($error->reason) ?? ChangeReason::ManagementUnavailable,
             $error instanceof PaymentClearanceFailure => $error->openInvoices ? ChangeReason::PaymentOpen : ChangeReason::PaymentUnavailable,
-            $this !== self::Dns => ChangeReason::RenewalUnavailable,
-            $error instanceof OwnerFormValidation => ChangeReason::InvalidRecord,
+            $this === self::RenewNow || $this === self::AutoRenew => ChangeReason::RenewalUnavailable,
+            $error instanceof OwnerFormValidation => $this === self::Nameservers ? ChangeReason::InvalidNameservers : ChangeReason::InvalidRecord,
             $error instanceof ReadFailed, $error instanceof ReadDeferred => ChangeReason::ReadUnavailable,
             $error->getMessage() === DomainManagement::PRIOR_UNRESOLVED => ChangeReason::EarlierRequest,
             $error->getMessage() === ManagementProtocol::DNS_CHANGED => ChangeReason::RecordsChanged,

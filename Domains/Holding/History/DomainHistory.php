@@ -137,7 +137,7 @@ final class DomainHistory
         }
         if ($outcome === 'unsent') { $facts['code'] = $op->safe_code; }
         $reference = null;
-        if ($op->action === 'dns' && ($op->policy['management']['checked_dns']['target'][2] ?? null) === (int)$this->d->user_id) {
+        if (in_array($op->action, ['dns','nameservers'], true) && ($op->policy['management']['checked_dns']['target'][2] ?? null) === (int)$this->d->user_id) {
             $reference = ChangeReference::fromOperation((int)$this->d->user_id, $op->operation_key);
         } elseif ($op->action === 'renew' && ($op->policy['renewal']['user_id'] ?? null) === (int)$this->d->user_id) {
             $reference = $op->policy['renewal']['reference'] ?? null;

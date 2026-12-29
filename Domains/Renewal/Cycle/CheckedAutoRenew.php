@@ -54,26 +54,31 @@ final readonly class CheckedAutoRenew
     }
 
     /** Called before the first invoice write. A replay must not even run the daily Off cleanup. */
-    public function check(array $l, int $actor, ChangeReference $ref): ?array
+    public function check(array $l, int $actor, ChangeReference $ref): array
     {
         self::authorize($l, $actor, $this->enabled);
         if ($this->target !== ChangeAccess::target($l['domain'], $actor)) { ChangeReason::TargetChanged->stop(); }
         if ($receipt = self::receipt($ref, (int)$l['domain']->id, $this, $actor)) { return $receipt; }
-        [, $digest] = self::effect($l, $this->enabled, $this->target, submitting: true);
+        [$change, $digest] = self::effect($l, $this->enabled, $this->target, submitting: true);
         if (!hash_equals($this->digest, $digest)) { ChangeReason::BillingChanged->stop(); }
-        return null;
+        $choice = ['enabled'=>$this->enabled];
+        if ($change['renew_now_by'] !== null) { $choice['renewal_step'] = $change['renew_now_available'] ? 'renew_now' : 'support'; }
+        return $choice;
     }
 
     public function digest(): string { return $this->digest; }
 
     /** The same audit row commits with the switch. It remains the answer after later switches and cycles. */
-    public static function receipt(ChangeReference $ref, int $domain, ?self $approval = null, ?int $actor = null): ?array
+    public static function receipt(ChangeReference $ref, int $domain, ?self $approval = null, ?int $actor = null, ?array $events = null): ?array
     {
-        $event = $ref->event('owner_auto_renew', $domain, $actor, $approval?->digest);
+        $event = $ref->event('owner_auto_renew', $domain, $actor, $approval?->digest, $events);
         if (!$event) { return null; }
         $enabled = $event['data']['enabled'] ?? null;
         if (!is_bool($enabled) || ($approval && $approval->enabled !== $enabled)) { ChangeReason::ReferenceConflict->stop(); }
-        return ['event_id'=>$event['event_id'], 'enabled'=>$enabled];
+        $receipt = ['event_id'=>$event['event_id'], 'enabled'=>$enabled];
+        $step = $event['data']['renewal_step'] ?? null;
+        if ($enabled && in_array($step, ['renew_now','support'], true)) { $receipt['renewal_step'] = $step; }
+        return $receipt;
     }
 
     /** Use the full writer view for both decisions. No invoice can be omitted because it belongs to an older cycle. */

@@ -70,6 +70,7 @@ final class RegistrarRegistry
     public static function indexedDns(array $inventory): array
     { DnsSequence::records($inventory); return $inventory; }
     public static function dnsEditor(array $inventory): array { return DnsSequence::editor($inventory); }
+    public static function dnsZoneDigest(array $inventory): string { return DnsSequence::digest($inventory, byId:true); }
     public static function dnsReplacement(array $inventory,#[\SensitiveParameter] array $rows): array
     { return DnsSequence::replacement($inventory,$rows); }
     /** The one write implied by an editor replacement, before the fresh inventory check. */
