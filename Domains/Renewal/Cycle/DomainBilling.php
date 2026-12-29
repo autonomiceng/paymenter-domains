@@ -104,7 +104,7 @@ final class DomainBilling
     }
 
     /** Scheduled billing applies credit only if it pays the full balance. */
-    private static function usesCredit(array $l, int $remaining): bool
+    public static function usesCredit(array $l, int $remaining): bool
     {
         return $remaining > 0 && config('settings.credits_auto_use', true) && $l['credit']
             && PricingRule::minor($l['credit']->amount) >= $remaining;
@@ -315,6 +315,10 @@ final class DomainBilling
             default => null,
         };
     }
+
+    /** The owner's read uses the same clock and catalogue as billing. */
+    public function plannedRenewals(User $owner, array $domainIds): array
+    { return PlannedRenewals::read($owner, $domainIds, $this->clock->now(), $this->catalogue); }
 
     /** The next scheduled renewal invoice, or why there is none. Read-only: invoice() proves the same again under its locks.
      * $l: HoldingLocks' rows, or the ones a batch read. $owned: a renewal for this expiry exists that billing won't replace (DomainStateInputs::ownedCycles for a batch).

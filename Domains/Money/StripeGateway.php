@@ -55,6 +55,7 @@ final readonly class StripeGateway
     /** A gateway without due-date collection keeps its immediate dispatch. */
     public function timing(Invoice $invoice): ?array
     { return method_exists($this->gateway,'autoPayTiming') ? $this->gateway->autoPayTiming($invoice) : null; }
+    public function takesPayments(): bool { return $this->gateway->supportsBillingAgreements(); }
     public function generation($user): int { return $this->gateway->autoPayGeneration($user); }
     public function dispatch($invoice): void { $this->gateway->chargeDomainsRenewal($invoice); }
     /** Outside transactions: true only when no payment remains open on the invoice. False defers, even after a success. */

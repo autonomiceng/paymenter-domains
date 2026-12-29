@@ -158,12 +158,16 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
             $stripe = StripeGateway::checked($gateway);
             $permission = ['agreement_id'=>(int)$agreement->id,'gateway_id'=>(int)$gateway->id,
                 'generation'=>$stripe->generation($s->user)];
-            if ($issuing && ($timing = $stripe->timing($invoice))) {
-                $until = RenewalRetries::autoPayUntil(RenewalRetries::sendUntil($op,$d));
-                if ($until->getTimestamp() <= $timing['first_at']) { return null; }
-                $permission += ['timing'=>$timing, 'stop_at'=>$until->getTimestamp()];
-            }
-            return $permission;
+            $schedule = $issuing ? self::schedule($stripe, $invoice, $d, $op->registrar_key) : [];
+            return $schedule === null ? null : $permission + $schedule;
         } catch (\DomainException) { return null; }
+    }
+
+    /** Ordinary scheduled renewals only. Empty for collection at issue, null if the first try misses the cutoff. */
+    public static function schedule(StripeGateway $stripe, Invoice $invoice, Domain $domain, string $registrar): ?array
+    {
+        if (!$timing = $stripe->timing($invoice)) { return []; }
+        $stop = RenewalRetries::autoPayUntil(RenewalRetries::ordinaryUntil($domain, $registrar))->getTimestamp();
+        return $stop <= $timing['first_at'] ? null : ['timing'=>$timing, 'stop_at'=>$stop];
     }
 }

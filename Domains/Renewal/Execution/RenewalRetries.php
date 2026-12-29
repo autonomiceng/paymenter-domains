@@ -40,10 +40,13 @@ final class RenewalRetries
 
     /** A late renewal has its own frozen cutoff. Enom's last read may have saved the exact expiry time beside the date. */
     public static function sendUntil(Operation $op,Domain $d): \DateTimeImmutable
+    { return LateRenewalQuote::deadline($op) ?? self::ordinaryUntil($d, $op->registrar_key); }
+
+    /** The ordinary cutoff is already known before the invoice exists. */
+    public static function ordinaryUntil(Domain $d, string $registrar): \DateTimeImmutable
     {
         $day=$d->provider_expires_at->format('Y-m-d');$seen=$d->observation['facts']['expiry']??'';
-        return LateRenewalQuote::deadline($op)
-            ??(str_starts_with($seen,$day.'T')?new \DateTimeImmutable($seen):RegistrarRegistry::renewalUntil($op->registrar_key,$day));
+        return str_starts_with($seen,$day.'T')?new \DateTimeImmutable($seen):RegistrarRegistry::renewalUntil($registrar,$day);
     }
     public static function staffReturnAtCutoff(Operation $op): bool
     {

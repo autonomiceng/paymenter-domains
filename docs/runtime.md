@@ -51,6 +51,15 @@ Owner forms check at most 100 domain requests that are open or concern money, an
 
 `OwnedDomain::renewalDue` is the pending issued renewal invoice’s due date; `expiry` remains the registrar-confirmed domain expiry. No-action held registrations display “Processing.” Customer actions can still require “Needs attention.”
 
+`Contracts/Reads::plannedRenewals($owner, $domainIds)` takes up to 250 domain ids and returns one entry per owned domain, keyed by id. The domain, service and order must all belong to the owner. Ask for the whole page together.
+
+- With `state=planned`, `planned_issue` and `planned_due` are the site's calendar days for the current term's next bill. If the issue day passed, the estimate assumes billing runs today and gives the same notice as a late scan.
+- `charge_state=planned` gives the first planned card day in `planned_charge`, on the gateway's calendar or at issue for immediate collection. `none` means no card charge is planned for this new bill, including when credit would pay in full. `unknown` means the charge could not be determined.
+- With `state=none`, `reason` is `auto_renew_off`, `cancellation`, `renewals_stopped`, `transferred_away`, `deleted`, `departed` (no details), `departure_review`, `complimentary`, `not_managed`, `paused`, `too_late` or `existing_renewal`. For an existing renewal, read its own invoice and payment status. A stop on future billing can leave an issued bill payable.
+- With `state=unknown`, `reason` is `term_unavailable` for missing or stale renewal evidence or `unavailable` for other missing facts such as the confirmed expiry or invoice settings.
+
+All days are `Y-m-d`. Absent days and a planned bill's `reason` are null. These estimates can change with settings, the saved method and available credit. Each bill considers the current balance independently. The read reserves no credit and authorizes no payment.
+
 Initial DNS/SRV inventories unlock editing only after a complete current-identity check. Ordinary active checks run daily after acquisition follow-up; failed record discovery is held until an audited staff resume. The staff domain view shows the current hold reason. Customer DNS/SRV lists use numeric name order, with SRV source indexes restored in that same order; canonical evidence digests are unchanged.
 
 The native producer seam is owned at registration and runs independent holding and offer producers; deployment code registers account port factories, not another producer. Port factories must be pure and perform no I/O: acceptance is checked within both locked observation windows. Customer recovery notes and staff alerts also recognize stopped current-generation/current-phase scheduled jobs; stale jobs do not hold the current domain. Staff alerts link to the bound registrar request and name its existing Resume scheduled reads action, with administrator guidance when no current request exists.

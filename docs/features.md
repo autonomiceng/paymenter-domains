@@ -67,6 +67,7 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 - domain.renew: Renew now, and go straight to the invoice.
 - domain.renew-price: Renew now bills only the price and expiry date it showed.
 - domain.auto-renew: Turn Auto-renew off, which cancels a renewal invoice with no payment on it, and on again.
+- domain.planned-renewal: See when the next renewal bill should arrive, when it is due and when Auto Pay would charge the card, or why no bill is coming.
 - domain.checked-nameservers: Review all the records that stop serving before approving a nameserver change.
 - domain.checked-auto-renew: Approve the Auto-renew switch with its invoice and payment effects and recover the result once saved.
 - domain.checked-renew-window: Before turning Auto-renew on, see whether the next scan can issue a bill and how much account credit would pay.
