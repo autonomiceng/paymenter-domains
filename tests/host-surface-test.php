@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\{Auth, DB};
 use Illuminate\Support\{Once, Str};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
-use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
+use Paymenter\Extensions\Servers\Domains\Contracts\{DnsChanges, Reads};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{NativePresenter, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceTotals;
@@ -140,6 +140,12 @@ $has('held()', $payCheck->held($bill->fresh()), 'text', 'domain', 'name', 'short
 same((int) $domain->id, $payCheck->held($bill->fresh())['domain'], 'held() names the domain record');
 expect(DomainPage::EXPIRY_PENDING !== '', 'A host says what stands beside an expiry while a paid renewal is under way');
 same([$bill->id => $payCheck->held($bill->fresh())], $payCheck->heldAmong(App\Models\Invoice::all()), 'heldAmong() gives the held invoices of a list by their id');
+
+// A host gets the same refusal shape on all three calls when the user does not own the domain.
+$reference = bin2hex(random_bytes(32));
+$has('DNS preview()', DnsChanges::preview($staff, $domain->id, null, ['type'=>'A','name'=>'www','value'=>'192.0.2.1']), 'state', 'reason');
+$has('DNS submit()', DnsChanges::submit($staff, $domain->id, $reference, []), 'state', 'operation_id', 'reason');
+$has('DNS status()', DnsChanges::status($staff, $domain->id, $reference), 'state', 'operation_id', 'reason');
 
 // Reads: a host's failed-job list asks whether the request was done after the failure.
 $done = static fn () => Reads::requests([(int) $setup->id])[$setup->id]['completed_at'];

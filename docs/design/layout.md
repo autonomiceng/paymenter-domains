@@ -52,6 +52,7 @@ its callers, and keep this list and that test together.
 | `Money/Returns/StaffRefund` | `quote`, `decide` |
 | `Money/Native/InvoiceTotals` | `noteRefusal`: why staff can add no credit or debit note now, or null. The save refuses with the same words |
 | `Storefront/Checkout/CartNotice` | `priceMissing`: some domain line has no price, so show no totals. `clear`: call it after changing a cart line. It drops the last message, but `priceMissing` stays true until those lines leave the cart or a check gets their price |
+| `Contracts/DnsChanges` | `preview`, `submit` and `status` for [one DNS change approved by the owner](management.md#dns-changes-from-another-extension) |
 | `Contracts/Reads` | `requests`: whether the request of a failed job completed, and when. `staffServiceStatuses`: the staff status of domain services, and with `notes` the short note the Domains list shows. `staffServiceNotice`: the words of its domain page’s notice, with the link that settles it. `autoPayPaused`: whether only a payment pause keeps Auto Pay from a renewal invoice. `earlyRenewal`: the domain and expiry of an unpaid renewal its owner ordered early |
 | `Catalogue/Publication/PolicyEndings` | `parse` |
 | `Presentation/StaffTime` | `at` reads the config `domains.display_zone`: a callable that returns the zone this reader sees times in, or null for the site's. Due days and cutoffs stay on `domains.time_zone` |

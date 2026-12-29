@@ -59,6 +59,7 @@
     "tests/test_package.py"
   ],
   "mariadb": [
+    "tests/test_checked_dns_mariadb.py",
     "tests/test_offer_scheduler_mariadb.py",
     "tests/test_schema_mariadb.py",
     "tests/test_user_deletion_mariadb.py",

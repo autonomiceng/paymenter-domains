@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Management\Records\RecordInventory;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Dns, DnsSequence, Driver as NameSiloDriver, Glue};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementPayload, ManagementStopped};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{IdentityRefused, LocalAccountEnrollment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomSendRefused, EnomPurchaseSend};
@@ -72,6 +72,13 @@ final class RegistrarRegistry
     public static function dnsEditor(array $inventory): array { return DnsSequence::editor($inventory); }
     public static function dnsReplacement(array $inventory,#[\SensitiveParameter] array $rows): array
     { return DnsSequence::replacement($inventory,$rows); }
+    /** The one write implied by an editor replacement, before the fresh inventory check. */
+    public static function dnsStep(string $name, #[\SensitiveParameter] array $input): array
+    {
+        $changes = DnsSequence::plan($name, ['state'=>'complete', 'records'=>$input['preimage']], $input['records']);
+        if (count($changes) !== 1) { throw new ManagementStopped('other_steps_required'); }
+        return ['action'=>'dns', 'input'=>['delta'=>$changes[0]]];
+    }
     public static function dnsFields(array $row): array { return DnsSequence::fields($row); }
     public static function validateDnsRecord(array $row,string $domain): void { Dns::validateStored($row,$domain); }
 
