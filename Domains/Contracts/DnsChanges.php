@@ -17,22 +17,22 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, Read
 /** One DNS edit approved by the owner in another extension. See docs/design/management.md. */
 final class DnsChanges
 {
-    /** Null before adds a record. Null after deletes it. Keep the entire preview until submission. */
+    /** Null before adds a record. Null after deletes it. Show change and save token privately. */
     public static function preview(User $owner, int $domainId, #[\SensitiveParameter] ?array $before, #[\SensitiveParameter] ?array $after): array
     {
         try {
             $d = app(OwnedDomains::class)->owned($owner, $domainId);
-            return ['state'=>'preview', 'change'=>CheckedDnsChange::preview($d, app(OwnerPorts::class)->forDomain($d), $before, $after)];
+            return ['state'=>'preview'] + CheckedDnsChange::preview($d, app(OwnerPorts::class)->forDomain($d), $before, $after);
         } catch (ModelNotFoundException|\DomainException $error) { return self::refusal($error); }
     }
 
     /** Submit outside a transaction, with the caller's durable 64-digit lowercase hex reference. */
-    public static function submit(User $owner, int $domainId, string $reference, #[\SensitiveParameter] array $change): array
+    public static function submit(User $owner, int $domainId, string $reference, #[\SensitiveParameter] string $token): array
     {
         try {
             $d = app(OwnedDomains::class)->owned($owner, $domainId);
-            $key = CheckedDnsChange::key($reference);
-            $checked = CheckedDnsChange::open($change);
+            $key = CheckedDnsChange::key((int)$owner->id, $reference);
+            $checked = CheckedDnsChange::open($token);
             $checked->requireOwner($d, (int)$owner->id);
             try {
                 $op = app(ManagementForms::class)->submitChecked($owner, $d, $reference, $checked);
@@ -53,7 +53,7 @@ final class DnsChanges
     {
         try {
             $d = app(OwnedDomains::class)->owned($owner, $domainId);
-            $op = $d->operations()->where('operation_key', CheckedDnsChange::key($reference))->first();
+            $op = $d->operations()->where('operation_key', CheckedDnsChange::key((int)$owner->id, $reference))->first();
             if (!$op) { return ['state'=>'unknown', 'reason'=>'no_request', 'operation_id'=>null]; }
             CheckedDnsChange::requireScope($op, $d, (int)$owner->id);
         } catch (ModelNotFoundException|\DomainException $error) { return self::refusal($error); }
@@ -81,7 +81,8 @@ final class DnsChanges
         $state = match (true) {
             $op->state === 'succeeded' && ManagementEvidence::resolved($op, $d) => 'confirmed',
             $op->state === 'rejected' && ManagementEvidence::resolved($op, $d) && !ManagementEvidence::staffFailed($op) => 'refused',
-            $op->state === 'pending' && $attempt?->sendState() === SendState::Sent => 'sent',
+            in_array($op->state, ['pending','uncertain'], true) && $attempt?->sendState() === SendState::Sent
+                && isset($attempt->ack['record_id']) => 'sent',
             !$attempt?->sealed() && (in_array($op->state, ['queued','waiting'], true) || ManagementEvidence::recoverable($op)) => 'waiting',
             default => 'unknown',
         };

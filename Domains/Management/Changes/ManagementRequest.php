@@ -9,8 +9,14 @@ final readonly class ManagementRequest
     private \SensitiveParameterValue $data;
     private \SensitiveParameterValue $sequenceData;
     public function __construct(public AccountBinding $binding, public string $key, public string $name,
-        public string $action, #[\SensitiveParameter] array $payload, public ?string $providerId = null, public ?string $orderId = null, public ?string $profileId = null, public ?int $domainId = null, #[\SensitiveParameter] ?array $sequence = null)
+        public string $action, #[\SensitiveParameter] array $payload, public ?string $providerId = null, public ?string $orderId = null, public ?string $profileId = null, public ?int $domainId = null, #[\SensitiveParameter] ?array $sequence = null,
+        public ?array $approvedNameservers = null)
     { $this->sequenceData = new \SensitiveParameterValue($sequence); $this->data = new \SensitiveParameterValue(json_decode(json_encode($payload, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR)); }
+    public function requireDelegation(array $nameservers): void
+    {
+        sort($nameservers);
+        if ($nameservers !== $this->approvedNameservers) { throw new ManagementStopped('delegation_changed'); }
+    }
     public function sequence(): ?array { return $this->sequenceData->getValue(); }
     public function payload(): array { return $this->data->getValue(); }
     public function __debugInfo(): array { return ['action' => $this->action]; }

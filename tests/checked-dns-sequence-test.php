@@ -15,12 +15,13 @@ $old = ['type'=>'A','name'=>'','value'=>'192.0.2.1'];
 $next = ['type'=>'A','name'=>'','value'=>'192.0.2.2'];
 $preview = static fn(?array $after) => DnsChanges::preview($user, $d->id, $old, $after);
 $ref = $key();
-$send = static fn(array $change) => DnsChanges::submit($user, $d->id, $ref, $change);
+$send = static fn(string $change) => DnsChanges::submit($user, $d->id, $ref, $change);
 $status = static fn() => DnsChanges::status($user, $d->id, $ref);
 same('other_steps_required', $preview(['type'=>'TXT','name'=>'','value'=>'new'])['reason'], 'Changing type here needs a delete and an add');
-$change = $preview($next)['change'];
-$delete = $preview(null)['change'];
-same(300, $change['ttl_seconds'], 'An update keeps the existing TTL');
+$change = $preview($next)['token'];
+$delete = $preview(null)['token'];
+same(300, $preview(null)['change']['ttl_seconds'], 'A deletion shows the old TTL');
+same(300, $preview($next)['change']['ttl_seconds'], 'An update keeps the existing TTL');
 same('not_owner', DnsChanges::submit($staff, $d->id, $ref, $change)['reason'], 'Management permission cannot stand in for ownership');
 $wire->records[1]['ttl']++;
 same('records_changed', $send($change)['reason'], 'A different sibling TTL in the fresh inventory stops the change');
@@ -53,7 +54,7 @@ same('not_owner', DnsChanges::status($staff, $d->id, $ref)['reason'], 'Staff can
 // The other writer may even finish before the first inventory read returns. Its own write makes that read stale.
 $wire->answer = null;
 $again = $key();
-$back = DnsChanges::preview($user, $d->id, $next, $old)['change'];
+$back = DnsChanges::preview($user, $d->id, $next, $old)['token'];
 $restore = static fn()=>DnsChanges::submit($user, $d->id, $again, $back);
 $ms->during = static function () use ($restore, $management, $driver): void {
     $other = $restore();
@@ -67,7 +68,7 @@ same(['dnsUpdateRecord','dnsUpdateRecord'], $wire->writes, 'One send for each of
 
 // The regular page may replace a queued sequence whose configuration no longer matches. A checked edit never does.
 $add = ['type'=>'A','name'=>'extra','value'=>'192.0.2.5'];
-$approved = DnsChanges::preview($user, $d->id, null, $add)['change'];
+$approved = DnsChanges::preview($user, $d->id, null, $add)['token'];
 $dnsSend(['record'=>['type'=>'TXT','name'=>'new','value'=>'earlier']]);
 $earlier = $latest();
 same('queued', $earlier->state, 'The earlier page request is still unsent');
@@ -76,5 +77,45 @@ same('earlier_request', DnsChanges::submit($user, $d->id, $key(), $approved)['re
 same(['queued',$earlier->id], [$earlier->fresh()->state, $latest()->id], 'No retirement or new operation');
 $dnsSend(['record'=>$add]);
 same('management_retired', $earlier->fresh()->safe_code, 'The ordinary page still replaces that same request');
+// The registrar's current delegation is checked during planning and again before the write.
+$setup('checked-delegation', [$a,$txt]);
+ObservationRecords::save($d, ['dns'=>['state'=>'complete','records'=>$wire->records]], $clock->now(), $driver->observationCapabilities());
+$token = DnsChanges::preview($user, $d->id, $old, $next)['token'];
+$nameservers = $ms->ns;
+$ms->ns = ['ns1.example.net','ns2.example.net'];
+same('delegation_changed', DnsChanges::submit($user, $d->id, $key(), $token)['reason'], 'A stale local delegation cannot pass planning');
+$ms->ns = array_reverse($nameservers);
+$ref = $key();
+$queued = DnsChanges::submit($user, $d->id, $ref, $token);
+same('waiting', $queued['state'], 'Delegation order is immaterial');
+$ms->ns = ['ns1.example.net','ns2.example.net'];
+$ms->info = ['traffic_type'=>'Forwarded'];
+Cache::flush();
+$management->run($queued['operation_id'], $driver);
+same('delegation_changed', DnsChanges::status($user, $d->id, $ref)['reason'], 'The delegation changed after planning');
+$ms->ns = $nameservers;
+$ms->info = [];
+$ref = $key();
+$queued = DnsChanges::submit($user, $d->id, $ref, $token);
+$wire->records[0]['ttl']++;
+$management->run($queued['operation_id'], $driver);
+same('records_changed', DnsChanges::status($user, $d->id, $ref)['reason'], 'A change to the displayed TTL after admission stops dispatch');
+same([], $wire->writes, 'Neither mismatch sent a write');
+
+// A failed independent read cannot erase the registrar's acknowledgement.
+$setup('checked-readback', [$a,$txt]);
+ObservationRecords::save($d, ['dns'=>['state'=>'complete','records'=>$wire->records]], $clock->now(), $driver->observationCapabilities());
+$ref = $key();
+$queued = DnsChanges::submit($user, $d->id, $ref, DnsChanges::preview($user, $d->id, $old, $next)['token']);
+$wire->answer = static function () use ($wire): void { $wire->fault = 'down'; };
+Cache::flush();
+same('uncertain', $management->run($queued['operation_id'], $driver)->state, 'Readback failed after acknowledgement');
+same('sent', DnsChanges::status($user, $d->id, $ref)['state'], 'The recorded acknowledgement still proves the send');
+$wire->fault = '';
+$ms->ns = ['ns1.example.net','ns2.example.net'];
+$ms->route = 'apibatch';
+$management->reconcile($queued['operation_id'], $driver);
+same('confirmed', DnsChanges::status($user, $d->id, $ref)['state'], 'Only a subsequent matching readback confirms the update');
+same(['dnsUpdateRecord'], $wire->writes, 'Readback failure never repeats the update');
 $nativeSuccessful = true;
 echo "checked-dns-sequence-test.php passed\n";

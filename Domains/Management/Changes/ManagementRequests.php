@@ -56,7 +56,7 @@ trait ManagementRequests
         if (!preg_match('/^[a-f0-9]{64}$/D', $nonce) || !in_array($reason,['owner_request','staff_correction'],true)) { throw new \DomainException('Invalid management request identity.'); }
         $seed = Domain::findOrFail($id);
         if ($checked && ($action !== 'dns' || $correction !== null || $payload !== $checked->input())) { throw new ManagementStopped('invalid_preview'); }
-        $key = $checked ? CheckedDnsChange::key($nonce) : 'manage:'.$id.':'.$nonce;
+        $key = $checked ? CheckedDnsChange::key((int)$actor->id, $nonce) : 'manage:'.$id.':'.$nonce;
         [$plan, $sequenceStamp, $existing] = $this->planRequest($driver, $seed, $actor, $action, $payload, $key, $deadline, $correction, $checked);
         if ($existing) { return $existing; }
         return FreshTransaction::run(function () use ($seed, $actor, $action, $payload, $key, $driver, $reason, $correction, $recordIdentity, $plan, $checked, $sequenceStamp, $contactsDigest, $observedDigest): Operation {
@@ -107,6 +107,7 @@ trait ManagementRequests
             if ($action === 'auth_code_email' && $this->emailCooling($l)) { throw new \DomainException(ManagementProgress::EMAIL_COOLING); }
             $policy = ['management' => ['actor_id' => (int) $actor->id, 'reason' => (int)$actor->id===(int)$l['service']->user_id?'owner_request':'staff_correction', 'input' => $clean,
                 'at' => $this->clock->now()->format(DATE_ATOM), 'generation' => $d->authority_generation, ...self::from($d, $action, $clean, $l['operations']), ...($correction !== null ? ['correction' => $correction, 'correction_link' => CorrectionProgress::link($l, $correction, $action)] : [])]];
+            if ($checked) { $policy['management']['checked_dns'] = $checked->checks; }
             $data = ['domain_id' => $d->id, 'service_id' => $d->service_id, 'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key,
                 'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation, 'authorized_by' => (int) $actor->id,
                 'operation_key' => $key, 'action' => $action, 'term' => 1, 'funding_basis' => 'non_billable_management', 'state' => 'queued', 'payload' => $clean, 'policy' => $policy];
@@ -156,7 +157,7 @@ trait ManagementRequests
             });
             if ($existing) { return [null, null, $existing]; }
             $r=new ManagementRequest($binding,$key,$seed->domain,$action,$input,$seed->provider_domain_id,domainId:(int)$seed->id,
-                sequence:$confirmed?['confirmed'=>$confirmed]:null);
+                sequence:$confirmed?['confirmed'=>$confirmed]:null, approvedNameservers:$checked?->checks['nameservers'] ?? null);
             $consumer=(int)$actor->id===(int)$seed->user_id?CallConsumer::CustomerManagement:CallConsumer::StaffManagement;
             $context=new RequestContext($binding,$consumer,RequestOrigin::Interactive,$deadline,new RequestBudget(10),$this->clock,Runtime::limiter());
             try { $plan=$driver->plan($r,$context); }

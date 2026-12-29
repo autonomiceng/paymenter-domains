@@ -144,7 +144,7 @@ same([$bill->id => $payCheck->held($bill->fresh())], $payCheck->heldAmong(App\Mo
 // A host gets the same refusal shape on all three calls when the user does not own the domain.
 $reference = bin2hex(random_bytes(32));
 $has('DNS preview()', DnsChanges::preview($staff, $domain->id, null, ['type'=>'A','name'=>'www','value'=>'192.0.2.1']), 'state', 'reason');
-$has('DNS submit()', DnsChanges::submit($staff, $domain->id, $reference, []), 'state', 'operation_id', 'reason');
+$has('DNS submit()', DnsChanges::submit($staff, $domain->id, $reference, ''), 'state', 'operation_id', 'reason');
 $has('DNS status()', DnsChanges::status($staff, $domain->id, $reference), 'state', 'operation_id', 'reason');
 
 // Reads: a host's failed-job list asks whether the request was done after the failure.

@@ -205,10 +205,11 @@ Enom's SRV list can be unread while the DNS list is there. The page then says so
 
 ## DNS changes from another extension
 
-Use `Contracts\DnsChanges` with the authenticated owner and the Domains ID. Your extension collects
-approval. Keep the returned `change` privately, show the owner its `domain`, `before`, `after`,
-`in_use` and any `ttl_seconds`, and save a unique reference with that approval before submitting.
-Keep the encrypted `token` on the server. Call `submit` outside a transaction.
+Use `Contracts\DnsChanges` with the authenticated owner and the Domains ID. Show the owner the
+returned `change` fields `domain`, `before`, `after`, `in_use` and any `ttl_seconds`. Store the opaque
+`token` from the same response privately on the server with one unique reference per approval.
+The token freezes the edit. Your extension must collect the owner's approval, expire it and consume
+it once. Commit that decision and the reference before calling `submit` outside a transaction.
 
 ```php
 use Paymenter\Extensions\Servers\Domains\Contracts\DnsChanges;
@@ -217,11 +218,11 @@ $preview = DnsChanges::preview($owner, $domainId,
     ['type'=>'A', 'name'=>'www', 'value'=>'192.0.2.1'],
     ['type'=>'A', 'name'=>'www', 'value'=>'192.0.2.2']);
 if ($preview['state'] !== 'preview') { return $preview; }
-$change = $preview['change'];
+$token = $preview['token'];
 $reference = bin2hex(random_bytes(32));
 
-// After approval, load the unchanged pair saved by your extension.
-$result = DnsChanges::submit($owner, $domainId, $reference, $change);
+// After consuming the approval, load the saved pair for this owner and domain.
+$result = DnsChanges::submit($owner, $domainId, $reference, $token);
 // Also works if the submission response was lost.
 $result = DnsChanges::status($owner, $domainId, $reference);
 ```
@@ -231,14 +232,23 @@ and an empty name for the domain itself. Only the DNS list is supported. A separ
 prerequisite or a second write needs the normal page. NameSilo submission reads current inventory.
 Preview and status use local data. Under the domain lock Domains checks ownership, binding, both list
 digests, the frozen replacement and any planned step. It never replaces an earlier request here.
+Before sending, Domains checks the approved nameservers and records against the locked domain and
+fresh registrar reads. A delegation change stops the request unsent with `delegation_changed`.
+
+Enom replaces the host list and normalizes host spelling, including unchanged names. It reports no
+TTL. The lock covers shop writers only. An outside edit at the registrar between the read and the
+write can be lost.
 
 Submission and status return `operation_id`, `state` and `reason`. A repeat with the same owner, domain,
-reference and frozen change returns that operation. A different use of the reference is refused.
+reference and frozen change returns that operation. References are scoped to the owner, who cannot
+reuse one for another domain or change. Use `status` with that same reference to recover whenever
+submission may have run, even if the token is unreadable. For an unsubmitted edit with an unreadable
+or incompatible token (`invalid_preview`), start a new preview and obtain fresh approval.
 
 | State | Meaning |
 |---|---|
 | `waiting` | Accepted and waiting to send. |
-| `sent` | The registrar acknowledged the write. Readback is pending. |
+| `sent` | The registrar acknowledged the write. Readback is pending or failed. |
 | `confirmed` | The registrar's records confirmed the edit. DNS caches can still show the old answer. |
 | `refused` | Check `reason`. Wait for `earlier_request`, preview again for `records_changed`, and investigate `reference_conflict`. A null ID means this call returned no operation. |
 | `unknown` | Check status again with the same reference. `no_request` means no matching commit is visible yet. Never issue another write to settle an unknown outcome. |

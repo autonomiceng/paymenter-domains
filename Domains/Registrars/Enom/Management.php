@@ -150,8 +150,13 @@ final class Management extends ManagementProtocol
             $p['records']=array_values(array_diff_key($rows,OwnerRecords::redirects($rows)));
             if ($p['target']) { foreach (['@','www'] as $name) { $p['records'][]=['name'=>$name,'type'=>'URL','address'=>$p['target']]; } }
         }
+        if ($r->approvedNameservers !== null) { $r->requireDelegation(ManagementRead::nameservers($this->get($r,$c,R::Nameservers))); }
         if(in_array($a,['dns','srv'],true)) {
-            $rows=ManagementRead::records($this->get($r,$c,$a==='dns'?R::Hosts:R::Srv),$a,saved:true); $this->preparedRecords=[$a=>['records'=>$rows]]; if(ManagementInput::digest($rows,$a)!==$p['preimage_digest']){throw new \DomainException('DNS preimage changed.');}
+            $rows=ManagementRead::records($this->get($r,$c,$a==='dns'?R::Hosts:R::Srv),$a,saved:true); $this->preparedRecords=[$a=>['records'=>$rows]];
+            if (ManagementInput::digest($rows,$a) !== $p['preimage_digest']) {
+                if ($r->approvedNameservers !== null) { throw new ManagementStopped('records_changed'); }
+                throw new \DomainException('DNS preimage changed.');
+            }
             if($a==='srv'){$p['host_ids']=SrvRecords::ids($rows,$p['records']);}
         }
         if(str_starts_with($a,'glue_')) {

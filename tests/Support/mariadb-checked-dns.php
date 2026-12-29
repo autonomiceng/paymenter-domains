@@ -76,7 +76,7 @@ if ($phase === 'first') {
     same('preview', $preview['state'], 'A complete list can be edited');
     $block = static function () use ($file, $wait, $preview): void {
         same(1, DB::transactionLevel(), 'The first writer still holds its locks');
-        file_put_contents($file.'.json', json_encode($preview['change'], JSON_THROW_ON_ERROR));
+        file_put_contents($file.'.json', json_encode($preview['token'], JSON_THROW_ON_ERROR));
         $wait(static fn()=>is_file($file.'.connection'));
         $writer = (int)file_get_contents($file.'.connection');
         $wait(static fn()=>(int)DB::selectOne('SELECT COUNT(*) AS n FROM information_schema.INNODB_LOCK_WAITS w'
@@ -91,7 +91,7 @@ if ($phase === 'first') {
         });
     } else {
         Operation::created($block);
-        $submit($preview['change']); // Exit after commit, before the application terminates or the caller receives an ID.
+        $submit($preview['token']); // Exit after commit, before the application terminates or the caller receives an ID.
     }
     $nativeSuccessful = true;
     return;
