@@ -20,6 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, Read
 enum DomainChanges: string
 {
     case Dns = 'dns';
+    case Nameservers = 'nameservers';
     case AutoRenew = 'auto_renew';
     case RenewNow = 'renew_now';
 
@@ -30,6 +31,7 @@ enum DomainChanges: string
             $preview = match ($this) {
                 self::RenewNow => app(DomainBilling::class)->previewChecked($d, (int)$actor->id, $input),
                 self::AutoRenew => CheckedAutoRenew::preview($d, (int)$actor->id, $input),
+                self::Nameservers => CheckedDnsChange::nameservers($actor, $d, app(OwnerPorts::class)->forDomain($d), $input),
                 self::Dns => CheckedDnsChange::preview($d, (int)$actor->id, app(OwnerPorts::class)->forDomain($d), $input),
             };
             return ['state'=>'preview', 'kind'=>$this->value, 'actor_id'=>(int)$actor->id, 'owner_id'=>$ownerId] + $preview;
@@ -44,7 +46,7 @@ enum DomainChanges: string
             return match ($this) {
                 self::RenewNow => $this->confirmed(app(DomainBilling::class)->submitChecked($d, (int)$actor->id, $ref, CheckedRenewal::open($token))),
                 self::AutoRenew => $this->confirmed(app(OwnerAutoRenew::class)->submitChecked($actor, $d, $ref, CheckedAutoRenew::open($token))),
-                self::Dns => $this->dns($actor, $d, $ref, CheckedDnsChange::open($token)),
+                self::Dns, self::Nameservers => $this->management($actor, $d, $ref, CheckedDnsChange::open($token, $this->value)),
             };
         } catch (ModelNotFoundException|PaymentClearanceFailure|DecryptException|\DomainException $error) { return $this->refusal($error); }
     }
@@ -55,18 +57,18 @@ enum DomainChanges: string
         try {
             $d = ChangeAccess::domain($reader, $ownerId, $domainId, lookup: true, invoice: $this === self::RenewNow);
             $ref = new ChangeReference($ownerId, $reference);
-            if ($this !== self::Dns) {
+            if ($this === self::RenewNow || $this === self::AutoRenew) {
                 $receipt = $this === self::RenewNow ? CheckedRenewal::receipt($ref, $domainId) : CheckedAutoRenew::receipt($ref, $domainId);
                 return $receipt ? $this->confirmed($receipt) : $this->result('unknown', ChangeReason::NoRequest);
             }
             $op = $d->operations()->where('operation_key', $ref->operationKey)->first();
             if (!$op) { return $this->result('unknown', ChangeReason::NoRequest); }
-            CheckedDnsChange::requireScope($op, $d, $ownerId);
+            CheckedDnsChange::requireScope($op, $d, $ownerId, $this->value);
             return $this->operation($op);
         } catch (ModelNotFoundException|PaymentClearanceFailure|DecryptException|\DomainException $error) { return $this->refusal($error); }
     }
 
-    private function dns(User $actor, Domain $d, ChangeReference $ref, CheckedDnsChange $checked): array
+    private function management(User $actor, Domain $d, ChangeReference $ref, CheckedDnsChange $checked): array
     {
         $checked->requireActor($d, (int)$actor->id);
         try {
@@ -102,8 +104,8 @@ enum DomainChanges: string
             $error instanceof ModelNotFoundException => ChangeReason::NotOwner,
             $error instanceof ManagementStopped => ChangeReason::tryFrom($error->reason) ?? ChangeReason::ManagementUnavailable,
             $error instanceof PaymentClearanceFailure => $error->openInvoices ? ChangeReason::PaymentOpen : ChangeReason::PaymentUnavailable,
-            $this !== self::Dns => ChangeReason::RenewalUnavailable,
-            $error instanceof OwnerFormValidation => ChangeReason::InvalidRecord,
+            $this === self::RenewNow || $this === self::AutoRenew => ChangeReason::RenewalUnavailable,
+            $error instanceof OwnerFormValidation => $this === self::Nameservers ? ChangeReason::InvalidNameservers : ChangeReason::InvalidRecord,
             $error instanceof ReadFailed, $error instanceof ReadDeferred => ChangeReason::ReadUnavailable,
             $error->getMessage() === DomainManagement::PRIOR_UNRESOLVED => ChangeReason::EarlierRequest,
             $error->getMessage() === ManagementProtocol::DNS_CHANGED => ChangeReason::RecordsChanged,

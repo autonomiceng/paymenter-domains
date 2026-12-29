@@ -223,11 +223,11 @@ transaction. Use a unique UUID or its SHA-256 in lowercase hex. A reference belo
 across actors, domains and changes. Never resubmit to recover from an unanswered call.
 
 The writer checks the customer or the staff member's current View domains and Manage domain
-operations permissions under lock. DNS checks staff again at dispatch. The owner can look up a
+operations permissions under lock. DNS and nameserver changes check staff again at dispatch. The owner can look up a
 staff change. Staff with View domains can look up a result with the original owner ID even after
 ownership changes. Neither customer can use that past ownership to look it up.
 
-History rows have a nullable `reference`. A checked DNS edit, Auto-renew switch or new renewal order carries the original
+History rows have a nullable `reference`. A checked DNS edit, nameserver change, Auto-renew switch or new renewal order carries the original
 owner's reference as 64 lowercase hex digits. UUID callers match the SHA-256 of the lowercase UUID.
 Match host labels by all three fields, `owner_id`, `domain_id` and `reference`. The owner ID is
 present only for a matching checked request. An ordinary change has no label.
@@ -236,6 +236,28 @@ Results include `kind`, `state`, `operation_id`, `reason` and `next`. The caller
 reason with `Contracts\ChangeReason::from`. Follow `next` to correct input, preview again, wait,
 open the domain page (`domain_page`), check status, investigate a reference conflict or stop for
 denied access. A missing result proves nothing. The host retains any refusal before admission.
+
+### Checked nameservers
+
+Use `DomainChanges::Nameservers` with `['nameservers'=>['ns1.example.net','ns2.example.net']]`.
+Supply the whole list. Show the domain and both lists, `before` and `after`. For each side with
+`before_external` or `after_external` set, say “We can’t see the records there.” A move between two
+external providers is allowed. Neither their records nor the result of propagation is known.
+
+Show which hosts serve the shop's zone (`before_local` and `after_local`), especially when a list
+includes external hosts too. Show every row in `stop_serving`, `start_serving` and `still_serving`,
+grouped by type with mail first. Each list
+describes the shop's zone. A switch leaves its records saved. Keep priorities, TXT content, SRV
+and other record fields and show `ttl_seconds` where present. A native `forwarding` destination
+also needs to be shown when present. Other redirects appear as records.
+
+Invalid hosts need corrected input. A conflicting operation needs to finish first. Open the
+domain page for incomplete local evidence, DNSSEC protection
+(`nameservers_ds`), missing child host addresses (`nameservers_glue`) or a prerequisite change.
+The ordinary management writer checks the original delegation, DS records, any required glue
+and the affected zone again before it sends. An external change after the last read is possible.
+Use status after a lost response. Confirmation means the registrar reported the requested
+nameservers. It cannot establish which records an outside provider serves.
 
 ### Checked Auto-renew
 

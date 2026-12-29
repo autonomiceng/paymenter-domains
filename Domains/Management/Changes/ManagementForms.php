@@ -68,7 +68,7 @@ final readonly class ManagementForms
     }
     /** The caller has already confirmed the preview, including any deletion. */
     public function submitChecked(User $actor, Domain $d, string $reference, CheckedDnsChange $checked): Operation
-    { return $this->queue($actor, $d, 'dns', $checked->input(), $reference, checked: $checked); }
+    { return $this->queue($actor, $d, $checked->action(), $checked->input(), $reference, checked: $checked); }
 
     private function queue(User $actor, Domain $d, string $action, #[\SensitiveParameter] array $payload, string $nonce,
         ?array $recordIdentity = null, ?string $contactsDigest = null, ?string $observedDigest = null, ?CheckedDnsChange $checked = null): Operation

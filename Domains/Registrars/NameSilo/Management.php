@@ -147,7 +147,7 @@ class Management extends ManagementProtocol
             $hosts = $info->value('nameservers');
             if (!is_array($hosts)) { throw new \DomainException(self::DNS_CHANGED); }
             $r->requireDelegation(ManagementPayload::nameservers(array_map(fn($row) => $row['nameserver'] ?? null, $hosts)));
-            if ($forwarding) { throw new ManagementStopped('records_changed'); }
+            if ($r->action === 'dns' && $forwarding) { throw new ManagementStopped('records_changed'); }
         }
         if ($r->action==='dns' && $forwarding) { throw new \DomainException(self::DNS_CHANGED); }
         return ['verification'=>$verification, 'locked' => self::flag($info->value('locked')), 'privacy' => self::flag($info->value('private')),
@@ -180,6 +180,22 @@ class Management extends ManagementProtocol
         $this->writeCommand($r->action);
         if (in_array($r->action, ['contacts','contact_profile'], true)) { $this->contactsAllowed($r->name, $r->domainId); }
         $facts=$this->owned($r, $c);
+        if ($switch = $r->approvedSwitch) {
+            $body = $this->dsBody($r, $c);
+            $ds = Ds::inventory($body);
+            if (Ds::keyRecords($body) || $ds['records']) { throw new ManagementStopped('nameservers_ds'); }
+            if ($ds['state'] !== 'complete') { throw new ManagementStopped('records_unavailable'); }
+            if ($switch['glue'] && array_diff_assoc($switch['glue'], $this->glue($r, $c))) {
+                throw new ManagementStopped('nameservers_glue');
+            }
+            if ($zone = $switch['zone']) {
+                $inventory = $this->dnsInventory($r, $c);
+                if ($inventory['state'] !== 'complete') { throw new ManagementStopped('records_unavailable'); }
+                if ($facts['forwarding'] !== $zone['forwarding'] || DnsSequence::editor($inventory)['digest'] !== $zone['dns']) {
+                    throw new ManagementStopped('records_changed');
+                }
+            }
+        }
         if ($r->action==='forwarding') {
             $p=$r->payload()+$this->forwardState($r,$c,$facts);
             if ($facts['forwarding']!==$p['before'] || !Profile::facts()->hostsDns($p['nameservers'])

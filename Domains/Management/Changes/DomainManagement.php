@@ -34,6 +34,8 @@ final class DomainManagement
 {
     use ManagementRequests, ManagementReadback;
 
+    public const MANAGEMENT_CALLS = 10;
+
     /** available() refused because the account's own switch for these changes is Off. */
     public const SWITCH_OFF = 'switch';
     public const PRIOR_UNRESOLVED='Prior operation unresolved.';
@@ -93,7 +95,7 @@ final class DomainManagement
                 $request = $this->descriptor($op, $l, $op->policy['management']['checked_dns']['nameservers'] ?? null);
                 return [$request, HoldingLocks::take($l['domain'], (int)$op->authorized_by)['stamp'], $token];
             });
-            $ctx = new RequestContext($r->binding, self::consumer($op), $origin, $deadline, new RequestBudget(10), $this->clock, Runtime::limiter());
+            $ctx = new RequestContext($r->binding, self::consumer($op), $origin, $deadline, new RequestBudget(self::MANAGEMENT_CALLS), $this->clock, Runtime::limiter());
             $driver->preparedRecords();
             $prepared = $driver->prepare($r, $ctx);
             $records = $driver->preparedRecords();
@@ -237,7 +239,8 @@ final class DomainManagement
     private static function holds(Operation $op, AttemptToken $token, bool $sealed): bool
     { return ($worker = Operations::worker($op)) !== null && $worker->token == $token && $worker->sealed() === $sealed; }
     private function descriptor(Operation $op, array $l, ?array $approvedNameservers = null): ManagementRequest
-    { return new ManagementRequest(AccountBindings::binding($l['account']), $op->operation_key, $l['domain']->domain, $op->action, $op->payload ?? [], $l['domain']->provider_domain_id,$op->managementAttempt()?->ack['order_id']??null,$op->managementAttempt()?->ack['profile_id']??null, (int) $l['domain']->id, ManagementSequence::context($op,$l), $approvedNameservers); }
+    { return new ManagementRequest(AccountBindings::binding($l['account']), $op->operation_key, $l['domain']->domain, $op->action, $op->payload ?? [], $l['domain']->provider_domain_id,$op->managementAttempt()?->ack['order_id']??null,$op->managementAttempt()?->ack['profile_id']??null, (int) $l['domain']->id, ManagementSequence::context($op,$l),
+        $approvedNameservers, $op->policy['management']['checked_dns']['switch'] ?? null); }
     private function locked(Domain $seed, int $id, ManagementProtocol $driver, \Closure $use, bool $authorize = true): mixed
     {
         return FreshTransaction::run(function () use ($seed, $id, $driver, $use, $authorize): mixed {
@@ -250,6 +253,7 @@ final class DomainManagement
                 if (isset($op->policy['management']['checked_dns']) && (int)$op->authorized_by !== (int)$l['user']->id) {
                     ChangeAccess::permission($l['staff']);
                 }
+                if (isset($op->policy['management']['checked_dns']['switch'])) { CheckedNameservers::requireFree($l, $id); }
                 ManagementSequence::requireCurrent($l, $op); $this->authority($l, (int)$op->authorized_by, $op->action, $driver, $op->policy['management']['correction'] ?? null);
                 if (isset($op->policy['management']['correction'])) { ManagementCorrections::require($l, $op->action, $op->policy['management']['input'], $op->policy['management']['correction']); } } return $use($l, $op);
         });
