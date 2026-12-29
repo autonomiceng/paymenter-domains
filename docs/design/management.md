@@ -284,10 +284,12 @@ invoice page. Link it using the host's own invoice access checks.
 
 Show the domain, `requested_years`, actual `years`, `expiry`, `expected_expiry`, `due`, `currency`,
 `total_minor`, `tax_minor` and `due_minor`. Amounts are in minor units. Show any `earlier_invoices`
-closed unpaid. `regular_issue` is the scheduled issue day. When `early_unpaid_days` is present,
-a new unpaid invoice can close that many days after creation while the issue day is still ahead.
-For reuse, show the actual earliest closure time `early_close_at` (Unix seconds) when present.
-The sweep uses the original order time. An invoice already eligible to close needs the domain page.
+closed unpaid. `regular_issue` is the scheduled issue day. Show `early_close_at` (Unix seconds)
+only when present. For a new invoice it projects when the unpaid week would end if ordered now.
+The week starts at creation. If it ends on or after regular issue, there is no early closure and
+the field is null. Approval checks that the same rule still applies even across midnight.
+For reuse, the original order fixes the closing instant and approval checks that exact time.
+An invoice already eligible to close needs the domain page.
 Tax follows the full invoice line and any saved tax rate. A gateway payment with an open result
 blocks reuse even before a payment appears on the invoice.
 The approved action applies no account credit and starts no charge.

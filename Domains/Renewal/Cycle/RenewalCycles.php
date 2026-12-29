@@ -262,8 +262,13 @@ final readonly class RenewalCycles
     public static function earlyCloseAt(Operation $op, \DateTimeImmutable $now): ?\DateTimeImmutable
     {
         if (self::early($op, $now) === null) { return null; }
-        $at = $op->created_at->toDateTimeImmutable()->setTimezone($now->getTimezone())->modify('+'.self::EARLY_DAYS.' days');
-        return self::early($op, $at) !== null ? $at : null;
+        return self::unpaidCloseAt($op->policy['calendar']['issue'], $op->created_at->toDateTimeImmutable()->setTimezone($now->getTimezone()));
+    }
+    /** The unpaid week must end before regular issue, whether the order time is projected or recorded. */
+    public static function unpaidCloseAt(string $issue, \DateTimeImmutable $ordered): ?\DateTimeImmutable
+    {
+        $at = $ordered->modify('+'.self::EARLY_DAYS.' days');
+        return BillingCalendar::reached($issue, $at) ? null : $at;
     }
     /** The same right after an invoice is cancelled, so its owner can renew again at once. */
     public function closeEarlyCancelled(int $invoiceId): void

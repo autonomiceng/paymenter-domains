@@ -111,17 +111,21 @@ final readonly class CheckedRenewal
                 'annual_service_minor'=>PricingRule::minor($plan['annual']['annual_gross']), 'processing'=>[], 'auto_pay'=>null];
         }
         $issue = $reused ? $plan['existing']->policy['calendar']['issue'] : $plan['calendar']['issue'];
-        $early = !$reused && !BillingCalendar::reached($issue, $now);
-        $close = $reused && RenewalCycles::canRetireUnpaid($plan['existing'], $l)
-            ? RenewalCycles::earlyCloseAt($plan['existing'], $now) : null;
+        $close = match (true) {
+            !$reused => RenewalCycles::unpaidCloseAt($issue, $now),
+            RenewalCycles::canRetireUnpaid($plan['existing'], $l) => RenewalCycles::earlyCloseAt($plan['existing'], $now),
+            default => null,
+        };
         if ($close && $close <= $now) { ChangeReason::InvoiceReview->stop(); }
         $change = ['domain'=>$d->domain, 'requested_years'=>$years, 'reused'=>$reused, 'currency'=>'USD',
             'expiry'=>$d->provider_expires_at->format('Y-m-d'), 'charge_now'=>false, 'credit_applied_minor'=>0,
-            'regular_issue'=>$issue, 'early_unpaid_days'=>$early ? RenewalCycles::EARLY_DAYS : null,
-            'early_close_at'=>$close?->getTimestamp(), 'tax_minor'=>$tax['minor'],
+            'regular_issue'=>$issue, 'early_close_at'=>$close?->getTimestamp(), 'tax_minor'=>$tax['minor'],
             'earlier_invoices'=>$previous] + $line;
         $price = ['tax'=>$tax, 'total_minor'=>$line['total_minor'], 'annual_service_minor'=>$line['annual_service_minor']];
-        $digest = hash('sha256', json_encode([$target,$d->confirmed_revision,$change,$tax,$proof], JSON_THROW_ON_ERROR));
+        // Creation starts the week. Only an existing invoice has a fixed closing instant to approve.
+        $effect = $change;
+        if (!$reused && $close) { $effect['early_close_at'] = ['days_from_order'=>RenewalCycles::EARLY_DAYS]; }
+        $digest = hash('sha256', json_encode([$target,$d->confirmed_revision,$effect,$tax,$proof], JSON_THROW_ON_ERROR));
         if ($approved) {
             if ($approved->price !== $price) { ChangeReason::PriceChanged->stop(); }
             if (!hash_equals($approved->digest, $digest)) { ChangeReason::BillingChanged->stop(); }

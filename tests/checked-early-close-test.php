@@ -9,16 +9,20 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 
 app()->instance(Clock::class, $clock);
 app()->instance(DomainBilling::class, $billing);
+[$near] = $holder(placeholderComFixtureName('checked-issue-boundary-placeholder.com'));
 [$domain,$binding] = $holder(placeholderComFixtureName('checked-early-placeholder.com'));
-$clock->instant = $start = new DateTimeImmutable('2027-09-12T12:00:00Z');
-activeCommerceFacts($start, $start->modify('+30 days'), $fixturePorts);
+$start = new DateTimeImmutable('2027-09-12T00:00:00Z');
+$clock->instant = $start->modify('-1 second');
+activeCommerceFacts($clock->now(), $start->modify('+30 days'), $fixturePorts);
 $observeRenewalCost($binding);
 $kind = DomainChanges::RenewNow;
 $preview = static fn() => $kind->preview($user, $user->id, $domain->id, ['years'=>1]);
 $ref = bin2hex(random_bytes(32));
 $plan = $preview();
-same(7, $plan['change']['early_unpaid_days'], 'A new early order can close after a week');
+same($clock->now()->modify('+7 days')->getTimestamp(), $plan['change']['early_close_at'], 'A new order shows its projected unpaid closure');
+$clock->instant = $start;
 $result = $kind->submit($user, $user->id, $domain->id, $ref, $plan['token']);
+same('confirmed', $result['state'], 'Crossing midnight keeps the same week from creation');
 $op = $domain->operations()->findOrFail($result['operation_id']);
 DB::table($op->getTable())->where('id', $op->id)->update(['created_at'=>$start]);
 $close = $start->modify('+7 days');
@@ -40,5 +44,24 @@ same(['invoice_review','no_request'], [$preview()['reason'],$kind->status($user,
     'An immediately closable invoice cannot be confirmed');
 $cycles->closeEarlyUnpaid($domain->id);
 same('rejected', $op->fresh()->state, 'The actual sweep closes it at the displayed instant');
+
+$previewNear = static fn() => $kind->preview($user, $user->id, $near->id, ['years'=>1]);
+$submitNear = static fn($p) => $kind->submit($user, $user->id, $near->id, bin2hex(random_bytes(32)), $p['token']);
+$clock->instant = new DateTimeImmutable('2027-09-19T23:59:59Z');
+$before = $previewNear();
+same(['2027-09-27',strtotime('2027-09-26T23:59:59Z')], [$before['change']['regular_issue'],$before['change']['early_close_at']],
+    'The week can end one second before regular issue');
+$clock->instant = $ordered = $clock->now()->modify('+1 second');
+$at = $previewNear();
+same(null, $at['change']['early_close_at'], 'No early close when the week ends on the regular issue day');
+same('billing_changed', $submitNear($before)['reason'], 'Losing early closure changes the promise before approval');
+same(0, $near->operations()->where('action','renew')->count(), 'A changed closure creates no renewal');
+$issued = $submitNear($at);
+same('confirmed', $issued['state'], 'The customer can approve the invoice without early closure');
+$later = $near->operations()->findOrFail($issued['operation_id']);
+DB::table($later->getTable())->where('id',$later->id)->update(['created_at'=>$ordered]);
+$clock->instant = $ordered->modify('+7 days');
+$cycles->closeEarlyUnpaid($near->id);
+same('waiting', $later->fresh()->state, 'The sweep leaves the week-old invoice open on the regular issue day');
 $nativeSuccessful = true;
 echo "Checked early renewal passed.\n";
