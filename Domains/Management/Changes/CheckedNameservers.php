@@ -61,6 +61,12 @@ final class CheckedNameservers
             if (str_ends_with($host, '.'.$d->domain)) { $glue[$host] = $known[$host] ?? ChangeReason::NameserversGlue->stop(); }
         }
         [$rows, $zone] = $from || $to ? self::zone($d, $records, $sections) : [[], null];
+        // The registrar can forward a domain even when neither delegation serves the shop's zone.
+        $forwarding = null;
+        if ($profile->nativeForwarding) {
+            $forwarding = ObservationRecords::current($d)['settings']['flags']['facts']['forwarding'] ?? null;
+            if ($forwarding !== false && !is_string($forwarding)) { ChangeReason::RecordsUnavailable->stop(); }
+        }
         // A per-host read must fit beside identity, delegation, DS, the optional two lists, one send and two readbacks.
         if ($profile->glueByHost && 6 + ($zone ? 2 : 0) + count($glue) > DomainManagement::MANAGEMENT_CALLS) {
             ChangeReason::OtherSteps->stop();
@@ -69,8 +75,8 @@ final class CheckedNameservers
             'before_external'=>$from !== $before, 'after_external'=>$to !== $after,
             'stop_serving'=>$from && !$to ? $rows : [], 'start_serving'=>!$from && $to ? $rows : [],
             'still_serving'=>$from && $to ? $rows : [],
-            'forwarding'=>$zone['forwarding'] ?? null];
-        return [$view, ['target'=>ChangeAccess::target($d, $actor), 'nameservers'=>$before, 'switch'=>compact('after','from','to','glue','zone')]];
+            'forwarding'=>$forwarding];
+        return [$view, ['target'=>ChangeAccess::target($d, $actor), 'nameservers'=>$before, 'switch'=>compact('after','from','to','glue','zone','forwarding')]];
     }
 
     private static function zone(Domain $d, array $records, array $sections): array
@@ -80,20 +86,28 @@ final class CheckedNameservers
         $zone = [];
         if (RegistrarRegistry::dnsDelta($d->registrar_key)) {
             $inventory = OwnerRecords::nameSilo($d, $sections) ?? ChangeReason::RecordsUnavailable->stop();
-            $zone['dns'] = RegistrarRegistry::dnsEditor($inventory)['digest'];
-            $rows = array_map(static fn($r) => DnsRecord::row(RegistrarRegistry::dnsFields($r)) + ['ttl_seconds'=>$r['ttl']], $inventory['records']);
+            $zone['dns'] = RegistrarRegistry::dnsZoneDigest($inventory);
+            $rows = array_map(static fn($r) => self::row(RegistrarRegistry::dnsFields($r)), $inventory['records']);
         } else {
             $zone['dns'] = ManagementPayload::digest($records['dns']);
             $zone['srv'] = ManagementPayload::digest($records['srv'], 'srv');
-            $rows = array_map(static fn($r) => DnsRecord::row($r) + ['ttl_seconds'=>null], [...$records['dns'], ...$records['srv']]);
+            $rows = array_map(self::row(...), [...$records['dns'], ...$records['srv']]);
         }
-        if ($profile->nativeForwarding) {
-            $forward = ObservationRecords::current($d)['settings']['flags']['facts']['forwarding'] ?? null;
-            if ($forward !== false && !is_string($forward)) { ChangeReason::RecordsUnavailable->stop(); }
-            $zone['forwarding'] = $forward;
-        }
-        $order = static fn($r) => [match ($r['type']) { 'MX','MXE' => 0, 'TXT' => 1, default => 2 }, $r['type'], $r['name']];
+        $order = static fn($r) => [match (strtoupper($r['type'])) { 'MX','MXE' => 0, 'TXT' => 1, default => 2 },
+            $r['type'], $r['name'], json_encode($r, JSON_THROW_ON_ERROR)];
         usort($rows, static fn($a,$b) => $order($a) <=> $order($b));
         return [$rows, $zone];
+    }
+
+    /** Keep evidence that would be blank or omitted on the edit form. */
+    private static function row(#[\SensitiveParameter] array $record): array
+    {
+        $row = DnsRecord::row($record);
+        if (($record['target'] ?? null) === '.') { $row['value'] = '.'; }
+        if ($record['unsupported'] ?? false) {
+            $row['name'] = $record['name'] === '@' ? '' : $record['name'];
+            if (strtoupper($row['type']) === 'MX') { $row['priority'] = (string)$record['mx_pref']; }
+        }
+        return $row + ['ttl_seconds'=>$record['ttl'] ?? null];
     }
 }

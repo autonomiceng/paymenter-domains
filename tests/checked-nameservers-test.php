@@ -39,6 +39,10 @@ foreach ([[], [1,2], [$outside[0],$outside[0]], ["one.example.net\ntwo.example.n
 }
 same('already_set', $preview(array_reverse($inside))['reason'], 'A reordered delegation needs no write');
 same('records_unavailable', $preview($outside)['reason'], 'The whole zone that will stop serving is required');
+$state->dns = [['name'=>'@','type'=>'MX','address'=>'.','mx_pref'=>0,'unsupported'=>true]];
+$save();
+$mail = $preview($outside)['change']['stop_serving'][0];
+same(['.','0'], [$mail['value'],$mail['priority'] ?? null], 'A read-only null MX keeps its target and preference');
 $state->dns = [
     ['type'=>'A','name'=>'www','address'=>'192.0.2.1','mx_pref'=>10],
     ['type'=>'TXT','name'=>'@','address'=>'v=spf1 -all','mx_pref'=>10],

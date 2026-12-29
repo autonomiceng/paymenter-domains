@@ -246,18 +246,24 @@ external providers is allowed. Neither their records nor the result of propagati
 
 Show which hosts serve the shop's zone (`before_local` and `after_local`), especially when a list
 includes external hosts too. Show every row in `stop_serving`, `start_serving` and `still_serving`,
-grouped by type with mail first. Each list
-describes the shop's zone. A switch leaves its records saved. Keep priorities, TXT content, SRV
-and other record fields and show `ttl_seconds` where present. A native `forwarding` destination
-also needs to be shown when present. Other redirects appear as records.
+grouped by type with mail first. Each list describes the shop's zone. A switch leaves its records
+saved. Keep priorities, TXT content, SRV and other record fields and show `ttl_seconds` where
+present. An SRV target of `.` means the service is unavailable. A null MX has priority 0 and
+target `.` and says the domain accepts no mail.
+
+If `forwarding` contains a URL, show the destination and say that the switch ends this redirect.
+NameSilo can forward a domain even when both lists are external. The shop needs a known destination
+or evidence that forwarding is off. Other redirects appear as records.
 
 Invalid hosts need corrected input. A conflicting operation needs to finish first. Open the
 domain page for incomplete local evidence, DNSSEC protection
 (`nameservers_ds`), missing child host addresses (`nameservers_glue`) or a prerequisite change.
 The ordinary management writer checks the original delegation, DS records, any required glue
-and the affected zone again before it sends. An external change after the last read is possible.
+and the affected zone and forwarding again before it sends. A different record order alone
+leaves the approval valid. An external change after the last read is possible.
 Use status after a lost response. Confirmation means the registrar reported the requested
-nameservers. It cannot establish which records an outside provider serves.
+nameservers and, for NameSilo, that forwarding is off. It cannot establish which records an
+outside provider serves.
 
 ### Checked Auto-renew
 
