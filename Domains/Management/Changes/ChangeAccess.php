@@ -13,12 +13,12 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 final class ChangeAccess
 {
     /** An owner must still own both rows. Only a staff lookup can read another owner's past result. */
-    public static function domain(User $actor, int $owner, int $id, bool $lookup = false): Domain
+    public static function domain(User $actor, int $owner, int $id, bool $lookup = false, bool $invoice = false): Domain
     {
         $staff = (int)$actor->id !== $owner;
         if ($staff) {
             $viewer = HoldingNativeLocks::viewer((int)$actor->id);
-            if (!$viewer?->hasPermission(Staff::VIEW)) { ChangeReason::Permission->stop(); }
+            if (!$viewer?->hasPermission(Staff::VIEW) || ($invoice && !$viewer->hasPermission('admin.invoices.view'))) { ChangeReason::Permission->stop(); }
             if ($lookup) { return Domain::findOrFail($id); }
             self::permission($viewer);
         }

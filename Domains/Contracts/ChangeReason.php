@@ -27,6 +27,8 @@ enum ChangeReason: string
     case ReadUnavailable = 'read_unavailable';
     case ManagementUnavailable = 'management_unavailable';
     case InvalidChoice = 'invalid_choice';
+    case InvalidTerm = 'invalid_term';
+    case PriceChanged = 'price_changed';
     case AlreadySet = 'already_set';
     case BillingChanged = 'billing_changed';
     case BillingBusy = 'billing_busy';
@@ -45,10 +47,10 @@ enum ChangeReason: string
         return match ($this) {
             self::NotOwner, self::Permission => 'denied',
             self::AlreadySet => 'no_change',
-            self::InvalidChoice, self::InvalidReference, self::InvalidRecord => 'correct_input',
+            self::InvalidTerm, self::InvalidChoice, self::InvalidReference, self::InvalidRecord => 'correct_input',
             self::ReferenceConflict => 'investigate',
             self::NoRequest, self::OutcomeUnavailable => 'check_status',
-            self::BillingChanged, self::InvalidPreview, self::TargetChanged, self::RecordChanged, self::RecordsChanged, self::DelegationChanged => 'preview_again',
+            self::PriceChanged, self::BillingChanged, self::InvalidPreview, self::TargetChanged, self::RecordChanged, self::RecordsChanged, self::DelegationChanged => 'preview_again',
             self::BillingBusy, self::EarlierRequest, self::ReadUnavailable => 'wait',
             self::RenewalUnavailable, self::InvoiceReview, self::PaymentOpen, self::PaymentUnavailable,
             self::Retired, self::PreparationFailed, self::DefinitelyUnsent, self::TestLimit,

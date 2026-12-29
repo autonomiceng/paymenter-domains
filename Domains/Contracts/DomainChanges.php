@@ -8,7 +8,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{CheckedAutoRenew, OwnerAutoRenew};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{CheckedAutoRenew, CheckedRenewal, DomainBilling, OwnerAutoRenew};
 use Paymenter\Extensions\Servers\Domains\Renewal\PaymentClearanceFailure;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     ChangeAccess, ChangeReference, CheckedDnsChange, DomainManagement, ManagementEvidence, ManagementForms, ManagementStopped, OwnerFormValidation, OwnerPorts,
@@ -21,12 +21,14 @@ enum DomainChanges: string
 {
     case Dns = 'dns';
     case AutoRenew = 'auto_renew';
+    case RenewNow = 'renew_now';
 
     public function preview(User $actor, int $ownerId, int $domainId, #[\SensitiveParameter] array $input): array
     {
         try {
             $d = ChangeAccess::domain($actor, $ownerId, $domainId);
             $preview = match ($this) {
+                self::RenewNow => app(DomainBilling::class)->previewChecked($d, (int)$actor->id, $input),
                 self::AutoRenew => CheckedAutoRenew::preview($d, (int)$actor->id, $input),
                 self::Dns => CheckedDnsChange::preview($d, (int)$actor->id, app(OwnerPorts::class)->forDomain($d), $input),
             };
@@ -40,7 +42,8 @@ enum DomainChanges: string
             $d = ChangeAccess::domain($actor, $ownerId, $domainId);
             $ref = new ChangeReference($ownerId, $reference);
             return match ($this) {
-                self::AutoRenew => $this->result('confirmed') + app(OwnerAutoRenew::class)->submitChecked($actor, $d, $ref, CheckedAutoRenew::open($token)),
+                self::RenewNow => $this->confirmed(app(DomainBilling::class)->submitChecked($d, (int)$actor->id, $ref, CheckedRenewal::open($token))),
+                self::AutoRenew => $this->confirmed(app(OwnerAutoRenew::class)->submitChecked($actor, $d, $ref, CheckedAutoRenew::open($token))),
                 self::Dns => $this->dns($actor, $d, $ref, CheckedDnsChange::open($token)),
             };
         } catch (ModelNotFoundException|PaymentClearanceFailure|DecryptException|\DomainException $error) { return $this->refusal($error); }
@@ -50,11 +53,11 @@ enum DomainChanges: string
     public function status(User $reader, int $ownerId, int $domainId, string $reference): array
     {
         try {
-            $d = ChangeAccess::domain($reader, $ownerId, $domainId, lookup: true);
+            $d = ChangeAccess::domain($reader, $ownerId, $domainId, lookup: true, invoice: $this === self::RenewNow);
             $ref = new ChangeReference($ownerId, $reference);
-            if ($this === self::AutoRenew) {
-                $receipt = CheckedAutoRenew::receipt($ref, $domainId);
-                return $receipt ? $this->result('confirmed') + $receipt : $this->result('unknown', ChangeReason::NoRequest);
+            if ($this !== self::Dns) {
+                $receipt = $this === self::RenewNow ? CheckedRenewal::receipt($ref, $domainId) : CheckedAutoRenew::receipt($ref, $domainId);
+                return $receipt ? $this->confirmed($receipt) : $this->result('unknown', ChangeReason::NoRequest);
             }
             $op = $d->operations()->where('operation_key', $ref->operationKey)->first();
             if (!$op) { return $this->result('unknown', ChangeReason::NoRequest); }
@@ -99,7 +102,7 @@ enum DomainChanges: string
             $error instanceof ModelNotFoundException => ChangeReason::NotOwner,
             $error instanceof ManagementStopped => ChangeReason::tryFrom($error->reason) ?? ChangeReason::ManagementUnavailable,
             $error instanceof PaymentClearanceFailure => $error->openInvoices ? ChangeReason::PaymentOpen : ChangeReason::PaymentUnavailable,
-            $this === self::AutoRenew => ChangeReason::RenewalUnavailable,
+            $this !== self::Dns => ChangeReason::RenewalUnavailable,
             $error instanceof OwnerFormValidation => ChangeReason::InvalidRecord,
             $error instanceof ReadFailed, $error instanceof ReadDeferred => ChangeReason::ReadUnavailable,
             $error->getMessage() === DomainManagement::PRIOR_UNRESOLVED => ChangeReason::EarlierRequest,
@@ -108,6 +111,11 @@ enum DomainChanges: string
             default => ChangeReason::ManagementUnavailable,
         };
         return $this->result($reason === ChangeReason::OutcomeUnavailable ? 'unknown' : 'refused', $reason);
+    }
+
+    private function confirmed(array $receipt): array
+    {
+        return $this->result('confirmed', operation: $receipt['operation_id'] ?? null) + $receipt;
     }
 
     private function result(string $state, ?ChangeReason $reason = null, ?int $operation = null): array

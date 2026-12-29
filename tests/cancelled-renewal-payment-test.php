@@ -246,6 +246,22 @@ foreach(['off'=>'2027-09-27T12:00:00Z','expire'=>'2027-10-18T11:59:00Z','early'=
     same($before,$seen(),'An open AE payment with no native row blocks the close: '.$path);
     MoneyReceiptGateway::$openPayments[$oi->id]='cancellable';$run();
     same(['cancelled','rejected',$path!=='off'],[$oi->fresh()->status,$open->fresh()->state,$od->fresh()->renewal_policy['owner_auto_renew']??true],'Once AE cancels it the close proceeds: '.$path);
+    if ($path === 'off') {
+        app()->instance(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling::class, $billing);
+        $renew = DomainChanges::RenewNow;
+        $replacement = static fn() => $renew->preview($user, $user->id, $od->id, ['years'=>1]);
+        $plan = $replacement();
+        same('preview', $plan['state'], 'The retired invoice can be replaced before a payment appears');
+        $sent = MoneyReceiptGateway::$cancelledInvoices;
+        $before = $seen();
+        MoneyReceiptGateway::$openPayments[$oi->id] = 'cancellable';
+        $reply = $renew->submit($user, $user->id, $od->id, $ref, $plan['token']);
+        same(['payment_open','payment_open','no_request'], [$reply['reason'],$replacement()['reason'],
+            $renew->status($user, $user->id, $od->id, $ref)['reason']], 'Renew now refuses a replacement that needs a cancellation');
+        same([$sent,'cancellable',$before,1], [MoneyReceiptGateway::$cancelledInvoices, MoneyReceiptGateway::$openPayments[$oi->id],
+            $seen(),$od->operations()->where('action','renew')->count()], 'No cancellation, repair or replacement on refusal');
+        unset(MoneyReceiptGateway::$openPayments[$oi->id]);
+    }
 }
 // A returned receipt closes early debt only after AE cancels its other payment, and a replacement only then.
 $earlyTime=new DateTimeImmutable('2027-09-26T12:00:00Z');

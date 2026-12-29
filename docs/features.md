@@ -69,6 +69,9 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 - domain.auto-renew: Turn Auto-renew off, which cancels a renewal invoice with no payment on it, and on again.
 - domain.checked-auto-renew: Approve the Auto-renew switch with its invoice and payment effects and recover the result once saved.
 - domain.checked-renew-window: Before turning Auto-renew on, see whether the next scan can issue a bill and how much account credit would pay.
+- domain.checked-renew: Approve a renewal invoice without spending account credit or starting a card charge.
+- domain.checked-renew-price: A changed renewal price needs a new approval before the invoice is issued.
+- domain.checked-renew-reuse: See the invoice already issued for this renewal and find it again after a lost reply.
 - domain.auto-renew-paying: A renewal invoice whose payment is processing stays when Auto-renew is turned off.
 - domain.renewal: A paid renewal renews the domain, paid by hand or by Auto Pay.
 - domain.renewal-off: A renewal paid with Auto-renew off still renews the domain, and it stays off.
@@ -140,6 +143,7 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 - staff.view-as: Open the customer's own view of a domain. (no test yet)
 - staff.left: Confirm that a domain moved away, which closes its open renewal.
 - staff.left-check: Check again whether a domain has moved away.
+- staff.checked-renew: Request a renewal invoice for a customer with both people and the exact invoice recorded.
 - staff.reminder-checked: Mark a reminder as checked when nobody knows if it went out.
 - request.list: Count the requests that wait for staff.
 - request.reason: See why a request waits.

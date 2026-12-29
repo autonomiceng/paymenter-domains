@@ -9,7 +9,7 @@ require_once dirname(__DIR__).'/Support/staff-panel.php';
 require_once dirname(__DIR__).'/Support/ae-pair-clock.php';
 $GLOBALS['pairedAeClock'] = $clock;
 require dirname(__DIR__).'/Support/ae-pair.php';
-use App\Models\{BillingAgreement, Gateway};
+use App\Models\{BillingAgreement, Credit, Gateway, Invoice};
 use Illuminate\Support\Facades\{Exceptions, Mail, Queue};
 use Paymenter\Extensions\Gateways\AeStripe\DomainsRenewal;
 use Paymenter\Extensions\Gateways\AeStripe\Payments\{Attempt, RenewalState};
@@ -59,11 +59,28 @@ $acquire = reusableRenewalHolding(static function (string $name) use ($prepare, 
     return [$reconcile->run($purchase->id), $binding];
 }, $clock, $ports, $offers, $prices, $user);
 [$original] = $acquire(placeholderComFixtureName('paired-renewal-placeholder.com'));
+[$second] = $acquire(placeholderComFixtureName('paired-checked-renewal-placeholder.com'));
+$assisted = $second->domain()->firstOrFail();
+$assisted->service->update(['billing_agreement_id'=>$agreement->id]);
 $domain = $original->domain()->firstOrFail(); $service = $domain->service;
 $service->update(['billing_agreement_id'=>$agreement->id]);
 $clock->instant = new DateTimeImmutable('2027-09-27T12:00:00Z');
 \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
 $owner = new OwnerAutoRenew($clock);
+
+// A saved card and enough account credit are both available. Approval is for the invoice alone.
+app()->instance(DomainBilling::class, $billing);
+$order = DomainChanges::RenewNow;
+config(['settings.credits_auto_use'=>true]);
+$credit = Credit::updateOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'100.00']);
+$preview = $order->preview($user, $user->id, $assisted->id, ['years'=>1]);
+same('preview', $preview['state'], 'An order can be reviewed with Auto Pay on');
+$placed = $order->submit($user, $user->id, $assisted->id, bin2hex(random_bytes(32)), $preview['token']);
+$unpaid = Invoice::findOrFail($placed['invoice_id']);
+same([false, 'pending', 0, 100.0, null, [], $unpaid->id], [$placed['reused'], $unpaid->status, $unpaid->transactions()->count(),
+    (float)$credit->fresh()->amount, app(RenewalAuthority::class)->renewalAutoPayContext($unpaid->id), $sent, $billing->invoice($assisted->id)->id],
+    'The scheduled scan also finds the unpaid invoice without granting a charge');
+$credit->update(['amount'=>'0.00']);
 
 // The binding Domains publishes at registration is the authority AE resolves; without it AE starts nothing.
 expect(app()->bound(RenewalAuthority::class) && app(RenewalAuthority::class) instanceof AutoPayAuthorization, 'Domains binds its renewal authority');
@@ -89,6 +106,17 @@ $scan = static function () use ($clock, $schedule, $gateway, &$sent): array {
     $sent = []; $gateway->retryChargeAttempts(); return $due;
 };
 $sent = [];
+$preview = $order->preview($user, $user->id, $domain->id, ['years'=>1]);
+same('preview', $preview['state'], 'A prior invoice has a known retry');
+$reuse = $preview['change'];
+same([true,$invoice->id,$nextTry(),true,$reuse['due_minor']], [$reuse['reused'],$reuse['invoice_id'],$reuse['auto_pay']['at'],
+    $reuse['auto_pay']['retry'],$reuse['auto_pay']['amount_minor']], 'Reuse identifies the charge that stays scheduled');
+$prior = $schedule();
+$reuseRef = bin2hex(random_bytes(32));
+$joined = $order->submit($user, $user->id, $domain->id, $reuseRef, $preview['token']);
+same([true,$invoice->id,$prior,[]], [$joined['reused'],$joined['invoice_id'],$schedule(),$sent], 'Reuse leaves the same charge waiting');
+same($joined, $order->status($user, $user->id, $domain->id, $reuseRef), 'The receipt belongs to the exact scheduled invoice');
+
 $checked = DomainChanges::AutoRenew;
 $review = $checked->preview($user, $user->id, $domain->id, ['enabled'=>false]);
 same('preview', $review['state'], 'A waiting retry has a known effect');

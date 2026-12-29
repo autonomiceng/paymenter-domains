@@ -113,6 +113,7 @@ final class DomainHistory
         $years = $op->action !== 'transfer' || rescue(static fn () => ($op->acquisitionAttempt()?->reconciliation()['base_expiry'] ?? null) !== null, false, false);
         $this->finish($op, $op->action, $outcome, ['years' => $years ? (int) $op->term : null, 'free' => $free], match (true) {
             isset($op->policy['renewal_auto_pay']), $op->action === 'renew' && isset($op->policy['account_complimentary']) => ['Auto-renew'],
+            !$free && $op->action === 'renew' && $op->authorized_by !== null && $invoice => [(int)$op->authorized_by, (int)$op->authorized_by !== (int)$invoice->user_id],
             $free && $op->authorized_by !== null && !isset($op->policy['account_complimentary']) => [(int) $op->authorized_by, true],
             default => $invoice === null ? null : [(int) $invoice->user_id, false],
         }, $outcome === 'done' && !$free ? $invoice : null);
@@ -138,6 +139,8 @@ final class DomainHistory
         $reference = null;
         if ($op->action === 'dns' && ($op->policy['management']['checked_dns']['target'][2] ?? null) === (int)$this->d->user_id) {
             $reference = ChangeReference::fromOperation((int)$this->d->user_id, $op->operation_key);
+        } elseif ($op->action === 'renew' && ($op->policy['renewal']['user_id'] ?? null) === (int)$this->d->user_id) {
+            $reference = $op->policy['renewal']['reference'] ?? null;
         }
         $this->add($kind, $outcome, in_array($outcome, self::CLOSED, true) ? $op->completed_at ?? $op->created_at : $op->created_at,
             $facts, $by, $op, $invoice, $reference);

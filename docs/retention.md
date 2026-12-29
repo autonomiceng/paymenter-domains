@@ -9,6 +9,8 @@ Completed audit events and reminder receipts remain active for 13 calendar month
 Unresolved sends, financial evidence, registrar operations and staff replay claims remain active.
 This includes a checked Auto-renew switch made by staff for a customer. It records both people for
 review and replay. A customer's own switch follows ordinary event retention.
+[Checked Renew now](design/management.md#checked-renew-now) receipts stay active as financial evidence
+for both issuance and reuse. Each one identifies the actor, customer, renewal request and invoice.
 
 Events have a UTC occurrence time and encrypted details. Only known ordinary events with a proven instant and readable details become cold. Unknown events, malformed dates, unreadable events and missing ownership remain retained. Open notice claims are never classified as completed history.
 

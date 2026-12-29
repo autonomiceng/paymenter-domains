@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Pricing, Pricing\CurrentCost, Retail, TermSupport};
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Renewal\BillingCalendar, Renewal\PaymentClearance, Renewal\PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale;
+use Paymenter\Extensions\Servers\Domains\Contracts\ChangeReason;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeAccess, ChangeReference, OwnerFormStale};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDecisions;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\{AccountComplimentaryRenewals, ComplimentaryInvoices};
 use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceDescription, MoneyOutcome, MoneyRequest};
@@ -109,6 +110,46 @@ final class DomainBilling
             && PricingRule::minor($l['credit']->amount) >= $remaining;
     }
 
+    public function previewChecked(Domain $seed, int $actor, array $input): array
+    {
+        return $this->checked($seed, $actor, CheckedRenewal::term($input));
+    }
+
+    public function submitChecked(Domain $seed, int $actor, ChangeReference $ref, CheckedRenewal $approved): array
+    {
+        return $this->checked($seed, $actor, $approved->years, $ref, $approved);
+    }
+
+    private function checked(Domain $seed, int $actor, int $years, ?ChangeReference $ref = null, ?CheckedRenewal $approved = null): array
+    {
+        $saved = false;
+        $decision = function () use ($seed, $actor, $years, $ref, $approved, &$saved): array {
+            $l = HoldingLocks::take($seed, $actor, catalogue: $this->catalogue);
+            if ($actor !== (int)$l['user']->id) {
+                ChangeAccess::permission($l['staff'], 'admin.invoices.create');
+                if (!$l['staff']->hasPermission('admin.invoices.view')) { ChangeReason::Permission->stop(); }
+            }
+            if ($approved && ($receipt = $approved->replay($l, $actor, $ref))) { return $receipt; }
+            $d = $l['domain'];
+            $now = $this->clock->now();
+            if ($d->price_mode !== 'standard' || !$d->provider_expires_at || self::expired($d, $now)
+                || RenewalRedemption::current($d)) { ChangeReason::RenewalUnavailable->stop(); }
+            $plan = $this->plan($l, true, $years, checked: true);
+            $preview = CheckedRenewal::review($l, $actor, $years, $plan, $now, $approved);
+            if (!$approved) { return $preview; }
+            [$invoice, $op] = isset($plan['existing']) ? [$plan['invoice'], $plan['existing']]
+                : $this->issue($l, $plan, true, null, $actor, $ref);
+            $result = $approved->record($l, $actor, $ref, $invoice, $op, $now);
+            $saved = true;
+            return $result;
+        };
+        try { return PaymentClearance::withoutCancellation((int)$seed->user_id, $decision); }
+        catch (\Exception $error) {
+            if ($saved) { ChangeReason::OutcomeUnavailable->stop(); }
+            throw $error;
+        }
+    }
+
     /** Resolve the invoice or quote under the writer locks. Checked decisions never repair a prior request. */
     private function plan(array $l, bool $manual, ?int $years, ?array $late = null, ?array $shown = null, bool $checked = false): ?array
     {
@@ -153,25 +194,28 @@ final class DomainBilling
     }
 
     /** Only the chosen plan reaches the service projection and invoice insert. @return array{Invoice, Operation} */
-    private function issue(array $l, array $plan, bool $manual, ?array $late): array
+    private function issue(array $l, array $plan, bool $manual, ?array $late, ?int $checkedActor = null, ?ChangeReference $ref = null): array
     {
         $d = $l['domain']; $s = $l['service'];
         ['calendar'=>$calendar, 'years'=>$years, 'amount'=>$amount, 'term'=>$term, 'cap'=>$cap, 'price'=>$price] = $plan;
         // The service keeps its normal annual price even when this invoice uses another bracket.
         if ($this->native->project($l) !== $plan['annual']) { throw new OwnerFormStale; }
-        return RenewalCycles::issue($l, function (string $key) use ($d, $s, $l, $manual, $calendar, $years, $amount, $term, $cap, $late, $price): array {
+        return RenewalCycles::issue($l, function (string $key) use ($d, $s, $l, $manual, $calendar, $years, $amount, $term, $cap, $late, $price, $checkedActor, $ref): array {
             $invoice = new Invoice(['user_id' => $s->user_id, 'currency_code' => 'USD', 'status' => Invoice::STATUS_PENDING, 'due_at' => $calendar['due']]);
-            $invoice->send_create_email = false; $invoice->save();
+            $invoice->send_create_email = false;
+            if (!$invoice->save()) { throw new \DomainException(self::OBLIGATION_REVIEW); }
             $item = $invoice->items()->create(['reference_type' => null, 'reference_id' => null, 'quantity' => 1, 'price' => $amount,
                 'description' => InvoiceDescription::renewal($d->domain, $d->provider_expires_at, $years)]);
+            if (!$item->exists) { throw new \DomainException(self::OBLIGATION_REVIEW); }
             $cost = $l['offer']['cost']?->total ?? null;
             if ($term === null) { $cap = $cost !== null && $years === 1 ? ['amount' => PricingRule::decimal(PricingRule::units($cost), 4), 'currency' => 'USD'] : null; }
             if ($late !== null) { $cap = $late['cost']; }
             $operation = Operations::issue(['domain_id' => $d->id, 'service_id' => $s->id, 'server_id' => $d->server_id,
                 'registrar_key' => $d->registrar_key, 'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation,
                 'invoice_id' => $invoice->id, 'invoice_item_id' => $item->id, 'operation_key' => $key, 'action' => 'renew', 'term' => $years,
-                'funding_basis' => 'paid_invoice', 'state' => 'waiting', 'base_expires_at' => $calendar['expiry'], 'expected_expires_at' => TermSupport::extend($d->provider_expires_at, $years)->format('Y-m-d'),
+                'authorized_by'=>$checkedActor, 'funding_basis' => 'paid_invoice', 'state' => 'waiting', 'base_expires_at' => $calendar['expiry'], 'expected_expires_at' => TermSupport::extend($d->provider_expires_at, $years)->format('Y-m-d'),
                 'policy' => ['calendar' => $calendar, 'price' => $price, 'renewal' => ['confirmed_revision' => $d->confirmed_revision,
+                    ...($ref ? ['reference'=>$ref->hex] : []),
                     'provider_domain_id' => $d->provider_domain_id, 'cost_cap' => $cap, ...($term !== null ? ['term_rule' => $term] : []), ...($late !== null ? ['late' => ['expiry' => $late['expiry'], 'deadline' => $late['deadline']]] : []), 'term' => $years, 'product_id' => (int) $s->product_id, 'annual_plan_id' => (int) $s->plan_id,
                     'user_id' => (int) $s->user_id, 'order_id' => (int) $s->order_id]], 'payload' => []]);
             if ($price['staff_alert'] !== null || $price['retained']) {
@@ -181,7 +225,8 @@ final class DomainBilling
             // Match native renewal credit policy; HoldingLocks already locked the invoice-currency credit row.
             // A late order showed no total, so its customer pays the invoice after seeing it.
             $remaining = PricingRule::minor($invoice->fresh()->remaining);
-            if (($late === null || !$manual) && self::usesCredit($l, $remaining)) {
+            // A checked order authorizes the invoice alone, even with sufficient account credit.
+            if ($checkedActor === null && ($late === null || !$manual) && self::usesCredit($l, $remaining)) {
                 AccountCredit::post($l, Posting::autoPay((int) $invoice->id, $remaining));
             }
             (new AutoPayAuthorization($this->clock))->issued($operation, $invoice->fresh(), $l, !$manual);

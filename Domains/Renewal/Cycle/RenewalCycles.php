@@ -31,7 +31,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 /** Explicit internal financial transitions. Native UI/scheduling are separate consumers. */
 final readonly class RenewalCycles
 {
-    private const EARLY_DAYS = 7;
+    public const EARLY_DAYS = 7;
     private const EARLY_REASON = 'Early renewal not paid';
     private const OFF_REASON = 'Auto-renew turned off';
     private const EXPIRY_DAY_REASON = 'Unpaid on expiry day';

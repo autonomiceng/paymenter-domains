@@ -227,7 +227,7 @@ operations permissions under lock. DNS checks staff again at dispatch. The owner
 staff change. Staff with View domains can look up a result with the original owner ID even after
 ownership changes. Neither customer can use that past ownership to look it up.
 
-History rows have a nullable `reference`. A checked DNS or Auto-renew change carries the original
+History rows have a nullable `reference`. A checked DNS edit, Auto-renew switch or new renewal order carries the original
 owner's reference as 64 lowercase hex digits. UUID callers match the SHA-256 of the lowercase UUID.
 Match host labels by all three fields, `owner_id`, `domain_id` and `reference`. The owner ID is
 present only for a matching checked request. An ordinary change has no label.
@@ -274,6 +274,37 @@ page. Preview and submit use the same locked payment checks. Neither can send a 
 A confirmation includes `event_id` and the saved `enabled` value. A repeat or later status call
 returns that choice even if the owner has changed it since. `already_set` requires no action.
 A callback can fail after commit. For `outcome_unavailable` check status by reference.
+
+### Checked Renew now
+
+Use `DomainChanges::RenewNow` with `['years'=>2]` for a two-year request. Pass a whole number
+of years. Staff also need View invoices and Create invoices. Lookup by staff needs View domains
+and View invoices. Approval authorizes only the invoice. The customer pays through the usual
+invoice page. Link it using the host's own invoice access checks.
+
+Show the domain, `requested_years`, actual `years`, `expiry`, `expected_expiry`, `due`, `currency`,
+`total_minor`, `tax_minor` and `due_minor`. Amounts are in minor units. Show any `earlier_invoices`
+closed unpaid. `regular_issue` is the scheduled issue day. When `early_unpaid_days` is present,
+an early unpaid invoice can close that many days after creation while the issue day is still ahead.
+The approved action applies no account credit and starts no charge.
+
+* For `reused=false`, `invoice_id` and `number` are null until issue. Show the last order day
+  (`order_by`) and the annual service price (`annual_service_minor`). After approval the native
+  writer issues a pending invoice for the selected term. The host should open the resulting invoice.
+* For `reused=true`, show the existing `invoice_id`, `number`, `status` and actual term even if
+  it differs from the requested term. Link to this invoice immediately. Show any `processing`
+  payments and `auto_pay` amount, Unix time and retry flag. A previous payment can still finish.
+  Recording reuse preserves that invoice and all collection instructions.
+
+The writer checks the decision again under lock before changing a price or creating an invoice.
+A changed amount returns `price_changed`. A different issue decision, due date or payment
+returns `billing_changed`. Ask for a new preview. Use the domain page for late, complimentary,
+redemption or uncertain orders. This contract cannot repair, cancel or retry an earlier request.
+
+A confirmed result includes `event_id`, `operation_id`, `invoice_id` and `reused`. Only the
+invoice decision is confirmed. Payment and registrar renewal have their own outcomes. After
+a lost reply use `status` with the original reference. A later reuse has its own receipt and
+preserves the original attribution in History.
 
 ## DNS changes from another extension
 
