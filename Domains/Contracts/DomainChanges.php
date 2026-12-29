@@ -53,7 +53,7 @@ enum DomainChanges: string
             $d = ChangeAccess::domain($reader, $ownerId, $domainId, lookup: true);
             $ref = new ChangeReference($ownerId, $reference);
             if ($this === self::AutoRenew) {
-                $receipt = CheckedAutoRenew::receipt($ref, $ownerId, $domainId);
+                $receipt = CheckedAutoRenew::receipt($ref, $domainId);
                 return $receipt ? $this->result('confirmed') + $receipt : $this->result('unknown', ChangeReason::NoRequest);
             }
             $op = $d->operations()->where('operation_key', $ref->operationKey)->first();
