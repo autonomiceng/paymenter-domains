@@ -177,12 +177,18 @@ class Domain extends Model
     /** Latest current acquisition, including resolved outcomes so older holds cannot resurface. */
     public function latestAcquisition()
     {
-        return $this->hasOne(Operation::class)->ofMany(['id' => 'max'], fn ($q) => $q
-            ->whereIn('action', ['register', 'transfer'])
-            ->whereExists(fn ($d) => $d->selectRaw('1')->from('domains_domains as current_domain')
-                ->whereColumn('current_domain.id', 'domains_operations.domain_id')
-                ->whereColumn('current_domain.authority_generation', 'domains_operations.authority_generation')
-                ->whereColumn('current_domain.account_fingerprint', 'domains_operations.account_fingerprint')));
+        // One index lookup per action skips even a long history of changes on the same domain.
+        // Compare just those two ids. A grouped join can make MariaDB scan every request.
+        $last = static fn (string $action) => DB::table('domains_operations as candidate')->select('candidate.id')
+            ->whereColumn('candidate.domain_id', 'current_domain.id')
+            ->whereColumn('candidate.authority_generation', 'current_domain.authority_generation')
+            ->whereColumn('candidate.account_fingerprint', 'current_domain.account_fingerprint')
+            ->where('candidate.action', $action)->latest('candidate.id')->limit(1);
+        $latest = DB::query()->selectSub($last('register'), 'id')
+            ->unionAll(DB::query()->selectSub($last('transfer'), 'id'))->latest('id')->limit(1);
+        return $this->hasOne(Operation::class)->select('domains_operations.*')
+            ->join('domains_domains as current_domain', 'current_domain.id', '=', 'domains_operations.domain_id')
+            ->where('domains_operations.id', $latest);
     }
 
     public function service() { return $this->belongsTo(Service::class); }

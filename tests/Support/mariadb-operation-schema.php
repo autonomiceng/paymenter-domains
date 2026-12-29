@@ -5,6 +5,7 @@ declare(strict_types=1);
 require __DIR__.'/mariadb-bootstrap.php';
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{DB,Schema};
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Installation\{FoundationSchema, SchemaVerifier};
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationSchema, OperationWriter, SealTerms, StepKey, Transition};
@@ -90,6 +91,28 @@ foreach ([$operationId, $keyed] as $id) {
     DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id', $steps)->delete();
     DB::table(OperationSchema::STEPS)->whereIn('id', $steps)->delete();
     DB::table('domains_operations')->where('id', $id)->delete();
+}
+
+// A staff page asks for 200 domains at once. Most of their history is unrelated to acquiring them.
+// A grouped join can make MariaDB cost the whole history as if every request won its group.
+DB::statement("INSERT INTO `{$prefix}domains_domains` (service_id,user_id,server_id,registrar_key,account_fingerprint,domain,sld,tld,status,authority_generation)
+    SELECT seq,1,1,'enom','current',CONCAT(seq,'.test'),seq,'test','active',2 FROM seq_1_to_256");
+DB::statement("INSERT INTO `$operations` (domain_id,service_id,server_id,registrar_key,account_fingerprint,authority_generation,operation_key,action,state)
+    SELECT id,id,1,'enom',IF(seq=4,'other','current'),IF(seq=5,1,2),CONCAT('page-',id,'-',seq),
+        CASE WHEN id>100 OR seq>5 THEN 'lock' WHEN seq=1 OR (id=2 AND seq=3) THEN 'register' ELSE 'transfer' END,
+        IF(seq=1,'held','succeeded') FROM `{$prefix}domains_domains` CROSS JOIN seq_1_to_8 ORDER BY id,seq");
+$page = Domain::orderBy('id')->limit(200)->get();
+DB::enableQueryLog();
+$page->load(['latestAcquisition' => fn ($q) => $q->withAcquisitionStep()]);
+$queries = DB::getQueryLog();
+DB::disableQueryLog();
+same(1, count($queries), 'One acquisition read per page');
+same(['page-1-3', 'page-2-3'], $page->take(2)->pluck('latestAcquisition.operation_key')->all(),
+    'The newest current acquisition wins across both actions, even when resolved');
+same(null, $page->last()->latestAcquisition, 'Management history alone gives no acquisition');
+$plan = DB::select('EXPLAIN '.$queries[0]['query'], $queries[0]['bindings']);
+foreach ($plan as $row) {
+    expect(!in_array($row->type, ['ALL','index'], true) || (int) $row->rows < 512, 'The page should not scan request history: '.json_encode($plan));
 }
 
 $original = Schema::getForeignKeys(OperationSchema::EVIDENCE);
