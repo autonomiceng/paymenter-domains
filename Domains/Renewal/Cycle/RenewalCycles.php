@@ -31,7 +31,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 /** Explicit internal financial transitions. Native UI/scheduling are separate consumers. */
 final readonly class RenewalCycles
 {
-    private const EARLY_DAYS = 7;
+    public const EARLY_DAYS = 7;
     private const EARLY_REASON = 'Early renewal not paid';
     private const OFF_REASON = 'Auto-renew turned off';
     private const EXPIRY_DAY_REASON = 'Unpaid on expiry day';
@@ -254,8 +254,21 @@ final readonly class RenewalCycles
         // Every domain passes here each sweep; take row locks only when an old unpaid renewal exists.
         $closable = fn ($q) => $q->where('created_at', '<=', $cutoff)->orWhereIn('invoice_id', Invoice::where('status', 'cancelled')->select('id'));
         if (!$seed->operations()->where('action', 'renew')->where('state', 'waiting')->where($closable)->exists()) { return; }
-        self::retirePicked($seed, static fn ($op, $l) => ($op->created_at <= $cutoff || $l['invoices']->firstWhere('id', $op->invoice_id)?->status === 'cancelled')
-            && self::early($op, $now) !== null, self::EARLY_REASON, $this->clock);
+        self::retirePicked($seed, static fn ($op, $l) => $l['invoices']->firstWhere('id', $op->invoice_id)?->status === 'cancelled'
+            ? self::early($op, $now) !== null
+            : ($at = self::earlyCloseAt($op, $now)) !== null && $at <= $now, self::EARLY_REASON, $this->clock);
+    }
+    /** The scheduled issue day ends early cleanup, even if the invoice is then a week old. */
+    public static function earlyCloseAt(Operation $op, \DateTimeImmutable $now): ?\DateTimeImmutable
+    {
+        if (self::early($op, $now) === null) { return null; }
+        return self::unpaidCloseAt($op->policy['calendar']['issue'], $op->created_at->toDateTimeImmutable()->setTimezone($now->getTimezone()));
+    }
+    /** The unpaid week must end before regular issue, whether the order time is projected or recorded. */
+    public static function unpaidCloseAt(string $issue, \DateTimeImmutable $ordered): ?\DateTimeImmutable
+    {
+        $at = $ordered->modify('+'.self::EARLY_DAYS.' days');
+        return BillingCalendar::reached($issue, $at) ? null : $at;
     }
     /** The same right after an invoice is cancelled, so its owner can renew again at once. */
     public function closeEarlyCancelled(int $invoiceId): void

@@ -171,6 +171,16 @@ $has('Auto-renew preview', $review['change'], 'domain', 'before', 'after', 'char
 $has('Auto-renew invoice', $review['change']['invoices'][0], 'invoice_id', 'number', 'status', 'due', 'years', 'expiry', 'currency',
     'total_minor', 'due_minor', 'effect', 'processing', 'stop_auto_pay');
 
+$renew = DomainChanges::RenewNow;
+$offer = $renew->preview($user, $user->id, $domain->id, ['years'=>1]);
+same('preview', $offer['state'], 'A host can point to the existing invoice');
+$has('Renew now preview', $offer['change'], 'domain', 'requested_years', 'years', 'reused', 'invoice_id', 'number',
+    'expiry', 'expected_expiry', 'status', 'due', 'order_by', 'currency', 'total_minor', 'due_minor', 'tax_minor',
+    'annual_service_minor', 'processing', 'auto_pay', 'charge_now', 'credit_applied_minor', 'regular_issue', 'early_close_at', 'earlier_invoices');
+$receipt = $renew->submit($user, $user->id, $domain->id, $reference, $offer['token']);
+$has('Renew now receipt', $receipt, 'state', 'kind', 'operation_id', 'invoice_id', 'event_id', 'reused');
+same([$bill->id,true], [$receipt['invoice_id'],$receipt['reused']], 'The receipt identifies the invoice linked on the domain');
+
 // An imported domain with an open renewal.
 DB::table('domains_domains')->where('id', $domain->id)->update(['provenance' => 'adopted']);
 same('pending', $read($renewal)->renewalInvoice['state'], 'An imported domain names its renewal invoice state');

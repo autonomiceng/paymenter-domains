@@ -71,6 +71,11 @@ invoice uses the price on its issue date. Every native price change needs an aud
 current retail (`D/Domains/Holding/Identity/NativeDomainGuard.php`). On an Active service, native Delete runs the
 terminate step (a no-op here) and records its audit event before the delete is refused.
 
+[Checked Renew now](management.md#checked-renew-now) uses the native invoice decision, with no
+repair of previous orders. A new invoice is pending and gets neither automatic credit nor Auto Pay
+authority. The regular scheduler finds the same invoice. A previously scheduled payment on a
+reused invoice keeps its original authority.
+
 Native server-edit admins can read registrar secrets: Edit Server fills every encrypted setting into form state
 (`P/app/Events/Setting/Retrieved.php`, `P/app/Admin/Resources/ServerResource/Pages/EditServer.php`). That is the
 accepted native boundary; a placeholder is not secrecy. A credential digest that no longer matches holds processing

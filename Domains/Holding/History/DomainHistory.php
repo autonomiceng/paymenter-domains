@@ -48,7 +48,7 @@ final class DomainHistory
     private readonly array $policy;
     private function __construct(private readonly Domain $d, private readonly DomainStateInputs $in, private readonly Reader $reader, private readonly \DateTimeImmutable $now)
     { $this->policy = rescue(static fn () => $d->renewal_policy, null, false) ?? []; }
-    /** @return list<array{kind:string,outcome:string,facts:array,tone:string,title:string,lines:list<string|\Illuminate\Support\HtmlString>,who:?string,at:?\DateTimeInterface,request:?int,reference:?string,invoice:?Invoice}> */
+    /** @return list<array{kind:string,outcome:string,facts:array,tone:string,title:string,lines:list<string|\Illuminate\Support\HtmlString>,who:?string,at:?\DateTimeInterface,request:?int,reference:?string,owner_id:?int,domain_id:int,invoice:?Invoice}> */
     public static function entries(Domain $d, DomainStateInputs $in, Reader $reader): array
     {
         $history = new self($d, $in, $reader, app(Clock::class)->now());
@@ -113,6 +113,7 @@ final class DomainHistory
         $years = $op->action !== 'transfer' || rescue(static fn () => ($op->acquisitionAttempt()?->reconciliation()['base_expiry'] ?? null) !== null, false, false);
         $this->finish($op, $op->action, $outcome, ['years' => $years ? (int) $op->term : null, 'free' => $free], match (true) {
             isset($op->policy['renewal_auto_pay']), $op->action === 'renew' && isset($op->policy['account_complimentary']) => ['Auto-renew'],
+            !$free && $op->action === 'renew' && $op->authorized_by !== null && $invoice => [(int)$op->authorized_by, (int)$op->authorized_by !== (int)$invoice->user_id],
             $free && $op->authorized_by !== null && !isset($op->policy['account_complimentary']) => [(int) $op->authorized_by, true],
             default => $invoice === null ? null : [(int) $invoice->user_id, false],
         }, $outcome === 'done' && !$free ? $invoice : null);
@@ -138,6 +139,8 @@ final class DomainHistory
         $reference = null;
         if ($op->action === 'dns' && ($op->policy['management']['checked_dns']['target'][2] ?? null) === (int)$this->d->user_id) {
             $reference = ChangeReference::fromOperation((int)$this->d->user_id, $op->operation_key);
+        } elseif ($op->action === 'renew' && ($op->policy['renewal']['user_id'] ?? null) === (int)$this->d->user_id) {
+            $reference = $op->policy['renewal']['reference'] ?? null;
         }
         $this->add($kind, $outcome, in_array($outcome, self::CLOSED, true) ? $op->completed_at ?? $op->created_at : $op->created_at,
             $facts, $by, $op, $invoice, $reference);
@@ -218,7 +221,9 @@ final class DomainHistory
         return array_map(function (array $e) use ($staff, $hideCustomers, $words, $names, &$told): array {
             ['kind' => $kind, 'outcome' => $outcome, 'facts' => $facts, 'by' => $by] = $e; [$id, $support] = ($by ?? []) + [null, false];
             $last = !isset($told[$kind]); $told[$kind] = true;
-            return [...array_diff_key($e, ['by' => 1]), 'request' => $staff ? $e['request'] : null, 'tone' => HistoryWords::tone($kind, $outcome)->value,
+            // Each referenced request is already restricted to this owner above.
+            return [...array_diff_key($e, ['by' => 1]), 'domain_id'=>(int)$this->d->id,
+                'owner_id'=>$e['reference'] === null ? null : (int)$this->d->user_id, 'request' => $staff ? $e['request'] : null, 'tone' => HistoryWords::tone($kind, $outcome)->value,
                 'title' => $words->title($kind, $outcome, $facts), 'lines' => $words->lines($kind, $outcome, $facts, $last),
                 'who' => match (true) {
                     !is_int($id) => $id, $hideCustomers && !$support => Staff::customerNumber($id),

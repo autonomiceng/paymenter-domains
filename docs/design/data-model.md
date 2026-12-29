@@ -108,9 +108,15 @@ Steps, attempts and evidence reference their parent with restricting foreign key
 
 A [checked Auto-renew change](management.md#checked-auto-renew) keys its existing `owner_auto_renew`
 event with the SHA-256 of the owner-scoped management key. Its encrypted details include a digest
-of the approved effect and the normalized caller reference for History. The switch, any invoice closures and this receipt commit together. Both
+of the approved effect and the normalized caller reference for History. The switch, any invoice closures and this receipt commit together. All checked
 writers check operation and event keys while holding the owner row. A cold event remains readable.
 Erasure leaves the key spent and removes the result.
+
+[Checked Renew now](management.md#checked-renew-now) uses the same key on a `checked_renewal`
+event. It records the owner and actor, approval digest, caller reference, exact operation and invoice
+IDs and whether the invoice was reused. The receipt commits in the same transaction as any new
+invoice and request. A new request freezes the actor in `authorized_by` and the reference in the
+encrypted renewal policy. Reuse only appends an event. A cycle key alone cannot identify a caller.
 
 ## Encrypted fields
 

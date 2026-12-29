@@ -93,12 +93,15 @@ same($staffDone, $lookup($next, $staffRef), 'The customer can recover the staff 
 same('permission_required', $preview($next, true, $staff)['reason'], 'Resume requires its own permission');
 $row = DB::table(Audit::TABLE)->find($staffDone['event_id']);
 foreach ([Reader::Staff, Reader::Customer] as $reader) {
-    same(hash('sha256',$staffRef), domainHistory($next, $reader, 'auto_renew')[0]['reference'], 'The host can match an approved switch to its request');
+    $rowScope = domainHistory($next, $reader, 'auto_renew')[0];
+    same([$user->id,$next->id], [$rowScope['owner_id'],$rowScope['domain_id']], 'History scopes a label to the customer and domain');
+    same(hash('sha256',$staffRef), $rowScope['reference'], 'The host can match an approved switch to its request');
 }
 same([$staff->id,$user->id,false], [$row->actor_id,$row->owner_id,Audit::details($row)['data']['enabled']], 'staff.checked-auto-renew: The event keeps both people');
 same($staff->first_name.' '.$staff->last_name, domainHistory($next, Reader::Staff, 'auto_renew')[0]['who'], 'Staff see the acting staff member');
 expect(domainHistory($next, Reader::Customer, 'auto_renew')[0]['who'] !== null, 'The customer can distinguish a staff change');
 DB::table('domains_domains')->where('id', $next->id)->update(['user_id'=>$other->id]);
+same([], domainHistory($next, Reader::Customer, 'auto_renew'), 'A new owner receives no previous label');
 same('not_owner', $lookup($next, $staffRef)['reason'], 'The old customer loses access');
 same('permission_required', $lookup($next, $staffRef, $other)['reason'], 'The incoming owner cannot read the previous owner’s reference');
 same($staffDone, $lookup($next, $staffRef, $viewer), 'Current staff can still find the earlier result');

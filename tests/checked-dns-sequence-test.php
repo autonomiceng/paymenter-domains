@@ -150,7 +150,9 @@ Cache::flush();
 $management->run($op->id, $driver);
 same([], $wire->writes, 'Revoking management before the seal prevents dispatch');
 foreach ([Reader::Staff, Reader::Customer] as $reader) {
-    same(hash('sha256',$reference), domainHistory($d, $reader, 'dns')[0]['reference'], 'The approved DNS change carries its host reference');
+    $rowScope = domainHistory($d, $reader, 'dns')[0];
+    same([$user->id,$d->id], [$rowScope['owner_id'],$rowScope['domain_id']], 'History scopes a label to the customer and domain');
+    same(hash('sha256',$reference), $rowScope['reference'], 'The approved DNS change carries its host reference');
 }
 $viewer = staffUser(['admin.domains.view']);
 $read = static fn($actor) => $dns->status($actor, $user->id, $d->id, $reference);

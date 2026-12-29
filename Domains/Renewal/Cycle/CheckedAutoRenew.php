@@ -3,17 +3,13 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 
-use App\Enums\InvoiceTransactionStatus;
-use App\Models\{BillingAgreement, Gateway};
 use Illuminate\Contracts\Encryption\DecryptException;
-use Illuminate\Support\Facades\{Crypt, DB};
+use Illuminate\Support\Facades\Crypt;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Contracts\ChangeReason;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeAccess, ChangeReference};
-use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\{BillingCalendar, PaymentClearance};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
@@ -62,9 +58,7 @@ final readonly class CheckedAutoRenew
     {
         self::authorize($l, $actor, $this->enabled);
         if ($this->target !== ChangeAccess::target($l['domain'], $actor)) { ChangeReason::TargetChanged->stop(); }
-        // The owner lock serializes both writers. Use current reads even in a gateway-owned transaction.
-        if (Operation::where('operation_key', $ref->operationKey)->lockForUpdate()->first()) { ChangeReason::ReferenceConflict->stop(); }
-        if ($receipt = self::receipt($ref, (int)$l['user']->id, (int)$l['domain']->id, $this, $actor)) { return $receipt; }
+        if ($receipt = self::receipt($ref, (int)$l['domain']->id, $this, $actor)) { return $receipt; }
         [, $digest] = self::effect($l, $this->enabled, $this->target, submitting: true);
         if (!hash_equals($this->digest, $digest)) { ChangeReason::BillingChanged->stop(); }
         return null;
@@ -73,20 +67,13 @@ final readonly class CheckedAutoRenew
     public function digest(): string { return $this->digest; }
 
     /** The same audit row commits with the switch. It remains the answer after later switches and cycles. */
-    public static function receipt(ChangeReference $ref, int $owner, int $domain, ?self $approval = null, ?int $actor = null): ?array
+    public static function receipt(ChangeReference $ref, int $domain, ?self $approval = null, ?int $actor = null): ?array
     {
-        $row = DB::table(Audit::TABLE)->where('notice_key', $ref->eventKey)
-            ->when($approval, static fn($q) => $q->lockForUpdate())->first();
-        if (!$row) { return null; }
-        if (!$approval && $row->kind === 'expired') { return null; }
-        if ($row->subject_type !== 'domain' || (int)$row->subject_id !== $domain || (int)$row->owner_id !== $owner
-            || !in_array($row->kind, ['owner_auto_renew','cold:owner_auto_renew'], true)) { ChangeReason::ReferenceConflict->stop(); }
-        try { $entry = Audit::details($row); }
-        catch (\DomainException) { ChangeReason::OutcomeUnavailable->stop(); }
-        if (!is_bool($entry['data']['enabled'] ?? null) || !is_string($entry['checked'] ?? null) || ($entry['actor_id'] ?? null) !== (int)$row->actor_id
-            || ($approval && ((int)$row->actor_id !== $actor || $approval->digest !== $entry['checked']
-                || $approval->enabled !== ($entry['data']['enabled'] ?? null)))) { ChangeReason::ReferenceConflict->stop(); }
-        return ['event_id'=>(int)$row->id, 'enabled'=>$entry['data']['enabled']];
+        $event = $ref->event('owner_auto_renew', $domain, $actor, $approval?->digest);
+        if (!$event) { return null; }
+        $enabled = $event['data']['enabled'] ?? null;
+        if (!is_bool($enabled) || ($approval && $approval->enabled !== $enabled)) { ChangeReason::ReferenceConflict->stop(); }
+        return ['event_id'=>$event['event_id'], 'enabled'=>$enabled];
     }
 
     /** Use the full writer view for both decisions. No invoice can be omitted because it belongs to an older cycle. */
@@ -98,10 +85,7 @@ final readonly class CheckedAutoRenew
             ($submitting ? ChangeReason::BillingChanged : ChangeReason::AlreadySet)->stop();
         }
         $service = $l['service'];
-        $agreement = $service->billing_agreement_id ? BillingAgreement::whereKey($service->billing_agreement_id)
-            ->where('user_id', $d->user_id)->lockForUpdate()->first() : null;
-        if ($agreement) { $agreement->setRelation('gateway', Gateway::whereKey($agreement->gateway_id)->lockForUpdate()->first()); }
-        $service->setRelation('billingAgreement', $agreement);
+        $agreement = CheckedInvoice::method($service);
         $invoices = $proof = [];
         foreach ($l['operations'] as $op) {
             if ($enabled && RenewalReplacements::undecided($op, $d)) { ($submitting ? ChangeReason::BillingChanged : ChangeReason::InvoiceReview)->stop(); }
@@ -118,24 +102,9 @@ final readonly class CheckedAutoRenew
                 if (RenewalCycles::offEffect($op, $l) !== 'keep') { ChangeReason::InvoiceReview->stop(); }
                 $effect = 'keep_processing';
             }
-            $payments = $l['transactions']->where('invoice_id', $id);
-            $invoice->setRelation('items', $l['items']->where('invoice_id', $id))->setRelation('transactions', $payments);
-            $processing = $payments->where('status', InvoiceTransactionStatus::Processing)->values()
-                ->map(static fn($p) => ['id'=>(int)$p->id, 'amount_minor'=>PricingRule::minor($p->amount)])->all();
-            $due = PricingRule::minor($invoice->remaining);
-            $autoPay = null;
-            if ($invoice->status === 'pending' && isset($op->policy['renewal_auto_pay'])) {
-                // Turning On could restore a dormant charge. Require a known schedule and amount before changing it.
-                if ($enabled || $effect !== 'cancel') { ChangeReason::InvoiceReview->stop(); }
-                $autoPay = StripeGateway::scheduledCharge($invoice) ?? ChangeReason::InvoiceReview->stop();
-                $autoPay['amount_minor'] = $due;
-            }
-            $invoices[] = ['invoice_id'=>$id, 'number'=>$invoice->number, 'status'=>$invoice->status, 'due'=>$invoice->due_at->format('Y-m-d'),
-                'years'=>(int)$op->term, 'expiry'=>$op->base_expires_at->format('Y-m-d'), 'currency'=>$invoice->currency_code,
-                'total_minor'=>PricingRule::minor($invoice->total), 'due_minor'=>$due,
-                'effect'=>$effect, 'processing'=>$processing, 'stop_auto_pay'=>$autoPay];
-            $proof[] = [$op->id, $op->invoice_item_id, $op->operation_key, $op->state, $op->policy['renewal_auto_pay'] ?? null,
-                $payments->map->getRawOriginal()->values()->all(), $invoice->adjustmentNotes->map->getRawOriginal()->values()->all()];
+            [$line, $facts] = CheckedInvoice::read($l, $invoice, $op, $effect);
+            $invoices[] = $line;
+            $proof[] = $facts;
         }
         $calendar = BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing());
         try { $next = $enabled ? app(DomainBilling::class)->afterEnabling($l, $calendar) : null; }
