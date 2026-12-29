@@ -154,7 +154,8 @@ final class Management extends ManagementProtocol
         if ($switch = $r->approvedSwitch) {
             if (ManagementRead::records($this->get($r,$c,R::Ds), 'ds')) { throw new ManagementStopped('nameservers_ds'); }
             foreach ($switch['glue'] as $host=>$ip) {
-                if (ManagementRead::glue($this->get($r,$c,R::HostStatus,['CheckNSName'=>$host]), $host) !== $ip) {
+                $current = ManagementRead::glue($this->get($r,$c,R::HostStatus,['CheckNSName'=>$host]), $host);
+                if (!self::glueAsAsked($a, ['ip'=>$ip], $current)) {
                     throw new ManagementStopped('nameservers_glue');
                 }
             }
