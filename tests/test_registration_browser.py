@@ -330,16 +330,22 @@ const localUrl = path => new URL(path, localOrigin).href;
         assert.equal(await tiles.count(), 0, 'Nothing is offered under other TLDs');
         // The typed name's TLD takes no transfers here, so the other registered name keeps its link.
         const transfers = () => page.getByRole('link', {name: /^Transfer it/}).evaluateAll(links => links.filter(link => link.checkVisibility()).map(link => new URL(link.href).searchParams.get('tld')));
-        assert.deepEqual(await transfers(), ['test'], 'transfer.from-taken: A registered name lost the only transfer link');
+        // A card that is redrawn while it is read counts as empty, so read again before giving up.
+        const transfersAre = async (expected, reason) => {
+            let seen = await transfers();
+            for (let end = Date.now() + 5000; String(seen) !== String(expected) && Date.now() < end; seen = await transfers()) await page.waitForTimeout(50);
+            assert.deepEqual(seen, expected, reason);
+        };
+        await transfersAre(['test'], 'transfer.from-taken: A registered name lost the only transfer link');
         // A card that offers its own transfer stands alone, until there is something to buy.
         transfersOwn = true;
         await page.goto(localUrl('/taken'));
         await alsoTaken.waitFor();
-        assert.deepEqual(await transfers(), ['net'], 'The card holds the one transfer that was asked for');
+        await transfersAre(['net'], 'The card holds the one transfer that was asked for');
         oneLeft = true;
         await page.goto(localUrl('/taken'));
         await tiles.getByRole('button', {name: 'Add to cart, example.org'}).waitFor();
-        assert.deepEqual(await transfers(), ['net', 'test'], 'transfer.from-taken: Something to buy took the other transfer link away');
+        await transfersAre(['net', 'test'], 'transfer.from-taken: Something to buy took the other transfer link away');
         transfersOwn = oneLeft = false;
         await page.goto(localUrl('/taken'));
         await alsoTaken.waitFor();
