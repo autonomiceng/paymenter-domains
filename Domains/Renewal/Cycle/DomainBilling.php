@@ -137,8 +137,17 @@ final class DomainBilling
             $plan = $this->plan($l, true, $years, checked: true);
             $preview = CheckedRenewal::review($l, $actor, $years, $plan, $now, $approved);
             if (!$approved) { return $preview; }
-            [$invoice, $op] = isset($plan['existing']) ? [$plan['invoice'], $plan['existing']]
-                : $this->issue($l, $plan, true, null, $actor, $ref);
+            if (isset($plan['existing'])) {
+                [$invoice, $op] = [$plan['invoice'], $plan['existing']];
+            } else {
+                [$invoice, $op] = $this->issue($l, $plan, true, null, $actor, $ref);
+                // Midnight can fall between approval and the insert. The sweep uses the saved order time.
+                $op->refresh();
+                $early = RenewalCycles::unpaidCloseAt($plan['calendar']['issue'], $now) !== null;
+                if (($op->policy['calendar'] ?? null) !== $plan['calendar'] || $early !== (RenewalCycles::earlyCloseAt($op, $now) !== null)) {
+                    ChangeReason::BillingChanged->stop();
+                }
+            }
             $result = $approved->record($l, $actor, $ref, $invoice, $op, $now);
             $saved = true;
             return $result;

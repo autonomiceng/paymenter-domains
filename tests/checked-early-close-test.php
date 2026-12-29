@@ -3,6 +3,8 @@
 declare(strict_types=1);
 require __DIR__.'/Support/owner-auto-renew.php';
 
+use App\Models\Invoice;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
@@ -21,10 +23,10 @@ $ref = bin2hex(random_bytes(32));
 $plan = $preview();
 same($clock->now()->modify('+7 days')->getTimestamp(), $plan['change']['early_close_at'], 'A new order shows its projected unpaid closure');
 $clock->instant = $start;
+Carbon::setTestNow($start);
 $result = $kind->submit($user, $user->id, $domain->id, $ref, $plan['token']);
 same('confirmed', $result['state'], 'Crossing midnight keeps the same week from creation');
 $op = $domain->operations()->findOrFail($result['operation_id']);
-DB::table($op->getTable())->where('id', $op->id)->update(['created_at'=>$start]);
 $close = $start->modify('+7 days');
 $clock->instant = $close->modify('-1 second');
 $reuse = $preview();
@@ -51,7 +53,21 @@ $clock->instant = new DateTimeImmutable('2027-09-19T23:59:59Z');
 $before = $previewNear();
 same(['2027-09-27',strtotime('2027-09-26T23:59:59Z')], [$before['change']['regular_issue'],$before['change']['early_close_at']],
     'The week can end one second before regular issue');
-$clock->instant = $ordered = $clock->now()->modify('+1 second');
+$ordered = $clock->now()->modify('+1 second');
+Carbon::setTestNow($clock->now());
+$cross = true;
+Invoice::created(static function () use ($clock, $ordered, &$cross): void {
+    if (!$cross) { return; }
+    $cross = false;
+    $clock->instant = $ordered;
+    Carbon::setTestNow($ordered);
+});
+$invoices = Invoice::count();
+$ref = bin2hex(random_bytes(32));
+$during = $kind->submit($user, $user->id, $near->id, $ref, $before['token']);
+same([false,'billing_changed',$invoices,'no_request'], [$cross,$during['reason'] ?? null,Invoice::count(),
+    $kind->status($user, $user->id, $near->id, $ref)['reason'] ?? null],
+    'Midnight between the locked check and saving the order rolls back the invoice and its receipt');
 $at = $previewNear();
 same(null, $at['change']['early_close_at'], 'No early close when the week ends on the regular issue day');
 same('billing_changed', $submitNear($before)['reason'], 'Losing early closure changes the promise before approval');
@@ -59,7 +75,7 @@ same(0, $near->operations()->where('action','renew')->count(), 'A changed closur
 $issued = $submitNear($at);
 same('confirmed', $issued['state'], 'The customer can approve the invoice without early closure');
 $later = $near->operations()->findOrFail($issued['operation_id']);
-DB::table($later->getTable())->where('id',$later->id)->update(['created_at'=>$ordered]);
+same($ordered->getTimestamp(), $later->created_at->getTimestamp(), 'The saved order sets the start of the week');
 $clock->instant = $ordered->modify('+7 days');
 $cycles->closeEarlyUnpaid($near->id);
 same('waiting', $later->fresh()->state, 'The sweep leaves the week-old invoice open on the regular issue day');
