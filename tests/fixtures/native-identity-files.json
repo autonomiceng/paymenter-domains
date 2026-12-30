@@ -522,7 +522,7 @@
   "app/View/Components/AppLayout.php": "5ea030fc4678a94d5081bb1d7ac88aa24315848f3c81922a2b54cb8cf8488a3f",
   "bootstrap/app.php": "aab270c926f30f809a0eeb4537a707f828f91ffa669c204daf59c9e24e59a8c3",
   "bootstrap/providers.php": "e1e886a452bbfb709dd39750f616bdce9fe841d626326ab6b4549eab060cf970",
-  "composer.lock": "f4a10d6aeb66dec3a2d75ad39724369ed24b6bf7d1d55d8b6efc938f281cde59",
+  "composer.lock": "888c681bdc331c287632e438bee4019f2f0aa9e15bae0c03e2ac25935ea24203",
   "config/app.php": "0051ccbf4a68b136216e13971dc54896efd910a2b966c1f01f9c6f64c97c0ac8",
   "config/audit.php": "d9c811e69f95e2c24f6fcbbe37e31eb835deee134fb87c481a35a10bd5bb607a",
   "config/auth.php": "7d05165853fe24349a5711dbbb9494970bd4efe3dbb25910396419afd7ff1e56",

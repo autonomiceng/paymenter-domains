@@ -1,5 +1,5 @@
 {
-  "version": "1.6.2",
+  "version": "1.6.3",
   "roots": [
     "app",
     "routes",
@@ -152,6 +152,6 @@
     "vendor/filament/forms/src/Components/Select.php": "outside: Multiple relationship persistence calls detach/sync without custom pivot model events; Product upgrades and ConfigOption products forms use this privileged-maintenance exclusion.",
     "vendor/filament/tables/src/Columns/Concerns/CanUpdateState.php": "models: Saves the resolved record, including related records. Default keyless pivot updates use the constrained relationship, a privileged-maintenance exclusion."
   },
-  "commit": "722cad262eb5ec64bc5b87e68247fe40f8a1f48e",
+  "commit": "a6f0456eeddbf6d9927e8800211c3446927f640e",
   "hash_manifest": "native-identity-files.json"
 }
