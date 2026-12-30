@@ -28,10 +28,12 @@ $jar=['cart'=>$cartCookie($cart)];
 $app['session']->driver()->start(); auth()->login($user); session()->put(['currency'=>'USD','user_session'=>App\Models\UserSession::create(['user_id'=>$user->id,'last_activity'=>now()])->ulid]); $app['session']->driver()->save();
 $jar[config('session.cookie')]=$app['encrypter']->encrypt(CookieValuePrefix::create(config('session.cookie'),$app['encrypter']->getKey()).session()->getId(),false);
 $kernel=$app->make(Illuminate\Contracts\Http\Kernel::class);
-$get=static function(string $path='/cart')use(&$jar,$app,$kernel){
+$visit=static function(string $path='/cart', ?array $payload=null)use(&$jar,$app,$kernel){
     Illuminate\Support\Facades\Cookie::flushQueuedCookies();
     Illuminate\Support\Once::flush(); $app['auth']->forgetGuards(); $app['session']->forgetDrivers();
-    $req=Request::create('http://domains-tests.invalid'.$path,'GET',[], $jar);
+    $url='http://domains-tests.invalid'.$path;
+    $req=$payload===null ? Request::create($url,'GET',[], $jar)
+        : Request::create($url,'POST',[], $jar, [], ['CONTENT_TYPE'=>'application/json','HTTP_X_LIVEWIRE'=>'true'], json_encode($payload, JSON_THROW_ON_ERROR));
     $res=$kernel->handle($req);
     foreach($res->headers->getCookies() as $cookie){$jar[$cookie->getName()]=$cookie->getValue();}
     $kernel->terminate($req,$res);
@@ -46,9 +48,13 @@ $componentState=static function(string $html,string $name='cart'):DOMElement{
     throw new RuntimeException('Native component missing: '.$name);
 };
 $snapshot=static fn(string $html,string $name='cart')=>json_decode($componentState($html,$name)->getAttribute('wire:snapshot'),true,512,JSON_THROW_ON_ERROR);
-$update=static function(array $snapshot,array $changes=[],array $calls=[]):array{
-    Illuminate\Support\Once::flush(); request()->headers->set('X-Livewire','true');
-    return app('livewire')->update($snapshot,$changes,$calls);
+$update=static function(array $snapshot,array $changes=[],array $calls=[])use($visit):array{
+    // Livewire handles redirects on the update route. Carry the same cart and session through that request.
+    $response=$visit(app('livewire')->getUpdateUri(), ['_token'=>csrf_token(), 'components'=>[[
+        'snapshot'=>json_encode($snapshot,JSON_THROW_ON_ERROR), 'updates'=>$changes, 'calls'=>$calls,
+    ]]]);
+    $component=json_decode($response,true,512,JSON_THROW_ON_ERROR)['components'][0];
+    return [json_decode($component['snapshot'],true,512,JSON_THROW_ON_ERROR),$component['effects']];
 };
 $publish=static function($account,string $ending,int $term,array $rule)use($ports):void{
     $query=new Query($account,[$ending],'register',$term);
@@ -59,10 +65,10 @@ $publish=static function($account,string $ending,int $term,array $rule)use($port
 $totals=static fn()=>[Order::count(),Invoice::count()];
 $checkout=[['method'=>'checkout','params'=>[],'path'=>'']];
 
-$html=$get(); $oldCart=$snapshot($html);
+$html=$visit(); $oldCart=$snapshot($html);
 $editLink=storefrontDom($html)->query('//a[contains(@href,"/checkout?edit=")]')->item(0)?->getAttribute('href');
 expect($editLink!==null,'Native cart links to the stock term editor');
-$editor=$get(parse_url($editLink,PHP_URL_PATH).'?'.parse_url($editLink,PHP_URL_QUERY));
+$editor=$visit(parse_url($editLink,PHP_URL_PATH).'?'.parse_url($editLink,PHP_URL_QUERY));
 $oneYear=$product->plans()->where('billing_period',1)->sole()->id;
 [$editorState,$effects]=$update($snapshot($editor,'products.checkout'),['plan_id'=>(string)$oneYear]);
 expect(str_contains($effects['html'],'$7.80'),'Stock editor shows the chosen one-year price before publication');
@@ -72,7 +78,7 @@ same(route('cart'),$save['redirect']??null,'Stock editor saves to the cart');
 same($oneYear,$line->fresh()->plan_id,'Native editor saved the selected plan');
 [,$fromOlderTab]=$update($oldCart);
 expect(substr_count($fromOlderTab['html'],'$9.00')>=2,'Older tab shows the saved line and new cart total on the first update');
-$html=$get();
+$html=$visit();
 expect(substr_count($html,'$9.00')>=2,'The redirect shows today’s line and total for review');
 same([0,0],$totals(),'Editing and rendering cannot create an order or invoice');
 $update($snapshot($html),[],$checkout);
@@ -82,7 +88,7 @@ same(900,(int)round(InvoiceItem::sole()->price*100),'The invoice uses the price 
 $cart=commerceCart($user); commerceAdd($cart,$product,'equal-total-placeholder.com',3);
 commerceAdd($cart,$second['product'],'example.net');
 $jar['cart']=$cartCookie($cart);
-$html=$get(); $oldCart=$snapshot($html);
+$html=$visit(); $oldCart=$snapshot($html);
 expect(str_contains($html,'$33.00')&&str_contains($html,'$6.50')&&str_contains($html,'$39.50'),'Stock cart shows the original amounts and total');
 $legacy=$oldCart;
 unset($legacy['memo']['domains_quote'],$legacy['checksum']);

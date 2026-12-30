@@ -2,7 +2,7 @@
 // Enom d1392a8 renewal execute/late-paid parity; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/renewal-execution.php';
-use Illuminate\Support\Facades\{Cache, DB};
+use Illuminate\Support\Facades\{Artisan, Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 [$op, $d, $b, $invoice] = $makeRenewal(placeholderComFixtureName('renew-execute-placeholder.com')); [$engine, $writer, $completion] = $compose($b);
 // A paid status without succeeded native funds never permits dispatch.
@@ -61,6 +61,10 @@ App\Helpers\ExtensionHelper::addProcessingPayment($bill2, null, $op2->amount, '0
 $pending = $bill2->transactions()->sole(); $pending->update(['fee'=>'0.10']); commerceReject(fn () => $pending->update(['amount'=>'999.00','status'=>'succeeded']));
 App\Helpers\ExtensionHelper::addPayment($bill2, null, $op2->amount, '0.00', 'renewal-callback');
 App\Helpers\ExtensionHelper::addPayment($bill2, null, $op2->amount, '0.20', 'renewal-callback');
+$settled = nativeFinancialSnapshot($op2);
+commerceReject(fn () => App\Helpers\ExtensionHelper::addFailedPayment($bill2, null, '1.00', '0.50', 'renewal-callback'));
+same(0, Artisan::call('app:cron-job'), 'Daily cron runs after a delayed payment failure');
+same($settled, nativeFinancialSnapshot($op2), 'A late failure and cron preserve the funded renewal and its price');
 same(1,$bill2->transactions()->count(),'Repeated gateway callback retains one signed credit');
 same('paid', $bill2->fresh()->status, 'Native processing callback settles the full invoice');
 unset($state->orderExpiry);
@@ -68,5 +72,7 @@ $state->expiry = '10/18/2028 5:00:00 AM'; $state->day = '10/18/2028'; $state->af
 $clock->instant = new DateTimeImmutable('2028-10-18T11:59:00Z'); Cache::flush();
 same('pending', $engine->run($op2->id, $writer)->state, 'Second renewal executes from latest completed anchor');
 $state->expiry = '2029-10-18'; same('succeeded', $completion->run($op2->id)->state, 'Second renewal completes');
+$engine->run($op2->id, $writer);
+same(2, $state->writes, 'Exactly one order for each paid renewal, including after worker replay');
 same(2, $d->fresh()->confirmed_revision - 1, 'Each renewal advances one revision');
 echo "Paid renewal, late preferences, financial retention and repeated cycles passed\n"; $nativeSuccessful = true;

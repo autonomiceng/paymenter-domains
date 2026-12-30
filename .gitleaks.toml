@@ -26,6 +26,7 @@ regexes = [
   '''^ManageApis\.php":\ "00545a9268938a6ca239f2da21b5e9b32c23e9d248fdedbdc6af65b4d6318909"$''',
   '''^OauthClientResource\.php":\ "e3c2cb5f7a88b130e61f042a8fb4a5ace6eb55303e2e996b205aeeb0146ebccd"$''',
   '''^CreateOauthClient\.php":\ "5d83321d89d7fff53583e6b02103418301732592c74f92c14ae68fdf02782cf6"$''',
+  '''^CreateOauthClient\.php":\ "0babb4d9853d55600e868095904ca5c13f04eb73ce5c708716235b815523dc3a"$''',
   '''^EditOauthClient\.php":\ "b129011073ace25b551195e061ec7b11c68df3af42c5604c4bd7cca16c7bd106"$''',
   '''^ListOauthClients\.php":\ "9c0ed63de9109eea89d28d935160b96a98233085a3277384577d68b6a054f025"$''',
   '''^PasswordReset\.php":\ "d16e0e61c9cbb05954833b6e5ececdbf9577d76c07ca3f93961b1a5c15f99319"$''',

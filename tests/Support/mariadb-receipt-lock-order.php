@@ -68,6 +68,8 @@ if($phase==='seed'){
     commerceCheckout($customer,$cart)->assertHasNoErrors();
     $ids['closure-receipt']=(int)Domain::where('domain',$fixtureName('closure-receipt'))->sole()->operations()->sole()->id;
     [$op]=$makeRenewal($fixtureName('off-receipt'),false,beforeBill:$atBilling);$ids['off-receipt']=(int)$op->id;
+    $toRace();
+    require __DIR__.'/mariadb-paid-activation.php';
     // The gate renewal is billed last, so its invoice is the newest.
     [$op]=$makeRenewal($fixtureName('gate-checkout-receipt'),false,beforeBill:$atBilling);$ids['gate-checkout-receipt']=(int)$op->id;
     $toRace();

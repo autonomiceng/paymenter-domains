@@ -30,6 +30,13 @@ ServiceUpgrade and Credit siblings keep their native processing (`P/app/Services
 Initial acquisition items keep their Service references; renewal items use their own null-reference billing path.
 RenewServiceService queues CreateJob for Pending or UnsuspendJob for Suspended, then calculates expiry, sets Active and
 saves (`P/app/Services/Service/RenewServiceService.php`). The managed expiry observer clears that date before SQL.
+A caller may already have a transaction when the paid handler starts. The activation guard locks the invoices and
+items, then the orders and services in key order, before the domain, operations and payment rows. The guard reads
+these rows again on each save, including after a savepoint rollback. Adoption and funding proofs still require
+the outer transaction.
+
+The service save now shares a transaction with repricing pending upgrades. Only items referencing that ServiceUpgrade
+are repriced. A domain renewal has neither a Service nor a ServiceUpgrade reference, so paying it skips both writes.
 Renewal credit follows Paymenter's global "Use credits automatically" setting, as `CronJob::payInvoiceWithCredits` does.
 
 Create and unsuspend only wake eligible work; suspend and terminate do nothing (`D/Domains/Domains.php`). These hooks
@@ -50,7 +57,8 @@ On **updating**, every managed native `expires_at` write becomes null, staff edi
 before their own guards). Original and proposed identities are scoped first, so a write cannot escape by changing an
 ID or parent. SQL date comparisons do not select null, so native invoice, suspension and termination queries skip
 these services (`P/app/Console/Commands/CronJob.php`). That is why Domains keeps its own confirmed expiry and renewal
-billing; null expiry does not cancel a registration.
+billing. Cron checks the native expiry before recalculating a recurring coupon or issuing a service invoice.
+A hosting service from the same cart keeps its own expiry and renewal.
 
 One exception: an instance increment or decrement with non-null expiry extras is refused and logged. Eloquent passes
 those extras to SQL after the updating event, so changing attributes cannot clear them. Paymenter has no numeric
@@ -90,8 +98,9 @@ product and plan identities; admission rechecks publication, seller, acceptance,
 increment and decrement keep SQL null, so a cancellation cannot revive a withdrawn offer.
 
 Native unpaid cron may cancel old Pending acquisitions and their pending invoices, a shared hosting invoice included
-(`P/app/Console/Commands/CronJob.php`). That bulk update emits no model events, so a Service after-commit wake and the
-runtime cursor check retirement. A cancelled native status alone is not release or refund proof.
+(`P/app/Console/Commands/CronJob.php`). Cron saves each invoice through its model. The immediate cancellation listener
+updates pending invoices in bulk without invoice events. A Service after-commit wake and the runtime cursor check
+retirement in both cases. A cancelled native status alone is insufficient proof for release or refund.
 `AcquisitionRetirement` and `UnpaidAcquisitionProof` close an unpaid acquisition only with proof that nothing was
 sent and nothing paid; staff retirement needs a reviewed reason, and automatic retirement also needs native service
 and invoice cancellation. Partial, processing or late money stays for review. An unpaid Pending cancellation becomes

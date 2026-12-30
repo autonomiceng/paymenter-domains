@@ -3,8 +3,9 @@
 declare(strict_types=1);
 require_once __DIR__.'/stored-waits.php';
 require __DIR__.'/native-paid-cases.php';
+use App\Helpers\ExtensionHelper;
 use App\Models\{Credit,Invoice,Service};
-use Illuminate\Support\Facades\{DB,Event,Queue};
+use Illuminate\Support\Facades\{Artisan, DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 // A product starts with the approved text; republishing keeps custom and deliberately cleared text.
@@ -22,11 +23,23 @@ $host=Service::where('product_id',$hosting->id)->sole();
 DB::transaction(fn()=>$invoice->items()->create(['reference_type'=>Credit::class,'reference_id'=>null,'description'=>'Account credit','price'=>'3.00','quantity'=>1]));
 $early=[];Service::updating(static function($s)use(&$early,$mixed,$writer):void {if($s->id===$mixed->service_id&&$s->status==='active'){$early[]=['stored'=>Service::find($s->id)->status,'writes'=>$writer->calls];}});
 // An early manual/sync job before payment can only wake the retained unpaid operation.
-(new App\Jobs\Server\UnsuspendJob($mixed->domain->service))->handle();$manual($mixed);same(0,$writer->calls,'Unpaid early job cannot send');$paid($mixed);
+(new App\Jobs\Server\UnsuspendJob($mixed->domain->service))->handle();$manual($mixed);same(0,$writer->calls,'Unpaid early job cannot send');
+ExtensionHelper::addPayment($invoice, null, '1.00', '0.00', 'mixed-deposit');
+$balance = $invoice->fresh()->remaining;
+ExtensionHelper::addProcessingPayment($invoice, null, $balance, '0.00', 'mixed-balance');
+$manual($mixed);
+same(['pending', 'pending', 0], [$invoice->fresh()->status, $host->fresh()->status, $writer->calls],
+    'Partial payment and a processing balance cannot activate hosting or place a domain order');
+ExtensionHelper::addPayment($invoice, null, $balance, '0.00', 'mixed-balance');
 same('active',$host->fresh()->status,'Hosting sibling activates');expect($host->fresh()->expires_at!==null,'Hosting keeps native expiry');same('3.00',number_format((float)$user->credits()->sole()->amount,2,'.',''),'Native Credit sibling processed');
 same(1,$writer->calls,'Native sync/Paid wakes send once');same('uncertain',$mixed->fresh()->state,'Owned status does not become active on payment');same(null,$mixed->domain->service->fresh()->expires_at,'Managed expiry stays null');same(null,$mixed->domain->fresh()->provider_expires_at,'No fabricated registrar expiry');
 expect(count($early)>0&&$early[0]===['stored'=>'pending','writes'=>1],'Synchronous CreateJob sends before native Active save');
 $count=Operation::count();$attempt=$mixed->fresh()->acquisitionAttempt()?->attempt();$nativeBeforeReplay=nativeFinancialSnapshot($mixed);
+ExtensionHelper::addPayment($invoice, null, $balance, '0.00', 'mixed-balance');
+commerceReject(fn () => ExtensionHelper::addFailedPayment($invoice, null, '1.00', '0.50', 'mixed-balance'));
+same(['paid', 2, 'succeeded'], [$invoice->fresh()->status, $invoice->transactions()->count(),
+    $invoice->transactions()->where('transaction_id', 'mixed-balance')->sole()->status->value],
+    'A repeated success and a stale failure leave the two original receipts settled');
 for($n=0;$n<2;$n++){event(new App\Events\Invoice\Paid($invoice->fresh()));$manual($mixed);$work->operation($mixed->id);}
 same(1,$writer->calls,'Duplicate Paid/manual CreateJob never resend sealed work');same($count,Operation::count(),'No duplicate operation admission');same($attempt,$mixed->fresh()->acquisitionAttempt()?->attempt(),'Sealed evidence retained');same('3.00',number_format((float)$user->credits()->sole()->amount,2,'.',''),'Duplicate Paid wake never processes Credit again');
 same($nativeBeforeReplay,nativeFinancialSnapshot($mixed),'Duplicate Paid/manual/worker replay preserves native/financial state (reminder alerts and deliveries excluded)');
@@ -41,5 +54,21 @@ $manual($wakeFailure);$paid($wakeFailure);
 same('active',$host->fresh()->status,'Hosting continues when domain wake fails');same('5.00',number_format((float)$user->credits()->sole()->amount,2,'.',''),'Credit continues when domain wake fails');
 StoredWait::paidUnclaimed($wakeFailure)->check('Failed wake remains recoverable');
 app()->instance(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch::class,$dispatch);
+
+// Give cron a due hosting service from the same cart. The domain has its own renewal calendar.
+config(['settings.credits_auto_use' => false]);
+$host->refresh()->update(['expires_at' => now()->addDays(2)]);
+$due = $host->fresh()->expires_at;
+$bills = Invoice::count();
+same(0, Artisan::call('app:cron-job'), 'Native cron bills due hosting');
+$next = $host->invoices()->where('status', 'pending')->sole();
+same($host->id, $next->items()->sole()->reference_id, 'Only hosting is on the new invoice');
+same(0, Artisan::call('app:cron-job'), 'Cron can revisit a pending renewal');
+ExtensionHelper::addPayment($next, null, $next->total, '0.00', 'hosting-renewal');
+same(0, Artisan::call('app:cron-job'), 'Cron can revisit a paid renewal');
+same([$bills + 1, $due->copy()->addMonth()->toDateString(), null, 'uncertain', 1],
+    [Invoice::count(), $host->fresh()->expires_at->toDateString(), $mixed->domain->service->fresh()->expires_at,
+        $mixed->fresh()->state, $writer->calls],
+    'Hosting renews once and the unknown registration stays sealed');
 
 $nativeSuccessful=true;
