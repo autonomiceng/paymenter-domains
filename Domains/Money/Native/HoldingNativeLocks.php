@@ -187,7 +187,11 @@ final class HoldingNativeLocks
     /** Shared current-read prefix for mixed invoices. Never acquire an order after a service. */
     public static function lockServices(array $serviceIds, bool $advisory = false, array $expectedOrderIds = []): array
     {
-        if (!$advisory && DB::transactionLevel() !== 1) { throw new \LogicException('Identity locks join the outer transaction.'); }
+        // Paid service activation can run inside a savepoint. It takes this prefix again on every save.
+        // The adoption and funding contexts that retain these rows still require their own outer transaction.
+        if (!$advisory && (DB::transactionLevel() < 1 || !DB::connection()->getPdo()->inTransaction())) {
+            throw new \LogicException('Identity locks require a live transaction.');
+        }
         $orderIds = Service::whereKey($serviceIds)->pluck('order_id')->merge($expectedOrderIds)->filter()->unique();
         $orders = self::matching(Order::class, 'id', $orderIds, $advisory);
         $services = self::matching(Service::class, 'id', $serviceIds, $advisory);

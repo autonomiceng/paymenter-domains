@@ -69,7 +69,13 @@ $cases['lifecycle'] = static function () use (&$guard, &$clock, &$invoiceBinding
     $caught=false;try{$alias->increment('id',0,['expires_at'=>'2030-01-01 00:00:00']);}catch(DomainException $e){$caught=$e->getMessage()===NativeExpiry::NUMERIC_MESSAGE;}
     expect($caught,'Clean projected canonical expiry cannot hide behind a null alias');
     $s->fresh()->update(['expires_at'=>'2030-01-01','label'=>'Staff save']);same(null,$s->fresh()->expires_at,'Ordinary staff-equivalent save clears expiry');
-    (new App\Services\Service\RenewServiceService)->handle($s->fresh());
+    $read = static fn () => \Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks::lockServices([$s->id]);
+    commerceReject($read);
+    // A database rollback can leave the framework's nesting counter positive.
+    DB::beginTransaction();
+    DB::connection()->getPdo()->rollBack();
+    try { commerceReject($read); } finally { DB::rollBack(); }
+    DB::transaction(fn () => (new App\Services\Service\RenewServiceService)->handle($s->fresh()));
     same('active',$s->fresh()->status,'Vanilla paid Active write succeeds with paid in-flight acquisition');
     same(null,$s->fresh()->expires_at,'Vanilla paid loop date discarded');
     // Unpaid native cancellation and cron-style status remain allowed, with durable intent.

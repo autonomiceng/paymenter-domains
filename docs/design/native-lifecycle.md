@@ -30,6 +30,11 @@ ServiceUpgrade and Credit siblings keep their native processing (`P/app/Services
 Initial acquisition items keep their Service references; renewal items use their own null-reference billing path.
 RenewServiceService queues CreateJob for Pending or UnsuspendJob for Suspended, then calculates expiry, sets Active and
 saves (`P/app/Services/Service/RenewServiceService.php`). The managed expiry observer clears that date before SQL.
+A caller may already have a transaction when the paid handler starts. The activation guard locks the invoices and
+items, then the orders and services in key order, before the domain, operations and payment rows. The guard reads
+these rows again on each save, including after a savepoint rollback. Adoption and funding proofs still require
+the outer transaction.
+
 The service save now shares a transaction with repricing pending upgrades. Only items referencing that ServiceUpgrade
 are repriced. A domain renewal has neither a Service nor a ServiceUpgrade reference, so paying it skips both writes.
 Renewal credit follows Paymenter's global "Use credits automatically" setting, as `CronJob::payInvoiceWithCredits` does.
