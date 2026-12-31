@@ -34,7 +34,7 @@
             comparison.hidden = false;
             comparison.textContent = !set.value ? 'This record changed. Copy your edit and reload the page.' :
                 current ? 'Current value: ' + [...current.children[2].childNodes].map(node => node.textContent).join(' · ') :
-                matches.length ? 'Several records match. Copy your edit and choose a record again.' : 'This record is gone. Your edit wasn’t saved.';
+                matches.length ? 'Several records match. Copy your edit and choose a record again.' : 'This record is gone. Copy your edit and add a new record.';
             editor.querySelector('.domains-dns-delete')?.remove();
             if (!current) editor.querySelector('button[type=submit]')?.remove();
         }

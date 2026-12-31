@@ -273,9 +273,19 @@ foreach ([['add'=>'1'],['edit'=>$key]] as $query) {
     $url=storefrontDom($dnsOpen($query)->getContent())->evaluate('string(//*[@data-dns-check]/@data-dns-check)');
     parse_str((string)parse_url($url,PHP_URL_QUERY),$params);
     same(['check'=>'1']+$query,$params,'The first background read remembers the requested editor');
+    $state->fault='GetDomainInfo';Cache::flush();
+    $failure=storefrontDom($dnsOpen($params)->getContent());
+    $retry=$failure->evaluate('string(//*[@data-dns-failure]/a/@href)');
+    parse_str((string)parse_url($retry,PHP_URL_QUERY),$again);
+    same($query,$again,'A failed first check keeps the requested editor on the retry link');
+    $state->fault='';Cache::flush();$state->calls=[];
+    $url=storefrontDom($dnsOpen($again)->getContent())->evaluate('string(//*[@data-dns-check]/@data-dns-check)');
+    same([],array_column($state->calls,0),'Trying again opens the frame without a blocking read');
+    parse_str((string)parse_url($url,PHP_URL_QUERY),$params);
+    $opened=$dnsOpen($params)->getOriginalContent()->getData();
+    same([true,$query['edit']??null,$inventory],[isset($opened['form']),$opened['form']['key']??null,array_column($state->calls,0)],'One check recovers the requested editor from an older tab');
+    if (isset($query['add'])) { $observer->run($d->id); }
 }
-$opened=$dnsOpen($params)->getOriginalContent()->getData();
-same($key,$opened['form']['key'],'An older tab opens the requested record after a skipped observation');
 $clock->instant=$clock->now()->modify('+6 minutes');$state->dns[0]['address']='198.51.100.42';Cache::flush();$check();
 $answer=$dnsSend($typed);$dom=$refused($answer,'A changed record refuses a stale edit');
 same([$key,'203.0.113.10',true],[$draft($answer)['key'],$dom->evaluate('string(//*[@id="record-value"]/@value)'),str_contains($dom->evaluate('string(//*[@data-dns-record])'),'198.51.100.42')],'The editor shows the current address beside the draft even after a rename');

@@ -14,6 +14,8 @@
     $currentRecord = count($matches) === 1 ? $matches[0] : null;
     $position = $currentRecord['key'] ?? $position;
     $domain = $page->domain; $here = $domain->management['dns']['url']; $saved = $page->saved; $moving = $page->moving; $state = $saved ? ($switch === 'failed' && $saved['wait'] === null ? 'failed' : $saved['state']) : null; $count = $page->partial ? null : count($page->list);
+    $checkUrl = $here.'?'.http_build_query(['check' => 1] + ($intent ?? []));
+    $retryUrl = empty($intent) ? $here : $here.'?'.http_build_query($intent);
     $title = $saved ? 'Saved DNS records' : 'DNS records'; $busy = $page->sending || $moving; $blocked = $domain->management['dns']['blocked'] ?? false;
     // A change that may have reached the registrar leaves nobody sure which nameservers answer.
     $sent = isset($moving['new']);
@@ -61,7 +63,7 @@
 </div>
 @if (!$readFailed && !$checking && $page->partial)
 <p class="domains-dns-none"><span class="domains-tone-text-err">{{ $page->hostsUnread() ? 'We could only check SRV records.' : 'We couldn’t check SRV records.' }}</span>
-@if (!$form && !empty($saved['readOnSwitch']))<a class="domains-a" href="{{ $here }}">Try again</a>{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).
+@if (!$form && !empty($saved['readOnSwitch']))<a class="domains-a" href="{{ $retryUrl }}">Try again</a>{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).
 @elseif (!$form)@include('domains::partials.contact-support', ['supportLabel' => 'Open a ticket', 'after' => '.'])@endif</p>
 @endif
 @isset($said)<p class="domains-dns-none" role="alert"><span class="domains-tone-text-err">{{ $said }}</span></p>@endisset

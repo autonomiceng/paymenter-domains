@@ -20,14 +20,16 @@
 @include('domains::partials.form-key', ['action' => 'dns'])
 @foreach ($hidden + ['shown' => $type] as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
 <h2>{{ $editing ? 'Edit record' : 'Add record' }}</h2>
-@if ($editing)
-<p data-dns-comparison class="domains-wrap domains-hint" @if (!$conflict) hidden @endif>
-@if ($conflict && !$set)This record changed. Copy your edit and reload the page.
-@elseif ($conflict && !$matches)This record is gone. Your edit wasn’t saved.
-@elseif ($conflict && !$currentRecord)Several records match. Copy your edit and choose a record again.
-@elseif ($currentRecord)This record changed. Your edit wasn’t saved. <span class="domains-sub">Current value: {{ implode(' · ', array_filter($page::value($currentRecord['row']), 'is_string')) }}</span>
+@if ($conflict)
+<p data-dns-comparison class="domains-error domains-wrap" role="alert">
+@if (!$set)This record changed. Copy your edit and reload the page.
+@elseif (!$matches)This record is gone. Copy your edit and add a new record.
+@elseif (!$currentRecord)Several records match. Copy your edit and choose a record again.
+@else This record changed. Your edit wasn’t saved. <span class="domains-sub">Current value: {{ implode(' · ', array_filter($page::value($currentRecord['row']), 'is_string')) }}</span>
 @endif
 </p>
+@elseif ($editing)
+<p data-dns-comparison class="domains-wrap domains-hint" hidden></p>
 @endif
 @if ($failed)<p class="domains-error" role="alert">{{ ['unsent' => 'Your edit wasn’t sent. Try again', 'unconfirmed' => 'We couldn’t confirm this change. Select Cancel to check the record', 'save left' => 'The old record was deleted, but this one wasn’t saved. Save it again', 'delete left' => 'The new record was saved, but this old one wasn’t deleted. Delete it'][$failed] ?? 'The registrar didn’t '.$failed.' this record. Try again' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</p>@endif
 @isset($form['said'])<p class="domains-error" role="alert">{{ $form['said'] }}</p>@endisset

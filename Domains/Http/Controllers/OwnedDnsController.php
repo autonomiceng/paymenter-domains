@@ -182,8 +182,8 @@ final readonly class OwnedDnsController
     private function page(Request $request,Domain $d,DnsPage $page,?array $form,int $status=200,?string $switch=null,?string $said=null,bool $checking=false,bool $readFailed=false)
     {
         $keys=['dns'=>FormKeys::issue($request,'owner:'.$d->id.':dns')];$storeMode=$page->domain->testEnvironment?app(Storefront::class)->testMode():false;
-        $intent=$checking && !$form?$request->query->all():[];
-        $checkQuery=http_build_query(['check'=>1]+array_intersect_key($intent,array_flip(['edit','add','delete','sent'])));
-        return response(view('domains::dns',compact('checkQuery','page','form','keys','storeMode','switch','said','checking','readFailed')),$status)->header('Cache-Control','no-store, private');
+        // Until the requested editor opens, both the check and a manual retry need the original action.
+        $intent=$form?[]:array_intersect_key($request->query->all(),array_flip(['edit','add','delete','sent']));
+        return response(view('domains::dns',compact('intent','page','form','keys','storeMode','switch','said','checking','readFailed')),$status)->header('Cache-Control','no-store, private');
     }
 }
