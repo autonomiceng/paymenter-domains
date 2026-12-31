@@ -25,6 +25,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** Facts shared by the Registrars list and the registrar account page. Values are null when Missing; 'cause' says why. */
 final class RegistrarFacts
 {
+    /** Where the account page shows today's calls, with the button that raises their limit. */
+    public const CALLS_ROW = '#domains-panel-content-sheet-api-row-api-calls';
     /** Our own count of today's calls, or the limit it runs against, can't be read. */
     public const CALLS_UNREAD='Count or limit unavailable';
     public const MODE_HELP='Test and Live have separate logins, domains and balances. To go live, connect a Live account.';

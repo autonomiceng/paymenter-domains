@@ -27,7 +27,7 @@ final readonly class RegistrarBalances
     {
         OperationClaims::outside();
         $binding=AccountBindings::binding($account);
-        self::searchStopping($binding);
+        self::searchStopping($account);
         // While the registrar does not answer, this read is the test when no domain refresh took it: a minute after the test time,
         // through the same locked turn, so whoever comes second is refused. It is Test connection's balance-only read: every account can make it.
         $down=AccountReadBudget::down((int)$account->server_id);$now=$this->clock->now()->getTimestamp();$test=$down!==null&&$down['until']+60<=$now;
@@ -59,18 +59,28 @@ final readonly class RegistrarBalances
             AccountReadBudget::saveLoginRefused($binding,null);return 'refreshed';
         }catch(\Throwable $e){if($e instanceof EnomSendRefused){return 'test_call_refused';}if($e instanceof LoginRefused){return 'read_failed';}if($e instanceof RegistrarDown){return 'not_answering';}if($e instanceof ReadDeferred){return 'rate_limited';}BalanceReads::recordRead($binding,$c,$remaining,$source,error:$e);return 'read_failed';}
     }
-    /** One bell a day, when four fifths of search's share of the account's calls are used, or later when search has already stopped.
-     * Another one that day only for a limit staff have changed since. */
-    private static function searchStopping(AccountBinding $binding): void
+    /** The account's calls of the day against search's share of them. Null without a limit; Calls & limits shows one that can't be read.
+     * @return ?array{used:int,share:int,paused:bool} */
+    public static function search(Account $account): ?array
     {
         try{
-            $policy=Offers::reservations($binding);$share=CallLimits::searchStops($policy->limits($binding)['daily_call_cap'],$binding->serverId);
+            $binding=AccountBindings::binding($account);$policy=Offers::reservations($binding);$limit=$policy->limits($binding)['daily_call_cap']??null;
+            if(!is_int($limit)){return null;}
+            $share=CallLimits::searchStops($limit,$binding->serverId);
             $used=(new CallReservations($policy,$binding->environment))->usage($binding)['used'];
-        }catch(\PDOException $e){throw $e;}catch(\Throwable){return;} // Calls & limits shows a limit that can't be read.
-        if($share<1||$used*5<$share*4){return;}
-        StaffAlert::send($used<$share?'Domain search near limit':'Domain search paused',(\App\Models\Server::whereKey($binding->serverId)->value('name')?:'Registrar account').' used '.number_format($used)
+        }catch(\PDOException $e){throw $e;}catch(\Exception){return null;}
+        return $share<1?null:['used'=>$used,'share'=>$share,'paused'=>$used>=$share];
+    }
+    /** One bell a day, when four fifths of search's share of the account's calls are used, or later when search has already stopped.
+     * Another one that day only for a limit staff have changed since. */
+    private static function searchStopping(Account $account): void
+    {
+        if(($search=self::search($account))===null){return;}
+        ['used'=>$used,'share'=>$share]=$search;$server=(int)$account->server_id;
+        if($used*5<$share*4){return;}
+        StaffAlert::send($used<$share?'Domain search near limit':'Domain search paused',(\App\Models\Server::whereKey($server)->value('name')?:'Registrar account').' used '.number_format($used)
             .' calls today. At '.number_format($share).', search pauses for the day to reserve calls for orders.','filament.admin.pages.registrar-account',Staff::VIEW,
-            'search:'.$binding->serverId.':'.CallReservations::day().':'.$share,['account'=>$binding->serverId]);
+            'search:'.$server.':'.CallReservations::day().':'.$share,['account'=>$server]);
     }
     /** The bell for a registrar that has not answered for an hour, once for each wait. Without $since the wait is over, and it marks the bell read. */
     public static function unanswered(int $server,?int $since=null): void

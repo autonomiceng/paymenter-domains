@@ -9,9 +9,10 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountFacts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountFacts, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 
 /**
  * What staff must do now about a registrar account, for Reads::needsStaff(). A row is there while its problem lasts and gone
@@ -29,6 +30,8 @@ final class StaffNeeds
     public const LOGIN_REFUSED = 'login_refused';
     /** The last balance read is below the renewals of the next 30 days. Nothing waits yet. */
     public const LOW_BALANCE = 'low_balance';
+    /** Search has used its share of the account's calls for the day, so visitors can't look for a new domain there. */
+    public const SEARCH_PAUSED = 'search_paused';
     /** A shorter outage ends without anyone, and the account's bell uses the same hour. */
     private const SILENT_AFTER = 3600;
     private const FUNDS_CODES = [...BalanceRetries::BALANCE_CODES, RenewalCode::Balance->value];
@@ -37,6 +40,28 @@ final class StaffNeeds
 
     /** @return list<array{code:string,key:string,server:int,account:string,registrar:string,count:int,since:?int,url:string}> */
     public static function read(): array
+    {
+        return [...self::requests(), ...self::searches()];
+    }
+
+    private static function row(Account $account, string $code, int $count, ?int $since = null, string $place = ''): array
+    {
+        $server = (int) $account->server_id;
+        return ['code' => $code, 'key' => $code.':'.$server, 'server' => $server, 'account' => (string) ($account->server_name ?? ''),
+            'registrar' => Accounts::displayName((string) $account->registrar_key) ?? 'the registrar', 'count' => $count, 'since' => $since,
+            'url' => route(BalanceRetries::ACCOUNT_PAGE, ['account' => $server]).$place];
+    }
+
+    /** The accounts whose calls of the day stopped search. Each has its own limits and count to read, so a page's request count leaves them out. */
+    private static function searches(): array
+    {
+        return AccountFacts::accountsQuery()->orderBy('domains_accounts.server_id')->get()
+            ->filter(static fn (Account $account): bool => RegistrarBalances::search($account)['paused'] ?? false)
+            ->map(static fn (Account $account): array => self::row($account, self::SEARCH_PAUSED, 0, place: RegistrarFacts::CALLS_ROW))->values()->all();
+    }
+
+    /** What stops an account's paid requests, or its low balance: one row for each account, two reads for all of them. */
+    public static function requests(): array
     {
         $now = app(Clock::class)->now()->getTimestamp(); $rows = [];
         $accounts = AccountFacts::accountsQuery()
@@ -54,9 +79,7 @@ final class StaffNeeds
         foreach ($accounts as $account) {
             $server = (int) $account->server_id;
             [$funds, $other] = $waiting[$server."\0".$account->account_fingerprint] ?? [0, 0];
-            $row = static fn (string $code, int $count, ?int $since = null): array => ['code' => $code, 'key' => $code.':'.$server, 'server' => $server,
-                'account' => (string) ($account->server_name ?? ''), 'registrar' => Accounts::displayName((string) $account->registrar_key) ?? 'the registrar',
-                'count' => $count, 'since' => $since, 'url' => route(BalanceRetries::ACCOUNT_PAGE, ['account' => $server])];
+            $row = static fn (string $code, int $count, ?int $since = null): array => self::row($account, $code, $count, $since);
             // One cause stops every request of the account, so only the first is named: the next one shows once it is fixed.
             $stopped = $funds + $other > 0 ? self::stopped($account, $now, $facts) : null;
             if ($stopped !== null) { $rows[] = $row($stopped[0], $funds + $other, $stopped[1]); }
@@ -107,7 +130,7 @@ final class StaffNeeds
     /** The requests that a row of read() counts, so nobody has to look at each of them. @return list<int> */
     public static function counted(): array
     {
-        $rows = array_filter(self::read(), static fn (array $row): bool => $row['count'] > 0);
+        $rows = array_filter(self::requests(), static fn (array $row): bool => $row['count'] > 0);
         if (!$rows) { return []; }
         return self::paid()->where(static function ($q) use ($rows): void {
             foreach ($rows as $row) {
