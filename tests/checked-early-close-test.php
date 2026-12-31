@@ -16,6 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderTemplates, RenewalReminders};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges, Reads};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, OwnedDomain, StaffTime};
+use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
@@ -59,6 +60,11 @@ $missing = new OwnedDomain(...[...get_object_vars($shown), 'statusReasonKey'=>'c
     'management'=>['contacts'=>['actions'=>['contacts'=>'/manage/contacts']]]]);
 same(['prog', null, 'edit_contacts'], [$notice['tone'], $notice['action'], DomainPage::notice($missing)['action']['key'] ?? null],
     'An optional renewal leaves Pay in the header and keeps the action for missing contacts');
+storefrontViews();
+$held = new OwnedDomain(...[...get_object_vars($shown), 'changesUnavailable'=>true, 'management'=>[]]);
+$heldHtml = (new OwnedDomainController($owners))->show($req($domain, []), $domain->id)->with('domain', $held)->render();
+$heldNotices = array_map(static fn($n) => $n->textContent, iterator_to_array(storefrontDom($heldHtml)->query('//*[@data-piece="notice"]')));
+same([2, true], [count($heldNotices), str_contains($heldNotices[0], $shown->invoiceLink['closes'])], 'The cancellation time comes before the registrar hold');
 $deadline = $payment();
 $last = DomainStates::lastPayment($op, $domain, $clock->now());
 $payBy = $local->setTimestamp($last)->format('M j, Y, g:i A T');
