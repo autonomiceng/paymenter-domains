@@ -59,6 +59,8 @@ final class DomainPage
         $setup = $d->actions['setup'] ?? null; $phase = $d->transfer['phase'] ?? null;
         $contact = Missing::ticket($support);
         $order = $d->order['state'] ?? null; $word = self::transfers($d) ? 'transfer' : 'registration'; $money = $d->order['money'][0] ?? null;
+        $complimentary = $d->order['complimentary'] ?? false;
+        $received = $complimentary ? '' : 'Payment received. ';
         $renewalCheck=$d->renewNow['check']??$d->renewalInvoice['check']??null;
         $nameservers = self::nameserverNotice($d, $contact);
         $changeReason = is_int($d->changesRefused)
@@ -79,7 +81,7 @@ final class DomainPage
                 'text' => 'This order was cancelled. '.($money === 'review' ? 'We’re checking your refund.' : 'Ask us to check your payment before you order again.')],
             $order === 'failed' || $order === null && self::rejected($d) => ['state' => State::Failed, 'covers' => [$word.'_rejected'], 'tone' => 'err', 'text' => 'This '.$word.' did not finish. Ask us to start it again.', 'action' => $contact],
             $setup && $phase === 'cutoff' && ($d->setup['contacts'] ?? false) => ['covers' => ['setup_required'], 'tone' => 'warn', 'text' => 'The auth code deadline passed. Update your details so we can finish the transfer.', 'action' => ['label' => 'Update details', 'url' => $setup]],
-            $setup && ($d->setup['checking'] ?? false) => ['tone' => 'prog', 'text' => (($d->order['complimentary'] ?? false) ? 'Complimentary. ' : 'Paid. ').'We’re checking your nameservers.', 'action' => ['label' => 'Enter nameservers now', 'url' => $setup]],
+            $setup && ($d->setup['checking'] ?? false) => ['tone' => 'prog', 'text' => ($complimentary ? '' : 'Paid. ').'We’re checking your nameservers.', 'action' => ['label' => 'Enter nameservers now', 'url' => $setup]],
             $setup && self::optionalSetup($d) => ['covers' => ['setup_optional'], 'tone' => 'prog', 'text' => 'Choose nameservers before '.$word.' starts, or we use '.$d->setup['defaultNameservers'].'.', 'action' => ['label' => 'Choose nameservers', 'url' => $setup]],
             $setup && ($d->order['nameservers'] ?? false) => ['covers' => ['setup_required'], 'tone' => 'warn', 'text' => TransferNameservers::ENTER, 'action' => ['label' => 'Enter nameservers', 'url' => $setup]],
             (bool) $setup => ['covers' => ['setup_required'], 'tone' => 'warn', 'text' => 'Finish setup to start '.$word.'.', 'action' => ['label' => 'Finish setup', 'url' => $setup]],
@@ -89,11 +91,11 @@ final class DomainPage
             // A pending check's title ("Registration pending") repeats the head's state, so the notice is its sentence alone.
             $order === 'paid' && isset($d->order['check']) => ['covers' => ['held', 'uncertain'], 'tone' => $d->order['check']['tone'] ?? 'warn', 'text' => (str_ends_with($d->order['check']['title'], ' pending') ? '' : $d->order['check']['title'].'. ').$d->order['check']['body'],
                 'action' => ($d->order['check']['tone'] ?? null) === 'prog' && empty($d->order['check']['asks']) ? null : $contact],
-            $order === 'paid' && ($d->order['waiting']??false) => ['tone'=>'prog','text'=>'Payment received. Your order is waiting and will continue automatically.','action'=>null],
-            $order === 'paid' && ($d->order['confirmation']??false) => self::ours('Payment received. Your domain order is waiting for staff confirmation.', $contact),
+            $order === 'paid' && ($d->order['waiting']??false) => ['tone'=>'prog','text'=>$received.'Your order is waiting and will continue automatically.','action'=>null],
+            $order === 'paid' && ($d->order['confirmation']??false) => self::ours($received.'Your domain order is waiting for staff confirmation.', $contact),
             $order === 'paid' && self::orderHeld($d->order) => self::ours('This '.$word.' is under review. We’ll check it and update you.', $contact) + ['covers' => ['held', 'uncertain']],
             // A complimentary order has nothing paid, so it says what it is, as its receipt does.
-            $order === 'paid' && in_array($d->order['next'] ?? null, [null, 'setup_optional'], true) => self::ours((($d->order['complimentary'] ?? false) ? 'Complimentary. ' : 'Paid. ').self::finishing($word), $word === 'transfer' ? $contact : null),
+            $order === 'paid' && in_array($d->order['next'] ?? null, [null, 'setup_optional'], true) => self::ours(($complimentary ? '' : 'Paid. ').self::finishing($word), $word === 'transfer' ? $contact : null),
             // An Off switch is why changes stop, so its own notice below wins over a stopped read, which the rows already say.
             // In redemption nothing else can be done, so this step comes before anything about records or changes.
             $d->redemption => ['state' => State::Redemption, ...self::supportCheck(self::RESTORE.($d->restoreFee === null ? '' : ' '.AfterExpiry::RESTORES), $support)],
@@ -110,7 +112,7 @@ final class DomainPage
             default => null,
         };
         // Funding describes the issued order even when setup or a registrar check supplies its next step.
-        if ($order === 'paid' && ($d->order['complimentary'] ?? false) && $notice !== null && !str_starts_with($notice['text'], 'Complimentary. ')) {
+        if ($order === 'paid' && $complimentary && $notice !== null) {
             $notice['text'] = 'Complimentary. '.$notice['text'];
         }
         return $notice;

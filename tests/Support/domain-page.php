@@ -1,8 +1,12 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. The one reader of a rendered domain page, for customers and staff.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Holding\{Customer\DomainStateInputs, History\DomainHistory};
-use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Holding\{Customer\DomainStateInputs, Customer\DomainSummaries, History\DomainHistory};
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainQueries, StaffDomainInputs};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, DomainSheet, Plain, Reader, State};
 /** A rendered domain or DNS records page as data, by the key each slot and row prints (DomainSheet); a key the page leaves out is not set.
  * Besides those, renew and pay are the head's one renewal button, restored the staff button that confirms a restore, notice the page notice, notices every notice in page order, and history the list of customer steps, or its one line while there are none. Ask for a state, a date or a link, not for words or markup.
@@ -57,4 +61,32 @@ function domainHistory(Domain $d, Reader $reader = Reader::Staff, ?string $kind 
 {
     $d = $d->fresh(); $entries = DomainHistory::entries($d, DomainStateInputs::one($d), $reader);
     return $kind === null ? $entries : array_values(array_filter($entries, static fn (array $e): bool => $e['kind'] === $kind));
+}
+
+/** The same scheduled order in customer History, the staff list, its alert count and the Requests list. */
+function expectDailyOrderWait(Operation $op): void
+{
+    $domain = $op->domain()->firstOrFail();
+    $customer = domainHistory($domain, Reader::Customer, $op->action)[0];
+    $staff = domainHistory($domain, Reader::Staff, $op->action)[0];
+    $request = RequestFacts::status($op);
+    $inputs = StaffDomainInputs::for([$domain])[$domain->id];
+    $status = DomainDecisions::status($domain, $inputs);
+    $summary = (new DomainSummaries)->one($domain->service->user, $domain->id);
+    $transfer = $op->action === 'transfer';
+    same([$transfer ? 'pending_transfer' : 'pending_registration', $transfer ? 'domain.transfer' : 'domain.pending'],
+        [$status['key'], $summary->stateKeys[0]], 'Staff and customer lists both show a pending order');
+    same(['queued', 'queued', false, null, ObligationAlerts::CLEAR, 0], [
+        $customer['outcome'], $staff['outcome'], $status['act'], $status['request'],
+        ObligationAlerts::review($op, collect([$op]), $domain, app(Clock::class)->now()->getTimestamp()),
+        DomainQueries::openAlertCount(Domain::whereKey($domain->id)),
+    ], 'Both histories show automatic pickup without a staff task or an open alert');
+    same([$request['reason'], [$request['reason']]], [$status['step'], $staff['lines']],
+        'Staff see the same next try as on the request');
+    $off = [OperationQueries::accountKey($op->server_id, $op->registrar_key, $op->account_fingerprint) => true];
+    $paused = DomainDecisions::status($domain, ['accounts'=>$off] + $inputs);
+    same(RequestFacts::NOT_SENT, $paused['step'], 'The account switch takes precedence over the scheduled time');
+    $inputs['alerts'] = [['code'=>'unknown_price', 'request'=>null]];
+    $other = DomainDecisions::status($domain, $inputs);
+    same([true, 'unknown_price'], [$other['act'], $other['alert']], 'The automatic wait never hides a separate alert');
 }

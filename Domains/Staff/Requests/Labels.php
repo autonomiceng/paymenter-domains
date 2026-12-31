@@ -120,6 +120,7 @@ final class Labels
      * Unknown codes read Missing (see unknownReason). */
     public static function reason(?string $value, bool $complimentary=false, bool $refundAction=false): ?string
     {
+        $funding = $complimentary ? 'Complimentary. ' : '';
         $cancel=$refundAction?'':($complimentary?' Cancel.':' Cancel and refund.');
         $map=['new_account_review_required'=>'Awaiting domain confirmation','staff_review_required'=>'Put on hold by staff','contact_details_required'=>'Contact details needed','transfer_code_required'=>'Auth code needed',
             'transfer_code_timeout'=>'Auth code deadline passed','transfer_not_registered'=>'Domain not found at registry',
@@ -187,7 +188,8 @@ final class Labels
             'enom_test_transfer_setup_required'=>'Not sent: registrar account not set up','enom_test_setup_required'=>'Not sent: registrar account not set up',
             'enom_test_transfer_usd_balance_required'=>'Not sent: registrar balance needs another check','usd_balance_required'=>'Not sent: registrar balance needs another check',
             'configuration_unavailable'=>"Not sent: couldn't load the registrar account's settings",
-            'daily_call_limit'=>'Not sent: our daily call limit was reached','daily_spend_limit'=>'Not sent: our daily spending limit was reached',
+            'daily_call_limit'=>$funding.'Not sent: our daily call limit was reached',
+            'daily_spend_limit'=>$funding.'Not sent: our daily spending limit was reached',
             'write_rate_limited'=>'Not sent: our request limit reached. Try later.','write_acceptance_required'=>self::FEATURE_OFF,
             'nameservers_required'=>'Not sent: nameservers missing','name_unavailable'=>'Not sent: name not available.' . $cancel,
             'premium_name'=>'Not sent: premium names not supported.' . $cancel,'order_not_supported'=>'Not sent: registrar does not support this order.' . $cancel,

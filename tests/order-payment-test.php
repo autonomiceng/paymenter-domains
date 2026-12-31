@@ -157,6 +157,24 @@ $notice=DomainPage::notice($owned($paid),'/tickets/create');
 same('Paid. We’re finishing the registration.',$notice['text'],'Paid notice says it plainly');
 // slop-sweep: a complimentary order was never paid, so its notice says Complimentary, as staff and the invoice do.
 same('Complimentary. We’re finishing the registration.',DomainPage::notice($owned([...$paid,'complimentary'=>true]),'/tickets/create')['text'],'Complimentary notice');
+// A local limit pauses the order after checkout. A zero-total receipt is also marked paid.
+foreach (['register'=>'daily_call_limit', 'transfer'=>'daily_spend_limit'] as $action=>$limit) {
+    $heldOrder = $op(['id'=>81, 'action'=>$action, 'state'=>'held', 'safe_code'=>$limit, 'retry_lane'=>'balance_wait',
+        'due_at'=>$clock->now()->modify('+15 minutes')->getTimestamp(), 'payload'=>['epp'=>'Good-Code-123']]);
+    $heldOrder->exists = true;
+    $heldOrder->syncOriginal();
+    $holding = $d(['status'=>$action === 'transfer' ? 'transfer_pending' : 'registration_pending']);
+    foreach (['paid_invoice'=>'Payment received. ', 'complimentary'=>'Complimentary. '] as $basis=>$prefix) {
+        $heldOrder->funding_basis = $basis;
+        $order = PendingOrder::order($holding, $heldOrder, $invoice('paid'));
+        $wait = DomainPage::notice($owned($order));
+        same([$prefix.'Your order is waiting and will continue automatically.', null], [$wait['text'], $wait['action']],
+            'The automatic wait describes the issued funding without asking the owner to act');
+        $cell = DomainListRow::expires($summary($order));
+        same($basis === 'complimentary', $cell['funding'] ?? false, 'The list distinguishes the complimentary order');
+        same(DomainListRow::after($order['kind']), DomainPage::expires($owned($order), $summary($order), null), 'Only the notice names the funding on the page');
+    }
+}
 // ui-r17: Complimentary once. The page notice says it, so Expires doesn't; the list row has no notice, so its Expires says the notice's words.
 $comp=[...$paid,'complimentary'=>true];
 same([false,DomainListRow::AFTER['registration']],[($e=DomainPage::expires($owned($comp),$summary($comp),'/tickets/create'))['missing'],$e['value']],'The page Expires leaves Complimentary to the notice');

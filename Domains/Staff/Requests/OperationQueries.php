@@ -54,7 +54,7 @@ final class OperationQueries
                 Operation::loadAcquisitionAttempts($rows);
                 [$renewals,$known]=self::checkReads($rows);
                 foreach ($rows as $op) {
-                    if (RequestFacts::queuedRetry($op)) { $queued[]=(int)$op->id; continue; }
+                    if (BalanceRetries::waitingForDailyLimit($op)) { $queued[]=(int)$op->id; continue; }
                     if (RefundCandidates::waitsForStaff($op)) { $staff[]=(int)$op->id; continue; }
                     $check=RequestFacts::checkState($op,$known[$op->server_id]??null,$renewals[(int)$op->id]??null);
                     if ($check===State::Delayed || TransferChecks::delayedTransfer($op)) { $delayed[]=(int)$op->id; }

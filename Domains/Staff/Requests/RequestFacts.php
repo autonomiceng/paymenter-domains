@@ -168,8 +168,6 @@ final class RequestFacts
     }
     /** Staff holds on purchases use Under review on the rail, list and request page. */
     public const STATUSES = [...RequestStatus::SET, 'on_hold'=>RequestStatus::SET['under_review'], 'delayed'=>['Delayed','warning'], 'queued'=>['Queued','info']];
-    public static function queuedRetry(Operation $op): bool
-    { return in_array($op->safe_code,BalanceRetries::DAILY_LIMITS,true) && BalanceRetries::pending($op); }
     /** A transfer reads as held only when staff held it; a transfer waiting on its old registrar keeps its own word. */
     public const HELD_TRANSFER_CODE = 'staff_review_required';
     public static function heldAcquisition(Operation $op, bool $ordersOff=false): bool
@@ -211,7 +209,7 @@ final class RequestFacts
             if (($op->safe_code==='provider_auto_renew_unconfirmed'||\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::stoppedOrder($op))
                 && RegistrarCheck::stopped($op)) { [$status['label'],$status['tone']]=[State::NeedsReview->label(),'warning']; }
         } catch (\Throwable) {}
-        if (self::queuedRetry($op)) {
+        if (BalanceRetries::waitingForDailyLimit($op)) {
             [$status['label'],$status['tone']]=self::STATUSES['queued'];
             return $status;
         }
@@ -295,7 +293,7 @@ final class RequestFacts
             if($reason){return rtrim(Labels::reason($reason,$op->funding_basis==='complimentary'),'.').'.';}
             if(BalanceRetries::acceptanceHold($op)){return Labels::ACCEPTANCE_RECHECK.'.';}
             if($op->safe_code==='registrar_balance_insufficient'){return BalanceRetries::MESSAGE;}
-            $reason=in_array($op->safe_code,[...BalanceRetries::READ_CODES,...BalanceRetries::DAILY_LIMITS],true)?(self::readLine($op)??Labels::reason($op->safe_code))
+            $reason=in_array($op->safe_code,[...BalanceRetries::READ_CODES,...BalanceRetries::DAILY_LIMITS],true)?(self::readLine($op)??Labels::reason($op->safe_code,$op->funding_basis==='complimentary'))
                 :($op->safe_code==='write_rate_limited'?'Not sent: our request limit reached':'Not sent');
             // One sentence, so the list's one-clause cell (ListNote::clause) keeps the next try.
             return rtrim($reason,'.').(($next=self::nextTry($op))===null?'':', next try '.StaffTime::at($next)).'.';

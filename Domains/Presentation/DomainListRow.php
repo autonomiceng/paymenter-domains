@@ -25,6 +25,7 @@ final class DomainListRow
         return match ($order['state'] ?? null) {
             'unpaid' => ['missing' => false, 'tone' => null, 'note' => null],
             'paid' => match (true) {
+                $complimentary && ($order['waiting'] ?? false) => ['value'=>$basis.self::AFTER[$word], 'funding'=>true] + self::after($word),
                 // One line for every transfer still running: the notice names the step, if there is one.
                 $word === 'transfer' => self::after($word),
                 ($order['next'] ?? null) === 'setup_required' => ['missing' => true, 'calm' => true, 'cause' => $basis.'Finish setup to start the registration.', 'fix' => null] + $named,

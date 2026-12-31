@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\History;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use App\Models\{Invoice, User};
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Collection;
@@ -106,12 +107,13 @@ final class DomainHistory
     /** A registration, transfer or renewal. */
     private function order(Operation $op, Collection $all): void
     {
-        $outcome = $this->outcome($op, $all, RequestStatus::key(RequestStatus::readsAs($op->state, $op->safe_code, $this->paused($op))));
+        $waiting = BalanceRetries::waitingForDailyLimit($op);
+        $outcome = $waiting ? 'queued' : $this->outcome($op, $all, RequestStatus::key(RequestStatus::readsAs($op->state, $op->safe_code, $this->paused($op))));
         if ($outcome === null) { return; }
         $free = $op->funding_basis === 'complimentary'; $invoice = $this->invoices->get($op->invoice_id);
         // A transfer whose old expiry was never read proves no added year.
         $years = $op->action !== 'transfer' || rescue(static fn () => ($op->acquisitionAttempt()?->reconciliation()['base_expiry'] ?? null) !== null, false, false);
-        $this->finish($op, $op->action, $outcome, ['years' => $years ? (int) $op->term : null, 'free' => $free], match (true) {
+        $this->finish($op, $op->action, $outcome, ['years' => $years ? (int) $op->term : null, 'free' => $free, 'waiting' => $waiting], match (true) {
             isset($op->policy['renewal_auto_pay']), $op->action === 'renew' && isset($op->policy['account_complimentary']) => ['Auto-renew'],
             !$free && $op->action === 'renew' && $op->authorized_by !== null && $invoice => [(int)$op->authorized_by, (int)$op->authorized_by !== (int)$invoice->user_id],
             $free && $op->authorized_by !== null && !isset($op->policy['account_complimentary']) => [(int) $op->authorized_by, true],

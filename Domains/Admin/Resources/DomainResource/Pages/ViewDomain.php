@@ -29,6 +29,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,V
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Presentation\DomainSheet, Presentation\Fact, Presentation\Reader, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
@@ -264,7 +265,8 @@ class ViewDomain extends RecordDetailPage
         $op->setRelation('domain',$d);$stamp=\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($op,$d);
         $actions=array_values(array_filter(OperationActions::make($op,$stamp),fn(Action $a)=>in_array($a->getName(),['release','refund'],true)&&$a->isVisible()));
         if($actions===[]){return null;}
-        return Row::make('Held order',Value::fact(\Paymenter\Extensions\Servers\Domains\Presentation\Fact::entered('Request #'.$op->id)))->key('held_order')->actions(...$actions);
+        $label = BalanceRetries::waitingForDailyLimit($op) ? 'Queued order' : 'Held order';
+        return Row::make($label,Value::fact(\Paymenter\Extensions\Servers\Domains\Presentation\Fact::entered('Request #'.$op->id)))->key('held_order')->actions(...$actions);
     }
     private function approveComplimentaryCost(Domain $d):Action
     {

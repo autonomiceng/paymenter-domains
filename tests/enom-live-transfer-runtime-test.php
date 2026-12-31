@@ -3,7 +3,8 @@
 declare(strict_types=1);
 use App\Models\Credit;
 use Illuminate\Support\Facades\{Auth, DB};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, RequestNotice, RequestOffers};
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
@@ -91,20 +92,20 @@ $setTime = static function (DateTimeImmutable $date) use ($clock): void {
     Carbon\Carbon::setTestNow($date);
     Carbon\CarbonImmutable::setTestNow($date);
 };
-$newPaidTransfer = static function (string $label) use ($user, $transferProduct): Operation {
+$newTransfer = static function (string $label) use ($user, $transferProduct): Operation {
     $cart = commerceCart($user);
     $domainName = placeholderComFixtureName('live-'.str_replace(' ', '-', $label).'-placeholder.com');
     commerceAdd($cart, $transferProduct, $domainName);
     commerceCheckout($user, $cart)->assertHasNoErrors();
     $order = Domain::where('domain', $domainName)->sole()->operations()->sole();
-    App\Helpers\ExtensionHelper::addPayment($order->invoice_id, null, $order->amount);
+    if ($order->funding_basis === 'paid_invoice') { App\Helpers\ExtensionHelper::addPayment($order->invoice_id, null, $order->amount); }
     $request = Illuminate\Http\Request::create('/code', 'POST', ['transfer_code' => 'SyntheticOnly']);
     $request->setUserResolver(fn () => $user);
     app(TransferInputs::class)->submitCode($request, $order->id);
     return $order->fresh();
 };
 $reset();
-$ceiling=$newPaidTransfer('over full ceiling');
+$ceiling=$newTransfer('over full ceiling');
 // Start with the entire daily allowance available.
 DB::table(EnomLiveCallSchema::TABLE)->update(['spend_micros'=>0]);
 $spendKey='domains.enom_live.accounts.live-uid.daily_spend_limit_usd';$allowed=config($spendKey);
@@ -114,6 +115,9 @@ $ceiling->refresh();
 Auth::setUser($staff);
 same(['held','above_spend_limit',null,true,true],[$ceiling->state,$ceiling->safe_code,\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($ceiling)->lane,
     RequestOffers::relevant('release',$ceiling),RequestOffers::relevant('refund',$ceiling)],'An order above the entire ceiling needs a staff release or refund, not a timed retry');
+same(['held', 1], [domainHistory($ceiling->domain, kind: 'transfer')[0]['outcome'],
+    Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries::openAlertCount(Domain::whereKey($ceiling->domain_id))],
+    'An order above the ceiling stays under review and counts as staff work');
 config([$spendKey=>$allowed]);$setTime($clock->now()->modify('+901 seconds'));$reset();
 app(RuntimeWork::class)->operation($ceiling->id);
 expect(!in_array('TP_CreateOrder',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'A raised ceiling does not replace staff review');
@@ -123,18 +127,33 @@ $ticket = StaffOperationReview::ticket($staff->id, $ceiling->domain_id, $ceiling
 $reset();
 app(RuntimeWork::class)->operation($ceiling->id);
 same(1,array_count_values(array_column($GLOBALS['enomWire']['forms'],'Command'))['TP_CreateOrder']??0,'Staff release permits one fresh transfer after raising the ceiling');
-foreach (['daily_call_cap'=>1, 'daily_spend_limit_usd'=>'10.00'] as $limit=>$low) {
+foreach ([
+    ['daily_call_cap', 1, false],
+    ['daily_spend_limit_usd', '10.00', false],
+    ['daily_spend_limit_usd', '10.00', true],
+] as [$limit, $low, $free]) {
     $key = 'domains.enom_live.accounts.live-uid.'.$limit;
     $allowed = config($key);
     $reset();
-    $limited = $newPaidTransfer(str_replace('_', '-', $limit));
+    if ($free) { ComplimentaryAccounts::set($user->id, $staff, true, 'Cover this transfer', $clock); }
+    $limited = $newTransfer(($free ? 'free-' : '').str_replace('_', '-', $limit));
+    same($free ? 'complimentary' : 'paid_invoice', $limited->funding_basis, 'The transfer retains its original funding');
+    if ($free) { ComplimentaryAccounts::set($user->id, $staff, false, 'Only cover this transfer', $clock); }
     $reset();
     config([$key => $low]);
     app(RuntimeWork::class)->operation($limited->id);
     same(['held', false], [$limited->fresh()->state, in_array('TP_CreateOrder', array_column($GLOBALS['enomWire']['forms'], 'Command'), true)],
-        'The daily limit stops a paid transfer before sending: '.$limit);
-    config([$key => $allowed]);
+        'The daily limit stops a transfer before sending: '.$limit);
+    Auth::setUser($staff);
+    $limited->refresh();
+    expectDailyOrderWait($limited);
+    $notice = RequestNotice::for($limited);
     $next = $clock->now()->modify('+15 minutes');
+    same([$free, $free, $next->getTimestamp()], [
+        str_contains(RequestFacts::status($limited)['reason'], ComplimentaryAccounts::LABEL),
+        str_contains($notice['title'], ComplimentaryAccounts::LABEL), $notice['next_try'],
+    ], 'Staff see the funding and the next check on an unsent transfer');
+    config([$key => $allowed]);
     $setTime($next->modify('-1 second')); $reset();
     app(RuntimeWork::class)->operation($limited->id);
     same([], $GLOBALS['enomWire']['forms'], 'A stronger limit does not wake a transfer before the next check');
@@ -148,19 +167,20 @@ foreach (['daily_call_cap'=>1, 'daily_spend_limit_usd'=>'10.00'] as $limit=>$low
         $reset();
     }
     app(RuntimeWork::class)->operation($limited->id);
+    app(RuntimeWork::class)->operation($limited->id);
     same(1, array_count_values(array_column($GLOBALS['enomWire']['forms'], 'Command'))['TP_CreateOrder'] ?? 0,
-        'The paid transfer goes through once when the limit rises: '.$limit);
+        'The transfer goes through once when the limit rises: '.$limit);
 }
 $instant = $clock->now();
 $reset();
-$priced = $newPaidTransfer('expired price');
+$priced = $newTransfer('expired price');
 $cutoffOrders = [];
 foreach (['full budget', 'short budget', 'wire refusal', 'acceptance withdrawn'] as $case) {
     $setTime($clock->now()->modify('+61 seconds'));
     $reset();
     Auth::setUser($staff);
     installedOfferEvidence($binding, $clock, true);
-    $cutoffOrders[$case] = $newPaidTransfer('cutoff '.$case);
+    $cutoffOrders[$case] = $newTransfer('cutoff '.$case);
 }
 $purchases = static fn () => count(array_filter($GLOBALS['enomWire']['forms'], static fn ($form) => $form['Command'] === 'TP_CreateOrder'));
 // An expired price Release keeps the funding for the next audited Release.

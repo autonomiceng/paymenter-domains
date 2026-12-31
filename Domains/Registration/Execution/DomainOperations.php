@@ -182,8 +182,7 @@ final class DomainOperations
             return $this->claims->finish($op, $result);
             });
         } catch (CallRefused $limit) {
-            $daily = $binding->environment === Environment::Live && $op->funding_basis === 'paid_invoice'
-                ? $limit->dailyLimit() : null;
+            $daily = $binding->environment === Environment::Live ? $limit->dailyLimit() : null;
             return $this->interrupted($op, $binding, $result, $daily ?? 'write_rate_limited');
         } catch (EnomSendRefused $limit) {
             return $this->claims->holdTestCallCap($op, $limit->reason) ?? $this->interrupted($op, $binding, $result);

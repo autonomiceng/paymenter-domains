@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
@@ -52,8 +53,16 @@ final class StaffDomainStatus
             // An unreviewed charge is money staff still owe a decision on, so it outlives the registrar work.
             $alerts = array_values(array_filter($alerts, static fn (array $alert) => ($alert['money'] ?? false) || !in_array($alert['code'], self::DEPARTED_STEPS, true)));
         }
-        [$step, $specific, $request] = self::resolve($state, $d, $op, $accounts, $release);
-        $act = $step !== null && !in_array($step, self::WAITING, true);
+        $daily = $op && in_array($state, Domain::PENDING, true) && BalanceRetries::waitingForDailyLimit($op);
+        if ($daily) {
+            // A separate alert still leads. This order needs no action, even when the list only counts alerts.
+            $step = $release === null ? RequestFacts::reason($op, accounts: $accounts) : null;
+            $specific = $act = false;
+            $request = null;
+        } else {
+            [$step, $specific, $request] = self::resolve($state, $d, $op, $accounts, $release);
+            $act = $step !== null && !in_array($step, self::WAITING, true);
+        }
         $named = null;
         if (!$specific) {
             if ($alerts) { $top = self::topAlert($alerts, $departed); [$step, $request] = self::alert($top, $d); $act = true; $named = $top['code']; }
@@ -89,7 +98,7 @@ final class StaffDomainStatus
             $shared = [...$shared, 'key' => 'pending_transfer', 'label' => 'Pending transfer', 'tone' => 'info', 'reason' => null];
         }
         // A queued registration that Orders off stop is held for staff, Under review, as its request reads. A closed order or customer setup keeps its own word.
-        if ($op && in_array($d->status,Domain::PENDING,true) && RequestFacts::heldAcquisition($op, $state==='registration_held'||$state==='registration_pending'&&$ordersOff)) {
+        if (!$daily && $op && in_array($d->status,Domain::PENDING,true) && RequestFacts::heldAcquisition($op, $state==='registration_held'||$state==='registration_pending'&&$ordersOff)) {
             [$label,$tone]=RequestFacts::STATUSES['on_hold'];
             $shared=[...$shared,'key'=>'on_hold','label'=>$label,'tone'=>$tone];
         }
