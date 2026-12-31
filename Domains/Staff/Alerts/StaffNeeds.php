@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Alerts;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -84,18 +85,34 @@ final class StaffNeeds
     private static function waiting(): array
     {
         $waiting = [];
-        $counts = Operation::query()->toBase()->where('funding_basis', 'paid_invoice')
-            ->where(static fn ($q) => $q->where('state', 'queued')
-                // A renewal keeps its waiting state after payment until a worker takes it.
-                ->orWhere(static fn ($q) => $q->where('action', 'renew')->where('state', 'waiting')
-                    ->whereExists(static fn ($q) => $q->selectRaw('1')->from('invoices')->whereColumn('invoices.id', 'domains_operations.invoice_id')->where('invoices.status', 'paid')))
-                ->orWhere(static fn ($q) => $q->where('state', 'held')->whereIn('safe_code', [...self::FUNDS_CODES, ...self::ACCOUNT_CODES])))
-            ->groupBy('server_id', 'account_fingerprint', 'safe_code')
+        $counts = self::paid()->groupBy('server_id', 'account_fingerprint', 'safe_code')
             ->selectRaw('server_id, account_fingerprint, safe_code, count(*) as requests')->get();
         foreach ($counts as $count) {
             $key = $count->server_id."\0".$count->account_fingerprint; $waiting[$key] ??= [0, 0];
             $waiting[$key][in_array($count->safe_code, self::FUNDS_CODES, true) ? 0 : 1] += (int) $count->requests;
         }
         return $waiting;
+    }
+
+    private static function paid(): Builder
+    {
+        return Operation::query()->toBase()->where('funding_basis', 'paid_invoice')
+            ->where(static fn ($q) => $q->where('state', 'queued')
+                // A renewal keeps its waiting state after payment until a worker takes it.
+                ->orWhere(static fn ($q) => $q->where('action', 'renew')->where('state', 'waiting')
+                    ->whereExists(static fn ($q) => $q->selectRaw('1')->from('invoices')->whereColumn('invoices.id', 'domains_operations.invoice_id')->where('invoices.status', 'paid')))
+                ->orWhere(static fn ($q) => $q->where('state', 'held')->whereIn('safe_code', [...self::FUNDS_CODES, ...self::ACCOUNT_CODES])));
+    }
+
+    /** The requests that a row of read() counts, so nobody has to look at each of them. @return list<int> */
+    public static function counted(): array
+    {
+        $rows = array_filter(self::read(), static fn (array $row): bool => $row['count'] > 0);
+        if (!$rows) { return []; }
+        return self::paid()->where(static function ($q) use ($rows): void {
+            foreach ($rows as $row) {
+                $q->orWhere(static fn ($q) => $q->where('server_id', $row['server'])->when($row['code'] === self::FUNDS, static fn ($q) => $q->whereIn('safe_code', self::FUNDS_CODES)));
+            }
+        })->pluck('id')->map(intval(...))->all();
     }
 }

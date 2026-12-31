@@ -197,4 +197,11 @@ final class Reads
      * It reads saved rows only and asks for no staff grant, so a scheduled check can use it: show it only to staff.
      * @return list<array{code:string,key:string,server:int,account:string,registrar:string,count:int,since:?int,url:string}> */
     public static function needsStaff(): array { return \Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffNeeds::read(); }
+    /** The domains staff must act on now, each once: those with an open alert, and those with a registrar request that waits for staff.
+     * 'cause' is one of the FlaggedDomains constants: account_waits means that needsStaff() already has a row for it. 'problems' says
+     * what is wrong, in few words that can stand before the domain's name, and why if that adds something. The
+     * most serious comes first: paid requests, what the Domains list says about the domain, then its other requests. 'requests' are the ids that wait for staff, and 'url' opens the domain or its
+     * request. Like needsStaff() it reads saved rows only and asks for no staff grant: show it only to staff who can view domains.
+     * @return list<array{id:int,domain:string,service:?int,server:int,cause:string,problems:list<array{what:string,why:?string}>,requests:list<int>,url:string}> */
+    public static function flaggedDomains(): array { return \Paymenter\Extensions\Servers\Domains\Staff\Alerts\FlaggedDomains::read(); }
 }

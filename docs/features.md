@@ -119,6 +119,7 @@ test tries ends in `(no test yet)`. `scripts/feature_list.py` refuses a lost, re
 - staff.attention: Find the domains that need staff.
 - staff.attention-count: See in the menu how many domains need staff.
 - staff.needs: Read from another extension what holds up paid work at a registrar, and when it is over.
+- staff.flagged-domains: Read from another extension which domains need staff, each once, and what each needs.
 - staff.rights: Staff see domains only with the right for it.
 - staff.costs: Staff see registrar costs only with the right for it.
 - staff.auth-code: Staff never see an auth code.

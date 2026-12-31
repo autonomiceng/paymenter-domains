@@ -38,10 +38,13 @@ final class DomainNote
     }
     /** The note as one short line: the owner's step first, then the staff task. A list may add when the next check runs. @param array $note DomainDecisions::note() */
     public static function short(Domain $d, array $note): ?string
+    { return implode(' · ',self::parts($d,$note))?:null; }
+    /** What short() joins, one thing each. $task: without it only the owner's steps. @return list<string> */
+    public static function parts(Domain $d, array $note, bool $task=true): array
     {
         return match (self::suspected($d)) {
-            null=>DomainDecisions::UNREADABLE, true=>(DepartureChecks::attention($d,app(Clock::class)->now()->getTimestamp())['state']==='delayed'?State::Delayed->label().'. ':'').rtrim(self::NOT_OURS,'.'),
-            false=>implode(' · ',array_filter([...$note['owner'],preg_replace(array_keys(self::SHORT),array_values(self::SHORT),(string)$note['task'])]))?:null,
+            null=>[DomainDecisions::UNREADABLE], true=>[(DepartureChecks::attention($d,app(Clock::class)->now()->getTimestamp())['state']==='delayed'?State::Delayed->label().'. ':'').rtrim(self::NOT_OURS,'.')],
+            false=>array_values(array_filter([...$note['owner'],$task?preg_replace(array_keys(self::SHORT),array_values(self::SHORT),(string)$note['task']):null])),
         };
     }
     /** Whether the domain may have left the registrar account, or null when its saved registrar data can't be read: one such row must not close a list. */
