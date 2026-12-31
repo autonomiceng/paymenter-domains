@@ -37,6 +37,8 @@
 .domains .domains-dns-state { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem 1.5rem; align-items: center; padding: 1.125rem 1.5rem; font-size: .9375rem; line-height: 1.5rem; }
 .domains .domains-dns-state .domains-panel-st { font-weight: 600; vertical-align: bottom; }
 .domains .domains-dns-state [data-management-waiting] { grid-column: 1 / -1; }
+.domains .domains-dns-read { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; font-size: .875rem; }
+.domains .domains-dns-read:only-child { grid-column: 1 / -1; }
 .domains .domains-dns-state:not(:has(*)) { display: none; }
 {{-- Previous and new nameservers, one name per line: side by side, one under the other on a phone. --}}
 .domains .domains-dns-servers { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: .875rem 3.5rem; margin-top: .75rem; }
@@ -53,7 +55,7 @@
 .domains .domains-dns-removal li span { color: var(--e-fg); }
 .domains .domains-dns-form { padding: 1.125rem 1.5rem 1.25rem; border-top: 1px solid var(--e-line); background: color-mix(in srgb, var(--e-accent) 4%, transparent); }
 .domains .domains-dns-form h2 { margin-bottom: .875rem; font-size: .9375rem; font-weight: 600; }
-.domains .domains-dns-form > .domains-error { margin: 0 0 .875rem; }
+.domains .domains-dns-form > :is(.domains-error, [data-dns-comparison]) { margin: 0 0 .875rem; }
 .domains .domains-dns-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .875rem 1rem; align-items: start; }
 .domains .domains-dns-grid > div { grid-column: span var(--w); }
 .domains .domains-dns-form .domains-error { font-size: .8125rem; line-height: 1.1875rem; font-weight: 400; }

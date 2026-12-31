@@ -69,7 +69,7 @@ $cases = [
         'filterCounts' => ['' => 4, 'active' => 1, 'pending_transfer' => 1, 'action_required' => 1, 'redemption' => 1, 'inactive' => 1]],
     'show' => ['domain' => $domain, 'keys' => []],
     'setup' => ['domain' => $domain],
-    'dns' => ['page'=>new DnsPage(new OwnedDomain(...[...get_object_vars($domain),'management'=>['dns'=>['url'=>'/domains/1/dns']]]),[],[],'',['A','SRV'],true,true,null,false,null),'form'=>['key'=>null,'row'=>DnsRecord::blank('A')],'keys'=>['dns'=>str_repeat('a',64)],'storeMode'=>false],
+    'dns' => ['page'=>new DnsPage(new OwnedDomain(...[...get_object_vars($domain),'management'=>['dns'=>['url'=>'/domains/1/dns','asOf'=>'2026-10-18T12:00:00Z','records'=>[]]]]),[],[],'',['A','SRV'],true,true,null,false,null),'form'=>['key'=>null,'row'=>DnsRecord::blank('A')],'keys'=>['dns'=>str_repeat('a',64)],'storeMode'=>false],
     'search' => $registration,
     'transfer' => [...$transfer, 'kept' => true, 'name' => 'example.com', 'sld' => 'example', 'results' => [[...$checked, 'status' => 'idle']]],
     'pricing' => ['rows' => storefrontData()['endings'], 'guest' => true, 'testEnvironment' => false],
@@ -102,11 +102,15 @@ writeRenderArtifact($out.'/dns-types.json', json_encode(array_map(static fn ($ty
 
 // The DNS pages that move the focus: a form opened beside a saved list and one refused, then the list right after a save.
 $made = ['key' => 'made', 'row' => ['type' => 'TXT', 'name' => '', 'value' => 'v=spf1 -all'], 'action' => 'dns', 'index' => 0];
-$listed = static fn (?array $form, bool $sending = false) => view('domains::dns', ['page' => new DnsPage($cases['dns']['page']->domain, [$made + ['sending' => $sending]], [$made], '', ['A', 'SRV'], true, !$sending,
+$listed = static fn (?array $form, bool $sending = false, bool $checking = false, array $item = []) => view('domains::dns', ['checking'=>$checking,
+    'page' => new DnsPage($cases['dns']['page']->domain, [($item ?: $made) + ['sending' => $sending]], [$item ?: $made], $item ? 'new' : 'old', ['A', 'SRV'], true, !$sending,
     $sending ? ['id' => 7, 'plain' => 'Sending', 'sent' => true] : null, false, null, ['state' => 'saved', 'wait' => null, 'ready' => true, 'now' => ['ns1.example.net'], 'ours' => true, 'new' => ['ns2.example.net']]),
     'form' => $form, 'switch' => null] + $cases['dns'])->render();
 $wrong = DnsRecord::blank('A', ['name' => 'www', 'value' => 'shop.example.net']);
 $focus = ['open' => $listed(['key' => null, 'row' => DnsRecord::blank('A')]), 'refused' => $listed(['key' => null, 'row' => $wrong, 'errors' => DnsRecord::errors($wrong, 'example.com', [])])];
+$focus['checking']=$listed(null,checking:true);
+$focus['editing']=$listed(['key'=>'made','row'=>$made['row']],checking:true);
+$focus['updated']=$listed(null,item:['key'=>'changed','row'=>['value'=>'v=spf1 mx -all']+$made['row']]+$made);
 request()->query->set('sent', '7'); $focus += ['sent' => $listed(null, true)]; request()->query->remove('sent');
 // What is typed, with the whole name the server draws for it. The script has to show the same one while it is typed.
 $focus['names'] = array_map(static fn (array $typed) => [$typed, trim((string) storefrontDom(view('domains::dns', ['form' => ['key' => null, 'row' => DnsRecord::blank($typed['type'], $typed)]] + $cases['dns'])->render())

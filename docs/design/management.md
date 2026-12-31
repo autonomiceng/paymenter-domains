@@ -195,8 +195,17 @@ The form says how it ended (`DnsPage::ending`), and names the registrar only for
 For Enom records saved on other nameservers, the customer and staff editors reuse a complete DNS and SRV
 read for five minutes. That covers moving between records during a short edit. Each save still compares the
 registrar's current list before writing. Its confirmed result replaces that list without extending the time
-on the other one. A change of nameservers, a failed read or either list missing ends reuse. The next open
-then reads both lists again, even on the return from a long edit.
+on the other one. A change of nameservers, a failed read or either list missing ends reuse.
+
+The customer page opens from the stored observation. It dates the records by the older of the two reads.
+When a read is due, the browser requests the same owner page once with `?check=1`. Without script a link
+makes that request. The page shows a reading state until the first list arrives. A failed or skipped read
+can leave the last known rows on screen, but those rows never authorize a change. If a form is open, a
+change elsewhere updates the surrounding rows while leaving the fields, original row key and digest in place.
+An edit whose key disappeared cannot become an addition. Only a single record with the original name and
+type can be offered for explicit replacement, and that choice is bound to the list reviewed. An ambiguous or
+missing target stays in the form for copying. A customer can check again after a failed read with all the
+draft fields attached. That request only reads records.
 
 The switch on this page reads both saved lists when it opens and again at confirmation. A partial read
 keeps the switch closed. If the lists changed, the customer sees the new records before asking again.

@@ -51,11 +51,17 @@ final class ObservationRecords
         if ($checked) { $clean['glue']['checked']=array_values(array_intersect($checked,$clean['glue']['candidates'])); }
         $record=['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'sequence'=>$p['management_sequence']??0,'families'=>$clean];
         if ($families['glue']['read_failed']??false) { $record['families']['glue']['read_failed']=true; }
-        if ($capabilities===null && isset($families['not_applicable'])) { $record['not_applicable']=$families['not_applicable']; }
+        if ($capabilities===null && isset($families['not_applicable'])) {
+            $record['not_applicable']=$families['not_applicable'];
+            $prior=self::withDnsHistory($d,$now);
+            foreach (array_intersect(['dns','srv'],$record['not_applicable']) as $kind) {
+                $record['families'][$kind]['last_good']=$prior['families'][$kind]['last_good']??null;
+            }
+        }
         if ($capabilities!==null) {
             $record+=['format'=>1,'capability_revision'=>$capabilities['revision']??null,'expected_families'=>$capabilities['families']??null,'settings'=>$families['settings']??[]];
             $record=RecordInventory::read($record,$d->registrar_key)??throw new \DomainException('Observation capabilities unavailable.');
-            $prior=self::current($d,$now);
+            $prior=self::withDnsHistory($d,$now);
             foreach (['families','settings'] as $group) {
                 foreach ($record[$group] as $kind=>&$family) {
                     // Historical last-good evidence is diagnostic only and never restores edit authority.
@@ -94,10 +100,22 @@ final class ObservationRecords
         $stamp=self::current($d)['saved_dns']??null;
         return is_int($stamp['at']??null) && ($stamp['delegation']??null)===self::delegation($d) ? $stamp['at'] : null;
     }
+    /** Routine observation skips dormant lists. Keep their history across those reads without making either list current. */
+    public static function withDnsHistory(Domain $d, ?\DateTimeImmutable $now=null): ?array
+    {
+        $record=self::current($d,$now);
+        if (!$record) { return null; }
+        foreach (['dns','srv'] as $kind) {
+            if (($record['expected_families'][$kind]??null)==='unsupported') {
+                $record['families'][$kind]['last_good']=$d->observation['records']['families'][$kind]['last_good']??null;
+            }
+        }
+        return $record;
+    }
     public static function saveLists(Domain $d, array $lists, \DateTimeImmutable $now, array $capabilities): void
     {
         $p=$d->observation??[];
-        $record=self::current($d,$now)??RecordInventory::read(['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'sequence'=>0,
+        $record=self::withDnsHistory($d,$now)??RecordInventory::read(['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'sequence'=>0,
             'families'=>array_fill_keys(RecordInventory::FAMILIES,['state'=>'unknown','records'=>[]]),
             'format'=>1,'capability_revision'=>$capabilities['revision']??null,'expected_families'=>$capabilities['families']],$d->registrar_key);
         if ($record===null) { return; }
@@ -106,8 +124,10 @@ final class ObservationRecords
         foreach ($lists as $kind=>$family) {
             $family=RecordInventory::family($kind,$family,$d->registrar_key,$d->domain);
             if ($family['state']!=='complete') {
-                // An unread sibling cannot inherit an older editor's complete list.
-                $record['families'][$kind]=['state'=>'unknown','records'=>[],'at'=>$at,'sequence'=>$p['management_sequence']??0];
+                // Keep the last read for display only. An unread list never authorizes an edit.
+                $old=$record['families'][$kind]??[];
+                $record['families'][$kind]=['state'=>'unknown','records'=>[],'at'=>$at,'sequence'=>$p['management_sequence']??0,
+                    'last_good'=>$old['last_good']??(($old['state']??null)==='complete'?['at'=>$old['at']??$record['at'],'records'=>$old['records']]:null)];
                 continue;
             }
             if (isset($record['format'])) { $record['expected_families'][$kind]='supported'; }

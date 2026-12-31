@@ -2,9 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection,ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ChangeRequest, ManagementEvidence, ManagementProgress, ManagementSequence};
-use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
+use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords,RecordInventory};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage,DsState,OwnedDomain,RecordFamilies,RequestStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
@@ -12,13 +12,21 @@ use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** What the DNS records page needs beside the domain page. Both share one read of the domain's changes. */
 final class DnsFacts
 {
-    /** $sent: the save this page was opened after. When it failed, its record comes back in the form. */
-    public static function page(OwnedDomains $owners,Domain $d,int $sent=0): ?DnsPage
+    /** Only a saved list the owner may manage can request a read on opening. */
+    public static function canRead(Domain $d,OwnedDomain $page): bool
     {
-        return AccountPageReads::during(static function() use($owners,$d,$sent): ?DnsPage {
+        $dns=$page->management['dns']??[];
+        return !$page->redemption && ($dns['saved']??false) && isset($dns['actions']['dns'])
+            && empty($dns['progress']['pending']) && Profiles::of($d->registrar_key)?->readsSavedDnsOnEdit;
+    }
+    /** $sent: the save this page was opened after. When it failed, its record comes back in the form. */
+    public static function page(OwnedDomains $owners,Domain $d,int $sent=0,bool $opening=false): ?DnsPage
+    {
+        return AccountPageReads::during(static function() use($owners,$d,$sent,$opening): ?DnsPage {
             $page=$owners->present($d);
             $available=isset($page->management['dns']['records']) || ($page->management['dns']['saved']??false)&&isset($page->management['srv']['records']);
-            return $available&&!$page->redemption?DnsPage::of($page,self::of($d,$page,$sent)):null;
+            // The initial view and a refused draft can have no rows. Only confirmed records can be changed.
+            return ($available&&!$page->redemption || $opening&&self::canRead($d,$page))?DnsPage::of($page,self::of($d,$page,$sent)):null;
         });
     }
     /** left: what an unfinished or failed save still asks for (OwnerRecords::left). ending: how a failed one ended. sending, moving, saved: as DnsPage takes them. */
@@ -51,7 +59,17 @@ final class DnsFacts
         $wait=DsState::nameserversWait($d);
         $readOnSwitch=Profiles::of($d->registrar_key)?->readsSavedDnsOnEdit??false;
         $complete=!$readOnSwitch || isset($page->management['dns']['actions']['dns'],$page->management['dns']['records'],$page->management['srv']['records']);
-        return ['state'=>match($wait) { true=>'ds',false=>'unread',null=>$state,default=>'wait' },'wait'=>$wait,'readOnSwitch'=>$readOnSwitch,'ready'=>$complete&&$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
+        $history=[];
+        if (!$complete && isset($page->management['dns']['actions']['dns']) && ($d->observation['record_failure']['identity']??null)!==ObservationRecords::identity($d)) {
+            $inventory=ObservationRecords::withDnsHistory($d);
+            foreach (['dns','srv'] as $kind) {
+                $last=$inventory['families'][$kind]['last_good']??null;
+                if (isset($page->management[$kind]['records']) || !isset($last['at'],$last['records'])) { continue; }
+                $list=RecordInventory::family($kind,['state'=>'complete','records'=>$last['records']],$d->registrar_key,$d->domain);
+                if ($list['state']==='complete') { $history[$kind]=$last; }
+            }
+        }
+        return ['history'=>$history,'state'=>match($wait) { true=>'ds',false=>'unread',null=>$state,default=>'wait' },'wait'=>$wait,'readOnSwitch'=>$readOnSwitch,'ready'=>$complete&&$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
             'now'=>$now,'ours'=>RecordFamilies::dnsHost($d,$now)!=='other','new'=>(Profiles::of($d->registrar_key)?->nameservers??Profiles::FALLBACK_HOSTS)];
     }
 }

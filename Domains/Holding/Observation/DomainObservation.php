@@ -153,7 +153,7 @@ final class DomainObservation
         if (($lists['dns']['state']??null)!=='complete' && ($lists['srv']['state']??null)!=='complete') { throw new ReadDeferred(self::UNAVAILABLE); }
     }
     /** Only a complete pair opens both editors. A later save supplies its confirmed list without renewing the pair. */
-    private function recentLists(Domain $d,array $sections): bool
+    public function recentLists(Domain $d,?array $sections=null): bool
     {
         $at=ObservationRecords::savedDnsTime($d);
         $now=$this->clock->now()->getTimestamp();
