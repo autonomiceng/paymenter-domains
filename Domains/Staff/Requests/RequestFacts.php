@@ -149,7 +149,7 @@ final class RequestFacts
     public static function reason(Operation $op, bool $ordersOff=true, ?StaffGrants $grants=null, ?array $accounts=null, ?array $release=null): ?string
     {
         try {
-            if (TransferChecks::delayedTransfer($op)) { return 'Transfer is taking too long.'; }
+            if (TransferChecks::delayedTransfer($op)) { return 'Transfer not finished.'; }
             if(TransferChecks::automaticTransfer($op)){return TransferChecks::AUTO_TRANSFER;}
             if(self::pastCutoff($op,invoices:$release['invoices']??null)){return 'Auth code deadline passed'.($op->funding_basis==='complimentary'?'. Closes automatically.':'');}
             return ($op->state==='held'||$op->state==='queued'&&$ordersOff?self::readyMessage($op,$accounts,$release):null)
@@ -192,7 +192,7 @@ final class RequestFacts
     }
     public static function status(Operation $op, bool $ordersOff=true, ?Domain $d=null, ?StaffGrants $grants=null, ?array $accounts=null): array
     {
-        if (TransferChecks::delayedTransfer($op)) { return ['label'=>'Delayed','tone'=>'warning','reason'=>'Transfer is taking too long.']; }
+        if (TransferChecks::delayedTransfer($op)) { return ['label'=>'Delayed','tone'=>'warning','reason'=>'Transfer not finished.']; }
         if(TransferChecks::automaticTransfer($op)){return ['label'=>'In progress','tone'=>'info','reason'=>TransferChecks::AUTO_TRANSFER];}
         $check=self::checkState($op);
         if ($op->state==='held' && $check===State::Checking) { return ['label'=>$check->label(),'tone'=>'info','reason'=>ContactStepFacts::WAIT]; }

@@ -3,7 +3,6 @@
 @if ($notYet)
 <p class="domains-hint">No registrar records yet. They are read once the {{ $notYet === 'transfer' ? 'transfer finishes' : 'registration is confirmed' }}.</p>
 @else
-@if ($recordFamilies['stale'] && ($readScheduling ?? true) && !$staff)<p class="domains-hint">Waiting for a registrar update.</p>@endif
 @if (!$summarised && $recordFamilies['at'])<p class="domains-hint" data-read-time>Last read: @include('domains::partials.moment', ['at'=>$recordFamilies['at']])</p>@endif
 @if ($staff && !$summarised && $recordFamilies['failed_family'])<p class="domains-hint">Last read failed for {{ collect($recordFamilies['rows'])->firstWhere('kind', $recordFamilies['failed_family'])['label'] ?? $recordFamilies['failed_family'] }}. {{ $recordFamilies['staff_hold'] }}</p>@endif
 @if ($staff && !$summarised && ($readScheduling ?? true) && !($recordFamilies['cancelled_without_records'] ?? false))

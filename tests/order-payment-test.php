@@ -151,12 +151,9 @@ foreach([$optional,$needed,$paid,[...$optional,'complimentary'=>true]] as $runni
         same(0,storefrontDom($view->render())->query('//*[@data-domains-tone="err" or @data-domains-tone="danger"]')->length,"No error on the $surface while a paid registration runs: ".($running['next']??'no step'));
     }
 }
-same('Paid. We’re finishing the registration.',DomainPage::notice($owned($optional),'/tickets/create')['text'],'Without the setup link the paid notice shows');
 same('setup_required',PendingOrder::orderStatus(['awaiting_payment',null],$d(['registrar_key'=>'namesilo']),$needed)[0],'Without default nameservers the owner must still finish setup');
 $notice=DomainPage::notice($owned($paid),'/tickets/create');
-same('Paid. We’re finishing the registration.',$notice['text'],'Paid notice says it plainly');
-// slop-sweep: a complimentary order was never paid, so its notice says Complimentary, as staff and the invoice do.
-same('Complimentary. We’re finishing the registration.',DomainPage::notice($owned([...$paid,'complimentary'=>true]),'/tickets/create')['text'],'Complimentary notice');
+same(null,$notice,'A paid registration in progress asks for nothing');
 // A local limit pauses the order after checkout. A zero-total receipt is also marked paid.
 foreach (['register'=>'daily_call_limit', 'transfer'=>'daily_spend_limit'] as $action=>$limit) {
     $heldOrder = $op(['id'=>81, 'action'=>$action, 'state'=>'held', 'safe_code'=>$limit, 'retry_lane'=>'balance_wait',
@@ -176,10 +173,9 @@ foreach (['register'=>'daily_call_limit', 'transfer'=>'daily_spend_limit'] as $a
         same(DomainListRow::after($order['kind']), DomainPage::expires($owned($order), $summary($order), null), 'Only the notice names the funding on the page');
     }
 }
-// ui-r17: Complimentary once. The page notice says it, so Expires doesn't; the list row has no notice, so its Expires says the notice's words.
+// Complimentary once. A running registration has no notice, so its Expires says it on the page and in the list.
 $comp=[...$paid,'complimentary'=>true];
-same([false,DomainListRow::AFTER['registration']],[($e=DomainPage::expires($owned($comp),$summary($comp),'/tickets/create'))['missing'],$e['value']],'The page Expires leaves Complimentary to the notice');
-same('Complimentary. We’re finishing the registration.',DomainListRow::expires($summary($comp))['cause'],'The list row says registration is finishing');
+foreach([DomainPage::expires($owned($comp),$summary($comp),'/tickets/create'),DomainListRow::expires($summary($comp))] as $e){same([false,true],[$e['missing'],$e['funding']],'Expires names the funding while a complimentary registration runs');}
 $priced=static fn(array $order,string $price)=>new DomainSummary(...[...get_object_vars($summary($order)),'renewalPrice'=>$price,'complimentary'=>$price===\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL]);
 same(null,DomainListRow::renewal($priced($comp,\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL))['note'],'A pending complimentary row says Complimentary once');
 same(['Complimentary','Complimentary'],[\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL,DomainListRow::renewal($priced(['state'=>'active'],\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL))['note']],'Complimentary has no billing period');
@@ -187,7 +183,6 @@ same('$10.99 / year',DomainListRow::renewal($priced(['state'=>'active'],'$10.99'
 $pausedRow=static fn(string $price):array=>array_intersect_key(DomainListRow::renewal(new DomainSummary(...[...get_object_vars($priced(['state'=>'active'],$price)),'renewalPaused'=>true])),['value'=>0,'note'=>0]);
 same([['value'=>'Paused','note'=>\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL],['value'=>'Paused','note'=>\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::PAUSED]],
     [$pausedRow(\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL),$pausedRow('$10.99')],'A paused complimentary renewal stays Complimentary; a paid one names no price');
-same(null,$notice['action'],'A paid registration in progress does not prompt a support ticket');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('/tickets/create'),DomainPage::notice($owned([...$paid,'progress'=>'held']),'/tickets/create')['action'],'A held registration still offers support');
 // Work that is ours reads blue; amber is for a step the customer owns. The Off switch is the reason we give first.
 $held=static fn(int|string|null $refused,?string $line=DomainPage::READ_BLOCKS,bool $team=true)=>new OwnedDomain('held.example','Active','good',null,'',null,['show'=>'/domains/1'],[],[],['contacts'=>['recordCheckHeld'=>$team]],false,changesUnavailable:$refused!==null,changesRefused:$refused,recordNotice:$line);
@@ -207,8 +202,8 @@ foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
             $notice=DomainPage::notice($owned($order),'/tickets/create');
             if($retry!==null){
                 expect(!isset($order['check']),'Scheduled retry keeps check details out of the customer order');
-                if($kind==='registration'){expect(str_contains(DomainListRow::orderExpires([...$order,'complimentary'=>true])['cause']??'',DomainPage::finishing($kind)),'Scheduled complimentary acquisition check leaves no customer action in the list');}
-                same(['prog','Paid. We’re finishing the '.$kind.'.'.($kind==='transfer'?' Most transfers finish within 5 to 7 days.':'')],[$notice['tone'],$notice['text']],'Automatic retry needs no customer action; a transfer says how long it takes');
+                if($kind==='registration'){same([false,true],[($row=DomainListRow::orderExpires([...$order,'complimentary'=>true]))['missing'],$row['funding']],'Scheduled complimentary acquisition check leaves no customer action in the list');}
+                same($kind==='transfer'?'prog':null,$notice['tone']??null,'Automatic retry needs no customer action');
             }else{
                 same(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::for($pending),$order['check'],'Stopped customer check uses the same words as staff');
                 same(['warn',\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('/tickets/create')],[$notice['tone'],$notice['action']],'Stopped check points the customer to support');

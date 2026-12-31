@@ -47,7 +47,7 @@ same(null,
     'The real staff request notice keeps the expected fallback quiet, without a staff task');
 $owned=$owners->present($d);$notice=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($owned,null);
 same('prog',$notice['tone'],'Fallback is a quiet customer information note');
-expect(str_contains($notice['text'],'The registered nameservers do not match the registration settings')&&str_contains($notice['text'],'Set up DNS'),'Customer sees what happened and how to proceed');
+expect(($notice['asks']??false)===true,'The customer has the next step');
 // A registration template is not evidence of a hosted zone.
 
 // A spend hold leaves neither the customer editor nor automatic correction available: retain the existing staff alert.

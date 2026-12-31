@@ -18,7 +18,9 @@ final class ManagementProgress
 {
     public const UNREADABLE='This change cannot be read. Contact support.';
     /** A plain change that went through. On a staff row Completed says it alone. */
-    public const SAVED='Saved.', SLOW='Taking longer than usual.';
+    public const SAVED='Saved.';
+    /** Staff only: their row links the request. A customer reads what the change is doing (moving()). */
+    public const SLOW='Taking longer than usual.';
     public const ACTIONS=['lock','nameservers','contacts','contact_profile','dns','srv','forwarding','auth_code_email',
         'privacy_enable','privacy_disable','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     /** The tail of a failed change's words. OwnedDomains swaps it when the customer can't make the change. */
@@ -57,7 +59,9 @@ final class ManagementProgress
     { return AccountPageReads::get(__METHOD__,$d->id.'|'.$d->authority_generation.'|'.$d->account_fingerprint,static fn()=>self::read($d)); }
     /** The same rows as a customer reads them: what happened, never our request number or step counts. */
     public static function forCustomer(Domain $d): array
-    { return array_map(static fn(array $row)=>array_diff_key([...$row,'text'=>$row['words']??$row['text']],['words'=>true]),self::for($d)); }
+    { return array_map(static fn(array $row)=>array_diff_key([...$row,'text'=>self::said($row['words']??$row['text'],$row['sent']??false)],['words'=>true]),self::for($d)); }
+    private static function moving(bool $sent): string { return $sent?'Checking':ManagementForms::REQUESTED; }
+    private static function said(string $text, bool $sent): string { return $text===self::SLOW?self::moving($sent):$text; }
     private static function read(Domain $d): array
     {
         $rows=[];$priorities=[];
@@ -121,7 +125,6 @@ final class ManagementProgress
             $op->safe_code===AuthCodeRecipient::UNCHECKED=>AuthCodeRecipient::RETRY,
             $op->state==='succeeded' && $op->action==='contact_profile'=>'Details approved. Use the approved details to finish.',
             $op->state==='succeeded' && $op->action==='nameservers' && self::nameserversChanged($op,$d)=>'Nameservers changed after this request. Check them and change them if needed.',
-            $op->state==='succeeded' && $op->action==='forwarding'=>'Changes can take up to 72 hours.',
             $op->state==='succeeded'=>self::SAVED,
             $op->safe_code==='management_retired'=>'Replaced by your latest choice.',
             $refused=>self::nameserversRefused($op),
@@ -140,7 +143,7 @@ final class ManagementProgress
         $replaced=$op->safe_code==='management_retired';
         // What staff read in place of $text, which speaks to the customer.
         $outcome=$pending||$replaced||$op->state==='succeeded'?null:ManagementEvidence::outcome($op)??RequestStatus::UNCONFIRMED;
-        $row=['id'=>(int)$op->id,'pending'=>$pending,'slow'=>$slow,'text'=>$text,'plain'=>$text,'sent'=>$pending&&$sent,'settled'=>$settled,'outcome'=>$outcome,'replaced'=>$replaced,
+        $row=['id'=>(int)$op->id,'pending'=>$pending,'slow'=>$slow,'text'=>$text,'plain'=>self::said($text,$sent),'sent'=>$pending&&$sent,'settled'=>$settled,'outcome'=>$outcome,'replaced'=>$replaced,
             ...($op->action==='auth_code_email'&&in_array($op->safe_code,[AuthCodeRecipient::DIFFERENT,AuthCodeRecipient::UNREAD,AuthCodeRecipient::UNCHECKED],true)?['emailStopped'=>true]:[]),
             ...($changed && !$entered ? ['emailChanged'=>true] : []),
             ...($entered ? ['entered'=>true] : []),
@@ -151,7 +154,7 @@ final class ManagementProgress
         if ($op->action==='forwarding' && $op->state==='succeeded') {
             $row['stopped']=($op->policy['management']['input']['target']??null)===false;
             // Resolvers may keep the old answer this long after a stop.
-            $row['redirecting']=$row['stopped'] && $op->updated_at->getTimestamp()>now()->getTimestamp()-72*3600;
+            $row['redirecting']=$row['stopped'] && $op->updated_at->getTimestamp()>now()->getTimestamp()-48*3600;
         }
         if ($privacy || $op->action==='forwarding') {
             $row['unknown']=$op->state==='uncertain'||$op->safe_code==='management_unconfirmed'||ManagementEvidence::staffFailed($op)&&!($privacy?self::privacyReadSince($op,$d):self::recordsReadSince($op,$d));
@@ -190,7 +193,7 @@ final class ManagementProgress
             // The DNS records page shows one record, so its words leave the steps out. Null: nobody knows the result, and only a person can find out.
             if ($row['pending']) {
                 $row['sent']=$done>0||$members->contains(fn($child)=>$child->managementAttempt()?->sealed()??false);
-                $row['plain']=$row['slow']?$row['text']:($row['sent']?'Checking':ManagementForms::REQUESTED);
+                $row['plain']=$row['slow']?self::said($row['text'],$row['sent']):self::moving($row['sent']);
             }
             // Staff read the request number and counts in front. The customer reads the words alone (forCustomer).
             $total=$members->count();$request='Request #'.$op->id.': ';
@@ -207,7 +210,7 @@ final class ManagementProgress
             }
             $working = $blocked && Operations::worker($blocked) !== null;
             if (!$stale && $blocked?->state==='queued' && !$working && $row['slow']) {
-                return [...$row,...$say('This is taking longer than usual. Contact support to finish the remaining changes.'),'tone'=>'warning'];
+                return [...$row,...$say('Contact support to finish the remaining changes.'),'tone'=>'warning'];
             }
             if ($blocked && ($stale || $blocked->state==='uncertain' || $blocked->state==='held' || $blocked->state==='rejected'
                 || $working && $row['slow'])) {

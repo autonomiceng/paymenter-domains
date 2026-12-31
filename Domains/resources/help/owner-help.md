@@ -1,7 +1,5 @@
 # Domain help
 
-History shows confirmed changes.
-
 ## Nameservers
 
 Nameservers decide where your website and email are hosted. Your DNS provider or hosting company tells you which nameservers to use.
@@ -25,6 +23,7 @@ DNS records point your domain to your website, email and other services. You can
 
 - Use @ for the domain itself, and a name like www for a subdomain.
 - Alias (CNAME) and mail (MX) targets end with a dot, such as mail.example.com.
+- Changes, including forwarding, can take up to 48 hours to reach everyone.
 - For SRV records, enter the service without the leading underscore, such as sip. The target ends with a dot.
 
 Deleting or changing records that your website or email use can stop them working.

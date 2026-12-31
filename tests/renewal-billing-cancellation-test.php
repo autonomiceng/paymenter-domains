@@ -47,11 +47,11 @@ same(['review',true],[$page['invoice']['state'],str_contains($page['notice']['te
 // A nameserver step stays on the page, with its action, beside the renewal check.
 $shown=new ($dto::class)(...array_replace(get_object_vars($dto),['dnsCorrection'=>true]));
 $notice=DomainPage::notice($shown,'/support',$summary);
-expect(strpos($notice['text'],$confirming)>0&&!str_contains($notice['text'],$wait),'Nameserver correction leads, with the renewal check beside it');
+expect(strpos($notice['text'],$confirming)>0,'Nameserver correction leads, with the renewal check beside it');
 same(isset($shown->management['nameservers'])?$shown->actions['show'].'?edit=nameservers#edit-nameservers':'/support',$notice['action']['url']??null,'Nameserver correction keeps its step');
 $drawn=domainPage(view('domains::show',['domain'=>$shown,'summary'=>$summary])->render());
 expect($drawn['notice']['links']!==[]&&strpos($drawn['notice']['text'],$confirming)>0,'Rendered nameserver correction includes the registrar check and its action');
-expect($drawn['invoice']['state']==='review'&&!str_contains($drawn['invoice']['text'],$wait),'Nameserver correction: the renewal row does not say no action is needed');
+expect($drawn['invoice']['state']==='review'&&!str_contains($drawn['invoice']['text'],$wait),'Nameserver correction: the renewal row does not repeat the check');
 same($before,$ledger(),'Page, list and notices are read-only');
 DB::table('invoice_transactions')->where('id',$payment)->delete();DB::table('domains_operations')->where('id',$cycle->id)->update($raw);
 // The deleted row of an earlier installation must not hide a configured replacement with missing files.

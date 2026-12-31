@@ -16,11 +16,13 @@ final class ReminderTemplates
         'domains_contact_verify.body'=>[
             '2bc91d2e755e53b2ef8d0b835addb705ef09ec29a9f5162e1e48ab726dc5b4ed',
             '62817e7d6beb7c651d7b12faae903f81691ac17d09944bf7457340725c4143ec',
+            'f8c7985a48cd8c7f866d5802144c9bbc207942739e8d5ad5595e1ca6a298109d',
         ],
         'domains_contact_suspended.subject'=>['3eaa956fedbfc94c4b6fb856deaacf989c7d80e74db7501def2e0395c7be5183'],
         'domains_contact_suspended.body'=>[
             '0fafeeae92bf8e574409980f49378bd9b1e52baa6977af9f055e6544e76974a4',
             '484643070a092e70544b57051f1322bae5299783ba0a4dadb8b6581ddf1a635f',
+            '22ef3ad0dd9017cb91e429e3849b6dfb3a5564af70ddfb8d2b9fa7e73437cde5',
         ],
         'domains_domain_expiring.body'=>[
             'f7dd6aa3a2793e4d929f44748a94b07f6f7eda446d4f1aeeea3086a776f880a5',
@@ -31,6 +33,7 @@ final class ReminderTemplates
             'b351062c6010c00de3e10027be526acf833241eb2aff5bb7164e7f616942134d',
             '3c7931d71393a85d5d88a1ca348805492e6b84e2c0f145252f72b4217193b215',
             'f53b4e8661d91f3cda7f80d83172e2c0f26e6272a735ec21e2b8f272067477f5',
+            '027311da46b59d4cd293a4b1e5e234364288cf5a95e8fa60492f0d4e476a2fdb',
         ],
         'domains_domain_expiring.in_app_body'=>[
             '51fb40d1526bef22913d359f2df6af184d11cae335de36e8b08d5e67080d532d',
@@ -121,14 +124,14 @@ BLADE;
         $term="{{ \$years }} {{ \$years === 1 ? 'year' : 'years' }}";
         return [
             'domains_contact_verify'=>$contact+['name'=>'Contact email verification','subject'=>'Verify the contact email for {{ $domain }} before {{ $deadline }}',
-                'body'=>"# Verify the contact email for {{ \$domain }} before {{ \$deadline }}\n\n".$open.' Otherwise, your website and email will stop working.'.$find],
+                'body'=>"# Verify the contact email for {{ \$domain }} before {{ \$deadline }}\n\n".$open.' Otherwise the domain will be suspended, and any website or email on it stops.'.$find],
             'domains_contact_suspended'=>$contact+['name'=>'Domain suspended for contact verification','subject'=>'Domain suspended: {{ $domain }}',
-                'body'=>"# Domain suspended: {{ \$domain }}\n\nYour website and email are off because the contact email isn't verified. ".$open.$find],
+                'body'=>"# Domain suspended: {{ \$domain }}\n\nThis domain is suspended because the contact email isn't verified. ".$open.$find],
             // ICANN requires both expiry notices, so customers can't turn off their email.
             'domains_domain_expiring'=>array_replace($common,['mail_enabled'=>'force','name'=>'Domain expiring soon','subject'=>'{{ $domain }} expires on {{ $expires }}',
                 'in_app_title'=>'{{ $domain }} expires in {{ $days }} {{ $days === 1 ? \'day\' : \'days\' }}',
                 'in_app_body'=>'@if($invoice)@if($payment_failed ?? false)Payment failed. @endif@if($early_close ?? false) Pay {{ $amount }} before {{ $early_close }} to renew early.@elseif($card_problem ?? false){{ $card_problem }} Pay {{ $amount }} with another card by {{ $charge_day ?? $retry_at }}.@elseif($charge_day ?? false)Auto Pay will charge {{ $card_name ?? \'your card\' }} on {{ $charge_day }}.@elseif($retry_at ?? false)Auto Pay will try again on {{ $retry_at }}. You can pay {{ $amount }} now with another card.@else'.' Pay {{ $amount }} by '.$payBy.'.@endif@elseif($invoice_on)We’ll send the renewal invoice on {{ $invoice_on }}.@elseif($complimentary)Complimentary pricing. Contact support to confirm its renewal.'.$plain('').'@else Auto-renew is off. To keep this domain,@if($can_turn_on) turn it on or renew it on the domain page.@else contact support before it expires.@endif@endif',
-                'body'=>"# {{ \$domain }} expires on {{ str_replace(' ', \"\\u{a0}\", \$expires) }}\n\n@if(\$invoice)\n@if(\$payment_failed ?? false)\nPayment failed.\n@endif\n@if(\$early_close ?? false)\nPay {{ \$amount }} before **{{ \$early_close }}** to renew early.\n@elseif(\$card_problem ?? false)\n{{ \$card_problem }} Pay {{ \$amount }} with another card by **{{ \$charge_day ?? \$retry_at }}**.\n@elseif(\$charge_day ?? false)\nAuto Pay will charge {{ \$card_name ?? 'your card' }} {{ \$amount }} on {{ \$charge_day }} to renew it for $term.\n@elseif(\$retry_at ?? false)\nAuto Pay will try again on {{ \$retry_at }}. You can pay {{ \$amount }} now with another card.\n@else\nPay {{ \$amount }} by **$payBy** to @if($late)keep {{ \$domain }}.@else renew it for $term.@endif\n@endif\n\n@if(!empty(\$charge_day) && empty(\$card_problem))\n".$button('invoice_url','View invoice')."\n@else\n".$button('invoice_url','Pay')."\n@endif\n@elseif(\$invoice_on)\nWe'll send the renewal invoice on {{ \$invoice_on }}. You don't need to do anything until then.\n@elseif(\$complimentary)\nThis domain has complimentary pricing. Contact support to confirm its renewal.\n\n".$button('domain_url','View domain')."\n".$plain("\n","\n\n".$button('domain_url','View domain')."\n")."@else\nAuto-renew is off. To keep this domain,@if(\$can_turn_on) renew it or turn on Auto-renew.@else contact support before then.@endif\n\n".$button('domain_url','View domain')."\n@endif"]),
+                'body'=>"# {{ \$domain }} expires on {{ str_replace(' ', \"\\u{a0}\", \$expires) }}\n\n@if(\$invoice)\n@if(\$payment_failed ?? false)\nPayment failed.\n@endif\n@if(\$early_close ?? false)\nPay {{ \$amount }} before **{{ \$early_close }}** to renew early.\n@elseif(\$card_problem ?? false)\n{{ \$card_problem }} Pay {{ \$amount }} with another card by **{{ \$charge_day ?? \$retry_at }}**.\n@elseif(\$charge_day ?? false)\nAuto Pay will charge {{ \$card_name ?? 'your card' }} {{ \$amount }} on {{ \$charge_day }} to renew it for $term.\n@elseif(\$retry_at ?? false)\nAuto Pay will try again on {{ \$retry_at }}. You can pay {{ \$amount }} now with another card.\n@else\nPay {{ \$amount }} by **$payBy** to @if($late)keep {{ \$domain }}.@else renew it for $term.@endif\n@endif\n\n@if(!empty(\$charge_day) && empty(\$card_problem))\n".$button('invoice_url','View invoice')."\n@else\n".$button('invoice_url','Pay')."\n@endif\n@elseif(\$invoice_on)\nWe'll send the renewal invoice on {{ \$invoice_on }}.\n@elseif(\$complimentary)\nThis domain has complimentary pricing. Contact support to confirm its renewal.\n\n".$button('domain_url','View domain')."\n".$plain("\n","\n\n".$button('domain_url','View domain')."\n")."@else\nAuto-renew is off. To keep this domain,@if(\$can_turn_on) renew it or turn on Auto-renew.@else contact support before then.@endif\n\n".$button('domain_url','View domain')."\n@endif"]),
             'domains_domain_expired'=>array_replace($common,['mail_enabled'=>'force','name'=>'Domain expired','subject'=>'{{ $domain }} expired on {{ $expires }}',
                 'in_app_title'=>'{{ $domain }} has expired','in_app_body'=>self::RENEW,
                 'body'=>"# {{ \$domain }} expired on {{ \$expires }}\n\nYour website and email may stop working. You may still be able to renew the domain: go to its page or open a ticket.\n\n".$button('domain_url','View domain')]),

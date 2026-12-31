@@ -56,7 +56,7 @@ expect(str_contains($notice['text']??'','Complimentary.'),'Pending registration 
 same($pending->actions['setup'],$notice['action']['url'],'Complimentary notice preserves the pending setup action');
 $summary=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->one($user,$d->id,$clock->now()->getTimestamp());
 $expires=Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::expires($summary);
-expect(str_contains($expires['cause']??'','Complimentary.'),'Pending list expiry states the same complimentary funding');
+same(true,$expires['funding']??false,'Pending list expiry states the same complimentary funding');
 $proof=fn()=>DB::transaction(function()use($op,$d){$f=InvoiceFunding::lock($op->invoice_id);return $f->requireInitial($op->fresh(),$d->fresh());});
 same('complimentary',$proof()['basis'],'Zero invoice uses complimentary funding only');
 Event::dispatch(new App\Events\Invoice\Paid($gift));Event::dispatch(new App\Events\InvoiceItem\Created($gift->items()->sole()));

@@ -134,7 +134,7 @@ final class StaffDomainStatus
             try { $review=ObligationAlerts::sentTransferReview($op, $d, app(Clock::class)->now()->getTimestamp()); }
             catch (\Throwable $error) { return [DomainDecisions::unreadable($error,(int)$op->id).self::check($op->id),true,$op->id]; }
             if ($review) {
-                return [self::sentence(TransferChecks::delayedTransfer($op) ? 'Transfer is taking too long.' : RequestStatus::UNCONFIRMED).self::check($op->id), true, $op->id];
+                return [self::sentence(TransferChecks::delayedTransfer($op) ? 'Transfer not finished.' : RequestStatus::UNCONFIRMED).self::check($op->id), true, $op->id];
             }
             if ($state === 'awaiting_payment') { return [self::UNPAID, false, null]; }
             if ($state === 'awaiting_code') { return [self::NO_CODE, false, null]; }
