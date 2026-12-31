@@ -183,9 +183,10 @@ final class DomainOperations
             });
         } catch (CallRefused $refusal) {
             $reason = $binding->environment === Environment::Live ? $refusal->limit : null;
+            if ($reason === null && $refusal instanceof EnomSendRefused) {
+                return $this->claims->holdTestCallCap($op, $refusal->reason) ?? $this->interrupted($op, $binding, $result);
+            }
             return $this->interrupted($op, $binding, $result, $reason ?? 'write_rate_limited');
-        } catch (EnomSendRefused $limit) {
-            return $this->claims->holdTestCallCap($op, $limit->reason) ?? $this->interrupted($op, $binding, $result);
         } catch (ReadDeferred $wait) {
             if ($op->acquisitionAttemptFacts()?->sealed()) { return $this->interrupted($op, $binding, $result); }
             return $this->claims->defer($op, counted: !$wait instanceof LoginRefused);

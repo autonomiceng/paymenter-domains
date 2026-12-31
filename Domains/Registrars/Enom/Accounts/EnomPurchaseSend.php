@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\DailyLimit;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, CallConsumer};
@@ -18,7 +19,12 @@ final class EnomPurchaseSend
     { return app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d'); }
     /** Lets the registry restore a typed refusal across the verifier's deliberate error redaction. */
     public static function refusalGeneration(): int { return self::$refusalGeneration; }
-    public static function refuse(string $reason='send_check',?int $dailyCap=null): never {++self::$refusalGeneration;self::$refusalReason=$reason;throw new EnomSendRefused($reason,$dailyCap);}
+    public static function refuse(string $reason='send_check', ?int $dailyCap=null, ?DailyLimit $limit=null): never
+    {
+        ++self::$refusalGeneration;
+        self::$refusalReason = $reason;
+        throw new EnomSendRefused($reason, $dailyCap, $limit);
+    }
     public static function refusalReason(): string { return self::$refusalReason; }
     public static function refusedSince(int $generation): bool { return self::$refusalGeneration!==$generation; }
     /** The error or one of its causes is the typed refusal. */

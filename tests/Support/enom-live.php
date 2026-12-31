@@ -299,9 +299,33 @@ $manageReply=static function(array $p)use($s,$d,$reply):string {
     if($p['Command']==='SetRegLock'){$s->locked=$p['UnlockRegistrar']==='0';}
     $body=match($p['Command']){
         'GetDomainInfo'=>'<GetDomainInfo><DomainName DomainNameID="456">'.$d->domain.'</DomainName><Status><Belongs-To>live-uid</Belongs-To><Expiration>2027-10-21</Expiration></Status></GetDomainInfo>',
-        'SetRegLock'=>'','GetRegLock'=>'<Reg-Lock>'.(int)$s->locked.'</Reg-Lock>',default=>null,
+        'SetRenew','SetRegLock'=>'','GetRegLock'=>'<Reg-Lock>'.(int)$s->locked.'</Reg-Lock>',default=>null,
     };return $body===null?$reply($p):'<interface-response><Command>'.$p['Command'].'</Command><ErrCount>0</ErrCount><Done>true</Done>'.$body.'</interface-response>';
 };
+// A correction uses the paid registration's budget, even though it is a management change.
+foreach (['preparation' => 0, 'reservation' => 1, 'readback' => 2] as $phase => $available) {
+    Cache::flush();
+    resetWire(['reply' => $manageReply]);
+    $correction = $engine->request($user, $d->id, 'auto_renew_off', [], bin2hex(random_bytes(32)), $driver, correction: $op->operation_key);
+    $used = (int) DB::table($liveTable)->value('used');
+    config(['domains.enom_live.accounts.live-uid.daily_call_cap' => $used + $available]);
+    $worker->operation($correction->id);
+    $correction->refresh();
+    $commands = array_column($GLOBALS['enomWire']['forms'], 'Command');
+    same(array_slice(['GetDomainInfo', 'SetRenew'], 0, $available), $commands, 'Correction stops at '.$phase);
+    config(['domains.enom_live.accounts.live-uid' => $accountConfig]);
+    if ($phase === 'readback') {
+        same('uncertain', $correction->state, 'A read limit after the write leaves the result unconfirmed');
+    } else {
+        same(['rejected', 'enom_test_management_call_cap', 'over_limit', false], [$correction->state, $correction->safe_code,
+            $correction->policy['send_refusal'] ?? null, $correction->managementAttempt()->sealed()],
+            'A daily limit at '.$phase.' closes the unsent correction with its cause');
+    }
+    Cache::flush();
+    resetWire(['reply' => $manageReply]);
+    $worker->operation($correction->id);
+    expect(!in_array('SetRenew', array_column($GLOBALS['enomWire']['forms'], 'Command'), true), 'No repeat after '.$phase);
+}
 Cache::flush();resetWire(['reply'=>$manageReply]);$change=$ask(false);$used=(int)DB::table($liveTable)->value('used');
 config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_call_cap'=>$used+1]]]);$worker->operation($change->id);
 same('rejected',$change->fresh()->state,'Management cap ends the change it stopped');

@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomPurchaseS
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Capabilities, Capability, Environment, RequestContext, Support,
 };
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, ReadFailure, ReadRefusal};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, CanonicalName, ReadFailure, ReadRefusal};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, ManagementCommand as M, ProtocolResult, ReadCommand as R, ResponseParser};
 final class Management extends ManagementProtocol
@@ -41,8 +41,12 @@ final class Management extends ManagementProtocol
         if (!$this->matchesOperation($op)) { throw new WriteHeld('write_acceptance_required'); }
         return EnomWriteSend::run($this->binding, 'management', (int)$op->id, $enter);
     }
-    protected function preparationRefusal(int $generation): ?string
-    { return $this->testManagement && EnomPurchaseSend::refusedSince($generation) ? 'test_capacity' : null; }
+    protected function preparationRefusal(\Throwable $error, int $generation): ?string
+    {
+        if (!$this->testManagement) { return null; }
+        if ($error instanceof CallRefused && $error->limit !== null) { return 'test_capacity'; }
+        return EnomPurchaseSend::refusedSince($generation) ? 'test_capacity' : null;
+    }
     public function observationCapabilities(): array
     { return RegistrarRegistry::observationCapabilities($this->binding->registrarKey); }
     public function capabilities(): Capabilities

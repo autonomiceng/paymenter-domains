@@ -32,7 +32,7 @@ abstract class RegistrationTransport
             $result = $this->sendRegistration($operation, $context, $payload, $origin, $timeout);
             $operation->binding->requireMatch($result->binding); return $result;
         } catch (EnomSendRefused $limit) {
-            throw new EnomSendRefused($limit->reason);
+            throw $limit->redacted();
         } catch (\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error) {
             throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure($error->category,$error->timeoutMs);
         } catch (\PDOException $error) { throw $error; } catch (\Throwable) { throw new \RuntimeException('Registrar registration outcome is unresolved.'); }

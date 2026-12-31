@@ -4,14 +4,15 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Contract;
 
 /** A definite pre-send refusal, without database, credential or provider exception details. */
-final class CallRefused extends \DomainException implements ReadRefusal
+class CallRefused extends \DomainException implements ReadRefusal
 {
+    protected const MESSAGE = 'Our live account safety check stopped this request before sending.';
     public readonly ?DailyLimit $limit;
 
     public function __construct(public readonly ?int $dailyCap = null, ?DailyLimit $limit = null)
     {
         $this->limit = $dailyCap === null ? $limit : DailyLimit::Calls;
-        parent::__construct('Our live account safety check stopped this request before sending.');
+        parent::__construct(static::MESSAGE);
     }
     /** An exhausted daily allowance can reopen when its limit rises or it resets. */
     public function dailyLimit(): ?DailyLimit

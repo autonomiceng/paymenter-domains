@@ -201,7 +201,7 @@ final class DomainObservation
             if (!$snapshot&&$transfer===TransferStatus::Unknown) { throw new \DomainException(self::UNAVAILABLE); }
         } catch (\Throwable $e) {
             // Our daily limit and other local refusals wait. A NameSilo safety refusal is a failed read.
-            if ($e instanceof CallRefused && $e->dailyCap===null) { $e=new ReadFailed; }
+            if ($e instanceof CallRefused && $e->checkReason()==='read_limit') { $e=new ReadFailed; }
             if ($e instanceof ReadRefusal) { throw $e; }
             $failureCode=ReadFailure::code($e); $failureDetail=ReadFailure::detail($e);
             if (!in_array($seed->status,Domain::REGISTERED,true)||(!$recordProtected&&$failureCode!=='domain_not_in_account')) { throw $e; }

@@ -42,11 +42,11 @@ abstract class ManagementProtocol implements ObservationReader
     final public function sendRefusal(Operation $op, AccountBinding $current, bool $sealed, \Throwable $error, int $generation): ?string
     {
         if (!$this->bindsTo($current) || !$this->matchesOperation($op)) { return null; }
-        if (!$sealed) { return $this->preparationRefusal($generation); }
+        if (!$sealed) { return $this->preparationRefusal($error, $generation); }
         return $op->funding_basis === 'non_billable_management' && RegistrarFactories::unsent($this->binding, $this->reservation, 'management', (int)$op->id, $error)
             ? ($this->reservation ? 'unsent' : 'test_capacity') : null;
     }
-    protected function preparationRefusal(int $generation): ?string { return null; }
+    protected function preparationRefusal(\Throwable $error, int $generation): ?string { return null; }
     final public static function refusalCause(\Throwable $error): string { return $error instanceof EnomSendRefused ? $error->reason : 'send_check'; }
 
     private ?ManagementRequest $active = null;
@@ -143,7 +143,7 @@ abstract class ManagementProtocol implements ObservationReader
         OperationClaims::outside(); $this->binding->requireMatch($r->binding); $this->binding->requireMatch($c->binding);
         try { $body = ($this->exchange->getValue())($this->origin($c, $command), $command, $parameters, min(25000, $remaining)); }
         catch (ReadDeferred|\PDOException $e) { throw $e; }
-        catch (EnomSendRefused $limit) { throw new EnomSendRefused($limit->reason, $limit->dailyCap); }
+        catch (EnomSendRefused $limit) { throw $limit->redacted(); }
         // Refused at our daily cap before sending: a read that waits for the reset stays a refusal, any other keeps the cause.
         catch (CallRefused $e) { if ($c->deferOnReservationLimit && $e->dailyCap!==null) { throw new CallRefused($e->dailyCap); } throw $e->cause()===null ? new \RuntimeException(self::TRANSPORT_UNAVAILABLE) : new ReadFailed($e->cause()); }
         catch (\Throwable $e) {

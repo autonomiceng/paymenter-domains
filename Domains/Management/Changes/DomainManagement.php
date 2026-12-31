@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, WriteAcceptance, WriteFeatures,
 };
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -107,7 +107,7 @@ final class DomainManagement
             } catch (ManagementStopped|ReadDeferred|WriteHeld $error) {
                 throw $error;
             } catch (\DomainException|\RuntimeException $error) {
-                if ($r->action !== 'auth_code_email') { throw $error; }
+                if ($r->action !== 'auth_code_email' || $error instanceof CallRefused && $error->limit !== null) { throw $error; }
                 UnexpectedError::log($error, 'customer change', $id);
                 throw new ManagementStopped(AuthCodeRecipient::UNREAD);
             }
