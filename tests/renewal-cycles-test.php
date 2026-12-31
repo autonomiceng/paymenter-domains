@@ -232,12 +232,11 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
         $clock->instant=$at('2027-08-09T12:00:00Z');return $made;
     };
     $notes=static fn($domain)=>Operation::where('domain_id',$domain->id)->get()->map(fn($op)=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::lateNote($op))->filter()->values()->all();
-    $words=static fn(string $amount)=>'Paid after this invoice closed. We added '.$amount.' to account credit.';
     [$late,$lateDomain,,$lateInvoice]=$closed('renew-late-partial-placeholder.com');
     $pay::addPayment($lateInvoice->id,null,'1.00');refundTurn();
     same(100,$cash(),'A $1 payment on a closed invoice becomes $1 of credit');
-    same([$words('$1.00')],$notes($lateDomain),'The closed request shows the amount and where it goes');
-    same($words('$1.00'),\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::requestStatus($late->fresh())['reason'],'Staff read the same words');
+    same([RequestStatus::lateCredit('$1.00')],$notes($lateDomain),'The closed request shows the amount and where it goes');
+    same(RequestStatus::lateCredit('$1.00'),\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::requestStatus($late->fresh())['reason'],'Staff read the same words');
     refundTurn();same(100,$cash(),'A payment is credited once: the next sweep changes nothing');
     same(1,Operation::where('domain_id',$lateDomain->id)->where('action','renew')->count(),'Late money starts no renewal');
     // A late credit row that names an unknown payment, or whose amount differs from its shares, reads as a check on every page, with nothing written.
@@ -254,10 +253,10 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
         same($before,$rows(),'Reading '.$kind.' credit coverage writes no money or request row');
     }
     MoneyFacts::restore($late,$validLate);Illuminate\Support\Facades\Auth::logout();
-    same([$words('$1.00')],$notes($lateDomain),'Readable coverage restores the credited amount');
+    same([RequestStatus::lateCredit('$1.00')],$notes($lateDomain),'Readable coverage restores the credited amount');
     [$twice,$twiceDomain,,$twiceInvoice]=$closed('renew-late-twice-placeholder.com');$amount=PricingRule::minor($twice->amount);
     foreach([1,2] as $n){$pay::addPayment($twiceInvoice->id,null,$twice->amount);refundTurn();same($n*$amount,$cash(),'Full payment '.$n.' on a closed invoice becomes credit');}
-    same([$words(\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::notice(PricingRule::decimal(2*$amount)))],$notes($twiceDomain),'The note adds up what was credited');
+    same([RequestStatus::lateCredit(\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::notice(PricingRule::decimal(2*$amount)))],$notes($twiceDomain),'The note adds up what was credited');
     // A retained refund record already covers the first payment; its after-commit credit never ran.
     [$frozen,,,$frozenInvoice]=$closed('renew-late-frozen-placeholder.com');app()->bind(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class,static fn()=>throw new RuntimeException('Synthetic lost worker'));
     $first=$pay::addPayment($frozenInvoice->id,null,$frozen->amount);app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class);

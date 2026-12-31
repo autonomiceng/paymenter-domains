@@ -56,7 +56,9 @@ same([$close->getTimestamp(), $local->format('M j, Y, g:i A T')], [$deadline['ea
     'The separate closing time agrees across both reads');
 same(1, substr_count($notice['text'], $local->format('M j, Y, g:i A T')),
     'The notice gives the actual closing time once');
-same($plan['change']['due'], $shown->renewalDue, 'The issued due day stays separate');
+$strip = static fn(OwnedDomain $page) => DomainPage::slots($page, null, null);
+same([$plan['change']['due'], false, true], [$shown->renewalDue, isset($strip($shown)['due']), isset($strip($shown)['expires'])],
+    'The early invoice keeps its due date but the strip shows only the domain expiry');
 same(null, Reads::renewalPayment($bill->id, $other->id), 'A different owner cannot read the invoice');
 $reminder = static fn() => DB::transaction(static function () use ($domain, $clock, $bindings) {
     $alerts = [];
@@ -76,6 +78,7 @@ $checkReminder();
 DB::beginTransaction();
 ExtensionHelper::addPayment($bill->id, null, '1.00');
 same(null, $payment()['early_close_at'], 'A part payment prevents early closure');
+same($shown->renewalDue, $strip($ownerPage())['due']['date'], 'The due day returns when early cancellation no longer applies');
 DB::rollBack();
 ExtensionHelper::addProcessingPayment($bill, null, $bill->total, '0.00', 'early-renewal-processing');
 same([null, null], [$payment(), $ownerPage()->invoiceLink['pay_by'] ?? null], 'No payment request while a payment is processing');
@@ -83,7 +86,8 @@ $bill->transactions()->sole()->update(['status'=>'failed']);
 $checkReminder();
 $declined = $ownerPage();
 $failure = DomainPage::payNotice($declined, DomainPage::sheet($declined));
-same(['warn', 'pay'], [$failure['tone'], $failure['action']['key']], 'A declined payment still offers another try');
+same(['warn', 'pay', false], [$failure['tone'], $failure['action']['key'], isset($strip($declined)['due'])],
+    'After a decline the early invoice still offers another try with just one deadline');
 $reuse = $preview();
 same($reuse['change']['early_close_at'], $payment()['early_close_at'], 'After a decline the unpaid deadline applies again');
 $cycles->closeEarlyUnpaid($domain->id);

@@ -47,7 +47,7 @@ final class DomainPage
         $pays = $d->autoPayCovers && $card === null && !($bill['undated'] ?? false);
         if ($failed !== null && $pays) { return ['tone' => 'prog', 'text' => trim($failed.' '.RenewalPayment::next($d)), 'action' => null]; }
         $by = match (true) {
-            isset($bill['closes']) => 'If unpaid, this early renewal invoice closes on '.$bill['closes'].'.',
+            isset($bill['closes']) => 'If unpaid by '.$bill['closes'].', this early renewal invoice is cancelled. You can still renew '.$d->name.' later.',
             $failed !== null || $bill['near'] && !$pays => 'Pay by '.$bill['pay_by'].' to keep '.$d->name.'.',
             default => null,
         };
@@ -302,6 +302,7 @@ final class DomainPage
     {
         $sheet ??= self::sheet($d, $support); $expires = self::expires($d, $s, $support); $renews = $d->renewal !== '' && !$d->setupPending;
         $date = $d->expiry === null ? null : StaffTime::day($d->expiry);
+        $due = isset($d->invoiceLink['closes']) ? null : ($d->renewalDue ?? $d->renewalInvoice['due'] ?? null);
         $slots = [
             'status' => ($d->order['processing'] ?? false) ? ['value' => self::invoiceWord('processing'), 'state' => 'processing'] : null,
             // A domain that ended without a registration has no date, so its slot goes.
@@ -313,7 +314,7 @@ final class DomainPage
             'restore_fee' => $d->restoreFee === null ? null : ['value' => $d->restoreFee],
             'invoice' => self::invoice($d, $sheet),
             'amount_due' => isset($d->invoiceLink['left']) ? ['value' => $d->invoiceLink['left']] : null,
-            'due' => ($due = $d->renewalDue ?? $d->renewalInvoice['due'] ?? null) === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'date' => $due, 'state' => $d->renewalPastDue ? 'past_due' : null],
+            'due' => $due === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'date' => $due, 'state' => $d->renewalPastDue ? 'past_due' : null],
             'auto_pay' => [...self::collection($d) ?? ['value' => self::autoPayWord($d->autoPayCovers, $d->invoiceLink['auto_pay_paused'] ?? false)], 'state' => $d->autoPayCovers ? 'on' : 'off', 'url' => $d->actions['autoPay'] ?? null],
         ];
         $shown=array_filter(array_replace($sheet->slots, array_intersect_key($slots, $sheet->slots)));

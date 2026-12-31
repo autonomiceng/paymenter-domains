@@ -5,6 +5,7 @@
     $support = ($summary ?? null)?->urls['support'] ?? \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl();
     // A departed page has no notice: its head says the departure with its saved reason.
     $notice = ($departed ?? null) ? null : \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($domain, $support, $summary ?? null);
+    $verificationSupport = ($notice['action']['url'] ?? null) === $support ? null : \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket($support);
     // A failed read: each row keeps its own date, and no note about a first or queued read stands in for it.
     $readFailed = (bool) ($recordFamilies['notice'] ?? false);
     $readAt = $recordFamilies['at'] ?? null;
@@ -46,7 +47,7 @@
 </x-domains::customer.head>
 @if ($domain->departureSuspected)<p class="domains-hint" id="departure-pause">Renewal and changes are paused while we check whether this domain moved. @include('domains::partials.contact-support')</p>@endif
 @include('domains::partials.notices', ['fieldKeys'=>['target','nameservers','contact','dns','srv','ds','glue']])
-@if ($verification = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::verificationNotice($domain, $sheet, \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket($support)))
+@if ($verification = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::verificationNotice($domain, $sheet, $verificationSupport))
 <x-domains::customer.notice tone="warn" :action="$verification['action']">{{ $verification['text'] }}</x-domains::customer.notice>
 @endif
 @if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']" :state="$notice['state'] ?? null">{{ $notice['text'] }}</x-domains::customer.notice>@endif

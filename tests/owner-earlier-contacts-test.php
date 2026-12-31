@@ -63,6 +63,10 @@ same(['mailto:help@shop.example',true],[$url,$text!==$plain&&str_starts_with($te
 config(['settings.tickets_disabled'=>false]);[$text,$url,$other]=$step();
 same([Missing::ticketUrl(),true],[$url,$other!==$label&&str_contains($text,lcfirst($other))],'The ticket form is named as its button is');
 config(['domains.support_url'=>null]);
+$held = new OwnedDomain(...['changesUnavailable'=>true, 'management'=>[]] + get_object_vars($owners->present($d->fresh())));
+$heldPage = $pages->show($get('/domains/'.$d->id), $d->id)->with('domain', $held)->render();
+$notices = storefrontDom($heldPage)->query('//*[@data-piece="notice"]//a[@href="'.Missing::ticketUrl().'"]');
+same(1, $notices->length, 'Verification and a hold on changes share one support action');
 
 // Whatever keeps the saved owner from being read, the address stays out. Only a failure nobody expects is logged, without its message.
 $logged=[];Log::listen(static function($event)use(&$logged):void{$logged[]=[$event->level,$event->context];});
