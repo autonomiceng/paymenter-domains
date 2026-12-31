@@ -173,14 +173,14 @@ $review = $auto->preview($user, $user->id, $domain->id, ['enabled'=>false]);
 $has('Auto-renew preview', $review['change'], 'domain', 'before', 'after', 'charge_now', 'invoices', 'calendar', 'future_billing', 'auto_pay_method',
     'bill_on_next_scan', 'next_invoice', 'renew_now_by', 'renew_now_available');
 $has('Auto-renew invoice', $review['change']['invoices'][0], 'invoice_id', 'number', 'status', 'due', 'years', 'expiry', 'currency',
-    'total_minor', 'due_minor', 'effect', 'processing', 'stop_auto_pay');
+    'total_minor', 'due_minor', 'effect', 'payment_state', 'processing', 'stop_auto_pay');
 
 $renew = DomainChanges::RenewNow;
 $offer = $renew->preview($user, $user->id, $domain->id, ['years'=>1]);
 same('preview', $offer['state'], 'A host can point to the existing invoice');
 $has('Renew now preview', $offer['change'], 'domain', 'requested_years', 'years', 'reused', 'invoice_id', 'number',
     'expiry', 'expected_expiry', 'status', 'due', 'order_by', 'currency', 'total_minor', 'due_minor', 'tax_minor',
-    'annual_service_minor', 'processing', 'auto_pay', 'charge_now', 'credit_applied_minor', 'regular_issue', 'early_close_at', 'earlier_invoices');
+    'annual_service_minor', 'payment_state', 'processing', 'auto_pay', 'charge_now', 'credit_applied_minor', 'regular_issue', 'early_close_at', 'earlier_invoices');
 $receipt = $renew->submit($user, $user->id, $domain->id, $reference, $offer['token']);
 $has('Renew now receipt', $receipt, 'state', 'kind', 'operation_id', 'invoice_id', 'event_id', 'reused');
 same([$bill->id,true], [$receipt['invoice_id'],$receipt['reused']], 'The receipt identifies the invoice linked on the domain');

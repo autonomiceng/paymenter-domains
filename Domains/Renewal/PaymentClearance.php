@@ -107,6 +107,18 @@ final class PaymentClearance
         }
     }
 
+    /** The approval's payment state uses the same payment owner scope as its write checks. No HTTP here. */
+    public static function awaitedPayment(Invoice $invoice): ?string
+    {
+        $scope = self::$active;
+        if (!$scope || $scope->user !== (int) $invoice->user_id) {
+            throw new \LogicException('Reading renewal payment state requires the invoice owner scope.');
+        }
+        if ($scope->failure) { self::unavailable($scope->failure); }
+        try { return $scope->owner?->awaitedPayment($invoice); }
+        catch (\Exception $error) { self::unavailable($error); }
+    }
+
     /** Exact distinct paid invoice ids, selected by the locked native decision. No HTTP here. */
     public static function requireClear(array $l, iterable $invoiceIds): void
     {

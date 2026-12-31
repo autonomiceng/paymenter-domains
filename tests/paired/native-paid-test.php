@@ -4,12 +4,13 @@ declare(strict_types=1);
 ini_set('memory_limit','256M');
 const NATIVE_PAID_PAIR=true; require dirname(__DIR__).'/native-paid-boundary-test.php';
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
-use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, StripeGateway};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
 use App\Models\Invoice;
 use Illuminate\Support\Facades\DB;
 $nativeSuccessful=false;
+
 [$bill,$host]=$mixed('loss-share-placeholder');
 $total=(int)round($bill->total*100);$id=$capture($bill,$total);
 $lose=function(string $dispute,string $intent,int $minor)use(&$disputes,$deliver):void {
@@ -36,6 +37,20 @@ $prepareMoneyCase=function(string $name)use($new,$capture,$clock):array {
     $id=$capture($bill,9000);same('paid',$bill->fresh()->status,'Actual AE capture funds invoice before outside return');
     return [$op->fresh(),$bill->fresh(),$id];
 };
+// Retain the payment of a historical cancelled invoice with no return on its books.
+[, $bill, $id] = $prepareMoneyCase('cancelled-with-inquiry-placeholder');
+$bill->updateQuietly(['status'=>'cancelled']);
+$inquiry = ['id'=>'du_fixtureInquiry', 'payment_intent'=>$id, 'amount'=>60, 'currency'=>'usd', 'status'=>'warning_needs_response'];
+$disputes[$inquiry['id']] = $inquiry;
+$deliver('charge.dispute.created', $inquiry);
+$win = ['id'=>'du_fixtureWin', 'payment_intent'=>$id, 'amount'=>100, 'currency'=>'usd', 'status'=>'won'];
+$disputes[$win['id']] = $win;
+$deliver('charge.dispute.closed', $win);
+$reversals = StripeGateway::checked(StripeGateway::discover()[0])->reversals($bill->fresh(), $id);
+$remainingCash = $gateway->displayRefundAmount(9000, $bill->currency_code, $bill);
+$nextStep = collect($reversals)->firstWhere('status', 'won')['next_step'] ?? '';
+expect(str_contains($nextStep, $remainingCash), 'A dispute win reports '.$remainingCash.' as cash on the cancelled invoice: '.$nextStep);
+
 [$op,$bill,$id]=$prepareMoneyCase('money-hold-placeholder');
 DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-20.00','description'=>'Credit note']));
 $outside=['id'=>'re_fixtureHold','payment_intent'=>$id,'amount'=>3000,'currency'=>'usd','status'=>'pending','created'=>time()];
@@ -160,7 +175,6 @@ $nativeSuccessful=true;
 $nativeSuccessful=false;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\AccountMoneyHolds;
-use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 // The customer got the payment back twice, by refund and by dispute, and is billed for the second one.
 [$renewal,$bill,$id]=$prepareMoneyCase('refund-then-dispute-placeholder');
 $renewal->update(['action'=>'renew','state'=>'succeeded','completed_at'=>now()]);

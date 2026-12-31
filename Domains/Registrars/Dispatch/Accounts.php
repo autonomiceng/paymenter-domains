@@ -32,12 +32,12 @@ final readonly class Accounts
     public static function saveTransferHistory(Account $account): void { LiveApproval::saveTransferHistory($account); }
 
     /** The one reading of "may this account send": saved On and, on a Live account, an approval that still names it. */
-    public static function sends(Account $account, bool $saved): bool
+    public static function sends(Account $account, bool $saved, ?AccountFacts $facts = null): bool
     {
         if (!$saved || $account->environment !== Environment::Live->value) { return $saved; }
-        return \Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account): bool {
+        return \Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account, $facts): bool {
             // An account that can't be read doesn't send. A database error is not an answer.
-            try { return LiveApproval::current(AccountBindings::binding($account), AccountFacts::page()); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
+            try { return LiveApproval::current(AccountBindings::binding($account), $facts ?? AccountFacts::page()); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
         });
     }
     /** Whether the saved On still stands: the account sends, or will again by itself once what stops it is gone.

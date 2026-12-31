@@ -268,6 +268,17 @@ foreach(['off'=>'2027-09-27T12:00:00Z','expire'=>'2027-10-18T11:59:00Z','early'=
         same([$sent,'cancellable',$before,1], [MoneyReceiptGateway::$cancelledInvoices, MoneyReceiptGateway::$openPayments[$oi->id],
             $seen(),$od->operations()->where('action','renew')->count()], 'No cancellation, repair or replacement on refusal');
         unset(MoneyReceiptGateway::$openPayments[$oi->id]);
+
+        $manual = $renew->submit($user, $user->id, $od->id, bin2hex(random_bytes(32)), $plan['token']);
+        same('confirmed', $manual['state'], 'The owner can order a manual renewal while Auto-renew is off');
+        $enable = static fn () => $checked->preview($user, $user->id, $od->id, ['enabled'=>true]);
+        same('preview', $enable()['state'], 'An older gateway can clear an invoice with no open payment');
+        MoneyReceiptGateway::$openPayments[$manual['invoice_id']] = 'kept';
+        $review = $enable();
+        same(['refused','payment_unavailable','domain_page',false,$sent], [$review['state'],$review['reason'] ?? null,
+            $review['next'] ?? null,isset($review['token']),MoneyReceiptGateway::$cancelledInvoices],
+            'An older gateway with an open payment cannot offer an approval that treats it as unpaid');
+        unset(MoneyReceiptGateway::$openPayments[$manual['invoice_id']]);
     }
 }
 // A returned receipt closes early debt only after AE cancels its other payment, and a replacement only then.

@@ -114,7 +114,8 @@ ExtensionHelper::addProcessingPayment($bill, null, $pending->amount, '0.00', 'pr
 same('billing_changed', $submit($paying, $key(), $cancel)['reason'], 'Processing changed the effect');
 $keep = $preview($paying, false);
 $line = $keep['change']['invoices'][0];
-same(['keep_processing',PricingRule::minor($pending->amount)], [$line['effect'],$line['processing'][0]['amount_minor']], 'The complete processing charge is shown');
+same(['keep_processing','processing',PricingRule::minor($pending->amount)], [$line['effect'],$line['payment_state'] ?? null,$line['processing'][0]['amount_minor']],
+    'The complete processing charge and its state are shown');
 same('confirmed', $submit($paying, $key(), $keep)['state'], 'A processing invoice survives checked Off');
 same([false,'pending','waiting'], [$on($paying),$bill->fresh()->status,$pending->fresh()->state], 'No processing payment was cancelled');
 [, $partial, , $part] = $makeRenewal(placeholderComFixtureName('checked-partial-placeholder.com'), false);

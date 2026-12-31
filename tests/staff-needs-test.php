@@ -57,4 +57,18 @@ expect(str_contains($row['url'],'account=2')||str_ends_with($row['url'],'/2'),'I
 DB::listen(static function() use(&$queries): void { $queries++; });
 Reads::needsStaff(); $few=$queries; for($i=0;$i<20;$i++){$order('queued');} $queries=0; Reads::needsStaff();
 same($few,$queries,'staff.needs: More waiting requests cost no more reads');
+// Additional accounts with an open balance notice each still take one account read.
+$other = fixtureAccount(3, 'enom', 'synthetic-second-enom');
+$otherAccount = Account::where('server_id', $other['server_id'])->sole();
+$open = static fn (Account $a) => DB::transaction(static fn () =>
+    Audit::append((int) $a->id, 'notice_open', ['at'=>now()], bin2hex(random_bytes(32)), 'account'));
+$notice = $open($otherAccount);
+Audit::closeNotice((int) $notice, 'notice_accepted', $now);
+$waitingAccount = Account::where('server_id', 1)->sole();
+$open($waitingAccount);
+$queries = 0;
+$rows = Reads::needsStaff();
+same([['low_balance:1',0],['requests_off:2',21],['low_balance:3',0]], array_map(static fn ($r) => [$r['key'], $r['count']], $rows),
+    'The dashboard reads accepted and open notices across distinct accounts and keeps row precedence');
+same(2, $queries, 'One read of every account with its latest notice and status, and one grouped request count');
 $nativeSuccessful=true;echo "What needs staff at a registrar appears and ends with its cause.\n";

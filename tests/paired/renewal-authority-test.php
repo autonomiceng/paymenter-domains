@@ -12,7 +12,7 @@ require dirname(__DIR__).'/Support/ae-pair.php';
 use App\Models\{BillingAgreement, Credit, Gateway, Invoice};
 use Illuminate\Support\Facades\{Exceptions, Mail, Queue};
 use Paymenter\Extensions\Gateways\AeStripe\DomainsRenewal;
-use Paymenter\Extensions\Gateways\AeStripe\Payments\{Attempt, RenewalState};
+use Paymenter\Extensions\Gateways\AeStripe\Payments\{Attempt, Outcome, PaymentLock, RenewalState};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges, Reads, RenewalAuthority};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, OwnerAutoRenew};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
@@ -77,16 +77,46 @@ same(['planned','unknown',null,null,[]], [$plan['state'],$plan['charge_state'],$
     'A saved agreement without the gateway customer mapping cannot establish a card day');
 $customer->update(['value'=>'cus_fixture']);
 $order = DomainChanges::RenewNow;
+$owner->set($user, $assisted->id, false);
 config(['settings.credits_auto_use'=>true]);
 $credit = Credit::updateOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'100.00']);
 $preview = $order->preview($user, $user->id, $assisted->id, ['years'=>1]);
 same('preview', $preview['state'], 'An order can be reviewed with Auto Pay on');
 $placed = $order->submit($user, $user->id, $assisted->id, bin2hex(random_bytes(32)), $preview['token']);
 $unpaid = Invoice::findOrFail($placed['invoice_id']);
-same([false, 'pending', 0, 100.0, null, [], $unpaid->id], [$placed['reused'], $unpaid->status, $unpaid->transactions()->count(),
-    (float)$credit->fresh()->amount, app(RenewalAuthority::class)->renewalAutoPayContext($unpaid->id), $sent, $billing->invoice($assisted->id)->id],
-    'The scheduled scan also finds the unpaid invoice without granting a charge');
+same([false, 'pending', 0, 100.0, null, []], [$placed['reused'], $unpaid->status, $unpaid->transactions()->count(),
+    (float)$credit->fresh()->amount, app(RenewalAuthority::class)->renewalAutoPayContext($unpaid->id), $sent],
+    'The manual invoice is issued without spending credit or granting a charge');
 $credit->update(['amount'=>'0.00']);
+
+$autoRenew = DomainChanges::AutoRenew;
+$previewOn = static fn () => $autoRenew->preview($user, $user->id, $assisted->id, ['enabled'=>true]);
+$line = $previewOn()['change']['invoices'][0];
+same(['unchanged', 'pending', null], [$line['effect'], $line['status'], $line['payment_state'] ?? null],
+    'The switch leaves the unpaid manual renewal in place');
+PaymentLock::withPaymentLock($unpaid, static function ($user, $invoice) use ($agreement): void {
+    $attempt = Attempt::admit($user, $invoice, ['key'=>'fixture-approval', 'agreement_id'=>$agreement->id,
+        'card'=>$agreement->external_reference, 'customer'=>'cus_fixture', 'amount_minor'=>(int) round($invoice->remaining * 100),
+        'by_customer'=>true, 'needs_auto_pay'=>false, 'request'=>[]]);
+    expect(Attempt::bind($user, $invoice, $attempt, 'pi_fixtureApproval'), 'Bind the manual payment attempt');
+    Attempt::claim($user, $invoice, 1, ['payment_method'=>$agreement->external_reference]);
+});
+$checking = $previewOn();
+$line = $checking['change']['invoices'][0];
+same(['unchanged', 'pending', 'checking', []], [$line['effect'], $line['status'], $line['payment_state'] ?? null, $line['processing']],
+    'The approval says a sent charge is being checked before there is any native transaction');
+PaymentLock::withPaymentLock($unpaid, static fn ($user, $invoice) => Attempt::hold($invoice, Attempt::MISSING));
+$reviewing = $previewOn();
+same('reviewing', $reviewing['change']['invoices'][0]['payment_state'] ?? null, 'The approval distinguishes a charge under staff review');
+$approvalRef = bin2hex(random_bytes(32));
+same('billing_changed', $autoRenew->submit($user, $user->id, $assisted->id, $approvalRef, $checking['token'])['reason'],
+    'The change in the displayed payment state requires another approval');
+same('confirmed', $autoRenew->submit($user, $user->id, $assisted->id, $approvalRef, $reviewing['token'])['state'],
+    'The switch can leave the reviewed payment in place');
+same(['pending', 0, [], $unpaid->id], [$unpaid->fresh()->status, $unpaid->transactions()->count(), $sent, $billing->invoice($assisted->id)->id],
+    'The switch and the scheduled scan leave the payment and invoice alone');
+PaymentLock::withPaymentLock($unpaid, static fn ($user, $invoice) =>
+    Attempt::end($user, $invoice, owed: true, verified: Outcome::Released));
 
 // The binding Domains publishes at registration is the authority AE resolves; without it AE starts nothing.
 expect(app()->bound(RenewalAuthority::class) && app(RenewalAuthority::class) instanceof AutoPayAuthorization, 'Domains binds its renewal authority');

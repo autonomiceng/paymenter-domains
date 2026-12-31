@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Writes a staff list page as installed, in the stock theme or a host panel's skin; no public I/O.
 declare(strict_types=1);
+use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffStyles;
 use Filament\Facades\Filament;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
@@ -37,5 +38,5 @@ function writePanelPage(string $path, mixed $list, string $samples = ''): void
     }
     $html=preg_replace('~<script\b[^>]*>.*?</script>|<link\b[^>]*>~si','',$html);
     expect(substr_count($html,'</head>')===1&&substr_count($html,'</body>')===1,'One document head and body');
-    writeRenderArtifact($path,str_replace(['</head>','</body>'],[view('domains::partials.staff-styles')->render().'</head>',$samples.view('domains::partials.staff-reveal')->render().'</body>'],$html));
+    writeRenderArtifact($path,str_replace(['</head>','</body>'],['<style>'.StaffStyles::css().'</style>'.'</head>',$samples.view('domains::partials.staff-reveal')->render().'</body>'],$html));
 }

@@ -108,7 +108,7 @@ final readonly class CheckedRenewal
                 'expected_expiry'=>TermSupport::extend($d->provider_expires_at, $years)->format('Y-m-d'),
                 'due'=>$plan['calendar']['due'], 'order_by'=>BillingCalendar::lastDay($d, $now->getTimezone()),
                 'total_minor'=>$total, 'due_minor'=>$total,
-                'annual_service_minor'=>PricingRule::minor($plan['annual']['annual_gross']), 'processing'=>[], 'auto_pay'=>null];
+                'annual_service_minor'=>PricingRule::minor($plan['annual']['annual_gross']), 'payment_state'=>null, 'processing'=>[], 'auto_pay'=>null];
         }
         $issue = $reused ? $plan['existing']->policy['calendar']['issue'] : $plan['calendar']['issue'];
         $close = match (true) {

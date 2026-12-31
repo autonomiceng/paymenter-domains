@@ -101,6 +101,18 @@ final readonly class StripeGateway
      * @return list<int> service ids */
     public static function heldServices(User $owner): array
     { $gateway=self::installed();return $gateway&&method_exists($gateway,'heldServiceIds')?$gateway->heldServiceIds($owner):[]; }
+    /** The state of a sent card payment awaiting its outcome, read locally. */
+    public function awaitedPayment(Invoice $invoice): ?string
+    {
+        if (!method_exists($this->gateway, 'cardPaymentBlocks')) {
+            if ($this->open($invoice)) { throw new \DomainException('The gateway cannot report the state of an open payment.'); }
+            return null;
+        }
+        $blocks = $this->gateway->cardPaymentBlocks([$invoice]);
+        $state = $blocks['waiting'][$invoice->id] ?? null;
+        return $state === 'checking' && isset($blocks['refused'][$invoice->id]) ? 'reviewing' : $state;
+    }
+
     /** Whether the gateway still plans to charge this open invoice: false once it won't, null when it has no answer. */
     public static function covers(Invoice $invoice): ?bool
     { $gateway=self::installed();return $gateway&&method_exists($gateway,'autoPayCoversInvoice')?$gateway->autoPayCoversInvoice($invoice):null; }
