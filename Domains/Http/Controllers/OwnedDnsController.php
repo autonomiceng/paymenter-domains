@@ -3,11 +3,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DnsFacts,OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation,HoldingObservationWork};
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer,Profiles};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement,ManagementForms,OwnerFormValidation,OwnerPorts};
@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage,DomainPage};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
-use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
+use Paymenter\Extensions\Servers\Domains\Support\{AccountPageReads,UnexpectedError};
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 /** The DNS records page: one record at a time, saved as the whole list the engine takes. */
 final readonly class OwnedDnsController
@@ -25,19 +25,29 @@ final readonly class OwnedDnsController
     public function show(Request $request,int $domain)
     {
         $d=$this->owners->owned($request->user(),$domain);
-        $sent=$request->integer('sent');
-        $saved=Profiles::of($d->registrar_key)?->readsSavedDnsOnEdit && RegistrationDns::registrarDns($d)===false;
-        $section=$saved ? $this->owners->present($d)->management['dns']??[] : [];
-        if (isset($section['actions']['dns']) && empty($section['progress']['pending'])) {
-            try { app(DomainObservation::class)->savedDns($d,CallConsumer::CustomerManagement,fresh:$request->boolean('switch')); }
-            catch (\Throwable $error) {
+        $switch=$request->boolean('switch');
+        $check=$switch || $request->boolean('check');
+        $readFailed=false;
+        if ($check && DnsFacts::canRead($d,$this->owners->present($d))) {
+            try {
+                // Opening Edit during a slow read joins it. The observer rechecks freshness after acquiring the lock.
+                Cache::lock('domains-saved-dns:'.$domain,30)->block(15,
+                    fn()=>app(DomainObservation::class)->savedDns($d,CallConsumer::CustomerManagement,fresh:$switch));
+            } catch (\Throwable $error) {
                 UnexpectedError::log($error,'saved DNS',$domain,false);
-                return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>OwnerRecords::SAVED_UNAVAILABLE]);
+                if ($switch) { return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>OwnerRecords::SAVED_UNAVAILABLE]); }
+                $readFailed=true;
             }
+            $d=$this->owners->owned($request->user(),$domain);
         }
-        $page=DnsFacts::page($this->owners,$d,$sent);
-        // No list to show, or it is not the one in use: the domain page says why.
-        if (!$page) { return redirect()->route('domains.domains.show',$domain); }
+        return AccountPageReads::during(fn()=>$this->open($request,$d,$check,$readFailed));
+    }
+    private function open(Request $request,Domain $d,bool $checked,bool $readFailed)
+    {
+        $page=DnsFacts::page($this->owners,$d,$request->integer('sent'),opening:true);
+        if (!$page) { return redirect()->route('domains.domains.show',$d->id); }
+        $checking=!$checked && DnsFacts::canRead($d,$page->domain) && !app(DomainObservation::class)->recentLists($d);
+        if ($checked && $page->hostsUnread() && !isset($page->domain->management['srv']['records'])) { $readFailed=true; }
         $entry=$page->entry($request->query('edit'));
         $types=$page->types(null);
         $form=match(true) {
@@ -47,7 +57,7 @@ final readonly class OwnedDnsController
             $request->boolean('add')&&!$page->full=>['key'=>null,'row'=>DnsRecord::blank(array_key_first($types))],
             default=>null,
         };
-        return $this->page($request,$d,$page,$form,switch:!$form&&$request->boolean('switch')&&($page->saved['ready']??false)?'ask':null);
+        return $this->page($request,$d,$page,$form,switch:!$form&&$request->boolean('switch')&&($page->saved['ready']??false)?'ask':null,checking:$checking,readFailed:$readFailed);
     }
     public function save(#[\SensitiveParameter] Request $request,int $domain)
     {
@@ -130,9 +140,9 @@ final readonly class OwnedDnsController
             UnexpectedError::log($error,'customer dns switch',$d->id,true);return $this->page($request,$d,$page,null,422,'failed');
         }
     }
-    private function page(Request $request,Domain $d,DnsPage $page,?array $form,int $status=200,?string $switch=null,?string $said=null)
+    private function page(Request $request,Domain $d,DnsPage $page,?array $form,int $status=200,?string $switch=null,?string $said=null,bool $checking=false,bool $readFailed=false)
     {
         $keys=['dns'=>FormKeys::issue($request,'owner:'.$d->id.':dns')];$storeMode=$page->domain->testEnvironment?app(Storefront::class)->testMode():false;
-        return response(view('domains::dns',compact('page','form','keys','storeMode','switch','said')),$status)->header('Cache-Control','no-store, private');
+        return response(view('domains::dns',compact('page','form','keys','storeMode','switch','said','checking','readFailed')),$status)->header('Cache-Control','no-store, private');
     }
 }

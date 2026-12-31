@@ -6,6 +6,7 @@
 @use('Paymenter\Extensions\Servers\Domains\Presentation\DsState')
 @use('Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus')
 @php
+    $checking ??= false; $readFailed ??= false;
     $domain = $page->domain; $here = $domain->management['dns']['url']; $saved = $page->saved; $moving = $page->moving; $state = $saved ? ($switch === 'failed' && $saved['wait'] === null ? 'failed' : $saved['state']) : null; $count = $page->partial ? null : count($page->list);
     $title = $saved ? 'Saved DNS records' : 'DNS records'; $busy = $page->sending || $moving; $blocked = $domain->management['dns']['blocked'] ?? false;
     // A change that may have reached the registrar leaves nobody sure which nameservers answer.
@@ -17,7 +18,7 @@
         $page->editable => $page->full ? OwnerRecords::FULL : null, default => collect($domain->management)->pluck('resumes')->filter()->first() };
 @endphp
 @component('layouts.app', ['title' => $domain->name.' - '.$title, 'sidebar' => true])
-<div class="container mt-14"><div class="domains">
+<div class="container mt-14"><div class="domains" data-dns-page="{{ $page->digest }}">
 @include('domains::partials.styles')
 <x-domains::customer.head :title="$title" :crumbs="[['Domains', route('domains.domains.index')], [$domain->name, $domain->actions['show']]]" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode">
 <x-slot:actions>@if (!$form && !$blocked && $page->types(null) && ($page->editable || $stopped))<a class="domains-btn domains-btn--{{ $saved && !$busy ? 'primary' : 'secondary' }} domains-btn--sm" @if ($page->editable && !$page->full) href="{{ $here }}?add=1" @else aria-disabled="true" aria-describedby="dns-stopped" @endif>Add record</a>@endif</x-slot:actions>
@@ -46,13 +47,15 @@
 @elseif ($state === 'failed')<p><span class="domains-tone-text-err" role="alert">The nameservers weren’t changed. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</span></p>
 @elseif ($state === 'unconfirmed')<p><span class="domains-tone-text-err" role="alert">{{ RequestStatus::NOT_CONFIRMED.ManagementProgress::CHECK_FIRST }}</span></p>
 @endif
+@include('domains::management.dns-read')
 @if ($stopped)<p id="dns-stopped" data-management-waiting="dns">{{ $stopped }}</p>@endif
 @if ($sent)
 <dl class="domains-dns-servers">@foreach (array_filter(['Previous nameservers' => $moving['now'], $moving['free'] ? 'New nameservers, free' : 'New nameservers' => $moving['new']]) as $label => $names)<div><dt>{{ $label }}</dt><dd>@include('domains::management.nameserver-list', ['servers' => $names])</dd></div>@endforeach</dl>
 @endif
 </div>
-@if ($page->hostsUnread())<p class="domains-dns-none">{{ OwnerRecords::HOSTS_UNREAD }}</p>
-@elseif ($page->partial)<p class="domains-dns-none">We couldn’t check SRV records. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</p>@endif
+@if (!$readFailed && !$checking && $page->partial)
+<p class="domains-dns-none"><span class="domains-tone-text-err">{{ $page->hostsUnread() ? 'We could only check SRV records.' : 'We couldn’t check SRV records.' }}</span> <a class="domains-a" href="{{ $here }}">Try again</a>{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</p>
+@endif
 @isset($said)<p class="domains-dns-none" role="alert"><span class="domains-tone-text-err">{{ $said }}</span></p>@endisset
 {{-- A new record, or one whose row now shows a change that is not finished. --}}
 @if ($form && !in_array($form['key'], array_column($page->list, 'key'), true))@include('domains::management.dns-form')@endif
@@ -96,6 +99,7 @@
 </section>
 </div>
 @include('domains::partials.client-script')
+@if ($checking)@include('domains::management.dns-check')@endif
 {{-- The poll reloads the page, which would lose what is typed. --}}
 @unless ($form)@include('domains::management.management-poll')@endunless
 </div></div>

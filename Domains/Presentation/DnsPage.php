@@ -33,16 +33,31 @@ final readonly class DnsPage
                 foreach ($list as &$item) { $item['sending']=in_array($item['row'],$made?:$gone,true); } unset($item);
             }
         }
+        // Historical rows are absent from both the editor and the replacement list.
+        foreach ($facts['saved']['history']??[] as $family) {
+            foreach ($family['records'] as $row) { $list[]=self::item(DnsRecord::row($row),null,-1); }
+        }
         usort($list,fn($a,$b)=>strnatcmp(DnsRecord::owner($a['row']),DnsRecord::owner($b['row']))?:strcmp($a['row']['type'],$b['row']['type']));
         $hosts=isset($dns['records']);
-        $types=$hosts?array_filter($dns['types'],fn($type)=>$type!=='SRV'||!$partial):['SRV'];
+        $types=$hosts?array_filter($dns['types'],fn($type)=>$type!=='SRV'||!$partial):($partial?[]:['SRV']);
         // Unsupported hosts block replacement of their list, but not a separate, complete SRV list.
         if (array_column($dns['records']??[],'unsupported')) { $types=$oneList?[]:array_intersect($types,['SRV']); }
-        $allowed=$hosts?isset($dns['actions']['dns']):isset($srv['actions']['srv']);
+        $allowed=$hosts?isset($dns['actions']['dns']):isset($srv['records'],$srv['actions']['srv']);
         return new self($page,array_values($list),$confirmed,hash('sha256',($dns['digest']??'').($srv['digest']??'')),$types,$oneList,!$sending&&!$facts['moving']&&empty($dns['blocked'])&&$allowed,$sending,$full,$failed,$facts['saved'],$facts['moving'],$partial||!$hosts);
     }
     private static function item(array $row,?string $action,int $index): array
     { return ['key'=>substr(hash('sha256',serialize($row)),0,16),'row'=>$row,'action'=>$action,'index'=>$index]; }
+    /** The whole list is only as recent as its older half. */
+    public function asOf(): ?string
+    {
+        $times=[];
+        foreach (['dns','srv'] as $kind) {
+            $section=$this->domain->management[$kind]??[];
+            $at=isset($section['records'])?($section['asOf']??null):($this->saved['history'][$kind]['at']??null);
+            if (is_string($at) && strtotime($at)!==false) { $times[strtotime($at)]=$at; }
+        }
+        return $times?$times[min(array_keys($times))]:null;
+    }
     public function hostsUnread(): bool
     { return !isset($this->domain->management['dns']['records']); }
     public function unsupported(): bool

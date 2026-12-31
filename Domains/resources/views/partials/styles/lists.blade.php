@@ -37,6 +37,8 @@
 .domains .domains-dns-state { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem 1.5rem; align-items: center; padding: 1.125rem 1.5rem; font-size: .9375rem; line-height: 1.5rem; }
 .domains .domains-dns-state .domains-panel-st { font-weight: 600; vertical-align: bottom; }
 .domains .domains-dns-state [data-management-waiting] { grid-column: 1 / -1; }
+.domains .domains-dns-read { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; font-size: .875rem; }
+.domains .domains-dns-read:only-child { grid-column: 1 / -1; }
 .domains .domains-dns-state:not(:has(*)) { display: none; }
 {{-- Previous and new nameservers, one name per line: side by side, one under the other on a phone. --}}
 .domains .domains-dns-servers { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: .875rem 3.5rem; margin-top: .75rem; }
