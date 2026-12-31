@@ -24,7 +24,8 @@ final class Labels
     {
         $status=RequestStatus::for(RequestStatus::readsAs($op->state,$op->safe_code,$ordersOff));
         if ($op->safe_code===null && ($due=RenewalCycles::early($op))!==null) {
-            $dates=$op->domain ? DomainStates::requestPaymentDates($op,$op->domain,app(Clock::class)->now(),$op->listedRenewal) : null;
+            // An unreadable registrar observation leaves the invoice's saved due day in place.
+            $dates=$op->domain ? rescue(static fn() => DomainStates::requestPaymentDates($op,$op->domain,app(Clock::class)->now(),$op->listedRenewal)) : null;
             $closes=$dates['early_close_at']??null;
             $status['early_invoice']=['id'=>(int)$op->invoice_id,'due'=>$closes===null?$due:null];
             $status['reason']=RequestStatus::earlyRenewal($due,$closes);

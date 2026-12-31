@@ -150,6 +150,8 @@ $many = $measure($ids);
 echo 'Early renewal queries: '.json_encode([$one, $many])."\n";
 DB::table('domains_domains')->where('id', $extra->id)->update(['provider_expires_at'=>null]);
 $requests()->assertSee(StaffTime::day($invoice->due_at->format('Y-m-d')));
+DB::table('domains_domains')->where('id', $others[0]->id)->update(['observation'=>'not-encrypted']);
+$requests()->searchTable($others[0]->domain)->assertSee($dueDay)->assertDontSee(StaffTime::at($close));
 auth()->setUser($user);
 same($one, $many, 'More early renewals add no queries to the requests list or the alert count');
 
