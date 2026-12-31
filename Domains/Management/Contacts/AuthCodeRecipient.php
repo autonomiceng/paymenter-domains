@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 /** The registrar chooses the mailbox. Only a matching address already known to the customer can appear on their page. */
 final readonly class AuthCodeRecipient
 {
-    public const DIFFERENT = 'auth_email_changed', UNREAD = 'auth_email_unread';
+    public const DIFFERENT = 'auth_email_changed', UNREAD = 'auth_email_unread', UNCHECKED = 'auth_email_unchecked';
+    public const RETRY = 'No code was sent. Try again.';
     public const CHECK = 'No code was sent. We couldn’t check the contact email. Try again later.';
     public const CHANGED = 'No code was sent. Check the current contact email.';
 

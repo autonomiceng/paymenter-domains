@@ -42,7 +42,7 @@ $page=static fn()=>Livewire::actingAs($staff)->test(ViewDomain::class,['record'=
 $action=TestAction::make('edit_auth_code_email')->schemaComponent('sheet','content');
 $dialog=$page()->assertSee('alternate@example.org')->mountAction([$action]);
 $words=(string)$dialog->instance()->getMountedAction()->getModalDescription();
-expect(str_contains($words,'alternate@example.org') && str_contains($words,'Is this the customer’s address?'),'The dialog asks for confirmation of the address staff see');
+expect(str_contains($words,'NameSilo emails it to alternate@example.org.') && str_contains($words,'ask them first'),'The dialog asks for confirmation of the address staff see');
 $dialog->setActionData(['recipient_digest'=>hash('sha256','different@example.org')])->callMountedAction();
 same(0,$d->operations()->where('action','auth_code_email')->count(),'Staff must confirm an unfamiliar admin email too');
 Cache::put('domains-write-slot:'.$d->account_fingerprint,true,25);

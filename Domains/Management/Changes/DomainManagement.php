@@ -98,6 +98,10 @@ final class DomainManagement
             });
             $ctx = new RequestContext($r->binding, self::consumer($op), $origin, $deadline, new RequestBudget(self::MANAGEMENT_CALLS), $this->clock, Runtime::limiter());
             $driver->preparedRecords();
+            // Older requests have no confirmed address. Nothing has been compared or sent.
+            if ($r->action === 'auth_code_email' && empty($r->payload()['recipient_digest'])) {
+                throw new ManagementStopped(AuthCodeRecipient::UNCHECKED);
+            }
             try {
                 $prepared = $driver->prepare($r, $ctx);
             } catch (ManagementStopped|ReadDeferred|WriteHeld $error) {

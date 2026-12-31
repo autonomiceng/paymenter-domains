@@ -118,6 +118,7 @@ final class ManagementProgress
             $op->state==='succeeded' && $op->action==='auth_code_email'=>OwnedDomains::authCodeSender($d).' is emailing the code.'.self::ENTER_CODE,
             $op->safe_code===AuthCodeRecipient::DIFFERENT=>$entered ? AuthCodeRecipient::wrong($d) : AuthCodeRecipient::changed($d),
             $op->safe_code===AuthCodeRecipient::UNREAD=>AuthCodeRecipient::CHECK,
+            $op->safe_code===AuthCodeRecipient::UNCHECKED=>AuthCodeRecipient::RETRY,
             $op->state==='succeeded' && $op->action==='contact_profile'=>'Details approved. Use the approved details to finish.',
             $op->state==='succeeded' && $op->action==='nameservers' && self::nameserversChanged($op,$d)=>'Nameservers changed after this request. Check them and change them if needed.',
             $op->state==='succeeded' && $op->action==='forwarding'=>'Changes can take up to 72 hours.',
@@ -140,7 +141,7 @@ final class ManagementProgress
         // What staff read in place of $text, which speaks to the customer.
         $outcome=$pending||$replaced||$op->state==='succeeded'?null:ManagementEvidence::outcome($op)??RequestStatus::UNCONFIRMED;
         $row=['id'=>(int)$op->id,'pending'=>$pending,'slow'=>$slow,'text'=>$text,'plain'=>$text,'sent'=>$pending&&$sent,'settled'=>$settled,'outcome'=>$outcome,'replaced'=>$replaced,
-            ...($op->action==='auth_code_email'&&in_array($op->safe_code,[AuthCodeRecipient::DIFFERENT,AuthCodeRecipient::UNREAD],true)?['emailStopped'=>true]:[]),
+            ...($op->action==='auth_code_email'&&in_array($op->safe_code,[AuthCodeRecipient::DIFFERENT,AuthCodeRecipient::UNREAD,AuthCodeRecipient::UNCHECKED],true)?['emailStopped'=>true]:[]),
             ...($changed && !$entered ? ['emailChanged'=>true] : []),
             ...($entered ? ['entered'=>true] : []),
             ...($op->action==='auth_code_email'&&($op->safe_code===AuthCodeRecipient::DIFFERENT || $op->state==='succeeded')&&($again=self::emailAgain($op))>now()?['again'=>$again]:[]),

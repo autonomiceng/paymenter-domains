@@ -99,7 +99,20 @@ $clock->instant=$clock->now()->modify('+1 minute');same('succeeded',$management-
 $html=$page('?edit=contacts');
 same([0,$registrant['address1'],false],[$asks(storefrontDom($html)),$field(storefrontDom($html),'address1')->getAttribute('value'),str_contains($html,'Former Company')],'A confirmed change is newer than the read');
 expect($canSend(storefrontDom($html))&&str_contains($code(storefrontDom($html)),$registrant['email_address']),'Confirmed contacts replace the earlier recipient');
+
+// Requests queued before recipient checks have no address to compare.
 $controller->manage($post('auth_code_email'),$d->id,'auth_code_email');
+$legacy=$lastCode(); $policy=$legacy->policy; $policy['management']['input']=[];
+DB::table('domains_operations')->where('id',$legacy->id)->update(['payload'=>Crypt::encryptString('[]'),'policy'=>Crypt::encryptString(json_encode($policy))]);
+$state->calls=[]; Cache::flush();
+same('rejected',$management->run($legacy->id,$driver)->state,'An older request closes unsent');
+$section=$owners->present($d->fresh())->management['auth_code_email'];
+same(['No code was sent. Try again.',false,false],[$section['progress']['text'],isset($section['progress']['again']),isset($section['progress']['emailChanged'])],'No comparison means no mismatch and no wait');
+same([],$state->calls,'No registrar call for an older request');
+expect($canSend(storefrontDom($page())),'The current contact can ask again without a sync');
+
+$controller->manage($post('auth_code_email'),$d->id,'auth_code_email');
+expect($lastCode()->id!==$legacy->id,'An immediate request for the same address can proceed');
 $state->fault='GetContacts'; $state->calls=[]; Cache::flush();
 same('rejected',$management->run($lastCode()->id,$driver)->state,'An unreadable reply closes unsent');
 same(AuthCodeRecipient::CHECK,ManagementProgress::for($d->fresh())['auth_code_email']['text'],'The customer knows the check failed');

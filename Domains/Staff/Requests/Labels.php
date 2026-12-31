@@ -172,6 +172,7 @@ final class Labels
             'management_unconfirmed'=>RequestStatus::UNCONFIRMED,'management_provider_refused'=>self::refused(),
             AuthCodeRecipient::DIFFERENT=>AuthCodeRecipient::CHANGED,
             AuthCodeRecipient::UNREAD=>AuthCodeRecipient::CHECK,
+            AuthCodeRecipient::UNCHECKED=>AuthCodeRecipient::RETRY,
             'nameservers_ds'=>RequestStatus::UNSENT.' '.DsState::REMOVE_STAFF,
             'ds_unsigned'=>RequestStatus::UNSENT.' '.DsState::UNSIGNED,
             'glue_host_exists'=>'Nothing changed. This host already exists. The customer can edit the record.',

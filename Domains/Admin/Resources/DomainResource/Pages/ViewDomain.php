@@ -712,6 +712,12 @@ class ViewDomain extends RecordDetailPage
         if ($this->departureSuspected()) { if (in_array($label,['Nameservers','Contacts'],true)) { return $row->blocked('Paused while we check this domain.'); }
             // Phase B: nothing serves registrar DNS once the registry lists another registrar, so Edit is muted.
             if ($stopped!==null) { return $row->blocked($stopped); } if ($label==='Renewal'&&($this->cachedActions['resume']??null)?->isVisible()) { return $row->blocked('Auto-renew can turn on once this domain is back in our registrar account.'); } }
+        if ($label === 'Contacts' && isset($this->edits()['differentEmail']) && !isset($fact['progress'])) {
+            $row->result(Value::warning($this->edits()['differentEmail']));
+        }
+        if ($label === 'Email auth code' && ($this->edits()['needsEmail'] ?? false) && !$side && !$waiting) {
+            return $row->actions(Sheet::button(Action::make('missing_email')->label('Email code')))->blocked($fact['value']);
+        }
         if (($this->blocked[$label]??false)) {
             if ($this->heldNotice!==null) { $row->blockedBy($this->heldNotice); } else { $row->blocked((string)$this->edits()['held']); }
         }
