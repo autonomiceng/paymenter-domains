@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Work;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, DriverResult, Money, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads, WriteMoney};
-use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\ReadDeferred, Dispatch\Profiles};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\DailyLimit, Contract\ReadDeferred, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\{ObligationAlerts, StaffAlert};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
@@ -22,7 +22,7 @@ final class BalanceRetries
     /** Past those, a failed read keeps trying daily: reading changes nothing at the registrar, so code heals it, not staff.
      * Each try runs the full fresh preflight, so a price or name that really changed still meets its own refusal. */
     public const DAILY_WAIT=86400;
-    public const DAILY_LIMITS=['over_limit'=>'daily_call_limit','over_spend'=>'daily_spend_limit'];
+    public const DAILY_LIMITS=[DailyLimit::Calls->value, DailyLimit::Spend->value];
     private const DAILY_LIMIT_RECHECK = 900;
     public const INITIAL_CODES=[...self::BALANCE_CODES,...self::READ_CODES,...self::DAILY_LIMITS];
     /** The account stopped accepting orders after a worker claimed this one and before anything was sent. That says nothing

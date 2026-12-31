@@ -5,13 +5,13 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
-    Action, Disposition, ExpiryPrecision, Query, RenewalStatus, RequestBudget, RequestContext, RequestOrigin,
+    Action, Disposition, Environment, ExpiryPrecision, Query, RenewalStatus, RequestBudget, RequestContext, RequestOrigin,
 };
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads, WriteMoney};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalDecision, RenewalRequest};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{LateRenewal, Profiles};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
@@ -43,7 +43,8 @@ final readonly class RenewalAdmission
             if ($reserve) { $this->accepted->reserve($binding); } else { $this->accepted->requireCurrent($binding); }
             $reader = $this->bindings->boundReader($binding);
             $started = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
-            $context = new RequestContext($binding, CallConsumer::Renewal, RequestOrigin::Background, min($finishCap, $started->modify('+'.self::READ_SECONDS.' seconds')), new RequestBudget(self::MAX_READS), $this->clock, Runtime::limiter());
+            $context = new RequestContext($binding, CallConsumer::Renewal, RequestOrigin::Background, min($finishCap, $started->modify('+'.self::READ_SECONDS.' seconds')), new RequestBudget(self::MAX_READS), $this->clock, Runtime::limiter(),
+                deferOnDailyLimit: $binding->environment === Environment::Live);
             $query = new Query($name, Action::Renew, $request->years);
             $assessment = $reader->renewalAssessment($query, $context); $binding->requireMatch($assessment->binding);
             $facts = $assessment->evidence(); $status = $facts->renewal;
@@ -91,6 +92,9 @@ final readonly class RenewalAdmission
             return new RenewalDecision(RenewalCode::Admitted, $status, $cost, $until,
                 $retail !== null && WriteMoney::compare($cost->amount, $retail) > 0 ? 'below_cost' : null, $renewalUntil, $facts->domain->expiry->value);
         } catch (RenewalRefused $error) { return new RenewalDecision($error->reason, $status, renewalUntil: $renewalUntil); }
+        catch (CallRefused $refusal) {
+            return new RenewalDecision($refusal->limit ? RenewalCode::Rate : RenewalCode::Reads, $status, limit: $refusal->limit);
+        }
         catch (ReadDeferred) { return new RenewalDecision(RenewalCode::Rate, $status); }
         catch (\Throwable) { return new RenewalDecision(RenewalCode::Reads, $status); }
     }

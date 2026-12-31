@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, CallReservations, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
@@ -66,9 +66,21 @@ for($cycle=0;$cycle<2;$cycle++){
         }
         $stop=['queued','renewal_rate_limited',null,0,false];same([...array_fill(0,8,[...$stop,ObligationAlerts::CLEAR]),[...$stop,ObligationAlerts::ACTIVE]],$stops,'Every try over the spend limit stays queued and paced, and the ninth alerts staff');
         same(92700,$clock->now()->getTimestamp()-$first->getTimestamp(),'Staff are alerted 25 hours and 45 minutes after the first stop');expect(!in_array('renewDomain',$GLOBALS['nsPhysical'],true),'No refused physical purchase');config([$GLOBALS['nsAccountKey']=>$row]);
-        // Yesterday's calls are used up just before the seal.
-        $clock->instant=$today->modify('-1 day');$observeTerms();(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CallReservations(new NameSiloLiveReservationPolicy))->reserve($binding, CallConsumer::Staff);config([$GLOBALS['nsAccountKey']=>['daily_call_cap'=>nsUsage($binding)['used']]+$row]);$limited=$engine->run($op->id,$writer);config([$GLOBALS['nsAccountKey']=>$row]);
-        same(['queued','renewal_rate_limited',null,false],[$limited->state,$limited->safe_code,renewalAttempt($limited),RenewalRetries::readDue($limited,$clock->now())],'A renewal stopped by our limit waits in the queue');
+        // The same daily counter can stop either the first read or the final reservation.
+        $calls = new CallReservations(new NameSiloLiveReservationPolicy);
+        foreach (['preflight' => '-2 days', 'reservation' => '-1 day'] as $phase => $offset) {
+            $clock->instant = $today->modify($offset);
+            $observeTerms();
+            Cache::flush();
+            $calls->reserve($binding, CallConsumer::Staff);
+            config([$GLOBALS['nsAccountKey'] => ['daily_call_cap' => nsUsage($binding)['used']] + $row]);
+            if ($phase === 'preflight') { $wire->during = static fn () => $calls->reserve($binding, CallConsumer::Renewal); }
+            $limited = $engine->run($op->id, $writer);
+            config([$GLOBALS['nsAccountKey'] => $row]);
+            same(['queued', 'renewal_rate_limited', null, false], [$limited->state, $limited->safe_code,
+                renewalAttempt($limited), RenewalRetries::readDue($limited, $clock->now())],
+                'The daily call cap keeps the unsent renewal on its timetable at '.$phase);
+        }
         $clock->instant=$today;$observeTerms();Cache::flush();same(true,RenewalRetries::readDue($limited,$today),'It is tried again after the limit resets');
         // The site list no longer names the account.
         $before=nsUsage($binding);config([$GLOBALS['nsAccountKey']=>null]);$result=$engine->run($op->id,$writer);config([$GLOBALS['nsAccountKey']=>$row]);

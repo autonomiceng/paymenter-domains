@@ -37,9 +37,6 @@
   "Registrars\\Enom\\RuntimeFactory",
   "Registrars\\NameSilo\\ReadRuntime"
  ],
- "Registrars/Accounts/BalanceReads.php": [
-  "Registrars\\Enom\\Accounts\\EnomSendRefused"
- ],
  "Registrars/Accounts/CallReservations.php": [
   "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
  ],

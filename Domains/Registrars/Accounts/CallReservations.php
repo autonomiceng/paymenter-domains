@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,Money}
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadRefusal};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{DailyLimit, ReadDeferred, ReadRefusal};
 
 /** Daily call and spend reservations for admitted registrar requests. */
 final class CallReservations
@@ -88,7 +88,7 @@ final class CallReservations
             [$row,$key,$windowed,$search]=$entry();$limit=$row['daily_call_cap']??0;$spend=$row['daily_spend_limit_usd']??'0.00';
             if(!is_int($limit)||$limit<1||!is_string($spend)||$cost!==null&&$cost->currency!=='USD'){throw new CallRefused;}
             $ceiling=self::micros($spend);$amount=$cost?self::micros($cost->amount):0;
-            if($amount>$ceiling){throw new CallRefused(spend:true,aboveCeiling:true);}
+            if ($amount > $ceiling) { throw new CallRefused(limit: DailyLimit::AboveCeiling); }
             $minute=$row['reserve_minute']??null;
             if ($windowed !== ($minute instanceof \Closure) || ($windowed && $command !== null)) { throw new CallRefused; } // First-use windows never refund attempts.
             $day=$windowed ? CallWindows::day() : self::day();
@@ -116,7 +116,8 @@ final class CallReservations
                 // A used-up narrower share waits for the next UTC day rather than failing its read; other refusals stay definite.
                 $capped=(int)$row->value('used') >= $limit;
                 if($capped&&$share!==null){throw new ReadDeferred(self::SHARE_USED);}
-                throw new CallRefused($capped?$limit:null,!$capped&&(int)$row->value('spend_micros')>$ceiling-$amount);
+                if ($capped) { throw new CallRefused($limit); }
+                throw new CallRefused(limit: (int) $row->value('spend_micros') > $ceiling - $amount ? DailyLimit::Spend : null);
             }
             if ($command === null) {
                 if (!$windowed && $day !== self::day()) { throw new CallRefused; }

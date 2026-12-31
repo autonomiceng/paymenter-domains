@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use App\Models\{Credit,Role};
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult,OperationAttempts};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundProof, Refunds};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings,CallReservations,HistoryAcceptances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview,StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestOffers,StaffOperationReview,StaffOperations};
 expect(method_exists(\Paymenter\Extensions\Servers\Domains\Contracts\RegistrationProtocol::class,'useReservation'),'Genuine acquisition protocol must bind a pre-seal reservation');
 (new Installation)->install();
 require_once dirname(__DIR__).'/Domains/routes/owned.php';
@@ -132,7 +132,7 @@ foreach(['success','unsent','timeout','cap','daily','daily-spend','off','daily-c
     try{$protocol->withinReservation($foreign,static function()use(&$entered):void {$entered=true;});}catch(\Paymenter\Extensions\Servers\Domains\Operations\WriteHeld){}
     same(false,$entered,'Cross-account operation cannot enter the reservation scope');
     $before=$ledger->usage($binding);$money=$nativeMoney();
-    if($mode==='cap'){config([$accountKey.'.daily_spend_limit_usd'=>'0.00']);}
+    if($mode==='cap'){config([$accountKey.'.daily_spend_limit_usd'=>'1.00']);}
     $dailyCall = in_array($mode, ['daily', 'daily-contact', 'daily-availability'], true);
     if ($dailyCall) { config([$accountKey.'.daily_call_cap' => max(1, $before['used'])]); }
     if($mode==='daily-spend'){config([$accountKey.'.daily_spend_limit_usd'=>bcdiv((string)$before['spend_micros'], '1000000', 2)]);}
@@ -153,7 +153,7 @@ foreach(['success','unsent','timeout','cap','daily','daily-spend','off','daily-c
         same($reason, $result->safe_code, 'The daily ledger identifies the cap that blocked the unsent order');
         expect(\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::pending($result), 'The existing timetable handles this order');
         $next = $clock->now()->modify('+15 minutes');
-        $wait = \Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($result);
+        $wait = AcquisitionResult::continuation($result);
         same($next->getTimestamp(), $wait->dueAt, 'Check a local cap again after fifteen minutes');
         same(0, $result->policy['balance_retry']['tries'], 'An unsent cap refusal uses no retry');
         expectDailyOrderWait($result);
@@ -204,6 +204,22 @@ foreach(['success','unsent','timeout','cap','daily','daily-spend','off','daily-c
     $engine->execute($result->id);
     same($sentBefore,$GLOBALS['physical'],'Retained operation cannot repeat a physical send');same($spent,$ledger->usage($binding)['spend_micros'],'Retry cannot reserve the purchase twice');
     config(['domains.provider_send_guard'=>null]);
+    if ($mode === 'cap') {
+        $staff = staffUser(['admin.domains.view', 'admin.domains.manage', 'admin.invoices.update', StaffOperationReview::permission('release')]);
+        \Illuminate\Support\Facades\Auth::setUser($staff);
+        same(['above_spend_limit', null, true, true], [$result->safe_code, AcquisitionResult::continuation($result)->lane,
+            RequestOffers::relevant('release', $result), RequestOffers::relevant('refund', $result)],
+            'A single order above the full daily allowance needs staff to release or refund it');
+        $clock->instant = $clock->now()->modify('+15 minutes');
+        config([$accountKey=>$settings]);
+        $ticket = StaffOperationReview::ticket($staff->id, $result->domain_id, $result->id, 'release',
+            StaffOperationReview::stamp($result, $result->domain), $clock);
+        (new StaffOperations($clock))->run($staff, $result->domain_id, $result->id, 'release', $ticket, 'Daily spending limit raised');
+        $engine->execute($result->id);
+        $engine->execute($result->id);
+        same([1, 1], [array_count_values($registration->calls)['contactAdd'] ?? 0, array_count_values($GLOBALS['physical'])['registerDomain'] ?? 0],
+            'Release reuses the saved contact and sends the purchase once');
+    }
     if ($dailyHold) {
         $clock->instant = $next->modify('-1 second');
         same(false, $claims->readmitBalance($result->id), 'The local check waits until it is due');
@@ -212,7 +228,7 @@ foreach(['success','unsent','timeout','cap','daily','daily-spend','off','daily-c
             if ($claims->readmitBalance($result->id)) { $engine->execute($result->id); }
             $result->refresh();
             $next = $next->modify('+15 minutes');
-            $wait = \Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($result);
+            $wait = AcquisitionResult::continuation($result);
             same(['held', $reason, 0, $next->getTimestamp(), []],
                 [$result->state, $result->safe_code, $result->policy['balance_retry']['tries'], $wait->dueAt, $GLOBALS['physical']],
                 'Another full contact cap defers for fifteen minutes without a send or retry');

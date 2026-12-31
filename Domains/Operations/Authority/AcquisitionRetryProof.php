@@ -192,6 +192,13 @@ final class AcquisitionRetryProof
     }
     public const TEST_CAPACITY_CODES = ['enom_test_call_cap', 'enom_test_transfer_call_cap', 'above_spend_limit'];
 
+    /** Older above-ceiling holds released the original claim and still need their exact counter evidence. */
+    public static function testCapacityHold(Operation $op): bool
+    {
+        return in_array($op->safe_code, self::TEST_CAPACITY_CODES, true)
+            && ($op->safe_code !== 'above_spend_limit' || !$op->acquisitionAttempt()?->hasOriginalClaim());
+    }
+
     /** Preflight holds that keep their unsent claim for a later release. */
     public const UNSENT_HOLDS=[...self::TEST_CAPACITY_CODES,'pre_send_interrupted','seal_authority_invalid','claim_authority_invalid',
         'nameservers_required','write_acceptance_required','write_rate_limited','registry_details_unsupported','processing','write_disabled',
@@ -211,7 +218,7 @@ final class AcquisitionRetryProof
     public static function unsentHoldRetryable(Operation $op): bool
     {
         $lock = DB::transactionLevel() > 0;
-        if (in_array($op->safe_code, self::TEST_CAPACITY_CODES, true)) { return self::currentTestRefusal($op, $lock) !== null; }
+        if (self::testCapacityHold($op)) { return self::currentTestRefusal($op, $lock) !== null; }
         if ($op->state !== 'held' || !in_array($op->safe_code, self::UNSENT_HOLDS, true)
             || $op->completed_at !== null
             || !RefundProof::registrarUnattempted($op, allowClaim: true) || !self::unsealed($op)) {

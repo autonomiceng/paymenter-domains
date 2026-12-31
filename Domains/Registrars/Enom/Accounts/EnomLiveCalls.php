@@ -18,12 +18,16 @@ final class EnomLiveCalls
     public static function reserve(AccountBinding $b,CallConsumer $consumer,?Money $cost=null): string
     {OperationClaims::outside();return self::refusing(static fn():string=>self::reservations()->reserve($b,$consumer,$cost),$consumer);}
     /** A reservation that can't be made is the typed refusal of a call that was never sent. A used-up share stays the caller's deferral. */
-    private static function refusing(\Closure $reserve,?CallConsumer $consumer=null): string
+    private static function refusing(\Closure $reserve,CallConsumer $consumer): string
     {
         try{return $reserve();}catch(ReadDeferred|\PDOException $error){throw $error;}
-        catch(CallRefused $limit){
-            if($limit->aboveCeiling&&in_array($consumer,[CallConsumer::Registration,CallConsumer::Transfer],true)){EnomPurchaseSend::refuse('above_spend_limit');}
-            EnomPurchaseSend::refuse($limit->spend?'over_spend':($limit->dailyCap===null?'send_check':'over_limit'),$limit->dailyCap);}catch(\Throwable){EnomPurchaseSend::refuse();}
+        catch (CallRefused $refusal) {
+            // A registration, transfer or renewal keeps the same cause from preflight through reservation.
+            if ($refusal->limit !== null && in_array($consumer, [CallConsumer::Registration, CallConsumer::Transfer, CallConsumer::Renewal], true)) {
+                throw $refusal;
+            }
+            EnomPurchaseSend::refuse($refusal->dailyCap !== null ? 'over_limit' : ($refusal->limit ? 'over_spend' : 'send_check'), $refusal->dailyCap);
+        } catch (\Throwable) { EnomPurchaseSend::refuse(); }
     }
     public static function read(string $uid, ReadCommand $command, CallConsumer $consumer): string
     {
@@ -33,6 +37,6 @@ final class EnomLiveCalls
         // A listed login is held to its entry: through its account, or by itself before an account holds it.
         $holder=Account::where('identity_fingerprint',Account::identity('enom','live',$uid))->first();
         return self::refusing(static fn():string=>$holder!==null?self::reservations()->reserve(AccountBindings::binding($holder),$consumer)
-            :CallReservations::reserveLogin('enom',$uid,EnomLive::entry($uid),$consumer));
+            :CallReservations::reserveLogin('enom',$uid,EnomLive::entry($uid),$consumer),$consumer);
     }
 }

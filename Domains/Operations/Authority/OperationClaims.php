@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\{
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{
     BalanceRetries, BalanceRetry, RuntimeIneligible, RuntimeReason,
 };
-use Paymenter\Extensions\Servers\Domains\Registrars\{SendFailure, Dispatch\Profiles};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\DailyLimit, SendFailure, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
     ContactProfileHold, ContactRecovery, ContactStepRetries, PriceHoldRetries, RegistrationCompletion,
@@ -388,7 +388,7 @@ final class OperationClaims
     }
 
     /** Post-send bookkeeping needs only domain and operation locks. An open pre-seal wait also takes financial locks. */
-    public function finish(Operation $claimed, ?DriverResult $result = null, ?string $holdReason = null, ?Money $holdCost = null, bool $locallyUnsent = false, ?SendFailure $failure = null, ?array $read = null): Operation
+    public function finish(Operation $claimed, ?DriverResult $result = null, DailyLimit|string|null $holdReason = null, ?Money $holdCost = null, bool $locallyUnsent = false, ?SendFailure $failure = null, ?array $read = null): Operation
     {
         self::outside();
         $checkCutoff = AcquisitionRetryProof::unsealed($claimed) && AcquisitionResult::continuation($claimed)?->deadlineAt !== null;
@@ -408,6 +408,9 @@ final class OperationClaims
             $expired = $late || Operations::claimEnded($op, $now);
             if (!$sealed && !$expired) {
                 $reason = $holdReason ?? 'pre_send_interrupted';
+                if ($reason instanceof DailyLimit) {
+                    $reason = ExecutionWindow::pastTransferCutoff($op, $now) ? 'transfer_setup_review_required' : $reason->value;
+                }
                 AcquisitionResult::holdPreSeal($op, $worker, $reason, $this->attempts, $read);
                 if ($op->state === 'held') {
                     self::recordHold($op, $now, $holdCost, $reason === 'registrar_balance_insufficient');
@@ -526,7 +529,7 @@ final class OperationClaims
     /** Record the counter refusal, or leave completion to the caller when the sealed purchase lacks physical no-send proof. */
     public function holdTestCallCap(Operation $claimed, string $cause = 'send_check'): ?Operation
     {
-        return $this->locked((int)$claimed->id,function($op,$domain,$all,$funding,$server,$account)use($claimed, $cause):?Operation {
+        return $this->locked((int)$claimed->id,function($op) use ($claimed, $cause):?Operation {
             $worker = AcquisitionAttempt::lockedClaim($op, $claimed);
             if ($worker === null || AcquisitionAttempt::key($op->action) === null) { return $op; }
             $attempt = $op->acquisitionAttempt();
@@ -540,16 +543,11 @@ final class OperationClaims
             $continuation = AcquisitionResult::continuation($op, true);
             $now = $this->clock->now();
             if (!$sealed && AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $worker) !== AcquisitionAuthority::FUNDS_PROCEED) { return $op; }
-            // Live reserves calls and spend before sealing. Keep the original funding for a fresh preflight.
-            $limit = !$sealed && $account->environment === 'live'
-                && Profiles::of($op->registrar_key)?->reportsDailyPurchaseLimits
-                ? BalanceRetries::DAILY_LIMITS[$cause] ?? null : null;
-            $retry = $limit !== null || ($continuation->lane === AcquisitionLane::BalancePurchase && $cause !== 'above_spend_limit');
-            return $this->refuseTestCapacity($op, $worker->token, $now, $retry, $cause, $limit);
+            return $this->refuseTestCapacity($op, $worker->token, $now, $continuation->lane === AcquisitionLane::BalancePurchase, $cause);
         });
     }
 
-    private function refuseTestCapacity(Operation $op, AttemptToken $token, \DateTimeImmutable $now, bool $balance, string $cause, ?string $limit): Operation
+    private function refuseTestCapacity(Operation $op, AttemptToken $token, \DateTimeImmutable $now, bool $balance, string $cause): Operation
     {
         $attempt = $op->acquisitionAttempt();
         $sealed = $attempt->sealed();
@@ -561,9 +559,7 @@ final class OperationClaims
         $op->reloadAcquisitionAttempt();
         $reason = match (true) {
             ExecutionWindow::pastTransferCutoff($op, $now) => 'transfer_setup_review_required',
-            $limit !== null => $limit,
             $balance => 'write_rate_limited',
-            $cause === 'above_spend_limit' => $cause,
             $op->action === 'transfer' => 'enom_test_transfer_call_cap',
             default => 'enom_test_call_cap',
         };
