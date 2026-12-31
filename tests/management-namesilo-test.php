@@ -28,6 +28,17 @@ $ms->profiles['726']=['email'=>$owners->operation($d)->payload['contacts']['regi
 $management->run($pending->id,$driver);
 same([],$writes(),'An earlier admin never receives the code');
 same('rejected',$pending->fresh()->state,'The request ends without a send');
+// A later sync can fail to read the admin email even after the wait has ended.
+$clock->instant=$clock->now()->modify('+11 minutes');
+Carbon\Carbon::setTestNow($clock->instant); Carbon\CarbonImmutable::setTestNow($clock->instant);
+$sync=static function(array $contacts)use($d,$driver,$clock,$owners):array {
+    ObservationRecords::save($d->fresh(),['settings'=>['contacts'=>$contacts]],$clock->now(),$driver->observationCapabilities());
+    return $owners->present($d->fresh())->management['auth_code_email'];
+};
+$unknown=$sync(['state'=>'unknown','facts'=>[]]);
+same([true,false],[$unknown['progress']['emailChanged']??false,isset($unknown['digest'])],'A failed sync cannot restore the rejected admin address');
+$blank=$sync(['state'=>'partial','facts'=>['contacts'=>['admin'=>['email_address'=>'']]]]);
+same(true,$blank['missingEmail']??false,'A confirmed blank address replaces the warning');
 [$d,$driver,$original]=$holding('baseline');
 staffPanel(); $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
 $ms->ids=['administrative'=>'725'];

@@ -82,8 +82,8 @@ final readonly class AuthCodeRecipient
 
     public static function checkedSince(Domain $domain, \DateTimeInterface $when): bool
     {
-        [, $at] = self::observed($domain, Profiles::of($domain->registrar_key)?->authCodeTo ?? 'registrant');
-        return $at !== null && new \DateTimeImmutable($at) > $when;
+        [$email, $at] = self::observed($domain, Profiles::of($domain->registrar_key)?->authCodeTo ?? 'registrant');
+        return $email !== null && $at !== null && new \DateTimeImmutable($at) > $when;
     }
 
     public static function digest(string $address): string

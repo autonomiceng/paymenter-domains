@@ -38,6 +38,12 @@ same([[$payment,$return],$before+1250,1],[$history(),$cash(),count(MoneyFacts::l
 $refunds->creditRejected($renewal->id);
 same([[$payment,$return],$before+1250,$late],[$history(),$cash(),MoneyFacts::returnRecords($renewal->fresh())],'Replay preserves the actual late payment return and Credit');
 same([[],[['action'=>'renew','card'=>0,'credit'=>1250]]],[domainHistory($d,Reader::Customer,'renew'),array_column(domainHistory($d,Reader::Customer,'refund'),'facts')],'The closed renewal did nothing, and its late money went to account credit');
+$entry=domainHistory($d,Reader::Customer,'refund')[0];
+foreach (['123-ABC'=>'Invoice 123-ABC','INV-123'=>'INV-123'] as $number=>$label) {
+    $entry['invoice']=[$number,route('invoices.show',$creditInvoice)];
+    $html=view('domains::components.history',['entries'=>[$entry],'shown'=>1])->render();
+    same($label,storefrontDom($html)->evaluate('string(//a[@class="domains-a"])'),'History gives the invoice link a clear name');
+}
 // The customer reads the registrar without its name: a capital where the words stand alone, none inside a sentence.
 $words=new \Paymenter\Extensions\Servers\Domains\Holding\History\HistoryWords('enom','the registrar');
 $line=static fn(string $outcome):string=>(string)$words->lines('nameservers',$outcome,['to'=>[]],false)[0];

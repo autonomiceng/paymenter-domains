@@ -108,6 +108,7 @@ final class DomainManagement
                 throw $error;
             } catch (\DomainException|\RuntimeException $error) {
                 if ($r->action !== 'auth_code_email') { throw $error; }
+                UnexpectedError::log($error, 'customer change', $id);
                 throw new ManagementStopped(AuthCodeRecipient::UNREAD);
             }
             $records = $driver->preparedRecords();
