@@ -319,13 +319,16 @@ Only the normal recovery or staff decision can authorize a replacement. A later 
 include any new bill and the credit that could pay it.
 
 Show every entry in `invoices`, including earlier cycles. Each identifies its term, base expiry,
-status, due day, total, balance and payments in progress. Amounts are minor units of the named
+status, due day, total, balance and payments in progress. `payment_state` is `processing`,
+`checking` or `reviewing` while an unpaid balance awaits a payment result, and null otherwise.
+Show that state in place of Unpaid and leave out prompts to pay. A card payment can be in
+flight before any transaction appears in `processing`. Amounts are minor units of the named
 currency. Off can `cancel` the invoice and request, `close_request` for an already cancelled bill,
 or `keep_processing` until the payment succeeds or fails. Payment can still renew the domain.
 A failed payment can leave the bill eligible for cleanup. `unchanged` leaves an obligation alone.
 `stop_auto_pay` gives the amount, Unix time and retry flag of a scheduled charge that will stop.
-An open payment requiring a cancellation, partial payment or uncertain charge needs the domain
-page. Preview and submit use the same locked payment checks. Neither can send a cancellation.
+An Off approval that cannot close or safely keep a bill needs the domain page. Preview and submit
+use the same locked payment checks. Neither can send a cancellation.
 
 A confirmation includes `event_id` and the saved `enabled` value. A repeat or later status call
 returns that choice even if the owner has changed it since. `already_set` requires no action.

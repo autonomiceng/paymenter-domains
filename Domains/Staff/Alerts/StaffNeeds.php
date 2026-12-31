@@ -2,12 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Alerts;
-use App\Models\Server;
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 
@@ -37,20 +38,29 @@ final class StaffNeeds
     public static function read(): array
     {
         $now = app(Clock::class)->now()->getTimestamp(); $rows = [];
-        $accounts = Account::query()->orderBy('server_id')->get();
-        $names = Server::whereIn('id', $accounts->pluck('server_id'))->pluck('name', 'id');
+        $accounts = AccountFacts::accountsQuery()
+            ->leftJoin('domains_read_budgets as budget', 'budget.server_id', '=', 'domains_accounts.server_id')
+            ->addSelect('budget.login_refused', 'budget.login_refused_at', 'budget.down_since', 'budget.down_until')
+            ->selectSub(DB::table(Audit::TABLE)->select('kind')->where('subject_type', 'account')
+                ->whereColumn('subject_id', 'domains_accounts.id')->where('kind', 'not like', 'cold:%')
+                ->orderByDesc('id')->limit(1), 'balance_notice')
+            ->orderBy('domains_accounts.server_id')->get();
         $waiting = self::waiting();
+        $facts = static function () use ($accounts): AccountFacts {
+            static $read = null;
+            return $read ??= AccountFacts::fromJoinedAccounts($accounts);
+        };
         foreach ($accounts as $account) {
             $server = (int) $account->server_id;
             [$funds, $other] = $waiting[$server."\0".$account->account_fingerprint] ?? [0, 0];
             $row = static fn (string $code, int $count, ?int $since = null): array => ['code' => $code, 'key' => $code.':'.$server, 'server' => $server,
-                'account' => (string) ($names[$server] ?? ''), 'registrar' => Accounts::displayName((string) $account->registrar_key) ?? 'the registrar',
+                'account' => (string) ($account->server_name ?? ''), 'registrar' => Accounts::displayName((string) $account->registrar_key) ?? 'the registrar',
                 'count' => $count, 'since' => $since, 'url' => route(BalanceRetries::ACCOUNT_PAGE, ['account' => $server])];
             // One cause stops every request of the account, so only the first is named: the next one shows once it is fixed.
-            $stopped = $funds + $other > 0 ? self::stopped($account, $now) : null;
+            $stopped = $funds + $other > 0 ? self::stopped($account, $now, $facts) : null;
             if ($stopped !== null) { $rows[] = $row($stopped[0], $funds + $other, $stopped[1]); }
             elseif ($funds > 0) { $rows[] = $row(self::FUNDS, $funds); }
-            elseif (Audit::rows('account', (int) $account->id, null, 1)->contains(static fn ($notice) => in_array($notice->kind, ['notice_open', 'notice_accepted'], true))) {
+            elseif (in_array($account->balance_notice, ['notice_open', 'notice_accepted'], true)) {
                 $rows[] = $row(self::LOW_BALANCE, 0);
             }
         }
@@ -58,13 +68,16 @@ final class StaffNeeds
     }
 
     /** @return ?array{string,?int} why this account sends nothing, and since when if that was saved */
-    private static function stopped(Account $account, int $now): ?array
+    private static function stopped(Account $account, int $now, \Closure $facts): ?array
     {
-        $server = (int) $account->server_id;
-        if (AccountReadBudget::loginRefused($server) !== null) { return [self::LOGIN_REFUSED, AccountReadBudget::lastRefused($server)]; }
-        $down = AccountReadBudget::down($server);
-        if ($down !== null && $now - $down['since'] >= self::SILENT_AFTER) { return [self::SILENT, $down['since']]; }
-        return $account->processing_enabled ? null : [self::REQUESTS_OFF, null];
+        if ($account->login_refused !== null) {
+            return [self::LOGIN_REFUSED, $account->login_refused_at === null ? null : (int) $account->login_refused_at];
+        }
+        $since = (int) $account->down_since;
+        if ((int) $account->down_until > 0 && $now - $since >= self::SILENT_AFTER) { return [self::SILENT, $since]; }
+        $saved = (bool) $account->getRawOriginal('processing_enabled');
+        $approval = $saved && $account->environment === Environment::Live->value ? $facts() : null;
+        return Accounts::sends($account, $saved, $approval) ? null : [self::REQUESTS_OFF, null];
     }
 
     /** Paid, unsent requests of every account in one read. @return array<string,array{int,int}> waiting for funds, and for the account to send */

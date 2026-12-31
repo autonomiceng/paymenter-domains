@@ -6,6 +6,10 @@ require __DIR__.'/Support/dns-template.php';
 use Illuminate\Support\Facades\{Auth,Route};
 use Livewire\Livewire;
 use Filament\Facades\Filament;
+use Filament\Support\Facades\FilamentView;
+use Filament\View\PanelsRenderHook;
+use Illuminate\Http\Request;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffStyles;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{DnsResolver,DomainSettings,RegistrarSetup,WhatYouSell};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{RoutingProfileResource,TldResource};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -19,5 +23,21 @@ $viewer=staffUser([Staff::VIEW,Writes::VIEW]);$manager=staffUser([Staff::VIEW,Wr
 Livewire::actingAs(staffUser([]))->test(DomainSettings::class)->assertForbidden();
 Livewire::actingAs(staffUser([]))->test(DnsResolver::class)->assertForbidden();
 Livewire::actingAs(staffUser([Staff::VIEW]))->test(DnsResolver::class)->assertRedirect(DomainSettings::getUrl());
+
+StaffStyles::boot();
+$style = (string) FilamentView::renderHook(PanelsRenderHook::STYLES_AFTER);
+$dom = new DOMDocument();
+@$dom->loadHTML($style);
+$links = (new DOMXPath($dom))->query('//link[@rel="stylesheet"]');
+same(1, $links->length, 'The staff sheet is linked once');
+same(0, $dom->getElementsByTagName('style')->length, 'The staff sheet uses a cacheable resource');
+$asset = app('router')->dispatch(Request::create($links->item(0)->getAttribute('href')));
+same(200, $asset->getStatusCode(), 'The staff stylesheet URL works without a session');
+expect(str_starts_with($asset->headers->get('Content-Type'), 'text/css'), 'The stylesheet is served as CSS');
+foreach (['public', 'immutable', 'max-age=31536000'] as $directive) {
+    expect(str_contains($asset->headers->get('Cache-Control'), $directive), 'The versioned sheet is cached: '.$directive);
+}
+expect($asset->getContent() !== '' && str_contains($links->item(0)->getAttribute('href'), hash('sha256', $asset->getContent())),
+    'The stylesheet URL changes when its served bytes change');
 
 $nativeSuccessful=true; echo "Staff settings pages refuse staff without rights.\n";

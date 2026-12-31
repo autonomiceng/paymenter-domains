@@ -1,7 +1,10 @@
 <?php
 // Adapted from Enom 444f31c routes/web.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 use Illuminate\Support\Facades\Route;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffStyles;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController as Storefront;
+Route::get('/domains/assets/staff-{version}.css', [StaffStyles::class, 'asset'])
+    ->where('version', '[a-f0-9]{64}')->name('domains.assets.staff');
 // Runtime owns registration and the singleton native admission hooks.
 Route::middleware(['web','auth'])->group(function():void {
     Route::get('/domains/cart/{item}/edit',[\Paymenter\Extensions\Servers\Domains\Http\Controllers\CartEditController::class,'edit'])->whereNumber('item')->name('domains.cart.edit');

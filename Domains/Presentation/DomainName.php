@@ -6,6 +6,11 @@ use Illuminate\Support\HtmlString;
 /** A domain name that wraps after dots and hyphens, not inside a label. Staff tables keep names on one line instead. */
 final class DomainName
 {
+    public static function styles(): string
+    {
+        return file_get_contents(dirname(__DIR__).'/resources/css/domain-name.css');
+    }
+
     /** Escaped name with a line break opportunity after each dot and hyphen. */
     public static function html(string $name): HtmlString
     {
