@@ -25,6 +25,7 @@ $attempt = static function ($op, string $status) use ($user, &$intents): Invoice
     $intent = ['id'=>$id, 'status'=>$status, 'customer'=>'cus_fixture', 'currency'=>'usd', 'amount'=>$total,
         'amount_received'=>$status === 'succeeded' ? $total : 0, 'metadata'=>['invoice_id'=>(string)$bill->id, 'ae_stripe_gateway'=>'1']];
     $intents[$id] = $intent;
+    if ($status === 'succeeded') { $intents[$id]['latest_charge'] = pairedCharge($intent); }
     Attempt::admit($user, $bill, ['key'=>'checkout_'.$bill->id, 'intent_id'=>$id, 'customer'=>'cus_fixture',
         'amount_minor'=>$total, 'agreement_id'=>null, 'request'=>$intent]);
     same(0, $bill->transactions()->count(), 'No native payment yet');

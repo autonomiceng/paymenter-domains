@@ -7,7 +7,7 @@ use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\{AuthCodeRecipient, SavedContacts};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{EntryDeadline, RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\CallConsumer};
@@ -51,7 +51,7 @@ trait ManagementRequests
         } catch (\Exception $error) { UnexpectedError::log($error, 'change check', (int)$seed->id); $refused ??= $error->getMessage(); return []; }
     }
     private function emailCooling(array $l): bool
-    { return $l['operations']->contains(fn($op)=>$op->action==='auth_code_email'&&(in_array($op->state,['queued','succeeded','uncertain'],true)||Operations::worker($op)!==null)&&ManagementProgress::emailAgain($op)>$this->clock->now()); }
+    { return $l['operations']->contains(fn($op)=>$op->action==='auth_code_email'&&($op->safe_code===AuthCodeRecipient::DIFFERENT||in_array($op->state,['queued','succeeded','uncertain'],true)||Operations::worker($op)!==null)&&ManagementProgress::emailAgain($op)>$this->clock->now()); }
     public function request(User $actor, int $id, string $action, #[\SensitiveParameter] array $payload, string $nonce,
         ManagementProtocol $driver, string $reason = 'owner_request', ?string $correction = null, ?array $recordIdentity = null, ?string $contactsDigest = null, ?string $observedDigest = null, ?CheckedDnsChange $checked = null): Operation
     {
@@ -83,6 +83,10 @@ trait ManagementRequests
             if ($recordIdentity!==null && $recordIdentity!==[ObservationRecords::identity($d),OwnerRecords::forDomain($d)[$action.'_digest']??null]) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
             $clean = $driver->validate($action, $payload, $d->domain);
             $clean = $driver->freeze($key, $d->domain, $action, $clean, (int) $d->id);
+            if ($action === 'auth_code_email') {
+                $recipient = AuthCodeRecipient::for($d, SavedContacts::contacts($d, $l['operations']), $l['user']);
+                $clean = $recipient->approve($d, $payload, (int)$actor->id !== (int)$d->user_id);
+            }
             $checked?->requireCurrent($d, $clean, (int)$actor->id);
             if ($correction !== null) { ManagementCorrections::require($l, $action, $clean, $correction); }
             $old = $l['operations']->firstWhere('operation_key', $key);

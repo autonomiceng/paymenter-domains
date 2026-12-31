@@ -37,6 +37,15 @@ $holderPrice=(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\Holder
 $acquisition=$stopped->only(['catalogue_intent']);$stopped->update(tldColumns(['register_enabled'=>false,'transfer_enabled'=>false],$stopped));
 activeFixtureRepublish($fixturePorts,$fixtureClock,$stopped->id,$clock->now());
 same($holderPrice,(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing())->renewal($d,'USD',$clock->now())->retail,'New-sales stop keeps the holder renewal price');
+Cache::flush();
+$failed=$submit($d,$driver,'auth_code_email');
+$warnings=[];
+Illuminate\Support\Facades\Log::listen(static function($entry)use(&$warnings,$failed):void {
+    if ($entry->level==='warning' && ($entry->context['record']??null)===$failed->id) { $warnings[]=$entry->context; }
+});
+$state->during=static fn()=>throw new Paymenter\Extensions\Servers\Domains\Registrars\SendFailure('timeout',1000);
+same('auth_email_unread',$management->run($failed->id,$driver)->safe_code,'A failed check closes unsent');
+same(['timeout'],array_column($warnings,'kind'),'The failed check logs the transport cause once');
 Cache::flush();$email=$submit($d,$driver,'auth_code_email');same('auth_email_accepted',$management->run($email->id,$driver)->safe_code,'domain.auth-code: Email accepted distinct from delivery');commerceReject(fn()=>$submit($d,$driver,'auth_code_email'));
 $stopped->update($acquisition);activeFixtureRepublish($fixturePorts,$fixtureClock,$stopped->id,$clock->now());
 [$d,$driver]=$holding(placeholderComFixtureName('manage-unknown-placeholder.com'));$state->fault='SetRegLock';$op=$submit($d,$driver,'lock',['locked'=>false]);same('uncertain',$management->run($op->id,$driver)->state,'Malformed write and unmatched readback uncertain');$nativeBeforeReplay=nativeFinancialSnapshot($op);

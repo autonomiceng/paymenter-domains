@@ -65,6 +65,7 @@ $capture=static function(Invoice $bill)use(&$intent,&$sent,$gateway,$preflight):
     $amount=PricingRule::minor($bill->total);
     $intent=['id'=>'pi_nativeRefund'.$bill->id,'status'=>'succeeded','amount'=>$amount,'amount_received'=>$amount,'currency'=>'usd',
         'customer'=>'cus_nativeRefund','metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1']];
+    $intent['latest_charge'] = pairedCharge($intent);
     $body=json_encode(['api_version'=>Paymenter\Extensions\Gateways\AeStripe\StripeRequest::API_VERSION,
         'type'=>'payment_intent.succeeded','data'=>['object'=>$intent]],JSON_THROW_ON_ERROR);
     $time=time();$signature=hash_hmac('sha256',$time.'.'.$body,'synthetic-pair-signature');
@@ -72,7 +73,6 @@ $capture=static function(Invoice $bill)use(&$intent,&$sent,$gateway,$preflight):
     $preflight->supported=false;
     same(200,$gateway->webhook($request)->getStatusCode(),'Gateway captures the domain payment');
     $preflight->supported=true;
-    $intent['latest_charge']=['id'=>'ch_nativeRefund'.$bill->id,'amount_refunded'=>0,'disputed'=>false];
     return $bill->transactions()->sole();
 };
 $amount=PricingRule::minor($bill->total);

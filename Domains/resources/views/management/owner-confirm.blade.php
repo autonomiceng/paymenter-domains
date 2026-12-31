@@ -11,6 +11,15 @@
 </dl>
 @endif
 @if ($risk)<p id="{{ $confirmId }}-risk">{{ $risk }}</p>@endif
+@isset($confirmEmail)
+<p><label class="domains-label" for="contact-email">Email</label>
+<input class="domains-input" type="email" name="contact_email" id="contact-email" required maxlength="254" autocomplete="off"></p>
+@if ($sheet->action('contacts') === 'contacts')
+<p>Not yours, or not sure? <a class="domains-a" data-dialog-open href="{{ $show }}?edit=contacts#edit-contacts">Edit contacts</a></p>
+@elseif ($support ?? null)
+<p>Not yours, or not sure? @include('domains::partials.contact-support')</p>
+@endif
+@endisset
 @php($dismiss = $dismiss ?? ($button === null ? 'Close' : 'Cancel'))
 <div class="domains-buttons">
 @if ($open ?? false)<a class="domains-btn domains-btn--secondary" href="{{ $cancel }}">{{ $dismiss }}</a>@else<button type="button" class="domains-btn domains-btn--secondary" data-confirm-cancel>{{ $dismiss }}</button>@endif

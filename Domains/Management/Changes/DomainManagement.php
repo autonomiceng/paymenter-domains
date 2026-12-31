@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarRegistry};
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\AuthCodeRecipient;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\{Disposition, PrivacyMode, RequestBudget, RequestContext, RequestOrigin, Support};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ContactCheck;
@@ -97,7 +98,19 @@ final class DomainManagement
             });
             $ctx = new RequestContext($r->binding, self::consumer($op), $origin, $deadline, new RequestBudget(self::MANAGEMENT_CALLS), $this->clock, Runtime::limiter());
             $driver->preparedRecords();
-            $prepared = $driver->prepare($r, $ctx);
+            // Older requests have no confirmed address. Nothing has been compared or sent.
+            if ($r->action === 'auth_code_email' && empty($r->payload()['recipient_digest'])) {
+                throw new ManagementStopped(AuthCodeRecipient::UNCHECKED);
+            }
+            try {
+                $prepared = $driver->prepare($r, $ctx);
+            } catch (ManagementStopped|ReadDeferred|WriteHeld $error) {
+                throw $error;
+            } catch (\DomainException|\RuntimeException $error) {
+                if ($r->action !== 'auth_code_email') { throw $error; }
+                UnexpectedError::log($error, 'customer change', $id);
+                throw new ManagementStopped(AuthCodeRecipient::UNREAD);
+            }
             $records = $driver->preparedRecords();
             [$r, $stamp, $evidence] = $this->locked($seed, $id, $driver, function ($l, $op) use ($prepared, $driver, $stamp, $records, $token): array {
                 if (isset($op->policy['management']['checked_dns'])) { CheckedDnsChange::requireHolding($l['domain'], $op->policy['management']['checked_dns'], (int)$op->authorized_by); }

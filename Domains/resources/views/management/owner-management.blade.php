@@ -58,7 +58,7 @@
 @continue($section === null && !($cap === 'nameservers' && $domain->syncPaused))
 <x-domains::customer.settings-row :id="$cap" :label="$label" :help="array_key_exists($cap, \Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::SECTIONS)" :pending="!($section['progress']['unknown'] ?? false) && ($section['progress']['pending'] ?? false)" :opens="$action">
 <x-slot:status>@if (!$display && $familyLabel && !$departurePaused && !(($places || ($section['family']['moving'] ?? false)) && $familyState === 'unsupported'))@include('domains::management.record-family-status',['family'=>$section['family']])@endif
-@if ($cap !== 'forwarding' && !$privacyUnknown && !$privacyRefused && !$departurePaused && !$met && ($section['progress'] ?? null) && !$section['progress']['pending'] && !($section['progress']['accepted'] ?? false))<span @class(['domains-sub', 'domains-tone-text-err' => ($section['progress']['tone'] ?? null) === 'err']) role="status">{{ $section['progress']['text'] }}@if ($section['progress']['support'] ?? false)@include('domains::partials.contact-support', ['before' => ' '])@endif</span>@endif</x-slot:status>
+@if ($cap !== 'forwarding' && !($section['progress']['emailStopped'] ?? false) && !$privacyUnknown && !$privacyRefused && !$departurePaused && !$met && ($section['progress'] ?? null) && !$section['progress']['pending'] && !($section['progress']['accepted'] ?? false))<span @class(['domains-sub', 'domains-tone-text-err' => ($section['progress']['tone'] ?? null) === 'err']) role="status">{{ $section['progress']['text'] }}@if ($section['progress']['support'] ?? false)@include('domains::partials.contact-support', ['before' => ' '])@endif</span>@endif</x-slot:status>
 @if ($cap === 'forwarding')
 @php
     $p = $section['progress'] ?? [];
@@ -113,7 +113,7 @@
 </span>
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-label="Edit {{ $label }}" aria-disabled="true" aria-describedby="departure-dns-stopped">Edit</button></span>
 @elseif ($departurePaused)
-<span class="domains-row__v">@if ($cap === 'nameservers' && !$servers){{ $value::state($st::CouldntRead, $customer) }}@elseif ($cap === 'nameservers')@include('domains::management.nameserver-list', ['servers' => $servers])@elseif ($cap === 'contacts'){{ $registrant['name'] ?? $onFile ?? 'Not read yet' }}@if ($registrant)<span class="domains-sub">{{ $registrant['email'] }}</span>@endif @elseif ($cap === 'glue')@include('domains::management.nameserver-list', ['servers' => array_keys($glue), 'addresses' => $glue])@elseif ($cap === 'auth_code_email')@include('domains::management.auth-code-route')@else{{ $pausedState === null ? $value::state($st::NotReadYet, $customer) : $value::plain($pausedState ? $plain::On : $plain::Off) }}@endif</span>
+<span class="domains-row__v">@if ($cap === 'nameservers' && !$servers){{ $value::state($st::CouldntRead, $customer) }}@elseif ($cap === 'nameservers')@include('domains::management.nameserver-list', ['servers' => $servers])@elseif ($cap === 'contacts'){{ $registrant['name'] ?? $onFile ?? 'Not read yet' }}@if ($registrant)<span class="domains-sub">{{ $section['differentEmail'] ?? $registrant['email'] }}</span>@endif @elseif ($cap === 'glue')@include('domains::management.nameserver-list', ['servers' => array_keys($glue), 'addresses' => $glue])@elseif ($cap === 'auth_code_email')@include('domains::management.auth-code-route')@else{{ $pausedState === null ? $value::state($st::NotReadYet, $customer) : $value::plain($pausedState ? $plain::On : $plain::Off) }}@endif</span>
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-pause">{{ match($cap) { 'lock' => $state === true ? 'Turn off' : 'Turn on', 'auth_code_email' => 'Email code', 'ds' => 'Add DS record', default => 'Edit' } }}</button></span>
 @elseif ($cap === 'dns' && ($section['family']['moving'] ?? false))
 {{-- A nameserver change on its way: nobody knows yet who answers, and the row opens nothing (DomainPage::sheet). --}}
@@ -156,9 +156,18 @@
 @elseif ($cap === 'lock' || $cap === 'privacy')
 <span class="domains-row__v">@if ($state === null)@if ($initial){{ $value::state($st::Checking, $customer) }}@else <x-domains::customer.unread :cause="$waits" />@endif@else{{ $value::plain($state ? $plain::On : $plain::Off) }}@endif@if ($state === false && isset($section['transferOutDate'])) <span class="domains-sub">You can transfer out from {{ $section['transferOutDate'] }}.</span>@endif</span>
 @elseif ($cap === 'contacts')
-<span class="domains-row__v">@if ($domain->missingContacts){{ $value::state($st::ActionRequired, $customer, \Paymenter\Extensions\Servers\Domains\Presentation\MissingContacts::text($domain->missingContacts)) }}@elseif ($registrant){{ $registrant['name'] }} <span class="domains-sub">{{ $registrant['email'] }}</span>@elseif ($onFile){{ $onFile }}@elseif ($initial){{ $value::state($st::Checking, $customer) }}@else {{ $value::state($st::NotSet, $customer) }}@endif</span>
+<span class="domains-row__v">@if ($domain->missingContacts){{ $value::state($st::ActionRequired, $customer, \Paymenter\Extensions\Servers\Domains\Presentation\MissingContacts::text($domain->missingContacts)) }}@elseif ($registrant){{ $registrant['name'] }} <span class="domains-sub">{{ $section['differentEmail'] ?? $registrant['email'] }}</span>@elseif ($onFile){{ $onFile }}@elseif ($familyState === 'unknown')@elseif ($initial){{ $value::state($st::Checking, $customer) }}@else {{ $value::state($st::NotSet, $customer) }}@endif</span>
 @elseif ($cap === 'auth_code_email')
-<span class="domains-row__v"><span class="domains-card__v">@include('domains::management.auth-code-route')</span>@if ($section['progress']['accepted'] ?? false) <span class="domains-sub" role="status">{{ $section['progress']['text'] }}</span>@endif @if (isset($section['progress']['again'])) <span class="domains-sub">{{ \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::EMAIL_AGAIN }}@include('domains::partials.moment', ['at' => $section['progress']['again']]).</span>@endif </span>
+@php $progress = $section['progress'] ?? []; @endphp
+<span class="domains-row__v">
+<span class="domains-card__v">@include('domains::management.auth-code-route')</span>
+@if ($progress['emailStopped'] ?? false)
+<span class="domains-sub" role="status">{{ $progress['text'] }}@isset($progress['again']) Try again after @include('domains::partials.moment', ['at' => $progress['again']])@if ($sheet->action('contacts') === 'contacts'), or <a class="domains-a" data-dialog-open href="{{ $show }}?edit=contacts#edit-contacts">edit contacts</a>@endif.@endisset</span>
+@elseif ($progress['accepted'] ?? false)
+<span class="domains-sub" role="status">{{ $progress['text'] }}</span>
+@isset($progress['again'])<span class="domains-sub">You can ask again after @include('domains::partials.moment', ['at' => $progress['again']]).</span>@endisset
+@endif
+</span>
 @endif
 @if (!$paused)
 @if ($checking && $wait = ['nameservers' => 'Edit', 'contacts' => 'Edit', 'ds' => 'Add DS record', 'lock' => 'Change', 'privacy' => 'Change'][$cap] ?? null)
@@ -244,19 +253,23 @@
 <form method="POST" action="{{ $section['actions'][$action] }}" class="domains-owner-form">
 @include('domains::partials.form-key')
 <input type="hidden" name="opened_contacts_digest" value="{{ $section['digest'] ?? '' }}">
-<p class="domains-hint">{{ !$contactFailed && ($section['form']['account'] ?? false) ? 'Check the details from your account. ' : '' }}Saving replaces all contacts for this domain at the registrar.</p>
-<p class="domains-hint">{{ \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::CONTACTS_RISK }}</p>
+<p class="domains-hint">{{ $section['risk'] ?? \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::CONTACTS_RISK }} {{ !$contactFailed && ($section['form']['account'] ?? false) ? 'Check the details from your account. ' : '' }}Saving replaces all contacts for this domain at the registrar.</p>
 @include('domains::partials.contact', ['prefix' => 'contact', 'values' => $section['form']['contact'] ?? $section['saved'], 'useOld' => $contactFailed, 'errors' => $contactFailed ? $errors : new \Illuminate\Support\ViewErrorBag, 'idPrefix' => $action, 'section' => 'owner-'.$action, 'stateRequired' => $section['staged'], 'limits' => $section['limits'] ?? null])
 @include('domains::management.edit-buttons', ['open' => $editOpen, 'cancel' => $show, 'label' => 'Save'])
 </form>
 @endcomponent
-@elseif ($action === 'auth_code_email')
-<span class="domains-row__a"><button type="submit" form="form-auth_code_email" class="domains-a domains-linkbtn">Email code</button></span>
+@elseif ($cap === 'auth_code_email' && !$domain->redemption)
+@if ($action)
+<span class="domains-row__a"><button type="submit" form="form-auth_code_email" class="domains-a domains-linkbtn" formnovalidate>Email code</button></span>
 <form id="form-auth_code_email" method="POST" action="{{ $section['url'] }}" class="domains-owner-form" data-confirm>
 @include('domains::partials.form-key', ['action' => 'auth_code_email'])
+@isset($section['digest'])<input type="hidden" name="recipient_digest" value="{{ $section['digest'] }}">@endisset
 @include('domains::management.owner-confirm', ['id' => 'auth_code_email', 'open' => $confirmStep === 'auth_code_email', 'cancel' => $show, 'title' => 'Email the auth code?', 'button' => 'Email code', 'tone' => 'primary',
-    'risk' => $section['route']])
+    'risk' => $section['route'], 'confirmEmail' => $section['confirmEmail'] ?? null])
 </form>
+@elseif (($section['missingEmail'] ?? false) || isset($section['progress']['again']))
+<span class="domains-row__a"><button type="button" class="domains-a domains-linkbtn" aria-disabled="true" disabled>Email code</button></span>
+@endif
 @endif
 @endif
 @endif

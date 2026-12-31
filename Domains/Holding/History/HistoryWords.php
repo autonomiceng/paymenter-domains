@@ -78,7 +78,7 @@ final class HistoryWords
             'unsent' => match ($facts['code'] ?? null) {
                 'name_unavailable' => ucfirst($this->registrar).' says the name is taken.', 'premium_name' => 'We don’t sell premium names.',
                 'order_not_supported' => ucfirst($this->registrar).' doesn’t take this order.', 'transfer_code_timeout' => 'The auth code didn’t arrive in time.',
-                default => 'Not sent to '.$this->registrar.'.',
+                default => $kind === 'auth_code_email' ? null : 'Not sent to '.$this->registrar.'.',
             },
             default => null,
         };

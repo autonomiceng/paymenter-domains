@@ -28,6 +28,7 @@ foreach ($orders as $mode => $op) {
     $id = 'pi_fixture'.$bill->id; $total = (int) round($bill->total*100);
     $intents[$id] = ['id'=>$id,'status'=>'succeeded','customer'=>'cus_fixture','currency'=>'usd','amount'=>$total,'amount_received'=>$total,
         'metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1']];
+    $intents[$id]['latest_charge'] = pairedCharge($intents[$id]);
     $deliver('payment_intent.succeeded', $intents[$id]);
     same('paid', $bill->fresh()->status, 'Actual capture funds the order');
     $before = $writer->calls; if ($mode === 'sent') {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\AuthCodeRecipient;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementDeferred, ManagementRequest, ManagementResult, ManagementStopped};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueRecords, OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
@@ -140,6 +141,11 @@ final class Management extends ManagementProtocol
     private function preflight(ManagementRequest $r, RequestContext $c, bool $billing): array
     {
         $this->owned($r,$c); $p=$r->payload(); $a=$r->action;
+        if ($a === 'auth_code_email') {
+            $contacts = Contacts::read($this->get($r, $c, R::Contacts));
+            $email = ($contacts['collected']['registrant'] ?? false) ? $contacts['contacts']['registrant']['email_address'] ?? null : null;
+            AuthCodeRecipient::requireMatch($email, $p['recipient_digest'] ?? null);
+        }
         // The domain can move after the last sync, so the list read here decides whether its DNS host can sign.
         if ($a==='ds_add' && Profile::facts()->unsigned(ManagementRead::nameservers($this->get($r,$c,R::Nameservers)))) { throw new ManagementStopped('ds_unsigned'); }
         if ($a==='forwarding') {

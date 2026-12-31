@@ -4,10 +4,10 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
-use Paymenter\Extensions\Servers\Domains\Presentation\{DsState,StaffTime,TransferNotice};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DsState,TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\{AuthCodeRecipient, SavedContacts};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecordDraft;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
@@ -124,14 +124,18 @@ final readonly class OwnerActionController
             }
             return $this->failed($request,$domain,$action,$messages);
         } catch (\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale) {
+            if ($action === 'auth_code_email') { return $this->failed($request,$domain,$action,['owner_action'=>AuthCodeRecipient::changed($owned).' Try again.']); }
             // Nothing typed is kept, so Edit opens on the current saved details.
             return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale::MESSAGE]);
         } catch (ReadDeferred) {
             return $this->failed($request,$domain,$action,['owner_action'=>ManagementForms::REGISTRAR_BUSY]);
         } catch (\Throwable $error) {
             $failed=$action==='auth_code_email'?'We couldn’t process your request. Try again or contact support.':UnexpectedError::CUSTOMER;
-            $again=$error->getMessage()===ManagementProgress::EMAIL_COOLING?ManagementProgress::for($owned)[$action]['again']??null:null;
-            $refused=match(true){$again!==null=>ManagementProgress::EMAIL_AGAIN.StaffTime::at($again).'.',$action==='auth_code_email'=>$failed,in_array($error->getMessage(),[DsState::UNSIGNED,DsState::KEY_RECORDS],true)=>$error->getMessage(),
+            // The row already gives the retry time in the customer's time zone.
+            if ($action === 'auth_code_email' && $error->getMessage() === ManagementProgress::EMAIL_COOLING) {
+                return redirect(route('domains.domains.show',$domain).'#auth_code_email');
+            }
+            $refused=match(true){$action==='auth_code_email'=>$failed,in_array($error->getMessage(),[DsState::UNSIGNED,DsState::KEY_RECORDS],true)=>$error->getMessage(),
                 default=>'We couldn’t save this change. Check the details and try again. If it keeps happening, contact support.'};
             return $this->failed($request,$domain,$action,['owner_action'=>UnexpectedError::explain($error,'customer '.$action,$domain,$refused,$failed)]);
         }

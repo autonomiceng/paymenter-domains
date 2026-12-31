@@ -33,7 +33,8 @@ use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords,ReadProjection};
-use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\AuthCodeRecipient;
+use Paymenter\Extensions\Servers\Domains\Presentation\{RecordFamilies, StaffTime};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** One domain: its own state in the head, then its sections as rows, with Activity beside them and History as a tab.
@@ -708,10 +709,33 @@ class ViewDomain extends RecordDetailPage
                 return DomainRows::row($label,$fact,[$view],besideAction:true)->named($name,'view_dns');
             }
         }
-        $row=DomainRows::row($label,$fact,$side,$label==='Open invoice'?DomainSlots::invoiceLabel($fact):$fact['label']??self::SHOWN[$label]??null)->named($name,$name===null?null:$this->sheet()->action($name));
+        $email = $label === 'Email auth code';
+        $code = $email ? ($this->managementProgress()['auth_code_email'] ?? []) : [];
+        if ($email && isset($fact['progress'])) {
+            if (($fact['progress']['state'] ?? null) === State::Queued) {
+                $fact['progress']['text'] = 'Not sent yet.';
+            }
+            if ($code['emailChanged'] ?? false) {
+                $fact['value'] = OwnedDomains::authCodeRoute('the '.AuthCodeRecipient::contact($this->getRecord()).'’s address');
+                $fact['progress']['text'] .= ' Use Sync now to read it.';
+            }
+            if (isset($code['again'])) {
+                $fact['progress']['text'] .= ' You can ask again after '.StaffTime::at($code['again']).'.';
+            }
+        }
+        $shown = $label === 'Open invoice' ? DomainSlots::invoiceLabel($fact) : $fact['label'] ?? self::SHOWN[$label] ?? null;
+        $row = DomainRows::row($label, $fact, $side, $shown, besideAction: $email)
+            ->named($name,$name===null?null:$this->sheet()->action($name));
         if ($this->departureSuspected()) { if (in_array($label,['Nameservers','Contacts'],true)) { return $row->blocked('Paused while we check this domain.'); }
             // Phase B: nothing serves registrar DNS once the registry lists another registrar, so Edit is muted.
             if ($stopped!==null) { return $row->blocked($stopped); } if ($label==='Renewal'&&($this->cachedActions['resume']??null)?->isVisible()) { return $row->blocked('Auto-renew can turn on once this domain is back in our registrar account.'); } }
+        if ($label === 'Contacts' && isset($this->edits()['differentEmail']) && !isset($fact['progress'])) {
+            $row->result(Value::warning($this->edits()['differentEmail']));
+        }
+        if ($email && !$side && !$waiting && $this->edits()['authCode'] && ($this->edits()['needsEmail'] || isset($code['again']))) {
+            $reason = $fact['progress']['text'] ?? $fact['value'];
+            return $row->actions(Sheet::button(Action::make('blocked_email')->label('Email code')))->blocked($reason);
+        }
         if (($this->blocked[$label]??false)) {
             if ($this->heldNotice!==null) { $row->blockedBy($this->heldNotice); } else { $row->blocked((string)$this->edits()['held']); }
         }

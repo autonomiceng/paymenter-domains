@@ -92,8 +92,8 @@ $deliver=function(string $type,array $object)use(&$gateway):void {
 $capture=function(Invoice $bill,int $amount,bool $card)use(&$intents,$deliver):int {
     if(!$card){return ExtensionHelper::addPayment($bill,null,PricingRule::decimal($amount),'0.00')->id;}
     $id='pi_fixtureClosure'.$bill->id;$intents[$id]=['id'=>$id,'status'=>'succeeded','customer'=>'cus_fixture','currency'=>'usd','amount'=>$amount,'amount_received'=>$amount,
-        'metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1'],
-        'latest_charge'=>['id'=>'ch_fixtureClosure'.$bill->id,'amount_refunded'=>0,'disputed'=>false]];
+        'metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1']];
+    $intents[$id]['latest_charge'] = pairedCharge($intents[$id]);
     $deliver('payment_intent.succeeded',$intents[$id]);return $bill->transactions()->where('transaction_id',$id)->sole()->id;
 };
 $account=Account::where('server_id',$tlds[0]->server_id)->sole();$binding=AccountBindings::binding($account);$query=new Query($binding,[$tlds[0]->tld],'register');

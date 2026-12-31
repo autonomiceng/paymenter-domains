@@ -19,11 +19,11 @@ use Paymenter\Extensions\Servers\Domains\Renewal\{BillingCalendar, Execution\Ren
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
-    DomainManagement, ManagementNameservers, ManagementProgress, OwnerPorts,
+    DomainManagement, ManagementForms, ManagementNameservers, ManagementProgress, OwnerPorts,
 };
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, SavedContacts};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\{AuthCodeRecipient, ContactDetails, SavedContacts};
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
     AcquisitionSetup, ContactRecovery, NewDomainDns, RegistrationDns,
@@ -57,19 +57,10 @@ final readonly class OwnedDomains
     /** The customer's History, each invoice as [name, link]. */
     public static function history(Domain $d, ?DomainStateInputs $in = null): array
     { return array_map(static fn(array $entry)=>[...$entry,'invoice'=>CustomerValues::invoiceLink($entry['invoice'])],DomainHistory::entries($d,$in??DomainStateInputs::one($d),Reader::Customer)); }
-    /** Where the auth code email goes: the saved address, with whose it is when $whose, or whose alone when none is saved. */
     public static function authCodeRecipient(Domain $d): string
     {
-        $role=Profiles::of($d->registrar_key)?->authCodeTo??'registrant'; $admin=$role==='admin';
-        try { $address=SavedContacts::contacts($d)[$role]['email_address']??null; } catch (\Throwable) { $address=null; }
-        if (!filled($address)) { return $admin?'the admin contact’s email address':'the domain owner’s email address'; }
-        return $address;
-    }
-    /** What to add before the registrar can email the code: the contact it goes to has no email there. */
-    private static function authCodeNeeds(Domain $d, ?array $missing): ?string
-    {
-        $role=Profiles::of($d->registrar_key)?->authCodeTo??'registrant';
-        return in_array('email_address',$missing[$role]??[],true)?'Add the '.($role==='admin'?'admin contact’s':'domain owner’s').' email first.':null;
+        $recipient = AuthCodeRecipient::for($d);
+        return $recipient->address ?? 'the '.$recipient->whose.' email address';
     }
     /** Where the code goes, in the same words on the customer's row and the staff's. */
     public static function authCodeRoute(string $recipient): string { return 'By email to '.$recipient; }
@@ -137,7 +128,31 @@ final readonly class OwnedDomains
         $unavailable=$forms && $d->status==='active' && $service?->status==='active'; $refused=null;
         if ($management && $forms) { ['management'=>$management,'unavailable'=>$unavailable,'refused'=>$refused]=$this->allowedChanges($d,$management,$progressBySetting,$caps); }
         $missing=$forms?SavedContacts::missing($d):null;
-        if (isset($management['auth_code_email'])&&($needs=self::authCodeNeeds($d,$missing))) { $management['auth_code_email']=['actions'=>[],'recipient'=>$needs]+$management['auth_code_email']; }
+        if (isset($management['auth_code_email'])) {
+            $recipient = AuthCodeRecipient::for($d, $contacts);
+            $email = &$management['auth_code_email'];
+            $progress = $progressBySetting['auth_code_email'] ?? [];
+            if ($recipient->savedDiffers() && isset($management['contacts'])) {
+                $management['contacts']['differentEmail'] = 'The registrar has a different email for the '.AuthCodeRecipient::contact($d).'.';
+            }
+            if ($recipient->address !== null) {
+                $email['recipient'] = self::authCodeRoute($recipient->address);
+                $email['route'] = self::authCodeSender($d).' emails it to '.$recipient->address.'.';
+                $email['digest'] = AuthCodeRecipient::digest($recipient->address);
+            } elseif ($recipient->canConfirm()) {
+                $email['recipient'] = self::authCodeRoute('the '.$recipient->whose.' address');
+                $email['confirmEmail'] = true;
+                $email['route'] = self::authCodeSender($d).' sends the code only to the '.$recipient->whose.' email. Enter that address to confirm it’s yours.';
+            } else {
+                $email['recipient'] = 'Add the '.$recipient->whose.' email first.';
+                $email['missingEmail'] = true;
+                $email['actions'] = [];
+            }
+            if (($progress['entered'] ?? false) && (($progress['pending'] ?? false) || isset($progress['accepted']) && !($progress['settled'] ?? false))) {
+                $email['recipient'] = self::authCodeRoute('the address you entered');
+            }
+            unset($email);
+        }
         // DNS and SRV records share one setting and one row, so both follow its newest change. A blocked row shows its value and nothing else; History tells how its last change ended.
         foreach ($management as $key=>&$section) { $row=$progressBySetting[ManagementProgress::setting($key)]??null; $section['progress']=($row['settled']??false)||isset($section['waiting'])?null:self::askUs($row,(bool)$section['actions']); } unset($section);
         // Only the exact retained issued renewal invoice supplies a due date.
@@ -276,7 +291,6 @@ final readonly class OwnedDomains
             // The set that answers now: the registrar's own, the site's, or the customer's.
             $management['nameservers']['inUse']=match(true){$inUse===true=>'registrar',!$now=>null,!array_diff($now,$site)&&!array_diff($site,$now)=>'site',default=>'custom'}; }
         if (isset($management['contacts'])) { $management['contacts']+=self::contactForm($d,$contacts)+['digest'=>SavedContacts::contactsFormDigest($d,$contactOperations)]; }
-        if (isset($management['auth_code_email'])) { $to=self::authCodeRecipient($d); $management['auth_code_email']['route']=self::authCodeSender($d).' emails it to '.$to.'.'; $management['auth_code_email']['recipient']=self::authCodeRoute($to); }
         if (isset($management['lock']) && ($opens = self::transferOutWindow($op, $this->clock->now()))) { $management['lock']['transferOutDate'] = $opens; }
         // Lock and privacy as last read from the registrar, null until read.
         foreach (['lock'=>'locked','privacy'=>'privacy'] as $cap=>$fact) { if (isset($management[$cap])) { $management[$cap]['state']=self::storedFlag($d,$cap,$fact); } }
@@ -361,7 +375,7 @@ final readonly class OwnedDomains
     /** The editor: one form for the whole domain, prefilled from the owner, the role every registrar reads back. saved is what we hold; form is what the customer's opens with. */
     private static function contactForm(Domain $d, array $saved): array
     {
-        return ['staged' => Profiles::of($d->registrar_key)?->stateRequired??false, 'limits' => ContactDetails::limits($d->registrar_key), 'saved' => $saved['registrant'] ?? [], 'form' => SavedContacts::customerForm($d, $saved)];
+        return ['risk' => ManagementForms::contactsRisk($d), 'staged' => Profiles::of($d->registrar_key)?->stateRequired??false, 'limits' => ContactDetails::limits($d->registrar_key), 'saved' => $saved['registrant'] ?? [], 'form' => SavedContacts::customerForm($d, $saved)];
     }
     /** Existing cycle visibility is independent of eligibility to request a new invoice. The form replaces a settled invoice's status. */
     private function renewNow(Domain $d, bool $forms, DomainState $state, DomainStateInputs $in): array

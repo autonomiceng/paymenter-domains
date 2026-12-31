@@ -51,6 +51,7 @@ $deliver=function(string $type,array $object)use(&$gateway):void {
 $capture=function(Invoice $bill,int $amount,string $part='')use(&$intents,$deliver):string {
     $id='pi_fixture'.$bill->id.$part;$intents[$id]=['id'=>$id,'status'=>'succeeded','customer'=>'cus_fixture','currency'=>'usd','amount'=>$amount,'amount_received'=>$amount,
         'metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1']];
+    $intents[$id]['latest_charge'] = pairedCharge($intents[$id]);
     $deliver('payment_intent.succeeded',$intents[$id]);return $id;
 };
 // Stock cancel must commit both status and note, or neither; one failed case must not hide another.

@@ -27,10 +27,11 @@ $d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'renewals_stopped'=>t
 $stoppedDto=$owners->present($d->fresh());same('Off',$stoppedDto->renewal,'Customer sees owned/native future stop');expect(isset($stoppedDto->management['nameservers']),'Settings management remains available under future-only stop');
 $controller=new OwnerActionController($owners,new OwnerSetup($clock,$ports),new TransferInputs($clock,new Refunds($clock)),$management,$ports);
 $session=app('request')->session();$session->put('_token','owner-csrf');
-$post=static function(string $action,array $data=[])use($d,$user,$session):Request {
+$post=static function(string $action,array $data=[])use($d,$user,$session,$owners):Request {
     $data=['confirmed'=>'1',...$data];
     // Contact submissions carry the saved-details digest from the editor they opened.
     if($action==='contacts'){$data=['opened_contacts_digest'=>SavedContacts::contactsFormDigest($d->fresh()),...$data];}
+    if($action==='auth_code_email'){$data=['recipient_digest'=>$owners->present($d->fresh())->management[$action]['digest']??null,...$data];}
     $r=Request::create('/domains/'.$d->id.'/manage/'.$action,'POST',$data,[],[],['CONTENT_TYPE'=>'application/x-www-form-urlencoded'],http_build_query($data));
     nativeNormalizeInput($r);$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);
     $r->request->set('_request_key',FormKeys::issue($r,'owner:'.$d->id.':'.$action));return $r;

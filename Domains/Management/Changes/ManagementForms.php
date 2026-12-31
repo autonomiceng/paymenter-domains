@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use App\Models\User;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord, OwnerRecordInput, OwnerRecords};
@@ -13,7 +14,14 @@ final readonly class ManagementForms
     public const REQUESTED='Sending to the registrar…';
     public const REGISTRAR_BUSY='The registrar is busy. Try again in a few seconds.';
     public const NAMESERVERS_RISK='If the new nameservers aren’t set up, your website and email stop working.';
-    public const CONTACTS_RISK='Changing the owner’s name, organization or email can block transfers for 60 days. The registrar may email the owner a link to confirm the change, and can suspend the domain if nobody follows it.';
+    private const VERIFY_CONTACT = 'The registrar may email the owner a link. Follow it to avoid suspension.';
+    public const CONTACTS_RISK = 'Changing the owner’s name, organization or email can block transfers for 60 days. '.self::VERIFY_CONTACT;
+    public static function contactsRisk(Domain $d): string
+    {
+        return Profiles::of($d->registrar_key)?->optsOutOfContactLock
+            ? 'Changing the owner won’t trigger a 60-day transfer lock. '.self::VERIFY_CONTACT
+            : self::CONTACTS_RISK;
+    }
     public const RECORDS_RISK='Anything that uses these records, like your website or email, can stop working.';
     public const RECORDS_REQUIRED='Current records required.';
     /** The warning before the registrar's own nameservers answer, by how many records it keeps. Null: nobody could count them. */
@@ -43,6 +51,7 @@ final readonly class ManagementForms
             if (($p['stop']??null)!=='1') { try { DnsRecord::value('URL',$p['target']??null); } catch (\DomainException) { throw new OwnerFormValidation(['target'],refusals:['target'=>DnsRecord::WEB_ADDRESS]); } }
         }
         $payload=match($action) {
+            'auth_code_email'=>['recipient_digest'=>$p['recipient_digest']??null, 'contact_email'=>$p['contact_email']??null],
             'forwarding'=>['before'=>$row['state'],'target'=>($p['stop']??null)==='1'?false:($p['target']??null)],
             'nameservers'=>OwnerNameservers::change($d,$p,glue:(int)$actor->id===(int)$d->user_id),
             'lock'=>['locked'=>match($p['locked']??null){'1'=>true,'0'=>false,default=>throw new \DomainException}],

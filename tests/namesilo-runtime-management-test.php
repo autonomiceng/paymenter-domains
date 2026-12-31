@@ -30,6 +30,10 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','paused','dr
     $GLOBALS['nsReply']=static fn($c,$p)=>$managementExchange('https://ote.namesilo.com/apibatch',$c,$p,25000);
     $action=in_array($mode,['email','lost'],true)?'auth_code_email':($mode==='nameservers'?'nameservers':'lock');
     $payload=$action==='lock'?['locked'=>false]:($action==='nameservers'?['nameservers'=>['ns3.example.net','ns4.example.net']]:[]);
+    if ($action==='auth_code_email') {
+        $ms->ids=['administrative'=>'725'];
+        $ms->profiles['725']=['email'=>$original->payload['contacts']['admin']['email_address']];
+    }
     $op=$management->request($mode==='nameservers'?$staff:$user,$d->id,$action,$payload,$key(),$driver);$GLOBALS['nsOperation']=$op->id;
     foreach(['server_id','account_fingerprint'] as $field){
         $foreign=clone $op;$foreign->$field=$field==='server_id'?$op->server_id+1:str_repeat('a',64);$entered=false;
@@ -50,9 +54,10 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','paused','dr
     if(in_array($mode,['unlock','nameservers','email'],true)){
         same('succeeded',$result->state,'Exact fresh readback/ack completes admitted '.$mode.':'.$result->state.':'.$result->safe_code);
         same([match($mode){'unlock'=>'domainUnlock','nameservers'=>'changeNameServers','email'=>'retrieveAuthCode'}],$physicalWrites(),'Exactly one correctly mapped mutation');
-        same($before['used']+3,nsUsage($binding)['used'],'Prepare, separately reserved mutation, and readback each counted once');
+        $expectedCalls=$mode==='email'?4:3;
+        same($before['used']+$expectedCalls,nsUsage($binding)['used'],'Prepare, separately reserved mutation, and readback each counted once');
         $consumer=$mode==='nameservers'?'Staff management':'Customer management';
-        same(($beforeCounts[$consumer]??0)+3,$callCounts()[$consumer]??0,'Management attributes preparation, send, and readback to the requesting actor');
+        same(($beforeCounts[$consumer]??0)+$expectedCalls,$callCounts()[$consumer]??0,'Management attributes preparation, send, and readback to the requesting actor');
     }elseif($mode==='unsent'){
         same(['rejected','management_definitely_unsent',true,'send_check'],[$result->state,$result->safe_code,$result->completed_at!==null,$result->policy['send_refusal']??null],'A send refused before the wire ends the change and keeps its cause');
         same(true,$result->managementAttempt()->sealed(),'Unsent management keeps seal');expect(ManagementEvidence::idle($result),'Proven unsent nonfinancial work cannot block renewal');same([],$physicalWrites(),'Local refusal has zero mutation');

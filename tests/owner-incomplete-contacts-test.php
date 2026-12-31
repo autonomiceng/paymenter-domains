@@ -5,10 +5,11 @@ require __DIR__.'/Support/management.php';
 require __DIR__.'/Support/owner-management-ready.php';
 require_once __DIR__.'/Support/staff-panel.php';
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Crypt, DB};
+use Illuminate\Support\Facades\{Cache, Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress, ManagementRequest};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\AuthCodeRecipient;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{RecordFamilies, State};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -47,15 +48,42 @@ expect(str_contains($list(),State::ActionRequired->label()),'The list has the sa
 same(['action_required',false],[$staff()['key'],$staff()['act']],'Staff read the same status, without a task of their own');
 same([(string)$user->email,(string)$user->first_name],[$field($dom,'email_address')->getAttribute('value'),$field($dom,'first_name')->getAttribute('value')],'The form starts with the customer’s own account');
 
-// The registrar emails the auth code to the owner. Without an email there, the row says what to add. An address the customer can't see changes nothing.
+// The registrar emails the auth code to the owner. An earlier owner must never receive it.
 $code=static fn(DOMXPath $dom)=>$dom->evaluate('string(//*[@id="auth_code_email"])');
-expect(str_contains($code($dom),'Email code'),'A hidden address still gets the code');
+$canSend=static fn(DOMXPath $dom)=>$dom->query('//*[@id="auth_code_email"]//input[@name="recipient_digest"]')->length===1;
+$confirm=static fn(DOMXPath $dom)=>$dom->query('//*[@id="auth_code_email"]//input[@name="contact_email" and not(@value)]')->length;
+$lastCode=static fn()=>$d->operations()->where('action','auth_code_email')->latest('id')->firstOrFail();
+$before=Operation::count();
+$controller->manage($post('auth_code_email'),$d->id,'auth_code_email');
+same($before,Operation::count(),'A direct request cannot send to the earlier owner');
+same(1,$confirm($dom),'An unfamiliar owner needs an exact address before a code can be requested');
+$session->forget(['errors','_old_input','domains_failed_form']);
+$controller->manage($post('auth_code_email',['contact_email'=>'another@example.org']),$d->id,'auth_code_email');
+$wrong=$lastCode(); $state->calls=[];
+same('rejected',$management->run($wrong->id,$driver)->state,'An incorrect address closes unsent');
+$failure=$owners->present($d->fresh())->management['auth_code_email'];
+same(['No code was sent. That isn’t the domain owner’s email.',true],[$failure['progress']['text']??null,isset($failure['progress']['again'])],'The page explains the stop and wait');
+$waiting=storefrontDom($page());
+same(1,$waiting->query('//*[@id="auth_code_email"]//time[@data-domains-time]')->length,'The retry time is localized');
+same(1,$waiting->query('//*[@id="auth_code_email"]//a[contains(@href,"edit=contacts")]')->length,'Contacts can be corrected during the wait');
+same(['GetDomainInfo','GetContacts'],array_column($state->calls,0),'Only the ownership and contact reads run');
+expect(!str_contains(json_encode($wrong->payload),'another@example.org'),'No typed address is retained');
+$controller->manage($post('auth_code_email',['contact_email'=>$earlier['EmailAddress']]),$d->id,'auth_code_email');
+same($wrong->id,$lastCode()->id,'Even a correct entry must wait after a wrong one');
+$session->forget(['errors','_old_input','domains_failed_form']);
+$clock->instant=$clock->now()->modify('+11 minutes');
+Carbon\Carbon::setTestNow($clock->instant); Carbon\CarbonImmutable::setTestNow($clock->instant);
+Cache::flush();
 $state->contacts['registrant']['EmailAddress']='';$read();
-expect(str_contains($text=$code(storefrontDom($page())),'Add the domain owner’s email first.')&&!str_contains($text,'Email code'),'No email there, no code to send');
+$blank=storefrontDom($page());
+same(0,$blank->query('//*[@id="auth_code_email"]//form')->length,'No email there, no code to send');
 
 // A shared or reassigned mailbox proves nothing: the customer's own confirmed email at the registrar opens nothing either.
 $state->contacts['registrant']['EmailAddress']=(string)$user->email;$read();
+DB::table('users')->where('id',$user->id)->update(['email_verified_at'=>null]);
+expect(!$canSend(storefrontDom($page())),'The account address must be verified');
 DB::table('users')->where('id',$user->id)->update(['email_verified_at'=>now()]);$dom=storefrontDom($html=$page('?edit=contacts'));
+expect($canSend($dom)&&str_contains($code($dom),$user->email),'A verified account match shows its address and needs no contact change');
 expect(!str_contains($html,'Former Company')&&$field($dom,'address1')->getAttribute('value')!=='77 Private Road','The form never starts with the registrar’s details');
 expect(str_contains($html,'Saving replaces all contacts for this domain at the registrar.'),'The form says what a save does');
 
@@ -70,5 +98,47 @@ same([0,false],[$asks(storefrontDom($page())),str_contains($list(),State::Action
 $clock->instant=$clock->now()->modify('+1 minute');same('succeeded',$management->run($op->id,$driver)->state,'The registrar confirms the details');
 $html=$page('?edit=contacts');
 same([0,$registrant['address1'],false],[$asks(storefrontDom($html)),$field(storefrontDom($html),'address1')->getAttribute('value'),str_contains($html,'Former Company')],'A confirmed change is newer than the read');
+expect($canSend(storefrontDom($html))&&str_contains($code(storefrontDom($html)),$registrant['email_address']),'Confirmed contacts replace the earlier recipient');
+
+// Requests queued before recipient checks have no address to compare.
+$controller->manage($post('auth_code_email'),$d->id,'auth_code_email');
+$legacy=$lastCode(); $policy=$legacy->policy; $policy['management']['input']=[];
+DB::table('domains_operations')->where('id',$legacy->id)->update(['payload'=>Crypt::encryptString('[]'),'policy'=>Crypt::encryptString(json_encode($policy))]);
+$state->calls=[]; Cache::flush();
+same('rejected',$management->run($legacy->id,$driver)->state,'An older request closes unsent');
+$section=$owners->present($d->fresh())->management['auth_code_email'];
+same(['No code was sent. Try again.',false,false],[$section['progress']['text'],isset($section['progress']['again']),isset($section['progress']['emailChanged'])],'No comparison means no mismatch and no wait');
+same([],$state->calls,'No registrar call for an older request');
+expect($canSend(storefrontDom($page())),'The current contact can ask again without a sync');
+
+$controller->manage($post('auth_code_email'),$d->id,'auth_code_email');
+expect($lastCode()->id!==$legacy->id,'An immediate request for the same address can proceed');
+$state->fault='GetContacts'; $state->calls=[]; Cache::flush();
+same('rejected',$management->run($lastCode()->id,$driver)->state,'An unreadable reply closes unsent');
+same(AuthCodeRecipient::CHECK,ManagementProgress::for($d->fresh())['auth_code_email']['text'],'The customer knows the check failed');
+expect(!in_array('SynchAuthInfo',array_column($state->calls,0),true),'A failed check never sends');
+$state->fault=''; $stale=$post('auth_code_email');
+$state->contacts['registrant']=$earlier;$read();
+$before=Operation::count();
+$controller->manage($stale,$d->id,'auth_code_email');
+same($before,Operation::count(),'A form opened before the sync cannot send to a different address');
+same('No code was sent. The domain owner’s email has changed. Try again.',$session->get('errors')->first('owner_action'),'The form changed without an entry by the customer');
+$dom=storefrontDom($html=$page());
+expect(!$canSend($dom)&&!str_contains($html,$earlier['EmailAddress']),'A later sync overrides the saved address without disclosing the new one');
+same(1,$dom->query('//dialog[@id="confirm-auth_code_email"]//a[contains(@href,"edit=contacts")]')->length,'An unfamiliar recipient offers contact editing inside the dialog');
+expect(!str_contains($dom->evaluate('string(//*[@id="contacts"])'),$registrant['email_address']),'The Contacts row no longer offers the outdated address');
+$controller->manage($post('auth_code_email',['contact_email'=>' '.strtoupper($registrant['email_address']).' ']),$d->id,'auth_code_email');
+same([$before,AuthCodeRecipient::wrong($d)],[Operation::count(),$session->get('errors')->first('owner_action')],'The known outdated address is refused locally without starting a wait');
+$session->forget(['errors','_old_input','domains_failed_form']);
+Illuminate\Support\Facades\Cache::flush();
+$state->contacts['registrant']['EmailAddress']='alternate@example.com';$read();
+$controller->manage($post('auth_code_email',['contact_email'=>' ALTERNATE@example.com ']),$d->id,'auth_code_email');
+$op=$lastCode();
+same(true,$owners->present($d->fresh())->management['auth_code_email']['progress']['entered'],'An alternate email is recognized while the request is pending');
+$state->calls=[];
+same('succeeded',$management->run($op->id,$driver)->state,'A matching alternate address works without a contact change');
+same(['GetDomainInfo','GetContacts','SynchAuthInfo','GetDomainInfo'],array_column($state->calls,0),'One recipient read and no contact write');
+same(true,ManagementProgress::for($d->fresh())['auth_code_email']['entered'],'The accepted request remembers the entry without storing it');
+expect(!str_contains($page(),'alternate@example.com'),'The email is not disclosed in the result');
 same('active',$staff()['key'],'Staff read Active again');
 echo "Incomplete owner details: customer page, list, staff status and form start passed.\n";$nativeSuccessful=true;

@@ -5,7 +5,6 @@ require __DIR__.'/owner-management-ready.php';
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
-use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 // Provider-specific contact errors come from real engine validation, before any request is created.
 $invalidContact=$registrant;$invalidContact['country']='US';$invalidContact['state_province']='';$invalidContact['first_name']=str_repeat('x',$free?33:256);
@@ -34,8 +33,9 @@ $dto=$owners->present($d->fresh());same([],$dto->management['auth_code_email']['
 $peer=$d->operations()->where('action','auth_code_email')->sole();
 // A second tab asks again too soon, then while the account takes no orders: neither reads as a failed save.
 Illuminate\Support\Facades\Cache::forget('domains-write-slot:'.$d->account_fingerprint);same('succeeded',$management->run($peer->id,$driver)->state,'The email was accepted');$session->forget('errors');
-$controller->manage($post('auth_code_email',['confirmed'=>'1']),$d->id,'auth_code_email');
-same(ManagementProgress::EMAIL_AGAIN.StaffTime::at(ManagementProgress::emailAgain($peer->fresh())).'.',$session->get('errors')->first('owner_action'),'A repeat says when the next email can be requested');
+$again=$controller->manage($post('auth_code_email',['confirmed'=>'1']),$d->id,'auth_code_email');
+same(route('domains.domains.show',$d->id).'#auth_code_email',$again->getTargetUrl(),'A repeat returns to the retry time on the code row');
+same(ManagementProgress::emailAgain($peer->fresh())->getTimestamp(),ManagementProgress::for($d->fresh())['auth_code_email']['again']->getTimestamp(),'The row gives the time of the next request');
 Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['processing_enabled'=>false]);$session->forget('errors');
 $controller->manage($post('auth_code_email',['confirmed'=>'1']),$d->id,'auth_code_email');
 expect(!str_contains($session->get('errors')->first('owner_action'),'save'),'Another refusal does not mention a save');
