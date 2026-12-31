@@ -126,7 +126,7 @@ BLADE;
             'domains_contact_verify'=>$contact+['name'=>'Contact email verification','subject'=>'Verify the contact email for {{ $domain }} before {{ $deadline }}',
                 'body'=>"# Verify the contact email for {{ \$domain }} before {{ \$deadline }}\n\n".$open.' Otherwise the domain will be suspended, and any website or email on it stops.'.$find],
             'domains_contact_suspended'=>$contact+['name'=>'Domain suspended for contact verification','subject'=>'Domain suspended: {{ $domain }}',
-                'body'=>"# Domain suspended: {{ \$domain }}\n\nThis domain is suspended because the contact email isn't verified. ".$open.$find],
+                'body'=>"# Domain suspended: {{ \$domain }}\n\nThis domain is suspended because the contact email isn't verified, so any website or email on it is off. ".$open.$find],
             // ICANN requires both expiry notices, so customers can't turn off their email.
             'domains_domain_expiring'=>array_replace($common,['mail_enabled'=>'force','name'=>'Domain expiring soon','subject'=>'{{ $domain }} expires on {{ $expires }}',
                 'in_app_title'=>'{{ $domain }} expires in {{ $days }} {{ $days === 1 ? \'day\' : \'days\' }}',

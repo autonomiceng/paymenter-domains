@@ -32,7 +32,7 @@ final class TransferNotice
     {
         $title = self::title('transfer_deadline_passed');
         return TransferPolling::followupScheduled($op, $now)
-            ? ['title'=>$title,'body'=>'','tone'=>'warning','contact'=>false]
+            ? ['title'=>$title,'body'=>'We’re checking it with the registrar.','tone'=>'warning','contact'=>false]
             : ['title'=>$title,'body'=>'Contact support. We’ll check the transfer status.','tone'=>'warning'];
     }
 
