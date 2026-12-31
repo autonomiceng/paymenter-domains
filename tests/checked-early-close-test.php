@@ -17,9 +17,9 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderTemplates, R
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges, Reads};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, OwnedDomain, StaffTime};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
-use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 
@@ -86,6 +86,14 @@ $staffPage = static function (string $view, int $id) use ($staff, $user) {
     return $page;
 };
 $staffPage(ViewOperation::class, $op->id)->assertSee(StaffTime::at($close))->assertDontSee($dueDay);
+$by = static function (array $permissions, ?Operation $request = null) use ($op, $user): string {
+    auth()->setUser(staffUser($permissions));
+    $by = StaffReviewHistory::timeline(($request ?? $op)->fresh(), [])[0]['by'];
+    auth()->setUser($user);
+    return $by;
+};
+same([trim($user->first_name.' '.$user->last_name), 'Customer #'.$user->id], [$by(['admin.domains.view', 'admin.users.view']), $by(['admin.domains.view'])],
+    'The request names the customer who ordered the renewal, only to staff who can view customers');
 $staffDomain = static fn() => $staffPage(ViewDomain::class, $domain->id)->html();
 $dates = static function () use ($staffDomain, $close, $dueDay): array {
     $text = preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($staffDomain())));
@@ -172,6 +180,13 @@ DB::table('invoices')->where('id', $invoice->id)->update(['user_id'=>$other->id]
 same([], Reads::earlyRenewalClosures([$invoice->id], $other->id), 'The invoice owner must also own the domain');
 same([], $closures([$invoice->id]), 'The domain owner must also own the invoice');
 DB::rollBack();
+$form = $extra->operations()->where('invoice_id', $invoice->id)->sole();
+$names = [$by(['admin.domains.view'], $form)];
+DB::beginTransaction();
+DB::table('domains_operations')->where('id', $form->id)->update(['created_at'=>$start->modify('+15 days')]);
+$names[] = $by(['admin.domains.view'], $form);
+DB::rollBack();
+same(['Customer #'.$user->id, 'System'], $names, 'A renewal from the Renew dialog names its customer. One created on its issue day was billed by the system');
 echo 'Early renewal queries: '.json_encode([$one, $many])."\n";
 DB::table('domains_domains')->where('id', $extra->id)->update(['provider_expires_at'=>null]);
 $requests()->assertSee(StaffTime::day($invoice->due_at->format('Y-m-d')));

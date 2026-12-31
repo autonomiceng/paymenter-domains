@@ -2,11 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
+use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, Operations, StepKey};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
+use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalReplacements};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainStatus;
@@ -91,11 +93,24 @@ final class StaffReviewHistory
         $status=Labels::requestStatus($op);
         // A staff cancel or Marked as failed already says how this request ended.
         $ended=$op->completed_at&&in_array($op->state,['succeeded','rejected'],true)&&!array_intersect([$status['label'],self::EVENTS['refund'],self::EVENTS['mark_failed']],array_column($rows,'event'));
-        $all=[$system($op->created_at,self::CREATED),...(($hold=self::firstHold($op))?[$hold]:[]),...(($at=self::leftAt($op,$renewal))?[$system($at,self::sendEvent($op,$renewal))]:[]),...$rows,...($ended?[$system($op->completed_at,$status['label'],$status['reason'])]:[])];
+        $all=[[...$system($op->created_at,self::CREATED),'by'=>self::creator($op)],...(($hold=self::firstHold($op))?[$hold]:[]),...(($at=self::leftAt($op,$renewal))?[$system($at,self::sendEvent($op,$renewal))]:[]),...$rows,...($ended?[$system($op->completed_at,$status['label'],$status['reason'])]:[])];
         $at=PHP_INT_MIN;
         $keyed=array_map(function(array $row)use(&$at){$at=$row['time']===null?$at:(int)strtotime($row['time']);return [$at,$row];},$all);
         usort($keyed,fn(array $a,array $b)=>$a[0]<=>$b[0]);
         return array_column($keyed,1);
+    }
+    /** Who started the request, as DomainHistory names them. System for one that billing or the account's own rule created. */
+    private static function creator(Operation $op): string
+    {
+        $payer=$op->policy['renewal']['user_id']??null; $issue=$op->policy['calendar']['issue']??null; $id=$op->authorized_by;
+        // Billing issues nothing before the issue day, so the owner ordered an earlier renewal.
+        if ($id===null&&$op->funding_basis==='paid_invoice'&&$issue!==null&&$op->created_at&&!BillingCalendar::reached($issue,$op->created_at->toImmutable()->utc())) { $id=$payer; }
+        if ($id===null||isset($op->policy['account_complimentary'])) { return 'System'; }
+        $id=(int)$id;
+        $owner=$op->funding_basis==='paid_invoice'?$payer===$id:($op->policy['management']['reason']??null)==='owner_request';
+        if ($owner&&!Staff::canViewCustomers()) { return Staff::customerNumber($id); }
+        $user=User::find($id,['id','first_name','last_name']);
+        return trim($user?->first_name.' '.$user?->last_name)?:($owner?Staff::customerNumber($id):'Staff #'.$id);
     }
     /** An order's first system hold, saved apart from staff_actions (StaffOperationReview::noteReturn), as a History row. */
     public static function firstHold(Operation $op): ?array
