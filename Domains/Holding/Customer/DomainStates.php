@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibi
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Dns\CompanyLabels, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalRepeatWait, RenewalRetries};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalRepeatWait, RenewalRetries};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, NoInvoice, NextInvoice, RenewalAutoPay, RenewalCycles, RenewalRedemption, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
@@ -137,14 +137,15 @@ final class DomainStates
     }
 
     /** Payment dates for one request outside a loaded domain page. */
-    public static function requestPaymentDates(Operation $op, Domain $domain, \DateTimeImmutable $now): ?array
+    public static function requestPaymentDates(Operation $op, Domain $domain, \DateTimeImmutable $now, ?RenewalAttempt $attempt = null): ?array
     {
+        if ($domain->provider_expires_at === null) { return null; }
         $invoice = $op->invoice;
         if ($invoice?->status !== 'pending' || self::renewalHold($op, $domain, $now) !== null
             || DomainStateInputs::processing($invoice->transactions, $invoice)) { return null; }
         return self::paymentDates($op, $domain, $now, static fn() => RenewalCycles::canRetireUnpaid($op, [
             'domain'=>$domain, 'service'=>$domain->service, 'invoices'=>collect([$invoice]), 'items'=>$invoice->items, 'transactions'=>$invoice->transactions,
-        ]));
+        ], $attempt));
     }
 
     /** An optional early invoice can close without shortening the renewal window.

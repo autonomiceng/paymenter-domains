@@ -174,8 +174,9 @@ final class StaffDomainStatus
     private static function renewal(Operation $op, ?array $accounts, ?array $release=null): array
     {
         if ($op->state === 'waiting') {
-            // The alert count skips the paid invoice read.
-            if ($release === null && ($paid = RequestFacts::paidWaiting($op, $accounts))) { return [$paid, null, false]; }
+            // Waiting for payment needs no staff action. The alert count needs no invoice wording.
+            if ($release !== null) { return [null, null, false]; }
+            if ($paid = RequestFacts::paidWaiting($op, $accounts)) { return [$paid, null, false]; }
             $label = Labels::requestStatus($op);
             return [$label['reason'], null, false, $label['early_invoice']['id'] ?? null];
         }

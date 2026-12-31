@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
@@ -64,6 +65,20 @@ final class OperationQueries
         return [$automatic, $delayed, $staff, $queued];
     }
 
+    /** Read the unpaid invoice proof once per staff page, only for rows that can show an early date. */
+    public static function loadEarlyRenewals(iterable $rows): void
+    {
+        $early = new \Illuminate\Database\Eloquent\Collection();
+        foreach ($rows as $op) {
+            if ($op instanceof Operation && $op->safe_code === null && RenewalCycles::early($op) !== null && $op->invoice?->status === 'pending') {
+                $early->push($op);
+            }
+        }
+        if ($early->isEmpty()) { return; }
+        $early->loadMissing(['domain.service', 'invoice.items', 'invoice.transactions']);
+        $attempts = RenewalAttempt::loaded($early);
+        foreach ($early as $op) { $op->listedRenewal = $attempts[$op->id] ?? null; }
+    }
     /** A renewal still being confirmed reads its attempt, domain, account and server. Loaded once for a chunk, picked by plain columns: [attempts by request, known reads by server]. */
     private static function checkReads(\Illuminate\Database\Eloquent\Collection $rows): array
     {

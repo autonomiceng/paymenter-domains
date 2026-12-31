@@ -7,7 +7,7 @@ use App\Helpers\ExtensionHelper;
 use App\Models\Invoice;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations, ViewOperation};
 use Carbon\Carbon;
 use Illuminate\Support\Facades\{Blade, DB};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates;
@@ -18,9 +18,16 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges, Reads}
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, OwnedDomain, StaffTime};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 
 app()->instance(Clock::class, $clock);
 app()->instance(DomainBilling::class, $billing);
+$others = [];
+foreach (range(1, 4) as $i) {
+    [$others[]] = $holder(placeholderComFixtureName('early-list-'.$i.'-placeholder.com'));
+}
 [$near] = $holder(placeholderComFixtureName('checked-issue-boundary-placeholder.com'));
 [$domain,$binding] = $holder(placeholderComFixtureName('checked-early-placeholder.com'));
 $start = new DateTimeImmutable('2027-09-12T00:00:00Z');
@@ -102,6 +109,50 @@ $checkReminder = static function () use ($reminder, $shown, $payBy): void {
     }
 };
 $checkReminder();
+
+$requests = static fn() => Livewire::actingAs($staff)->test(ListOperations::class)->assertSuccessful();
+$count = static function (Closure $read): array {
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    try {
+        $result = $read();
+        return [count(DB::getQueryLog()), $result];
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+};
+$measure = static function (array $ids) use ($count, $requests, $user, $close): array {
+    $page = $requests();
+    [$list] = $count(static fn() => $page->filterTable('action', ['renew'])->assertSuccessful());
+    $rows = $page->instance()->getTableRecords();
+    same(count($ids), $rows->count(), 'The list shows each waiting renewal');
+    $note = $page->instance()->getTable()->getColumn('note');
+    foreach ($rows as $op) {
+        expect(str_contains($note->record($op)->getState(), StaffTime::at($close)), 'Each renewal shows its cancellation time');
+    }
+    [$alerts, $total] = $count(static fn() => DomainQueries::openAlertCount(Domain::whereKey($ids)));
+    same(0, $total, 'A replacement waiting for payment needs no staff action');
+    auth()->setUser($user);
+    return ['requests'=>$list, 'alerts'=>$alerts];
+};
+
+// A replaced unpaid alert puts each domain in the count, but waiting for payment needs no staff action.
+$ids = [$domain->id];
+ObligationAlerts::record($domain, 'renewal_unpaid', $clock->now()->getTimestamp());
+$one = $measure($ids);
+foreach ($others as $extra) {
+    $invoice = $billing->invoice($extra->id, $user, 1);
+    ObligationAlerts::record($extra, 'renewal_unpaid', $clock->now()->getTimestamp());
+    $ids[] = $extra->id;
+}
+$many = $measure($ids);
+echo 'Early renewal queries: '.json_encode([$one, $many])."\n";
+DB::table('domains_domains')->where('id', $extra->id)->update(['provider_expires_at'=>null]);
+$requests()->assertSee(StaffTime::day($invoice->due_at->format('Y-m-d')));
+auth()->setUser($user);
+same($one, $many, 'More early renewals add no queries to the requests list or the alert count');
+
 DB::beginTransaction();
 ExtensionHelper::addPayment($bill->id, null, '1.00');
 same(null, $payment()['early_close_at'], 'A part payment prevents early closure');
