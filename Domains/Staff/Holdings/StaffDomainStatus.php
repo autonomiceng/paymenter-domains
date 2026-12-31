@@ -45,7 +45,7 @@ final class StaffDomainStatus
      * With no alert, an open renewal says what happens next on a domain that is otherwise Active.
      * @param array{key:string,label:string,tone:string,reason:?string} $shared
      * @param list<array{code:string,request:?int,failed?:bool,money?:bool}> $alerts
-     * @return array{key:string,label:string,tone:string,reason:?string,step:?string,request:?int,act:bool,alert:?string,next:?int} $request is set when the step names one, $act when staff have a job here, $alert when the step is that open alert, $next when the waiting request has a check scheduled */
+     * @return array{key:string,label:string,tone:string,reason:?string,step:?string,step_invoice?:int,request:?int,act:bool,alert:?string,next:?int} $request is set when the step names one, $act when staff have a job here, $alert when the step is that open alert, $next when the waiting request has a check scheduled */
     public static function for(array $shared, string $state, Domain $d, ?Operation $op, array $alerts, ?Operation $renewal=null, ?Operation $waiting=null, bool $ordersOff=false, ?array $accounts=null, ?array $release=null): array
     {
         $departed = in_array($state, ['departed', 'departed_deleted'], true);
@@ -73,7 +73,8 @@ final class StaffDomainStatus
         if (!$specific) {
             if ($alerts) { $top = self::topAlert($alerts, $departed); [$step, $request] = self::alert($top, $d); $act = true; $named = $top['code']; }
             elseif ($renewal && in_array($state, ['active', 'expires_today', ...DomainStatus::CONTACT], true)) {
-                [$step, $request, $act] = self::renewal($renewal, $accounts, $release);
+                [$step, $request, $act, $invoice] = self::renewal($renewal, $accounts, $release) + [3=>null];
+                if ($invoice !== null) { $shared['step_invoice'] = $invoice; }
                 if (isset($shared['owner']) && !$act) { $step = null; }
             }
         }
@@ -169,14 +170,19 @@ final class StaffDomainStatus
         if ($alert['failed']??false) { return ['Request failed.'.$open, $alert['request']]; }
         return [str_contains($step, ' Check the request.') ? str_replace(' Check the request.', $open, $step) : $step.$open, $alert['request']];
     }
-    /** @return array{0:string,1:?int,2:bool} step, the request it names, and whether staff have a job here */
+    /** @return array{0:?string,1:?int,2:bool,3?:?int} Step, request, whether staff have a job here, and the invoice whose date the step gives. */
     private static function renewal(Operation $op, ?array $accounts, ?array $release=null): array
     {
+        if ($op->state === 'waiting') {
+            // Waiting for payment needs no staff action. The alert count needs no invoice wording.
+            if ($release !== null) { return [null, null, false]; }
+            if ($paid = RequestFacts::paidWaiting($op, $accounts)) { return [$paid, null, false]; }
+            $label = Labels::requestStatus($op);
+            return [$label['reason'], null, false, $label['early_invoice']['id'] ?? null];
+        }
         return match (true) {
             $op->state === 'uncertain' && RegistrarCheck::ahead($op, app(Clock::class)->now()->getTimestamp()) => [self::RENEWING, null, false],
             in_array($op->state, ['held', 'uncertain'], true) => [self::stopped($op, $accounts, $release), $op->id, true],
-            // The alert count ($release) never shows these words and reads nothing per request, so it skips the paid invoice read.
-            $op->state === 'waiting' => [($release === null ? RequestFacts::paidWaiting($op, $accounts) : null) ?? Labels::requestStatus($op)['reason'], null, false],
             $op->state === 'queued' && ($ready = RequestFacts::readyMessage($op, $accounts, $release)) !== null => [$ready.self::ordersOrCheck($op, $ready, $accounts), $op->id, true],
             default => [self::RENEWING, null, false],
         };

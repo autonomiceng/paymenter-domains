@@ -37,17 +37,21 @@ final class DomainPage
     /** The invoice action in a Domains list row, with the amount it asks for. */
     public static function orderPayment(array $order): ?array
     { return ($order['state'] ?? null) === 'unpaid' ? ['url' => $order['invoice'], 'amount' => $order['left'] ?? null, 'label' => ($order['processing'] ?? false) ? 'Open invoice' : 'Pay'] : null; }
-    /** The notice of a renewal invoice to pay, or null with nothing to say. A failed payment that Auto Pay follows up is blue and leaves Pay in
-     * the head. Amber holds the page's Pay: the card of the planned charge will fail, which goes before a payment that already did, since only the
-     * customer can fix it; a payment failed; or the last day is near. tests/pay-notice-test.php has every case. A host's own invoice page can say
-     * the same (Reads::renewalPayment, config domains.renewal_failure and domains.renewal_card). */
+    /** An optional early renewal and an Auto Pay retry leave Pay in the header.
+     * A card problem, a failed payment without a retry or the last week to renew puts Pay in the warning.
+     * A host can use Reads::renewalPayment, config domains.renewal_failure and domains.renewal_card on its invoice page. */
     public static function payNotice(OwnedDomain $d, DomainSheet $sheet): ?array
     {
         $bill = $d->invoiceLink; $failed = $bill['failure'] ?? null; $card = RenewalPayment::cardWarning($d);
         if ($sheet->head !== 'pay' || !isset($bill['pay_by'])) { return null; }
         $pays = $d->autoPayCovers && $card === null && !($bill['undated'] ?? false);
         if ($failed !== null && $pays) { return ['tone' => 'prog', 'text' => trim($failed.' '.RenewalPayment::next($d)), 'action' => null]; }
-        $by = $failed !== null || $bill['near'] && !$pays ? 'Pay by '.$bill['pay_by'].' to keep '.$d->name.'.' : null;
+        $by = match (true) {
+            isset($bill['closes']) => RequestStatus::earlyCancellation($bill['closes']).' You can still renew '.$d->name.' later.',
+            $failed !== null || $bill['near'] && !$pays => 'Pay by '.$bill['pay_by'].' to keep '.$d->name.'.',
+            default => null,
+        };
+        if (isset($bill['closes']) && $failed === null && $card === null) { return ['tone' => 'prog', 'text' => $by, 'action' => null]; }
         $text = implode(' ', array_filter([$card !== null && $failed !== null ? 'Payment failed.' : $failed, $card, $by]));
         return $text === '' ? null : ['tone' => 'warn', 'text' => $text, 'action' => ['label' => 'Pay', 'url' => $bill['url'].'?pay=1', 'button' => true, 'key' => 'pay']];
     }
@@ -298,6 +302,7 @@ final class DomainPage
     {
         $sheet ??= self::sheet($d, $support); $expires = self::expires($d, $s, $support); $renews = $d->renewal !== '' && !$d->setupPending;
         $date = $d->expiry === null ? null : StaffTime::day($d->expiry);
+        $due = isset($d->invoiceLink['closes']) ? null : ($d->renewalDue ?? $d->renewalInvoice['due'] ?? null);
         $slots = [
             'status' => ($d->order['processing'] ?? false) ? ['value' => self::invoiceWord('processing'), 'state' => 'processing'] : null,
             // A domain that ended without a registration has no date, so its slot goes.
@@ -309,7 +314,7 @@ final class DomainPage
             'restore_fee' => $d->restoreFee === null ? null : ['value' => $d->restoreFee],
             'invoice' => self::invoice($d, $sheet),
             'amount_due' => isset($d->invoiceLink['left']) ? ['value' => $d->invoiceLink['left']] : null,
-            'due' => ($due = $d->renewalDue ?? $d->renewalInvoice['due'] ?? null) === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'date' => $due, 'state' => $d->renewalPastDue ? 'past_due' : null],
+            'due' => $due === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'date' => $due, 'state' => $d->renewalPastDue ? 'past_due' : null],
             'auto_pay' => [...self::collection($d) ?? ['value' => self::autoPayWord($d->autoPayCovers, $d->invoiceLink['auto_pay_paused'] ?? false)], 'state' => $d->autoPayCovers ? 'on' : 'off', 'url' => $d->actions['autoPay'] ?? null],
         ];
         $shown=array_filter(array_replace($sheet->slots, array_intersect_key($slots, $sheet->slots)));

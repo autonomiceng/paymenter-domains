@@ -196,6 +196,11 @@ final class DomainStateInputs
     { return RegistrarCheck::scheduled($op, $this->known($op), $renewal); }
     private function known(Operation $op): array
     { return ['accounts' => $this->accounts->get($op->server_id, collect()), 'server' => $this->servers->get($op->server_id)]; }
+    /** Use the same unpaid proof as the sweep, with the attempt facts already read for the page. */
+    public function canRetireUnpaid(Domain $d, Operation $op): bool
+    {
+        return isset($this->renewals[$op->id]) && RenewalCycles::canRetireUnpaid($op, $this->ledger($d, collect([$op])), $this->renewals[$op->id]);
+    }
     /** The billing ledger for these renewal requests, from the batch. */
     public function ledger(Domain $d, Collection $ops): array
     { return self::slice($d, $this->service($d), $ops, ['invoices' => $this->invoices, 'items' => $this->items, 'transactions' => $this->transactions]); }

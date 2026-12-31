@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\{Builder, Model};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AttemptFacts, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, SendLedger};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
@@ -30,6 +31,8 @@ class Operation extends Model
     private bool $noAcquisitionStep = false;
     /** The send ledger a list read for its page; null reads it now (OperationAttempts::purchaseSend). */
     private ?SendLedger $sendLedger = null;
+    /** Attempt facts for the staff list's invoice date only. Writers read their own proof under lock. */
+    public ?RenewalAttempt $listedRenewal = null;
 
     protected $table = 'domains_operations';
     protected $guarded = [];
@@ -197,6 +200,7 @@ class Operation extends Model
         $this->terminalSnapshot = null;
         $this->noAcquisitionStep = false;
         $this->sendLedger = null;
+        $this->listedRenewal = null;
     }
 
     public function setRawAttributes(array $attributes, $sync = false)

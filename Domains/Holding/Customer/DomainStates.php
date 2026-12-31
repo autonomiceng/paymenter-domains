@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibi
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Dns\CompanyLabels, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalRepeatWait, RenewalRetries};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalRepeatWait, RenewalRetries};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, NoInvoice, NextInvoice, RenewalAutoPay, RenewalCycles, RenewalRedemption, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
@@ -99,7 +99,7 @@ final class DomainStates
         $action = self::hold($d, $now) !== null || ($status === 'pending' && self::latePaused($op)) ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
         return ['id' => (int) $invoice->id, 'name' => ($link = \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::invoiceLink($invoice))[0], 'url' => $link[1], 'paid' => $invoice->status === 'paid', 'status' => $status,
             'open' => $invoice->status === 'pending' && !in_array($op->state, RequestStatus::FINISHED, true),
-            'last_payment' => $action === 'pay' ? self::lastPayment($op,$d,$now) : null,
+            ...($action === 'pay' ? self::paymentDates($op, $d, $now, fn() => $in->canRetireUnpaid($d, $op)) : ['last_payment' => null]),
             'action' => $action, 'due' => $action === 'pay' ? $invoice->due_at?->format('Y-m-d') : null, 'until' => $op->expected_expires_at?->format('Y-m-d')];
     }
     /** A paid late renewal keeps its frozen deadline. An unpaid one waits for the site to resume. */
@@ -134,6 +134,27 @@ final class DomainStates
     {
         $says = config('domains.renewal_failure');
         return (is_callable($says) ? rescue(static fn () => $says($invoice)) : null) ?? 'Payment failed.';
+    }
+
+    /** Payment dates for one request outside a loaded domain page. */
+    public static function requestPaymentDates(Operation $op, Domain $domain, \DateTimeImmutable $now, ?RenewalAttempt $attempt = null): ?array
+    {
+        if ($domain->provider_expires_at === null) { return null; }
+        $invoice = $op->invoice;
+        if ($invoice?->status !== 'pending' || self::renewalHold($op, $domain, $now) !== null
+            || DomainStateInputs::processing($invoice->transactions, $invoice)) { return null; }
+        return self::paymentDates($op, $domain, $now, static fn() => RenewalCycles::canRetireUnpaid($op, [
+            'domain'=>$domain, 'service'=>$domain->service, 'invoices'=>collect([$invoice]), 'items'=>$invoice->items, 'transactions'=>$invoice->transactions,
+        ], $attempt));
+    }
+
+    /** An optional early invoice can close without shortening the renewal window.
+     * @return array{last_payment:int,early_close_at:?int} */
+    public static function paymentDates(Operation $op, Domain $d, \DateTimeImmutable $now, \Closure $canRetire): array
+    {
+        $last = self::lastPayment($op, $d, $now);
+        $close = RenewalCycles::earlyCloseAt($op, $now)?->getTimestamp();
+        return ['last_payment'=>$last, 'early_close_at'=>$close !== null && $close <= $last && $canRetire() ? $close : null];
     }
 
     /** The last week a renewal can be paid. Until then its due day is the date to read. */

@@ -96,6 +96,7 @@ $before=$ledger();
 foreach([['totals'=>['1'=>'1.00']],['totals'=>[]],['expiry'=>'2026-10-18'],['expiry'=>['2027-10-18']]] as $old){$refused($d,['years'=>'1']+$old,Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerRenewalController::CHANGED);}
 same($before,$ledger(),'domain.renew-price: An outdated form creates no invoice');
 // Success sends the owner to the invoice; duplicates return the same invoice.
+Carbon\Carbon::setTestNow($clock->now());
 $first=$req($d,['years'=>'1']);$stale=clone $first;$response=$controller->renew($first,$d->id);
 $op=Operation::where('domain_id',$d->id)->where('action','renew')->sole();$invoice=Invoice::findOrFail($op->invoice_id);
 same(route('invoices.show',['invoice'=>$invoice,'pay'=>1]),$response->getTargetUrl(),'domain.renew: Owner lands on the renewal invoice');
@@ -108,7 +109,10 @@ $refused($d,['years'=>'3'],'This domain already has a renewal invoice for a diff
 same($issued,$ledger(),'Different term on an issued cycle creates no invoice');
 same(['invoice'=>route('invoices.show',$invoice)],$owners->present($d->fresh())->renewNow,'Issued cycle links its invoice instead of a form');
 $issuedPage=domainPage($page($d));$noRenewalForm($page($d),$d,'Issued page has no second request');
-same([[route('invoices.show',$invoice)],['2027-10-11']],[$issuedPage['invoice']['links'],$issuedPage['due']['dates']],'Issued page links the invoice, with its due date');
+$close=RenewalCycles::earlyCloseAt($op,$clock->now());
+same('2027-09-08 12:00:00',$close?->format('Y-m-d H:i:s'),'The unpaid week ends before regular billing');
+same([[route('invoices.show',$invoice)],false],[$issuedPage['invoice']['links'],isset($issuedPage['due'])],'The early invoice link has no competing due day');
+same(1,substr_count(implode(' ',array_column($issuedPage['notices'],'text')),$close->setTimezone(new DateTimeZone('UTC'))->format('M j, Y, g:i A T')),'The notice shows the cancellation time once');
 $setting('early_renewal',false);
 same(['invoice'=>route('invoices.show',$invoice)],$owners->present($d->fresh())->renewNow,'Off retains the issued-invoice link');
 same(route('invoices.show',['invoice'=>$invoice,'pay'=>1]),$controller->renew($req($d,['years'=>'1']),$d->id)->getTargetUrl(),'Turning requests off still returns the issued invoice');
@@ -249,7 +253,7 @@ foreach([Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,App\Jobs\
 // Money that lands on a closed early invoice: the customer page says where it went.
 $setting('early_renewal',true);$retire=new RenewalCycles($bindings,$clock);$refunds=new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);
 $domain=$creditedSource->domain()->firstOrFail();
-$clock->instant=new DateTimeImmutable('2027-08-01T12:00:00Z');$closed=$billing->invoice($domain->id,$user,1);$op=Operation::where('invoice_id',$closed->id)->sole();DB::table('domains_operations')->where('id',$op->id)->update(['created_at'=>'2027-08-01 12:00:00']);
+$clock->instant=new DateTimeImmutable('2027-08-01T12:00:00Z');$closed=Carbon\Carbon::withTestNow($clock->now(),fn()=>$billing->invoice($domain->id,$user,1));$op=Operation::where('invoice_id',$closed->id)->sole();DB::table('domains_operations')->where('id',$op->id)->update(['created_at'=>'2027-08-01 12:00:00']);
 $clock->instant=new DateTimeImmutable('2027-08-09T12:00:00Z');$retire->closeEarlyUnpaid($domain->id);same('cancelled',$closed->fresh()->status,'The week closes the invoice');
 App\Helpers\ExtensionHelper::addPayment($closed->id,null,'1.00');$refunds->creditRejected($op->id);
 expect(str_contains($page($domain),'$1.00 added to account credit'),'Customer page says where the money went');

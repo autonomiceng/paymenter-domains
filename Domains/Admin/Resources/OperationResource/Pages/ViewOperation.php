@@ -17,7 +17,6 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailP
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalProof};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
     Labels, OperationQueries, PaidUncertainty, RequestFacts, RequestNotice, RequestOffers, RequestReads, StaffReviewHistory, TransferChecks,
@@ -213,7 +212,8 @@ class ViewOperation extends RecordDetailPage
         $invoiceUrl=!($facts['unreadable']??false)&&isset($facts['invoice'])&&$op->invoice_id?Facts::invoiceUrl((int)$op->invoice_id):null;
         if (!$invoiceUrl && isset($notice['invoice_fallback'])) { $notice['title']=$notice['invoice_fallback']; }
         // The Refund row below already says what an approved refund became.
-        $review=$this->reviewRows($op,$notice,$transferChecks,$lead,$state,$op->safe_code==='refund_approved'&&$grants->costs&&isset($facts['refund'])?null:$status['reason'],$beside);
+        if ($op->safe_code==='refund_approved'&&$grants->costs&&isset($facts['refund'])) { $status['reason']=null; }
+        $review=$this->reviewRows($op,$notice,$transferChecks,$lead,$state,$status,$beside);
         if (!$review && $lead) { $check=$lead; }
         $account=RequestReads::account($op);
         $domain = $op->domain;
@@ -295,9 +295,9 @@ class ViewOperation extends RecordDetailPage
         ];
     }
     /** Choose one line after the sheet's controls, schedule and History are known. */
-    private function reviewRows(Operation $op, ?array $notice, ?array $checks, ?Action $lead, State $state, ?string $reason, ?Action $beside = null): array
+    private function reviewRows(Operation $op, ?array $notice, ?array $checks, ?Action $lead, State $state, array $status, ?Action $beside = null): array
     {
-        $review=[];
+        $reason=$status['reason']; $review=[];
         $last=$checks['last_at']??$notice['last_check']??null;
         $result=$checks['last_result']??null;
         $handoff=isset($notice['fallback']) && (!$lead || $lead->getName()!==($notice['primary']??$notice['action']??null));
@@ -313,8 +313,9 @@ class ViewOperation extends RecordDetailPage
             $line=null;
         } elseif (!$notice) {
             if ($lead) { $line='Ask '.PaidUncertainty::registrar($op).' support to check this unconfirmed order.'; }
-            elseif ($state===State::Unpaid && $op->safe_code===null && ($day=Fact::day(RenewalCycles::early($op)))) {
-                $review[]=Row::make('Due',Value::fact($day));
+            elseif ($state===State::Unpaid && isset($status['early_invoice'])) {
+                if ($day=Fact::day($status['early_invoice']['due'])) { $review[]=Row::make('Due',Value::fact($day)); }
+                else { $line=$reason; }
             } elseif (!$checks) { $line=RequestFacts::detailReason($op,$reason,$this->history!==null); }
         }
         // A queued manual check has no saved time; the scheduler only treats it as due now, so its row says Queued.

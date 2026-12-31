@@ -112,9 +112,13 @@ final class RenewalReminders
             if($ops->count()!==1||$op->state!=='waiting'||$invoice->status!=='pending'||!$invoice->due_at){$alert('invalid_invoice',(int)$op->id);return null;}
             // Nothing asks for a payment the invoice page refuses now, or one already on its way. The notices ICANN requires still go out.
             if($offset===null||DomainStates::renewalHold($op,$d,$now)!==null||DomainStateInputs::processing($l['transactions'],$invoice)){return null;}
+            $deadline = DomainStates::paymentDates($op, $d, $now, static fn() => RenewalCycles::canRetireUnpaid($op, $l));
+            if (isset($deadline['early_close_at']) && $deadline['early_close_at'] <= $now->getTimestamp()) { return null; }
+            $limit = StripeGateway::customerTime($invoice, $deadline['last_payment']);
             $failed=(InvoiceMoney::latestAttempts($l['transactions'])[$invoice->id]??null)===InvoiceTransactionStatus::Failed;
             $collection=isset($op->policy['renewal_auto_pay']) ? rescue(fn()=>DomainStates::collection($invoice,$d->service)) : null;
-            $data=[...$data,'payment_failed'=>$failed,'last_payment'=>StripeGateway::customerTime($invoice,DomainStates::lastPayment($op,$d,$now))->format('M j, Y, g:i A T'),
+            $data=[...$data,'payment_failed'=>$failed,'last_payment'=>$limit->format('M j, Y, g:i A T'),
+                'early_close'=>isset($deadline['early_close_at']) ? $limit->setTimestamp($deadline['early_close_at'])->format('M j, Y, g:i A T') : null,
                 ...self::autoPay($collection),'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice((string)$invoice->remaining),
                 'due'=>StaffTime::day($invoice->due_at),'overdue'=>StaffTime::pastDue($invoice->due_at,$now),'invoice_url'=>route('invoices.show',$invoice)];
         }elseif($renewOn&&!$complimentary){

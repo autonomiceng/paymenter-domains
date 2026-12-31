@@ -176,6 +176,9 @@ final readonly class OwnedDomains
         $invoiceLink=$state->invoiceLink;
         if (isset($invoiceLink['last_payment'])) {
             $limit=StripeGateway::customerTime($in->invoice($invoiceLink['id'],$d),$invoiceLink['last_payment']);
+            if (isset($invoiceLink['early_close_at'])) {
+                $invoiceLink['closes']=$limit->setTimestamp($invoiceLink['early_close_at'])->format('M j, Y, g:i A T');
+            }
             $last=$limit->format('Y-m-d');
             $invoiceLink['pay_by']=$limit->format('M j, Y, g:i A T');
             $invoiceLink['near']=DomainStates::near($invoiceLink['last_payment'],$this->clock->now());

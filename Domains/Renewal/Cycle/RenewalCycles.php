@@ -304,11 +304,11 @@ final readonly class RenewalCycles
         return self::closedEarly($op)?RequestStatus::lateCredit(MoneyDisplay::notice(PricingRule::decimal($minor))):ReceiptReturns::credited($minor);
     }
     /** Read-only eligibility proof, independent of expiry. Writes require the current locked ledger. */
-    public static function canRetireUnpaid(?Operation $op, array $l): bool
+    public static function canRetireUnpaid(?Operation $op, array $l, ?RenewalAttempt $attempt = null): bool
     {
         [$invoice] = $op ? DomainBilling::renewalLine($op, $l) ?? [null] : [null];
         return $invoice && in_array($invoice->status, ['pending', 'cancelled'], true) && !self::moneyMoved($l, (int) $invoice->id)
-            && in_array($op->state, OperationEvent::UNSENT, true) && self::virgin($op);
+            && in_array($op->state, OperationEvent::UNSENT, true) && self::registrarVirgin($op, $attempt);
     }
     /** Departure confirmation only: the caller's money decision already holds the full locks. */
     public static function retireDeparted(Operation $op, array $l, string $reason, Clock $clock): Operation
@@ -395,10 +395,10 @@ final readonly class RenewalCycles
         return self::registrarVirgin($op);
     }
     /** No registrar attempt, or only attempts released with their local refusal. Native funding must still be checked before admission. */
-    public static function registrarVirgin(Operation $op): bool
+    public static function registrarVirgin(Operation $op, ?RenewalAttempt $attempt = null): bool
     {
         $untouched = match (true) {
-            $op->action === 'renew' => RenewalAttempt::of($op)->untouched(),
+            $op->action === 'renew' => ($attempt ?? RenewalAttempt::of($op))->untouched(),
             AcquisitionAttempt::key($op->action) !== null => AcquisitionRetryProof::virgin($op),
             default => !$op->managementAttempt()?->recorded(),
         };

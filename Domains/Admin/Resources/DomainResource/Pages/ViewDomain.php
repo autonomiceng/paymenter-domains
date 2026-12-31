@@ -35,7 +35,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, Hol
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords,ReadProjection};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\AuthCodeRecipient;
-use Paymenter\Extensions\Servers\Domains\Presentation\{RecordFamilies, StaffTime};
+use Paymenter\Extensions\Servers\Domains\Presentation\{RecordFamilies, RequestStatus, StaffTime};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** One domain: its own state in the head, then its sections as rows, with Activity beside them and History as a tab.
@@ -580,6 +580,10 @@ class ViewDomain extends RecordDetailPage
             }}
             catch(\Throwable){$out['Registration'][]=[State::CouldntRead,'Registrar cost details are unavailable.',null];}
         }}
+        // The invoice keeps its closing time even when another alert leads the page.
+        if (($closes=$this->facts()['Open invoice']['early_close_at']??null)!==null) {
+            $out['Registration'][]=[$this->headState(),RequestStatus::earlyCancellation(StaffTime::at($closes)),null];
+        }
         $sync=SyncDomainRecords::result($d);
         if (!$late&&$sync!==null&&!in_array($sync['title'],['Domain synced','Sync retry scheduled'],true)){
             $out[self::HELD_SECTION][]=[State::NeedsReview,trim($sync['title'].'. '.RegistrarRows::sentence($sync['body']??null)),null];

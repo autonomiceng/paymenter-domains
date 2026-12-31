@@ -173,8 +173,13 @@ final class PageNotice
         if ($notice===null) {
             if (isset($this->own()['request'])||$this->reminderOnRow()) { return []; }
             // The hold follows with its request, so the domain's own reason stands before it.
-            $step=$held===null?$this->head()['step']:($status['act']?DomainNotices::stepHtml($status,false):null); $due=($this->facts)()['Next invoice']['due']??null;
-            if ($step===null||$due&&$step===RequestStatus::earlyRenewal($due)||in_array(DomainDecisions::statusLine($status),StaffDomainStatus::OWN,true)) { return []; }
+            $step=$held===null?$this->head()['step']:($status['act']?DomainNotices::stepHtml($status,false):null);
+            if ($step===null||in_array(DomainDecisions::statusLine($status),StaffDomainStatus::OWN,true)) { return []; }
+            if (isset($status['step_invoice'])) {
+                $facts=($this->facts)();
+                if ($status['step_invoice']===($facts['Open invoice']['id']??null)
+                    && (isset($facts['Next invoice']['due'])||isset($facts['Open invoice']['early_close_at']))) { return []; }
+            }
             [$line,$link]=RegistrarRows::line($step,'status_link');
             return $line===null?[]:[[$word,$line,$link]];
         }

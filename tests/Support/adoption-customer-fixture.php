@@ -81,7 +81,7 @@ foreach (['2027-10-13T00:30:00+05:30'=>null,'2027-10-12T23:30:00-07:00'=>'2027-1
 }
 $clock->time=new DateTimeImmutable('2027-09-25T00:00:00Z');
 fixtureRules($product->server, ['early_renewal'=>true]);
-$invoice=$billing->invoice($d->id,$owner);$op=Operation::where('invoice_id',$invoice->id)->sole();
+$invoice=Carbon\Carbon::withTestNow($clock->now(),fn()=>$billing->invoice($d->id,$owner));$op=Operation::where('invoice_id',$invoice->id)->sole();
 fixtureRules($product->server, ['due_days'=>10]);
 foreach(['Management\\Records\\DnsTemplatesSchema','Storefront\\Search\\PublicQuotaSchema'] as $schema){('Paymenter\\Extensions\\Servers\\Domains\\'.$schema)::install();}
 $session=app('request')->session();
@@ -90,6 +90,7 @@ $request=static function(string $method,string $path,array $data=[])use($owner,$
 };
 $show=static fn()=>(new OwnedDomainController($owners))->show($request('GET','/domains/'.$d->id),$d->id)->render();
 if($part==='renewal'){
+same(null,\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::earlyCloseAt($op,$clock->now()),'Regular billing starts before the unpaid week ends');
 $issued=$owners->present($d->fresh(),false);same('2027-10-13',$issued->renewalDue,'Issued due remains frozen after setting edit');
 $page=domainPage(view('domains::show',['domain'=>$issued])->render());same([[route('invoices.show',$invoice)],['2027-10-13']],[$page['invoice']['links'],$page['due']['dates']],'The issued invoice is one link, with its frozen due date');
 $c=App\Models\ServiceCancellation::create(['service_id'=>$service->id,'type'=>'end_of_period','reason'=>'Stop the next renewal after issued debt']);

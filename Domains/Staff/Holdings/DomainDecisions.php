@@ -169,7 +169,7 @@ final class DomainDecisions
                 $f['Next invoice']=[...Facts::row('Paused'),'sub'=>$url?new \Illuminate\Support\HtmlString(e($name.$rest).' <a class="fi-link domains-link" href="'.e($url).'">Open invoice</a>'):$name.$rest];
                 $invoice=null;
             }
-            elseif (!$fenced&&($shared['due']??null)!==null) { $f['Next invoice']=['due'=>$shared['due'],...Facts::row(StaffTime::due($shared['due'],StaffTime::pastDue($shared['due'],$now)))]; }
+            elseif (!$fenced&&!isset($shared['early_close_at'])&&isset($shared['due'])) { $f['Next invoice']=['due'=>$shared['due'],...Facts::row(StaffTime::due($shared['due'],StaffTime::pastDue($shared['due'],$now)))]; }
             // An invoice whose day passed was not issued. With a hold, the Auto-renew row gives the cause and the fix.
             elseif ($value==='On'&&DomainStates::invoiceMissing($d,$state?->next,$now)) { $f['Next invoice']=[...Facts::row(State::NotIssued->label(),sub:$hold===null?'Check the registrar account.':null),'label'=>'Renewal invoice','explained'=>$hold!==null]; }
             // The customer's page shows the same: a restore fee instead of the renewal rows in redemption.
@@ -181,6 +181,10 @@ final class DomainDecisions
         if ($invoice) {
             ['covers'=>$covers,'paused'=>$paused]=match(true) {$invoice!==$shared=>['covers'=>null,'paused'=>false],array_key_exists('autoPay',$edits)=>$edits['autoPay'],default=>DomainStates::autoPay($d,$state,app(Clock::class))};
             $f['Open invoice']=[...Facts::row(Facts::invoiceName($invoice['id']),sub:DomainPage::invoiceWord($invoice['status']),url:Facts::invoiceUrl($invoice['id'])),'action'=>$invoice['action'],'state'=>$invoice['status'],'covers'=>$covers,'renewal'=>$invoice===$shared];
+            if ($invoice===$shared) {
+                $f['Open invoice']['id']=$shared['id'];
+                $f['Open invoice']['early_close_at']=$shared['early_close_at']??null;
+            }
             // The Renewal row names the Auto Pay method. When Auto Pay will not collect this invoice the row says so, in the invoice page's words.
             if ($covers===false&&($f['Renewal']['value']??null)==='On'&&is_string($f['Renewal']['sub']??null)) { $f['Renewal']['sub'].=' '.DomainPage::autoPayWord(false,$paused).'.'; }
         }

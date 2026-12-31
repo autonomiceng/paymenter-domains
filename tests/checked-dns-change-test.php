@@ -128,6 +128,26 @@ same($read($elsewhere,$key()), $read($elsewhere,$reference), 'A reference for a 
 $state->name = $d->domain;
 $save([$txt, array_replace($a, ['address'=>'192.0.2.2'])]);
 
+// An approved edit to a live zone cannot silently become an edit to a saved list.
+$dns = DomainChanges::Dns;
+$live = $dns->preview($user, $user->id, $d->id, ['before'=>$after, 'after'=>$before]);
+same(true, $live['change']['in_use'], 'The A record is live at approval');
+$ref = $key();
+$queued = $dns->submit($user, $user->id, $d->id, $ref, $live['token']);
+same('waiting', $queued['state'], 'The record change is waiting for dispatch');
+$answers($outside);
+$state->ns = $outside;
+$state->calls = [];
+Cache::flush();
+$management->run($queued['operation_id'], $driver);
+$stopped = $dns->status($user, $user->id, $d->id, $ref);
+same(['refused','delegation_changed',$queued['operation_id'],'change',true],
+    [$stopped['state'],$stopped['reason'],$stopped['operation_id'],$stopped['action'],$stopped['in_use']],
+    'The reference still identifies the original live edit and why it stopped');
+expect(!in_array('SetHosts', array_column($state->calls, 0), true), 'No write to the now inactive zone');
+$answers($nameservers);
+$state->ns = $nameservers;
+
 // The ordinary owner page continues to save through the same engine, independently of checked references.
 storefrontViews();
 $dnsSend(['key'=>$dnsKey('A','192.0.2.2'), 'record'=>$before]);
@@ -159,7 +179,7 @@ foreach (['refused'=>'refused', 'SetHosts'=>'unknown'] as $fault=>$expected) {
     same($calls, $state->calls, 'Reading an outcome sends nothing');
 }
 
-// A second customer can use the same reference for a separate purchase and recover only their own edit.
+// Set up a second customer with a domain of their own.
 $name = placeholderComFixtureName('checked-dns-peer-placeholder.com');
 $cart = commerceCart($other);
 commerceAdd($cart, $product, $name);
@@ -168,11 +188,21 @@ $fundedRegistration = Domain::where('domain', $name)->sole()->operations()->sole
 ExtensionHelper::addPayment((int)$fundedRegistration->invoice_id, null, $fundedRegistration->amount);
 [$peer, $peerDriver] = $holding($name);
 ObservationRecords::save($peer, ['dns'=>['state'=>'complete','records'=>[]]], $clock->now(), $peerDriver->observationCapabilities());
-$token = DnsChanges::preview($other, $peer->id, null, $after)['token'];
-$independent = DnsChanges::submit($other, $peer->id, $reference, $token);
+// The same reference and even the first owner's token grant no access to their domain.
+$denied = $dns->status($other, $other->id, $d->id, $key());
+same(['not_owner',null], [$denied['reason'],$denied['operation_id']], 'An unowned domain has no visible operation');
+$count = $d->operations()->count();
+same($denied, $dns->preview($other, $other->id, $d->id, ['before'=>$before,'after'=>$after]), 'No preview of another owner’s records');
+same($denied, $dns->submit($other, $other->id, $d->id, $reference, $change), 'No replay across owners');
+same($denied, $dns->status($other, $other->id, $d->id, $reference), 'A known reference reveals no more than a missing one');
+same('target_changed', $dns->submit($other, $other->id, $peer->id, $reference, $change)['reason'], 'An approval cannot move to a different owner’s domain');
+same([$count,0,[]], [$d->operations()->count(),$peer->operations()->where('action','dns')->count(),$state->calls], 'Neither domain gained a request or a registrar call');
+
+$token = $dns->preview($other, $other->id, $peer->id, ['after'=>$after])['token'];
+$independent = $dns->submit($other, $other->id, $peer->id, $reference, $token);
 same('waiting', $independent['state'], 'The same reference is available to a different owner');
 expect(is_int($independent['operation_id']) && $independent['operation_id'] !== $confirmed['operation_id'], 'The owners have distinct operations');
-same($independent, DnsChanges::status($other, $peer->id, $reference), 'The second owner recovers the queued edit');
+same($independent, $dns->status($other, $other->id, $peer->id, $reference), 'The second owner recovers the queued edit');
 same($confirmed, $status(), 'The first owner still recovers the confirmed edit');
 same('not_owner', DnsChanges::status($other, $d->id, $reference)['reason'], 'Knowing a reference gives no access to another domain');
 $peerResult = DomainChanges::statuses($other, [$request($peer,$reference)])[$reference];
@@ -184,7 +214,6 @@ same($original, $read($d,$reference), 'The first owner sees only the first opera
 // An accepted staff change loses its authority before a worker starts.
 require_once __DIR__.'/Support/staff-panel.php';
 $editor = staffUser(['admin.domains.view','admin.domains.manage']);
-$dns = DomainChanges::Dns;
 $driver = $secondDriver;
 $state->name = $elsewhere->domain;
 $state->dns = $state->calls = [];
