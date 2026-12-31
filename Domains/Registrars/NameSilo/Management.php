@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Capabilities, Capability, RequestContext, RequestOrigin, Support,
 };
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementPayload, ManagementRequest, ManagementResult, ManagementStopped};
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\{AuthCodeRecipient, ContactDetails};
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
@@ -155,6 +155,13 @@ class Management extends ManagementProtocol
             'auto_renew' => self::flag($info->value('auto_renew')), 'nameservers' => $info->value('nameservers'), 'contact_ids' => $info->value('contact_ids')];
     }
     private static function flag(mixed $v): ?bool { return match ($v) { 'Yes' => true, 'No' => false, default => null }; }
+    protected static function contactRow(array $reply, string $id): array
+    {
+        $rows=$reply['contact']??null;
+        if (is_array($rows)&&!array_is_list($rows)) { $rows=[$rows]; }
+        if (!is_array($rows)||count($rows)!==1||!is_array($rows[0])||(string)($rows[0]['contact_id']??'')!==$id) { throw new \DomainException('Contact identity unavailable.'); }
+        return $rows[0];
+    }
     private function profile(ManagementRequest $r, RequestContext $c, #[\SensitiveParameter] string $id): void
     {
         $reply = self::reply($this->read($r, $c, 'contactList', ['contact_id' => $id]), 'contactList');
@@ -180,6 +187,14 @@ class Management extends ManagementProtocol
         $this->writeCommand($r->action);
         if (in_array($r->action, ['contacts','contact_profile'], true)) { $this->contactsAllowed($r->name, $r->domainId); }
         $facts=$this->owned($r, $c);
+        if ($r->action === 'auth_code_email') {
+            $id = $facts['contact_ids']['administrative'] ?? null;
+            if (is_int($id)) { $id = (string) $id; }
+            if (!self::id($id)) { throw new ReadFailed; }
+            $reply = self::reply($this->read($r, $c, 'contactList', ['contact_id' => $id]), 'contactList');
+            $row = self::contactRow($reply, $id);
+            AuthCodeRecipient::requireMatch($row['email'] ?? null, $r->payload()['recipient_digest'] ?? null);
+        }
         if ($switch = $r->approvedSwitch) {
             if ($facts['forwarding'] !== $switch['forwarding']) { throw new ManagementStopped('records_changed'); }
             $body = $this->dsBody($r, $c);

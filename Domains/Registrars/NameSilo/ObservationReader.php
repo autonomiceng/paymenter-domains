@@ -107,11 +107,9 @@ final class ObservationReader extends Management
 
     private function contact(array $reply,string $id): array
     {
-        $rows=$reply['contact']??null;
-        if (is_array($rows)&&!array_is_list($rows)) { $rows=[$rows]; }
-        if (!is_array($rows)||count($rows)!==1||!is_array($rows[0])||(string)($rows[0]['contact_id']??'')!==$id) { throw new \DomainException('Contact identity unavailable.'); }
+        $row = self::contactRow($reply, $id);
         $map=['first_name','last_name','company','address','address2','city','state','zip','country','email','phone'];
-        $contact=array_combine(array_keys(ContactDetails::limits('namesilo')),array_map(fn($k)=>$rows[0][$k]??null,$map));
+        $contact=array_combine(array_keys(ContactDetails::limits('namesilo')),array_map(fn($k)=>$row[$k]??null,$map));
         // Observation is descriptive: current write-validation policy must not erase a readable contact.
         foreach (ContactDetails::limits('namesilo') as $field=>$limit) {
             if (!is_string($contact[$field])||strlen($contact[$field])>$limit||preg_match('/[\\x00-\\x1f\\x7f]/',$contact[$field])) {

@@ -245,18 +245,30 @@
 @include('domains::partials.form-key')
 <input type="hidden" name="opened_contacts_digest" value="{{ $section['digest'] ?? '' }}">
 <p class="domains-hint">{{ !$contactFailed && ($section['form']['account'] ?? false) ? 'Check the details from your account. ' : '' }}Saving replaces all contacts for this domain at the registrar.</p>
-<p class="domains-hint">{{ \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::CONTACTS_RISK }}</p>
+<p class="domains-hint">{{ $section['risk'] ?? \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::CONTACTS_RISK }}</p>
 @include('domains::partials.contact', ['prefix' => 'contact', 'values' => $section['form']['contact'] ?? $section['saved'], 'useOld' => $contactFailed, 'errors' => $contactFailed ? $errors : new \Illuminate\Support\ViewErrorBag, 'idPrefix' => $action, 'section' => 'owner-'.$action, 'stateRequired' => $section['staged'], 'limits' => $section['limits'] ?? null])
 @include('domains::management.edit-buttons', ['open' => $editOpen, 'cancel' => $show, 'label' => 'Save'])
 </form>
 @endcomponent
-@elseif ($action === 'auth_code_email')
-<span class="domains-row__a"><button type="submit" form="form-auth_code_email" class="domains-a domains-linkbtn">Email code</button></span>
+@elseif ($cap === 'auth_code_email' && ($action || ($section['fixContacts'] ?? false)) && !$domain->redemption)
+<span class="domains-row__a">
+@if ($section['fixContacts'] ?? false)
+@if ($sheet->action('contacts') === 'contacts')
+<a class="domains-a" data-dialog-open href="{{ $show }}?edit=contacts#edit-contacts">Edit contacts</a>
+@elseif (!isset($domain->management['contacts']['waiting']) && !($domain->management['contacts']['progress']['pending'] ?? false))
+@include('domains::partials.contact-support')
+@endif
+@endif
+@if ($action)<button type="submit" form="form-auth_code_email" class="domains-a domains-linkbtn" formnovalidate>{{ isset($section['confirmEmail']) ? 'Confirm' : 'Email code' }}</button>@endif
+</span>
+@if ($action)
 <form id="form-auth_code_email" method="POST" action="{{ $section['url'] }}" class="domains-owner-form" data-confirm>
 @include('domains::partials.form-key', ['action' => 'auth_code_email'])
+@isset($section['digest'])<input type="hidden" name="recipient_digest" value="{{ $section['digest'] }}">@endisset
 @include('domains::management.owner-confirm', ['id' => 'auth_code_email', 'open' => $confirmStep === 'auth_code_email', 'cancel' => $show, 'title' => 'Email the auth code?', 'button' => 'Email code', 'tone' => 'primary',
-    'risk' => $section['route']])
+    'risk' => $section['route'], 'confirmEmail' => $section['confirmEmail'] ?? null])
 </form>
+@endif
 @endif
 @endif
 @endif

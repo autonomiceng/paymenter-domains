@@ -25,6 +25,7 @@ foreach (['auth_code_email', 'nameservers'] as $action) {
                     if (in_array($command, ['SynchAuthInfo', 'ModifyNS'], true)) { throw new RuntimeException('Synthetic lost management reply'); }
                     $body = match ($command) {
                         'GetDomainInfo' => '<GetDomainInfo><DomainName DomainNameID="456">'.$d->domain.'</DomainName><Status><Belongs-To>account-enom</Belongs-To></Status></GetDomainInfo>',
+                        'GetContacts' => '<GetContacts><Registrant><EmailAddress>finance-owner@example.com</EmailAddress></Registrant></GetContacts>',
                         'GetDNS' => '<dns>ns1.example.com</dns><dns>ns2.example.com</dns>',
                         default => throw new LogicException('Unexpected management exchange'),
                     };

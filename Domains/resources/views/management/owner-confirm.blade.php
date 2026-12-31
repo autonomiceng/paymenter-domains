@@ -11,6 +11,10 @@
 </dl>
 @endif
 @if ($risk)<p id="{{ $confirmId }}-risk">{{ $risk }}</p>@endif
+@isset($confirmEmail)
+<label class="domains-label" for="contact-email">{{ $confirmEmail }}</label>
+<input class="domains-input" type="email" name="contact_email" id="contact-email" required maxlength="254" autocomplete="off">
+@endisset
 @php($dismiss = $dismiss ?? ($button === null ? 'Close' : 'Cancel'))
 <div class="domains-buttons">
 @if ($open ?? false)<a class="domains-btn domains-btn--secondary" href="{{ $cancel }}">{{ $dismiss }}</a>@else<button type="button" class="domains-btn domains-btn--secondary" data-confirm-cancel>{{ $dismiss }}</button>@endif

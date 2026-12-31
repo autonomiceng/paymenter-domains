@@ -15,11 +15,23 @@ use Illuminate\Support\Facades\{Auth,Cache};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\{PrivacyMode, Support};
-[$d,$driver,$original]=$holding('baseline');
-staffPanel(); $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
+[$d,$driver,$original]=$holding('earlier-admin');
 same(PrivacyMode::Free,$driver->capabilities()->privacy,'Free privacy declared');
 foreach (['dns','ds'] as $cap) { same(Support::Supported,$driver->capabilities()->get($cap)->support,'NameSilo takes record changes: '.$cap); }
 same(Support::Unsupported,$driver->capabilities()->get('auth_code_display')->support,'Showing the code is unsupported');
+// The owner still matches, but the admin contact changed after the customer asked.
+$ms->privacy=true;
+$pending=$submit($d,$driver,'auth_code_email');
+$ms->ids=['administrative'=>'725','registrant'=>'726'];
+$ms->profiles['725']=['email'=>'previous@example.org'];
+$ms->profiles['726']=['email'=>$owners->operation($d)->payload['contacts']['registrant']['email_address']];
+$management->run($pending->id,$driver);
+same([],$writes(),'An earlier admin never receives the code');
+same('rejected',$pending->fresh()->state,'The request ends without a send');
+[$d,$driver,$original]=$holding('baseline');
+staffPanel(); $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
+$ms->ids=['administrative'=>'725'];
+$ms->profiles['725']['email']=$owners->operation($d)->payload['contacts']['admin']['email_address'];
 foreach ([['nameservers',['nameservers'=>['NS3.EXAMPLE.NET.','ns4.example.net']],'changeNameServers'],['lock',['locked'=>false],'domainUnlock'],
     ['lock',['locked'=>true],'domainLock'],['privacy_enable',[],'addPrivacy'],['privacy_disable',[],'removePrivacy'],['auto_renew_off',[],'removeAutoRenewal'],['auth_code_email',[],'retrieveAuthCode']] as [$action,$payload,$cmd]) {
     Cache::flush(); $ms->calls=[]; $op=$submit($d,$driver,$action,$payload);
@@ -72,6 +84,8 @@ foreach ([255,210] as $code) {
     same([true,false],[$section['progress']['refused']??null,$section['state']],'The refused row keeps its confirmed value');
     same(['rejected','management_provider_refused',false],[$op->state,$op->safe_code,$d->fresh()->renewal_policy['privacy']],'Unchanged readback ends refusal');
 }
+$ms->ids=['administrative'=>'725'];
+$ms->profiles['725']=['email'=>$owners->operation($d)->payload['contacts']['admin']['email_address']];
 Cache::flush();$ms->apply=false;
 same('uncertain',$management->run($submit($d,$driver,'privacy_enable')->id,$driver)->state,'An unconfirmed send stays unknown');
 $section=$owners->present($d->fresh())->management['privacy'];
@@ -81,6 +95,7 @@ foreach (['lock'=>['locked'=>false],'auth_code_email'=>[]] as $action=>$input) {
     Cache::flush();
     same('succeeded',$management->run($submit($d,$driver,$action,$input)->id,$driver)->state,'Unconfirmed protection does not prevent transfer out');
 }
+$ms->profiles=[];
 // Use the sealed transfer and registrar read path, with the included privacy requested at checkout.
 foreach ([true,false] as $paid) {
     $clock->instant=$now;Carbon\Carbon::setTestNow($now);Carbon\CarbonImmutable::setTestNow($now);Cache::flush();

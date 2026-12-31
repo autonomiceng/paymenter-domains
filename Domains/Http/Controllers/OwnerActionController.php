@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DsState,StaffTime,TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\{AuthCodeRecipient, SavedContacts};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecordDraft;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
@@ -124,6 +124,7 @@ final readonly class OwnerActionController
             }
             return $this->failed($request,$domain,$action,$messages);
         } catch (\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale) {
+            if ($action === 'auth_code_email') { return $this->failed($request,$domain,$action,['owner_action'=>AuthCodeRecipient::CHANGED]); }
             // Nothing typed is kept, so Edit opens on the current saved details.
             return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale::MESSAGE]);
         } catch (ReadDeferred) {

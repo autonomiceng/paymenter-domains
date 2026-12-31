@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Collection;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\AuthCodeRecipient;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DsState, RequestStatus};
@@ -107,13 +108,15 @@ final class ManagementProgress
         $text=match(true){
             $pending && $op->action==='forwarding'=>$sent?'Checking':'Saving…',
             $pending && $privacy=>$sent?'Checking':($op->action==='privacy_enable'?'Turning on…':'Turning off…'),
-            $slow&&$unconfirmedEmail=>"We couldn't confirm ".OwnedDomains::authCodeSender($d).' sent the auth code email to '.OwnedDomains::authCodeRecipient($d).". If it hasn't arrived, contact support.",
+            $slow&&$unconfirmedEmail=>"We couldn't confirm ".OwnedDomains::authCodeSender($d).' sent the auth code email'.". If it hasn't arrived, contact support.",
             $slow=>self::SLOW,
             $pending && $sent && $op->action==='auth_code_email'=>'Checking whether '.OwnedDomains::authCodeSender($d).' accepted the request.',
             $pending && $sent=>'Checking',
             $pending && $op->action==='lock'=>($op->policy['management']['input']['locked']??false)?'Turning on…':'Turning off…',
             $pending=>ManagementForms::REQUESTED,
-            $op->state==='succeeded' && $op->action==='auth_code_email'=>OwnedDomains::authCodeSender($d).' accepted the request to email the code to '.OwnedDomains::authCodeRecipient($d).'.'.self::ENTER_CODE,
+            $op->state==='succeeded' && $op->action==='auth_code_email'=>OwnedDomains::authCodeSender($d).' accepted the request to email the code.'.self::ENTER_CODE,
+            $op->safe_code===AuthCodeRecipient::DIFFERENT=>AuthCodeRecipient::CHANGED,
+            $op->safe_code===AuthCodeRecipient::UNREAD=>AuthCodeRecipient::CHECK,
             $op->state==='succeeded' && $op->action==='contact_profile'=>'Details approved. Use the approved details to finish.',
             $op->state==='succeeded' && $op->action==='nameservers' && self::nameserversChanged($op,$d)=>'Nameservers changed after this request. Check them and change them if needed.',
             $op->state==='succeeded' && $op->action==='forwarding'=>'Changes can take up to 72 hours.',
@@ -127,11 +130,18 @@ final class ManagementProgress
         };
         // A refused nameserver change stays until a later registrar read shows the nameservers in use. History keeps it.
         $settled=$refused?self::readSince($op,$d):$op->state==='succeeded'&&$op->action!=='contact_profile'&&$op->updated_at->getTimestamp()<=now()->getTimestamp()-self::SETTLED_SECONDS;
+        $changed = $op->safe_code === AuthCodeRecipient::DIFFERENT;
+        if ($changed) {
+            $changed = !AuthCodeRecipient::checkedSince($d, $op->completed_at ?? $op->updated_at);
+            $settled = !$changed && self::emailAgain($op) <= now();
+        }
         $replaced=$op->safe_code==='management_retired';
         // What staff read in place of $text, which speaks to the customer.
         $outcome=$pending||$replaced||$op->state==='succeeded'?null:ManagementEvidence::outcome($op)??RequestStatus::UNCONFIRMED;
         $row=['id'=>(int)$op->id,'pending'=>$pending,'slow'=>$slow,'text'=>$text,'plain'=>$text,'sent'=>$pending&&$sent,'settled'=>$settled,'outcome'=>$outcome,'replaced'=>$replaced,
-            ...($op->action==='auth_code_email'&&$op->state==='succeeded'&&($again=self::emailAgain($op))>now()?['again'=>$again]:[]),
+            ...($op->action==='auth_code_email'&&in_array($op->safe_code,[AuthCodeRecipient::DIFFERENT,AuthCodeRecipient::UNREAD],true)?['emailStopped'=>true]:[]),
+            ...($changed ? ['emailChanged'=>true] : []),
+            ...($op->action==='auth_code_email'&&($op->safe_code===AuthCodeRecipient::DIFFERENT || $op->state==='succeeded')&&($again=self::emailAgain($op))>now()?['again'=>$again]:[]),
             ...($op->action==='auth_code_email'&&$op->state==='succeeded'?['accepted'=>true]:[]),
             ...($refused?['tone'=>'err','support'=>true]:[]),...($op->safe_code==='glue_host_exists'?['host'=>$op->policy['management']['input']['host']]:[]),...($slow&&$unconfirmedEmail?['tone'=>'warning']:[])];
         if ($pending && !$slow && !$sent && $op->state==='queued' && Operations::unclaimed($op) && !ManagementSequence::linked($op->policy['management'])) { $row['queued']=1; }

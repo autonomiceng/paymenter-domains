@@ -24,7 +24,7 @@ final class Profile
     public static function facts(): RegistrarProfile
     {
         return new RegistrarProfile(
-            name: self::NAME, dnsName: 'NameSilo DNSOwl', registryName: 'namesilo', authCodeTo: 'admin',
+            name: self::NAME, dnsName: 'NameSilo DNSOwl', registryName: 'namesilo', authCodeTo: 'admin', optsOutOfContactLock: true,
             credentialLabels: ['api_key'=>'NameSilo API key'], editableCallLimits: false,
             probeWarning: 'For NameSilo, a successful balance read confirms the key works. It does not confirm who owns the account. Registrar requests and sales stay unchanged.',
             connectionWarning: 'Checks the key with one balance read, then saves it. This does not confirm who owns the account.',

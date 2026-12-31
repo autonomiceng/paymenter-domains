@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\SavedReconcil
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\AuthCodeRecipient;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
@@ -169,6 +170,8 @@ final class Labels
             'renewal_cancelled_unpaid'=>'Renewal cancelled: not paid','management_retired'=>'Cancelled','management_staff_failed'=>'Marked as failed',
             'management_preparation_failed'=>RequestStatus::UNSENT.' Preparation failed. The customer can try again.',
             'management_unconfirmed'=>RequestStatus::UNCONFIRMED,'management_provider_refused'=>self::refused(),
+            AuthCodeRecipient::DIFFERENT=>AuthCodeRecipient::CHANGED,
+            AuthCodeRecipient::UNREAD=>AuthCodeRecipient::CHECK,
             'nameservers_ds'=>RequestStatus::UNSENT.' '.DsState::REMOVE_STAFF,
             'ds_unsigned'=>RequestStatus::UNSENT.' '.DsState::UNSIGNED,
             'glue_host_exists'=>'Nothing changed. This host already exists. The customer can edit the record.',

@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, OwnedDomains};
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation, PhoneNumber};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\{AuthCodeRecipient, ContactDetails, ContactValidation, PhoneNumber};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, RegistrarDown};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
@@ -75,12 +75,21 @@ final class DomainEditActions
         // One button on the row: SRV records open from inside its dialog.
         if (!$editor && isset($records[1])) { $records[0]->extraModalFooterActions([array_pop($records)->cancelParentActions()]); }
         if ($records) { $rows['DNS records']=$records; }
-        if (isset($m['auth_code_email']) && $m['auth_code_email']['actions']) { $rows['Email auth code']=[self::edit($d,'auth_code_email','Email code','Email the auth code?',[],fn(array $data)=>[],$m['auth_code_email']['route'],submit:'Email code')]; }
+        $email = $m['auth_code_email'] ?? [];
+        $confirm = isset($email['confirmEmail']);
+        if (!empty($email['actions'])) {
+            $field = $confirm ? TextInput::make('contact_email')->label('Email confirmed by the customer')->required()->email()->maxLength(254)
+                : Hidden::make('recipient_digest');
+            $route = $confirm ? 'Ask the customer for their contact email. The code will only go to that address.' : $email['route'];
+            $rows['Email auth code'] = [self::edit($d, 'auth_code_email', $confirm ? 'Confirm email' : 'Email code',
+                'Email the auth code?', [$field], fn(array $data) => $data, $route, submit:'Email code',
+                bound:$confirm ? [] : ['recipient_digest'=>$email['digest']])];
+        }
         $progress=ManagementProgress::for($d);
         foreach (DomainDecisions::CHANGES as $label=>$setting) {
             if (($progress[$setting]['pending']??false)||$setting==='dns'&&($progress['nameservers']['pending']??false)) { unset($rows[$label]); }
         }
-        return ['rows'=>$rows,'autoPay'=>['covers'=>$page->autoPayCovers,'paused'=>$page->invoiceLink['auto_pay_paused']??false],'reads'=>$reads,'authCode'=>app(OwnedDomains::class)->offersAuthCode($d),'authCodeRoute'=>$m['auth_code_email']['recipient']??null,...($page->changesUnavailable?self::held($d,$page->changesRefused):['held'=>null,'note'=>null,'request'=>null])];
+        return ['rows'=>$rows,'autoPay'=>['covers'=>$page->autoPayCovers,'paused'=>$page->invoiceLink['auto_pay_paused']??false],'reads'=>$reads,'authCode'=>app(OwnedDomains::class)->offersAuthCode($d),'authCodeRoute'=>$confirm ? AuthCodeRecipient::for($d)->staffRoute() : ($email['recipient']??null),...($page->changesUnavailable?self::held($d,$page->changesRefused):['held'=>null,'note'=>null,'request'=>null])];
     }
     /** @return array{held:string,note:string|HtmlString|null,request:?int,first:?string,paused?:string} what is really in the way, from the engine's own refusal; a request is named only when one is.
      * paused: said above the rows when they give the step themselves. first: the step that comes before any edit, for rows whose own words point at a blocked button. */
@@ -134,13 +143,13 @@ final class DomainEditActions
             $form=[
                 Text::make(new HtmlString('<h2 class="domains-contact-heading">Owner</h2>')), Text::make('Used for every contact on this domain.'),
                 Grid::make(['default'=>2])->schema(array_values($owner)),
-                Text::make(ManagementForms::CONTACTS_RISK), Text::make(new HtmlString('<h2 class="domains-contact-heading domains-contact-address">Phone and address</h2>')),
+                Text::make($m['risk']), Text::make(new HtmlString('<h2 class="domains-contact-heading domains-contact-address">Phone and address</h2>')),
                 Grid::make(['default'=>2])->schema([$address['phone'],...array_values(array_diff_key($address,['phone'=>true]))]),
             ];
         }
         return [self::edit($d,'contacts','Edit','Edit contacts',[...$form,Hidden::make('opened_contacts_digest'),Hidden::make('opened_owner_digest')],
             fn(array $data)=>['role'=>'all','contact'=>array_map(fn($value)=>(string)($value??''),array_intersect_key($data,$m['limits']))],
-            'Used for every contact on this domain. '.ManagementForms::CONTACTS_RISK,
+            'Used for every contact on this domain. '.$m['risk'],
             self::contactFill($observed['owner']??$m['saved'],$m['limits']),'Save',
             bound:['opened_contacts_digest'=>$m['digest'],'opened_owner_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts::observedDigest($observed)])];
     }
