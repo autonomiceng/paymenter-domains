@@ -60,8 +60,10 @@ alert staff instead of backfilling customer notices.
 
 A reminder with an open invoice says one thing: when Auto Pay charges or tries again,
 or what is left to pay and by when. That day is the due date, or the last moment that
-still renews the domain once the due date passed or a payment failed. Expired notices do not
-require a live invoice and make no restoration or automatic-renewal promise.
+still renews the domain once the due date passed or a payment failed. If an unpaid early
+renewal invoice closes sooner, the reminder asks for payment before that closing time.
+Once the invoice can close, required expiry notices omit the payment request.
+Expired notices do not require a live invoice and make no restoration or automatic-renewal promise.
 
 Reminder progress is kept per account, apart from operation scans.
 Paid missing-code and account-credit notices go out while expiry reminder emails are off.

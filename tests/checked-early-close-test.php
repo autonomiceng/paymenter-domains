@@ -6,7 +6,9 @@ require __DIR__.'/Support/owner-auto-renew.php';
 use App\Helpers\ExtensionHelper;
 use App\Models\Invoice;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{Blade, DB};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderTemplates, RenewalReminders};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges, Reads};
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
@@ -47,6 +49,20 @@ same(1, substr_count(DomainPage::payNotice($shown, DomainPage::sheet($shown))['t
     'The notice gives the actual closing time once');
 same($plan['change']['due'], $shown->renewalDue, 'The issued due day stays separate');
 same(null, Reads::renewalPayment($bill->id, $other->id), 'A different owner cannot read the invoice');
+$reminder = static fn() => DB::transaction(static function () use ($domain, $clock, $bindings) {
+    $alerts = [];
+    return RenewalReminders::plan(HoldingLocks::take($domain), ['before'=>[30], 'after'=>[]], $clock->now(), $alerts, $bindings)['data'];
+});
+$checkReminder = static function () use ($reminder, $shown): void {
+    $data = $reminder();
+    $template = ReminderTemplates::definitions()['domains_domain_expiring'];
+    foreach (['body', 'in_app_body'] as $field) {
+        $text = Blade::render($template[$field], $data);
+        same([1, false], [substr_count($text, $shown->invoiceLink['closes']), str_contains($text, $data['due'])],
+            'The expiry reminder gives the same closing time once and no later payment date');
+    }
+};
+$checkReminder();
 DB::beginTransaction();
 ExtensionHelper::addPayment($bill->id, null, '1.00');
 same(null, $payment()['early_close_at'], 'A part payment prevents early closure');
@@ -54,6 +70,7 @@ DB::rollBack();
 ExtensionHelper::addProcessingPayment($bill, null, $bill->total, '0.00', 'early-renewal-processing');
 same([null, null], [$payment(), $ownerPage()->invoiceLink['pay_by'] ?? null], 'No payment request while a payment is processing');
 $bill->transactions()->sole()->update(['status'=>'failed']);
+$checkReminder();
 $reuse = $preview();
 same($reuse['change']['early_close_at'], $payment()['early_close_at'], 'After a decline the unpaid deadline applies again');
 $cycles->closeEarlyUnpaid($domain->id);
@@ -64,6 +81,7 @@ same('billing_changed', $kind->submit($user, $user->id, $domain->id, $ref, $reus
     'A different closing time requires approval even if the invoice is still payable');
 DB::table($op->getTable())->where('id', $op->id)->update(['created_at'=>$start]);
 $clock->instant = $close;
+same(null, $reminder()['invoice'], 'A required expiry notice stops asking for payment once the sweep can close the invoice');
 $ref = bin2hex(random_bytes(32));
 same('invoice_review', $kind->submit($user, $user->id, $domain->id, $ref, $reuse['token'])['reason'], 'The approval expires when the invoice can close');
 same([$op->invoice_id,$close->getTimestamp()], [$reuse['change']['invoice_id'],$reuse['change']['early_close_at']],

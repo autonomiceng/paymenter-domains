@@ -77,7 +77,9 @@ final class Reads
         if (!$domain || DomainStates::renewalHold($op,$domain,$now) !== null) { return null; }
         $invoice = $op->invoice;
         if ($invoice?->status !== 'pending' || (int)$invoice->user_id !== $ownerId || DomainStateInputs::processing($invoice->transactions, $invoice)) { return null; }
-        $deadline = DomainStates::paymentDeadline($op, $domain, $invoice, $now);
+        $deadline = DomainStates::paymentDeadline($op, $domain, $now, static fn() => RenewalCycles::canRetireUnpaid($op, [
+            'domain'=>$domain, 'service'=>$domain->service, 'invoices'=>collect([$invoice]), 'items'=>$invoice->items, 'transactions'=>$invoice->transactions,
+        ]));
         return ['domain'=>$domain->domain,...$deadline,'near'=>DomainStates::near($deadline['last_payment'],$now),'agreement_id'=>$domain->service?->billing_agreement_id];
     }
 
