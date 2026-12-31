@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Contacts;
 
 use App\Models\User;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress, ManagementStopped, OwnerFormStale};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress, ManagementStopped, OwnerFormStale, OwnerFormValidation};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
@@ -13,36 +13,36 @@ final readonly class AuthCodeRecipient
 {
     public const DIFFERENT = 'auth_email_changed', UNREAD = 'auth_email_unread';
     public const CHECK = 'No code was sent. We couldn’t check the contact email. Try again later.';
-    public const CHANGED = 'No code was sent. The email didn’t match. Check or update the contact email.';
+    public const CHANGED = 'No code was sent. Check the current contact email.';
 
-    private function __construct(public string $whose, public ?string $address, private ?string $actual) {}
+    private function __construct(public string $whose, public ?string $address, private ?string $actual, private ?string $differentSaved = null) {}
 
     public function canConfirm(): bool { return $this->address === null && $this->actual !== ''; }
 
-    public function instruction(): string
-    {
-        return match ($this->actual) {
-            '' => 'Add the '.$this->whose.' email first.',
-            default => 'Confirm the '.$this->whose.' email.',
-        };
-    }
+    public function savedDiffers(): bool { return $this->differentSaved !== null; }
 
-    public function staffRoute(): string
-    {
-        return filled($this->actual) ? $this->actual.' · Confirm with the customer first.' : $this->instruction();
-    }
+    public function staffAddress(): ?string { return $this->address ?? $this->actual; }
+
+    public static function contact(Domain $domain): string
+    { return Profiles::of($domain->registrar_key)?->authCodeTo === 'admin' ? 'admin contact' : 'domain owner'; }
+
+    public static function changed(Domain $domain): string
+    { return 'No code was sent. The '.self::contact($domain).'’s email has changed.'; }
+
+    public static function wrong(Domain $domain): string
+    { return 'No code was sent. That isn’t the '.self::contact($domain).'’s email.'; }
 
     public static function for(Domain $domain, ?array $saved = null, ?User $owner = null): self
     {
         $role = Profiles::of($domain->registrar_key)?->authCodeTo ?? 'registrant';
-        $whose = $role === 'admin' ? 'admin contact’s' : 'domain owner’s';
+        $whose = self::contact($domain).'’s';
         try {
             $saved ??= SavedContacts::contacts($domain);
             $email = trim($saved[$role]['email_address'] ?? '');
             [$actual] = self::observed($domain, $role);
             if (ManagementProgress::for($domain)['auth_code_email']['emailChanged'] ?? false) {
                 // The last live check disproved the address we had. Ask again until a newer read or edit.
-                return new self($whose, null, null);
+                return new self($whose, null, null, $email ?: null);
             }
         } catch (\Illuminate\Contracts\Encryption\DecryptException) {
             $email = $actual = null;
@@ -54,11 +54,12 @@ final readonly class AuthCodeRecipient
         if (filled($email) && ($actual === null || strcasecmp($email, $actual) === 0)) {
             return new self($whose, $email, $actual);
         }
+        $different = $actual !== null && filled($email) ? $email : null;
         $owner ??= $domain->service?->user;
         if ($actual !== null && $owner && (int)$owner->id === (int)$domain->user_id && $owner->email_verified_at && strcasecmp(trim($owner->email), $actual) === 0) {
-            return new self($whose, trim($owner->email), $actual);
+            return new self($whose, trim($owner->email), $actual, $different);
         }
-        return new self($whose, null, $actual);
+        return new self($whose, null, $actual, $different);
     }
 
     /** A confirmed change of this role supersedes an older sync, even before the next scheduled read. */
@@ -87,19 +88,26 @@ final readonly class AuthCodeRecipient
     public static function digest(string $address): string
     { return hash('sha256', strtolower(trim($address))); }
 
-    /** Compare typed addresses only with the live contact. Even a wrong guess uses the normal request limit. */
-    public function approve(#[\SensitiveParameter] array $input): string
+    /** Staff confirm the displayed address. A customer may instead enter an address for the live check. */
+    public function approve(Domain $domain, #[\SensitiveParameter] array $input, bool $staff): array
     {
-        if ($this->address !== null) {
-            $digest = self::digest($this->address);
-            if ($input && ($input['recipient_digest'] ?? null) !== $digest) { throw new OwnerFormStale; }
-            return $digest;
+        $shown = $staff ? $this->staffAddress() : $this->address;
+        if (filled($shown)) {
+            $digest = self::digest($shown);
+            if (($input || $this->address === null) && ($input['recipient_digest'] ?? null) !== $digest) {
+                throw new OwnerFormStale;
+            }
+            return ['recipient_digest' => $digest];
         }
         $typed = $input['contact_email'] ?? null;
-        if (!$this->canConfirm() || !is_string($typed) || blank($typed) || strlen($typed) > 254) {
+        if ($staff || !$this->canConfirm() || !is_string($typed) || blank($typed) || strlen($typed) > 254) {
             throw new OwnerFormStale;
         }
-        return self::digest($typed);
+        // This comparison is against the customer's own saved email only. Every other guess costs a request.
+        if ($this->savedDiffers() && strcasecmp(trim($typed), $this->differentSaved) === 0) {
+            throw new OwnerFormValidation(['owner_action'], refusals:['owner_action'=>self::wrong($domain)]);
+        }
+        return ['recipient_digest' => self::digest($typed), 'entered' => true];
     }
 
     public static function requireMatch(#[\SensitiveParameter] mixed $email, ?string $approved): void

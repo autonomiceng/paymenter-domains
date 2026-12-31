@@ -115,6 +115,7 @@
 .domains .domains-choice__more a { font-weight: 500; }
 .domains .domains-choice:not(:has(:checked)) + .domains-choice__more:not(:has(> .domains-error)), .domains .domains-choice:not(:has(:checked)) + .domains-choice__more > :not(.domains-error),
 .domains .domains-owner-form:has([name="set"][value="registrar"]:checked) [data-set-risk="other"], .domains .domains-owner-form:not(:has([name="set"][value="registrar"]:checked)) [data-set-risk="registrar"] { display: none; }
+.domains .domains-row__v .domains-checking.domains-sub { display: flex; align-items: center; gap: .5rem; }
 .domains .domains-sub { display: block; margin-top: .1875rem; font-size: .75rem; font-weight: 400; color: var(--e-muted); }
 .domains .domains-linkbtn { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .domains .domains-linkbtn:is(:disabled, [aria-disabled="true"]) { opacity: .5; cursor: not-allowed; }

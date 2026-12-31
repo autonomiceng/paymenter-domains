@@ -131,21 +131,25 @@ final readonly class OwnedDomains
         if (isset($management['auth_code_email'])) {
             $recipient = AuthCodeRecipient::for($d, $contacts);
             $email = &$management['auth_code_email'];
+            $progress = $progressBySetting['auth_code_email'] ?? [];
+            if ($recipient->savedDiffers() && isset($management['contacts'])) {
+                $management['contacts']['differentEmail'] = 'The registrar has a different email for the '.AuthCodeRecipient::contact($d).'.';
+            }
             if ($recipient->address !== null) {
                 $email['recipient'] = self::authCodeRoute($recipient->address);
                 $email['route'] = self::authCodeSender($d).' emails it to '.$recipient->address.'.';
                 $email['digest'] = AuthCodeRecipient::digest($recipient->address);
+            } elseif ($recipient->canConfirm()) {
+                $email['recipient'] = self::authCodeRoute('the '.$recipient->whose.' address');
+                $email['confirmEmail'] = true;
+                $email['route'] = self::authCodeSender($d).' sends the code only to the '.$recipient->whose.' email. Enter that address to confirm it’s yours.';
             } else {
-                $progress = $progressBySetting['auth_code_email'] ?? [];
-                $email['recipient'] = ($progress['pending'] ?? false) || isset($progress['again'])
-                    ? self::authCodeRoute('the '.$recipient->whose.' address') : $recipient->instruction();
-                $email['fixContacts'] = !empty($email['actions']) || ($progress['emailChanged'] ?? false);
-                if ($recipient->canConfirm()) {
-                    $email['confirmEmail'] = ucfirst($recipient->whose).' email';
-                    $email['route'] = 'Enter your email. '.self::authCodeSender($d).' will send the code there only if it matches the '.$recipient->whose.' email.';
-                } else {
-                    $email['actions'] = [];
-                }
+                $email['recipient'] = 'Add the '.$recipient->whose.' email first.';
+                $email['missingEmail'] = true;
+                $email['actions'] = [];
+            }
+            if (($progress['entered'] ?? false) && (($progress['pending'] ?? false) || isset($progress['accepted']) && !($progress['settled'] ?? false))) {
+                $email['recipient'] = self::authCodeRoute('the address you entered');
             }
             unset($email);
         }

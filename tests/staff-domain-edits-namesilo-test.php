@@ -40,11 +40,15 @@ $read=$driver->discover($request,requestContext($binding,CallConsumer::Staff,$cl
 ObservationRecords::save($d->fresh(),$read,$clock->now(),$driver->observationCapabilities());
 $page=static fn()=>Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id]);
 $action=TestAction::make('edit_auth_code_email')->schemaComponent('sheet','content');
-$page()->assertSee('alternate@example.org')->callAction($action);
+$dialog=$page()->assertSee('alternate@example.org')->mountAction([$action]);
+$words=(string)$dialog->instance()->getMountedAction()->getModalDescription();
+expect(str_contains($words,'alternate@example.org') && str_contains($words,'Is this the customer’s address?'),'The dialog asks for confirmation of the address staff see');
+$dialog->setActionData(['recipient_digest'=>hash('sha256','different@example.org')])->callMountedAction();
 same(0,$d->operations()->where('action','auth_code_email')->count(),'Staff must confirm an unfamiliar admin email too');
 Cache::put('domains-write-slot:'.$d->account_fingerprint,true,25);
-$page()->callAction($action,['contact_email'=>'alternate@example.org'])->assertNotified(ManagementForms::REQUESTED);
+$page()->callAction($action)->assertNotified(ManagementForms::REQUESTED);
 $code=$d->operations()->where('action','auth_code_email')->sole();
+same([$staff->id,false],[$code->authorized_by,$code->payload['entered']??false],'Staff confirmed the displayed address on the customer’s behalf');
 $ms->calls=[]; Cache::flush();
 same('succeeded',$management->run($code->id,$driver)->state,'The confirmed admin address works with privacy on');
 same(['getDomainInfo','contactList','retrieveAuthCode','getDomainInfo'],array_column($ms->calls,0),'The code goes to the confirmed admin without changing a contact');

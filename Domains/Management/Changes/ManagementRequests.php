@@ -85,7 +85,7 @@ trait ManagementRequests
             $clean = $driver->freeze($key, $d->domain, $action, $clean, (int) $d->id);
             if ($action === 'auth_code_email') {
                 $recipient = AuthCodeRecipient::for($d, SavedContacts::contacts($d, $l['operations']), $l['user']);
-                $clean = ['recipient_digest' => $recipient->approve($payload)];
+                $clean = $recipient->approve($d, $payload, (int)$actor->id !== (int)$d->user_id);
             }
             $checked?->requireCurrent($d, $clean, (int)$actor->id);
             if ($correction !== null) { ManagementCorrections::require($l, $action, $clean, $correction); }
