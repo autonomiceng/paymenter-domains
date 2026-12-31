@@ -65,6 +65,11 @@ final readonly class DnsPage
     /** A saved record someone can edit, by its key. */
     public function entry(mixed $key): ?array
     { return collect($this->confirmed)->first(fn($item)=>$item['key']===$key&&$item['action']!==null); }
+    /** The owner and type identify a set for comparison, never a row to write. */
+    public static function recordSet(array $row): string
+    { return substr(hash('sha256',serialize([DnsRecord::owner($row),$row['type']])),0,16); }
+    public function matches(string $set): array
+    { return array_values(array_filter($this->confirmed,fn($item)=>$item['action'] && self::recordSet($item['row'])===$set)); }
     /** The types to choose from. Records kept in a list of their own can't become another type in one save. */
     public function types(?string $key): array
     {

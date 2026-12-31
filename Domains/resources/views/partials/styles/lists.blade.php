@@ -55,7 +55,7 @@
 .domains .domains-dns-removal li span { color: var(--e-fg); }
 .domains .domains-dns-form { padding: 1.125rem 1.5rem 1.25rem; border-top: 1px solid var(--e-line); background: color-mix(in srgb, var(--e-accent) 4%, transparent); }
 .domains .domains-dns-form h2 { margin-bottom: .875rem; font-size: .9375rem; font-weight: 600; }
-.domains .domains-dns-form > .domains-error { margin: 0 0 .875rem; }
+.domains .domains-dns-form > :is(.domains-error, [data-dns-comparison]) { margin: 0 0 .875rem; }
 .domains .domains-dns-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .875rem 1rem; align-items: start; }
 .domains .domains-dns-grid > div { grid-column: span var(--w); }
 .domains .domains-dns-form .domains-error { font-size: .8125rem; line-height: 1.1875rem; font-weight: 400; }

@@ -114,7 +114,8 @@ const localUrl = path => new URL(path, localOrigin).href;
                 }
                 if (url.href === localUrl('/domains/1/dns?check=1')) {
                     reads++;
-                    await new Promise(resolve => { finishRead = resolve; });
+                    const result = await new Promise(resolve => { finishRead = resolve; });
+                    if (result === 'failure') return route.abort();
                     return route.fulfill({contentType: 'text/html; charset=utf-8', body: dnsForm.updated});
                 }
                 if (url.pathname.startsWith('/dns-form/')) return route.fulfill({contentType: 'text/html; charset=utf-8', body: dnsForm[url.pathname.slice(10)]});
@@ -537,22 +538,32 @@ const localUrl = path => new URL(path, localOrigin).href;
             // The DNS records page puts the focus where the work is: the first field of an opened form, the first wrong field of a refused one, and the changed row after a save.
             const focused = () => page.evaluate(() => { const at = document.activeElement; return at.getAttribute('name') ?? [at.closest('[data-domains-key]')?.dataset.domainsKey, at.tagName]; });
             // The same background result refreshes a list but never replaces a draft or its original digest.
-            for (const state of ['checking', 'editing']) {
+            for (const state of ['checking', 'editing', 'failure']) {
                 const waiting = page.waitForRequest(localUrl('/domains/1/dns?check=1'));
-                await page.goto(localUrl('/dns-form/' + state));
+                await page.goto(localUrl('/dns-form/' + (state === 'checking' ? 'checking' : 'editing')));
                 await waiting;
                 const field = page.locator('[name="record[value]"]');
-                if (state === 'editing') await field.fill('draft text');
-                else await page.getByText('v=spf1 -all', {exact:true}).waitFor();
-                finishRead();
-                if (state === 'editing') {
+                if (state === 'checking') await page.getByText('v=spf1 -all', {exact:true}).waitFor();
+                else await field.fill('draft text');
+                finishRead(state);
+                if (state === 'checking') {
+                    await page.getByText('v=spf1 mx -all', {exact:true}).waitFor();
+                    continue;
+                }
+                if (state === 'failure') {
+                    await page.locator('[data-dns-failure]').waitFor();
+                    assert.equal(await page.locator('[data-dns-record] button[name=do]').getAttribute('value'), 'check');
+                } else {
                     await page.locator('[data-dns-changed]').waitFor();
-                    assert.equal(await focused(), 'record[value]');
-                    assert.equal(await field.inputValue(), 'draft text');
-                    assert.equal(await page.locator('[data-dns-record] input[name="digest"]').first().inputValue(), 'old');
-                } else await page.getByText('v=spf1 mx -all', {exact:true}).waitFor();
+                    assert.ok((await page.locator('[data-dns-comparison]').innerText()).includes('v=spf1 mx -all'));
+                }
+                assert.equal(await page.locator('[data-dns-read] a').count(), 0);
+                assert.equal(await focused(), 'record[value]');
+                assert.equal(await field.inputValue(), 'draft text');
+                assert.equal(await page.locator('[data-dns-record] input[name="key"]').first().inputValue(), 'made');
+                assert.equal(await page.locator('[data-dns-record] input[name="digest"]').first().inputValue(), 'old');
             }
-            assert.equal(reads, 2, 'One check for each page');
+            assert.equal(reads, 3, 'One check for each page');
             await page.goto(localUrl('/dns-form/open#record'));
             assert.equal(await focused(), 'record[name]', 'An opened record form starts in its first field');
             // Someone who has moved on while the page was still loading keeps their place.

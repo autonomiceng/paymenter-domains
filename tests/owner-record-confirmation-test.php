@@ -248,4 +248,54 @@ $state->dns[]=['name'=>'new','type'=>'TXT','address'=>'other changes','mx_pref'=
 Cache::flush();$state->calls=[];$management->run($last()->id,$driver);
 expect(in_array('GetHosts',array_column($state->calls,0),true)&&!in_array('SetHosts',array_column($state->calls,0),true),'A fresh pre-send read protects a change to the saved list');
 Cache::flush();
+// An open editor keeps its target even when the next read loses or changes that row.
+[$d,$driver]=$holding(placeholderComFixtureName('saved-draft-placeholder.com'),NameserverEvidence::observed($theirs,'enom_getdns',$clock->now()));
+$observation->nameservers=$state->ns=$theirs;
+$state->dns=[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10]];$state->srv=[];
+Cache::flush();$observer->run($d->id);$check();
+$key=$dnsKey('A');$before=Operation::count();
+$draft=static function($response) {
+    $dom=storefrontDom($response->getContent());$fields=[];
+    foreach ($dom->query('//*[@data-dns-record]/form/input[@type="hidden"]') as $field) { $fields[$field->getAttribute('name')]=$field->getAttribute('value'); }
+    return $fields;
+};
+$typed=$draft($dnsOpen(['edit'=>$key]))+['record'=>['type'=>'A','name'=>'new-name','value'=>'203.0.113.10']];
+$clock->instant=$clock->now()->modify('+6 minutes');$state->fault='GetDomainInfo';Cache::flush();$check();
+$answer=$dnsSend($typed);
+$dom=$refused($answer,'An unread list keeps the editor on this page');
+same([$key,'203.0.113.10',$before],[$draft($answer)['key'],$dom->evaluate('string(//*[@id="record-value"]/@value)'),Operation::count()],'A failed check keeps the target and the typed address');
+$state->fault='';Cache::flush();
+$recovered=$dnsSend(['do'=>'check']+$typed);
+same([200,$key,'new-name',$before],[$recovered->getStatusCode(),$draft($recovered)['key'],$recovered->getOriginalContent()->getData()['form']['row']['name'],Operation::count()],'Checking again on request preserves the draft without saving it');
+// The routine observation does not read saved lists. A link from an older tab must survive that gap.
+$observer->run($d->id);
+foreach ([['add'=>'1'],['edit'=>$key]] as $query) {
+    $url=storefrontDom($dnsOpen($query)->getContent())->evaluate('string(//*[@data-dns-check]/@data-dns-check)');
+    parse_str((string)parse_url($url,PHP_URL_QUERY),$params);
+    same(['check'=>'1']+$query,$params,'The first background read remembers the requested editor');
+}
+$opened=$dnsOpen($params)->getOriginalContent()->getData();
+same($key,$opened['form']['key'],'An older tab opens the requested record after a skipped observation');
+$clock->instant=$clock->now()->modify('+6 minutes');$state->dns[0]['address']='198.51.100.42';Cache::flush();$check();
+$answer=$dnsSend($typed);$dom=$refused($answer,'A changed record refuses a stale edit');
+same([$key,'203.0.113.10',true],[$draft($answer)['key'],$dom->evaluate('string(//*[@id="record-value"]/@value)'),str_contains($dom->evaluate('string(//*[@data-dns-record])'),'198.51.100.42')],'The editor shows the current address beside the draft even after a rename');
+$again=$draft($answer)+['record'=>$typed['record']];
+$refused($dnsSend($again),'A repeated Save cannot add a changed record');
+$changedType=$dnsSend(['record'=>['type'=>'TXT','name'=>'new-name','value'=>'draft']]+$again);
+same($key,$draft($changedType)['key'],'Changing type keeps the original edit target');
+$legacy=$typed;unset($legacy['set']);
+$older=$dnsSend($legacy);$dom=$refused($older,'An older editor without the original set must reload');
+same([$key,0],[$draft($older)['key'],$dom->query('//*[@data-dns-record]/form//button[@type="submit"]')->length],'An unresolved old key cannot turn into an addition');
+$clock->instant=$clock->now()->modify('+6 minutes');$state->dns=[];Cache::flush();$check();
+$gone=$dnsSend($typed);$dom=$refused($gone,'The original has been removed');
+same([$key,0,$before],[$draft($gone)['key'],$dom->query('//*[@data-dns-record]/form//button[@type="submit"]')->length,Operation::count()],'A removed record stays an edit and cannot be submitted as new');
+// Review applies to exactly the displayed list. Even the explicit button must not replace a second, newer value.
+$clock->instant=$clock->now()->modify('+6 minutes');$state->dns=[['name'=>'@','type'=>'A','address'=>'198.51.100.66','mx_pref'=>10]];Cache::flush();$check();
+$domKey=$answer->getOriginalContent()->getData()['page']->list[0]['key'];
+$review=$dnsSend(['replace'=>$domKey]+$again);
+$dom=$refused($review,'A second change requires a new review');
+$replace=$dom->evaluate('string(//*[@data-dns-record]//button[@name="replace"]/@value)');
+same([$before,true],[Operation::count(),$replace!=='' && $replace!==$domKey],'Only the current row is offered for replacement');
+$dnsSend(['replace'=>$replace,'record'=>$typed['record']]+$draft($review));$finish();
+same([['new-name'],['203.0.113.10']],[array_column($state->dns,'name'),array_column($state->dns,'address')],'An explicit replacement changes one row without adding a second answer');
 $nativeSuccessful=true;echo "DNS records page: edit, add, delete, a changed list and another customer passed.\n";

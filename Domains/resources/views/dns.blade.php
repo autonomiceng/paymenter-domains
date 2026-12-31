@@ -7,6 +7,12 @@
 @use('Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus')
 @php
     $checking ??= false; $readFailed ??= false;
+    // Show the comparison in place of the current record. The draft keeps the original key.
+    $position = $form['key'] ?? null;
+    $conflict = $position !== null && !$page->entry($position) && !$readFailed;
+    $matches = $conflict ? $page->matches($form['set'] ?? '') : [];
+    $currentRecord = count($matches) === 1 ? $matches[0] : null;
+    $position = $currentRecord['key'] ?? $position;
     $domain = $page->domain; $here = $domain->management['dns']['url']; $saved = $page->saved; $moving = $page->moving; $state = $saved ? ($switch === 'failed' && $saved['wait'] === null ? 'failed' : $saved['state']) : null; $count = $page->partial ? null : count($page->list);
     $title = $saved ? 'Saved DNS records' : 'DNS records'; $busy = $page->sending || $moving; $blocked = $domain->management['dns']['blocked'] ?? false;
     // A change that may have reached the registrar leaves nobody sure which nameservers answer.
@@ -54,22 +60,24 @@
 @endif
 </div>
 @if (!$readFailed && !$checking && $page->partial)
-<p class="domains-dns-none"><span class="domains-tone-text-err">{{ $page->hostsUnread() ? 'We could only check SRV records.' : 'We couldn’t check SRV records.' }}</span> <a class="domains-a" href="{{ $here }}">Try again</a>{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</p>
+<p class="domains-dns-none"><span class="domains-tone-text-err">{{ $page->hostsUnread() ? 'We could only check SRV records.' : 'We couldn’t check SRV records.' }}</span>
+@if (!$form && !empty($saved['readOnSwitch']))<a class="domains-a" href="{{ $here }}">Try again</a>{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).
+@elseif (!$form)@include('domains::partials.contact-support', ['supportLabel' => 'Open a ticket', 'after' => '.'])@endif</p>
 @endif
 @isset($said)<p class="domains-dns-none" role="alert"><span class="domains-tone-text-err">{{ $said }}</span></p>@endisset
 {{-- A new record, or one whose row now shows a change that is not finished. --}}
-@if ($form && !in_array($form['key'], array_column($page->list, 'key'), true))@include('domains::management.dns-form')@endif
-@if ($page->list)
+@if ($form && !in_array($position, array_column($page->list, 'key'), true))@include('domains::management.dns-form')@endif
+@if ($page->list || $form)
 <div role="table" aria-label="DNS records">
 <div class="domains-dns-row domains-dns-head" role="row"><span role="columnheader">Name</span><span role="columnheader">Type</span><span role="columnheader">Value</span><span role="columnheader"><span class="domains-sr">Edit</span></span></div>
 @foreach ($page->list as $item)
-@if ($form && $form['key'] === $item['key'])<div role="row"><div role="cell">@include('domains::management.dns-form')</div></div>@continue @endif
+@if ($form && $position === $item['key'])<div role="row"><div role="cell">@include('domains::management.dns-form')</div></div>@continue @endif
 @php [$value, $detail] = $page::value($item['row']); $owner = DnsRecord::owner($item['row']); $sending = $item['sending'] ?? false; @endphp
-<div @class(['domains-dns-row', 'domains-dns-row--pending' => $sending]) role="row" data-domains-key="{{ $item['key'] }}" @if ($sending && request()->integer('sent') === $page->sending['id']) tabindex="-1" data-dns-saved @endif>
+<div @class(['domains-dns-row', 'domains-dns-row--pending' => $sending]) role="row" data-domains-key="{{ $item['key'] }}" @if (!$form && !$checking) data-dns-set="{{ $page::recordSet($item['row']) }}" @endif @if ($sending && request()->integer('sent') === $page->sending['id']) tabindex="-1" data-dns-saved @endif>
 <span role="cell">@if ($owner !== ''){{ $owner }}<span class="domains-muted">.{{ $domain->name }}</span>@else{{ $domain->name }}@endif</span>
 <span role="cell">{{ $item['row']['type'] }}</span>
 <span role="cell">{{ $value }}@if ($detail)<span class="domains-sub">{{ $detail }}</span>@endif @if ($sending)<span class="domains-sub">@include('domains::management.pending', ['setting' => 'dns', 'progress' => $page->sending])</span>@endif</span>
-<span role="cell">@if ((!$page->unsupported() || $item['action'] === 'srv') && !$blocked && $item['action'] && !$sending && ($page->editable || $stopped))<a class="domains-btn domains-btn--secondary domains-btn--sm" @if ($page->editable) href="{{ $here }}?edit={{ $item['key'] }}#record" @else aria-disabled="true" aria-describedby="dns-stopped" @endif aria-label="Edit {{ $item['row']['type'] }} record {{ $owner === '' ? $domain->name : $owner }}">Edit</a>@endif</span>
+<span role="cell">@if (!$form && (!$page->unsupported() || $item['action'] === 'srv') && !$blocked && $item['action'] && !$sending && ($page->editable || $stopped))<a class="domains-btn domains-btn--secondary domains-btn--sm" @if ($page->editable) href="{{ $here }}?edit={{ $item['key'] }}#record" @else aria-disabled="true" aria-describedby="dns-stopped" @endif aria-label="Edit {{ $item['row']['type'] }} record {{ $owner === '' ? $domain->name : $owner }}">Edit</a>@endif</span>
 </div>
 @endforeach
 </div>

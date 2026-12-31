@@ -8,4 +8,7 @@
 <time datetime="{{ $day->datetime }}">{{ $day->text }}</time>{{ $suffix ?? '' }}
 @elseif ($instant)
 @php($init = config('domains.moment_init') ?? "const date = new Date(\$el.dateTime); if (!isNaN(date)) \$el.textContent = new Intl.DateTimeFormat(undefined, {year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'}).format(date)")
+@if ($compact ?? false)
+@php($init = "const date = new Date(\$el.dateTime); if (!isNaN(date)) { \$el.title = \$el.textContent; \$el.textContent = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}).format(date); }")
+@endif
 <time datetime="{{ $instant->toIso8601String() }}" data-domains-time="{{ $style ?? 'full' }}" wire:ignore wire:key="moment-{{ $instant->timestamp }}" x-data x-init="{{ $init }}">{{ \Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($instant->getTimestamp()) }}</time>{{ $suffix ?? '' }}@else{{ $fallback ?? 'Never' }}{{ $suffix ?? '' }}@endif

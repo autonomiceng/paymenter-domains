@@ -201,7 +201,11 @@ The customer page opens from the stored observation. It dates the records by the
 When a read is due, the browser requests the same owner page once with `?check=1`. Without script a link
 makes that request. The page shows a reading state until the first list arrives. A failed or skipped read
 can leave the last known rows on screen, but those rows never authorize a change. If a form is open, a
-change elsewhere leaves the draft and its original digest in place and offers a link to review the records.
+change elsewhere updates the surrounding rows while leaving the fields, original row key and digest in place.
+An edit whose key disappeared cannot become an addition. Only a single record with the original name and
+type can be offered for explicit replacement, and that choice is bound to the list reviewed. An ambiguous or
+missing target stays in the form for copying. A customer can check again after a failed read with all the
+draft fields attached. That request only reads records.
 
 The switch on this page reads both saved lists when it opens and again at confirmation. A partial read
 keeps the switch closed. If the lists changed, the customer sees the new records before asking again.

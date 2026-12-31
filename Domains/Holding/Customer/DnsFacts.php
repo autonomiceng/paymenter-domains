@@ -25,7 +25,7 @@ final class DnsFacts
         return AccountPageReads::during(static function() use($owners,$d,$sent,$opening): ?DnsPage {
             $page=$owners->present($d);
             $available=isset($page->management['dns']['records']) || ($page->management['dns']['saved']??false)&&isset($page->management['srv']['records']);
-            // Only the GET can open a frame without a list. A save still needs complete evidence.
+            // The initial view and a refused draft can have no rows. Only confirmed records can be changed.
             return ($available&&!$page->redemption || $opening&&self::canRead($d,$page))?DnsPage::of($page,self::of($d,$page,$sent)):null;
         });
     }
