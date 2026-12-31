@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Intent, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CardFee;
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Holding\History\HistoryWords;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
@@ -83,8 +84,15 @@ final class TldFacts
     public static function refreshText(array $status): string
     {
         $date=static fn($at)=>$at?\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$at):null;
-        return (($at=$date($status['succeeded_at']??null))?'Prices updated '.$at.'.':'Prices not updated yet.')
-            .(($at=$date($status['due_at']??null))?' Next update '.$at.'.':' No update scheduled.');
+        $waiting = !empty($status['publishing']) || !empty($status['publication_failed']);
+        $read = ($at=$date($status['succeeded_at']??null))?($waiting?'Price feed read ':'Prices updated ').$at.'.':'Prices not updated yet.';
+        if (!empty($status['publication_failed'])) {
+            $retry = $status['publication_retry_at'] ?? null;
+            if ($retry === null) { return $read.' Publication retries automatically.'; }
+            if ($retry <= app(Clock::class)->now()->getTimestamp()) { return $read.' Waiting for the next publication run.'; }
+            return $read.' Publication retries at '.$date($retry).'.';
+        }
+        return $read.(($at=$date($status['due_at']??null))?' Next update '.$at.'.':' No update scheduled.');
     }
     public const DEFAULT_UNREAD='Default pricing can’t be read.', DEFAULT_FIX=self::DEFAULT_UNREAD.' Edit it in Domains > Settings.';
     /** What is wrong with a TLD's saved pricing and its fix. $form names the open form, which needs no way to itself. */
@@ -100,11 +108,16 @@ final class TldFacts
             default=>"This TLD’s pricing can’t be read. Enter new prices$edit.",
         };
     }
+    public const APPLYING_PRICES = 'Applying saved prices';
+    public const PUBLICATION_RETRY = 'Saved prices are waiting to publish';
     public static function feedConfirmed(array $refresh): bool
-    { return ($refresh['selected_at']??null)!==null&&($refresh['succeeded_at']??0)>$refresh['selected_at']; }
+    { return empty($refresh['publishing'])&&empty($refresh['publication_failed'])
+        &&($refresh['selected_at']??null)!==null&&($refresh['succeeded_at']??0)>$refresh['selected_at']; }
     private static function feedGap(array $fact): string
     {
         $r=$fact['refresh']??[];
+        if(!empty($r['publication_failed'])){return self::PUBLICATION_RETRY;}
+        if(!empty($r['publishing'])){return self::APPLYING_PRICES;}
         if(self::feedConfirmed($r)){return "Not in the registrar's price feed; not for sale";}
         $cause=isset($r['failure'])?self::syncCause($r['failure']):(($fact['sales']['reason']??null)===self::CHECK_ACCOUNT?self::CHECK_ACCOUNT.'.':
             (($r['succeeded_at']??null)?'No successful refresh after this TLD was selected is recorded.':'No successful refresh recorded for this account.'));
@@ -201,7 +214,7 @@ final class TldFacts
     }
 
     /** The one fix for each reason a TLD with a saved price is not for sale. */
-    public const FIXES=['Cost out of date'=>'See the next refresh on this TLD.','Cost missing'=>'The registrar price feed must supply the exact cost.','Prices not published'=>'Open Edit prices and save.','Below cost'=>'Raise the price in Edit prices.','Price missing'=>'Open Edit prices and save.','Prices need checking'=>'Check the registrar account and the last refresh failure.',self::NO_SELLER=>'Open the TLD and use Choose registrar.',self::SALES_OFF=>'Turn them on in Registrars, or choose another registrar.'];
+    public const FIXES=['Cost out of date'=>'See the next refresh on this TLD.','Cost missing'=>'The registrar price feed must supply the exact cost.','Prices not published'=>'Open Edit prices and save.',self::PUBLICATION_RETRY=>'Publication retries automatically.','Below cost'=>'Raise the price in Edit prices.','Price missing'=>'Open Edit prices and save.','Prices need checking'=>'Check the registrar account and the last refresh failure.',self::NO_SELLER=>'Open the TLD and use Choose registrar.',self::SALES_OFF=>'Turn them on in Registrars, or choose another registrar.'];
     public const ASK_SELLER='Ask staff who can change the registrar.';
     /** What a registrar asks that checkout can't meet, after "this registrar". OfferTerms::unsupportedCause picks one. */
     public const UNSUPPORTED=["needs registry details checkout doesn't collect",'renews only automatically',

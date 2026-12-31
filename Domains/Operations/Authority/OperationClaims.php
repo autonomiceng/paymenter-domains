@@ -84,7 +84,8 @@ final class OperationClaims
             }
             return AcquisitionResult::admit($op, AcquisitionAdmission::Balance,
                 $op->acquisitionAttemptFacts()?->token, $this->clock, static function (\DateTimeImmutable $at) use ($op): array {
-                    $retry = BalanceRetry::held($op, $at, null)->admitted($op, $at);
+                    $retry = BalanceRetry::held($op, $at, null);
+                    if (!BalanceRetries::dailyLimit($op)) { $retry = $retry->admitted($op, $at); }
                     return ['safe_code' => null, 'policy' => [...$op->policy, 'balance_retry' => $retry->record]];
                 }) === AcquisitionAdmissionOutcome::Applied;
         });
@@ -540,7 +541,7 @@ final class OperationClaims
             $now = $this->clock->now();
             if (!$sealed && AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $worker) !== AcquisitionAuthority::FUNDS_PROCEED) { return $op; }
             // Live reserves calls and spend before sealing. Keep the original funding for a fresh preflight.
-            $limit = !$sealed && $op->funding_basis === 'paid_invoice' && $account->environment === 'live'
+            $limit = !$sealed && $account->environment === 'live'
                 && Profiles::of($op->registrar_key)?->reportsDailyPurchaseLimits
                 ? BalanceRetries::DAILY_LIMITS[$cause] ?? null : null;
             $retry = $limit !== null || ($continuation->lane === AcquisitionLane::BalancePurchase && $cause !== 'above_spend_limit');

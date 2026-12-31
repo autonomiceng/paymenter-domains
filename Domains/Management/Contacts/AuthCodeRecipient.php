@@ -16,7 +16,8 @@ final readonly class AuthCodeRecipient
     public const CHECK = 'No code was sent. We couldn’t check the contact email. Try again later.';
     public const CHANGED = 'No code was sent. Check the current contact email.';
 
-    private function __construct(public string $whose, public ?string $address, private ?string $actual, private ?string $differentSaved = null) {}
+    private function __construct(public string $whose, public ?string $address, private ?string $actual,
+        private ?string $differentSaved = null, private bool $showsSavedAddress = false) {}
 
     public function canConfirm(): bool { return $this->address === null && $this->actual !== ''; }
 
@@ -53,7 +54,7 @@ final readonly class AuthCodeRecipient
         }
         // Until the first sync, a registration supplies the expected address. The worker always checks it before sending.
         if (filled($email) && ($actual === null || strcasecmp($email, $actual) === 0)) {
-            return new self($whose, $email, $actual);
+            return new self($whose, $email, $actual, showsSavedAddress: true);
         }
         $different = $actual !== null && filled($email) ? $email : null;
         $owner ??= $domain->service?->user;
@@ -93,22 +94,32 @@ final readonly class AuthCodeRecipient
     public function approve(Domain $domain, #[\SensitiveParameter] array $input, bool $staff): array
     {
         $shown = $staff ? $this->staffAddress() : $this->address;
+        $approved = $input['recipient_digest'] ?? null;
         if (filled($shown)) {
             $digest = self::digest($shown);
-            if (($input || $this->address === null) && ($input['recipient_digest'] ?? null) !== $digest) {
-                throw new OwnerFormStale;
+            if (($input || $this->address === null) && $approved !== $digest) {
+                $this->refuseApproval($domain, $staff, $approved);
             }
             return ['recipient_digest' => $digest];
         }
         $typed = $input['contact_email'] ?? null;
-        if ($staff || !$this->canConfirm() || !is_string($typed) || blank($typed) || strlen($typed) > 254) {
-            throw new OwnerFormStale;
-        }
-        // This comparison is against the customer's own saved email only. Every other guess costs a request.
-        if ($this->savedDiffers() && strcasecmp(trim($typed), $this->differentSaved) === 0) {
-            throw new OwnerFormValidation(['owner_action'], refusals:['owner_action'=>self::wrong($domain)]);
+        // The customer's own saved email is the only address we can rule out before the live check.
+        if ($staff || !$this->canConfirm() || !is_string($typed) || blank($typed) || strlen($typed) > 254
+            || $this->savedDiffers() && strcasecmp(trim($typed), $this->differentSaved) === 0) {
+            $this->refuseApproval($domain, $staff, $approved);
         }
         return ['recipient_digest' => self::digest($typed), 'entered' => true];
+    }
+
+    private function refuseApproval(Domain $domain, bool $staff, #[\SensitiveParameter] mixed $approved): never
+    {
+        if ($staff) { throw new OwnerFormStale; }
+
+        $changed = $this->showsSavedAddress && is_string($approved) && preg_match('/^[a-f0-9]{64}$/D', $approved)
+            && $approved !== self::digest($this->address);
+        throw new OwnerFormValidation(['owner_action'], refusals: [
+            'owner_action' => $changed ? self::changed($domain).' Try again.' : self::RETRY,
+        ]);
     }
 
     public static function requireMatch(#[\SensitiveParameter] mixed $email, ?string $approved): void

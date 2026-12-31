@@ -61,6 +61,12 @@ final class PendingOrder
         if ($closed && Operations::unclaimed($op)) { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
         if (Operations::waitsForPayment($op) && $invoice?->status==='pending') { return ['state'=>'unpaid','kind'=>$kind,'invoice'=>route('invoices.show',$invoice)]; }
         if (Operations::waitsForPayment($op) && $invoice?->status==='cancelled') { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
+        if ($invoice?->status !== 'paid' || !in_array($op->state, OperationEvent::OPEN, true)) { return []; }
+        $order = ['state'=>'paid', 'kind'=>$kind];
+        if ($op->funding_basis === 'complimentary') { $order['complimentary'] = true; }
+        if (BalanceRetries::waitingForDailyLimit($op)) {
+            return $order + ['next'=>null, 'progress'=>'queued', 'waiting'=>true];
+        }
         // A lost reply keeps its answer deadline on the page even while another read is scheduled.
         $retrying=RegistrarCheck::nextAt($op)!==null&&SavedCheck::outcome($op)!=='awaiting_answer';
         $next=match (true) {
@@ -71,10 +77,10 @@ final class PendingOrder
             !Profiles::of($d->registrar_key)?->implicitNameservers&&!isset($op->policy['owner_setup'])&&in_array($op->state,OperationEvent::CLAIMABLE,true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
             default => null,
         };
-        if ($invoice?->status==='paid' && in_array($op->safe_code,BalanceRetries::DAILY_LIMITS,true) && BalanceRetries::pending($op)) {
-            return ['state'=>'paid','kind'=>$kind,'next'=>null,'progress'=>'queued','waiting'=>true];
-        }
-        return $invoice?->status==='paid'&&in_array($op->state,OperationEvent::OPEN,true)?['state'=>'paid','kind'=>$kind,'next'=>$next,...($next==='setup_required'&&$op->state!=='held'&&$op->action==='transfer'?['nameservers'=>true]:[]),'progress'=>$op->state,'retrying'=>$retrying,...($op->safe_code==='new_account_review_required'?['confirmation'=>true]:[]),...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(SavedCheck::exists($op)&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
+        return $order + ['next'=>$next, 'progress'=>$op->state, 'retrying'=>$retrying,
+            ...($next==='setup_required'&&$op->state!=='held'&&$op->action==='transfer'?['nameservers'=>true]:[]),
+            ...($op->safe_code==='new_account_review_required'?['confirmation'=>true]:[]),
+            ...(SavedCheck::exists($op)&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])];
     }
     /** Credit a lost dispute removed from this order's receipt cannot be spent, even when another order recorded the removal. */
     private static function creditUnsafe(Operation $op, array $money): bool

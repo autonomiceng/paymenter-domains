@@ -27,8 +27,6 @@ final class FeedTurn
     private const PUBLISH = 60;
     /** Seconds of publishing between two saves of the rows still to do. */
     private const CHECKPOINT = 10;
-    /** Seconds before a TLD whose saved prices couldn't be published is tried again. The next price read replaces its row. */
-    private const RETRY = 600;
     public function __construct(private readonly Writer $writer, private readonly Clock $clock,
         private readonly AccountReadBudget $minute, private readonly \Closure $feed, private readonly \Closure $allowance,
         private readonly FeedQueue $queue, private readonly \Closure $soldFacts, private readonly ?\Closure $credentials = null,
@@ -90,7 +88,7 @@ final class FeedTurn
         // Republication may have queued facts for newly selected endings.
         $work['facts'] = $job->factsRead = OfferState::decode(DB::table('domains_accounts')->where('server_id', $b->serverId)->value('offer_work'))['facts'] ?? [];
         $endings = self::dueFacts($work, $this->at());
-        if (empty($work['pending']) && !empty($work['failed']) && $work['local_failed_at'] + self::RETRY <= $this->at()) {
+        if (empty($work['pending']) && !empty($work['failed']) && $work['local_failed_at'] + OfferWork::PUBLICATION_RETRY <= $this->at()) {
             $work['pending'] = array_values($work['failed']); $work['failed'] = []; $work['total'] = count($work['pending']);
         }
         if (!empty($work['pending'])) {

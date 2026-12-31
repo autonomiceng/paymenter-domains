@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundProof, Refunds};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings,CallReservations,HistoryAcceptances};
@@ -20,6 +21,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview,StaffOperations};
 expect(method_exists(\Paymenter\Extensions\Servers\Domains\Contracts\RegistrationProtocol::class,'useReservation'),'Genuine acquisition protocol must bind a pre-seal reservation');
 (new Installation)->install();
+require_once dirname(__DIR__).'/Domains/routes/owned.php';
+app('router')->getRoutes()->refreshNameLookups();
 $installedFixture=true;$fixtureEnvironment=Environment::Live;
 config(['app.url'=>'https://billing.example.com']);
 require __DIR__.'/Support/namesilo-registration-fixture.php';
@@ -69,16 +72,22 @@ $prepare=static function(string $mode)use($binding,$makeEngine,$exchange,$regist
         }
         return $exchange('https://ote.namesilo.com/apibatch',$command,$p,25000);
     };
-    // Keep the contact exchange separate from the physical purchase assertions.
+    // Keep other cases focused on the purchase; use the daily ledger for the contact cap case.
     $profileExchange=static fn($origin,$command,$p,$timeout)=>$exchange('https://ote.namesilo.com/apibatch',$command,$p,$timeout);
     $makeEngine($binding,$profileExchange);
-    // Rebuild the genuine protocol/bridge with the physical exchange, retaining the same preflight/profile policy.
+    if ($mode === 'daily-contact') {
+        $contact = new AdmittedTransport($binding, static fn () => ['api_key'=>'placeholder-api-key']);
+        $profiles = new \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationProfiles($binding,
+            new \Paymenter\Extensions\Servers\Domains\Registration\Execution\ProfileContactOperations(
+                $binding, $claims, $clock, $contact->reservation, $contact->exchange()));
+        $acceptance = new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance(
+            $binding, true, true, 25, $profiles, catalogue: $GLOBALS['caps'] ?? null);
+    }
     $protocol=new Registration($binding,$profiles,$wire);
     commerceReject(fn()=>$protocol->useReservation(new SendReservation($bindingFor(0),new NameSiloLiveReservationPolicy)));
     $protocol->useReservation($transport->reservation);
     commerceReject(fn()=>$protocol->useReservation($transport->reservation));
     $bridge=new \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationBridge($binding,$features=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures(registration:true),$acceptance,static function()use(&$engine){return $engine;},$protocol);
-    // Use the exact preflight policy objects required by DomainOperations::consume.
     $fresh=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight($freshBindings,$features,$acceptance,$profiles);
     $engine=new \Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations($claims,$fresh,$bridge,$clock);
     if($mode==='unsent'){
@@ -88,13 +97,45 @@ $prepare=static function(string $mode)use($binding,$makeEngine,$exchange,$regist
         }]);
     }
 };
-foreach(['success','unsent','timeout','cap','off'] as $mode){
-    $prepare($mode);$op=$nsNew(placeholderComFixtureName('writer-'.$mode.'-placeholder.com'));$GLOBALS['purchaseOperation']=$op->operation_key;
+// A changed credential stops the availability read locally after staff release the order.
+$prepare('released');
+$op = $nsNew(placeholderComFixtureName('released-read-placeholder.com'));
+$op->update(['state'=>'held', 'safe_code'=>'staff_review_required']);
+$staff = staffUser(['admin.domains.view', 'admin.domains.manage', StaffOperationReview::permission('release')]);
+(new StaffOperations($clock))->run($staff, $op->domain_id, $op->id, 'release',
+    StaffOperationReview::ticket($staff->id, $op->domain_id, $op->id, 'release', StaffOperationReview::stamp($op, $op->domain), $clock), 'Resume registration');
+$registration->driver = static fn () => new Driver(new Client($binding, 'old-placeholder-key', $checkoutTransport));
+$refused = $runRegistration($op->fresh());
+$registration->driver = null;
+same(['registrar_read_failed', true, []], [$refused->safe_code,
+    \Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::pending($refused), $GLOBALS['physical']],
+    'A refused read after release retries automatically without sending the purchase');
+
+foreach(['success','unsent','timeout','cap','daily','daily-spend','off','daily-contact','daily-availability'] as $mode){
+    $prepare($mode);
+    $name = placeholderComFixtureName('writer-'.$mode.'-placeholder.com');
+    if ($mode === 'daily-availability') {
+        $actor = staffUser(['admin.domains.fund']);
+        ComplimentaryAccounts::set($user->id, $actor, true, 'Cover this registration', $clock);
+        $cart = commerceCart($user);
+        commerceAdd($cart, $nsProduct, $name);
+        readyCheckout($cart, $admission);
+        $op = Operation::whereHas('domain', fn ($query) => $query->where('domain', $name))->sole();
+        same('complimentary', $op->funding_basis, 'The account funds this registration');
+        ComplimentaryAccounts::set($user->id, $actor, false, 'Only cover this registration', $clock);
+        $registration->driver = static fn () => new Driver(new Client($binding, 'placeholder-api-key', $checkoutTransport));
+    } else {
+        $op = $nsNew($name);
+    }
+    $GLOBALS['purchaseOperation']=$op->operation_key;
     $foreign=clone $op;$foreign->server_id+=1000;$entered=false;
     try{$protocol->withinReservation($foreign,static function()use(&$entered):void {$entered=true;});}catch(\Paymenter\Extensions\Servers\Domains\Operations\WriteHeld){}
     same(false,$entered,'Cross-account operation cannot enter the reservation scope');
     $before=$ledger->usage($binding);$money=$nativeMoney();
     if($mode==='cap'){config([$accountKey.'.daily_spend_limit_usd'=>'0.00']);}
+    $dailyCall = in_array($mode, ['daily', 'daily-contact', 'daily-availability'], true);
+    if ($dailyCall) { config([$accountKey.'.daily_call_cap' => max(1, $before['used'])]); }
+    if($mode==='daily-spend'){config([$accountKey.'.daily_spend_limit_usd'=>bcdiv((string)$before['spend_micros'], '1000000', 2)]);}
     if($mode==='off'){config([$accountKey=>null]);} // The site list no longer names the account.
     if($mode==='unsent'){
         $op->update(['payload'=>['nameservers'=>['ns1.provider.example','ns2.provider.example']]+$op->payload+['privacy'=>false]]);
@@ -104,7 +145,22 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
         $deferrals=[$clock->now()->format(DATE_ATOM)];same($deferrals,($deferred->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals'],'Real deferral records timestamp history');
     }
     $result=$runRegistration($op);
+    $registration->driver = null;
     if($mode==='off'){config([$accountKey=>$settings]);}
+    $dailyHold = $dailyCall || $mode === 'daily-spend';
+    if ($dailyHold) {
+        $reason = $mode === 'daily-spend' ? 'daily_spend_limit' : 'daily_call_limit';
+        same($reason, $result->safe_code, 'The daily ledger identifies the cap that blocked the unsent order');
+        expect(\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::pending($result), 'The existing timetable handles this order');
+        $next = $clock->now()->modify('+15 minutes');
+        $wait = \Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($result);
+        same($next->getTimestamp(), $wait->dueAt, 'Check a local cap again after fifteen minutes');
+        same(0, $result->policy['balance_retry']['tries'], 'An unsent cap refusal uses no retry');
+        expectDailyOrderWait($result);
+        if ($mode === 'daily-contact') {
+            same([], $GLOBALS['physical'], 'A capped contact reservation never enters the wire');
+        }
+    }
     $after=$ledger->usage($binding);$writes=count(array_filter($GLOBALS['physical'],static fn($c)=>$c==='registerDomain'));
     same($money,$nativeMoney(),'Execution preserves native invoices, payments, credits and jobs');
     if($mode==='success'){
@@ -148,6 +204,33 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
     $engine->execute($result->id);
     same($sentBefore,$GLOBALS['physical'],'Retained operation cannot repeat a physical send');same($spent,$ledger->usage($binding)['spend_micros'],'Retry cannot reserve the purchase twice');
     config(['domains.provider_send_guard'=>null]);
+    if ($dailyHold) {
+        $clock->instant = $next->modify('-1 second');
+        same(false, $claims->readmitBalance($result->id), 'The local check waits until it is due');
+        $clock->instant = $next;
+        if ($mode === 'daily-contact') {
+            if ($claims->readmitBalance($result->id)) { $engine->execute($result->id); }
+            $result->refresh();
+            $next = $next->modify('+15 minutes');
+            $wait = \Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($result);
+            same(['held', $reason, 0, $next->getTimestamp(), []],
+                [$result->state, $result->safe_code, $result->policy['balance_retry']['tries'], $wait->dueAt, $GLOBALS['physical']],
+                'Another full contact cap defers for fifteen minutes without a send or retry');
+        }
+        config([$accountKey=>$settings]);
+        $clock->instant = $next;
+        same(true, $claims->readmitBalance($result->id), 'Raising the limit before midnight lets the order resume when due');
+        $resumed = $engine->execute($result->id);
+        $engine->execute($result->id);
+        same('pending', $resumed->state, 'The order proceeds after capacity is raised');
+        same(0, $resumed->policy['balance_retry']['tries'], 'Waking a daily hold uses no retry');
+        same($mode === 'daily-contact' ? ['contactAdd', 'registerDomain'] : ['registerDomain'],
+            array_values(array_intersect($GLOBALS['physical'], ['contactAdd','registerDomain'])),
+            'Only the admitted order and any needed contact were sent');
+        if ($mode === 'daily-availability') {
+            same(1, array_count_values($registration->calls)['contactAdd'] ?? 0, 'The retry reuses the contact created before the capped read');
+        }
+    }
     if($mode==='timeout'){
         // Staff check it from the page once the order history can list it: no worker is involved, and the read still says who it is for.
         config([$accountKey.'.evidence'=>['fingerprint'=>$binding->fingerprint,'site'=>'https://billing.example.com','confirmed_on'=>'2026-10-10','reference'=>'Synthetic reply 1',

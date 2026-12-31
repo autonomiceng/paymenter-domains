@@ -28,6 +28,21 @@ foreach($tlds as $i=>$t){
 $clock->instant=$now;$t=$tlds[0];
 // A manual disposition records staff review without any resend or release of the claim.
 $op=$newTransfer(placeholderComFixtureName('manual-outcome-placeholder.com'),0,true,false);
+// A slow earlier producer leaves the final registrar-read window free of new reminder delivery.
+$scan = \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::class;
+$scan::save('runtime', 0, ['after_id'=>0]);
+$scan::save('reminder', 0, ['after_id'=>0]);
+$scan::save('reminder', $op->server_id, ['after_id'=>$op->domain_id-1, 'due_at'=>0, 'pending'=>null]);
+$sent = null;
+$scan::ring($clock, [
+    [0, static function () use ($clock) { $clock->instant = $clock->now()->modify('+526 seconds'); }],
+    [0, static function () use ($reminders, &$sent) { $sent = $reminders->sweep(); }],
+]);
+same(0, $sent, 'The reminder does not start inside the routine read reserve');
+expect($reminders->sweep() > 0, 'The same paid notice can still start in the next sweep');
+$clock->instant = $now;
+// Keep the separate manual disposition fixture free of a prior delivery.
+$op=$newTransfer(placeholderComFixtureName('manual-review-placeholder.com'),0,true,false);
 $deliveryKey=hash('sha256',$op->domain_id.':transfer:'.$op->id.':paid');
 $d=$op->domain;$id=DB::transaction(fn()=>Audit::append($d->id,'notice_open',['template'=>'domains_transfer_code_paid','claimed_at'=>$now->getTimestamp(),'at'=>$now],$deliveryKey,'domain',(int)$d->user_id));
 $reviews=new NoticeReviews($clock);$offer=static fn()=>$reviews->offer($staff,$d->fresh());$key=$offer();expect(is_string($key),'Current evidence offers review');

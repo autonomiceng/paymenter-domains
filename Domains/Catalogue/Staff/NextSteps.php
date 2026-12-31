@@ -38,7 +38,7 @@ final class NextSteps
         $server=(int)$t->server_id;
         $binding=static function()use($server,&$once){return $once['binding'][$server]??=AccountBindings::binding(Account::pageOrFail($server));};
         $readable=function($b)use($server,&$once):bool {return $once['readable'][$server]??=$this->catalogue->readable($b);};
-        if($reason==='publication_pending'&&$this->work){return $this->publication($binding,$server,$once,$queueRecovery,$now);}
+        if($reason==='publication_pending'&&$this->work){return $this->publication($t->tld,$binding,$server,$once,$queueRecovery,$now);}
         try{$facts=OfferState::facts($t->catalogue_facts);}catch(\Throwable){return self::missing('Check saved settings on .'.$t->tld.'.');}
         $human=null;
         if(!$facts||!$facts->fresh($now)){
@@ -82,15 +82,14 @@ final class NextSteps
     {
         return self::unsupported($action==='transfer'?TldRegistrar::transferRefusal($t->tld):null);
     }
-    private function publication(\Closure $binding,int $server,array &$once,bool $queueRecovery,\DateTimeImmutable $now): array
+    private function publication(string $tld,\Closure $binding,int $server,array &$once,bool $queueRecovery,\DateTimeImmutable $now): array
     {
         if(!isset($once['publication'][$server])){
-            $b=$binding();
-            $status=$this->work->status($b);
-            // Local publication is due on the next turn, independently of the feed date.
-            unset($status['due_at']);$once['publication'][$server]=$status;
+            $once['publication'][$server]=$this->work->status($binding());
         }
-        $status=$once['publication'][$server];
+        $status=OfferWork::statusForEnding($once['publication'][$server],$tld);
+        // Local publication has its own schedule, independently of the feed date.
+        unset($status['due_at']);
         return $queueRecovery||!empty($status['local_failure'])?self::waiting($status,$now):self::missing('Prices will be published automatically.');
     }
     /** @return array{0:?array,1:?array} a step to return now, or a step to show unless a cost step comes first */
@@ -118,6 +117,8 @@ final class NextSteps
                 }
                 if(!$this->work||!$readable($b=$binding())){return self::setup($server,$once);}
                 $status=$once['synced'][$server]??$once['status'][$server]??=$this->work->status($b);
+                $status=OfferWork::statusForEnding($status,$t->tld);
+                if(!empty($status['local_failure'])){return self::waiting($status,$now,feedWait:true);}
                 if(!$observation&&($status['succeeded_at']??0)>$now->getTimestamp()-86400&&empty($status['remaining'])&&self::readSinceSelected($t,(int)$status['succeeded_at'],$once)){
                     [$needed,$years]=explode(':',$key);$name=self::NAMES[$needed];
                     $at=\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$status['succeeded_at']);
@@ -129,7 +130,7 @@ final class NextSteps
                         ?self::waiting($status,$now,feedWait:true):self::missing('No current registrar cost for this term.');
                 }
                 if(!isset($once['synced'][$server])){$this->work->sync($b,RequestOrigin::Background);$once['synced'][$server]=$this->work->status($b);}
-                return self::waiting($once['synced'][$server],$now,feedWait:true);
+                return self::waiting(OfferWork::statusForEnding($once['synced'][$server],$t->tld),$now,feedWait:true);
             }
         }
         return null;
@@ -143,7 +144,13 @@ final class NextSteps
     private static function unsupported(?string $next=null): array { return self::step('off',$next??self::TERM_NOT_OFFERED)+['unsupported'=>true]; }
     private static function waiting(array $s,\DateTimeImmutable $now,bool $feedWait=false): array
     {
-        if(!empty($s['local_failure'])){return self::missing('Last registrar read failed. See the registrar account.','account')+['accountFailure'=>true];}
+        if(!empty($s['local_failure'])){
+            $retry=$s['publication_retry_at']??null;
+            $next=$retry!==null&&$retry>$now->getTimestamp()
+                ?new HtmlString(TldFacts::PUBLICATION_RETRY.'. '.Sheet::moment($retry,'Next publication try')->toHtml().'.')
+                :TldFacts::PUBLICATION_RETRY.'. Publication retries automatically.';
+            return self::step('checking',$next);
+        }
         if($feedWait&&isset($s['succeeded_at'])&&!empty($s['remaining'])){
             return self::step('running','Applying saved prices.')+['feedWait'=>true];
         }

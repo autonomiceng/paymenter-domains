@@ -189,10 +189,10 @@ class CheckoutEligibility
     }
 
     /** Registration reads share one read per cart/name/account/offer. */
-    public function observe(string $name, SaleSelection $selection, array $identity, CallConsumer $consumer = CallConsumer::Cart): string
+    public function observe(string $name, SaleSelection $selection, array $identity, CallConsumer $consumer = CallConsumer::Cart, ?\Closure $reserveRead = null): string
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
-        $fresh = fn () => $this->observeFresh($name, $selection, $identity, null, $consumer);
+        $fresh = fn () => $this->observeFresh($name, $selection, $identity, null, $consumer, reserveRead: $reserveRead);
         if ($selection->action !== 'register') { return $fresh(); }
         $key = self::refreshKey($name, $selection, $identity);
         return Cache::lock($key.'.lock', 30)->block(12, function () use ($key, $name, $selection, $identity, $fresh): string {
@@ -223,7 +223,7 @@ class CheckoutEligibility
         return $token;
     }
 
-    private function observeFresh(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch, CallConsumer $consumer, ?ReadLimiter $limiter = null, ?RegistrarDriver $driver = null): string
+    private function observeFresh(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch, CallConsumer $consumer, ?ReadLimiter $limiter = null, ?RegistrarDriver $driver = null, ?\Closure $reserveRead = null): string
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
         if (!in_array($selection->action, ['register', 'transfer'], true)) { throw new \DomainException(self::ACTION_UNAVAILABLE); }
@@ -236,7 +236,7 @@ class CheckoutEligibility
         if ($selection->action === 'transfer') {
             $deadline = $started->modify('+'.min(25000, $batch?->remainingMilliseconds() ?? 25000).' milliseconds');
             $transfer = ($this->transfers ?? throw new \DomainException(self::TRANSFERS_UNCONFIGURED))->check($name, $selection, $driver,
-                new RequestContext($driver->binding(), $caller, RequestOrigin::Interactive, $deadline, new RequestBudget(3), $this->clock, $limiter ?? Runtime::limiter($consumer)));
+                new RequestContext($driver->binding(), $caller, RequestOrigin::Interactive, $deadline, new RequestBudget(3), $this->clock, $limiter ?? Runtime::limiter($consumer), reserveRead: $reserveRead));
             $batch?->remainingMilliseconds();
         } else {
             $terms = RegistrationAvailability::check($name, $selection, $driver, $caller, $this->clock, $started, $batch);

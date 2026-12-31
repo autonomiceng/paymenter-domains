@@ -172,7 +172,18 @@ $cases['reason'] = static function () use (&$session, &$state, &$transferBinding
         return [$limiter->calls-$from,\Illuminate\Support\Facades\RateLimiter::attempts($counted)];
     };
     $limiter->calls=1;
-    same([[1,1],[0,1],[1,2],[0,2]],[$search(),$search(['tile'=>1]),$search(),$search()],'A search counts while the transfer check is still to be made, and is free once both answers are kept');
+    same([[1,0],[0,0],[1,1],[0,1]],[$search(),$search(['tile'=>1]),$search(),$search()],'Only the transfer lookup that was sent spends visitor quota');
+    \Illuminate\Support\Facades\RateLimiter::clear($counted);
+    $before = $state->calls;
+    same('transferable', $check(false)['status'], 'A taken registration can still offer its transfer');
+    same([2,2], [$state->calls-$before, \Illuminate\Support\Facades\RateLimiter::attempts($counted)],
+        'The two physical lookups use one visitor place each');
+    \Illuminate\Support\Facades\RateLimiter::increment($counted, 60, 45);
+    $before = $state->calls;
+    same('taken', $check(false)['status'], 'The first lookup retains its answer when transfer has no visitor headroom');
+    same([1,48], [$state->calls-$before, \Illuminate\Support\Facades\RateLimiter::attempts($counted)],
+        'The last place admits only one lookup');
+    \Illuminate\Support\Facades\RateLimiter::clear($counted);
     $limiter->calls=0; $store->forgetAnswer('transfer-placeholder.com');
     $tile=$controller->check($req(['domain'=>'transfer-placeholder.com','_request_key'=>$key,'tile'=>1]))->getData(true);
     same([1,'taken'],[$limiter->calls,$tile['status']],'A taken suggestion makes only its availability read, no transfer read');

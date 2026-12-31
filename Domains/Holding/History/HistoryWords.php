@@ -50,6 +50,7 @@ final class HistoryWords
         if ($kind === 'refund') { return self::TITLES[$facts['action']][3].' refunded'; }
         if ($kind === 'departed') { return $facts['reason'] === 'deleted' ? 'Domain deleted' : 'Domain transferred away'; }
         [$done, $doing, $not, $request] = self::TITLES[$kind] ?? [self::EVENTS[$kind], '', '', ''];
+        if ($facts['waiting'] ?? false) { return $request.' queued'; }
         $word = $facts['change'] ?? (isset($facts['on']) ? ($facts['on'] ? 'on' : 'off') : null);
         if ($kind === 'dns') {
             if (self::partly($outcome, $facts)) { return 'DNS records partly changed'; }
@@ -73,7 +74,7 @@ final class HistoryWords
         $why = match ($outcome) {
             'sent' => $kind === 'transfer' ? 'Waiting for the current registrar to release it.' : 'Waiting for '.$this->registrar.' to confirm.',
             'review' => 'Support is checking with '.$this->registrar.'.',
-            'queued', 'held' => $facts['reason'] ?? 'Not sent yet.',
+            'queued', 'held' => $facts['reason'] ?? (($facts['waiting'] ?? false) ? 'Will continue automatically.' : 'Not sent yet.'),
             'refused' => $last && $kind === 'nameservers' ? 'Check the spelling, then try again.' : null,
             'unsent' => match ($facts['code'] ?? null) {
                 'name_unavailable' => ucfirst($this->registrar).' says the name is taken.', 'premium_name' => 'We don’t sell premium names.',

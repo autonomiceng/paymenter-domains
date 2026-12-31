@@ -61,9 +61,9 @@ final class FairDueScan
     }
     /** Ordered pages save one ID at a time. Reordered pages retain only their unentered IDs and end boundary.
      * $page receives each fetched page before its first row enters, for reads its rows share. */
-    public static function rows(string $producer,int $server,$query,int $limit,?\Closure $priority=null,?\Closure $page=null): \Generator
+    public static function rows(string $producer,int $server,$query,int $limit,?\Closure $priority=null,?\Closure $page=null,int $reserve=0): \Generator
     {
-        Authority\AcquisitionAuthority::outside();if(!self::room()){return;}
+        Authority\AcquisitionAuthority::outside();if(!self::room($reserve)){return;}
         DB::table('domains_runtime_turns')->insertOrIgnore(['producer'=>$producer,'server_id'=>$server]);
         $p=self::position($producer,$server);
         $tail=$p->pending===null?null:json_decode($p->pending,true,8,JSON_THROW_ON_ERROR);
@@ -76,7 +76,7 @@ final class FairDueScan
         do {
             $id=array_shift($ids);
             $next=['after_id'=>!$ids?$end:($reordered?$p->after_id:$id),'pending'=>$reordered&&$ids?json_encode(['end'=>$end,'ids'=>$ids],JSON_THROW_ON_ERROR):null];
-            if(!self::advance($producer,$server,['after_id'=>$p->after_id,'pending'=>$p->pending],$next,0)){return;}
+            if(!self::advance($producer,$server,['after_id'=>$p->after_id,'pending'=>$p->pending],$next,$reserve)){return;}
             $p=(object)$next;
             if($id!==null&&$byId->has($id)){yield $byId->get($id);}
         } while($ids);

@@ -181,7 +181,7 @@ final class RequestNotice
         if ($owes!==null) { return $notice+['title'=>$owes==='payment'?'Ask the customer to pay the invoice before the hold can be released.':'Ask the customer to enter the auth code on the order page.']; }
         if ($acceptance) { return $notice+['title'=>rtrim($reason,'.').'.','fallback'=>null]; }
         if ($balancePending) { return $notice+self::readRetry($op)+['title'=>$op->safe_code==='registrar_balance_insufficient'?BalanceRetries::MESSAGE
-            :(RequestFacts::readLine($op)??ListNote::clause(Labels::reason($op->safe_code))).'.']; }
+            :(RequestFacts::readLine($op)??ListNote::clause(Labels::reason($op->safe_code,$op->funding_basis==='complimentary'))).'.']; }
         // A release check that failed is the whole answer: there is nothing in the order to review.
         if (in_array($failed=substr((string)$reason,strlen('Not sent. ')),[DomainDecisions::UNREADABLE,RequestFacts::CHECK_FAILED],true)) { return $notice+['title'=>$failed]; }
         if ($reason===RequestFacts::RETRY && $op->safe_code==='processing') { return $notice+['title'=>'Registrar requests are back on.',

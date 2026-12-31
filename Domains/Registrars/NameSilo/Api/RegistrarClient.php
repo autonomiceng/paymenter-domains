@@ -21,7 +21,7 @@ final class RegistrarClient implements \JsonSerializable
     }
 
     public function execute(RegistrarRequest $request, RequestContext $context, ?int $timeoutMs = null,
-        bool $deferOnReservationLimit = false): RegistrarResult
+        bool $deferOnReservationLimit = false, bool $deferOnDailyLimit = false): RegistrarResult
     {
         try {
             $key = $this->credential->getValue();
@@ -35,8 +35,8 @@ final class RegistrarClient implements \JsonSerializable
                 return (new ResponseParser)->parse($response->body(), $request, $key);
             }
         } catch (CallRefused $limit) {
-            // A status check waits for its next turn; every other caller gets no answer.
-            if ($deferOnReservationLimit) { throw new CallRefused($limit->dailyCap); }
+            // Purchase preflight keeps its ordinary read retry unless the daily allowance ran out.
+            if ($deferOnReservationLimit || $deferOnDailyLimit && $limit->dailyLimit() !== null) { throw $limit; }
             return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent, cause: $limit->cause());
         } catch (ReadNotSent) {
             return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent);

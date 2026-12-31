@@ -224,6 +224,7 @@ foreach (['calls', 'price', 'next day'] as $limitCase) {
     $counts = OperationQueries::statusCounts(Operation::whereKey($order->id), ['queued','on_hold','under_review','in_progress']);
     same(['queued'=>1,'on_hold'=>0,'under_review'=>0,'in_progress'=>0], $counts, 'Only the queued filter finds an order waiting for the daily limit');
     same(RequestFacts::STATUSES['queued'][0], RequestFacts::status($order)['label'], 'The filter matches the displayed status');
+    same($clock->now()->modify('+15 minutes')->getTimestamp(), RequestFacts::nextTry($order), 'Staff see the next capacity check');
     expect(isset($waitingFacts['cost']) && $waitingFacts['cost_sub'] === null,
         'A paid order waiting for capacity shows the saved estimate as its cost without a read failure');
     if ($limitCase !== 'next day') { config([$cap => $allowed]); }
@@ -238,6 +239,7 @@ foreach (['calls', 'price', 'next day'] as $limitCase) {
         same([0, 'registrar_price_increased'], [$purchases(), $order->fresh()->safe_code], 'Higher cost still stops a recovered order');
     } else {
         same(1, $purchases(), 'Restored Live capacity lets the worker buy the paid order exactly once: '.$limitCase);
+        same(0, $order->fresh()->policy['balance_retry']['tries'], 'Waking a daily hold uses no retry');
     }
 }
 

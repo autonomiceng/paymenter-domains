@@ -6,7 +6,7 @@ use App\Models\{User,Service};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainSummary, Presentation\Missing, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainSummary, Presentation\Missing, Presentation\RequestStatus, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
@@ -55,7 +55,14 @@ final class DomainSummaries
             $pending=$t->adoptionPending();$registration='domain.registration.'.($pending?'unknown':(in_array($t->status,Domain::REGISTERED,true)?'platform':'unknown'));
             $states[]=$pending?'adopt.pending':match($t->status){'active'=>$state->daysLeft===null?'domain.review':($state->daysLeft<0?($state->status[0]==='redemption'?'domain.redemption':'domain.expired'):'domain.active'),'registration_pending'=>'domain.pending','transfer_pending'=>'domain.transfer','cancelled'=>'domain.cancelled',default=>'domain.review'};
             if (!$pending) { $expiry=$t->provider_expires_at?->format('Y-m-d');$precision=$expiry?'date':null;$source=$expiry?'Confirmed registration':null; }
-            if(!$pending && $op && (int)$op->service_id===(int)$t->service_id && (int)$op->server_id===(int)$t->server_id && $op->registrar_key===$t->registrar_key){if(Operations::waitsForPayment($op)){$states=['domain.awaiting_payment'];}elseif(\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::needsStaff($op->state,$op->safe_code)){$states=[$op->action==='register' && !in_array($op->safe_code,['contact_details_required','transfer_setup_review_required','nameservers_required'],true)?'domain.processing':'domain.review'];}}
+            if (!$pending && $op && !($state->order['waiting'] ?? false) && (int)$op->service_id === (int)$t->service_id
+                && (int)$op->server_id === (int)$t->server_id && $op->registrar_key === $t->registrar_key) {
+                if (Operations::waitsForPayment($op)) { $states = ['domain.awaiting_payment']; }
+                elseif (RequestStatus::needsStaff($op->state, $op->safe_code)) {
+                    $states = [$op->action === 'register' && !in_array($op->safe_code, ['contact_details_required','transfer_setup_review_required','nameservers_required'], true)
+                        ? 'domain.processing' : 'domain.review'];
+                }
+            }
             $s=$services[$t->service_id];$off=$state->renewalOff;
             $reminderOff=RenewalStop::adopted($state->stops);
             if ($t->provenance==='adopted') { $states[]='adopt.provenance'; }

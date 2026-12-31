@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Alerts;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionPaymentReviews;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationTerminalProof, RegistrarCheck, SavedReconciliation};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -205,7 +206,7 @@ final class ObligationAlerts
      * An unsent change the runtime tries again is quiet until its tries run out. RegistrarCheck::ahead times accepted orders from the send and changes by their planned reads. */
     private static function waiting(Operation $op,Domain $d,int $now,?RenewalAttempt $renewal=null):bool
     {
-        if(ManagementEvidence::recoverable($op)||RegistrarCheck::ahead($op,$now,$renewal)){return true;}
+        if(BalanceRetries::waitingForDailyLimit($op)||ManagementEvidence::recoverable($op)||RegistrarCheck::ahead($op,$now,$renewal)){return true;}
         $window=self::WAIT_DAYS*86400;
         if($op->action==='renew'){
             return $op->state==='queued'&&in_array($op->safe_code,[RenewalCode::Rate->value,RenewalCode::Repeat->value,RenewalCode::Reads->value],true)

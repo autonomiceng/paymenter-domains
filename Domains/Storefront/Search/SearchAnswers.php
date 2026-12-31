@@ -20,8 +20,8 @@ final class SearchAnswers
     /** @var array<string, array> */
     private array $new = [];
 
-    /** @param array<string, ?string> $accounts by name @param array<string, mixed> $kept by key */
-    private function __construct(private readonly array $accounts, private readonly array $kept) {}
+    /** @param array<string,mixed> $kept by key */
+    private function __construct(private readonly array $kept) {}
 
     /** @param array<string, ?string> $accounts each name's account fingerprint; read in one call */
     public static function read(array $accounts): self
@@ -30,23 +30,8 @@ final class SearchAnswers
         foreach ($accounts as $name => $account) {
             if ($account !== null) { $keys[] = self::key($account, (string) $name); $keys[] = self::key($account, (string) $name, 'transfer'); }
         }
-        try { return new self($accounts, $keys === [] ? [] : Cache::many($keys)); }
-        catch (\Throwable $error) { self::failed($error); return new self($accounts, []); }
-    }
-
-    /** Whether a search for this name needs no registrar. A registered name that was typed also needs its transfer answer. */
-    public function holds(string $name, bool $typed): bool
-    {
-        $account = $this->accounts[$name] ?? null; $kept = $account === null ? null : $this->availability($account, $name);
-        if ($kept === null) { return false; }
-        return !$typed || $kept->available !== false || $kept->premium !== false || $this->transfer($account, $name) !== null;
-    }
-
-    /** Whether the transfer page needs nobody for this name: its search found it registered and checked its transfer. */
-    public function holdsTransfer(string $name): bool
-    {
-        $account = $this->accounts[$name] ?? null; $kept = $account === null ? null : $this->availability($account, $name);
-        return $kept?->available === false && $kept->premium === false && $this->transfer($account, $name) !== null;
+        try { return new self($keys === [] ? [] : Cache::many($keys)); }
+        catch (\Throwable $error) { self::failed($error); return new self([]); }
     }
 
     /** Whether the name is free, premium and for which years; null when it has to be asked. */

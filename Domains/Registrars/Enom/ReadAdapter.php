@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{DomainNotInAccount, ReadRefusal};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Client, CurlTransport, Environment as WireEnvironment, ProtocolResult, ReadCommand, Transport};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Client, CurlTransport, Environment as WireEnvironment, ProtocolResult, ReadCommand, ReadNotSent, Transport};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, CallReservations, ProviderSendGuard};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomSendRefused, EnomPurchaseSend};
@@ -35,7 +35,8 @@ final class ReadAdapter
                 return $this->client->read($command, $parameters, min(Client::MAX_TIMEOUT_MS, $remaining));
             } catch (EnomSendRefused $refusal) {
                 throw new EnomSendRefused($refusal->reason, $refusal->dailyCap);
-            } catch (ReadRefusal|\PDOException $error) { throw $error; } catch (\Throwable) {
+            } catch (ReadRefusal|\PDOException $error) { throw $error; } catch (\Throwable $error) {
+                if ($error instanceof ReadNotSent) { $context->exchangeNotSent(); }
                 $context->exchangeFailed();
                 return new ProtocolResult('unknown', 'transport');
             }

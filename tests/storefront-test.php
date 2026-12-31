@@ -13,7 +13,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{RateLimiter, Route};
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain, Price};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Price};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
@@ -267,6 +268,43 @@ $response = $controller->order($req(['domain' => 'guest-placeholder.com', 'actio
 same(route('cart'), $response->getTargetUrl(), 'Guest reaches native cart before authentication');
 $guestCart = App\Models\Cart::whereNull('user_id')->latest('id')->firstOrFail();
 expect(isset($guestCart->items()->sole()->checkout_config['domains_check']), 'Guest native cart retains admission receipt');
+// Explicit boundary protection, middleware and limiter short circuit.
+try { $controller->check($req(['domain' => 'example.com'])); expect(false, 'Missing form key refused'); }
+catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { same(419, $e->getStatusCode(), 'Session key required'); }
+$availabilityWire = storefrontAvailableEnom($bindings, AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole()));
+$ipKey = 'domains.search.ip:'.hash('sha256', '192.0.2.99');
+RateLimiter::increment($ipKey, 60, 48);
+$store->forgetAnswer('example.com');
+$limited = $controller->check($req(['domain' => 'example.com', '_request_key' => $key], ip: '192.0.2.99'));
+same(429, $limited->getStatusCode(), 'Per-IP rate limit'); expect($limited->headers->has('Retry-After'), 'Retry-After supplied');
+same(0, $availabilityWire->calls, 'Rate-limited requests make zero reads');
+same(200, $controller->check($req(['domain' => 'example.com', 'mode' => 'transfer', '_request_key' => $key], ip: '192.0.2.99'))->getStatusCode(), 'A full search quota leaves the transfer check');
+$store->forgetAnswer('example.com');
+$userKey = 'domains.search.user:'.$user->id;
+RateLimiter::clear($userKey);
+RateLimiter::increment($userKey, 60, 59);
+same(200, $controller->check($req(['domain' => 'example.com', '_request_key' => $key], user: $user, ip: '192.0.2.99'))->getStatusCode(), 'A full guest quota leaves the customer their last search');
+same(48, RateLimiter::attempts($ipKey), 'A signed-in search does not spend guest quota');
+$store->forgetAnswer('example.com');
+same(429, $controller->check($req(['domain' => 'example.com', '_request_key' => $key], user: $user, ip: '192.0.2.100'))->getStatusCode(), 'User budget spans IPs');
+$dayKey = 'domains.day.user:'.$user->id;
+$before = [RateLimiter::attempts($userKey), RateLimiter::attempts($dayKey)];
+$staleKey = FormKeys::issue($req(), 'order:example.com');
+$controller->order($req(['domain'=>'example.com','action'=>'register','term'=>'1','replace'=>'999999',
+    '_request_key'=>$staleKey], user:$user));
+same($before, [RateLimiter::attempts($userKey), RateLimiter::attempts($dayKey)],
+    'An Add to cart request with a missing replacement spends no search quota');
+RateLimiter::increment('domains.order.user:'.$user->id, 60, 10);
+$orderKey = FormKeys::issue($req(), 'order:example.com');
+$limitedOrder = $req(['domain' => 'example.com', 'action' => 'register', 'term' => '1', '_request_key' => $orderKey], user: $user);
+$response = $controller->order($limitedOrder);
+same(302, $response->getStatusCode(), 'Limited HTML order returns to search');
+same($orderKey, FormKeys::verify($limitedOrder, 'order:example.com'), 'Throttling preserves intent for retry');
+expect(str_contains($response->getTargetUrl(), '/domains/register'), 'Search is the recovery path');
+$orderRoute = Route::getRoutes()->getByName('domains.domains.order');
+expect(!in_array('auth', $orderRoute->gatherMiddleware(), true) && in_array('web', $orderRoute->gatherMiddleware(), true), 'Guest native cart uses web CSRF, as source registration did');
+$transferRoute=Route::getRoutes()->getByName('domains.domains.transfer');
+expect($transferRoute!==null&&!in_array('auth',$transferRoute->gatherMiddleware(),true),'Dedicated transfer entry is public and retains its own proof before ordering');
 $savedEndings = $store->endings(); $before = $reads->calls;
 $clock->instant = Price::where('action', 'renew')->firstOrFail()->fresh_until->toDateTimeImmutable();
 same([], $store->endings(), 'Expired costs and facts close new acquisition after display TTL');
@@ -278,33 +316,6 @@ same('held', $store->check('held-placeholder.com')['status'], 'Engine held terms
 Illuminate\Support\Facades\Cache::flush();
 same([], $store->endings(), 'Fresh display renders no held retail');
 $clock->instant = $now->modify('+2 days'); same([], $store->endings(), 'Age never revives held prices'); $clock->instant = $now;
-// Explicit boundary protection, middleware and limiter short circuit.
-try { $controller->check($req(['domain' => 'example.com'])); expect(false, 'Missing form key refused'); }
-catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { same(419, $e->getStatusCode(), 'Session key required'); }
-$ipKey = 'domains.search.ip:'.hash('sha256', '192.0.2.99');
-RateLimiter::increment($ipKey, 60, 48);
-$before = $reads->calls;
-$limited = $controller->check($req(['domain' => 'example.com', '_request_key' => $key], ip: '192.0.2.99'));
-same(429, $limited->getStatusCode(), 'Per-IP rate limit'); expect($limited->headers->has('Retry-After'), 'Retry-After supplied');
-same($before, $reads->calls, 'Rate-limited requests make zero reads');
-same(200, $controller->check($req(['domain' => 'example.com', 'mode' => 'transfer', '_request_key' => $key], ip: '192.0.2.99'))->getStatusCode(), 'A full search quota leaves the transfer check');
-$userKey = 'domains.search.user:'.$user->id;
-RateLimiter::clear($userKey);
-RateLimiter::increment($userKey, 60, 59);
-same(200, $controller->check($req(['domain' => 'example.com', '_request_key' => $key], user: $user, ip: '192.0.2.99'))->getStatusCode(), 'A full guest quota leaves the customer their last search');
-same(48, RateLimiter::attempts($ipKey), 'A signed-in search does not spend guest quota');
-same(429, $controller->check($req(['domain' => 'example.com', '_request_key' => $key], user: $user, ip: '192.0.2.100'))->getStatusCode(), 'User budget spans IPs');
-RateLimiter::increment($userKey, 60, 10);
-$orderKey = FormKeys::issue($req(), 'order:example.com');
-$limitedOrder = $req(['domain' => 'example.com', 'action' => 'register', 'term' => '1', '_request_key' => $orderKey], user: $user);
-$response = $controller->order($limitedOrder);
-same(302, $response->getStatusCode(), 'Limited HTML order returns to search');
-same($orderKey, FormKeys::verify($limitedOrder, 'order:example.com'), 'Throttling preserves intent for retry');
-expect(str_contains($response->getTargetUrl(), '/domains/register'), 'Search is the recovery path');
-$orderRoute = Route::getRoutes()->getByName('domains.domains.order');
-expect(!in_array('auth', $orderRoute->gatherMiddleware(), true) && in_array('web', $orderRoute->gatherMiddleware(), true), 'Guest native cart uses web CSRF, as source registration did');
-$transferRoute=Route::getRoutes()->getByName('domains.domains.transfer');
-expect($transferRoute!==null&&!in_array('auth',$transferRoute->gatherMiddleware(),true),'Dedicated transfer entry is public and retains its own proof before ordering');
 // Exercise the native HTTP boundary (CSRF is normally bypassed in the testing environment).
 Illuminate\Support\Facades\Auth::logout(); app()->instance('env', 'production'); config(['app.debug' => false]);
 // Discard earlier controller-test intent keys so this kernel request has a fresh session.

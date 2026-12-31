@@ -15,6 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 final class OfferWork
 {
     public const BATCH = 25;
+    /** A saved price row that could not publish is tried again after this delay. */
+    public const PUBLICATION_RETRY = 600;
     /** Seconds between two price reads that staff start. */
     private const AGAIN = 60;
     private readonly FeedQueue $queue;
@@ -77,11 +79,10 @@ final class OfferWork
         $this->queue->fence($binding); $row = $this->queue->account($binding, true);
         $work = OfferState::decode($row->offer_work);
         if ($this->generation !== null && ($work['catalogue_generation'] ?? null) !== $this->generation) { return ['state' => 'queued']; }
-        $failure = empty($work['local_failure']) ? [] : ['state' => 'retrying', 'failure' => $work['local_failure'],
-            'local_failure' => true, 'failed_at' => $work['local_failed_at'], 'due_at' => null, 'tlds' => empty($work['local_account']) ? array_keys($work['failed'] ?? []) : []];
+        $failure = self::publicationFailure($work, $tld);
         if ($tld !== null) {
             $t = Tld::where('server_id', $binding->serverId)->where('tld', $tld)->firstOrFail(); $this->queue->offerBinding($binding, $t);
-            if ($failure && (!$failure['tlds'] || isset($work['failed'][$tld]))) { return $failure; }
+            if ($failure) { return $failure; }
             $state = $work['facts'][$tld] ?? []; $facts = OfferState::facts($t->catalogue_facts);
             $status = match (true) {
                 $facts?->fresh($this->clock->now()) => 'ready',
@@ -94,11 +95,30 @@ final class OfferWork
                 'due_at' => $state['due_at'] ?? null];
         }
         if ($row->offer_work === null) { return ['state' => 'idle']; }
-        return ['state' => (int) $row->offer_lease > $this->at() ? 'running' : (!empty($work['pending']) || ($work['feed_due'] ?? PHP_INT_MAX) <= $this->at() ? 'queued' : (!empty($row->offer_feed_failure) ? 'retrying' : 'ready')),
+        $feed = ['state' => (int) $row->offer_lease > $this->at() ? 'running' : (!empty($work['pending']) || ($work['feed_due'] ?? PHP_INT_MAX) <= $this->at() ? 'queued' : (!empty($row->offer_feed_failure) ? 'retrying' : 'ready')),
             'interactive' => ($work['origin'] ?? null) === RequestOrigin::Interactive->value,
             'tried_at' => $row->offer_feed_tried_at, 'succeeded_at' => $row->offer_feed_succeeded_at,
             'failed_at' => $row->offer_feed_failed_at, 'failure' => $row->offer_feed_failure,
-            'due_at' => $work['feed_due'] ?? null, 'remaining' => count($work['pending'] ?? []), 'total' => $work['total'] ?? 0, ...$failure];
+            'due_at' => $work['feed_due'] ?? null, 'remaining' => count($work['pending'] ?? []), 'total' => $work['total'] ?? 0];
+        return $failure ? [...$feed, ...$failure, 'feed_status' => $feed] : $feed;
+    }
+
+    /** Failure to apply saved prices, scoped to those ending rows or to the whole account. */
+    public static function publicationFailure(array $work, ?string $tld): array
+    {
+        if (empty($work['local_failure'])) { return []; }
+        $tlds = empty($work['local_account']) ? array_keys($work['failed'] ?? []) : [];
+        if ($tld !== null && $tlds && !isset($work['failed'][$tld])) { return []; }
+
+        return ['state' => 'retrying', 'failure' => $work['local_failure'], 'local_failure' => true,
+            'failed_at' => $work['local_failed_at'], 'due_at' => null, 'tlds' => $tlds,
+            'publication_retry_at' => $tlds && empty($work['pending']) ? $work['local_failed_at'] + self::PUBLICATION_RETRY : null];
+    }
+
+    /** Account-wide feed status when an unrelated ending has a local publication failure. */
+    public static function statusForEnding(array $status, string $tld): array
+    {
+        return !empty($status['tlds']) && !in_array($tld, $status['tlds'], true) ? $status['feed_status'] : $status;
     }
 
     /** Read-only completion proof for retained work, independent of a later authority change.

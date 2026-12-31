@@ -22,3 +22,26 @@ function storefrontTransferReader(object $state): \Paymenter\Extensions\Servers\
     });
     return new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($registry);
 }
+
+/** A real Enom read context and parser with an offline availability response. */
+function storefrontAvailableEnom(
+    \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings $bindings,
+    \Paymenter\Extensions\Servers\Domains\Data\AccountBinding $binding,
+): object {
+    $wire = new class implements \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Transport {
+        public int $calls = 0;
+        public function send($environment, $command, array $parameters, string $uid, string $token, int $timeoutMs): string
+        {
+            same('Check', $command->value, 'Quota fixture makes only an availability lookup');
+            $this->calls++;
+            $name = htmlspecialchars($parameters['SLD'].'.'.$parameters['TLD']);
+            return '<interface-response><Command>Check</Command><ErrCount>0</ErrCount><Done>true</Done>'
+                .'<Domains><Domain><Name>'.$name.'</Name><RRPCode>210</RRPCode><IsPremium>0</IsPremium>'
+                .'<IsPlatinum>0</IsPlatinum><IsEAP>0</IsEAP></Domain></Domains></interface-response>';
+        }
+    };
+    $registry = (new ReflectionProperty($bindings, 'registry'))->getValue($bindings);
+    $registry->registerBoundReader($binding, static fn ($bound, $credentials) => new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(
+        new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($bound, $credentials['token'], 'synthetic', $wire), ['com']));
+    return $wire;
+}

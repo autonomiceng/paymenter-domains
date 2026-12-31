@@ -39,11 +39,12 @@ $cases['search-list'] = static function () use (&$store, &$offers, &$native, &$b
     storefrontCatalogueFixture(compact('bindings', 'prices', 'native', 'now', 'fixturePorts', 'fixtureClock'), ['net', 'org', 'io', 'co'], [1], $seller);
     Illuminate\Support\Facades\Cache::flush();
     $wire = new class implements DeadlineTransport {
-        public array $calls = []; public array $reply = [];
+        public array $calls = []; public array $reply = []; public ?Closure $during = null;
         public function send(WireEnvironment $environment, WireContext $context, RegistrarRequest $request, string $apiKey): TransportResponse
         { throw new LogicException('Reads use their deadline.'); }
         public function sendWithin(WireEnvironment $environment, WireContext $context, RegistrarRequest $request, string $apiKey, int $timeoutMs): TransportResponse
         {
+            if ($this->during) { ($this->during)(); }
             $this->calls[] = [$request->command, $request->parameters()];
             return new TransportResponse(200, json_encode(['request' => ['operation' => $request->command], 'reply' => ['code' => 300, 'detail' => 'success'] + $this->reply]));
         }
@@ -77,6 +78,7 @@ $cases['search-list'] = static function () use (&$store, &$offers, &$native, &$b
     $wire->calls = []; $wire->reply['unavailable'] = [['domain' => 'unasked.test']];
     same(['available', 'error', 'error', 'error'], array_column($search($names), 'status'), 'An unattributable row leaves the group unchecked');
     same(1, count($wire->calls), 'Still one call');
+    storefrontAvailableEnom($bindings, AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole()));
     // The per-minute limit counts registrar requests: one for the .com name, and one for all the names of the NameSilo seller.
     $limit = 'domains.search.ip:'.hash('sha256', '192.0.2.41');
     $wire->reply = ['available' => array_map(static fn ($ending) => ['domain' => 'example.'.$ending, 'price' => '9.99', 'premium' => 0, 'duration' => 1], ['net', 'org', 'io'])];
@@ -89,6 +91,11 @@ $cases['search-list'] = static function () use (&$store, &$offers, &$native, &$b
     same([['available', 'busy', 'busy', 'busy'], 0, 48], $after(47),
         'Room for one request checks the first name and refuses the rest, unread');
     Illuminate\Support\Facades\RateLimiter::clear($limit);
+    // A batched lookup refused before the wire leaves the slot free for another search.
+    $wire->during = static fn () => throw new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\CallRefused(1000);
+    $search([['domain'=>'example.net'], ['domain'=>'example.org','tile'=>1]]);
+    same(0, \Illuminate\Support\Facades\RateLimiter::attempts($limit), 'A definitely unsent list returns its visitor slot');
+    $wire->during = null;
     // A day's limit stops a visitor who keeps to the minute's, whichever address of their IPv6 network they use.
     $day = static fn (string $ip): string => 'domains.day.ip:'.hash('sha256', $ip);
     $from = static function (string $ip) use ($controller, $session, $store, $names): array {
