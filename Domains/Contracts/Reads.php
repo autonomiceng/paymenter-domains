@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Profiles,
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalCycles, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs,DomainStates,OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates,OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
@@ -75,12 +75,9 @@ final class Reads
         if (!$op) { return null; }
         $domain = $op->domain()->nativeOwner($ownerId)->first();
         $now = app(Clock::class)->now();
-        if (!$domain || DomainStates::renewalHold($op,$domain,$now) !== null) { return null; }
-        $invoice = $op->invoice;
-        if ($invoice?->status !== 'pending' || (int)$invoice->user_id !== $ownerId || DomainStateInputs::processing($invoice->transactions, $invoice)) { return null; }
-        $deadline = DomainStates::paymentDates($op, $domain, $now, static fn() => RenewalCycles::canRetireUnpaid($op, [
-            'domain'=>$domain, 'service'=>$domain->service, 'invoices'=>collect([$invoice]), 'items'=>$invoice->items, 'transactions'=>$invoice->transactions,
-        ]));
+        if (!$domain || (int)$op->invoice?->user_id !== $ownerId) { return null; }
+        $deadline = DomainStates::requestPaymentDates($op, $domain, $now);
+        if (!$deadline) { return null; }
         return ['domain'=>$domain->domain,...$deadline,'near'=>DomainStates::near($deadline['last_payment'],$now),'agreement_id'=>$domain->service?->billing_agreement_id];
     }
 

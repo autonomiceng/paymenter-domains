@@ -136,6 +136,17 @@ final class DomainStates
         return (is_callable($says) ? rescue(static fn () => $says($invoice)) : null) ?? 'Payment failed.';
     }
 
+    /** Payment dates for one request outside a loaded domain page. */
+    public static function requestPaymentDates(Operation $op, Domain $domain, \DateTimeImmutable $now): ?array
+    {
+        $invoice = $op->invoice;
+        if ($invoice?->status !== 'pending' || self::renewalHold($op, $domain, $now) !== null
+            || DomainStateInputs::processing($invoice->transactions, $invoice)) { return null; }
+        return self::paymentDates($op, $domain, $now, static fn() => RenewalCycles::canRetireUnpaid($op, [
+            'domain'=>$domain, 'service'=>$domain->service, 'invoices'=>collect([$invoice]), 'items'=>$invoice->items, 'transactions'=>$invoice->transactions,
+        ]));
+    }
+
     /** An optional early invoice can close without shortening the renewal window.
      * @return array{last_payment:int,early_close_at:?int} */
     public static function paymentDates(Operation $op, Domain $d, \DateTimeImmutable $now, \Closure $canRetire): array

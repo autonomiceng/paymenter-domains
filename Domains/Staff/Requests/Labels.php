@@ -2,6 +2,9 @@
 // Adapted from Enom 444f31c Admin/Support/Labels; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DsState, RequestStatus, TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\SavedReconciliation;
@@ -19,9 +22,12 @@ final class Labels
     /** Saved request status and cause. RequestFacts::reason adds what is true now. $ordersOff: Orders are off for this request's account. */
     public static function requestStatus(\Paymenter\Extensions\Servers\Domains\Models\Operation $op, bool $ordersOff=false, ?StaffGrants $grants=null): array
     {
-        $status=\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::for(\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::readsAs($op->state,$op->safe_code,$ordersOff));
-        if (($due=\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::early($op))!==null) { $status['reason']=\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::earlyRenewal($due); }
-        if ($op->safe_code!==null && isset(\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::STATES[$op->state])) { $status['reason']=self::operationReason($op,$grants); }
+        $status=RequestStatus::for(RequestStatus::readsAs($op->state,$op->safe_code,$ordersOff));
+        if ($op->safe_code===null && ($due=RenewalCycles::early($op))!==null) {
+            $dates=$op->domain ? DomainStates::requestPaymentDates($op,$op->domain,app(Clock::class)->now()) : null;
+            $status['reason']=RequestStatus::earlyRenewal($due,$dates['early_close_at']??null);
+        }
+        if ($op->safe_code!==null && isset(RequestStatus::STATES[$op->state])) { $status['reason']=self::operationReason($op,$grants); }
         return $status;
     }
     public static function action(?string $value): string
@@ -44,7 +50,7 @@ final class Labels
     }
     public static function operationReason(\Paymenter\Extensions\Servers\Domains\Models\Operation $op, ?StaffGrants $grants=null): ?string
     {
-        if (($late=\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::lateNote($op))!==null) { return $late; }
+        if (($late=RenewalCycles::lateNote($op))!==null) { return $late; }
         if(RequestFacts::quietRegistrationDns($op)){
             return \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns::pending($op,$op->domain)?'Domain registered. Chosen nameservers not confirmed':null;
         }

@@ -5,13 +5,16 @@ require __DIR__.'/Support/owner-auto-renew.php';
 
 use App\Helpers\ExtensionHelper;
 use App\Models\Invoice;
+use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\{Blade, DB};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderTemplates, RenewalReminders};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges, Reads};
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, OwnedDomain};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, OwnedDomain, StaffTime};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 
 app()->instance(Clock::class, $clock);
@@ -56,6 +59,18 @@ same([$close->getTimestamp(), $local->format('M j, Y, g:i A T')], [$deadline['ea
     'The separate closing time agrees across both reads');
 same(1, substr_count($notice['text'], $local->format('M j, Y, g:i A T')),
     'The notice gives the actual closing time once');
+$reason = static fn() => Labels::requestStatus($op->fresh())['reason'];
+$dueDay = StaffTime::day($shown->renewalDue);
+same([1, false], [substr_count($reason(), StaffTime::at($close)), str_contains($reason(), $dueDay)],
+    'The request gives the closing time once and omits the later due day');
+staffPanel();
+$staff = staffUser(['admin.domains.view']);
+$requestPage = static function () use ($staff, $op, $user) {
+    $page = Livewire::actingAs($staff)->test(ViewOperation::class, ['record'=>$op->id]);
+    auth()->setUser($user);
+    return $page;
+};
+$requestPage()->assertSee(StaffTime::at($close))->assertDontSee($dueDay);
 $strip = static fn(OwnedDomain $page) => DomainPage::slots($page, null, null);
 same([$plan['change']['due'], false, true], [$shown->renewalDue, isset($strip($shown)['due']), isset($strip($shown)['expires'])],
     'The early invoice keeps its due date but the strip shows only the domain expiry');
@@ -79,6 +94,7 @@ DB::beginTransaction();
 ExtensionHelper::addPayment($bill->id, null, '1.00');
 same(null, $payment()['early_close_at'], 'A part payment prevents early closure');
 same($shown->renewalDue, $strip($ownerPage())['due']['date'], 'The due day returns when early cancellation no longer applies');
+$requestPage()->assertSee($dueDay)->assertDontSee(StaffTime::at($close));
 DB::rollBack();
 ExtensionHelper::addProcessingPayment($bill, null, $bill->total, '0.00', 'early-renewal-processing');
 same([null, null], [$payment(), $ownerPage()->invoiceLink['pay_by'] ?? null], 'No payment request while a payment is processing');

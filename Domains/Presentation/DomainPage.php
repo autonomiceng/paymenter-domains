@@ -47,7 +47,7 @@ final class DomainPage
         $pays = $d->autoPayCovers && $card === null && !($bill['undated'] ?? false);
         if ($failed !== null && $pays) { return ['tone' => 'prog', 'text' => trim($failed.' '.RenewalPayment::next($d)), 'action' => null]; }
         $by = match (true) {
-            isset($bill['closes']) => 'If unpaid by '.$bill['closes'].', this early renewal invoice is cancelled. You can still renew '.$d->name.' later.',
+            isset($bill['closes']) => RequestStatus::earlyCancellation($bill['closes']).' You can still renew '.$d->name.' later.',
             $failed !== null || $bill['near'] && !$pays => 'Pay by '.$bill['pay_by'].' to keep '.$d->name.'.',
             default => null,
         };

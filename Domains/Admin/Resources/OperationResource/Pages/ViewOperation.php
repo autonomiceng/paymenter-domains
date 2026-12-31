@@ -313,8 +313,9 @@ class ViewOperation extends RecordDetailPage
             $line=null;
         } elseif (!$notice) {
             if ($lead) { $line='Ask '.PaidUncertainty::registrar($op).' support to check this unconfirmed order.'; }
-            elseif ($state===State::Unpaid && $op->safe_code===null && ($day=Fact::day(RenewalCycles::early($op)))) {
-                $review[]=Row::make('Due',Value::fact($day));
+            elseif ($state===State::Unpaid && $op->safe_code===null && ($day=Fact::day($invoiceDue=RenewalCycles::early($op)))) {
+                if ($reason===RequestStatus::earlyRenewal($invoiceDue)) { $review[]=Row::make('Due',Value::fact($day)); }
+                else { $line=$reason; }
             } elseif (!$checks) { $line=RequestFacts::detailReason($op,$reason,$this->history!==null); }
         }
         // A queued manual check has no saved time; the scheduler only treats it as due now, so its row says Queued.

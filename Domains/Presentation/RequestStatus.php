@@ -75,9 +75,14 @@ final class RequestStatus
     /** Money that reached an early renewal after it closed. Customers and staff read the same words. */
     public static function lateCredit(string $amount): string
     { return 'Paid after this invoice was cancelled. We added '.$amount.' to account credit.'; }
-    /** One sentence for an unpaid early renewal, on both sides. */
-    public static function earlyRenewal(string $due): string
-    { return 'Invoice ready. Due '.StaffTime::day($due).'.'; }
+    /** Show only the date that applies to this unpaid invoice. */
+    public static function earlyRenewal(string $due, ?int $closes = null): string
+    {
+        return $closes === null ? 'Invoice ready. Due '.StaffTime::day($due).'.'
+            : self::earlyCancellation(StaffTime::at($closes));
+    }
+    public static function earlyCancellation(string $at): string
+    { return 'If unpaid by '.$at.', this early renewal invoice is cancelled.'; }
     /** @return array{label:string,tone:string,reason:?string} */
     public static function for(?string $state, ?string $cause = null): array
     {
