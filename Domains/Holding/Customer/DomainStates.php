@@ -99,7 +99,7 @@ final class DomainStates
         $action = self::hold($d, $now) !== null || ($status === 'pending' && self::latePaused($op)) ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
         return ['id' => (int) $invoice->id, 'name' => ($link = \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::invoiceLink($invoice))[0], 'url' => $link[1], 'paid' => $invoice->status === 'paid', 'status' => $status,
             'open' => $invoice->status === 'pending' && !in_array($op->state, RequestStatus::FINISHED, true),
-            'last_payment' => $action === 'pay' ? self::lastPayment($op,$d,$now) : null,
+            ...($action === 'pay' ? self::paymentDeadline($op, $d, $invoice, $now, $in) : ['last_payment' => null]),
             'action' => $action, 'due' => $action === 'pay' ? $invoice->due_at?->format('Y-m-d') : null, 'until' => $op->expected_expires_at?->format('Y-m-d')];
     }
     /** A paid late renewal keeps its frozen deadline. An unpaid one waits for the site to resume. */
@@ -134,6 +134,21 @@ final class DomainStates
     {
         $says = config('domains.renewal_failure');
         return (is_callable($says) ? rescue(static fn () => $says($invoice)) : null) ?? 'Payment failed.';
+    }
+
+    /** The invoice may close before the domain stops accepting renewals. Only the display deadline changes.
+     * @return array{last_payment:int,early_close_at:?int} */
+    public static function paymentDeadline(Operation $op, Domain $d, \App\Models\Invoice $invoice, \DateTimeImmutable $now, ?DomainStateInputs $in = null): array
+    {
+        $last = self::lastPayment($op, $d, $now);
+        $close = RenewalCycles::earlyCloseAt($op, $now)?->getTimestamp();
+        $regular = ['last_payment'=>$last, 'early_close_at'=>null];
+        if ($close === null || $close > $last) { return $regular; }
+
+        $unpaid = $in ? $in->canRetireUnpaid($d, $op) : RenewalCycles::canRetireUnpaid($op, [
+            'domain'=>$d, 'service'=>$d->service, 'invoices'=>collect([$invoice]), 'items'=>$invoice->items, 'transactions'=>$invoice->transactions,
+        ]);
+        return $unpaid ? ['last_payment'=>$close - 1, 'early_close_at'=>$close] : $regular;
     }
 
     /** The last week a renewal can be paid. Until then its due day is the date to read. */

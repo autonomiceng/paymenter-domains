@@ -3,10 +3,12 @@
 declare(strict_types=1);
 require __DIR__.'/Support/owner-auto-renew.php';
 
+use App\Helpers\ExtensionHelper;
 use App\Models\Invoice;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges};
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges, Reads};
+use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 
 app()->instance(Clock::class, $clock);
@@ -29,7 +31,31 @@ same('confirmed', $result['state'], 'Crossing midnight keeps the same week from 
 $op = $domain->operations()->findOrFail($result['operation_id']);
 $close = $start->modify('+7 days');
 $clock->instant = $close->modify('-1 second');
+$bill = $op->invoice;
+$payment = static fn() => Reads::renewalPayment($bill->id, $user->id);
+$ownerPage = static fn() => $owners->present($domain->fresh());
+app()->instance(\Paymenter\Extensions\Gateways\AeStripe\Contracts\RenewalCalendar::class, new class {
+    public function timeZone(Invoice $invoice): string { return 'America/Los_Angeles'; }
+});
+$local = $close->setTimezone(new DateTimeZone('America/Los_Angeles'));
+$shown = $ownerPage();
+$deadline = $payment();
+same([$close->getTimestamp(), $close->getTimestamp() - 1, $local->modify('-1 second')->format('M j, Y, g:i A T')],
+    [$deadline['early_close_at'] ?? null, $deadline['last_payment'], $shown->invoiceLink['pay_by']],
+    'The public reads use the last second before the sweep, in the customer time zone');
+same(1, substr_count(DomainPage::payNotice($shown, DomainPage::sheet($shown))['text'], $local->format('M j, Y, g:i A T')),
+    'The notice gives the actual closing time once');
+same($plan['change']['due'], $shown->renewalDue, 'The issued due day stays separate');
+same(null, Reads::renewalPayment($bill->id, $other->id), 'A different owner cannot read the invoice');
+DB::beginTransaction();
+ExtensionHelper::addPayment($bill->id, null, '1.00');
+same(null, $payment()['early_close_at'], 'A part payment prevents early closure');
+DB::rollBack();
+ExtensionHelper::addProcessingPayment($bill, null, $bill->total, '0.00', 'early-renewal-processing');
+same([null, null], [$payment(), $ownerPage()->invoiceLink['pay_by'] ?? null], 'No payment request while a payment is processing');
+$bill->transactions()->sole()->update(['status'=>'failed']);
 $reuse = $preview();
+same($reuse['change']['early_close_at'], $payment()['early_close_at'], 'After a decline the unpaid deadline applies again');
 $cycles->closeEarlyUnpaid($domain->id);
 same('waiting', $op->fresh()->state, 'The sweep cannot close the invoice yet');
 $ref = bin2hex(random_bytes(32));
@@ -45,6 +71,7 @@ same([$op->invoice_id,$close->getTimestamp()], [$reuse['change']['invoice_id'],$
 same(['invoice_review','no_request'], [$preview()['reason'],$kind->status($user, $user->id, $domain->id, $ref)['reason']],
     'An immediately closable invoice cannot be confirmed');
 $cycles->closeEarlyUnpaid($domain->id);
+same(null, $payment(), 'No deadline after cancellation');
 same('rejected', $op->fresh()->state, 'The actual sweep closes it at the displayed instant');
 
 $previewNear = static fn() => $kind->preview($user, $user->id, $near->id, ['years'=>1]);
@@ -76,8 +103,13 @@ $issued = $submitNear($at);
 same('confirmed', $issued['state'], 'The customer can approve the invoice without early closure');
 $later = $near->operations()->findOrFail($issued['operation_id']);
 same($ordered->getTimestamp(), $later->created_at->getTimestamp(), 'The saved order sets the start of the week');
+$ordinary = Reads::renewalPayment($later->invoice_id, $user->id);
+same(null, $ordinary['early_close_at'] ?? null, 'No early deadline when the closing week reaches regular issue');
+expect($ordinary['last_payment'] > $ordered->modify('+7 days')->getTimestamp(), 'The regular payment window stays open');
 $clock->instant = $ordered->modify('+7 days');
 $cycles->closeEarlyUnpaid($near->id);
 same('waiting', $later->fresh()->state, 'The sweep leaves the week-old invoice open on the regular issue day');
+ExtensionHelper::addPayment($later->invoice_id, null, $later->amount);
+same(null, Reads::renewalPayment($later->invoice_id, $user->id), 'A paid renewal has no payment request');
 $nativeSuccessful = true;
 echo "Checked early renewal passed.\n";

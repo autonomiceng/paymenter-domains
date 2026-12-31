@@ -47,7 +47,11 @@ final class DomainPage
         if ($sheet->head !== 'pay' || !isset($bill['pay_by'])) { return null; }
         $pays = $d->autoPayCovers && $card === null && !($bill['undated'] ?? false);
         if ($failed !== null && $pays) { return ['tone' => 'prog', 'text' => trim($failed.' '.RenewalPayment::next($d)), 'action' => null]; }
-        $by = $failed !== null || $bill['near'] && !$pays ? 'Pay by '.$bill['pay_by'].' to keep '.$d->name.'.' : null;
+        $by = match (true) {
+            isset($bill['closes']) => 'If unpaid, this early renewal invoice closes on '.$bill['closes'].'.',
+            $failed !== null || $bill['near'] && !$pays => 'Pay by '.$bill['pay_by'].' to keep '.$d->name.'.',
+            default => null,
+        };
         $text = implode(' ', array_filter([$card !== null && $failed !== null ? 'Payment failed.' : $failed, $card, $by]));
         return $text === '' ? null : ['tone' => 'warn', 'text' => $text, 'action' => ['label' => 'Pay', 'url' => $bill['url'].'?pay=1', 'button' => true, 'key' => 'pay']];
     }
