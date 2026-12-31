@@ -28,6 +28,11 @@ same([],$needs(),'A paid request on its way needs nobody, and a held one has its
 
 $requests(false);
 same([['requests_off:2',1,null]],$needs(),'Paid work waits while requests are off. Unpaid, free and reviewed requests don’t count');
+$invoice=App\Models\Invoice::withoutEvents(static fn()=>App\Models\Invoice::create(['user_id'=>App\Models\User::value('id'),'currency_code'=>'USD','status'=>'pending','due_at'=>now()]));
+$renewal=$order('waiting'); $renewal->update(['invoice_id'=>$invoice->id]); $unpaid=$needs();
+DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);
+same([[['requests_off:2',1,null]],[['requests_off:2',2,null]]],[$unpaid,$needs()],'A renewal counts from its payment, before a worker takes it');
+$renewal->update(['state'=>'succeeded']);
 // A worker that meets the closed switch holds an order it had already started. It still waits for the account.
 $waits->update(['state'=>'held','safe_code'=>'processing']);
 same([['requests_off:2',1,null]],$needs(),'The row stays when the worker holds the order because requests are off');

@@ -109,6 +109,8 @@ final class RenewalReminders
             }catch(\Throwable){if($offset!==null){$alert('held_obligation',(int)$op->id);}return null;}
             // A wrong invoice keeps its alert on every day, not only on the days a notice is due.
             try{[$invoice]=RefundPayment::requireLine($op,$l);}catch(\Throwable){$alert('invalid_invoice',(int)$op->id);return null;}
+            // Paid and not picked up yet. StaffNeeds counts it while its account sends nothing.
+            if($ops->count()===1&&$op->state==='waiting'&&$invoice->status==='paid'){return null;}
             if($ops->count()!==1||$op->state!=='waiting'||$invoice->status!=='pending'||!$invoice->due_at){$alert('invalid_invoice',(int)$op->id);return null;}
             // Nothing asks for a payment the invoice page refuses now, or one already on its way. The notices ICANN requires still go out.
             if($offset===null||DomainStates::renewalHold($op,$d,$now)!==null||DomainStateInputs::processing($l['transactions'],$invoice)){return null;}
