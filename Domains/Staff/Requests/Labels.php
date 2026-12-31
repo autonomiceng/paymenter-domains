@@ -25,7 +25,9 @@ final class Labels
         $status=RequestStatus::for(RequestStatus::readsAs($op->state,$op->safe_code,$ordersOff));
         if ($op->safe_code===null && ($due=RenewalCycles::early($op))!==null) {
             $dates=$op->domain ? DomainStates::requestPaymentDates($op,$op->domain,app(Clock::class)->now()) : null;
-            $status['reason']=RequestStatus::earlyRenewal($due,$dates['early_close_at']??null);
+            $closes=$dates['early_close_at']??null;
+            $status['early_invoice']=['id'=>(int)$op->invoice_id,'due'=>$closes===null?$due:null];
+            $status['reason']=RequestStatus::earlyRenewal($due,$closes);
         }
         if ($op->safe_code!==null && isset(RequestStatus::STATES[$op->state])) { $status['reason']=self::operationReason($op,$grants); }
         return $status;

@@ -6,11 +6,13 @@ require __DIR__.'/Support/owner-auto-renew.php';
 use App\Helpers\ExtensionHelper;
 use App\Models\Invoice;
 use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\{Blade, DB};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderTemplates, RenewalReminders};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges, Reads};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, OwnedDomain, StaffTime};
@@ -65,12 +67,22 @@ same([1, false], [substr_count($reason(), StaffTime::at($close)), str_contains($
     'The request gives the closing time once and omits the later due day');
 staffPanel();
 $staff = staffUser(['admin.domains.view']);
-$requestPage = static function () use ($staff, $op, $user) {
-    $page = Livewire::actingAs($staff)->test(ViewOperation::class, ['record'=>$op->id]);
+$staffPage = static function (string $view, int $id) use ($staff, $user) {
+    $page = Livewire::actingAs($staff)->test($view, ['record'=>$id])->assertSuccessful();
     auth()->setUser($user);
     return $page;
 };
-$requestPage()->assertSee(StaffTime::at($close))->assertDontSee($dueDay);
+$staffPage(ViewOperation::class, $op->id)->assertSee(StaffTime::at($close))->assertDontSee($dueDay);
+$staffDomain = static fn() => $staffPage(ViewDomain::class, $domain->id)->html();
+$dates = static function () use ($staffDomain, $close, $dueDay): array {
+    $text = preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($staffDomain())));
+    return [substr_count($text, StaffTime::at($close)), substr_count($text, $dueDay)];
+};
+same([1, 0], $dates(), 'An overdue registrar read leaves the cancellation time visible once');
+$work = ObservationWork::currentId($domain);
+same(1, DB::table('domains_observation_work')->where('id', $work)->update(['due_at'=>$close->getTimestamp()+3600]),
+    'The scheduled read is no longer overdue');
+same([1, 0], $dates(), 'The staff domain shows only the cancellation time, once');
 $strip = static fn(OwnedDomain $page) => DomainPage::slots($page, null, null);
 same([$plan['change']['due'], false, true], [$shown->renewalDue, isset($strip($shown)['due']), isset($strip($shown)['expires'])],
     'The early invoice keeps its due date but the strip shows only the domain expiry');
@@ -94,7 +106,8 @@ DB::beginTransaction();
 ExtensionHelper::addPayment($bill->id, null, '1.00');
 same(null, $payment()['early_close_at'], 'A part payment prevents early closure');
 same($shown->renewalDue, $strip($ownerPage())['due']['date'], 'The due day returns when early cancellation no longer applies');
-$requestPage()->assertSee($dueDay)->assertDontSee(StaffTime::at($close));
+$staffPage(ViewOperation::class, $op->id)->assertSee($dueDay)->assertDontSee(StaffTime::at($close));
+same([0, 1], $dates(), 'After partial payment the staff domain shows only the due date, once');
 DB::rollBack();
 ExtensionHelper::addProcessingPayment($bill, null, $bill->total, '0.00', 'early-renewal-processing');
 same([null, null], [$payment(), $ownerPage()->invoiceLink['pay_by'] ?? null], 'No payment request while a payment is processing');
