@@ -35,7 +35,7 @@ final class Client
             $wireContext = ($this->binding->environment === Environment::Live ? WireEnvironment::Live : WireEnvironment::Sandbox)
                 ->route($request->command, $context->origin !== RequestOrigin::Interactive);
             $result = $this->client->getValue()->execute($request, $wireContext, min(25000, $remaining),
-                deferOnReservationLimit: $context->deferOnReservationLimit);
+                deferOnReservationLimit: $context->deferOnReservationLimit, deferOnDailyLimit: $context->deferOnDailyLimit);
             match ($result->replyState) {
                 ReplyState::NotSent => $context->exchangeNotSent(),
                 ReplyState::Interrupted => $context->exchangeFailed(),

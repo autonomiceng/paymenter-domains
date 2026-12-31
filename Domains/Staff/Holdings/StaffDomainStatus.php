@@ -55,9 +55,15 @@ final class StaffDomainStatus
         }
         $daily = $op && in_array($state, Domain::PENDING, true) && BalanceRetries::waitingForDailyLimit($op);
         if ($daily) {
-            // A separate alert still leads. This order needs no action, even when the list only counts alerts.
-            $step = $release === null ? RequestFacts::reason($op, accounts: $accounts) : null;
-            $specific = $act = false;
+            // The order resumes on its own only while requests are on. The count already has the account.
+            if ($release === null) {
+                $step = RequestFacts::reason($op, accounts: $accounts);
+            } else {
+                $key = OperationQueries::accountKey($op->server_id, $op->registrar_key, $op->account_fingerprint);
+                $step = RequestFacts::heldByOrders(null, $op, $release['accounts'][$key] ?? null, $accounts) ? RequestFacts::NOT_SENT : null;
+            }
+            $act = $step === RequestFacts::NOT_SENT;
+            $specific = false;
             $request = null;
         } else {
             [$step, $specific, $request] = self::resolve($state, $d, $op, $accounts, $release);

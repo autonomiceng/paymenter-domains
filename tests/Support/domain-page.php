@@ -3,7 +3,7 @@
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Holding\{Customer\DomainStateInputs, Customer\DomainSummaries, History\DomainHistory};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainQueries, StaffDomainInputs};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, RequestFacts};
@@ -85,7 +85,12 @@ function expectDailyOrderWait(Operation $op): void
         'Staff see the same next try as on the request');
     $off = [OperationQueries::accountKey($op->server_id, $op->registrar_key, $op->account_fingerprint) => true];
     $paused = DomainDecisions::status($domain, ['accounts'=>$off] + $inputs);
-    same(RequestFacts::NOT_SENT, $paused['step'], 'The account switch takes precedence over the scheduled time');
+    $account = Account::where('server_id', $op->server_id);
+    $account->update(['processing_enabled'=>false]);
+    try {
+        same([RequestFacts::NOT_SENT, true, 1], [$paused['step'], $paused['act'], DomainQueries::openAlertCount(Domain::whereKey($domain->id))],
+            'The disabled account needs staff attention in both the list and the count');
+    } finally { $account->update(['processing_enabled'=>true]); }
     $inputs['alerts'] = [['code'=>'unknown_price', 'request'=>null]];
     $other = DomainDecisions::status($domain, $inputs);
     same([true, 'unknown_price'], [$other['act'], $other['alert']], 'The automatic wait never hides a separate alert');

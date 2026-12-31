@@ -97,6 +97,20 @@ $prepare=static function(string $mode)use($binding,$makeEngine,$exchange,$regist
         }]);
     }
 };
+// A changed credential stops the availability read locally after staff release the order.
+$prepare('released');
+$op = $nsNew(placeholderComFixtureName('released-read-placeholder.com'));
+$op->update(['state'=>'held', 'safe_code'=>'staff_review_required']);
+$staff = staffUser(['admin.domains.view', 'admin.domains.manage', StaffOperationReview::permission('release')]);
+(new StaffOperations($clock))->run($staff, $op->domain_id, $op->id, 'release',
+    StaffOperationReview::ticket($staff->id, $op->domain_id, $op->id, 'release', StaffOperationReview::stamp($op, $op->domain), $clock), 'Resume registration');
+$registration->driver = static fn () => new Driver(new Client($binding, 'old-placeholder-key', $checkoutTransport));
+$refused = $runRegistration($op->fresh());
+$registration->driver = null;
+same(['registrar_read_failed', true, []], [$refused->safe_code,
+    \Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::pending($refused), $GLOBALS['physical']],
+    'A refused read after release retries automatically without sending the purchase');
+
 foreach(['success','unsent','timeout','cap','daily','daily-spend','off','daily-contact','daily-availability'] as $mode){
     $prepare($mode);
     $name = placeholderComFixtureName('writer-'.$mode.'-placeholder.com');

@@ -164,11 +164,12 @@ foreach (['register'=>'daily_call_limit', 'transfer'=>'daily_spend_limit'] as $a
     $heldOrder->exists = true;
     $heldOrder->syncOriginal();
     $holding = $d(['status'=>$action === 'transfer' ? 'transfer_pending' : 'registration_pending']);
-    foreach (['paid_invoice'=>'Payment received. ', 'complimentary'=>'Complimentary. '] as $basis=>$prefix) {
+    foreach (['paid_invoice', 'complimentary'] as $basis) {
         $heldOrder->funding_basis = $basis;
         $order = PendingOrder::order($holding, $heldOrder, $invoice('paid'));
         $wait = DomainPage::notice($owned($order));
-        same([$prefix.'Your order is waiting and will continue automatically.', null], [$wait['text'], $wait['action']],
+        same([true, $basis === 'complimentary', 'prog', null],
+            [$order['waiting'], $order['complimentary'] ?? false, $wait['tone'], $wait['action']],
             'The automatic wait describes the issued funding without asking the owner to act');
         $cell = DomainListRow::expires($summary($order));
         same($basis === 'complimentary', $cell['funding'] ?? false, 'The list distinguishes the complimentary order');

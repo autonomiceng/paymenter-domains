@@ -18,7 +18,7 @@ final class RequestContext
         public readonly \DateTimeImmutable $deadline, public readonly RequestBudget $budget, private readonly Clock $clock = new SystemClock, private readonly ?\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter $limiter = null, private readonly bool $stopOnReadFailure = false, public readonly bool $readNameservers = false, private readonly ?\Closure $current = null,
         public readonly bool $deferOnReservationLimit = false, private readonly ?string $observationName = null,
         public readonly array $retainDiscovery = [], public readonly ?string $observationCredential = null,
-        private readonly ?\Closure $reserveRead = null) {}
+        private readonly ?\Closure $reserveRead = null, public readonly bool $deferOnDailyLimit = false) {}
 
     /** The context's later calls are for someone else. */
     public function readsFor(CallConsumer $consumer): void { $this->consumer = $consumer; }

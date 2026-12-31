@@ -138,7 +138,7 @@ final class DomainOperations
                 $this->writer->guardAccount($consumer, $this->clock, $deadline);
             }
             $context = new RequestContext($binding, $consumer, RequestOrigin::Background, $deadline, new RequestBudget($op->action === 'transfer' ? 12 : RunOperation::REQUEST_LIMIT), $this->clock, Runtime::limiter(),
-                deferOnReservationLimit: $binding->environment === Environment::Live);
+                deferOnDailyLimit: $binding->environment === Environment::Live);
             $purchasePreflight = $this->preflight instanceof RegistrationPreflight || $this->preflight instanceof TransferPreflight;
             $ready = $purchasePreflight
                 ? $this->preflight->inspectFunds($op, $domain, $context)
