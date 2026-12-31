@@ -5,6 +5,12 @@ use Paymenter\Extensions\Gateways\AeStripe\{AeStripe, ReceiptPresence as Presenc
 use Paymenter\Extensions\Gateways\AeStripe\Sdk\Lib\ApiRequestor;
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway as Owner;
 
+// Register the charge for the gateway's read and keep the expanded copy in the payment fixture.
+function pairedCharge(array $intent): array
+{
+    return (array) StripeHttp::withCharge((object) $intent)->latest_charge;
+}
+
 function fakePairedStripe(Closure $respond): void
 {
     ApiRequestor::setHttpClient(new StripeHttp(static function ($method, $url, $headers, $data) use ($respond): array {
