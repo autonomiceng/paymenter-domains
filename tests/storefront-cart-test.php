@@ -190,7 +190,7 @@ $cases['handoff'] = static function () use (&$registry, &$environment, &$credent
     $faultStore=new class extends Storefront {
         public Throwable $fault;
         public function __construct() {}
-        public function checkAll(array $names,bool $transferOnly=false,?\Paymenter\Extensions\Servers\Domains\Storefront\Search\SearchAnswers $answers=null): array { return array_map(fn()=>$this->fault,$names); }
+        public function checkAll(array $names,bool $transferOnly=false,?\Paymenter\Extensions\Servers\Domains\Storefront\Search\SearchAnswers $answers=null,?\Closure $reserveRead=null): array { return array_map(fn()=>$this->fault,$names); }
     };
     $failureController=new StorefrontController($faultStore);
     foreach([new \Paymenter\Extensions\Servers\Domains\Operations\WriteHeld('registrar_read_failed'),new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred($secret),new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\EligibilityUnconfirmed('115')] as $failure){

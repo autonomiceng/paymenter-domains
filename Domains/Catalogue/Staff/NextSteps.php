@@ -118,7 +118,7 @@ final class NextSteps
                 }
                 if(!$this->work||!$readable($b=$binding())){return self::setup($server,$once);}
                 $status=$once['synced'][$server]??$once['status'][$server]??=$this->work->status($b);
-                if(!$observation&&($status['succeeded_at']??0)>$now->getTimestamp()-86400&&empty($status['remaining'])&&self::readSinceSelected($t,(int)$status['succeeded_at'],$once)){
+                if(!$observation&&($status['succeeded_at']??0)>$now->getTimestamp()-86400&&empty($status['remaining'])&&empty($status['local_failure'])&&self::readSinceSelected($t,(int)$status['succeeded_at'],$once)){
                     [$needed,$years]=explode(':',$key);$name=self::NAMES[$needed];
                     $at=\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$status['succeeded_at']);
                     return self::missing('The registrar lists no '.$years.'-year '.$name.' cost. Prices updated '.$at.'.',null);

@@ -17,7 +17,8 @@ final class RequestContext
     public function __construct(public readonly AccountBinding $binding, private CallConsumer $consumer, public readonly RequestOrigin $origin,
         public readonly \DateTimeImmutable $deadline, public readonly RequestBudget $budget, private readonly Clock $clock = new SystemClock, private readonly ?\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter $limiter = null, private readonly bool $stopOnReadFailure = false, public readonly bool $readNameservers = false, private readonly ?\Closure $current = null,
         public readonly bool $deferOnReservationLimit = false, private readonly ?string $observationName = null,
-        public readonly array $retainDiscovery = [], public readonly ?string $observationCredential = null) {}
+        public readonly array $retainDiscovery = [], public readonly ?string $observationCredential = null,
+        private readonly ?\Closure $reserveRead = null) {}
 
     /** The context's later calls are for someone else. */
     public function readsFor(CallConsumer $consumer): void { $this->consumer = $consumer; }
@@ -99,7 +100,13 @@ final class RequestContext
     public function withinRead(AccountBinding $driver, \Closure $wire): mixed
     {
         $this->claimRead($driver);
-        return $this->withinClaimedWire($driver,$wire);
+        $before = $this->exchanges;
+        $return = $this->reserveRead !== null ? ($this->reserveRead)() : null;
+        try {
+            return $this->withinClaimedWire($driver, $wire);
+        } finally {
+            if ($return !== null && $this->exchanges === $before) { $return(); }
+        }
     }
 
     private bool $reserved=false;

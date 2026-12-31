@@ -9,10 +9,13 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 
 /** The holding and catalogue producers share one window across accounts. Paid checks run in separate jobs. */
 final class ReadSweep
 {
+    /** Headroom for the longer of the two routine read groups. */
+    public const RESERVE = 255;
     private static ?self $current = null;
     private ?\DateTimeImmutable $until = null;
     private function __construct(private readonly Clock $clock) {}
@@ -39,7 +42,7 @@ final class ReadSweep
         self::run($clock, static function () use ($start): void {
             $next = (int) FairDueScan::position('read_sweep')->after_id;
             foreach ([$next, 1-$next] as $index) {
-                if (!self::room() || !FairDueScan::room($index ? 255 : 250)) { break; }
+                if (!self::room() || !FairDueScan::room($index ? self::RESERVE : 250)) { break; }
                 FairDueScan::save('read_sweep', 0, ['after_id'=>1-$index]);
                 $start($index ? 'offer' : 'holding');
             }
@@ -52,7 +55,8 @@ final class ReadSweep
         $sent = Operation::where('server_id', $binding->serverId)->where('account_fingerprint', $binding->fingerprint)
             ->whereIn('state', OperationEvent::UNCONFIRMED);
         foreach ($sent->cursor() as $op) {
-            if (RuntimeCandidates::handler($op, $at, true, true) !== null) {
+            if (RuntimeCandidates::handler($op, $at, true, true) !== null
+                || $op->action === 'transfer' && TransferPolling::reading($op, $at->getTimestamp())) {
                 return AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT - 25;
             }
         }

@@ -13,7 +13,7 @@ final class CurlTransport implements Transport
     public function send(Environment $environment, ReadCommand $command, #[\SensitiveParameter] array $parameters,
         #[\SensitiveParameter] string $uid, #[\SensitiveParameter] string $token, int $timeoutMs): string
     {
-        $handle = null;$deadline=hrtime(true)+max(0,$timeoutMs)*1000000;
+        $handle = null; $entered = false; $deadline=hrtime(true)+max(0,$timeoutMs)*1000000;
         try {
             $command->validate($parameters);
             if ($uid === '' || $token === '' || (getenv('SSLKEYLOGFILE') !== false && getenv('SSLKEYLOGFILE') !== '') || $timeoutMs < 1 || $timeoutMs > Client::MAX_TIMEOUT_MS) {
@@ -43,6 +43,7 @@ final class CurlTransport implements Transport
                 throw new \RuntimeException('Registrar transport incomplete.');
             }
             $checkReservationDay();
+            $entered = true;
             $reply = CurlExchange::exchange($options[CURLOPT_URL], $options[CURLOPT_POSTFIELDS], $options[CURLOPT_HTTPHEADER],
                 $remaining, $command->bodyLimit(), static function () use ($handle, &$body): array {
                     if ((CurlGroup::send($handle) ?? curl_exec($handle)) === false) { throw new \RuntimeException('Registrar transport incomplete.'); }
@@ -56,7 +57,7 @@ final class CurlTransport implements Transport
             throw $error;
         } catch (\Throwable) {
             // Never retain credential-bearing cURL exceptions, callback arguments or their causes.
-            throw new \RuntimeException('Registrar transport incomplete.');
+            throw $entered ? new \RuntimeException('Registrar transport incomplete.') : new ReadNotSent('Registrar transport incomplete.');
         } finally {
             if ($handle !== null && $handle !== false) { curl_close($handle); }
         }

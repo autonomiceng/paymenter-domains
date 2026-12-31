@@ -47,4 +47,13 @@ Auth::setUser($viewer);
 // A price below its cost tells staff why the TLD is not for sale.
 saveDefaultRule(['mode'=>'fixed','markup'=>'0','round_up'=>'none','fixed'=>array_fill_keys(['register','renew','transfer'],'1.00')],static fn($ending)=>activeFixtureRepublish($fixturePorts,$fixtureClock,$ending));
 same(['label'=>'Not for sale','tone'=>'gray','reason'=>'Below cost'],TldFacts::snapshot($enom->fresh())['sales'],'sale.below-cost: Below cost is not for sale');
+// The price read succeeded, but this seller's rows have not been applied.
+DB::table('domains_prices')->where('server_id', $enom->server_id)->delete();
+$account = DB::table('domains_accounts')->where('server_id', $enom->server_id);
+$account->update(['offer_feed_succeeded_at'=>$now->modify('+1 minute')->getTimestamp(),
+    'offer_work'=>json_encode(['pending'=>[json_encode(['tld'=>$enom->tld,'costs'=>[]])]])]);
+$snapshot = static fn () => TldFacts::snapshot($enom->fresh());
+same('Applying saved prices', $snapshot()['sales']['reason'], 'A selected ending is awaiting publication');
+$account->update(['offer_work'=>json_encode(['pending'=>[]])]);
+same("Not in the registrar's price feed; not for sale", $snapshot()['sales']['reason'], 'Only a drained feed can confirm absent prices');
 echo "Native TLDs & pricing cost grants passed.\n";$nativeSuccessful=true;

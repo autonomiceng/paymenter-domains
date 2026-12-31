@@ -207,5 +207,25 @@ $asked = [];
 $minute();
 same([$names[$ids[1]],$names[$ids[2]],$names[$ids[0]]],$asked,'Later retries also wait behind healthy domains');
 
+// An incomplete primary reply and a storage error both leave the next holding for the next turn.
+foreach (['read_no_evidence', 'storage_unavailable'] as $failure) {
+    $clock->instant = $clock->now()->modify('+61 seconds');
+    (clone $jobs)->whereIn('domain_id', $ids)->update(['due_at'=>0, 'safe_code'=>null, 'tries'=>0]);
+    $asked = [];
+    $observation->during = $answer = static function () use (&$answer, &$asked, $observation, $failure): void {
+        $observation->during = $answer;
+        if (end($observation->calls) !== \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Info) { return; }
+        $asked[] = $observation->name;
+        if (count($asked) === 1 && $failure === 'storage_unavailable') {
+            throw new \Illuminate\Database\QueryException('sqlite', 'select 1', [], new PDOException('Synthetic storage failure'));
+        }
+        $observation->fault = count($asked) === 1 ? 'info_missing' : '';
+    };
+    (new HoldingObservationWork($observer, $clock))->turn($account->first(), $guard);
+    same([$names[$ids[0]]], $asked, 'The turn ends after '.$failure);
+    $observation->fault = '';
+    $observation->during = null;
+}
+
 $nativeSuccessful = true;
 echo "Shared holding/offer scheduler checks passed.\n";

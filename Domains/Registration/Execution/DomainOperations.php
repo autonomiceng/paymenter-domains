@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Execution\ExecutionWindow;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\{AdmittedRegistrarDriver, Clock, OperationPreflight, SealPreflight, WriteGate};
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Disposition, DriverResult, Money, RejectionBasis, RequestBudget, RequestContext, RequestOrigin,
+    AccountBinding, Disposition, DriverResult, Environment, Money, RejectionBasis, RequestBudget, RequestContext, RequestOrigin,
     ResultReason, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
@@ -137,7 +137,8 @@ final class DomainOperations
             if (!$guardBeforeClaim && !$balanceRetry && $this->writer instanceof RegistrationBridge && $op->contactRecheckSince() !== null) {
                 $this->writer->guardAccount($consumer, $this->clock, $deadline);
             }
-            $context = new RequestContext($binding, $consumer, RequestOrigin::Background, $deadline, new RequestBudget($op->action === 'transfer' ? 12 : RunOperation::REQUEST_LIMIT), $this->clock, Runtime::limiter());
+            $context = new RequestContext($binding, $consumer, RequestOrigin::Background, $deadline, new RequestBudget($op->action === 'transfer' ? 12 : RunOperation::REQUEST_LIMIT), $this->clock, Runtime::limiter(),
+                deferOnReservationLimit: $binding->environment === Environment::Live);
             $purchasePreflight = $this->preflight instanceof RegistrationPreflight || $this->preflight instanceof TransferPreflight;
             $ready = $purchasePreflight
                 ? $this->preflight->inspectFunds($op, $domain, $context)
@@ -180,8 +181,16 @@ final class DomainOperations
             } finally { unset($this->grants[$admitted]); }
             return $this->claims->finish($op, $result);
             });
-        } catch (CallRefused) {
-            return $this->interrupted($op,$binding,$result,'write_rate_limited');
+        } catch (CallRefused $limit) {
+            $reason = 'write_rate_limited';
+            if ($binding->environment === Environment::Live && $op->funding_basis === 'paid_invoice') {
+                $reason = match (true) {
+                    $limit->dailyCap !== null => 'daily_call_limit',
+                    $limit->spend && !$limit->aboveCeiling => 'daily_spend_limit',
+                    default => $reason,
+                };
+            }
+            return $this->interrupted($op, $binding, $result, $reason);
         } catch (EnomSendRefused $limit) {
             return $this->claims->holdTestCallCap($op, $limit->reason) ?? $this->interrupted($op, $binding, $result);
         } catch (ReadDeferred $wait) {

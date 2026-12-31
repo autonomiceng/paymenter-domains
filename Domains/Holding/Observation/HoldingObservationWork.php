@@ -191,7 +191,7 @@ final class HoldingObservationWork
             $code=$this->observe($job,$guard,$limit);
             $result??=$code;
             // Let the next turn try another name after a failed read, rather than spending another timeout now.
-            if(in_array($code,['read_deferred','read_failed','read_deadline'],true)){break;}
+            if($code==='read_deferred'||in_array($code,HoldingReadRetry::STOPPED,true)){break;}
         }
         return $result??'read_deferred';
     }

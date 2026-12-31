@@ -158,10 +158,14 @@ final class Snapshots
         $selectedAt=$policy?->updated_at;
         try{$selectedAt=$selectedAt?\Carbon\CarbonImmutable::parse($selectedAt)->getTimestamp():null;}catch(\Throwable){$selectedAt=null;}
         $refreshed=['succeeded_at'=>$queue->offer_feed_succeeded_at??null,'due_at'=>$work['feed_due']??null,
-            'failure'=>$queue->offer_feed_failure??null,'failed_at'=>$queue->offer_feed_failed_at??null,'selected_at'=>$selectedAt];
+            'failure'=>$queue->offer_feed_failure??null,'failed_at'=>$queue->offer_feed_failed_at??null,'selected_at'=>$selectedAt,
+            'publishing'=>!empty($work['pending']),
+            'publication_failed'=>isset($work['failed'][$t->tld])||!empty($work['local_account'])];
         $confirmed=TldFacts::feedConfirmed($refreshed);
         if(!$unreadable&&!$synced&&($selected||isset($policy->server_id))){
-            if($confirmed){$label="Not in the registrar's price feed; not for sale";}
+            if($refreshed['publication_failed']){$label='Prices not published';}
+            elseif($refreshed['publishing']){$label=TldFacts::APPLYING_PRICES;}
+            elseif($confirmed){$label="Not in the registrar's price feed; not for sale";}
             // Keep an account-unavailable status. A first read failure cannot establish a missing feed entry.
             elseif($label!==TldFacts::SALES_OFF&&($reason==='account_unavailable'||$refreshed['failure'])){$label=TldFacts::CHECK_ACCOUNT;}
         }

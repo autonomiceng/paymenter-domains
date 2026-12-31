@@ -88,13 +88,15 @@ $prepare=static function(string $mode)use($binding,$makeEngine,$exchange,$regist
         }]);
     }
 };
-foreach(['success','unsent','timeout','cap','off'] as $mode){
+foreach(['success','unsent','timeout','cap','daily','daily-spend','off'] as $mode){
     $prepare($mode);$op=$nsNew(placeholderComFixtureName('writer-'.$mode.'-placeholder.com'));$GLOBALS['purchaseOperation']=$op->operation_key;
     $foreign=clone $op;$foreign->server_id+=1000;$entered=false;
     try{$protocol->withinReservation($foreign,static function()use(&$entered):void {$entered=true;});}catch(\Paymenter\Extensions\Servers\Domains\Operations\WriteHeld){}
     same(false,$entered,'Cross-account operation cannot enter the reservation scope');
     $before=$ledger->usage($binding);$money=$nativeMoney();
     if($mode==='cap'){config([$accountKey.'.daily_spend_limit_usd'=>'0.00']);}
+    if($mode==='daily'){config([$accountKey.'.daily_call_cap'=>max(1, $before['used'])]);}
+    if($mode==='daily-spend'){config([$accountKey.'.daily_spend_limit_usd'=>bcdiv((string)$before['spend_micros'], '1000000', 2)]);}
     if($mode==='off'){config([$accountKey=>null]);} // The site list no longer names the account.
     if($mode==='unsent'){
         $op->update(['payload'=>['nameservers'=>['ns1.provider.example','ns2.provider.example']]+$op->payload+['privacy'=>false]]);
@@ -105,6 +107,11 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
     }
     $result=$runRegistration($op);
     if($mode==='off'){config([$accountKey=>$settings]);}
+    if(in_array($mode, ['daily','daily-spend'], true)){
+        same($mode==='daily'?'daily_call_limit':'daily_spend_limit', $result->safe_code, 'The daily ledger identifies the cap that blocked the unsent order');
+        expect(\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::pending($result), 'The existing timetable handles this paid order');
+        config([$accountKey=>$settings]);
+    }
     $after=$ledger->usage($binding);$writes=count(array_filter($GLOBALS['physical'],static fn($c)=>$c==='registerDomain'));
     same($money,$nativeMoney(),'Execution preserves native invoices, payments, credits and jobs');
     if($mode==='success'){

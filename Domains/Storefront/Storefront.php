@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Storefront;
 use Paymenter\Extensions\Servers\Domains\{Contracts\AvailabilityList, Contracts\Clock, Contracts\RegistrarDriver, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Disposition, Evidence, Query, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Presentation\{StaffTime, TermFacts, TransferWay};
-use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, CurlGroup, Dispatch\CallConsumer, Dispatch\RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, CurlGroup, Dispatch\CallConsumer};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, SalesPolicy, Tld};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\{TransferPrecheck, TransferRestriction};
@@ -21,7 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionOffers, CheckoutEligibility, EligibilityUnconfirmed,
 };
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartHandoffFailure};
-use Paymenter\Extensions\Servers\Domains\Storefront\Search\SearchAnswers;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\{SearchAnswers, VisitorLimitReached};
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Illuminate\Support\Facades\{Cache, Log};
@@ -232,12 +232,12 @@ class Storefront
      * reads take. The typed name's transfer read waits until every group has released its account. A name with an answer in
      * $answers is not asked again, and what this search learns is kept there; without it every name is read live.
      */
-    public function checkAll(array $names, bool $transferOnly = false, ?SearchAnswers $answers = null): array
+    public function checkAll(array $names, bool $transferOnly = false, ?SearchAnswers $answers = null, ?\Closure $reserveRead = null): array
     {
         $deadline = $this->clock->now()->modify('+'.self::SEARCH_SECONDS.' seconds');
         $results = []; $groups = [];
         // Reads from here only, once for all names; a registrar request below reads its account again.
-        AccountPageReads::during(function () use ($names, $transferOnly, $answers, &$results, &$groups): void {
+        AccountPageReads::during(function () use ($names, $transferOnly, $answers, $reserveRead, &$results, &$groups): void {
             $asked = [];
             foreach ($names as $key => [$input]) {
                 try {
@@ -251,7 +251,7 @@ class Storefront
             catch (\Throwable $error) { $results += array_fill_keys(array_keys($asked), $error); return; }
             foreach ($asked as $key => [$name, $ending]) {
                 try {
-                    $row = $this->prepare($name, $ending, $shop, $transferOnly, $names[$key][1] && !$transferOnly, $answers);
+                    $row = $this->prepare($name, $ending, $shop, $transferOnly, $names[$key][1] && !$transferOnly, $answers, $reserveRead);
                     if ($row instanceof \Closure || !isset($row['read'])) { $results[$key] = $row; continue; }
                     $kept = $answers?->availability($row['read']['selection']->fingerprint, $name);
                     if ($kept === null) { $groups[$row['read']['selection']->serverId][$key] = $row['read']; continue; }
@@ -262,13 +262,17 @@ class Storefront
         });
         foreach ($groups as $serverId => $group) {
             try {
-                foreach ($this->read($serverId, $group, $deadline) as $key => $answer) {
+                foreach ($this->read($serverId, $group, $deadline, $reserveRead) as $key => $answer) {
                     try { $results[$key] = $answer instanceof \Throwable && !$answer instanceof ReadDeferred ? throw $answer : $this->project($group[$key], $transferOnly, $answer, $answers); }
                     catch (\Throwable $error) { $results[$key] = $error; }
                 }
             } catch (\Throwable $error) { $results += array_fill_keys(array_keys($group), $error); }
         }
-        $results = array_map(static fn ($result) => $result instanceof \Closure ? $result() : $result, $results);
+        foreach ($results as $key => $result) {
+            if (!$result instanceof \Closure) { continue; }
+            try { $results[$key] = $result(); }
+            catch (VisitorLimitReached $limit) { $results[$key] = $limit; }
+        }
         $answers?->save();
         return array_replace(array_fill_keys(array_keys($names), null), $results);
     }
@@ -293,21 +297,6 @@ class Storefront
     }
 
     private static function ending(string $name): string { return strtolower(substr((string) strstr($name, '.'), 1)); }
-
-    /**
-     * The registrar request each name's search goes out in, in the same order: the names an account reads in one list share one.
-     * Null for a name that $answers already holds. $typed says by the same keys which name is the visitor's own; the others are suggestions.
-     */
-    public function requests(array $names, ?SearchAnswers $answers = null, array $typed = []): array
-    {
-        $endings = array_map(static fn ($name) => is_string($name) ? self::ending(substr($name, 0, 253)) : '', $names);
-        $lists = SalesPolicy::whereIn('tld', $endings)->whereIn('server_id', Account::whereIn('registrar_key', RegistrarRegistry::LISTS)->select('server_id'))->pluck('server_id', 'tld');
-        return array_map(static fn ($name, $ending, $index) => match (true) {
-            is_string($name) && $answers?->holds(strtolower($name), !empty($typed[$index])) => null,
-            isset($lists[$ending]) => 'list '.$lists[$ending],
-            default => 'name '.$index,
-        }, $names, $endings, array_keys($names));
-    }
 
     /**
      * Follow a taken result with the independent transfer precheck, without repeating the registration lookup.
@@ -342,7 +331,7 @@ class Storefront
     }
 
     /** The result decided before any registrar read, ['read' => what the availability read needs], or the transfer check still to run. $shop is shop() of its ending. */
-    private function prepare(string $name, string $ending, array $shop, bool $transferOnly, bool $suggestion, ?SearchAnswers $answers = null): array|\Closure
+    private function prepare(string $name, string $ending, array $shop, bool $transferOnly, bool $suggestion, ?SearchAnswers $answers = null, ?\Closure $reserveRead = null): array|\Closure
     {
         $base = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending)-1), 'tld' => $ending, 'status' => 'taken',
             'testEnvironment' => ($shop['environments'][$ending] ?? null) === 'test'];
@@ -360,14 +349,14 @@ class Storefront
         }
         $offers = $this->registerOffers($display);
         if (!$offers && !$transfer) { return [...$base, 'status' => 'held']; }
-        if (!$offers) { return $suggestion ? [...$base, 'status' => 'held'] : fn () => $this->transferResult($name, $transfer, $base, $transferOnly, answers: $answers); }
-        return ['read' => ['name' => $name, 'base' => $base, 'offers' => $offers, 'transfer' => $transfer, 'suggestion' => $suggestion,
+        if (!$offers) { return $suggestion ? [...$base, 'status' => 'held'] : fn () => $this->transferResult($name, $transfer, $base, $transferOnly, answers: $answers, reserveRead: $reserveRead); }
+        return ['read' => ['name' => $name, 'base' => $base, 'offers' => $offers, 'transfer' => $transfer, 'suggestion' => $suggestion, 'reserveRead' => $reserveRead,
             'selection' => reset($offers)['selection']]];
     }
 
     /** One seller account's answers by key, each yielded as its read returns: [result, context, started, answered], null when busy, a ReadDeferred when
      * search has used its share of the day, or another \Throwable. */
-    private function read(int $serverId, array $group, \DateTimeImmutable $deadline): \Generator
+    private function read(int $serverId, array $group, \DateTimeImmutable $deadline, ?\Closure $reserveRead): \Generator
     {
         $driver = $this->bindings->reader($serverId);
         $names = [];
@@ -377,18 +366,18 @@ class Storefront
         }
         $budget = Runtime::limiter(CallConsumer::Storefront);
         if (!$driver instanceof AvailabilityList && $budget instanceof AccountReadBudget && count($names) > 1) {
-            yield from $this->group($driver, $budget, $group, $names, $deadline);
+            yield from $this->group($driver, $budget, $group, $names, $deadline, $reserveRead);
             return;
         }
         if ($driver instanceof AvailabilityList && count($names) > 1) {
-            try { $list = $this->admitted($driver, $deadline, static fn (RequestContext $context) => $driver->availabilityList(array_values($names), $context)); }
+            try { $list = $this->admitted($driver, $deadline, static fn (RequestContext $context) => $driver->availabilityList(array_values($names), $context), $reserveRead); }
             catch (\Throwable $error) { $list = $error; }
             foreach ($names as $key => $name) { yield $key => $list instanceof \Throwable || $list === null ? $list : [$list[0][$name], ...array_slice($list, 1)]; }
             return;
         }
         foreach ($names as $key => $name) {
             $query = new Query($name, Action::Register, (int) array_key_first($group[$key]['offers']));
-            try { $answer = $this->admitted($driver, $deadline, static fn (RequestContext $context) => $driver->availability($query, $context)); }
+            try { $answer = $this->admitted($driver, $deadline, static fn (RequestContext $context) => $driver->availability($query, $context), $reserveRead); }
             catch (\Throwable $error) { $answer = $error; }
             yield $key => $answer;
         }
@@ -399,7 +388,7 @@ class Storefront
      * shared read slot. Each wire is charged to the account's minute budget as it starts; a refused charge leaves its
      * row busy. The lease ends a little after the search deadline, so a crashed request frees the slot on its own.
      */
-    private function group(RegistrarDriver $driver, AccountReadBudget $budget, array $group, array $names, \DateTimeImmutable $deadline): \Generator
+    private function group(RegistrarDriver $driver, AccountReadBudget $budget, array $group, array $names, \DateTimeImmutable $deadline, ?\Closure $reserveRead): \Generator
     {
         $binding = $driver->binding();
         try { $token = $this->admission($binding, static fn () => $budget->reserve($binding, RequestOrigin::Interactive, 0, $deadline->modify('+5 seconds'))); }
@@ -408,9 +397,9 @@ class Storefront
         $limiter = $budget->group($token); $reads = [];
         foreach ($names as $key => $name) {
             $query = new Query($name, Action::Register, (int) array_key_first($group[$key]['offers']));
-            $reads[$key] = function () use ($driver, $binding, $query, $deadline, $limiter): array|ReadDeferred|null {
+            $reads[$key] = function () use ($driver, $binding, $query, $deadline, $limiter, $reserveRead): array|ReadDeferred|null {
                 $started = $this->clock->now();
-                $context = new RequestContext($binding, CallConsumer::Storefront, RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, $limiter);
+                $context = new RequestContext($binding, CallConsumer::Storefront, RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, $limiter, reserveRead: $reserveRead);
                 try { return [$driver->availability($query, $context), $context, $started, $this->clock->now()]; }
                 catch (ReadDeferred $deferred) { return $deferred->today() ? $deferred : null; }
             };
@@ -423,11 +412,11 @@ class Storefront
      * One read inside one search deadline. A refusal here is local admission only: no request reached the registrar.
      * Background reads give way to a waiting search, so keep asking for a free place for a few seconds.
      */
-    private function admitted(RegistrarDriver $driver, \DateTimeImmutable $deadline, \Closure $read): ?array
+    private function admitted(RegistrarDriver $driver, \DateTimeImmutable $deadline, \Closure $read, ?\Closure $reserveRead): ?array
     {
         $started = $this->clock->now();
-        return $this->admission($driver->binding(), function () use ($driver, $deadline, $read, $started): array {
-            $context = new RequestContext($driver->binding(), CallConsumer::Storefront, RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, Runtime::limiter(CallConsumer::Storefront));
+        return $this->admission($driver->binding(), function () use ($driver, $deadline, $read, $started, $reserveRead): array {
+            $context = new RequestContext($driver->binding(), CallConsumer::Storefront, RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, Runtime::limiter(CallConsumer::Storefront), reserveRead: $reserveRead);
             return [$read($context), $context, $started, $this->clock->now()];
         });
     }
@@ -482,11 +471,11 @@ class Storefront
                 'term' => $term, 'terms' => array_map(static fn ($offer) => $offer['price'], $offers), 'facts' => $facts];
         }
         // The typed name's transfer read needs the account's read slot, so checkAll() runs it once the search's reads are done.
-        return $transfer && !$suggestion ? fn () => $this->transferResult($name, $transfer, $base, $transferOnly, registrationTaken: !$transferOnly, answers: $answers) : $base;
+        return $transfer && !$suggestion ? fn () => $this->transferResult($name, $transfer, $base, $transferOnly, registrationTaken: !$transferOnly, answers: $answers, reserveRead: $row['reserveRead']) : $base;
     }
 
     /** Transfer eligibility has its own registrar/RDAP checks; registration term gates grant no authority here. */
-    private function transferResult(string $name, array $transfer, array $base, bool $transferOnly, bool $registrationTaken = false, ?SearchAnswers $answers = null): array
+    private function transferResult(string $name, array $transfer, array $base, bool $transferOnly, bool $registrationTaken = false, ?SearchAnswers $answers = null, ?\Closure $reserveRead = null): array
     {
         $account = $transfer['selection']->fingerprint;
         $kept = $answers?->transfer($account, $name);
@@ -495,10 +484,12 @@ class Storefront
             if ($kept) {
                 $this->catalogue()?->validate($transfer['selection'], name: $name);
             } else {
-                $this->eligibility->observe($name, $transfer['selection'], ['storefront'], consumer: CallConsumer::Storefront);
+                $this->eligibility->observe($name, $transfer['selection'], ['storefront'], consumer: CallConsumer::Storefront, reserveRead: $reserveRead);
                 $answers?->keepTransfer($account, $name, true);
             }
             return [...$base, 'status' => 'transferable', 'price' => $transfer['price'], 'cents' => TermFacts::of([$transfer])->totals[1], 'renew' => $transfer['renew'], 'term' => 1];
+        } catch (VisitorLimitReached $limit) {
+            return $registrationTaken ? $base : throw $limit;
         } catch (ReadDeferred $deferred) {
             return $registrationTaken ? $base : $this->busy($base, $deferred);
         } catch (\Throwable $error) {

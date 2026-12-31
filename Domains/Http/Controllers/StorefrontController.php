@@ -5,7 +5,6 @@ namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\IpUtils;
 use App\Classes\Cart;
 use Paymenter\Extensions\Servers\Domains\Presentation\TermChoice;
@@ -13,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
-use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\{SuggestedEndings, VisitorLimit, VisitorLimitReached};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
 use Paymenter\Extensions\Servers\Domains\Storefront\{AfterExpiry, Storefront};
@@ -103,9 +102,7 @@ final class StorefrontController extends Controller
         $asked = array_map(static fn ($row) => self::canonical($row['domain'] ?? null), $rows);
         // The transfer page does too when a search's link opened it. Every other transfer check asks live.
         $kept = $transfer && !$request->boolean('kept') ? null : $this->storefront->answers($asked);
-        $sends = $transfer ? array_map(static fn ($name, $index) => $name !== null && $kept?->holdsTransfer($name) ? null : $index, $asked, array_keys($rows)) : $this->storefront->requests($asked, $kept, array_map(static fn ($row) => empty($row['tile']), $rows));
-        if (!is_int($admitted = $this->limit($request, $sends, of: $transfer ? 'transfer' : 'search'))) { return $admitted; }
-        $ends = array_map(self::endsAt(...), array_keys($windows = $this->windows($request, $transfer ? 'transfer' : 'search')));
+        $limit = new VisitorLimit($this->windows($request, $transfer ? 'transfer' : 'search'));
         $replace = $this->replacement($request->input('replace'));
         // A replace page whose line left the cart (removed in another tab) stays in replace mode: order() refuses it
         // with a notice instead of quietly adding a second name.
@@ -114,8 +111,6 @@ final class StorefrontController extends Controller
         }
         $answers = []; $reads = []; $mode = $this->storefront->testMode();
         foreach ($rows as $index => $row) {
-            // Names past the search limit are refused in page order, each as a lone search would be.
-            if ($index >= $admitted) { $answers[$index] = [$this->refusal($request), 429]; continue; }
             if (($name = $asked[$index]) === null) { $answers[$index] = [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; continue; }
             // Only the owner gets the domain link. Other customers get the usual reserved-name answer.
             if (($own = $this->owned($request, $name)) !== null) { $answers[$index] = [$this->inAccount($name, $own, $transfer, $mode), 200]; continue; }
@@ -124,8 +119,12 @@ final class StorefrontController extends Controller
             $reads[$index] = [$name, !empty($row['tile'])];
         }
         // The order keys are issued together in this one request, so the session saves all of them.
-        $results = $this->storefront->checkAll($reads, $transfer, $kept);
-        $this->giveBack($windows, $ends, $sends, $results);
+        $results = $this->storefront->checkAll($reads, $transfer, $kept, $limit->reserve(...));
+        $limited = array_filter($results, static fn ($result) => $result instanceof VisitorLimitReached);
+        if (count($limited) === count($rows)) {
+            $reached = reset($limited);
+            return response()->json(self::refusal($reached), 429)->header('Retry-After', (string) $reached->retryAfter);
+        }
         $offer = $transfer ? null : self::offer($results, $rows, $replace !== null);
         foreach ($results as $index => $result) {
             $answers[$index] = $this->answer($request, $result, $rows[$index], $replace, $mode, $offer === null ? null : $offer === $index);
@@ -193,6 +192,7 @@ final class StorefrontController extends Controller
      */
     private function answer(Request $request, array|\Throwable $result, array $row, ?array $replace, bool|string $mode, ?bool $offer): array
     {
+        if ($result instanceof VisitorLimitReached) { return [self::refusal($result), 429]; }
         if ($result instanceof \InvalidArgumentException) { return [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; }
         if ($result instanceof \Throwable) {
             \Illuminate\Support\Facades\Log::warning('Domains search failed.',CartHandoffFailure::context($result,'search'));
@@ -226,9 +226,8 @@ final class StorefrontController extends Controller
         $input = $request->input('domain');
         abort_unless(is_string($input) && strlen($input) <= 253, 422);
         FormKeys::verify($request, 'order:'.$input);
-        if (!is_int($this->limit($request, order: true))) {
-            return $this->refused($request, $input, $this->refusal($request, order: true)['message']);
-        }
+        try { (new VisitorLimit($this->windows($request, 'search', order: true)))->reserve(); }
+        catch (VisitorLimitReached $limit) { return $this->refused($request, $input, self::refusal($limit)['message']); }
         FormKeys::consume($request, 'order:'.$input);
         $replace = null;
         if ($request->has('replace') && !($replace = $this->lines()->find($request->input('replace')))) {
@@ -291,52 +290,12 @@ final class StorefrontController extends Controller
     /** Registrar requests one visitor may cause in 24 hours: 57 searches of 14 TLDs at Enom, 800 searches at NameSilo. */
     private const DAY = 800;
     private const TOO_MANY = 'Too many searches. Wait a minute, then retry.';
-    /**
-     * How many names fit, in page order. $sends has the registrar request each goes out in, and each request counts once, null not at all;
-     * transfer checks count apart. Leave room for the native cart's ten adds even after a full minute of searches.
-     * The day's limit covers both, so one visitor can't use up the search share of a registrar's day (CallConsumer).
-     */
-    private function limit(Request $request, array $sends = [0], bool $order = false, string $of = 'search'): int|\Illuminate\Http\JsonResponse
+    private static function refusal(VisitorLimitReached $limit): array
     {
-        $left = []; $counted = []; $admitted = 0;
-        foreach ($windows = $this->windows($request, $of, $order) as $key => [$max]) { $left[$key] = $max - RateLimiter::attempts($key); }
-        foreach ($sends as $send) {
-            if ($send !== null && !isset($counted[$send]) && count($counted) >= min($left)) { break; }
-            if ($send !== null) { $counted[$send] = true; }
-            $admitted++;
-        }
-        if ($admitted === 0) {
-            $used = array_keys(array_filter($left, static fn (int $calls): bool => $calls < 1));
-            return response()->json($this->refusal($request, $order), 429)
-                ->header('Retry-After', (string) max(array_map(RateLimiter::availableIn(...), $used)));
-        }
-        if ($counted) { foreach ($windows as $key => [, $seconds]) { RateLimiter::increment($key, $seconds, count($counted)); } }
-        return $admitted;
+        return $limit->today ? ['status' => 'error', 'message' => Storefront::LIMIT_REACHED, 'ended' => true]
+            : ['status' => 'busy', 'message' => self::TOO_MANY];
     }
-    /** What a visitor over a limit reads: the day's end or the minute's. */
-    private function refusal(Request $request, bool $order = false): array
-    {
-        $day = array_slice($this->windows($request, 'search', $order), 1);
-        return RateLimiter::tooManyAttempts(array_key_first($day), $day[array_key_first($day)][0])
-            ? ['status' => 'error', 'message' => Storefront::LIMIT_REACHED, 'ended' => true] : ['status' => 'busy', 'message' => self::TOO_MANY];
-    }
-    /** When a counter's window ends, or 0 when it has about ended. */
-    private static function endsAt(string $key): int
-    { return ($left = RateLimiter::availableIn($key)) > 1 ? now()->getTimestamp() + $left : 0; }
-    /** A request that found the registrar busy sent nothing, so it doesn't count: the page asks again by itself. A window that ended meanwhile is left alone. */
-    private function giveBack(array $windows, array $ends, array $sends, array $results): void
-    {
-        $busy = []; $sent = [];
-        foreach ($results as $index => $result) {
-            if (($send = $sends[$index]) === null) { continue; }
-            if (is_array($result) && $result['status'] === 'busy') { $busy[$send] = true; } else { $sent[$send] = true; }
-        }
-        if ($back = count(array_diff_key($busy, $sent))) {
-            foreach (array_keys($windows) as $index => $key) {
-                if ($ends[$index] > 0 && self::endsAt($key) === $ends[$index]) { RateLimiter::decrement($key, $windows[$key][1], $back); }
-            }
-        }
-    }
+
     /** @return array<string, array{int, int}> the visitor's limits by counter: requests and seconds, the minute's first */
     private function windows(Request $request, string $of, bool $order = false): array
     {
