@@ -66,8 +66,9 @@ final class Reads
     { return Domain::where('service_id',$service->id)->first(['provider_expires_at'])?->provider_expires_at?->format('Y-m-d') ?? $service->expires_at?->toDateString(); }
     /** An issued Domains request is bound to this invoice. */
     public static function ownsInvoice(int $invoiceId): bool { return Operation::where('invoice_id',$invoiceId)->exists(); }
-    /** Open renewal only. last_payment is the last second before the earlier of unpaid closure and the renewal deadline.
-     * early_close_at is the closing instant in Unix seconds, null when this invoice follows the regular deadline. */
+    /** Open renewal only. last_payment and near describe the renewal deadline enforced by the invoice gate.
+     * early_close_at is when this unpaid invoice can close sooner, in Unix seconds, or null.
+     * agreement_id is the saved method its service renews with. */
     public static function renewalPayment(int $invoiceId, int $ownerId): ?array
     {
         $op = Operation::where(['invoice_id'=>$invoiceId,'action'=>'renew','state'=>'waiting'])->first();
@@ -77,7 +78,7 @@ final class Reads
         if (!$domain || DomainStates::renewalHold($op,$domain,$now) !== null) { return null; }
         $invoice = $op->invoice;
         if ($invoice?->status !== 'pending' || (int)$invoice->user_id !== $ownerId || DomainStateInputs::processing($invoice->transactions, $invoice)) { return null; }
-        $deadline = DomainStates::paymentDeadline($op, $domain, $now, static fn() => RenewalCycles::canRetireUnpaid($op, [
+        $deadline = DomainStates::paymentDates($op, $domain, $now, static fn() => RenewalCycles::canRetireUnpaid($op, [
             'domain'=>$domain, 'service'=>$domain->service, 'invoices'=>collect([$invoice]), 'items'=>$invoice->items, 'transactions'=>$invoice->transactions,
         ]));
         return ['domain'=>$domain->domain,...$deadline,'near'=>DomainStates::near($deadline['last_payment'],$now),'agreement_id'=>$domain->service?->billing_agreement_id];

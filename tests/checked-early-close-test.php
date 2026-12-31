@@ -7,10 +7,11 @@ use App\Helpers\ExtensionHelper;
 use App\Models\Invoice;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\{Blade, DB};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderTemplates, RenewalReminders};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges, Reads};
-use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, OwnedDomain};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 
 app()->instance(Clock::class, $clock);
@@ -41,11 +42,19 @@ app()->instance(\Paymenter\Extensions\Gateways\AeStripe\Contracts\RenewalCalenda
 });
 $local = $close->setTimezone(new DateTimeZone('America/Los_Angeles'));
 $shown = $ownerPage();
+$notice = DomainPage::payNotice($shown, DomainPage::sheet($shown));
+$missing = new OwnedDomain(...[...get_object_vars($shown), 'statusReasonKey'=>'contacts_incomplete',
+    'management'=>['contacts'=>['actions'=>['contacts'=>'/manage/contacts']]]]);
+same(['prog', null, 'edit_contacts'], [$notice['tone'], $notice['action'], DomainPage::notice($missing)['action']['key'] ?? null],
+    'An optional renewal leaves Pay in the header and keeps the action for missing contacts');
 $deadline = $payment();
-same([$close->getTimestamp(), $close->getTimestamp() - 1, $local->modify('-1 second')->format('M j, Y, g:i A T')],
-    [$deadline['early_close_at'] ?? null, $deadline['last_payment'], $shown->invoiceLink['pay_by']],
-    'The public reads use the last second before the sweep, in the customer time zone');
-same(1, substr_count(DomainPage::payNotice($shown, DomainPage::sheet($shown))['text'], $local->format('M j, Y, g:i A T')),
+$last = DomainStates::lastPayment($op, $domain, $clock->now());
+$payBy = $local->setTimestamp($last)->format('M j, Y, g:i A T');
+same([$last, false, $payBy, false], [$deadline['last_payment'], $deadline['near'], $shown->invoiceLink['pay_by'], $shown->invoiceLink['near']],
+    'Early closure leaves the renewal deadline and its last week unchanged for existing callers');
+same([$close->getTimestamp(), $local->format('M j, Y, g:i A T')], [$deadline['early_close_at'], $shown->invoiceLink['closes']],
+    'The separate closing time agrees across both reads');
+same(1, substr_count($notice['text'], $local->format('M j, Y, g:i A T')),
     'The notice gives the actual closing time once');
 same($plan['change']['due'], $shown->renewalDue, 'The issued due day stays separate');
 same(null, Reads::renewalPayment($bill->id, $other->id), 'A different owner cannot read the invoice');
@@ -53,12 +62,13 @@ $reminder = static fn() => DB::transaction(static function () use ($domain, $clo
     $alerts = [];
     return RenewalReminders::plan(HoldingLocks::take($domain), ['before'=>[30], 'after'=>[]], $clock->now(), $alerts, $bindings)['data'];
 });
-$checkReminder = static function () use ($reminder, $shown): void {
+$checkReminder = static function () use ($reminder, $shown, $payBy): void {
     $data = $reminder();
+    same($payBy, $data['last_payment'], 'Custom reminders retain the regular renewal deadline');
     $template = ReminderTemplates::definitions()['domains_domain_expiring'];
     foreach (['body', 'in_app_body'] as $field) {
         $text = Blade::render($template[$field], $data);
-        same([1, false], [substr_count($text, $shown->invoiceLink['closes']), str_contains($text, $data['due'])],
+        same([1, false, false], [substr_count($text, $shown->invoiceLink['closes']), str_contains($text, $data['due']), str_contains($text, $payBy)],
             'The expiry reminder gives the same closing time once and no later payment date');
     }
 };
@@ -71,6 +81,9 @@ ExtensionHelper::addProcessingPayment($bill, null, $bill->total, '0.00', 'early-
 same([null, null], [$payment(), $ownerPage()->invoiceLink['pay_by'] ?? null], 'No payment request while a payment is processing');
 $bill->transactions()->sole()->update(['status'=>'failed']);
 $checkReminder();
+$declined = $ownerPage();
+$failure = DomainPage::payNotice($declined, DomainPage::sheet($declined));
+same(['warn', 'pay'], [$failure['tone'], $failure['action']['key']], 'A declined payment still offers another try');
 $reuse = $preview();
 same($reuse['change']['early_close_at'], $payment()['early_close_at'], 'After a decline the unpaid deadline applies again');
 $cycles->closeEarlyUnpaid($domain->id);

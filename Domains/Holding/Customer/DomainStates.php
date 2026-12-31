@@ -99,7 +99,7 @@ final class DomainStates
         $action = self::hold($d, $now) !== null || ($status === 'pending' && self::latePaused($op)) ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
         return ['id' => (int) $invoice->id, 'name' => ($link = \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::invoiceLink($invoice))[0], 'url' => $link[1], 'paid' => $invoice->status === 'paid', 'status' => $status,
             'open' => $invoice->status === 'pending' && !in_array($op->state, RequestStatus::FINISHED, true),
-            ...($action === 'pay' ? self::paymentDeadline($op, $d, $now, fn() => $in->canRetireUnpaid($d, $op)) : ['last_payment' => null]),
+            ...($action === 'pay' ? self::paymentDates($op, $d, $now, fn() => $in->canRetireUnpaid($d, $op)) : ['last_payment' => null]),
             'action' => $action, 'due' => $action === 'pay' ? $invoice->due_at?->format('Y-m-d') : null, 'until' => $op->expected_expires_at?->format('Y-m-d')];
     }
     /** A paid late renewal keeps its frozen deadline. An unpaid one waits for the site to resume. */
@@ -136,15 +136,13 @@ final class DomainStates
         return (is_callable($says) ? rescue(static fn () => $says($invoice)) : null) ?? 'Payment failed.';
     }
 
-    /** The invoice may close before the domain stops accepting renewals. Only the display deadline changes.
+    /** An optional early invoice can close without shortening the renewal window.
      * @return array{last_payment:int,early_close_at:?int} */
-    public static function paymentDeadline(Operation $op, Domain $d, \DateTimeImmutable $now, \Closure $canRetire): array
+    public static function paymentDates(Operation $op, Domain $d, \DateTimeImmutable $now, \Closure $canRetire): array
     {
         $last = self::lastPayment($op, $d, $now);
         $close = RenewalCycles::earlyCloseAt($op, $now)?->getTimestamp();
-        return $close !== null && $close <= $last && $canRetire()
-            ? ['last_payment'=>$close - 1, 'early_close_at'=>$close]
-            : ['last_payment'=>$last, 'early_close_at'=>null];
+        return ['last_payment'=>$last, 'early_close_at'=>$close !== null && $close <= $last && $canRetire() ? $close : null];
     }
 
     /** The last week a renewal can be paid. Until then its due day is the date to read. */

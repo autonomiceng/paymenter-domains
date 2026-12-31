@@ -353,8 +353,10 @@ An invoice already eligible to close needs the domain page.
 On the invoice page use `Reads::renewalPayment($invoiceId, $ownerId)`. It returns null while
 payment is processing or the invoice is no longer payable. When `early_close_at` is present,
 show when the unpaid invoice closes in the customer's time zone. The domain keeps its expiry
-and the invoice keeps its due day. `last_payment` is the last second before closure, also
-available as the local `invoiceLink['pay_by']` on the owned domain.
+and the invoice keeps its due day. The owned domain gives the local closing time in
+`invoiceLink['closes']`. The regular renewal deadline (`last_payment`, locally
+`invoiceLink['pay_by']`) and its last week (`near`) stay the same. Missing the early
+invoice still leaves the regular renewal available.
 
 Tax follows the full invoice line and any saved tax rate. A gateway payment with an open result
 blocks reuse even before a payment appears on the invoice.
