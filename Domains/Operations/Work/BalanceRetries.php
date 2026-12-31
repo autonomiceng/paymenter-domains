@@ -23,6 +23,7 @@ final class BalanceRetries
      * Each try runs the full fresh preflight, so a price or name that really changed still meets its own refusal. */
     public const DAILY_WAIT=86400;
     public const DAILY_LIMITS=['over_limit'=>'daily_call_limit','over_spend'=>'daily_spend_limit'];
+    private const DAILY_LIMIT_RECHECK = 900;
     public const INITIAL_CODES=[...self::BALANCE_CODES,...self::READ_CODES,...self::DAILY_LIMITS];
     /** The account stopped accepting orders after a worker claimed this one and before anything was sent. That says nothing
      * about the order, so it gets one fresh look. */
@@ -53,6 +54,9 @@ final class BalanceRetries
     {
         return AcquisitionResult::continuation($op)?->lane?->ownsBalance() === true;
     }
+    public static function dailyLimit(Operation $op): bool
+    { return in_array($op->safe_code, self::DAILY_LIMITS, true); }
+
     private static function reads(Operation $op): int {return (int)($op->policy['read_retries']??0);}
     /** Only a check with no reply at all shows a passing outage, and only the automatic chain continues: a staff retry or a final stop stays manual. */
     private static function slowReads(Operation $op,int $reads): bool
@@ -91,10 +95,14 @@ final class BalanceRetries
             if($reads>=self::READ_LIMIT&&!self::slowReads($op,$reads)){$delay=self::DAILY_WAIT;}
         }
         Operations::apply($op, OperationEvent::Note, ['policy'=>$policy]);
-        AcquisitionResult::schedule($op, AcquisitionLane::BalanceWait, $now->getTimestamp() + $delay,
-            $confirmedShortfall ? $now : null);
+        $due = $now->getTimestamp() + $delay;
+        if (self::dailyLimit($op)) {
+            $reset = $now->setTimezone(new \DateTimeZone('UTC'))->modify('tomorrow')->getTimestamp();
+            $due = min($now->getTimestamp() + self::DAILY_LIMIT_RECHECK, $reset);
+        }
+        AcquisitionResult::schedule($op, AcquisitionLane::BalanceWait, $due, $confirmedShortfall ? $now : null);
         // A read that keeps retrying asks nothing of staff; the request page shows what failed, its tries and the next try.
-        if(self::readHold($op)||$retry->cost===null&&$op->safe_code!=='registrar_balance_insufficient'){return true;} // A stored check alone proves no shortfall.
+        if(self::dailyLimit($op)||self::readHold($op)||$retry->cost===null&&$op->safe_code!=='registrar_balance_insufficient'){return true;} // A stored check alone proves no shortfall.
         // One durable alert for this hold, regardless of retry count.
         ObligationAlerts::record($op->domain,'operation_review',$now->getTimestamp(),(int)$op->id);
         // One bell for the account, once for this order: when it starts to wait for funds and no other order of the account does.

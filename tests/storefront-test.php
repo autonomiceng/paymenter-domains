@@ -287,7 +287,14 @@ same(200, $controller->check($req(['domain' => 'example.com', '_request_key' => 
 same(48, RateLimiter::attempts($ipKey), 'A signed-in search does not spend guest quota');
 $store->forgetAnswer('example.com');
 same(429, $controller->check($req(['domain' => 'example.com', '_request_key' => $key], user: $user, ip: '192.0.2.100'))->getStatusCode(), 'User budget spans IPs');
-RateLimiter::increment($userKey, 60, 10);
+$dayKey = 'domains.day.user:'.$user->id;
+$before = [RateLimiter::attempts($userKey), RateLimiter::attempts($dayKey)];
+$staleKey = FormKeys::issue($req(), 'order:example.com');
+$controller->order($req(['domain'=>'example.com','action'=>'register','term'=>'1','replace'=>'999999',
+    '_request_key'=>$staleKey], user:$user));
+same($before, [RateLimiter::attempts($userKey), RateLimiter::attempts($dayKey)],
+    'An Add to cart request with a missing replacement spends no search quota');
+RateLimiter::increment('domains.order.user:'.$user->id, 60, 10);
 $orderKey = FormKeys::issue($req(), 'order:example.com');
 $limitedOrder = $req(['domain' => 'example.com', 'action' => 'register', 'term' => '1', '_request_key' => $orderKey], user: $user);
 $response = $controller->order($limitedOrder);

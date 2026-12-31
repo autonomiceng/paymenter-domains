@@ -123,7 +123,7 @@ $ticket = StaffOperationReview::ticket($staff->id, $ceiling->domain_id, $ceiling
 $reset();
 app(RuntimeWork::class)->operation($ceiling->id);
 same(1,array_count_values(array_column($GLOBALS['enomWire']['forms'],'Command'))['TP_CreateOrder']??0,'Staff release permits one fresh transfer after raising the ceiling');
-foreach (['daily_call_cap'=>1, 'daily_spend_limit_usd'=>'20.00'] as $limit=>$low) {
+foreach (['daily_call_cap'=>1, 'daily_spend_limit_usd'=>'10.00'] as $limit=>$low) {
     $key = 'domains.enom_live.accounts.live-uid.'.$limit;
     $allowed = config($key);
     $reset();
@@ -134,7 +134,11 @@ foreach (['daily_call_cap'=>1, 'daily_spend_limit_usd'=>'20.00'] as $limit=>$low
     same(['held', false], [$limited->fresh()->state, in_array('TP_CreateOrder', array_column($GLOBALS['enomWire']['forms'], 'Command'), true)],
         'The daily limit stops a paid transfer before sending: '.$limit);
     config([$key => $allowed]);
-    $setTime($clock->now()->modify('+901 seconds'));
+    $next = $clock->now()->modify('+15 minutes');
+    $setTime($next->modify('-1 second')); $reset();
+    app(RuntimeWork::class)->operation($limited->id);
+    same([], $GLOBALS['enomWire']['forms'], 'A stronger limit does not wake a transfer before the next check');
+    $setTime($next);
     $reset();
     if ($limit === 'daily_call_cap') {
         $GLOBALS['enomWire']['reply'] = static fn(array $form):string => $form['Command']==='GetBalance' ? 'malformed' : $setupReply($form);

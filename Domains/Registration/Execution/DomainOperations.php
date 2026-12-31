@@ -182,15 +182,9 @@ final class DomainOperations
             return $this->claims->finish($op, $result);
             });
         } catch (CallRefused $limit) {
-            $reason = 'write_rate_limited';
-            if ($binding->environment === Environment::Live && $op->funding_basis === 'paid_invoice') {
-                $reason = match (true) {
-                    $limit->dailyCap !== null => 'daily_call_limit',
-                    $limit->spend && !$limit->aboveCeiling => 'daily_spend_limit',
-                    default => $reason,
-                };
-            }
-            return $this->interrupted($op, $binding, $result, $reason);
+            $daily = $binding->environment === Environment::Live && $op->funding_basis === 'paid_invoice'
+                ? $limit->dailyLimit() : null;
+            return $this->interrupted($op, $binding, $result, $daily ?? 'write_rate_limited');
         } catch (EnomSendRefused $limit) {
             return $this->claims->holdTestCallCap($op, $limit->reason) ?? $this->interrupted($op, $binding, $result);
         } catch (ReadDeferred $wait) {

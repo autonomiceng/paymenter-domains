@@ -65,6 +65,7 @@ $cases['handoff'] = static function () use (&$registry, &$environment, &$credent
     };
     $order = static function (string $name, string $term = '1', int $searches = 0) use ($controller, $request, $user): array {
         RateLimiter::clear('cart-add:user:'.$user->id);
+        RateLimiter::clear('domains.order.user:'.$user->id);
         RateLimiter::clear('domains.search.ip:'.hash('sha256', '192.0.2.32'));
         RateLimiter::clear('domains.search.user:'.$user->id);
         if ($searches) { RateLimiter::increment('domains.search.user:'.$user->id, 60, $searches); }
@@ -259,6 +260,7 @@ $cases['replace'] = static function () use (&$clock, &$now, &$eligibility, &$bin
     $session = app('request')->session();
     $request = static function (string $path, array $input = [], string $method = 'POST') use ($session, $user): Request {
         RateLimiter::clear('cart-add:user:'.$user->id);
+        RateLimiter::clear('domains.order.user:'.$user->id);
         RateLimiter::clear('domains.search.ip:'.hash('sha256', '192.0.2.33'));
         RateLimiter::clear('domains.search.user:'.$user->id);
         Illuminate\Support\Once::flush();
@@ -526,10 +528,10 @@ $cases['replace'] = static function () use (&$clock, &$now, &$eligibility, &$bin
     same($search, $controller->order($handoff)->getTargetUrl(), 'A refused cart handoff stays in replace mode');
     RateLimiter::clear('cart-add:user:'.$user->id);
     $handoff = $request('/domains/order', ['domain' => $second, 'action' => 'register', 'term' => '1', 'replace' => (string) $line->id, '_request_key' => FormKeys::issue($request('/domains/order'), 'order:'.$second)]);
-    RateLimiter::increment('domains.search.user:'.$user->id, 60, 70);
+    RateLimiter::increment('domains.order.user:'.$user->id, 60, 10);
     $limited = $controller->order($handoff);
     same($search, $limited->getTargetUrl(), 'A rate-limited order retains the chosen term');
-    RateLimiter::clear('domains.search.user:'.$user->id);
+    RateLimiter::clear('domains.order.user:'.$user->id);
     $intact = $line->fresh();
     same([$first, 3], [$intact->checkout_config['domain'], (int) $intact->plan->billing_period], 'Refusals leave the line as it was');
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Routing\Controller;
 use Symfony\Component\HttpFoundation\IpUtils;
 use App\Classes\Cart;
@@ -226,8 +227,11 @@ final class StorefrontController extends Controller
         $input = $request->input('domain');
         abort_unless(is_string($input) && strlen($input) <= 253, 422);
         FormKeys::verify($request, 'order:'.$input);
-        try { (new VisitorLimit($this->windows($request, 'search', order: true)))->reserve(); }
-        catch (VisitorLimitReached $limit) { return $this->refused($request, $input, self::refusal($limit)['message']); }
+        // Throttle submissions separately from the registrar lookups on the search and transfer pages.
+        $intent = 'domains.order'.$this->visitor($request);
+        if (RateLimiter::tooManyAttempts($intent, 10) || RateLimiter::hit($intent, 60) > 10) {
+            return $this->refused($request, $input, 'Too many attempts to add a domain. Wait a minute, then try again.');
+        }
         FormKeys::consume($request, 'order:'.$input);
         $replace = null;
         if ($request->has('replace') && !($replace = $this->lines()->find($request->input('replace')))) {
@@ -297,14 +301,18 @@ final class StorefrontController extends Controller
     }
 
     /** @return array<string, array{int, int}> the visitor's limits by counter: requests and seconds, the minute's first */
-    private function windows(Request $request, string $of, bool $order = false): array
+    private function windows(Request $request, string $of): array
+    {
+        $who = $this->visitor($request);
+        return ['domains.'.$of.$who => [$request->user() ? 60 : 48, 60], 'domains.day'.$who => [self::DAY, 86400]];
+    }
+
+    private function visitor(Request $request): string
     {
         $user = $request->user();
         $ip = (string) $request->ip();
         // One IPv6 visitor holds a whole /64 of addresses.
-        $who = $user ? '.user:'.$user->id : '.ip:'.hash('sha256', str_contains($ip, ':') ? IpUtils::anonymize($ip, 0) : $ip);
-        $adds = $order ? 10 : 0;
-        return ['domains.'.$of.$who => [($user ? 60 : 48) + $adds, 60], 'domains.day'.$who => [self::DAY + $adds, 86400]];
+        return $user ? '.user:'.$user->id : '.ip:'.hash('sha256', str_contains($ip, ':') ? IpUtils::anonymize($ip, 0) : $ip);
     }
     /** The TLD a search starts on: .com when it is on sale, otherwise the first A to Z. */
     public static function defaultEnding(array $names): ?string

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Facts, Intent, OfferState, Pricing, Query, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 
 use Illuminate\Support\Collection;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason;
@@ -157,13 +158,15 @@ final class Snapshots
         // Only seller-policy writes establish selection time; pricing revisions do not.
         $selectedAt=$policy?->updated_at;
         try{$selectedAt=$selectedAt?\Carbon\CarbonImmutable::parse($selectedAt)->getTimestamp():null;}catch(\Throwable){$selectedAt=null;}
+        $publicationFailure=OfferWork::publicationFailure($work, $t->tld);
         $refreshed=['succeeded_at'=>$queue->offer_feed_succeeded_at??null,'due_at'=>$work['feed_due']??null,
             'failure'=>$queue->offer_feed_failure??null,'failed_at'=>$queue->offer_feed_failed_at??null,'selected_at'=>$selectedAt,
             'publishing'=>!empty($work['pending']),
-            'publication_failed'=>isset($work['failed'][$t->tld])||!empty($work['local_account'])];
+            'publication_failed'=>$publicationFailure!==[],
+            'publication_retry_at'=>$publicationFailure['publication_retry_at']??null];
         $confirmed=TldFacts::feedConfirmed($refreshed);
         if(!$unreadable&&!$synced&&($selected||isset($policy->server_id))){
-            if($refreshed['publication_failed']){$label='Prices not published';}
+            if($refreshed['publication_failed']){$label=TldFacts::PUBLICATION_RETRY;}
             elseif($refreshed['publishing']){$label=TldFacts::APPLYING_PRICES;}
             elseif($confirmed){$label="Not in the registrar's price feed; not for sale";}
             // Keep an account-unavailable status. A first read failure cannot establish a missing feed entry.

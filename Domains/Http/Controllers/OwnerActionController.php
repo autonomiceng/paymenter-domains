@@ -124,7 +124,7 @@ final readonly class OwnerActionController
             }
             return $this->failed($request,$domain,$action,$messages);
         } catch (\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale) {
-            if ($action === 'auth_code_email') { return $this->failed($request,$domain,$action,['owner_action'=>AuthCodeRecipient::changed($owned).' Try again.']); }
+            if ($action === 'auth_code_email') { return $this->failed($request,$domain,$action,['owner_action'=>AuthCodeRecipient::RETRY]); }
             // Nothing typed is kept, so Edit opens on the current saved details.
             return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale::MESSAGE]);
         } catch (ReadDeferred) {

@@ -84,7 +84,8 @@ final class OperationClaims
             }
             return AcquisitionResult::admit($op, AcquisitionAdmission::Balance,
                 $op->acquisitionAttemptFacts()?->token, $this->clock, static function (\DateTimeImmutable $at) use ($op): array {
-                    $retry = BalanceRetry::held($op, $at, null)->admitted($op, $at);
+                    $retry = BalanceRetry::held($op, $at, null);
+                    if (!BalanceRetries::dailyLimit($op)) { $retry = $retry->admitted($op, $at); }
                     return ['safe_code' => null, 'policy' => [...$op->policy, 'balance_retry' => $retry->record]];
                 }) === AcquisitionAdmissionOutcome::Applied;
         });

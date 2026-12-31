@@ -78,6 +78,10 @@ final class ProfileContactOperations
         if($e instanceof WriteHeld||$worker===null&&$e instanceof \PDOException){return $e;}
         try{$state=ProfileAttempt::load((int)$op->id)?->state();}catch(\DomainException){$state=null;}
         if(($e instanceof \PDOException||$e instanceof OperationRefused&&$e->reason===OperationFailure::FundingChanged)&&in_array($state,['ready','created','verified'],true)){return $e;}
+        // A new contact stopped before its seal. A saved contact only needs its readback.
+        if ($e instanceof CallRefused && $e->dailyLimit() !== null
+            && ($this->binding->environment === \Paymenter\Extensions\Servers\Domains\Data\Environment::Live)
+            && ($worker === null && $state === 'ready' || in_array($state, ['created', 'verified'], true))) { return $e; }
         if($worker!==null||$state!=='ready'){return new WriteHeld('contact_profile_proof_required');}
         if(!Account::where('server_id',$this->binding->serverId)->first()?->processing_enabled){return new WriteHeld('processing');}
         // Local limits hold as rate limited, outside the quick requeue, so ContactStepRetries paces and bounds every retry.

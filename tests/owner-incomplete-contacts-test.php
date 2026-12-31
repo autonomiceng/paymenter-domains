@@ -93,12 +93,19 @@ $controller->manage($post('contacts',['role'=>'all','contact'=>$typed]),$d->id,'
 same([$before,true],[Operation::count(),$session->get('errors')->has('contact.phone')],'A save still needs every required detail');$session->forget(['errors','_old_input','domains_failed_form']);
 
 // The customer's save ends the question, and the older read doesn't bring it back.
+$beforeContactSave = $post('auth_code_email');
+$registrant['email_address'] = 'new-saved-contact@example.com';
 $controller->manage($post('contacts',['role'=>'all','contact'=>$registrant]),$d->id,'contacts');$op=$d->operations()->where('action','contacts')->latest('id')->firstOrFail();
 same([0,false],[$asks(storefrontDom($page())),str_contains($list(),State::ActionRequired->label())],'A save on its way asks for nothing');
 $clock->instant=$clock->now()->modify('+1 minute');same('succeeded',$management->run($op->id,$driver)->state,'The registrar confirms the details');
 $html=$page('?edit=contacts');
 same([0,$registrant['address1'],false],[$asks(storefrontDom($html)),$field(storefrontDom($html),'address1')->getAttribute('value'),str_contains($html,'Former Company')],'A confirmed change is newer than the read');
 expect($canSend(storefrontDom($html))&&str_contains($code(storefrontDom($html)),$registrant['email_address']),'Confirmed contacts replace the earlier recipient');
+
+$controller->manage($beforeContactSave, $d->id, 'auth_code_email');
+same(AuthCodeRecipient::changed($d).' Try again.', $session->get('errors')->first('owner_action'),
+    'A new saved contact shown on the page can explain why an earlier confirmation stopped');
+$session->forget(['errors','_old_input','domains_failed_form']);
 
 // Requests queued before recipient checks have no address to compare.
 $controller->manage($post('auth_code_email'),$d->id,'auth_code_email');
@@ -117,18 +124,34 @@ $state->fault='GetContacts'; $state->calls=[]; Cache::flush();
 same('rejected',$management->run($lastCode()->id,$driver)->state,'An unreadable reply closes unsent');
 same(AuthCodeRecipient::CHECK,ManagementProgress::for($d->fresh())['auth_code_email']['text'],'The customer knows the check failed');
 expect(!in_array('SynchAuthInfo',array_column($state->calls,0),true),'A failed check never sends');
-$state->fault=''; $stale=$post('auth_code_email');
+$state->fault = '';
+$refusals = [];
+$before = Operation::count();
+$confirmation = ['recipient_digest' => AuthCodeRecipient::digest($earlier['EmailAddress'])];
+foreach ([$earlier['EmailAddress'], 'alternate@example.com'] as $hidden) {
+    $state->contacts['registrant']['EmailAddress'] = $hidden;
+    $read();
+    $html = $page();
+    expect(!$canSend(storefrontDom($html)) && !str_contains($html, $hidden), 'The current email is withheld');
+    $state->calls = [];
+    $controller->manage($post('auth_code_email', $confirmation), $d->id, 'auth_code_email');
+    same([$before, []], [Operation::count(), $state->calls], 'A hidden recipient cannot be confirmed by a stale form');
+    $refusals[] = $session->get('errors')->first('owner_action');
+}
+same([AuthCodeRecipient::RETRY, AuthCodeRecipient::RETRY], $refusals,
+    'The same confirmation gets the same neutral refusal for different hidden addresses');
+$stale = $post('auth_code_email', ['recipient_digest' => AuthCodeRecipient::digest($registrant['email_address'])]);
 $state->contacts['registrant']=$earlier;$read();
 $before=Operation::count();
 $controller->manage($stale,$d->id,'auth_code_email');
 same($before,Operation::count(),'A form opened before the sync cannot send to a different address');
-same('No code was sent. The domain owner’s email has changed. Try again.',$session->get('errors')->first('owner_action'),'The form changed without an entry by the customer');
+same(AuthCodeRecipient::RETRY, $session->get('errors')->first('owner_action'), 'A stale form is refused without disclosing an unfamiliar recipient');
 $dom=storefrontDom($html=$page());
 expect(!$canSend($dom)&&!str_contains($html,$earlier['EmailAddress']),'A later sync overrides the saved address without disclosing the new one');
 same(1,$dom->query('//dialog[@id="confirm-auth_code_email"]//a[contains(@href,"edit=contacts")]')->length,'An unfamiliar recipient offers contact editing inside the dialog');
 expect(!str_contains($dom->evaluate('string(//*[@id="contacts"])'),$registrant['email_address']),'The Contacts row no longer offers the outdated address');
 $controller->manage($post('auth_code_email',['contact_email'=>' '.strtoupper($registrant['email_address']).' ']),$d->id,'auth_code_email');
-same([$before,AuthCodeRecipient::wrong($d)],[Operation::count(),$session->get('errors')->first('owner_action')],'The known outdated address is refused locally without starting a wait');
+same([$before,AuthCodeRecipient::RETRY],[Operation::count(),$session->get('errors')->first('owner_action')],'The known outdated address is refused locally without starting a wait');
 $session->forget(['errors','_old_input','domains_failed_form']);
 Illuminate\Support\Facades\Cache::flush();
 $state->contacts['registrant']['EmailAddress']='alternate@example.com';$read();
@@ -141,4 +164,23 @@ same(['GetDomainInfo','GetContacts','SynchAuthInfo','GetDomainInfo'],array_colum
 same(true,ManagementProgress::for($d->fresh())['auth_code_email']['entered'],'The accepted request remembers the entry without storing it');
 expect(!str_contains($page(),'alternate@example.com'),'The email is not disclosed in the result');
 same('active',$staff()['key'],'Staff read Active again');
+// A form opened before recipient confirmation was added still has a valid request key.
+$clock->instant = $clock->now()->modify('+11 minutes');
+Carbon\Carbon::setTestNow($clock->instant); Carbon\CarbonImmutable::setTestNow($clock->instant);
+Cache::flush();
+$state->contacts['registrant']['EmailAddress'] = $registrant['email_address'];
+$read();
+$oldTab = $post('auth_code_email');
+$oldTab->request->remove('recipient_digest');
+$before = Operation::count();
+$state->calls = [];
+$controller->manage($oldTab, $d->id, 'auth_code_email');
+same([$before, [], AuthCodeRecipient::RETRY], [Operation::count(), $state->calls, $session->get('errors')->first('owner_action')],
+    'A valid old confirmation without a recipient refuses without checking, sending or claiming an address change');
+$session->forget(['errors','_old_input','domains_failed_form']);
+$controller->manage($post('auth_code_email'), $d->id, 'auth_code_email');
+$fresh = $lastCode();
+same('succeeded', $management->run($fresh->id, $driver)->state, 'A fresh confirmation works immediately for the same address');
+same(1, array_count_values(array_column($state->calls, 0))['SynchAuthInfo'] ?? 0, 'Only the fresh confirmation sends a code');
+
 echo "Incomplete owner details: customer page, list, staff status and form start passed.\n";$nativeSuccessful=true;
