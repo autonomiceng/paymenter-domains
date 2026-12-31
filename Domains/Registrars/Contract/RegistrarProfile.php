@@ -27,7 +27,6 @@ final readonly class RegistrarProfile
      * @param array<string,string> $usFields The registrar's own names for a .us order's category, purpose and, where it takes one, country.
      * @param bool $describesRegistryFields Its registry field list describes each field and its options. Otherwise the list is the bare field names.
      * @param bool $readsSavedDnsOnEdit While other nameservers answer, opening the editor fetches the saved lists.
-     * @param bool $reportsDailyPurchaseLimits A local refusal identifies the daily call or spending limit before a purchase is sent.
      * @param ?array $testRenewalHistory Order history values staff may accept from a held TEST renewal. Synthetic, never measured, so never Live.
      */
     public function __construct(
@@ -43,7 +42,7 @@ final readonly class RegistrarProfile
         public bool $transferNumber, public bool $replyNamesOrder, public bool $rejectedTransferFee, public OrderHistory $history, public array $usFields, public bool $describesRegistryFields, public bool $profileFirst, public bool $reservesSends, public bool $pricesImports, public bool $testTransfersWaitForFunds,
         public array $basicFamilies, public bool $glueByHost, public bool $ipv4GlueOnly, public ?string $lateWarning = null, public ?array $defaultRecord=null, public ?array $testRenewalHistory = null,
         public ?string $probeWarning = null, public ?string $connectionWarning = null, public ?string $verificationSubject = null,
-        public bool $readsSavedDnsOnEdit = false, public bool $reportsDailyPurchaseLimits = false, public bool $optsOutOfContactLock = false,
+        public bool $readsSavedDnsOnEdit = false, public bool $optsOutOfContactLock = false,
     ) {}
 
     /** Null endings and day defer to the registrar's fresh per-TLD lifecycle and exact expiry instant. */

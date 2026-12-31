@@ -388,7 +388,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
                 // The general read wrapper neutralizes RuntimeException; optional enrichment must expose unexpected failures.
                 $reply = $this->client->read(ReadCommand::Nameservers, $this->parts($attempt->query->name), $context);
             } catch (\Paymenter\Extensions\Servers\Domains\Data\RequestDeadlineReached
-                |\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred|\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused) {
+                |\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal) {
                 // Expected local admission failures cannot discard proven completion.
             } catch (\DomainException $error) {
                 // RequestContext throws this for a refused provider read.

@@ -137,7 +137,7 @@ final class RuntimeFactory
                 }
                 return $body;
             } catch (EnomSendRefused $error) {
-                throw new EnomSendRefused($error->reason, $error->dailyCap);
+                throw $error->redacted();
             } catch (\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error) {
                 throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure($error->category,$error->timeoutMs);
             } catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal|\PDOException $error) { throw $error; } catch (\Throwable) {

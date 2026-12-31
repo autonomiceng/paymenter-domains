@@ -43,7 +43,7 @@ final class HeldRelease
         $queue = static fn (): array => ['safe_code'=>null,'policy'=>$policy];
         if (AcquisitionAttempt::key($op->action)) {
             $admission = match (true) {
-                in_array($reason, AcquisitionRetryProof::TEST_CAPACITY_CODES, true) => AcquisitionAdmission::TestCapacity,
+                AcquisitionRetryProof::testCapacityHold($op) => AcquisitionAdmission::TestCapacity,
                 $reason === 'registrar_price_increased' => AcquisitionAdmission::Price,
                 ContactStepRetries::candidate($op) => AcquisitionAdmission::ContactRetry,
                 default => AcquisitionAdmission::StaffRelease,

@@ -168,9 +168,11 @@ final class RenewalExecution
         $op = $locks->operation($id); [$revision, $token] = $admissionClaim; $claim = OperationAttempts::attempt($token, true);
         if ($op && RenewalDecision::awaitsAdmission($op->state) && $op->transition_revision === $revision && $claim?->current && !$claim->sealed() && !$claim->released && RenewalCycles::registrarVirgin($op)) {
             $l = $locks->facts();
-            // A read keeps no error, so a refusal it met is taken from the send check itself.
-            $stopped=$error instanceof EnomSendRefused?$error->reason:(EnomPurchaseSend::refusedSince($refusals)?EnomPurchaseSend::refusalReason():null);
-            $limit=in_array($stopped,['over_limit','over_spend'],true)||$error instanceof CallRefused&&($error->dailyCap!==null||$error->spend);
+            $daily = ($ready ?? $first)->limit ?? ($error instanceof CallRefused ? $error->limit : null);
+            // Only TEST windows and other Enom guards need the legacy send check.
+            $stopped = $daily !== null ? null : ($error instanceof EnomSendRefused ? $error->reason
+                : (EnomPurchaseSend::refusedSince($refusals) ? EnomPurchaseSend::refusalReason() : null));
+            $limit = $daily !== null || $stopped === 'over_limit';
             $reason = $limit||$error instanceof ReadDeferred ? RenewalCode::Rate : ($error instanceof RenewalRefused ? $error->reason : RenewalCode::Changed);
             $retry = in_array($reason, [RenewalCode::Rate, RenewalCode::Reads, RenewalCode::Balance, RenewalCode::Changed, RenewalCode::Acceptance], true);
             $cap=$stopped!==null&&!$limit&&(new Accounts(AccountBindings::binding($l['account'])))->featureEnabled('renewal');

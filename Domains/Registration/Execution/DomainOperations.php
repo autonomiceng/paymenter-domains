@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, LoginRefused, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CallRefused, DailyLimit, LoginRefused, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{BalanceRetries, RuntimeIneligible, RuntimeReason};
@@ -181,11 +181,12 @@ final class DomainOperations
             } finally { unset($this->grants[$admitted]); }
             return $this->claims->finish($op, $result);
             });
-        } catch (CallRefused $limit) {
-            $daily = $binding->environment === Environment::Live ? $limit->dailyLimit() : null;
-            return $this->interrupted($op, $binding, $result, $daily ?? 'write_rate_limited');
-        } catch (EnomSendRefused $limit) {
-            return $this->claims->holdTestCallCap($op, $limit->reason) ?? $this->interrupted($op, $binding, $result);
+        } catch (CallRefused $refusal) {
+            $reason = $binding->environment === Environment::Live ? $refusal->limit : null;
+            if ($reason === null && $refusal instanceof EnomSendRefused) {
+                return $this->claims->holdTestCallCap($op, $refusal->reason) ?? $this->interrupted($op, $binding, $result);
+            }
+            return $this->interrupted($op, $binding, $result, $reason ?? 'write_rate_limited');
         } catch (ReadDeferred $wait) {
             if ($op->acquisitionAttemptFacts()?->sealed()) { return $this->interrupted($op, $binding, $result); }
             return $this->claims->defer($op, counted: !$wait instanceof LoginRefused);
@@ -211,7 +212,7 @@ final class DomainOperations
             return $this->interrupted($op,$binding,$result,OperationClaims::fundingHold($op,$error),cause:$error); // Completion never repeats a send.
         }
     }
-    private function interrupted(Operation $op,AccountBinding $binding,?DriverResult $result,?string $reason=null,?Money $cost=null,?\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $failure=null,?array $read=null,?\Throwable $cause=null): Operation
+    private function interrupted(Operation $op,AccountBinding $binding,?DriverResult $result,DailyLimit|string|null $reason=null,?Money $cost=null,?\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $failure=null,?array $read=null,?\Throwable $cause=null): Operation
     {
         $unsent = $this->writer instanceof RegistrationBridge && $this->writer->unconsumed((int) $op->id, $cause ?? $failure);
         if ($this->writer instanceof RegistrationBridge && Profiles::of($op->registrar_key)?->reservesSends === false && $result === null && $op->acquisitionWorker !== null

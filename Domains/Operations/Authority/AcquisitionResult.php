@@ -217,7 +217,7 @@ final class AcquisitionResult
                 AcquisitionAdmission::CostApproval => $hold === 'registrar_price_increased' && $approve !== null,
                 AcquisitionAdmission::ContactRetry => ContactStepRetries::candidate($operation)
                     && ContactStepRetries::blocked($operation) === null,
-                AcquisitionAdmission::StaffRelease => !in_array($hold, AcquisitionRetryProof::TEST_CAPACITY_CODES, true),
+                AcquisitionAdmission::StaffRelease => !AcquisitionRetryProof::testCapacityHold($operation),
             };
             if (!$valid) { throw new \DomainException('Acquisition admission proof changed.'); }
             $proof['refusal_evidence_id'] = $refusal;
