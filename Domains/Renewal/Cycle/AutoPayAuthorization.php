@@ -19,6 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingLocks, NativeCancellation};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingIdentitySource, HoldingNativeIdentity};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 
 /** Public retained renewal authority; the gateway owns all attempts and results. */
 final readonly class AutoPayAuthorization implements RenewalAuthority
@@ -124,7 +125,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
     private function context(Operation $op,array $l,bool $lock): ?array
     {
         if(!self::granted($op)||Accounts::holdsRenewalInvoices(AccountBindings::binding($l['account']))
-            ||($l['domain']->renewal_policy['automatic_spend_paused']??false)){return null;}
+            ||($l['domain']->renewal_policy['automatic_spend_paused']??false)||!ObservationRecords::readable($l['domain'])){return null;}
         app(AccountBindings::class)->requireProcessingLocked($l['server'],$l['account'],!$lock);
         RenewalFunding::requireAuthority($op,$l);
         $invoice=DomainBilling::existingInvoice($op,$l);

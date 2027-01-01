@@ -372,6 +372,9 @@ same((int)$ctxOp->id,$context['operation_id']??null,'On again, Auto Pay covers t
 \Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->update(['processing_enabled'=>false]);
 same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Turning Registrar requests off withdraws retry authority');
 \Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->update(['processing_enabled'=>true]);
+$read=DB::table('domains_domains')->where('id',$ctxDomain->id)->value('observation');DB::table('domains_domains')->where('id',$ctxDomain->id)->update(['observation'=>'not-encrypted']);
+same([null,false,['covers'=>false,'paused'=>false]],[$autopay->renewalAutoPayContext($ctxInvoice->id),DB::transaction(fn()=>$autopay->renewalAutoPayStillAllowed($ctxInvoice->id,$context)),$autopay->answer($ctxInvoice->id)],'An unreadable registrar read withdraws collection authority');
+DB::table('domains_domains')->where('id',$ctxDomain->id)->update(['observation'=>$read]);same($context,$autopay->renewalAutoPayContext($ctxInvoice->id),'A readable one gives it back');
 $ctxDomain->service->update(['billing_agreement_id'=>null]);same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Changed selected method cannot reuse authority');$ctxDomain->service->update(['billing_agreement_id'=>$agreement->id]);
 $contextTime=$clock->instant;$clock->instant=(new DateTimeImmutable('@'.$context['cutoff']));same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Cutoff equality refuses collection');$clock->instant=$contextTime;
 ExtensionHelper::addPayment($ctxInvoice,null,$ctxOp->amount);same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Settled invoice withdraws collection authority');

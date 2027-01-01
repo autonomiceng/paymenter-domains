@@ -91,6 +91,12 @@ $d->fresh()->forceFill(['observation'=>[...$renewable,'renewal_ownership'=>['ide
 $refusesPay('departure_suspected','gateway-1');
 $gone=$slots();same(['pending',null,null,false],[$gone['invoice']['state']??null,$gone['invoice']['url']??null,$gone['invoice']['note']??null,isset($gone['due'])],'A suspected departure keeps the invoice and takes the payment away, after a failed one too');
 DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();
+// A saved registrar read that doesn't open proves nothing, so it takes no money either. The invoice page still opens.
+$read=static fn(?string $raw=null)=>DB::table('domains_domains')->where('id',$d->id)->update(['observation'=>$raw??'not-encrypted']);$raw=$d->fresh()->getRawOriginal('observation');$read();
+$stop=$payCheck->stop($invoice->fresh());
+same(['needs_review','Under review','This renewal is under review. Open a ticket for help.'],[$stop['why']??null,$stop['short']??null,$stop['text']??null],'An unreadable registrar read holds the payment');
+$pay('credit')->assertDispatched('notify',fn($event,$sent)=>str_contains(json_encode($sent),$stop['text']))->assertNoRedirect();
+same(['pending',500.0,$stop,null],[$invoice->fresh()->status,(float)Credit::where('user_id',$user->id)->value('amount'),$payCheck->held($invoice->fresh()),Reads::renewalPayment((int)$invoice->id,(int)$user->id)],'No money moves, and the invoice page gets the reason and no payment date');$read($raw);
 $d->fresh()->forceFill(['observation'=>$renewable])->saveQuietly();$inRedemption($d->fresh());
 try{$billing->invoice($d->id,$user,1);$refused=null;}catch(RenewalRefused $refused){}
 // A second line on the invoice changes nothing: the held domain stops the whole payment.
@@ -105,7 +111,9 @@ DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();
 same('review',DomainStates::cycle($d->fresh(),DomainStateInputs::one($d->fresh()),new DateTimeImmutable('2027-11-25'))['current']['status']??null,'Past its deadline an unpaid invoice is under review too');
 same('review',$redemptionInvoice($d,'2027-11-25')['state'],'Which redemption also shows');
 $d->fresh()->forceFill(['observation'=>$renewable])->saveQuietly();
-$pay('credit');same('paid',$invoice->fresh()->status,'Once it can be renewed, the same invoice takes payment');Cache::flush();[$engine,$writer]=$compose($b);
+$pay('credit');same('paid',$invoice->fresh()->status,'Once it can be renewed, the same invoice takes payment');
+$raw=$d->fresh()->getRawOriginal('observation');$read();same(route('invoices.show',$invoice),$slots()['invoice']['url']??null,'A paid invoice keeps its link when the registrar read no longer opens');$read($raw);
+Cache::flush();[$engine,$writer]=$compose($b);
 $writes=$state->writes;$state->expired='RGP';
 same('held',$engine->run($op->id,$writer)->state,'A redemption read holds the paid late renewal');
 same(['renewal_restore_refused',$writes,'active'],[$op->fresh()->safe_code,$state->writes,$d->fresh()->status],'Nothing is sent and the domain stays active for later reads');

@@ -97,7 +97,8 @@ final class DomainStates
         if (!$invoice || !self::current($op, $d)) { return []; }
         $cycle ??= self::readCycle($d, $in, $now); $read = $cycle['current'] ?? $cycle['retained'] ?? null;
         $status = $read ? $read['status'] ?? ($in->paymentProcessing($invoice) ? 'processing' : 'pending') : null;
-        $action = self::hold($d, $now) !== null || ($status === 'pending' && self::latePaused($op)) ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
+        // A damaged registrar read leaves an unpaid renewal under review above. A paid or closed one keeps its link.
+        $action = !in_array(self::hold($d, $now), [null, 'needs_review'], true) || ($status === 'pending' && self::latePaused($op)) ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
         return ['id' => (int) $invoice->id, 'name' => ($link = \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::invoiceLink($invoice))[0], 'url' => $link[1], 'paid' => $invoice->status === 'paid', 'status' => $status,
             'open' => $invoice->status === 'pending' && !in_array($op->state, RequestStatus::FINISHED, true),
             ...($action === 'pay' ? self::paymentDates($op, $d, $now, fn() => $in->canRetireUnpaid($d, $op)) : ['last_payment' => null]),
@@ -169,11 +170,11 @@ final class DomainStates
         $closes = RenewalCycles::closesAt($op, $now->getTimezone());
         return min($until, $closes ?? $until)->getTimestamp() - 1;
     }
-    /** The two managed() states that stop a payment. Lists ask for every row, and managed() also reads each domain's contact changes. */
+    /** The three managed() states that stop a payment: an unreadable registrar read proves nothing, so it takes no money. Lists ask for every row, and managed() also reads each domain's contact changes. */
     private static function hold(Domain $d, \DateTimeImmutable $now): ?string
     {
         try { if (DepartureChecks::suspected($d)) { return 'departure_suspected'; } }
-        catch (\Illuminate\Contracts\Encryption\DecryptException) { return null; }
+        catch (\Illuminate\Contracts\Encryption\DecryptException) { return 'needs_review'; }
         return $d->status === 'active' && !$d->adoptionPending() && BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now) < 0
             && RenewalRedemption::current($d) ? 'redemption' : null;
     }
