@@ -143,6 +143,14 @@ $measure=static function() use ($count,$batch,$notes,$list,$attention): array {
 };
 
 $short=$measure();
+// With a subquery for the corrected registrations MariaDB read every request, also on a page with no alert on a request.
+$subqueries=static function(array $domains): int {
+    $page=Domain::whereKey(array_map(fn(Domain $d)=>$d->id,$domains))->with(['latestAcquisition'=>fn($q)=>$q->withAcquisitionStep()])->get();
+    DB::flushQueryLog(); DB::enableQueryLog();
+    try { StaffDomainInputs::for($page); return count(array_filter(DB::getQueryLog(),fn(array $q)=>in_array('contact_profile',$q['bindings'],true)&&str_contains($q['query'],'"domain_id" in (select'))); }
+    finally { DB::disableQueryLog(); DB::flushQueryLog(); }
+};
+same([0,0],[$subqueries($later),$subqueries([$histories[6]->domain])],'The request query names its domains, with and without an alert on a request');
 // Longer histories and more daily retries: every request tried again ten times, five more syncs stopped and retrying, four open requests on domains without an expiry date, two suspected departures.
 foreach ($histories as $op) { $retried($op,10); }
 foreach ($later as $d) { $stopped($d,'read_failed'); ObligationAlerts::record($d,'observation_review',$instant->getTimestamp()); }
