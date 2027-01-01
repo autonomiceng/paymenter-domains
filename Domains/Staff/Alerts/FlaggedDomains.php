@@ -18,7 +18,7 @@ final class FlaggedDomains
 {
     /** Something about this domain or its request. */
     public const DOMAIN = 'domain';
-    /** Its paid request waits for the account, so StaffNeeds has the row about it. */
+    /** Only its paid request waits for the account, so StaffNeeds has the row about it. */
     public const ACCOUNT_WAITS = 'account_waits';
     /** The registrar account it was registered with isn't connected. */
     public const ACCOUNT_MISSING = 'account_missing';
@@ -35,25 +35,23 @@ final class FlaggedDomains
         $waiting = array_flip(StaffNeeds::counted()); $rows = [];
         foreach ($ids->chunk(200) as $some) {
             $page = Domain::whereKey($some->all())->with(['latestAcquisition' => static fn ($q) => $q->withAcquisitionStep()])->orderBy('id')->get();
-            $notes = DomainNote::rows($page, StaffDomainInputs::for($page, $off));
-            foreach ($page as $d) { $rows[] = self::row($d, $notes[$d->id], $requests->get($d->id, collect()), $alerts->has($d->id), $waiting, $off); }
+            $inputs = StaffDomainInputs::for($page, $off); $notes = DomainNote::rows($page, $inputs);
+            foreach ($page as $d) { $rows[] = self::row($d, $notes[$d->id], $inputs[$d->id], $requests->get($d->id, collect()), $alerts->has($d->id), $waiting, $off); }
         }
         return $rows;
     }
 
     /** @param Collection<int,Operation> $requests those of this domain that wait for staff */
-    private static function row(Domain $d, array $facts, Collection $requests, bool $alert, array $waiting, array $off): array
+    private static function row(Domain $d, array $facts, array $inputs, Collection $requests, bool $alert, array $waiting, array $off): array
     {
         $own = $requests->first(static fn (Operation $op): bool => !isset($waiting[$op->id]));
-        $cause = match (true) {
-            $facts['account'] === null => self::ACCOUNT_MISSING,
-            $own === null && (!$alert || isset($waiting[$facts['status']['request'] ?? 0])) => self::ACCOUNT_WAITS,
-            default => self::DOMAIN,
-        };
+        // A problem is left out only when the row of a request listed here, or of its account, says the same.
+        $domain = $alert ? DomainNote::problems($d, $facts, $inputs, static fn (?int $id): bool => $id !== null && (isset($waiting[$id]) || $requests->contains('id', $id))) : ['owner' => [], 'staff' => []];
+        $waits = $own === null && $domain['staff'] === [];
+        $cause = match (true) { $facts['account'] === null => self::ACCOUNT_MISSING, $waits => self::ACCOUNT_WAITS, default => self::DOMAIN };
         $op = $own ?? $requests->first();
-        // An alert can be about one of these requests, which says it better itself.
-        $says = $alert ? array_map(self::note(...), DomainNote::parts($d, $facts['note'], !$requests->contains('id', $facts['status']['request'] ?? 0))) : [];
-        [$paid, $free] = ($own === null ? $requests->take(1) : $requests->reject(static fn (Operation $op): bool => isset($waiting[$op->id])))
+        $says = array_map(self::note(...), [...$domain['owner'], ...$domain['staff']]);
+        [$paid, $free] = ($waits ? $requests->take(1) : $requests->reject(static fn (Operation $op): bool => isset($waiting[$op->id])))
             ->each(static fn (Operation $op) => $op->setRelation('domain', $d))->partition(static fn (Operation $op): bool => in_array($op->action, ['register', 'transfer', 'renew'], true));
         // Most serious first: an order the customer paid for, then the domain itself, then a change to it.
         $says = [...$paid->map(static fn (Operation $op): array => self::request($op, $off)), ...$says, ...$free->map(static fn (Operation $op): array => self::request($op, $off))];

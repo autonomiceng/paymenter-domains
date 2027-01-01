@@ -198,10 +198,11 @@ final class Reads
      * @return list<array{code:string,key:string,server:int,account:string,registrar:string,count:int,since:?int,url:string}> */
     public static function needsStaff(): array { return \Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffNeeds::read(); }
     /** The domains staff must act on now, each once: those with an open alert, and those with a registrar request that waits for staff.
-     * 'cause' is one of the FlaggedDomains constants: account_waits means that needsStaff() already has a row for it. 'problems' says
+     * 'cause' is one of the FlaggedDomains constants: account_waits means that needsStaff() already has a row for it, and that the domain needs nothing else. 'problems' says
      * what is wrong, in few words that can stand before the domain's name, and why if that adds something. The
-     * most serious comes first: paid requests, what the Domains list says about the domain, then its other requests. 'requests' are the ids that wait for staff, and 'url' opens the domain or its
-     * request. Like needsStaff() it reads saved rows only and asks for no staff grant: show it only to staff who can view domains.
+     * most serious comes first: paid requests, everything the domain itself needs, then its other requests. A problem is left out only when a request's row or needsStaff() says the same. 'requests' are the ids that wait for staff, and 'url' opens the domain or its
+     * request. It reads the whole shop, every customer's domains. Like needsStaff() it reads saved rows only and asks for no staff grant: show it
+     * only to staff who can view domains, and a customer's name only to staff who can view customers.
      * @return list<array{id:int,domain:string,service:?int,server:int,cause:string,problems:list<array{what:string,why:?string}>,requests:list<int>,url:string}> */
     public static function flaggedDomains(): array { return \Paymenter\Extensions\Servers\Domains\Staff\Alerts\FlaggedDomains::read(); }
 }
