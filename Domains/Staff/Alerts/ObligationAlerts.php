@@ -224,8 +224,9 @@ final class ObligationAlerts
      * the finished changes that can have corrected it. The rest of a domain's history stays in the database. @param list<int> $requests */
     public static function evidence(Builder $q,array $requests):void
     {
-        $q->whereIn('id',$requests)->orWhere(fn($q)=>$q->where('state','succeeded')->whereIn('action',array_keys(CorrectionProgress::SECTIONS))
-            ->whereIn('domain_id',Operation::select('domain_id')->whereIn('id',$requests)->where('action','register')->where('state','succeeded')));
+        // Plain ids, not a subquery: MariaDB then uses an index, or sees that nothing can match, instead of reading every request.
+        $registered=$requests?Operation::whereIn('id',$requests)->where('action','register')->where('state','succeeded')->pluck('domain_id')->all():[];
+        $q->whereIn('id',$requests)->orWhere(fn($q)=>$q->where('state','succeeded')->whereIn('action',array_keys(CorrectionProgress::SECTIONS))->whereIn('domain_id',$registered));
     }
     /** Existing detail-only cleanups that need additional encrypted evidence. Releases are already removed by open().
      * Anything we can't read stays live. $reads: as observation(). */
