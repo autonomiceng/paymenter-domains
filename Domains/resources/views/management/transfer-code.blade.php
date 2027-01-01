@@ -12,8 +12,7 @@
 <button type="submit" class="domains-btn domains-btn--primary">Save</button></form>
 @if ($domain->transfer['deadline'])<p>You can enter or change the auth code until {{ $domain->transfer['deadline'] }} or until we send the transfer, whichever comes first.</p>@endif
 @else
-@if ($domain->transfer['notice'] ?? null)<p>{{ trim($domain->transfer['notice']['title'].' '.$domain->transfer['notice']['body']) }}</p>
-@elseif ($domain->transfer['phase'] === 'pending')<p>Your current registrar may email the domain owner to approve the transfer. Most transfers finish within 5 to 7 days.</p>
+@if ($sent = \Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::sent($domain->transfer))<p>{{ $sent }}</p>
 @elseif ($domain->transfer['phase'] === 'review')<p>We’re checking your transfer.</p>
 @elseif ($domain->transfer['phase'] === 'setup_review')<p>Your updated details are awaiting review by our team. @include('domains::partials.contact-support', ['before' => 'Questions? ', 'after' => '.'])</p>
 @elseif ($domain->transfer['phase'] === 'cutoff' && $domain->setup['contacts'])<p>Your saved auth code stays in place. The deadline has passed, so this transfer is on hold. Our team will review any updated details.</p>

@@ -6,6 +6,7 @@ $transferEnvironment = Paymenter\Extensions\Servers\Domains\Data\Environment::Te
 $fixtureRetainedTransfer = true;
 require __DIR__.'/Support/transfer-completion-enom-fixture.php';
 require_once __DIR__.'/Support/fixture-cases.php';
+require_once __DIR__.'/Support/storefront.php';
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
@@ -76,6 +77,14 @@ $cases['overdue'] = static function () use (&$clock, &$registry, &$verifier, &$b
     $notice = Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::class;
     same(false, $notice::for($op, $now)['contact'] ?? true, 'A pending transfer with a scheduled check needs no support request');
     same(true, $notice::for($op, TransferPolling::cutoff($op))['contact'] ?? true, 'When automatic checks expire, support is available');
+    // The auth code page of a transfer under way says more than that it is pending.
+    storefrontViews();
+    $open = $op->fresh();
+    $open->policy = [...$p, 'reconciliation' => [...array_diff_key($p['reconciliation'], ['final_check' => 1, 'staff_alert' => 1]), 'reason' => 'transfer_pending']];
+    $open->state = 'pending';
+    $transfer = ['open' => false, 'received' => false, 'unchecked' => false, 'phase' => 'pending', 'notice' => $notice::for($open, TransferPolling::deadline($op) - 1)];
+    $page = trim(strip_tags(view('domains::management.transfer-code', ['domain' => (object) ['transfer' => $transfer, 'setup' => ['contacts' => false]]])->render()));
+    same(['info', false], [$transfer['notice']['tone'] ?? null, $page === $transfer['notice']['title']], 'The auth code page gives the customer more than the status');
     $budget = new AccountReadBudget($clock);
     for ($i=0; $i<AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT; $i++) {
         $token = $budget->acquire($binding, RequestOrigin::Background);
