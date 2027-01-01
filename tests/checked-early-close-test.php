@@ -86,7 +86,7 @@ $staffPage = static function (string $view, int $id) use ($staff, $user) {
     return $page;
 };
 $staffPage(ViewOperation::class, $op->id)->assertSee(StaffTime::at($close))->assertDontSee($dueDay);
-$by = static function (array $permissions, ?Operation $request = null) use ($op, $user): string {
+$by = static function (array $permissions, ?Operation $request = null) use ($op, $user): ?string {
     auth()->setUser(staffUser($permissions));
     $by = StaffReviewHistory::timeline(($request ?? $op)->fresh(), [])[0]['by'];
     auth()->setUser($user);
@@ -182,11 +182,15 @@ same([], $closures([$invoice->id]), 'The domain owner must also own the invoice'
 DB::rollBack();
 $form = $extra->operations()->where('invoice_id', $invoice->id)->sole();
 $names = [$by(['admin.domains.view'], $form)];
+$issue = new DateTimeImmutable($form->policy['calendar']['issue'].'T00:00:00Z');
 DB::beginTransaction();
-DB::table('domains_operations')->where('id', $form->id)->update(['created_at'=>$start->modify('+15 days')]);
-$names[] = $by(['admin.domains.view'], $form);
+// East of UTC the issue day begins up to 14 hours earlier, so billing may have made the second one.
+foreach (['-15 hours', '-13 hours', '+1 hour'] as $from) {
+    DB::table('domains_operations')->where('id', $form->id)->update(['created_at'=>$issue->modify($from)]);
+    $names[] = $by(['admin.domains.view'], $form);
+}
 DB::rollBack();
-same(['Customer #'.$user->id, 'System'], $names, 'A renewal from the Renew dialog names its customer. One created on its issue day was billed by the system');
+same(['Customer #'.$user->id, 'Customer #'.$user->id, null, null], $names, 'History names the customer only for a renewal that billing could not have made');
 echo 'Early renewal queries: '.json_encode([$one, $many])."\n";
 DB::table('domains_domains')->where('id', $extra->id)->update(['provider_expires_at'=>null]);
 $requests()->assertSee(StaffTime::day($invoice->due_at->format('Y-m-d')));

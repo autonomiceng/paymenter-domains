@@ -68,7 +68,7 @@ final class RequestRows
     }
     /** History rows, newest first, as rail steps. A step shows only its own outcome, as an event named by a status word
      * ("Completed"). The request's current word stays at the top of the page, never on its newest event.
-     * @param list<array{time:?string,event:string,sub:?string,by:string}> $rows */
+     * @param list<array{time:?string,event:string,sub:?string,by:?string}> $rows */
     public static function trace(array $rows): Trace
     {
         $trace = Trace::make(Reader::Staff);

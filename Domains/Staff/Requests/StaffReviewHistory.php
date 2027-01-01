@@ -99,13 +99,14 @@ final class StaffReviewHistory
         usort($keyed,fn(array $a,array $b)=>$a[0]<=>$b[0]);
         return array_column($keyed,1);
     }
-    /** Who started the request, as DomainHistory names them. System for one that billing or the account's own rule created. */
-    private static function creator(Operation $op): string
+    /** Who started the request, as DomainHistory names them. Null when nothing saved proves it: billing and the owner's Renew form leave the same record. */
+    private static function creator(Operation $op): ?string
     {
+        if (isset($op->policy['account_complimentary'])) { return null; }
         $payer=$op->policy['renewal']['user_id']??null; $issue=$op->policy['calendar']['issue']??null; $id=$op->authorized_by;
-        // Billing issues nothing before the issue day, so the owner ordered an earlier renewal.
-        if ($id===null&&$op->funding_basis==='paid_invoice'&&$issue!==null&&$op->created_at&&!BillingCalendar::reached($issue,$op->created_at->toImmutable()->utc())) { $id=$payer; }
-        if ($id===null||isset($op->policy['account_complimentary'])) { return 'System'; }
+        // Billing waits for the issue day in the shop's zone. Before it has begun in any zone (UTC+14 is first), only the owner can have ordered.
+        if ($id===null&&$op->funding_basis==='paid_invoice'&&$issue!==null&&$op->created_at&&!BillingCalendar::reached($issue,$op->created_at->toImmutable()->utc()->addHours(14))) { $id=$payer; }
+        if ($id===null) { return null; }
         $id=(int)$id;
         $owner=$op->funding_basis==='paid_invoice'?$payer===$id:($op->policy['management']['reason']??null)==='owner_request';
         if ($owner&&!Staff::canViewCustomers()) { return Staff::customerNumber($id); }
