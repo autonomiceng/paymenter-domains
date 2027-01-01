@@ -29,7 +29,7 @@ final class SettingsCatalogue
     public static function followers(): int
     {
         $catalogue=StaffCatalogue::routed();$names=[];
-        if($catalogue!==null){TldFacts::bound(Tld::query())->chunkById(500,static function($rows)use($catalogue,&$names):void {
+        if($catalogue!==null){TldFacts::bound(Tld::query())->chunkById(StaffCatalogue::SALES_BATCH,static function($rows)use($catalogue,&$names):void {
             $sold=array_flip($catalogue->saleIds($rows));
             foreach($rows as $t){if(isset($sold[(int)$t->id])&&$catalogue->own($t)===false){$names[$t->tld]=true;}}
         });}

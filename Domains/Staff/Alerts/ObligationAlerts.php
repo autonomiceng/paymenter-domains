@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Alerts;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionPaymentReviews;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationTerminalProof, RegistrarCheck, SavedReconciliation};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -16,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalRetries};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementCorrections, ManagementEvidence};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{CorrectionProgress, ManagementCorrections, ManagementEvidence};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
@@ -218,6 +219,13 @@ final class ObligationAlerts
             &&(TransferPolling::expected($op)||$first)&&$now<TransferPolling::deadline($op)
             &&!SavedReconciliation::readFailed($op)&&$read>$now-self::READ_STALE_SECONDS
             &&(SavedReconciliation::transferStatus($op)==='pending'||$first);
+    }
+    /** Narrows a request query to what outdated() reads of its $operations: the alerts' own requests, and for a completed registration
+     * the finished changes that can have corrected it. The rest of a domain's history stays in the database. @param list<int> $requests */
+    public static function evidence(Builder $q,array $requests):void
+    {
+        $q->whereIn('id',$requests)->orWhere(fn($q)=>$q->where('state','succeeded')->whereIn('action',array_keys(CorrectionProgress::SECTIONS))
+            ->whereIn('domain_id',Operation::select('domain_id')->whereIn('id',$requests)->where('action','register')->where('state','succeeded')));
     }
     /** Existing detail-only cleanups that need additional encrypted evidence. Releases are already removed by open().
      * Anything we can't read stays live. $reads: as observation(). */

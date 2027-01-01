@@ -25,6 +25,8 @@ final class StaffCatalogue
     public static function routed(): ?self { return CallerRouting::resolve(self::class); }
     /** Staff stops that Start selling can lift. */
     public const ACCOUNT_BATCH = 350;
+    /** Endings whose offers a sales summary loads at once. Each can bring about twenty price rows, so the batch bounds the memory. */
+    public const SALES_BATCH = 100;
     public const STARTS=['staff_stopped','staff_term_stopped','renewal_stopped'];
     public function __construct(private readonly CallerPorts $ports,private readonly Clock $clock,private readonly ?OfferWork $work=null,private readonly ?\Closure $readable=null) {}
     public function readable(AccountBinding $b,bool $requireFeed=true): bool
@@ -174,7 +176,7 @@ final class StaffCatalogue
     }
     public function fee(int $server): array
     {Staff::requireView();return CardFee::read();}
-    /** Sale filtering needs eligibility only, not page prices, queue history or holder counts.
+    /** Sale filtering needs eligibility only, not page prices, queue history or holder counts. Each ending is reduced to that as it is evaluated.
      * Each load is capped at the reader's 500 identities. Results live in the caller's request only. */
     public function saleIds(Collection $tlds): array
     {
@@ -182,12 +184,14 @@ final class StaffCatalogue
         if($tlds->isEmpty()){return [];}
         $accounts=Account::whereIn('server_id',$tlds->pluck('server_id'))->get()->keyBy('server_id');$queries=[];
         foreach($tlds->groupBy('server_id')as$server=>$rows){$queries[]=new Query(AccountBindings::binding($accounts[$server]),$rows->pluck('tld')->all(),'register');}
-        $loaded=$this->ports->displayBatch($queries, Context::Staff);$offers=[];
-        foreach($queries as$i=>$q){foreach($loaded[$i]as$name=>$rows){$offers[$q->binding->serverId.':'.$name]=$rows;}}
+        $byIdentity=$tlds->keyBy(static fn(Tld $t)=>$t->server_id.':'.$t->tld);$sold=[];
+        $this->ports->displayBatch($queries,Context::Staff,static function(AccountBinding $b,string $name,array $offers)use($byIdentity,&$sold):void {
+            $key=$b->serverId.':'.$name;$sold[$key]=in_array(true,self::storefront($byIdentity[$key],$offers),true);
+        });
         $ids=[];$once=[];
-        foreach($tlds as$t){
+        foreach($byIdentity as $key=>$t){
             try{self::ruleOnce($t,$once);}catch(\Throwable){continue;}
-            if(in_array(true,self::storefront($t,$offers[$t->server_id.':'.$t->tld]??[]),true)){$ids[]=(int)$t->id;}
+            if($sold[$key]){$ids[]=(int)$t->id;}
         }
         return $ids;
     }
@@ -207,12 +211,12 @@ final class StaffCatalogue
     {
         $sales = [];
         Tld::where('server_id', $binding->serverId)->where('account_fingerprint', $binding->fingerprint)
-            ->chunkById(self::ACCOUNT_BATCH, function ($rows) use (&$sales): void {
+            ->chunkById(self::SALES_BATCH, function ($rows) use (&$sales): void {
                 $sales += $this->accountSales($rows);
             });
         return $sales;
     }
-    /** Account-wide summaries only need the sales decisions and can use a full offer batch. */
+    /** Account-wide summaries only need the sales decisions. The caller loads SALES_BATCH endings at a time. */
     public function accountSales(Collection $tlds): array
     {
         return (new Snapshots($this->ports, $this->clock))->load($tlds, Staff::requireView(), salesOnly: true);

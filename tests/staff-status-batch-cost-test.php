@@ -117,7 +117,7 @@ same(200,$page()->count(),'Fixture: one batch of 200 domains');
 // Queries, what the read gave, and how many read a contact step.
 $count=static function(Closure $run): array {
     DB::flushQueryLog(); DB::enableQueryLog();
-    try { $out=$run(); $log=DB::getQueryLog(); return [count($log),$out,count(array_filter($log,fn(array $q)=>in_array('contact_profile',$q['bindings'],true)))]; }
+    try { $out=$run(); $log=DB::getQueryLog(); return [count($log),$out,count(array_filter($log,fn(array $q)=>in_array('contact_profile',$q['bindings'],true)&&!str_contains($q['query'],'has_acquisition_step')))]; }
     finally { DB::disableQueryLog(); DB::flushQueryLog(); }
 };
 // As DomainQueries reads it: the page's inputs once, then each domain's status.
@@ -228,7 +228,7 @@ same([],array_keys(array_filter($causes,fn(Domain $d)=>!isset($expected[$d->id])
 same([],array_intersect($ids($quiet),array_keys($expected)),'Fixture: resolved requests need no one');
 same($expected,$listed,'The staff list names the same domains as individual reads');
 same($expected,DomainQueries::alerting(Domain::query())->orderBy('id')->pluck('domain','id')->all(),'The count names the same domains as individual reads');
-// Two hundred more healthy domains, each with replaced sync work of an earlier phase, get one more page of reads and none of their requests is loaded.
+// Two hundred more healthy domains, each with replaced sync work of an earlier phase, get two more pages of reads and none of their requests is loaded.
 $loaded=0; app('events')->listen('eloquent.retrieved: '.Operation::class,static function() use (&$loaded): void { $loaded++; });
 // Every opened saved read is counted: a model opens an encrypted field once, and again only once it holds another text.
 $opened=new class(app('encrypter')->getKey(),config('app.cipher')) extends Illuminate\Encryption\Encrypter {
@@ -241,9 +241,24 @@ $before=$alerts();
 for ($i=0;$i<200;$i++) { $healthy=$domain('z','active','transfer','succeeded'); $stopped($healthy,'superseded',['phase'=>'earlier']); }
 $after=$alerts();
 same([$before[1],$before[2]],[$after[1],$after[2]],'Healthy domains load no requests for the count: '.json_encode([$before,$after]));
-expect($after[0]-$before[0]<=3,'Healthy domains add one page of reads: '.json_encode([$before,$after]));
+expect($after[0]-$before[0]<=2*3,'Healthy domains add one page of reads for each hundred: '.json_encode([$before,$after]));
 same(200,$after[3]-$before[3],'The count opens each healthy domain\'s saved read once: '.json_encode([$before,$after]));
 echo 'Alert count queries, alerts and loaded requests: '.json_encode([$before,$after])."\n";
+// 150 domains whose alert names a held request, each after twenty finished changes. The count holds one batch of domains, and no finished change.
+$flagged=Domain::where('domain','like','batch-z-%')->orderBy('id')->limit(150)->get();
+$row=static fn(Domain $d,string $key,string $state)=>['domain_id'=>$d->id,'service_id'=>$d->service_id,'operation_key'=>$key,'action'=>'nameservers','state'=>$state]+array_diff_key($queued->operations()->firstOrFail()->getAttributes(),['id'=>1]);
+$rows=[]; foreach ($flagged as $d) { for ($i=0;$i<20;$i++) { $rows[]=$row($d,'finished-'.$d->id.'-'.$i,'succeeded'); } $rows[]=$row($d,'stuck-'.$d->id,'held'); }
+foreach (array_chunk($rows,300) as $some) { DB::table('domains_operations')->insert($some); }
+$stuck=DB::table('domains_operations')->where('operation_key','like','stuck-%')->pluck('id','domain_id');
+foreach ($flagged as $d) { ObligationAlerts::record($d,'operation_review',$instant->getTimestamp(),(int)$stuck[$d->id]); }
+unset($rows,$d);
+$alive=new WeakMap; $most=$finished=0;
+app('events')->listen('eloquent.retrieved: '.Domain::class,static function(string|Domain $d,array $with=[])use($alive,&$most):void { $alive[$d instanceof Domain?$d:$with[0]]=true; $most=max($most,count($alive)); });
+Operation::retrieved(static function(Operation $op)use(&$finished):void { if (str_starts_with($op->operation_key,'finished-')) { $finished++; } });
+$named=DomainQueries::alerting(Domain::query())->pluck('id')->map(intval(...))->all();
+same([],array_diff($ids($flagged->all()),$named),'Every domain with a held request is counted');
+expect($most<=100,'The count holds at most one batch of domains at once, actual: '.$most);
+same(0,$finished,'The count leaves finished changes in the database');
 // However often a page reads a saved field, it is opened once; a changed or refreshed field reads its new text.
 $saved=static fn(string $probe)=>DB::table('domains_domains')->where('id',$queued->id)->update(['observation'=>Domain::currentEncrypter()->encrypt(json_encode(['probe'=>$probe]),false)]);
 $saved('first'); $read=Domain::findOrFail($queued->id); $opened->times=0;
