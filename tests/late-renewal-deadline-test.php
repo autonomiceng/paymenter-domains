@@ -61,6 +61,13 @@ foreach(['on','unknown','refused','claimed'] as $case){
         $wake(['held','registrar_refused_account','paid',true,1,0,1],'The payment stays on hold until staff decide: '.$case);
         same([false,true,'refund'],[...array_map(fn(string $action):bool=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers::relevant($action,$dop->fresh()),['release','refund']),
             \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestNotice::for($dop->fresh())['action']??null],'Only Cancel and refund is left');
+        if($case==='refused'){
+            // The saved registrar read stops opening while staff have the review open. That review is out of date, and a new one refunds.
+            $review=\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::class;$ticket=$review::ticket($late->id,$dead->id,$dop->id,'refund',$review::stamp($dop->fresh(),$dead->fresh()),$clock);
+            \Illuminate\Support\Facades\DB::table('domains_domains')->where('id',$dead->id)->update(['observation'=>'not-encrypted']);
+            try{(new \Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations($clock))->run($late,$dead->id,$dop->id,'refund',$ticket,'Synthetic refused order');$stale=null;}catch(\DomainException $e){$stale=$e->getMessage();}
+            same([$review::CHANGED,'held','paid'],[$stale,$dop->fresh()->state,$dinv->fresh()->status],'A review opened before the registrar read changed is refused');
+        }
         same(['rejected',PricingRule::minor($dop->amount)],$cancelAndRefund($late,$dop,$clock),'Cancel and refund returns the payment once');
         continue;
     }

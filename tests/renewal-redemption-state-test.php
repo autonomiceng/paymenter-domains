@@ -96,7 +96,11 @@ $read=static fn(?string $raw=null)=>DB::table('domains_domains')->where('id',$d-
 $stop=$payCheck->stop($invoice->fresh());
 same(['needs_review','Under review','This renewal is under review. Open a ticket for help.'],[$stop['why']??null,$stop['short']??null,$stop['text']??null],'An unreadable registrar read holds the payment');
 $pay('credit')->assertDispatched('notify',fn($event,$sent)=>str_contains(json_encode($sent),$stop['text']))->assertNoRedirect();
-same(['pending',500.0,$stop,null],[$invoice->fresh()->status,(float)Credit::where('user_id',$user->id)->value('amount'),$payCheck->held($invoice->fresh()),Reads::renewalPayment((int)$invoice->id,(int)$user->id)],'No money moves, and the invoice page gets the reason and no payment date');$read($raw);
+same(['pending',500.0,$stop,null],[$invoice->fresh()->status,(float)Credit::where('user_id',$user->id)->value('amount'),$payCheck->held($invoice->fresh()),Reads::renewalPayment((int)$invoice->id,(int)$user->id)],'No money moves, and the invoice page gets the reason and no payment date');
+same(['pending',null],[$slots()['invoice']['state']??null,$slots()['invoice']['url']??null],'The domain page offers no payment either');
+DB::table('invoice_transactions')->insert(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'processing','created_at'=>now(),'updated_at'=>now()]);
+same(['processing',route('invoices.show',$invoice)],[$slots()['invoice']['state']??null,$slots()['invoice']['url']??null],'A payment on its way keeps its link');
+DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();$read($raw);
 $d->fresh()->forceFill(['observation'=>$renewable])->saveQuietly();$inRedemption($d->fresh());
 try{$billing->invoice($d->id,$user,1);$refused=null;}catch(RenewalRefused $refused){}
 // A second line on the invoice changes nothing: the held domain stops the whole payment.

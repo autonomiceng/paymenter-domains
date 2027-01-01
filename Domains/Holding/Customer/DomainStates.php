@@ -97,8 +97,10 @@ final class DomainStates
         if (!$invoice || !self::current($op, $d)) { return []; }
         $cycle ??= self::readCycle($d, $in, $now); $read = $cycle['current'] ?? $cycle['retained'] ?? null;
         $status = $read ? $read['status'] ?? ($in->paymentProcessing($invoice) ? 'processing' : 'pending') : null;
-        // A damaged registrar read leaves an unpaid renewal under review above. A paid or closed one keeps its link.
-        $action = !in_array(self::hold($d, $now), [null, 'needs_review'], true) || ($status === 'pending' && self::latePaused($op)) ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
+        $hold = self::hold($d, $now);
+        // An unreadable registrar read only stops a payment. An invoice that is paid, being paid or closed keeps its link.
+        $held = $status === 'pending' ? $hold !== null || self::latePaused($op) : !in_array($hold, [null, 'needs_review'], true);
+        $action = $held ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
         return ['id' => (int) $invoice->id, 'name' => ($link = \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::invoiceLink($invoice))[0], 'url' => $link[1], 'paid' => $invoice->status === 'paid', 'status' => $status,
             'open' => $invoice->status === 'pending' && !in_array($op->state, RequestStatus::FINISHED, true),
             ...($action === 'pay' ? self::paymentDates($op, $d, $now, fn() => $in->canRetireUnpaid($d, $op)) : ['last_payment' => null]),
