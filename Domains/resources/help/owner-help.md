@@ -1,13 +1,11 @@
 # Domain help
 
-History shows confirmed changes.
-
 ## Nameservers
 
 Nameservers decide where your website and email are hosted. Your DNS provider or hosting company tells you which nameservers to use.
 
 - Enter at least 2 hostnames, one per line, such as ns1.example.com.
-- Changes can take up to 48 hours to reach everyone.
+- Changes usually reach everyone within 48 hours.
 
 If the new nameservers aren't set up for your domain, your website and email can stop working until you fix them or switch back.
 
@@ -25,6 +23,7 @@ DNS records point your domain to your website, email and other services. You can
 
 - Use @ for the domain itself, and a name like www for a subdomain.
 - Alias (CNAME) and mail (MX) targets end with a dot, such as mail.example.com.
+- Changes, including forwarding, usually reach everyone within 48 hours.
 - For SRV records, enter the service without the leading underscore, such as sip. The target ends with a dot.
 
 Deleting or changing records that your website or email use can stop them working.

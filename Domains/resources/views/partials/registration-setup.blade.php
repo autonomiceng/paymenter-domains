@@ -1,6 +1,5 @@
 @if ($domain->setup['contacts'])
 <h2 class="domains-h2">Update your details</h2>
-<p>The registry needs a full address and phone number for the domain owner.</p>
 <form method="POST" action="{{ $domain->actions['contactsSave'] }}" class="domains-owner-form">
 @include('domains::partials.form-key', ['action' => 'recovery'])
 @include('domains::partials.contact', ['prefix'=>'contact', 'values'=>$recoveryContact??[], 'limits'=>$recoveryLimits??null, 'stateRequired'=>$recoveryStateRequired??false])

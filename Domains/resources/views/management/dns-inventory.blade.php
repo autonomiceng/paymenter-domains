@@ -22,6 +22,6 @@ $mixed=count(array_filter($inventory,$readOnly))>0 && count(array_filter($invent
 @endforeach
 </tbody></table></div>
 @if (empty($section['unavailable']) && array_filter($inventory, $readOnly))
-<p class="domains-hint">@unless ($mixed)Read from the registrar. @endunless@include('domains::partials.contact-support', ['before' => 'To change '.($mixed ? 'one' : 'a record').', ', 'supportLabel' => 'contact support', 'after' => '.'])</p>
+<p class="domains-hint">@include('domains::partials.contact-support', ['before' => 'To change '.($mixed ? 'one' : 'a record').', ', 'supportLabel' => 'contact support', 'after' => '.'])</p>
 @endif
 @endif

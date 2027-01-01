@@ -130,7 +130,7 @@ class RegistrarAccount extends DetailPage
     {
         $failing = count($this->checks()['failing']);$head = $this->accountHead();
         $waits = in_array($this->headState(), [State::SearchPaused, State::CallsPaused], true);
-        if ($waits) { $head->link('API calls', '#domains-panel-content-sheet-api-row-api-calls', phone: true); }
+        if ($waits) { $head->link('API calls', RegistrarFacts::CALLS_ROW, phone: true); }
         return $failing === 0 ? $head
             : $head->link('Review '.$failing.' '.($failing === 1 ? 'check' : 'checks'), '#content.system_checks', phone: true, beside: $waits);
     }

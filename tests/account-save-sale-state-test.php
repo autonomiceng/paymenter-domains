@@ -45,11 +45,12 @@ $probe=new ReflectionProperty(CallerRouting::class,'probe');
 $staff=static function(Closure $read)use($probe,$ports,$clock){$probe->setValue(null,[StaffCatalogue::class=>new StaffCatalogue($ports,$clock)]);try{return $read();}finally{$probe->setValue(null,null);}};
 same('Active',$staff(fn()=>RegistrarFacts::status($server,$account()))['label'],'An account that sells .com reads Active');
 // The Registrars list reads this status too: search that waits for the daily limit is never Active.
+app()->instance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class,$storefront);
 $calls=DB::table('domains_enom_live_calls');$had=$calls->clone()->get()->map(static fn($row):array=>(array)$row)->all();
 \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::admit(\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,$account()->stable_identity,'Check',\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Staff);
 $limit=RegistrarFacts::usage($account())['limit'];$calls->clone()->update(['used'=>intdiv($limit,2)]);
 same(\Paymenter\Extensions\Servers\Domains\Presentation\State::SearchPaused,RegistrarFacts::state($staff(fn()=>RegistrarFacts::status($server,$account()))),'A paused search shows in the list');
-$calls->clone()->delete();$calls->clone()->insert($had);
+$calls->clone()->delete();$calls->clone()->insert($had);app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);
 
 // Saving the same freshness changes nothing customers see.
 $revision=$com->fresh()->catalogue_revision;

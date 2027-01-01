@@ -199,6 +199,11 @@ final class RecordFamilies
         } catch (\Throwable $error) { UnexpectedError::log($error,'hosting actions',$hosting->id); }
         return null;
     }
+    /** Whether the staff records head says when the next read is ($state: read()). A read that is scheduled as usual has no line there. */
+    public static function saysNextRead(array $state): bool
+    {
+        return !($state['cancelled_without_records']??false)&&(($state['not_at_registrar']??null)!==null||($state['read_queued']??false)||($state['next_read']??$state['read_retry_at']??null)===null);
+    }
     public static function read(Domain $d,\DateTimeImmutable $now): array
     {
         $readable=true;

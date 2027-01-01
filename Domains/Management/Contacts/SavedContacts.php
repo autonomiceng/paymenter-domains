@@ -47,7 +47,7 @@ final class SavedContacts
     public static function incompleteContacts(Domain $d): ?array
     {
         $profile = Profiles::of($d->registrar_key);
-        $blank = static function (?array $records) use ($profile): array {
+        $blank = static function (mixed $records) use ($profile): array {
             $facts = $records['settings']['contacts']['facts'] ?? []; $missing = [];
             foreach ($profile ? $facts['contacts'] ?? [] : [] as $role => $contact) {
                 if (is_array($contact) && ($facts['collected'][$role] ?? false) && ($fields = ContactDetails::blank($profile, $contact))) { $missing[$role] = $fields; }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Retention;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,DnsReader};
 use Paymenter\Extensions\Servers\Domains\Dns\{QuotaDnsReader,RegistryContext};
@@ -47,8 +48,10 @@ final class DepartureChecks
         return !isset($check['registry'])?['safe_code'=>'departure_registry','due_at'=>$now]:
             ['safe_code'=>empty($check['rechecked'])?'departure_recheck':'domain_not_in_account','due_at'=>($check['at']??$now)+86400];
     }
+    /** When the check began is saved data. If nobody can read it, the departure still needs a review. */
     public static function attention(Domain $d,int $now): array
-    { return ['state'=>$now>=($d->observation['departure_check']['at']??$now)+172800?'delayed':'needs_review','expiry'=>$d->provider_expires_at?->format('Y-m-d')]; }
+    { try{$since=$d->observation['departure_check']['at']??$now;}catch(DecryptException){$since=$now;}
+        return ['state'=>$now>=$since+172800?'delayed':'needs_review','expiry'=>$d->provider_expires_at?->format('Y-m-d')]; }
     public const DNS_SAVE_STOPPED='Your DNS changes were not saved. This domain has moved to another registrar.';
     public static function dnsNote(Domain $d): ?string
     {

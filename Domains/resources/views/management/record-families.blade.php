@@ -3,7 +3,6 @@
 @if ($notYet)
 <p class="domains-hint">No registrar records yet. They are read once the {{ $notYet === 'transfer' ? 'transfer finishes' : 'registration is confirmed' }}.</p>
 @else
-@if ($recordFamilies['stale'] && ($readScheduling ?? true) && !$staff)<p class="domains-hint">Waiting for a registrar update.</p>@endif
 @if (!$summarised && $recordFamilies['at'])<p class="domains-hint" data-read-time>Last read: @include('domains::partials.moment', ['at'=>$recordFamilies['at']])</p>@endif
 @if ($staff && !$summarised && $recordFamilies['failed_family'])<p class="domains-hint">Last read failed for {{ collect($recordFamilies['rows'])->firstWhere('kind', $recordFamilies['failed_family'])['label'] ?? $recordFamilies['failed_family'] }}. {{ $recordFamilies['staff_hold'] }}</p>@endif
 @if ($staff && !$summarised && ($readScheduling ?? true) && !($recordFamilies['cancelled_without_records'] ?? false))
@@ -11,7 +10,7 @@
 <p class="domains-hint">Registrar read due @include('domains::partials.moment', ['at'=>gmdate(DATE_ATOM, $recordFamilies['next_read'])]).</p>
 @elseif ($departure ?? false)
 @if ($recordFamilies['read_failed_at'])<p class="domains-hint">Last failure: @include('domains::partials.moment', ['at'=>$recordFamilies['read_failed_at']])</p>@endif
-@elseif (($recordFamilies['read_queued'] ?? false) || ($recordFamilies['next_read'] ?? $recordFamilies['read_retry_at'] ?? null) === null)
+@elseif (\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::saysNextRead($recordFamilies))
 {{-- A read that is scheduled as usual needs no line; one that waits, stopped or is not queued says so. --}}
 <p class="domains-hint">Next read: @if ($recordFamilies['read_queued'] ?? false)Waiting its turn in the account’s read queue, due since @include('domains::partials.moment', ['at'=>gmdate(DATE_ATOM, $recordFamilies['next_read'])]).@elseif ($recordFamilies['read_stopped'] && $recordFamilies['read_code'] === 'domain_not_in_account')None until the domain is in this account. @if ($recordFamilies['read_failed_at'])Last failure: @include('domains::partials.moment', ['at'=>$recordFamilies['read_failed_at']])@endif @elseif ($recordFamilies['read_stopped'])Stopped{{ $recordFamilies['read_attempts'] >= 1 ? ' after '.$recordFamilies['read_attempts'].' '.($recordFamilies['read_attempts'] === 1 ? 'attempt' : 'attempts') : '' }}.@if ($recordFamilies['read_code'] && $recordFamilies['read_cause'] !== \Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::STOPPED_CAUSE) {{ $recordFamilies['read_cause'] }}@endif @if ($recordFamilies['read_failed_at'])Last failure: @include('domains::partials.moment', ['at'=>$recordFamilies['read_failed_at']])@endif @else No read queued. The domain must be active and its registrar read setup enabled.@endif</p>
 @endif

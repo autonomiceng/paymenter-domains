@@ -108,6 +108,6 @@ final class DsState
         $sealed=$op->managementAttempt()?->sealed()??false;
         if(!$sealed){return ['state'=>'Waiting','tone'=>'info','text'=>$staff?'Waiting for the registrar DS check. Nothing was sent. Check request #'.$op->id.'.':'Waiting for the DS check. Nothing was sent.'];}
         $slow=$op->created_at&&$op->created_at->getTimestamp()<=now()->getTimestamp()-30;
-        return ['state'=>'Checking the result…','tone'=>'info','text'=>$staff?($slow?'Taking longer than usual. ':'Dispatch has not been confirmed. ').'Waiting for an independent registrar read. Check request #'.$op->id.'.':($slow?'Taking longer than usual.':'We’re checking this change with the registrar.')];
+        return ['state'=>'Checking the result…','tone'=>'info','text'=>$staff?($slow?'Taking longer than usual. ':'Dispatch has not been confirmed. ').'Waiting for an independent registrar read. Check request #'.$op->id.'.':'We’re checking this change with the registrar.'];
     }
 }

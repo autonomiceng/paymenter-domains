@@ -101,6 +101,11 @@ $rejected=DomainDecisions::for($active->fresh());
 foreach(['In registrar account','Registrar auto-renew'] as $label){same([null,'Fills in by itself within a day'],[$rejected[$label]['value'],$rejected[$label]['sub']],'Facts from a former assignment are rejected for '.$label);}
 same(null,$rejected['Transfer lock']['value'],'A transfer lock from a former assignment is rejected');
 $active->fresh()->update(['observation'=>$factObservation]);
+// Until the first read, the page says once when that is, and each field it covers only that it is not read yet.
+$synced=$active->fresh()->last_synced_at;$active->fresh()->update(['observation'=>$saved,'last_synced_at'=>null]);
+$unreadPage=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html();
+same([true,true],[substr_count($unreadPage,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::fills('within a day'))<=1,substr_count($unreadPage,\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet->label())>1],'The first read is announced once');
+$active->fresh()->update(['observation'=>$factObservation,'last_synced_at'=>$synced]);
 // A later core save without nameservers keeps the last confirmed ones.
 $core=$active->fresh()->observation;unset($core['followup']);$active->fresh()->update(['observation'=>$core]);
 $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$active->server_id)->firstOrFail());

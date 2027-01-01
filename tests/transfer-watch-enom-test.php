@@ -6,6 +6,7 @@ $transferEnvironment = Paymenter\Extensions\Servers\Domains\Data\Environment::Te
 $fixtureRetainedTransfer = true;
 require __DIR__.'/Support/transfer-completion-enom-fixture.php';
 require_once __DIR__.'/Support/fixture-cases.php';
+require_once __DIR__.'/Support/storefront.php';
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
@@ -76,6 +77,25 @@ $cases['overdue'] = static function () use (&$clock, &$registry, &$verifier, &$b
     $notice = Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::class;
     same(false, $notice::for($op, $now)['contact'] ?? true, 'A pending transfer with a scheduled check needs no support request');
     same(true, $notice::for($op, TransferPolling::cutoff($op))['contact'] ?? true, 'When automatic checks expire, support is available');
+    // The auth code page of a transfer under way says more than that it is pending.
+    storefrontViews();
+    $open = $op->fresh();
+    $open->policy = [...$p, 'reconciliation' => [...array_diff_key($p['reconciliation'], ['final_check' => 1, 'staff_alert' => 1]), 'reason' => 'transfer_pending']];
+    $open->state = 'pending';
+    $transfer = ['open' => false, 'received' => false, 'unchecked' => false, 'phase' => 'pending', 'notice' => $notice::for($open, TransferPolling::deadline($op) - 1)];
+    // The page's own text. What the notice says for each answer comes from the product, so the words may change.
+    $page = static fn (array $transfer): string => html_entity_decode(strip_tags(view('domains::management.transfer-code', ['domain' => (object) ['transfer' => $transfer, 'setup' => ['contacts' => false]]])->render()), ENT_QUOTES);
+    $asks = static fn (bool $approval): string => $notice::sent([...$transfer, 'notice' => [...$transfer['notice'], 'approval' => $approval]]);
+    $shows = static fn (array $transfer): array => [str_contains($page($transfer), $asks(true)), str_contains($page($transfer), $asks(false))];
+    expect($asks(true) !== $asks(false), 'The notice says whether the owner must approve');
+    same(['info', true, [true, false]], [$transfer['notice']['tone'] ?? null, $transfer['notice']['approval'] ?? null, $shows($transfer)], 'The auth code page asks for the approval of a transfer under way');
+    // The owner's approval is asked for only once the registrar has the transfer under way.
+    $waiting = clone $open;
+    $waiting->policy = [...$open->policy, 'reconciliation' => [...array_diff_key($open->policy['reconciliation'], ['transfer_status' => 1]), 'reason' => 'transfer_read_deferred']];
+    $unread = $notice::for($waiting, TransferPolling::deadline($op) - 1);
+    same([false, [false, true]], [$unread['approval'] ?? null, $shows([...$transfer, 'notice' => $unread])], 'A transfer that is not confirmed asks for no approval');
+    $sending = [...$transfer, 'notice' => null];
+    same([true, [false, false]], [str_contains($page($sending), $notice::sent($sending)), $shows($sending)], 'A transfer that is being sent says so and asks for no approval');
     $budget = new AccountReadBudget($clock);
     for ($i=0; $i<AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT; $i++) {
         $token = $budget->acquire($binding, RequestOrigin::Background);

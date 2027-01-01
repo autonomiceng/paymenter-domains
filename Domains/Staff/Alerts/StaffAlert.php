@@ -8,15 +8,15 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** Native inbox delivery with optional retained episode receipts per recipient.
  * A notice is a title, one short fact and a link to the page that shows the next step. Steps, ids and
- * provider text stay on that page. $permission must let every recipient open the link. */
+ * provider text stay on that page. $permission must let every recipient open the link. $place: the row it lands on, as `#id`. */
 final class StaffAlert
 {
-    public static function send(string $title,string $body,string $route,string $permission=Staff::VIEW,?string $deliveryKey=null,array $parameters=[]): bool
+    public static function send(string $title,string $body,string $route,string $permission=Staff::VIEW,?string $deliveryKey=null,array $parameters=[],string $place=''): bool
     {
         // Check once per alert, never once per recipient. Older/absent native inboxes stay silent.
         if (!class_exists(Notification::class) || !Schema::hasTable('notifications')
             || !Schema::hasColumns('notifications',['user_id','title','body','url','created_at','updated_at'])) { return false; }
-        $url=Route::has($route)?route($route,$parameters):null;
+        $url=Route::has($route)?route($route,$parameters).$place:null;
         $complete=true;
         foreach (User::whereHas('role')->with('role')->lazyById(100) as $staff) {
             if (Staff::allows($staff,$permission)) {

@@ -2,7 +2,7 @@
 @php
     $on = $domain->autoRenew ? $domain->autoRenew['enabled'] : $domain->renewal !== 'Off';
     $sheet ??= \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($domain, $support ?? null);
-    $line = \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::ownerLine($domain, $on, $sheet, $support ?? null);
+    $line = \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::ownerLine($domain, $on, $sheet, ($ticketShown ?? false) && !$domain->renewalMissing ? null : $support ?? null);
     [$before, $after] = $line['link'] === null ? [$line['text'], ''] : explode($line['link'], $line['text'], 2);
     $action = $sheet->action('auto_renew');
     $plain = \Paymenter\Extensions\Servers\Domains\Presentation\Plain::class;
@@ -10,7 +10,7 @@
 <x-domains::customer.settings-row id="auto-renew" label="Auto-renew" :help="true" :opens="$action">
 <span class="domains-row__v">{{ $on && $domain->renewalPaused ? \Paymenter\Extensions\Servers\Domains\Presentation\State::Paused->label() : \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::plain($on ? $plain::On : $plain::Off) }}
 @if ($line['text'] !== '')<span class="domains-sub">{{ $before }}@if ($line['link'] !== null)<a class="domains-a domains-nowrap" href="{{ $line['url'] ?? $domain->actions['autoPay'] }}">{{ $line['link'] }}</a>@endif{{ $after }}</span>@endif</span>
-<span class="domains-row__a">@if ($domain->departureSuspected)<button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-pause">{{ $on ? 'Turn off' : 'Turn on' }}</button>@elseif ($action === 'auto_renew')<button type="submit" form="form-auto-renew" class="domains-a domains-linkbtn">{{ $on ? 'Turn off' : 'Turn on' }}</button>@elseif ($action === 'keep')<button class="domains-a domains-linkbtn" type="submit" form="keep-service">Keep service</button>@elseif ($action === 'support' && !isset($line['url']))<a class="domains-a" href="{{ $support }}">Contact support</a>@endif</span>
+<span class="domains-row__a">@if ($domain->departureSuspected)<button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-pause">{{ $on ? 'Turn off' : 'Turn on' }}</button>@elseif ($action === 'auto_renew')<button type="submit" form="form-auto-renew" class="domains-a domains-linkbtn">{{ $on ? 'Turn off' : 'Turn on' }}</button>@elseif ($action === 'keep')<button class="domains-a domains-linkbtn" type="submit" form="keep-service">Keep service</button>@elseif ($action === 'support' && !isset($line['url']) && !($ticketShown ?? false))<a class="domains-a" href="{{ $support }}">Contact support</a>@endif</span>
 @if ($action === 'keep')
 <form id="keep-service" method="POST" action="{{ $domain->actions['keep'] }}">@include('domains::partials.form-key', ['action' => 'keep'])</form>
 @elseif ($action === 'auto_renew')

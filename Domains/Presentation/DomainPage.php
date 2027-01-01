@@ -13,19 +13,16 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferNameservers;
 /** The client domain page: its notices and the slots under its title, from the page DTOs alone. */
 final class DomainPage
 {
-    public const INITIAL_READ = 'Checking with the registrar. This usually takes a few minutes. Changes open when the check finishes.';
+    public const INITIAL_READ = 'We’re checking this domain. You can make changes once the check finishes.';
     /** The setup step only lets the owner choose nameservers: a paid registration starts without them, and a transfer reads them again. */
     public static function optionalSetup(OwnedDomain $d): bool
     { return isset($d->actions['setup']) && (($d->setup['defaults'] ?? false) || ($d->setup['checking'] ?? false)) && !($d->setup['contacts'] ?? false); }
     public static function initialRead(OwnedDomain $d): bool
     { return collect($d->management)->contains(fn ($section) => $section['family']['initial_read_pending'] ?? false); }
     /** Why changes wait while registrar orders are off. */
-    public const PAUSED = 'We’ve paused requests to the registrar.';
+    public const PAUSED = 'Changes aren’t available right now.';
     /** How long a transfer takes, said wherever the customer waits for one. */
     public const TRANSFER_TIME = 'Most transfers finish within 5 to 7 days.';
-    /** The work under way on a paid order, with the time frame for a transfer. */
-    public static function finishing(string $word): string
-    { return 'We’re finishing the '.$word.'.'.($word === 'transfer' ? ' '.self::TRANSFER_TIME : ''); }
     /** The one line about a failed registrar read, only while that read stops a change (RecordFamilies::owner): each row keeps its value and date. */
     public const READ_BLOCKS = 'You can make changes once we confirm the domain records with the registrar.';
     /** Reads that stopped after their last try (ObservationRecords::stopped): staff are alerted, and beside a closed change the ticket is the customer's step. A read still on its quick tries is not one. */
@@ -84,7 +81,7 @@ final class DomainPage
             : (self::HELD[$d->changesRefused] ?? null);
         $notice = match (true) {
             // A nameserver step restores service, so it stays with its action and the renewal check is said beside it.
-            $renewalCheck!==null && $nameservers!==null => [...$nameservers, 'text' => $nameservers['text'].' '.($renewalCheck['brief'] ?? $renewalCheck['body']).($d->changesUnavailable && $d->changesRefused===RuntimeIneligible::PROCESSING_DISABLED ? ' '.self::PAUSED : '')],
+            $renewalCheck!==null && $nameservers!==null => [...$nameservers, 'text' => $nameservers['text'].' '.$renewalCheck['body'].($d->changesUnavailable && $d->changesRefused===RuntimeIneligible::PROCESSING_DISABLED ? ' '.self::PAUSED : '')],
             // The rows lose their Edit while changes wait, so the one notice says why.
             // Confirming the renewal does not reopen changes the account switched Off, an earlier request holds or Orders off pauses, so those cases say what does.
             $renewalCheck!==null => ['tone'=>'prog','text'=>$renewalCheck['body'].(!$d->changesUnavailable ? '' : ($d->changesRefused === DomainManagement::SWITCH_OFF ? ' '.self::SWITCH_OFF_AFTER : (is_int($d->changesRefused) ? ' '.self::EARLIER_AFTER : (($d->changesRefused === RuntimeIneligible::PROCESSING_DISABLED) ? ' '.self::PAUSED : ' '.self::CHANGES_AFTER)))),'action'=>$contact,'asks'=>$renewalCheck['asks']??false],
@@ -102,16 +99,17 @@ final class DomainPage
             $setup && ($d->order['nameservers'] ?? false) => ['covers' => ['setup_required'], 'tone' => 'warn', 'text' => TransferNameservers::ENTER, 'action' => ['label' => 'Enter nameservers', 'url' => $setup]],
             (bool) $setup => ['covers' => ['setup_required'], 'tone' => 'warn', 'text' => 'Finish setup to start '.$word.'.', 'action' => ['label' => 'Finish setup', 'url' => $setup]],
             isset($d->actions['code']) && ($d->transfer['open'] ?? false) && !($d->transfer['received'] ?? false) => ['covers' => ['awaiting_code'], 'tone' => 'warn', 'text' => 'Enter the auth code from your current registrar.', 'action' => ['label' => 'Enter auth code', 'url' => $d->actions['code']]],
-            ($d->transfer['notice']['tone'] ?? null) === 'warning' => ['tone' => 'warn', 'text' => $d->transfer['notice']['title'].' '.$d->transfer['notice']['body'],
+            ($d->transfer['notice']['tone'] ?? null) === 'warning' => ['tone' => 'warn', 'text' => trim($d->transfer['notice']['title'].' '.$d->transfer['notice']['body']),
                 'action' => ($d->transfer['notice']['contact'] ?? true) ? $contact : null],
             // A pending check's title ("Registration pending") repeats the head's state, so the notice is its sentence alone.
             $order === 'paid' && isset($d->order['check']) => ['covers' => ['held', 'uncertain'], 'tone' => $d->order['check']['tone'] ?? 'warn', 'text' => (str_ends_with($d->order['check']['title'], ' pending') ? '' : $d->order['check']['title'].'. ').$d->order['check']['body'],
                 'action' => ($d->order['check']['tone'] ?? null) === 'prog' && empty($d->order['check']['asks']) ? null : $contact],
-            $order === 'paid' && ($d->order['waiting']??false) => ['tone'=>'prog','text'=>$received.'Your order is waiting and will continue automatically.','action'=>null],
+            $order === 'paid' && ($d->order['waiting']??false) => ['tone'=>'prog','text'=>$received.ucfirst($word).' hasn’t started yet.','action'=>null],
             $order === 'paid' && ($d->order['confirmation']??false) => self::ours($received.'Your domain order is waiting for staff confirmation.', $contact),
             $order === 'paid' && self::orderHeld($d->order) => self::ours('This '.$word.' is under review. We’ll check it and update you.', $contact) + ['covers' => ['held', 'uncertain']],
+            // The status already says a registration is pending. A transfer takes days, so it says how long.
             // A complimentary order has nothing paid, so it says what it is, as its receipt does.
-            $order === 'paid' && in_array($d->order['next'] ?? null, [null, 'setup_optional'], true) => self::ours(($complimentary ? '' : 'Paid. ').self::finishing($word), $word === 'transfer' ? $contact : null),
+            $order === 'paid' && in_array($d->order['next'] ?? null, [null, 'setup_optional'], true) => $word === 'transfer' ? self::ours(($complimentary ? '' : 'Paid. ').self::TRANSFER_TIME, $contact) : null,
             // An Off switch is why changes stop, so its own notice below wins over a stopped read, which the rows already say.
             // In redemption nothing else can be done, so this step comes before anything about records or changes.
             $d->redemption => ['state' => State::Redemption, ...self::supportCheck(self::RESTORE.($d->restoreFee === null ? '' : ' '.AfterExpiry::RESTORES), $support)],
@@ -134,12 +132,12 @@ final class DomainPage
         return $notice;
     }
     /** The nameserver step: the domain stopped using ours, or the registration settings were not applied. Null without one.
-     * asks: the customer has this step, even in a blue notice, so the page does not also say no action is needed. */
+     * asks: the customer has this step, even in a blue notice. */
     private static function nameserverNotice(OwnedDomain $d, ?array $contact): ?array
     {
         $change = self::sheet($d)->action('nameservers') === 'nameservers' ? ['label' => 'Change nameservers', 'url' => $d->actions['show'].'?edit=nameservers#edit-nameservers'] : null;
         if (!$d->dnsCorrection) { return null; }
-        return ['tone'=>'prog','text'=>'The registered nameservers do not match the registration settings. '.($change?'Set up DNS with your provider, then change nameservers.':($contact?'Set up DNS with your provider, then contact support to change nameservers.':'Set up DNS with your provider. Nameserver changes are currently unavailable.')),'action'=>$change ?? $contact,'asks'=>true];
+        return ['tone'=>'prog','text'=>'This domain isn’t using the nameservers from your order. '.($change?'Set up DNS with your provider, then change nameservers.':($contact?'Set up DNS with your provider, then contact support to change nameservers.':'Set up DNS with your provider. Nameserver changes are currently unavailable.')),'action'=>$change ?? $contact,'asks'=>true];
     }
     /** The owner's missing details, with the form that takes them, or support where this domain has none. Null beside a payment to make, which has a last day, and
      * while another change runs: the status and the Contacts row still say it. */
@@ -189,8 +187,8 @@ final class DomainPage
         return ['missing' => false, 'tone' => null, 'note' => $note];
     }
     /** Beside the current expiry while a paid renewal is under way, so it never reads as the new date. */
-    public const EXPIRY_PENDING = 'It updates when the renewal completes.';
-    /** An unread registrar record on the customer page: a calm word per row, and one note above the rows. */
+    public const EXPIRY_PENDING = 'Renewal in progress.';
+    /** An unread registrar record on the customer page: a calm word per row, or one note when no row shows. */
     public const NOT_READ = Missing::NOT_READ;
     public const NOT_READ_NOTE = 'Nameservers, contacts and DNS records show here once we’ve read them from the registrar.';
     public const PAID_LABEL = 'Renewal invoice';

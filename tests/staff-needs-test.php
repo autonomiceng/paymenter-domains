@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, Reads};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffNeeds;
 staffData(); tldPanel();
 Operation::query()->update(['state'=>'succeeded']);
 $account=Account::where('server_id',2)->sole(); $domain=Domain::where('server_id',2)->sole();
@@ -72,7 +73,7 @@ Audit::closeNotice((int) $notice, 'notice_accepted', $now);
 $waitingAccount = Account::where('server_id', 1)->sole();
 $open($waitingAccount);
 $queries = 0;
-$rows = Reads::needsStaff();
+$rows = StaffNeeds::requests();
 same([['low_balance:1',0],['requests_off:2',21],['low_balance:3',0]], array_map(static fn ($r) => [$r['key'], $r['count']], $rows),
     'The dashboard reads accepted and open notices across distinct accounts and keeps row precedence');
 same(2, $queries, 'One read of every account with its latest notice and status, and one grouped request count');

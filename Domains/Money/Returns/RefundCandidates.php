@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, PurchaseFinalAnswer};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefusals;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
@@ -78,6 +79,13 @@ final class RefundCandidates
             }
         } catch (\Throwable) { /* Unreadable evidence is not authority, and diagnostics cannot break other rows. */ }
         return false;
+    }
+    /** A closed paid request whose invoice no money ever reached, so nothing can be returned. A payment in progress, a late one or
+     * one later lost to a dispute did arrive. A missing invoice proves nothing. */
+    public static function nothingArrived(Operation $op): bool
+    {
+        return $op->state==='rejected' && $op->funding_basis==='paid_invoice' && $op->return_to===null
+            && !in_array(InvoiceMoney::status($op->invoice_id),[null,'paid'],true) && !InvoiceMoney::moving($op->invoice_id);
     }
     /** Whether the row is a return candidate now: no recorded first return, or one with a line still to return. */
     public static function matches(Operation $op): bool

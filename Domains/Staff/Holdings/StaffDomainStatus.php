@@ -48,7 +48,7 @@ final class StaffDomainStatus
      * @return array{key:string,label:string,tone:string,reason:?string,step:?string,step_invoice?:int,request:?int,act:bool,alert:?string,next:?int} $request is set when the step names one, $act when staff have a job here, $alert when the step is that open alert, $next when the waiting request has a check scheduled */
     public static function for(array $shared, string $state, Domain $d, ?Operation $op, array $alerts, ?Operation $renewal=null, ?Operation $waiting=null, bool $ordersOff=false, ?array $accounts=null, ?array $release=null): array
     {
-        $departed = in_array($state, ['departed', 'departed_deleted'], true);
+        $departed = $d->status === 'departed';
         if ($departed) {
             // An unreviewed charge is money staff still owe a decision on, so it outlives the registrar work.
             $alerts = array_values(array_filter($alerts, static fn (array $alert) => ($alert['money'] ?? false) || !in_array($alert['code'], self::DEPARTED_STEPS, true)));
@@ -134,7 +134,7 @@ final class StaffDomainStatus
             try { $review=ObligationAlerts::sentTransferReview($op, $d, app(Clock::class)->now()->getTimestamp()); }
             catch (\Throwable $error) { return [DomainDecisions::unreadable($error,(int)$op->id).self::check($op->id),true,$op->id]; }
             if ($review) {
-                return [self::sentence(TransferChecks::delayedTransfer($op) ? 'Transfer is taking too long.' : RequestStatus::UNCONFIRMED).self::check($op->id), true, $op->id];
+                return [self::sentence(TransferChecks::delayedTransfer($op) ? 'Transfer not finished.' : RequestStatus::UNCONFIRMED).self::check($op->id), true, $op->id];
             }
             if ($state === 'awaiting_payment') { return [self::UNPAID, false, null]; }
             if ($state === 'awaiting_code') { return [self::NO_CODE, false, null]; }

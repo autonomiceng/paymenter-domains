@@ -149,7 +149,7 @@ final class RequestFacts
     public static function reason(Operation $op, bool $ordersOff=true, ?StaffGrants $grants=null, ?array $accounts=null, ?array $release=null): ?string
     {
         try {
-            if (TransferChecks::delayedTransfer($op)) { return 'Transfer is taking too long.'; }
+            if (TransferChecks::delayedTransfer($op)) { return 'Transfer not finished.'; }
             if(TransferChecks::automaticTransfer($op)){return TransferChecks::AUTO_TRANSFER;}
             if(self::pastCutoff($op,invoices:$release['invoices']??null)){return 'Auth code deadline passed'.($op->funding_basis==='complimentary'?'. Closes automatically.':'');}
             return ($op->state==='held'||$op->state==='queued'&&$ordersOff?self::readyMessage($op,$accounts,$release):null)
@@ -192,7 +192,7 @@ final class RequestFacts
     }
     public static function status(Operation $op, bool $ordersOff=true, ?Domain $d=null, ?StaffGrants $grants=null, ?array $accounts=null): array
     {
-        if (TransferChecks::delayedTransfer($op)) { return ['label'=>'Delayed','tone'=>'warning','reason'=>'Transfer is taking too long.']; }
+        if (TransferChecks::delayedTransfer($op)) { return ['label'=>'Delayed','tone'=>'warning','reason'=>'Transfer not finished.']; }
         if(TransferChecks::automaticTransfer($op)){return ['label'=>'In progress','tone'=>'info','reason'=>TransferChecks::AUTO_TRANSFER];}
         $check=self::checkState($op);
         if ($op->state==='held' && $check===State::Checking) { return ['label'=>$check->label(),'tone'=>'info','reason'=>ContactStepFacts::WAIT]; }
@@ -227,7 +227,8 @@ final class RequestFacts
     /** A scheduled contact check keeps a hold in Checking. Uncertain requests with automatic checks can become Delayed. */
     public static function checkState(Operation $op, ?array $known = null, ?RenewalAttempt $renewal = null): ?State
     {
-        if (ContactStepFacts::scheduled($op)?->lane===AcquisitionLane::ContactWait) { return State::Checking; }
+        try { if (ContactStepFacts::scheduled($op)?->lane===AcquisitionLane::ContactWait) { return State::Checking; } }
+        catch (\Illuminate\Contracts\Encryption\DecryptException | \DomainException) { return null; } // No check is proved, so the request keeps its own word.
         try { return $op->state==='uncertain'&&RegistrarCheck::scheduled($op,$known,$renewal) ? PaidUncertainty::waitState($op,$renewal) : null; }
         catch (\Exception) { return null; }
     }

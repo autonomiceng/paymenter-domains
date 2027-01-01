@@ -265,7 +265,7 @@ final class DomainDecisions
             default=>['at'=>$d->last_synced_at?->getTimestamp(),...Facts::row($d->last_synced_at ? StaffTime::at($d->last_synced_at->getTimestamp()) : null,
                 sub:$job&&HoldingObservationWork::reading($job,app(Clock::class)->now()->getTimestamp())
                     ?($d->last_synced_at?'Syncing now':Missing::fills('when this sync finishes'))
-                    :($d->last_synced_at?null:Missing::fills('within a day')))],
+                    :($d->last_synced_at?null:StaffDomainSync::firstRead()))],
         }; }
         return null;
     }

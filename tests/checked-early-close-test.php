@@ -12,12 +12,14 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\{Blade, DB};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords, ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderTemplates, RenewalReminders};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges, Reads};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, OwnedDomain, StaffTime};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts, StaffOperationReview, StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
@@ -65,6 +67,14 @@ $held = new OwnedDomain(...[...get_object_vars($shown), 'changesUnavailable'=>tr
 $heldHtml = (new OwnedDomainController($owners))->show($req($domain, []), $domain->id)->with('domain', $held)->render();
 $heldNotices = array_map(static fn($n) => $n->textContent, iterator_to_array(storefrontDom($heldHtml)->query('//*[@data-piece="notice"]')));
 same([2, true], [count($heldNotices), str_contains($heldNotices[0], $shown->invoiceLink['closes'])], 'The cancellation time comes before the registrar hold');
+// One notice has the ticket link, so the DNS records and Auto-renew rows leave theirs out. Without it each row keeps its own, and a missing invoice always does.
+$tickets = static function (array $more) use ($shown): int {
+    $page = new OwnedDomain(...[...get_object_vars($shown), 'renewalPaused'=>true, 'management'=>['dns'=>['label'=>'DNS records', 'url'=>null, 'actions'=>[], 'family_only'=>true,
+        'family'=>['kind'=>'dns', 'label'=>'DNS records', 'state'=>'unknown', 'value'=>'', 'count'=>0, 'at'=>null, 'last_good_at'=>null, 'confirmed'=>null, 'places'=>[]]]], ...$more]);
+    return substr_count(view('domains::show', ['domain'=>$page, 'keys'=>['auto-renew'=>str_repeat('a', 64), 'renew'=>str_repeat('a', 64), 'keep'=>str_repeat('a', 64)]])->render(), 'href="'.e(\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()).'"');
+};
+same([2, 1, 2], [$tickets([]), $tickets(['changesUnavailable'=>true]), $tickets(['changesUnavailable'=>true, 'renewalPaused'=>false, 'renewalMissing'=>true])],
+    'The page offers one ticket link for one problem');
 $deadline = $payment();
 $last = DomainStates::lastPayment($op, $domain, $clock->now());
 $payBy = $local->setTimestamp($last)->format('M j, Y, g:i A T');
@@ -171,6 +181,17 @@ ksort($page);
 same(array_fill_keys($invoiceIds, $close->getTimestamp()), $page, 'Each early invoice has its own entry');
 same($singleQueries, $pageQueries, 'More invoices add no queries to the closing times read');
 echo "Invoice closing times: $singleQueries queries for one, $pageQueries for five.\n";
+// Contact details the registrar has blank don't stop a renewal, so they cost the list nothing.
+DB::beginTransaction();
+foreach (Domain::whereKey($ids)->get() as $blank) {
+    $blank->update(['observation'=>[...($blank->observation ?? []), 'records'=>['identity'=>ObservationRecords::identity($blank), 'at'=>$clock->now()->format(DATE_ATOM), 'sequence'=>0, 'families'=>[],
+        'settings'=>['contacts'=>['state'=>'complete', 'facts'=>['contacts'=>['registrant'=>['first_name'=>'', 'email_address'=>'']], 'collected'=>['registrant'=>true]]]]]]]);
+    expect(SavedContacts::missing($blank->fresh()) !== null, 'The fixture leaves contact details blank');
+}
+[$blankQueries, $blankPage] = $count(static fn() => $closures($invoiceIds));
+ksort($blankPage);
+same([$pageQueries, $page], [$blankQueries, $blankPage], 'Blank contact details add no queries and change no closing time');
+DB::rollBack();
 same([], Reads::earlyRenewalClosures($invoiceIds, $other->id), 'Another customer cannot read the closing times');
 DB::beginTransaction();
 DB::table('domains_operations')->where('invoice_id', $invoice->id)->update(['created_at'=>$start->modify('+1 hour')]);
@@ -238,6 +259,25 @@ same(['invoice_review','no_request'], [$preview()['reason'],$kind->status($user,
 $cycles->closeEarlyUnpaid($domain->id);
 same(null, $payment(), 'No deadline after cancellation');
 same('rejected', $op->fresh()->state, 'The actual sweep closes it at the displayed instant');
+// Only money that arrived can be returned, so an unpaid closure has no refund row and no retry. Late money brings both.
+$refunder = staffUser(['admin.domains.view', Staff::COSTS, StaffOperationReview::permission('credit')]);
+$refund = static function () use ($op, $refunder, $user): array {
+    nextRequest();
+    $page = Livewire::actingAs($refunder)->test(ViewOperation::class, ['record'=>$op->id])->assertSuccessful();
+    $facts = RequestFacts::for($op->fresh());
+    $shown = [array_key_exists('refund', $facts), $facts['refund_fix'] ?? null, $page->instance()->getAction('credit', false)?->isVisible() ?? false];
+    auth()->setUser($user);
+    return $shown;
+};
+same([false, null, false], $refund(), 'A renewal that closed unpaid has nothing to return');
+DB::beginTransaction();
+$late = $bill->transactions()->create(['amount'=>$bill->total, 'fee'=>'0.00', 'status'=>'succeeded', 'transaction_id'=>'late-early-renewal']);
+same([true, 'credit', true], $refund(), 'Money that arrived after the closure keeps its refund row and retry');
+DB::table('invoice_transactions')->where('id', $late->id)->update(['status'=>'processing']);
+same([true, 'credit', true], $refund(), 'So does a payment still in progress');
+DB::table('invoice_transactions')->where('id', $late->id)->update(['status'=>'failed']);
+same([false, null, false], $refund(), 'A declined payment brought no money');
+DB::rollBack();
 
 $previewNear = static fn() => $kind->preview($user, $user->id, $near->id, ['years'=>1]);
 $submitNear = static fn($p) => $kind->submit($user, $user->id, $near->id, bin2hex(random_bytes(32)), $p['token']);

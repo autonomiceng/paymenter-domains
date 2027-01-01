@@ -3,11 +3,14 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Models;
 
+use Illuminate\Contracts\Encryption\DecryptException;
+
 /**
  * Decrypts and decodes a stored value once per model instead of on every read. The result is kept beside the stored
  * string it came from and returned only while the attribute still holds that same string, so a filled, saved or
  * refreshed attribute is decoded again and a read never returns an older value. Only results a caller cannot change in
  * place are kept: arrays, strings and immutable dates.
+ * An encrypted record that holds something else is as unreadable as one that can't be decrypted, and fails the same way.
  */
 trait DecodesStoredValuesOnce
 {
@@ -24,6 +27,7 @@ trait DecodesStoredValuesOnce
             return $kept[1];
         }
         $decoded = parent::castAttribute($key, $value);
+        if ($this->casts[$key] === 'encrypted:array' && !is_array($decoded)) { throw new DecryptException('Saved data is not a record.'); }
         $this->decodedStoredValues[$key] = [$value, $decoded];
         return $decoded;
     }

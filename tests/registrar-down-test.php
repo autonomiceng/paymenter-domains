@@ -132,15 +132,27 @@ $used=static function(int $calls)use($server,&$resets):array {
     preg_match_all('/\d+/',$row['value'].' '.explode($resets,$row['sub'])[0],$numbers);
     return [$numbers[0],$row['state'],str_contains($row['sub'],$resets)];
 };
+// Customers' searches ask this account: it takes new sales and sells a TLD.
+$sells=Account::where('server_id',$server->id)->sole();DB::table('domains_accounts')->where('id',$sells->id)->update(['processing_enabled'=>true,'sales_enabled'=>true]);
+DB::table('domains_sales_policies')->updateOrInsert(['tld'=>'com'],['server_id'=>$server->id,'registrar_key'=>$sells->registrar_key,'account_fingerprint'=>$sells->account_fingerprint,'register_enabled'=>true]);
 config(['domains.enom_test_sends_per_day'=>100,'domains.enom_test_sends_per_minute'=>1000]);
 $check=static fn()=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\TestReservationPolicy::admit(\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,Account::where('server_id',$server->id)->sole()->stable_identity,'Check', CallConsumer::Staff);
 $check();$resets=\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at(json_decode((string)DB::table('domains_enom_live_calls')->latest('day')->value('call_counts'),true)['day_until']);$used(31);$daily();same($bellsBefore,$bells(),'No bell under four fifths of the search share');
 same([['32','100','40'],null,true],$used(32),'Search still works');$daily();$daily();same($bellsBefore+1,$bells(),'One bell before search stops');
 same([['41','100','40'],\Paymenter\Extensions\Servers\Domains\Presentation\State::SearchPaused,true],$used(41),'The account page says that search has stopped');
+$paused=static fn():array=>array_column(array_filter(\Paymenter\Extensions\Servers\Domains\Contracts\Reads::needsStaff(),static fn(array $row):bool=>$row['code']==='search_paused'),'server');
+same([$server->id],$paused(),'Paused search needs staff');$used(39);same([],$paused(),'It ends by itself once search works again');
+$limits=static fn(int $day)=>DB::table('domains_accounts')->where('id',$sells->id)->update(['call_limits'=>json_encode(['day'=>$day,'minute'=>1000])]);
+$limits(2);same([['0','2'],\Paymenter\Extensions\Servers\Domains\Presentation\State::SearchPaused],array_slice($used(0),0,2),'The row gives no point where search pauses when it has no calls');same([$server->id],$paused(),'A limit that leaves search no calls needs staff before any call is used');$limits(100);$used(41);
+// An account that customers' searches never ask stops none of them.
+foreach([[$server->getTable(),'enabled',$server->id],['domains_accounts','sales_enabled',$sells->id],['domains_accounts','processing_enabled',$sells->id],['domains_sales_policies','register_enabled',DB::table('domains_sales_policies')->where('tld','com')->value('id')]] as [$table,$switch,$id]){
+    DB::table($table)->where('id',$id)->update([$switch=>false]);same([],$paused(),"No search to pause without $switch");DB::table($table)->where('id',$id)->update([$switch=>true]);
+}
 $daily();same($bellsBefore+1,$bells(),'The same day rings once');
 // A busy hour can pass both points between two turns: the bell then says that search has stopped, with the real count.
 $at('+1 day');$check();$used(41);$daily();
 $bell=\App\Models\Notification::latest('id')->first();
+expect(str_ends_with((string)$bell->url,RegistrarFacts::CALLS_ROW),'The bell opens the API calls row');
 same(['Domain search paused',true],[$bell->title,str_ends_with($bell->body,' used 41 calls today. At 40, search pauses for the day to reserve calls for orders.')],'A stopped search is not called near its limit');
 echo "Registrar down: two failed calls start one wait, nothing is spent while it lasts, and every request is sent once.\n";
 $nativeSuccessful=true;

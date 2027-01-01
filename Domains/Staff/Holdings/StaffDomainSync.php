@@ -57,11 +57,13 @@ final class StaffDomainSync
     }
     /** A value the last registrar read left out. The staff domain page says it once, above the sheet, when the read is late. */
     public const NOT_RETURNED='Registrar did not return it. '.StaffDomainStatus::NO_EXPIRY;
+    /** Until the first read. The staff domain page says once when that is: on its Next read line, else under Last sync. */
+    public static function firstRead(): string { return Missing::fills('within a day'); }
     /** Why a value read from the registrar is Missing: after a stopped sync, what failed while it reads again daily, else the step. */
     public static function unread(Domain $d, ?string $sync, ReadState $read): string
     {
         return $d->adoptionPending()?Missing::fills('after import'):match($sync) {'paused'=>Missing::fills('when sync resumes'),'failed'=>$read->nextCheck!==null?$read->reason:'Sync stopped. '.self::stoppedStep($d),
-            default=>$d->last_synced_at?self::NOT_RETURNED:Missing::fills('within a day')};
+            default=>$d->last_synced_at?self::NOT_RETURNED:self::firstRead()};
     }
     private const ASK_RESUME='Ask staff who can resume sync.';
     /** The Last sync value while a stopped read retries daily. The page drops it under the read notice, as it drops Read stopped. */

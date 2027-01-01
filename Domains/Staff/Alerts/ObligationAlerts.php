@@ -198,7 +198,7 @@ final class ObligationAlerts
      * nothing and closes an open alert. $reads: the page's read states (StaffDomainInputs), else the domain reads its own. */
     public static function observation(Domain $d, ?ReadStates $reads=null):string
     {
-        try{$read=$reads?$reads->of($d):ReadStates::read($d);return !$read->readable?self::UNKNOWN:($read->needsStaff()?self::ACTIVE:self::CLEAR);}catch(\Throwable){return self::UNKNOWN;}
+        $read=$reads?$reads->of($d):ReadStates::read($d);return !$read->readable?self::UNKNOWN:($read->needsStaff()?self::ACTIVE:self::CLEAR);
     }
     /** Waits the system clears by itself, so no one has a step to take yet. The request keeps every fact, and when the wait
      * runs out the next inspection raises the same alert. Anything unproven alerts: an uncertain transfer may not have been accepted.

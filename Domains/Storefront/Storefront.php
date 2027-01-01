@@ -80,6 +80,22 @@ class Storefront
         } catch (\Exception $error) { self::unavailable($error, 'price list'); return false; }
     }
 
+    /** Whether a customer's search can ask this account's registrar: it sells or transfers an ending now. */
+    public function asks(Account $account): bool
+    {
+        $endings = SalesPolicy::where('server_id', $account->server_id)->orderBy('tld')->pluck('tld')->all(); $transferOpen = [];
+        return AccountPageReads::during(function () use ($endings, &$transferOpen): bool {
+            foreach ($this->displayEach($endings, $transferOpen, 20) as $ending => $display) {
+                if (array_filter($this->asked($display, isset($transferOpen[$ending])))) { return true; }
+            }
+            return false;
+        });
+    }
+
+    /** What a search of an ending can ask its registrar about. With neither, it is answered here. @return array{0:array,1:?array} registration offers by years, the transfer offer */
+    private function asked(array $display, bool $transferOpen): array
+    { return [$this->registerOffers($display), $transferOpen ? ($display['transfer:1'] ?? null) : null]; }
+
     /** One ending's display offers at a time, for reads that walk the whole catalogue. */
     private function displayEach(array $endings, array &$transferOpen, ?int $first = null): \Generator
     {
@@ -337,7 +353,7 @@ class Storefront
             'testEnvironment' => ($shop['environments'][$ending] ?? null) === 'test'];
         if ($transferOnly) { $base['transferPage'] = true; }
         $transferOpen = $shop['transferOpen']; $display = $shop['offers'][$ending] ?? [];
-        $transfer = isset($transferOpen[$ending]) ? ($display['transfer:1'] ?? null) : null;
+        [$offers, $transfer] = $this->asked($display, isset($transferOpen[$ending]));
         // A taken name on Register links to the transfer search when we transfer the ending, with the price it shows there.
         // Both depend on the ending only, so a local reservation still gets the same response.
         if (!$transferOnly && isset($transferOpen[$ending])) { $base['transfer'] = ['price' => $transfer['price'] ?? null]; }
@@ -347,7 +363,6 @@ class Storefront
             return isset($transferOpen[$ending])
                 ? [...$base, 'status' => 'transfer_quote', 'message' => TransferWay::QUOTE_NOTE] : $this->transferRefusal($base, 'ending');
         }
-        $offers = $this->registerOffers($display);
         if (!$offers && !$transfer) { return [...$base, 'status' => 'held']; }
         if (!$offers) { return $suggestion ? [...$base, 'status' => 'held'] : fn () => $this->transferResult($name, $transfer, $base, $transferOnly, answers: $answers, reserveRead: $reserveRead); }
         return ['read' => ['name' => $name, 'base' => $base, 'offers' => $offers, 'transfer' => $transfer, 'suggestion' => $suggestion, 'reserveRead' => $reserveRead,
