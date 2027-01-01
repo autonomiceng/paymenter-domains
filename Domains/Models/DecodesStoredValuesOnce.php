@@ -27,7 +27,7 @@ trait DecodesStoredValuesOnce
             return $kept[1];
         }
         $decoded = parent::castAttribute($key, $value);
-        if ($this->casts[$key] === 'encrypted:array' && $decoded !== null && !is_array($decoded)) { throw new DecryptException('Saved data is not a record.'); }
+        if ($this->casts[$key] === 'encrypted:array' && !is_array($decoded)) { throw new DecryptException('Saved data is not a record.'); }
         $this->decodedStoredValues[$key] = [$value, $decoded];
         return $decoded;
     }

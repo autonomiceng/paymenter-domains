@@ -89,7 +89,7 @@ $few=$reads(); for($i=0;$i<3;$i++){$gift();}
 same($few,$reads(),'More free registrations held for their price cost no more reads');
 Operation::query()->update(['state'=>'succeeded']);
 // One domain's saved data can't be read. It is named, its requests stay, and the other domains are listed as before.
-$copy=[...(array)DB::table('domains_domains')->where('id',$domain->id)->first(),'domain'=>'readable-neighbor.com','reservation_name'=>'readable-neighbor.com','sld'=>'readable-neighbor','tld'=>'com','service_id'=>$domain->service_id+1000,'provider_domain_id'=>'readable-neighbor','provider_expires_at'=>null]; unset($copy['id']);
+$copy=[...(array)DB::table('domains_domains')->where('id',$domain->id)->first(),'domain'=>'readable-neighbor-placeholder.com','reservation_name'=>'readable-neighbor-placeholder.com','sld'=>'readable-neighbor-placeholder','tld'=>'com','service_id'=>$domain->service_id+1000,'provider_domain_id'=>'readable-neighbor','provider_expires_at'=>null]; unset($copy['id']);
 $neighbor=(int)DB::table('domains_domains')->insertGetId($copy);
 $op=Operation::findOrFail($held->id); $op->policy=['price'=>['staff_alert'=>'below_cost']]; $op->save(); DB::table('domains_operations')->where('id',$held->id)->update(['state'=>'held','base_expires_at'=>$expires]);
 ObligationAlerts::record($domain->fresh(),'operation_review',time(),(int)$held->id); ObligationAlerts::record($domain->fresh(),'below_cost',time(),(int)$held->id);
@@ -98,7 +98,7 @@ $saved=DB::table('domains_domains')->where('id',$domain->id)->value('observation
 expect($other!==null,'The neighbor needs staff too');
 $readable=$says($list()[$domain->id]); ObligationAlerts::record($domain->fresh(),'departure_review',time());
 same([2,true],[count($readable),in_array($paidSays,$readable,true)],'The domain has a request and an alert of its own to say');
-foreach(['not encrypted'=>'unreadable','not a record'=>Illuminate\Support\Facades\Crypt::encryptString('"text"')] as $kind=>$value){
+foreach(['not encrypted'=>'unreadable','not a record'=>Illuminate\Support\Facades\Crypt::encryptString('"text"'),'empty'=>Illuminate\Support\Facades\Crypt::encryptString('null')] as $kind=>$value){
     DB::table('domains_domains')->where('id',$domain->id)->update(['observation'=>$value]); $all=$list(); $row=$all[$domain->id]??[];
     same([$domain->domain,[$held->id],true,$other],[$row['domain']??null,$row['requests']??null,in_array($paidSays,$says($row),true)&&count($says($row))>1,$all[$neighbor]??null],"Saved data that is $kind closes only its own row");
     if($kind==='not encrypted'){same([],array_udiff($readable,$says($row),static fn($a,$b)=>$a<=>$b),'What it said before is still said');}
@@ -114,7 +114,7 @@ same([$held->id,$moving->id],$list()[$domain->id]['requests']??null,'Also when n
 Operation::whereKey($moving->id)->update(['state'=>'succeeded']);
 // Domains without an alert or a request are found by their saved registrar data alone, read a page at a time.
 Operation::whereKey($held->id)->update(['state'=>'succeeded']); $quiet=[];
-for($i=0;$i<8;$i++){ $quiet[]=(int)DB::table('domains_domains')->insertGetId([...$copy,'domain'=>"quiet$i.com",'reservation_name'=>"quiet$i.com",'sld'=>"quiet$i",'service_id'=>$domain->service_id+2000+$i,'provider_domain_id'=>"quiet$i",'provider_expires_at'=>$expires]); }
+for($i=0;$i<8;$i++){ $quiet[]=(int)DB::table('domains_domains')->insertGetId([...$copy,'domain'=>"quiet$i-placeholder.com",'reservation_name'=>"quiet$i-placeholder.com",'sld'=>"quiet$i-placeholder",'service_id'=>$domain->service_id+2000+$i,'provider_domain_id'=>"quiet$i",'provider_expires_at'=>$expires]); }
 $opened=0; $key=app('encrypter'); // Counts the healthy records opened: they all hold $saved.
 Illuminate\Database\Eloquent\Model::encryptUsing(new class($key->getKey(),config('app.cipher'),$saved,$opened) extends Illuminate\Encryption\Encrypter {
     public function __construct(string $key,string $cipher,private string $healthy,private int &$opened){parent::__construct($key,$cipher);}
@@ -122,7 +122,7 @@ Illuminate\Database\Eloquent\Model::encryptUsing(new class($key->getKey(),config
 });
 $scan=static function() use($list,&$opened): array { $opened=0; return [$list(),$opened]; };
 [$all,$before]=$scan(); $listed=array_keys($all); same([],array_values(array_intersect([$domain->id,...$quiet],array_keys($all))),'Domains that need nothing are not listed');
-foreach(['not encrypted'=>'unreadable','not a record'=>Illuminate\Support\Facades\Crypt::encryptString('"text"')] as $kind=>$value){ foreach([$quiet[0],$quiet[7]] as $broken){
+foreach(['not encrypted'=>'unreadable','not a record'=>Illuminate\Support\Facades\Crypt::encryptString('"text"'),'empty'=>Illuminate\Support\Facades\Crypt::encryptString('null')] as $kind=>$value){ foreach([$quiet[0],$quiet[7]] as $broken){
     DB::table('domains_domains')->where('id',$broken)->update(['observation'=>$value]); [$all,$after]=$scan();
     same([[...$listed,$broken],true],[array_keys($all),$after<=$before],"Saved data that is $kind is found once, and the domains beside it stay quiet");
     DB::table('domains_domains')->where('id',$broken)->update(['observation'=>$saved]);
