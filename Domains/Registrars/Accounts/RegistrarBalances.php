@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
+use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, RegistrarDown};
@@ -13,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Disposition,Reques
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, CallConsumer, CallLimits, Offers, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 final readonly class RegistrarBalances
 {
     public function __construct(private AccountBindings $bindings,private Clock $clock,private ReadLimiter $limiter) {}
@@ -59,17 +61,21 @@ final readonly class RegistrarBalances
             AccountReadBudget::saveLoginRefused($binding,null);return 'refreshed';
         }catch(\Throwable $e){if($e instanceof EnomSendRefused){return 'test_call_refused';}if($e instanceof LoginRefused){return 'read_failed';}if($e instanceof RegistrarDown){return 'not_answering';}if($e instanceof ReadDeferred){return 'rate_limited';}BalanceReads::recordRead($binding,$c,$remaining,$source,error:$e);return 'read_failed';}
     }
-    /** The account's calls of the day against search's share of them. Null without a limit; Calls & limits shows one that can't be read.
+    /** The account's calls of the day against search's share of them. A small limit can round that share down to none, which stops search all day.
+     * Null without a limit, and near or past the share on an account that customers' searches can't reach; Calls & limits shows one that can't be read.
      * @return ?array{used:int,share:int,paused:bool} */
     public static function search(Account $account): ?array
     {
         try{
-            $binding=AccountBindings::binding($account);$policy=Offers::reservations($binding);$limit=$policy->limits($binding)['daily_call_cap']??null;
-            if(!is_int($limit)){return null;}
+            $binding=AccountBindings::binding($account);
+            $policy=Offers::reservations($binding);$limit=$policy->limits($binding)['daily_call_cap']??null;
+            if(!is_int($limit)||$limit<1){return null;}
             $share=CallLimits::searchStops($limit,$binding->serverId);
             $used=(new CallReservations($policy,$binding->environment))->usage($binding)['used'];
+            // The storefront says whether searches reach this account. Nobody needs to know while there are calls to spare.
+            if($used*5>=$share*4&&!app(Storefront::class)->asks($account)){return null;}
         }catch(\PDOException $e){throw $e;}catch(\Exception){return null;}
-        return $share<1?null:['used'=>$used,'share'=>$share,'paused'=>$used>=$share];
+        return ['used'=>$used,'share'=>$share,'paused'=>$used>=$share];
     }
     /** One bell a day, when four fifths of search's share of the account's calls are used, or later when search has already stopped.
      * Another one that day only for a limit staff have changed since. */
@@ -78,8 +84,9 @@ final readonly class RegistrarBalances
         if(($search=self::search($account))===null){return;}
         ['used'=>$used,'share'=>$share]=$search;$server=(int)$account->server_id;
         if($used*5<$share*4){return;}
-        StaffAlert::send($used<$share?'Domain search near limit':'Domain search paused',(\App\Models\Server::whereKey($server)->value('name')?:'Registrar account').' used '.number_format($used)
-            .' calls today. At '.number_format($share).', search pauses for the day to reserve calls for orders.','filament.admin.pages.registrar-account',Staff::VIEW,
+        $name=Server::whereKey($server)->value('name')?:'Registrar account';
+        StaffAlert::send($used<$share?'Domain search near limit':'Domain search paused',$share<1?$name.' has no calls for domain search. Raise its daily limit or search’s share.'
+            :$name.' used '.number_format($used).' calls today. At '.number_format($share).', search pauses for the day to reserve calls for orders.','filament.admin.pages.registrar-account',Staff::VIEW,
             'search:'.$server.':'.CallReservations::day().':'.$share,['account'=>$server]);
     }
     /** The bell for a registrar that has not answered for an hour, once for each wait. Without $since the wait is over, and it marks the bell read. */
@@ -88,7 +95,7 @@ final readonly class RegistrarBalances
         $title=(Accounts::displayName((string)Account::where('server_id',$server)->value('registrar_key'))??'The registrar').' is not answering';
         [$route,$link]=['filament.admin.pages.registrar-account',['account'=>$server]];
         if($since===null){StaffAlert::clear($title,$route,$link);return;}
-        StaffAlert::send($title,(\App\Models\Server::whereKey($server)->value('name')?:'Registrar account').' has been waiting for at least an hour.',$route,Staff::VIEW,'down:'.$server.':'.$since,$link);
+        StaffAlert::send($title,(Server::whereKey($server)->value('name')?:'Registrar account').' has been waiting for at least an hour.',$route,Staff::VIEW,'down:'.$server.':'.$since,$link);
     }
     public static function fundsUrl(string $registrar,string $environment): string
     {
@@ -146,7 +153,7 @@ final readonly class RegistrarBalances
                 $row=Audit::rows('account',$a->id,'notice_open',1,true)->first();$now=$at->getTimestamp();
                 if(!$row||($now<(Audit::details($row)['retry_at']??0))){return;}
                 Audit::deferNotice($row,$now);
-                $name=\App\Models\Server::whereKey($a->server_id)->value('name')?:'Registrar account';
+                $name=Server::whereKey($a->server_id)->value('name')?:'Registrar account';
                 try{
                     if(StaffAlert::send('Low balance',$name.' balance is below renewals due in 30 days.','filament.admin.pages.registrars',Staff::VIEW,'balance:'.$row->notice_key)){
                         Audit::closeNotice($row->id,'notice_accepted',$now);

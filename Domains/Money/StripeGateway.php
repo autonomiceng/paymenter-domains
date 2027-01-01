@@ -32,7 +32,7 @@ final readonly class StripeGateway
     public static function paidOwnerRefusal(Invoice $invoice): ?string
     {
         try { return Gateway::withTrashed()->where('extension',self::EXTENSION)->useWritePdo()->exists() || self::receipts($invoice)
-            ? 'The Stripe gateway isn’t running, so refunds and disputes can’t be checked. Turn it on, then try again.' : null; }
+            ? 'AE Stripe’s payment checks aren’t running. Get them working, compare the invoice’s payments with Stripe, then try again.' : null; }
         catch (\DomainException $refused) { return $refused->getMessage(); }
     }
     /** AE receipts on an invoice with no AE gateway row, even deleted. False only when AE holds none or was provably never installed; missing AE refuses and a database error leaves. */
