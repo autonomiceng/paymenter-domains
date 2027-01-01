@@ -59,7 +59,7 @@ final class DomainNote
         // Its departure explains the alert and the stopped sync.
         if ($suspected) { $known=[...$known,'departure_review','observation_review']; }
         $staff=[$facts['account']===null?$say($blank,noAccount:true):null,...($suspected===false?[]:self::parts($d,$facts['note']))];
-        $ended=in_array($facts['status']['key'],['departed','departed_deleted'],true)?'departed':'active';
+        $ended=$d->status==='departed'?'departed':'active';
         foreach ($alerts as $alert) {
             $waits=in_array($alert['code'],self::WAITS,true)&&!($alert['money']??false);
             if (in_array($alert['code'],$known,true)||$waits&&($told($alert['request'])||$own!==null&&$alert['request']!==null&&$alert['request']===$state['request'])) { continue; }

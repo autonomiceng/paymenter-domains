@@ -137,6 +137,10 @@ $left=null; DB::listen(static function($query) use(&$left): void { if($left!==nu
 $whole=$reads(); $answered=[];
 for($i=0;$i<$whole;$i++){ nextRequest(); $left=$i; try{Reads::flaggedDomains(); $answered[]=$i;}catch(Illuminate\Database\QueryException){} $left=null; }
 same([true,[]],[$whole>10,$answered],'A failed database fails the whole read');
+// Only the saved record says whether a domain that left was deleted or transferred.
+$why=static function(string $policy) use($quiet): string { DB::table('domains_domains')->where('id',$quiet[0])->update(['status'=>'departed','renewal_policy'=>$policy]);
+    return Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status(Domain::findOrFail($quiet[0]))['key']; };
+same([Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::key('departed_deleted'),Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::key('needs_review')],[$why(Illuminate\Support\Facades\Crypt::encryptString(json_encode(['departure'=>['reason'=>'deleted']]))),$why('unreadable')],'A domain that left is not called transferred when nobody can read why');
 DB::table('domains_domains')->whereIn('id',[$neighbor,...$quiet])->delete();
 DB::table('domains_domains')->where('id',$domain->id)->update(['account_fingerprint'=>str_repeat('f',64)]);
 same('account_missing',$flagged()['cause']??null,'A domain whose registrar account is not connected says so');
