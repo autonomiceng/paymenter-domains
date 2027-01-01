@@ -227,7 +227,8 @@ final class RequestFacts
     /** A scheduled contact check keeps a hold in Checking. Uncertain requests with automatic checks can become Delayed. */
     public static function checkState(Operation $op, ?array $known = null, ?RenewalAttempt $renewal = null): ?State
     {
-        if (ContactStepFacts::scheduled($op)?->lane===AcquisitionLane::ContactWait) { return State::Checking; }
+        try { if (ContactStepFacts::scheduled($op)?->lane===AcquisitionLane::ContactWait) { return State::Checking; } }
+        catch (\Illuminate\Contracts\Encryption\DecryptException | \DomainException) { return null; } // No check is proved, so the request keeps its own word.
         try { return $op->state==='uncertain'&&RegistrarCheck::scheduled($op,$known,$renewal) ? PaidUncertainty::waitState($op,$renewal) : null; }
         catch (\Exception) { return null; }
     }

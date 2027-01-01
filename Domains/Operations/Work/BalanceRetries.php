@@ -57,9 +57,9 @@ final class BalanceRetries
     public static function dailyLimit(Operation $op): bool
     { return in_array($op->safe_code, self::DAILY_LIMITS, true); }
 
-    /** Only a scheduled daily wait is queued. A limit code alone does not rule out a manual hold. */
+    /** Only a scheduled daily wait is queued. A limit code alone does not rule out a manual hold, and neither does a schedule that can't be read. */
     public static function waitingForDailyLimit(Operation $op): bool
-    { return self::dailyLimit($op) && self::pending($op); }
+    { try { return self::dailyLimit($op) && self::pending($op); } catch (\Illuminate\Contracts\Encryption\DecryptException) { return false; } }
 
     private static function reads(Operation $op): int {return (int)($op->policy['read_retries']??0);}
     /** Only a check with no reply at all shows a passing outage, and only the automatic chain continues: a staff retry or a final stop stays manual. */

@@ -399,7 +399,10 @@ final class OperationAttempts
     }
 
     public static function decodeEvidence(string $ciphertext): array
-    { return json_decode(Crypt::decryptString($ciphertext), true, self::EVIDENCE_DEPTH, JSON_THROW_ON_ERROR); }
+    {
+        $evidence = json_decode(Crypt::decryptString($ciphertext), true, self::EVIDENCE_DEPTH);
+        return is_array($evidence) ? $evidence : throw new DecryptException('Saved evidence is not a record.');
+    }
 
     /** The first evidence of one kind on the step's sealed attempt, in one read. */
     public static function sealedEvidence(int $operationId, StepKey $key, string $kind): ?array

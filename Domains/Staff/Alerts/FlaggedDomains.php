@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, Operat
 use Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainNote, DomainQueries, StaffDomainInputs};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, OperationQueries, RequestFacts, TransferChecks};
 
@@ -35,6 +36,8 @@ final class FlaggedDomains
         $waiting = array_flip(StaffNeeds::counted()); $rows = [];
         foreach ($ids->chunk(200) as $some) {
             $page = Domain::whereKey($some->all())->with(['latestAcquisition' => static fn ($q) => $q->withAcquisitionStep()])->orderBy('id')->get();
+            // The words for a held request ask several times whether it was sent, so its send history is read once for the page.
+            Operation::loadAcquisitionAttempts($page->flatMap(static fn (Domain $d) => $requests->get($d->id, [])), sends: true);
             $inputs = StaffDomainInputs::for($page, $off); $notes = DomainNote::rows($page, $inputs);
             foreach ($page as $d) { $rows[] = self::row($d, $notes[$d->id], $inputs[$d->id], $requests->get($d->id, collect()), $alerts->has($d->id), $waiting, $off); }
         }
@@ -69,7 +72,7 @@ final class FlaggedDomains
     {
         $action = Labels::action($op->action); $action = $action === 'Other' ? 'Registrar request' : $action;
         if (TransferChecks::delayedTransfer($op)) { return ['what' => "$action delayed", 'why' => null]; }
-        $why = ListNote::clause(RequestFacts::reason($op, OperationQueries::ordersOff($op, $off), null, $off), (int) $op->id);
+        $why = ListNote::clause(RequestFacts::reason($op, OperationQueries::ordersOff($op, $off), StaffGrants::none(), $off), (int) $op->id);
         return $why === null || $why === RequestStatus::UNCONFIRMED ? ['what' => $action.($why === null ? ' needs review' : ' not confirmed'), 'why' => null] : ['what' => "$action needs review", 'why' => $why];
     }
 }

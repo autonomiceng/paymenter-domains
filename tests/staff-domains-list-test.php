@@ -174,4 +174,15 @@ DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires
 $observation['renewal_ownership']=['identity'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($active->fresh()),'owned'=>false];
 $active->fresh()->update(['observation'=>$observation]);
 expect(str_starts_with(DomainNote::DEPARTURE,$same('Suspected departure')[0]),'Both lists say what the notice opens with');
+// The menu counts a domain whose saved data can't be read, so the list it opens shows that domain.
+foreach(['unreadable',Illuminate\Support\Facades\Crypt::encryptString('"text"')] as $value){
+    DB::table('domains_domains')->where('id',$active->id)->update(['observation'=>$value]);
+    Livewire::actingAs($viewer)->test(ListDomains::class)->filterTable('alerts')->assertSuccessful()->assertCanSeeTableRecords([$active]);
+    same(true,Reads::staffServiceStatuses([$active->service_id])!==[],'A host list shows it too');
+}
+// Neither a registrar inventory of the wrong kind nor an unreadable departure record closes the list.
+foreach([['status'=>'active','observation'=>Illuminate\Support\Facades\Crypt::encryptString('{"records":7}')],['status'=>'departed','renewal_policy'=>'unreadable']] as $saved){
+    DB::table('domains_domains')->where('id',$active->id)->update($saved);
+    Livewire::actingAs($viewer)->test(ListDomains::class)->assertSuccessful()->assertCanSeeTableRecords([$active]);
+}
 echo "Staff Domains list: Auto-renew on every state, one demo-paused definition and a fixed query count passed.\n";$nativeSuccessful=true;

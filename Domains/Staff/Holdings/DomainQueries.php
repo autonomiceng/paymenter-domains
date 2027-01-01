@@ -56,8 +56,8 @@ final class DomainQueries
             ->chunkById(500,static function($page)use(&$ids):void {
             $reads=new ReadStates($page);
             foreach($page as $d){
-                try{$read=$reads->of($d);$quiet=$read->readable&&!$read->stopped&&!$read->absent&&!$read->deadlineUnknown;}catch(\Throwable){$quiet=false;}
-                if(!$quiet){$ids[]=(int)$d->id;}
+                $read=$reads->of($d);
+                if(!$read->readable||$read->stopped||$read->absent||$read->deadlineUnknown){$ids[]=(int)$d->id;}
             }
         },'domains_domains.id','id');
         return $ids;

@@ -24,7 +24,8 @@ final class DomainStates
      * saved reason. @return array{0:string,1:?string} */
     public static function departed(Domain $d): array
     {
-        $reason = (string) (($d->renewal_policy ?? [])['departure']['reason'] ?? '');
+        try { $reason = (string) (($d->renewal_policy ?? [])['departure']['reason'] ?? ''); }
+        catch (\Illuminate\Contracts\Encryption\DecryptException) { $reason = ''; }
         return [$reason === 'deleted' ? 'departed_deleted' : 'departed', isset(HoldingDeparture::REASONS[$reason]) ? rtrim(HoldingDeparture::REASONS[$reason], '.') : null];
     }
     /** @return array{0:string,1:?string} */

@@ -86,7 +86,7 @@ final class Labels
         if (\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::acceptanceHold($op)&&\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::pending($op)) { return self::ACCEPTANCE_RECHECK; }
         // The domain page notice names one step for this hold. The reason names the same one, not Cancel or Release hold.
         if ($op->funding_basis==='complimentary'&&$op->safe_code==='registrar_price_increased') {
-            $grants??=Staff::requireView();$costs=$grants->costs;
+            $grants??=StaffGrants::orNone();$costs=$grants->costs;
             try { $need=\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts::need($op,$grants->approveCosts); }
             catch (\Throwable $error) { return DomainDecisions::unreadable($error,(int)$op->id); }
             if ($need!==null) { return $costs?$need:'Needs approval: registrar price increased. Ask staff with access to domain costs to review it.'; }
