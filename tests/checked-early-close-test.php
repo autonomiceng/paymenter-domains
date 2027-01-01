@@ -17,7 +17,8 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderTemplates, R
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges, Reads};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, OwnedDomain, StaffTime};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts, StaffOperationReview, StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
@@ -246,6 +247,25 @@ same(['invoice_review','no_request'], [$preview()['reason'],$kind->status($user,
 $cycles->closeEarlyUnpaid($domain->id);
 same(null, $payment(), 'No deadline after cancellation');
 same('rejected', $op->fresh()->state, 'The actual sweep closes it at the displayed instant');
+// Only money that arrived can be returned, so an unpaid closure has no refund row and no retry. Late money brings both.
+$refunder = staffUser(['admin.domains.view', Staff::COSTS, StaffOperationReview::permission('credit')]);
+$refund = static function () use ($op, $refunder, $user): array {
+    nextRequest();
+    $page = Livewire::actingAs($refunder)->test(ViewOperation::class, ['record'=>$op->id])->assertSuccessful();
+    $facts = RequestFacts::for($op->fresh());
+    $shown = [array_key_exists('refund', $facts), $facts['refund_fix'] ?? null, $page->instance()->getAction('credit', false)?->isVisible() ?? false];
+    auth()->setUser($user);
+    return $shown;
+};
+same([false, null, false], $refund(), 'A renewal that closed unpaid has nothing to return');
+DB::beginTransaction();
+$late = $bill->transactions()->create(['amount'=>$bill->total, 'fee'=>'0.00', 'status'=>'succeeded', 'transaction_id'=>'late-early-renewal']);
+same([true, 'credit', true], $refund(), 'Money that arrived after the closure keeps its refund row and retry');
+DB::table('invoice_transactions')->where('id', $late->id)->update(['status'=>'processing']);
+same([true, 'credit', true], $refund(), 'So does a payment still in progress');
+DB::table('invoice_transactions')->where('id', $late->id)->update(['status'=>'failed']);
+same([false, null, false], $refund(), 'A declined payment brought no money');
+DB::rollBack();
 
 $previewNear = static fn() => $kind->preview($user, $user->id, $near->id, ['years'=>1]);
 $submitNear = static fn($p) => $kind->submit($user, $user->id, $near->id, bin2hex(random_bytes(32)), $p['token']);

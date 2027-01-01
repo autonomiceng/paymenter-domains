@@ -50,7 +50,8 @@ final class RequestOffers
             // Complimentary orders have no payment for the refund sweep; retry only their unfinished closure.
             'credit'=>$op->state==='rejected'&&ReceiptReturns::retryableLine($op)&&(($op->funding_basis==='paid_invoice'&&$op->safe_code!==UnpaidAcquisitionProof::CODE
                     &&(!RefundCandidates::waitsForStaff($op)
-                        || RefundProof::purchaseReturn($op, $op->domain) !== null))
+                        || RefundProof::purchaseReturn($op, $op->domain) !== null)
+                    &&!RefundCandidates::nothingArrived($op))
                 ||($op->funding_basis==='complimentary'&&in_array($op->action,['register','transfer'],true)&&($d=$op->domain)
                     &&!self::complimentaryCloseBlocked($op)&&($d->status!==($op->action==='register'?'registration_rejected':'transfer_rejected')||$d->service?->status!==\App\Models\Service::STATUS_CANCELLED))),
             'replacement'=>$op->action==='renew'&&$op->state==='rejected',

@@ -264,10 +264,11 @@ final class RegistrarFacts
             return ['value'=>null, 'tone'=>'danger', 'state'=>State::Failed, 'sub'=>self::LIMIT_UNSET, 'help'=>$help];
         }
         $full = $usage['used'] >= $usage['limit']; $stops = $full ? null : CallLimits::searchStops($usage['limit'], (int) $account->server_id);
-        $search = !$full && $usage['used'] >= $stops;
+        // The alert's answer: on an account that searches can't reach, the limit is not what stops search.
+        $search = !$full && $usage['used'] >= $stops && (RegistrarBalances::search($account)['paused'] ?? false);
         return ['value'=>number_format($usage['used']).' of '.number_format($usage['limit']).($full || $search ? ' used' : ''), 'tone'=>null,
             'state'=>$full ? State::CallsPaused : ($search ? State::SearchPaused : null),
-            'sub'=>implode(' ', array_filter([match (true) { $full => 'Orders wait too.', $stops < 1 => 'No calls available for domain search at this limit.', default => 'Search pauses at '.number_format($stops).'.' }, $usage['resets'] === null ? null : $usage['resets'].'.'])), 'help'=>$help];
+            'sub'=>implode(' ', array_filter([match (true) { $full => 'Orders wait too.', $stops < 1 => !$search ? null : 'No calls available for domain search at this limit.', default => 'Search pauses at '.number_format($stops).'.' }, $usage['resets'] === null ? null : $usage['resets'].'.'])), 'help'=>$help];
     }
     /** What the account has called against its daily limit, and when that count starts again. 'off' is a TEST limit of 0. Null when a part can't be read.
      * @return ?array{used:int,limit:?int,resets:?string,off:bool} */

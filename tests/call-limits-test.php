@@ -24,11 +24,16 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer, CallLimits, Offers};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{ApiCallLimits, EnomSendRefused, TestReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SettingsInventory, StaffSettingsReview as Review, StaffSettingsWrites};
 
 extract(offerCommerceFixture());
 tldPanel(); pinStaffClock($now);
 app()->instance(StaffSettingsWrites::class, new StaffSettingsWrites($bindings));
+// Customers' searches reach both accounts here. tld-start-stop-sales-test.php covers an account they can't reach.
+app()->instance(Storefront::class, new class($native, $bindings, $eligibility, $clock) extends Storefront {
+    public function asks(Account $account): bool { return true; }
+});
 $enom = $binding->serverId;
 $nameSilo = Server::create(['name' => 'Synthetic NameSilo account', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true])->id;
 $owner = staffUser(array_keys(Staff::permissions())); config(['domains.namesilo_account.environment' => 'test']);

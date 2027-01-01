@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffNeeds;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\{StaffSettingsReview,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts,StaffSettingsReview,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Presentation\State;
 extract(commerceFixture(true));staffSalesFixture();tldPanel();pinStaffClock($now);$ports=CallerPorts::routed();
 app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($bindings));
 $t=$tlds[0];$binding=AccountBindings::binding(Account::where('server_id',$t->server_id)->sole());
@@ -25,12 +26,14 @@ $ports->apply(Edit::override($binding,'com',new Intent(sell:false,stops:['regist
 // A daily limit this small leaves customers' searches no calls. That needs staff only while a search can reach the account.
 $account=Account::where('server_id',$binding->serverId)->sole();Illuminate\Support\Facades\DB::table('domains_accounts')->where('id',$account->id)->update(['call_limits'=>json_encode(['day'=>2,'minute'=>1000])]);
 $paused=static function():array{nextRequest();return array_column(array_filter(Reads::needsStaff(),static fn(array $row):bool=>$row['code']===StaffNeeds::SEARCH_PAUSED),'server');};
+// The account page says so in the same cases, and only then offers to raise the limit.
+$row=static fn():?State=>RegistrarFacts::calls($account->fresh())['state'];
 $head=static fn($page)=>trim(preg_replace('/\s+/',' ',strip_tags($page->instance()->getSubheading()->toHtml())));
 $said=static fn($page)=>trim(preg_replace('/\s+/',' ',html_entity_decode(strip_tags(preg_replace('~<(script|style)\b.*?</\1>~si','',$page->html())),ENT_QUOTES)));
 // Stopped: Start selling is offered, and its confirm names the prices going on sale.
 $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionVisible('start_selling')->assertActionHidden('stop_selling');
 expect(str_contains($head($page),'Not for sale')&&str_contains($said($page),'Stopped by staff'),'The page says the state, with its reason');
-same([],$paused(),'Nothing on sale leaves no search to pause');
+same([],$paused(),'Nothing on sale leaves no search to pause');same(null,$row(),'The account row has no paused search either');
 $page->mountAction('start_selling');
 expect(str_contains((string)$page->instance()->getMountedAction()->getModalDescription(),'Register'),'The confirm lists the prices that go on sale');
 // A legacy full stop keeps its separate transfer stop, and the notice names the staff step that allows transfers.
@@ -39,10 +42,10 @@ $page->callMountedAction()->assertHasNoActionErrors()->assertActionHidden('start
 same(true,$offer('register')->available,'Start selling makes registrations purchasable: '.$offer('register')->reason);
 same(['transfer'],json_decode($t->fresh()->catalogue_intent,true)['stops'],'Start selling keeps the separate transfer stop');
 same(false,$offer('transfer')->available,'Transfers stay closed after Start selling');
-same([$binding->serverId],$paused(),'Once it sells, paused search needs staff');
+same([$binding->serverId],$paused(),'Once it sells, paused search needs staff');same(State::SearchPaused,$row(),'The account row says so too');
 $server=(new \App\Models\Server)->getTable();
 foreach([[$server,'enabled',$binding->serverId],['domains_accounts','sales_enabled',$account->id],['domains_accounts','processing_enabled',$account->id]] as [$table,$switch,$id]){
-    Illuminate\Support\Facades\DB::table($table)->where('id',$id)->update([$switch=>false]);same([],$paused(),"No search to pause without $table.$switch");
+    Illuminate\Support\Facades\DB::table($table)->where('id',$id)->update([$switch=>false]);same([],$paused(),"No search to pause without $table.$switch");same(null,$row(),"The row agrees without $table.$switch");
     Illuminate\Support\Facades\DB::table($table)->where('id',$id)->update([$switch=>true]);
 }
 same([$binding->serverId],$paused(),'It returns with them');

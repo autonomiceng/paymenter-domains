@@ -29,7 +29,7 @@ final class RequestMoney
     public static function refund(Operation $op, array &$out, array $p, bool $paid, bool $costs, ?array $reversals, ?array $projected): void
     {
         // The refund row appears once money is in question: a refund was recorded, one is possible, or a paid request ended.
-        $closed=$op->state==='rejected'; $neverPaid=UnpaidAcquisitionProof::neverPaid($op);
+        $closed=$op->state==='rejected'; $neverPaid=UnpaidAcquisitionProof::neverPaid($op)||RefundCandidates::nothingArrived($op);
         ['facts'=>$row,'waits'=>$waits]=self::refundRow($op,$p,$paid,$closed,$neverPaid); $out=[...$out,...$row];
         if($closed&&$op->returnDecided()&&RefundCandidates::matches($op)){$out['refund_fix']='credit';}
         $none=($out['refund']??null)==='No credit added';
