@@ -85,6 +85,13 @@ $cases['overdue'] = static function () use (&$clock, &$registry, &$verifier, &$b
     $transfer = ['open' => false, 'received' => false, 'unchecked' => false, 'phase' => 'pending', 'notice' => $notice::for($open, TransferPolling::deadline($op) - 1)];
     $page = trim(strip_tags(view('domains::management.transfer-code', ['domain' => (object) ['transfer' => $transfer, 'setup' => ['contacts' => false]]])->render()));
     same(['info', false], [$transfer['notice']['tone'] ?? null, $page === $transfer['notice']['title']], 'The auth code page gives the customer more than the status');
+    // The owner's approval is asked for only once the registrar has the transfer under way.
+    $waiting = clone $open;
+    $waiting->policy = [...$open->policy, 'reconciliation' => [...array_diff_key($open->policy['reconciliation'], ['transfer_status' => 1]), 'reason' => 'transfer_read_deferred']];
+    $unread = $notice::for($waiting, TransferPolling::deadline($op) - 1);
+    $lines = array_map(static fn (?array $said) => $notice::sent([...$transfer, 'notice' => $said]), [$transfer['notice'], $unread, null]);
+    same([true, false, 3, $transfer['notice']['title']], [$transfer['notice']['approval'], $unread['approval'] ?? null, count(array_unique($lines)), $lines[2]],
+        'A transfer that is being sent or is not confirmed asks for no approval');
     $budget = new AccountReadBudget($clock);
     for ($i=0; $i<AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT; $i++) {
         $token = $budget->acquire($binding, RequestOrigin::Background);

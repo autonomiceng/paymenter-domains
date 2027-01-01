@@ -143,7 +143,7 @@ same([['41','100','40'],\Paymenter\Extensions\Servers\Domains\Presentation\State
 $paused=static fn():array=>array_column(array_filter(\Paymenter\Extensions\Servers\Domains\Contracts\Reads::needsStaff(),static fn(array $row):bool=>$row['code']==='search_paused'),'server');
 same([$server->id],$paused(),'Paused search needs staff');$used(39);same([],$paused(),'It ends by itself once search works again');
 $limits=static fn(int $day)=>DB::table('domains_accounts')->where('id',$sells->id)->update(['call_limits'=>json_encode(['day'=>$day,'minute'=>1000])]);
-$limits(2);$used(0);same([$server->id],$paused(),'A limit that leaves search no calls needs staff before any call is used');$limits(100);$used(41);
+$limits(2);same([['0','2'],\Paymenter\Extensions\Servers\Domains\Presentation\State::SearchPaused],array_slice($used(0),0,2),'The row gives no point where search pauses when it has no calls');same([$server->id],$paused(),'A limit that leaves search no calls needs staff before any call is used');$limits(100);$used(41);
 // An account that customers' searches never ask stops none of them.
 foreach([[$server->getTable(),'enabled',$server->id],['domains_accounts','sales_enabled',$sells->id],['domains_accounts','processing_enabled',$sells->id],['domains_sales_policies','register_enabled',DB::table('domains_sales_policies')->where('tld','com')->value('id')]] as [$table,$switch,$id]){
     DB::table($table)->where('id',$id)->update([$switch=>false]);same([],$paused(),"No search to pause without $switch");DB::table($table)->where('id',$id)->update([$switch=>true]);
@@ -152,6 +152,7 @@ $daily();same($bellsBefore+1,$bells(),'The same day rings once');
 // A busy hour can pass both points between two turns: the bell then says that search has stopped, with the real count.
 $at('+1 day');$check();$used(41);$daily();
 $bell=\App\Models\Notification::latest('id')->first();
+expect(str_ends_with((string)$bell->url,RegistrarFacts::CALLS_ROW),'The bell opens the API calls row');
 same(['Domain search paused',true],[$bell->title,str_ends_with($bell->body,' used 41 calls today. At 40, search pauses for the day to reserve calls for orders.')],'A stopped search is not called near its limit');
 echo "Registrar down: two failed calls start one wait, nothing is spent while it lasts, and every request is sent once.\n";
 $nativeSuccessful=true;

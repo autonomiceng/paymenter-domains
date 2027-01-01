@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Disposition,Reques
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, CallConsumer, CallLimits, Offers, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomSendRefused;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 final readonly class RegistrarBalances
 {
@@ -87,7 +88,7 @@ final readonly class RegistrarBalances
         $name=Server::whereKey($server)->value('name')?:'Registrar account';
         StaffAlert::send($used<$share?'Domain search near limit':'Domain search paused',$share<1?$name.' has no calls for domain search. Raise its daily limit or search’s share.'
             :$name.' used '.number_format($used).' calls today. At '.number_format($share).', search pauses for the day to reserve calls for orders.','filament.admin.pages.registrar-account',Staff::VIEW,
-            'search:'.$server.':'.CallReservations::day().':'.$share,['account'=>$server]);
+            'search:'.$server.':'.CallReservations::day().':'.$share,['account'=>$server],RegistrarFacts::CALLS_ROW);
     }
     /** The bell for a registrar that has not answered for an hour, once for each wait. Without $since the wait is over, and it marks the bell read. */
     public static function unanswered(int $server,?int $since=null): void

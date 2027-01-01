@@ -16,15 +16,15 @@ final class TransferNotice
         if (!($transfer['received'] ?? false)) { return null; }
         return ($transfer['open'] ?? false) && !($transfer['paid'] ?? false) ? 'Auth code saved. The transfer starts after the invoice is paid.' : self::CODE_SAVED;
     }
-    /** The auth code page's line for a transfer that was sent. Only one the registrar has under way can still need its owner's approval. */
+    /** The transfer page's line once its auth code can't change. The old registrar asks the owner only after the new one has the transfer under way. */
     public static function sent(array $transfer): ?string
     {
         $notice=$transfer['notice']??null;
         if (($notice['body']??'')!=='') { return $notice['title'].' '.$notice['body']; }
         if ($notice===null&&$transfer['phase']!=='pending') { return null; }
-        return self::title('transfer_pending').(($notice['approval']??true)
-            ? ' Watch for an email from your current registrar asking you to approve it. Most transfers finish within 5 to 7 days.'
-            : ' We’re checking it with the registrar.');
+        return self::title('transfer_pending').match($notice['approval']??null) {
+            true=>' If your current registrar emails the domain owner to approve the transfer, follow the link in the email.',
+            false=>' We’re checking it with the registrar.', null=>''};
     }
     public static function title(?string $reason): string
     {
@@ -72,7 +72,7 @@ final class TransferNotice
             return self::deadline($op, $now);
         }
         if($reason==='transfer_read_deferred'||TransferPolling::expected($op)){
-            return ['title'=>self::title('transfer_pending'),'body'=>'','tone'=>'info','approval'=>$op->state==='pending'||TransferPolling::expected($op)];
+            return ['title'=>self::title('transfer_pending'),'body'=>'','tone'=>'info','approval'=>TransferPolling::expected($op)];
         }
         return null;
     }

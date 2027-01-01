@@ -14,6 +14,8 @@
     // A departed page has no notice: its head says the departure with its saved reason.
     $notices = ($departed ?? null) ? [] : \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notices($domain, $sheet, $support, $summary ?? null);
     $notice = $notices['domain'] ?? null;
+    // One ticket link: the DNS records and Auto-renew rows leave theirs to a notice that has it.
+    $ticketShown = $support !== null && in_array($support, array_column(array_column($notices, 'action'), 'url'), true);
     $reason = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::statusReason($domain, $notice, $sheet);
     $state = \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::labelled($sheet->status ?? $domain->status, $reason);
     if ($authCode) { $sections += ['Registration' => []]; }

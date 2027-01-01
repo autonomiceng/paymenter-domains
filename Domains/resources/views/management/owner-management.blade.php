@@ -123,7 +123,7 @@
 @elseif ($cap === 'dns' && !$places && !$paused)
 {{-- Nobody knows which nameservers answer, so no place is offered as the live one. The first read says Checking once, beside the label or here. --}}
 @if (!$initial)<span class="domains-row__v"><span class="domains-panel-st" data-domains-tone="warn">Couldn’t read nameservers</span></span>
-<span class="domains-row__a">@include('domains::partials.contact-support', ['supportLabel' => \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('#')['label']])</span>
+@unless ($ticketShown ?? false)<span class="domains-row__a">@include('domains::partials.contact-support', ['supportLabel' => \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('#')['label']])</span>@endunless
 @elseif ($familyState !== 'unknown')<span class="domains-row__v">{{ $value::state($st::Checking, $customer) }}</span>@endif
 @elseif (!$display && !$glue && !$servers && !($cap === 'contacts' && ($registrant || $onFile || $domain->missingContacts)) && ($section['family_only'] ?? false) && !($section['progress']['pending'] ?? false))
 <span class="domains-row__v">@include('domains::management.record-family-status',['family'=>$section['family'],'asValue'=>true])</span>

@@ -267,7 +267,7 @@ final class RegistrarFacts
         $search = !$full && $usage['used'] >= $stops;
         return ['value'=>number_format($usage['used']).' of '.number_format($usage['limit']).($full || $search ? ' used' : ''), 'tone'=>null,
             'state'=>$full ? State::CallsPaused : ($search ? State::SearchPaused : null),
-            'sub'=>implode(' ', array_filter([$full ? 'Orders wait too.' : 'Search pauses at '.number_format($stops).'.', $usage['resets'] === null ? null : $usage['resets'].'.'])), 'help'=>$help];
+            'sub'=>implode(' ', array_filter([match (true) { $full => 'Orders wait too.', $stops < 1 => 'No calls available for domain search at this limit.', default => 'Search pauses at '.number_format($stops).'.' }, $usage['resets'] === null ? null : $usage['resets'].'.'])), 'help'=>$help];
     }
     /** What the account has called against its daily limit, and when that count starts again. 'off' is a TEST limit of 0. Null when a part can't be read.
      * @return ?array{used:int,limit:?int,resets:?string,off:bool} */

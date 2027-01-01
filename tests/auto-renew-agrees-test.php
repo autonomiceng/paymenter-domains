@@ -86,7 +86,8 @@ foreach([true,false] as $requests){
 }
 // With no way to reach us set up, the page only says what is wrong.
 $account->update(['processing_enabled'=>false]);$bare=static fn():string=>trim(preg_replace('/\s+/u',' ',storefrontDom(view('domains::show',['domain'=>$owners->present($d->fresh())])->render())->evaluate('string(//*[@id="auto-renew"])')));
-expect(str_contains($bare(),'Open a ticket'),'A paused renewal offers a ticket');config(['settings.tickets_disabled'=>true,'domains.support_url'=>null]);
+$tickets=static fn():int=>substr_count(view('domains::show',['domain'=>$owners->present($d->fresh())])->render(),'href="'.e(\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticketUrl()).'"');
+same(1,$tickets(),'A paused renewal offers a ticket, once on the page');config(['settings.tickets_disabled'=>true,'domains.support_url'=>null]);
 same([true,false],[str_contains($bare(),RenewalPayment::paused(false)),preg_match('/Contact support|Open a ticket/',$bare())===1],'Without tickets or a support link it points at neither');config(['settings.tickets_disabled'=>false]);
 // The account holds renewals for another reason than its switch.
 $account->update(['processing_enabled'=>true]);$site=config('domains.enom_identity.environment');$other=config('domains.namesilo_account.environment');

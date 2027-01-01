@@ -413,6 +413,10 @@ class ViewDomain extends RecordDetailPage
                 if (($facts[$label]['sub']??null)===StaffDomainSync::NOT_RETURNED) { $facts[$label]['sub']=null; }
             }
         }
+        $first=StaffDomainSync::firstRead(); $nextRead=!$late&&!$suspected&&!DomainDecisions::ended($d)&&RecordFamilies::saysNextRead($read);
+        foreach ($facts as $label=>$fact) {
+            if (($fact['sub']??null)===$first&&in_array($fact['value']??null,[null,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ],true)&&($nextRead||$label!=='Last sync')) { $facts[$label]=[...$fact,'value'=>\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ,'sub'=>null]; }
+        }
         foreach (self::ROWS as $label=>$row) { if (!$this->sheet()->shows($row)) { unset($facts[$label]); } }
         if ($suspected||($facts['In registrar account']['value']??null)==='Yes') { unset($facts['In registrar account']); }
         // The account's switch is independent of the customer's instruction. Only a risk of a second renewal needs attention.
@@ -466,7 +470,8 @@ class ViewDomain extends RecordDetailPage
             if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title),$readHere?$read:null))!==null) { $notices[$title]=$row; } }
         $this->pageNotices=[];
         if (($closes=$this->facts()['Open invoice']['early_close_at']??null)!==null) {
-            $this->pageNotices[]=Row::noticeText('early-renewal',Value::fact(Fact::entered(RequestStatus::earlyCancellation(StaffTime::at($closes)))));
+            // Only the customer can pay, so the state is calm for staff.
+            $this->pageNotices[]=Row::notice('early-renewal',Value::state(State::Unpaid,Reader::Staff,RequestStatus::earlyCancellation(StaffTime::at($closes))));
         }
         if ($lead) { $this->pageNotices[]=$lead; }
         if ($suspected && isset($notices['Registration'])) { $notices['Registration']->target(); }

@@ -65,6 +65,14 @@ $held = new OwnedDomain(...[...get_object_vars($shown), 'changesUnavailable'=>tr
 $heldHtml = (new OwnedDomainController($owners))->show($req($domain, []), $domain->id)->with('domain', $held)->render();
 $heldNotices = array_map(static fn($n) => $n->textContent, iterator_to_array(storefrontDom($heldHtml)->query('//*[@data-piece="notice"]')));
 same([2, true], [count($heldNotices), str_contains($heldNotices[0], $shown->invoiceLink['closes'])], 'The cancellation time comes before the registrar hold');
+// One notice has the ticket link, so the DNS records and Auto-renew rows leave theirs out. Without it each row keeps its own, and a missing invoice always does.
+$tickets = static function (array $more) use ($shown): int {
+    $page = new OwnedDomain(...[...get_object_vars($shown), 'renewalPaused'=>true, 'management'=>['dns'=>['label'=>'DNS records', 'url'=>null, 'actions'=>[], 'family_only'=>true,
+        'family'=>['kind'=>'dns', 'label'=>'DNS records', 'state'=>'unknown', 'value'=>'', 'count'=>0, 'at'=>null, 'last_good_at'=>null, 'confirmed'=>null, 'places'=>[]]]], ...$more]);
+    return substr_count(view('domains::show', ['domain'=>$page, 'keys'=>['auto-renew'=>str_repeat('a', 64), 'renew'=>str_repeat('a', 64), 'keep'=>str_repeat('a', 64)]])->render(), 'href="'.e(\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()).'"');
+};
+same([2, 1, 2], [$tickets([]), $tickets(['changesUnavailable'=>true]), $tickets(['changesUnavailable'=>true, 'renewalPaused'=>false, 'renewalMissing'=>true])],
+    'The page offers one ticket link for one problem');
 $deadline = $payment();
 $last = DomainStates::lastPayment($op, $domain, $clock->now());
 $payBy = $local->setTimestamp($last)->format('M j, Y, g:i A T');
