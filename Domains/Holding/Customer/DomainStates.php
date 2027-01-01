@@ -168,10 +168,13 @@ final class DomainStates
         $closes = RenewalCycles::closesAt($op, $now->getTimezone());
         return min($until, $closes ?? $until)->getTimestamp() - 1;
     }
+    /** The two managed() states that stop a payment. Lists ask for every row, and managed() also reads each domain's contact changes. */
     private static function hold(Domain $d, \DateTimeImmutable $now): ?string
     {
-        $state = self::managed($d, null, BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now))[0];
-        return in_array($state, ['redemption', 'departure_suspected'], true) ? $state : null;
+        try { if (DepartureChecks::suspected($d)) { return 'departure_suspected'; } }
+        catch (\Illuminate\Contracts\Encryption\DecryptException) { return null; }
+        return $d->status === 'active' && !$d->adoptionPending() && BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now) < 0
+            && RenewalRedemption::current($d) ? 'redemption' : null;
     }
     /** Whether the linked method covers the open renewal invoice, and whether only a payment pause keeps it from that. Covers is null without a payable invoice or a linked method, or when it can't be read.
      * @return array{covers:?bool,paused:bool} */

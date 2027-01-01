@@ -12,7 +12,8 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\{Blade, DB};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords, ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\SavedContacts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderTemplates, RenewalReminders};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges, Reads};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, OwnedDomain, StaffTime};
@@ -180,6 +181,17 @@ ksort($page);
 same(array_fill_keys($invoiceIds, $close->getTimestamp()), $page, 'Each early invoice has its own entry');
 same($singleQueries, $pageQueries, 'More invoices add no queries to the closing times read');
 echo "Invoice closing times: $singleQueries queries for one, $pageQueries for five.\n";
+// Contact details the registrar has blank don't stop a renewal, so they cost the list nothing.
+DB::beginTransaction();
+foreach (Domain::whereKey($ids)->get() as $blank) {
+    $blank->update(['observation'=>[...($blank->observation ?? []), 'records'=>['identity'=>ObservationRecords::identity($blank), 'at'=>$clock->now()->format(DATE_ATOM), 'sequence'=>0, 'families'=>[],
+        'settings'=>['contacts'=>['state'=>'complete', 'facts'=>['contacts'=>['registrant'=>['first_name'=>'', 'email_address'=>'']], 'collected'=>['registrant'=>true]]]]]]]);
+    expect(SavedContacts::missing($blank->fresh()) !== null, 'The fixture leaves contact details blank');
+}
+[$blankQueries, $blankPage] = $count(static fn() => $closures($invoiceIds));
+ksort($blankPage);
+same([$pageQueries, $page], [$blankQueries, $blankPage], 'Blank contact details add no queries and change no closing time');
+DB::rollBack();
 same([], Reads::earlyRenewalClosures($invoiceIds, $other->id), 'Another customer cannot read the closing times');
 DB::beginTransaction();
 DB::table('domains_operations')->where('invoice_id', $invoice->id)->update(['created_at'=>$start->modify('+1 hour')]);
