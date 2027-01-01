@@ -135,7 +135,7 @@ final class RegistrarFacts
             $snapshot = $chosen->isEmpty() ? null : $sales?->__invoke($account);
             \Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$account->server_id)->where('account_fingerprint',$b->fingerprint)->where('registrar_key',$b->registrarKey)
                 ->whereIn('tld',$chosen)->when($snapshot!==null,fn($q)=>$q->select('id','tld'))
-                ->chunkById(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::ACCOUNT_BATCH,function($rows)use($catalogue,$snapshot,&$selling,&$reasons):bool {
+                ->chunkById(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::SALES_BATCH,function($rows)use($catalogue,$snapshot,&$selling,&$reasons):bool {
                     $page=$snapshot??$catalogue->accountSales($rows);
                     foreach ($rows as $t) {
                         if (in_array(true,$page[$t->id]['acquisition'],true)) { $selling=true;return false; }

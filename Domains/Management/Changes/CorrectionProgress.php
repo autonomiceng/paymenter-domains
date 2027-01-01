@@ -7,14 +7,13 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttemp
 /** Frozen link on a separately authorized operation; progress never edits original requirements. */
 final class CorrectionProgress
 {
+    /** The part of the original request that each change can correct. */
+    public const SECTIONS=['contact_profile'=>'contacts','contacts'=>'contacts','nameservers'=>'nameservers',
+        'privacy_enable'=>'privacy','privacy_disable'=>'privacy','auto_renew_off'=>'auto_renew'];
     public static function link(array $locked, string $key, string $action): array
     {
         $op=$locked['operations']->firstWhere('operation_key',$key);
-        $section=match($action) {
-            'contact_profile','contacts'=>'contacts','nameservers'=>'nameservers',
-            'privacy_enable','privacy_disable'=>'privacy','auto_renew_off'=>'auto_renew',
-            default=>throw new \DomainException('Unsupported correction section.'),
-        };
+        $section=self::SECTIONS[$action]??throw new \DomainException('Unsupported correction section.');
         if (!$op || !self::sealed($op)) { throw new \DomainException('No frozen original attempt.'); }
         return ['operation_key'=>$key,'section'=>$section,'generation'=>$op->authority_generation];
     }

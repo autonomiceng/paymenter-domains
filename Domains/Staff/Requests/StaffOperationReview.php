@@ -169,7 +169,8 @@ final class StaffOperationReview
                 $l=['domain'=>$d,'operations'=>HoldingNativeLocks::rows($d->operations()->getQuery())];$this->record($l,$failure?'read_failed':'read_finished',$failure); });
         }
     }
+    /** The observation is hashed as stored: a damaged one must not close the way to a refund. */
     private static function state(Operation $op,Domain $d): array
     { return ['state'=>$op->state,'reason'=>$op->safe_code,'domain_status'=>$d->status,'credit_marker'=>$op->returnDecided(),
-        'polls'=>SavedReconciliation::polls($op),'observation'=>hash('sha256',json_encode($d->observation,JSON_THROW_ON_ERROR))]; }
+        'polls'=>SavedReconciliation::polls($op),'observation'=>hash('sha256',(string)$d->getRawOriginal('observation'))]; }
 }

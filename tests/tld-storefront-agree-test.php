@@ -8,11 +8,11 @@ require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/staff-tlds.php';
 require __DIR__.'/Support/offer-commerce.php';
-use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
+use Illuminate\Support\Facades\{Auth, DB};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{SettingsCatalogue, TldFacts};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Projection,StaffCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,CallerRouting,Projection,StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 $fixture = offerCommerceFixture(); extract($fixture); tldPanel(); pinStaffClock($now);
 Auth::setUser(staffUser(array_keys(Staff::permissions())));
@@ -37,5 +37,23 @@ same(['Not for sale', 'Check registrar account'], [$off['staff']['sales']['label
     'Renewals off: staff see Not for sale and why, as the storefront does');
 same(['register' => false, 'transfer' => false], $off['staff']['acquisition'], 'Renewals off: the account counts no sales for .com');
 same([], $off['filter'], 'Renewals off: the For sale filter leaves .com out');
+
+// An account lists 150 more endings with prices. Both sales summaries load at most 100 endings' offers at once and answer for all of them.
+$copy = static fn (string $table, int $i): array => array_map(static fn (object $row) => ['tld' => 'x'.strtr((string) $i, '0123456789', 'abcdefghij')] + array_diff_key((array) $row, ['id' => 1]),
+    DB::table($table)->where('server_id', $binding->serverId)->where('tld', 'com')->get()->all());
+foreach (['domains_tlds', 'domains_prices'] as $table) { foreach (array_chunk(array_merge(...array_map(static fn (int $i) => $copy($table, $i), range(1, 150))), 200) as $rows) { DB::table($table)->insert($rows); } }
+$most = 0;
+DB::listen(static function ($query) use (&$most): void {
+    if (str_contains($query->sql, 'domains_prices')) { $most = max($most, count(array_unique(array_filter($query->bindings, static fn ($b) => is_string($b) && preg_match('/^(com|x[a-j]+)$/D', $b))))); }
+});
+$staff = new StaffCatalogue($ports, $clock); $listed = Tld::where('server_id', $binding->serverId)->orderByDesc('id')->get();
+same([(int) $com->id], $staff->saleIds($listed), 'The For sale filter finds the one ending for sale'); $most = 0;
+$installed = new ReflectionProperty(CallerRouting::class, 'probe'); $installed->setValue(null, [StaffCatalogue::class => $staff]);
+try { same(1, SettingsCatalogue::followers(), 'Default pricing counts the one ending for sale'); } finally { $installed->setValue(null, null); }
+expect($most > 1 && $most <= 100, 'The Default pricing count loads at most 100 endings at once, actual: '.$most); $most = 0;
+$sales = $staff->saleSnapshots($binding);
+same($listed->pluck('id')->sort()->values()->all(), collect($sales)->keys()->sort()->values()->all(), 'The account summary covers every ending');
+same([(int) $com->id], array_keys(array_filter($sales, static fn (array $s) => in_array(true, $s['acquisition'], true))), 'The account summary sells the same ending');
+expect($most > 1 && $most <= 100, 'The account summary loads at most 100 endings at once, actual: '.$most);
 
 $nativeSuccessful = true;

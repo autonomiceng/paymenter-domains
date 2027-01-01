@@ -372,6 +372,11 @@ same((int)$ctxOp->id,$context['operation_id']??null,'On again, Auto Pay covers t
 \Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->update(['processing_enabled'=>false]);
 same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Turning Registrar requests off withdraws retry authority');
 \Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->update(['processing_enabled'=>true]);
+$read=DB::table('domains_domains')->where('id',$ctxDomain->id)->value('observation');DB::table('domains_domains')->where('id',$ctxDomain->id)->update(['observation'=>'not-encrypted']);
+// Unknown is not a no: AE keeps an eligible retry on an error and ends it on false.
+$stopsRead=static function(Closure $ask):bool{try{$ask();}catch(Illuminate\Contracts\Encryption\DecryptException){return true;}return false;};
+same([true,true,null],[$stopsRead(fn()=>DB::transaction(fn()=>$autopay->renewalAutoPayStillAllowed($ctxInvoice->id,$context))),$stopsRead(fn()=>$autopay->renewalAutoPayContext($ctxInvoice->id)),$autopay->answer($ctxInvoice->id)['covers']],'An unreadable registrar read gives no permission to start a charge, and the final check no answer');
+DB::table('domains_domains')->where('id',$ctxDomain->id)->update(['observation'=>$read]);same($context,$autopay->renewalAutoPayContext($ctxInvoice->id),'The same permission stands once it opens');
 $ctxDomain->service->update(['billing_agreement_id'=>null]);same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Changed selected method cannot reuse authority');$ctxDomain->service->update(['billing_agreement_id'=>$agreement->id]);
 $contextTime=$clock->instant;$clock->instant=(new DateTimeImmutable('@'.$context['cutoff']));same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Cutoff equality refuses collection');$clock->instant=$contextTime;
 ExtensionHelper::addPayment($ctxInvoice,null,$ctxOp->amount);same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Settled invoice withdraws collection authority');

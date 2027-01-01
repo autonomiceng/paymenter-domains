@@ -41,10 +41,9 @@ final class StaffDomainInputs
             ->whereColumn('domains_operations.account_fingerprint','domains_domains.account_fingerprint')
             ->where('action','renew')->whereRaw('date(base_expires_at) = date(provider_expires_at)')->latest('id')->limit(1);
         $renewals=Domain::whereKey($ids)->selectSub($latest,'renewal_id')->toBase()->pluck('renewal_id')->filter();
-        // A linked alert still needs all requests for its domain to check for fixes.
-        $linked=$open->flatten(1)->whereNotNull('operation_id')->pluck('domain_id')->unique()->values()->all();
+        $linked=$open->flatten(1)->pluck('operation_id')->filter()->unique()->values()->all();
         $operations=Operation::withAcquisitionStep()->whereIn('domain_id',$ids)->where(function($q)use($linked,$release,$renewals):void{
-                $q->whereIn('id',$renewals)->orWhereIn('domain_id',$linked);
+                $q->whereIn('id',$renewals)->orWhere(fn($q)=>ObligationAlerts::evidence($q,$linked));
                 if($release){$q->orWhereIn('state',[...StaffDomainStatus::MOVING,'held','uncertain']);}
             })
             ->with('invoice')->orderBy('domain_id')->orderBy('id')->get()->groupBy('domain_id');

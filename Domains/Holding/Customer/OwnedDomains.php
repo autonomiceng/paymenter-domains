@@ -103,7 +103,7 @@ final readonly class OwnedDomains
         }
         // Status, order and renewal come from the projection the Domains list also reads.
         $entries=$in->requests($d);$state=DomainStates::project($d,$in,$this->clock->now());
-        $op=$state->acquisition; $obs=$d->observation??[]; $service=$d->service;
+        $op=$state->acquisition; $readable=ObservationRecords::readable($d); $service=$d->service;
         $renewalState=$state->stops;$policy=$renewalState['policy'];$order=$state->order;$pill=StatusPill::of(...$state->status);
         $actions=['show'=>route('domains.domains.show',$d->id),'setupSave'=>route('domains.domains.setup-save',$d->id),'contactsSave'=>route('domains.domains.contacts-save',$d->id),'codeSave'=>route('domains.domains.code-save',$d->id)]; $management=[]; $caps=null;
         try { $caps=$this->ports->forDomain($d)->capabilities(); } catch (\Throwable) {}
@@ -116,7 +116,8 @@ final readonly class OwnedDomains
         if ($caps) { $setup['maxNameservers']=$profile?->maxNameservers??Profiles::MAX_NAMESERVERS; }
         try { $contactOperations=$forms?SavedContacts::pageContactOperations($d,$entries):collect(); $contacts=SavedContacts::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
         $progressBySetting=$forms?ManagementProgress::forCustomer($d):[];
-        if ($forms) {
+        // Every setting shows or checks the last registrar read, so without one the page offers none.
+        if ($forms && $readable) {
             $management=self::offeredSettings($d,$caps,$profile,$policy,$renewalState,$contacts);
             $inUse=RegistrationDns::registrarDns($d);
             if ($caps) { $management=$this->settingValues($management,$d,$setup,$profile,$inUse,$contacts,$contactOperations??null,$op); }
@@ -167,7 +168,7 @@ final readonly class OwnedDomains
         $test=$in->account($d)?->environment==='test';
         // Auto Pay is one account setting on the native Payment methods page.
         if ($service) { $actions['autoPay']=route('account.payment-methods'); }
-        if (OwnerAutoRenew::canKeep($renewalState,$in->timing(),$this->clock->now())) { $actions['keep']=route('domains.domains.keep',$d->id); }
+        if ($readable&&OwnerAutoRenew::canKeep($renewalState,$in->timing(),$this->clock->now())) { $actions['keep']=route('domains.domains.keep',$d->id); }
         // Nothing but a restore helps in redemption: every row keeps its value and loses its change and its transfer date.
         if ($redemption=$state->status[0]==='redemption') { foreach ($management as &$section) { $section['actions']=[];unset($section['waiting'],$section['resumes'],$section['transferOutDate']); } unset($section,$actions['keep']); }
         try { $dnsCorrection=RegistrationDns::pending($op,$d); } catch (\Throwable) { $dnsCorrection=false; }
@@ -202,10 +203,10 @@ final readonly class OwnedDomains
             $actions,$setup,$transfer,$management,$test,$unavailable,$renewalDue, changesRefused:$unavailable?$refused:null, history:$forms?self::history($d,$in):[], renewalInvoice:$renewalInvoice, renewalPastDue:StaffTime::pastDue($renewalDue,$this->clock->now()),
             renewalPaused:$state->paused(), renewalMissing:$state->invoiceMissing($this->clock->now()), autoPayCovers:$covers, autoPayMethod:$policy!==null&&RenewalAutoPay::ready($service)?$service->billingAgreement->name:null, order:$order, autoPay:$policy!==null&&RenewalAutoPay::ready($service), autoPayAccount:$policy!==null&&$service!==null&&RenewalAutoPay::account($service->user), renewNow:$policy===null?[]:$renewNow,
             renewalOff:$renewal==='Off'?RenewalStop::offReason($renewalState):null,
-            autoRenew:$forms&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState),'invoice'=>($state->invoiceLink['open']??false)?rescue(fn()=>RenewalCycles::offEffect($in->cycle($d),$in->ledger($d,collect([$in->cycle($d)]))),null,false):null]:[],
+            autoRenew:$forms&&$readable&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState),'invoice'=>($state->invoiceLink['open']??false)?rescue(fn()=>RenewalCycles::offEffect($in->cycle($d),$in->ledger($d,collect([$in->cycle($d)]))),null,false):null]:[],
             verification:$forms && in_array($state->status[0],['verify_email','suspended'],true)?SavedContacts::customerVerification($d,$contacts):[],
             dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], rejectedAcquisition:$rejected, statusReasonKey:DomainStates::reasonKey($state->status[0],$order,$rejected), demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:SavedContacts::owner($contacts??[]),
-            departureSuspected:DepartureChecks::suspected($d), restoreFee:$forms?AfterExpiry::fee($d):null, redemption:$redemption, invoiceLink:$invoiceLink, registrar:$renewal===''?null:Accounts::displayName($d->registrar_key), renewBy:BillingCalendar::passed($last,$this->clock->now())?null:$last, complimentary:$d->price_mode==='complimentary', dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft, missingContacts:$missing);
+            departureSuspected:$readable&&DepartureChecks::suspected($d), restoreFee:$forms&&$readable?AfterExpiry::fee($d):null, redemption:$redemption, invoiceLink:$invoiceLink, registrar:$renewal===''?null:Accounts::displayName($d->registrar_key), renewBy:BillingCalendar::passed($last,$this->clock->now())?null:$last, complimentary:$d->price_mode==='complimentary', dnsNotice:$readable?DepartureChecks::dnsNote($d):null, daysLeft:$state->daysLeft, missingContacts:$missing);
         return \Paymenter\Extensions\Servers\Domains\Presentation\DsState::owner($page,$d,$forms&&$caps!==null);
     }
     /** What the owner must still set up before the order goes to the registrar: contacts, nameservers or the transfer's hosts. */

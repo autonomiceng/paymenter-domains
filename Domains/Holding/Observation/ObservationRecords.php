@@ -169,6 +169,9 @@ final class ObservationRecords
     /** failPrimary() copies its failure into the hold with the code as the reason; a family hold names a reason of its own. */
     public static function primaryHold(array $hold): bool
     { return isset($hold['code'])&&($hold['reason']??null)===$hold['code']&&!isset($hold['family']); }
+    /** Whether the saved registrar read opens. A customer page of one that doesn't says the domain is under review and leaves out everything that read would prove. */
+    public static function readable(Domain $d): bool
+    { try { $d->getAttribute('observation'); return true; } catch (\Illuminate\Contracts\Encryption\DecryptException) { return false; } }
     /** Staff recovery is needed for either a record hold or stopped current scheduled reads. Saved data that can't be read proves neither. */
     public static function stopped(Domain $d): bool
     { $read=ReadStates::read($d); return $read->readable?$read->stopped:throw new \Illuminate\Contracts\Encryption\DecryptException('Saved registrar data could not be read.'); }

@@ -81,6 +81,7 @@ class PayCheck
             [$short, $reason, $ask] = match ($why) {
                 'late_renewal_paused' => ['Renewal paused', 'Renewal paused.', 'Open a ticket for help.'],
                 'departure_suspected' => ['Renewal paused', "Renewal is paused while we check whether {$name} moved.", 'Open a ticket for help.'],
+                'needs_review' => ['Under review', 'This renewal is under review.', 'Open a ticket for help.'],
                 'redemption' => ['Redemption', "{$name} can’t be renewed.", 'Open a ticket to ask if we can restore it.'],
                 'deadline' => ['Renewal deadline passed', "The renewal deadline for {$name} has passed.", 'Open a ticket.'],
             };

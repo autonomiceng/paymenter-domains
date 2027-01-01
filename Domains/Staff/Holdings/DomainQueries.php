@@ -10,6 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 /** Exact holding binding, independent of today's seller. No financial interpretation of state labels. */
 final class DomainQueries
 {
+    /** Domains the alert count holds at once. Each brings its saved registrar read, or its open requests and its alerts' evidence, and every staff page draws the count. */
+    public const ALERT_BATCH=100;
     public static function operations(Domain $d): Builder
     {
         return $d->operations()->getQuery()->where('service_id',$d->service_id)->where('server_id',$d->server_id)
@@ -53,7 +55,7 @@ final class DomainQueries
         // ReadStates needs the active holding's observation and identity. Leave the order snapshot and renewal policy out.
         (clone $q)->reorder()->where('domains_domains.status','active')->whereIntegerNotInRaw('domains_domains.id',$ids)
             ->select(['id','status','provenance','domain','server_id','registrar_key','account_fingerprint','authority_generation','provider_domain_id','observation'])
-            ->chunkById(500,static function($page)use(&$ids):void {
+            ->chunkById(self::ALERT_BATCH,static function($page)use(&$ids):void {
             $reads=new ReadStates($page);
             foreach($page as $d){
                 $read=$reads->of($d);
@@ -66,7 +68,7 @@ final class DomainQueries
     private static function rows(Builder $q, \Closure $keep, ?array $ordersOff=null, ?array $candidates=null): Builder
     {
         $ids=[]; $release=$candidates!==null;
-        (clone $q)->reorder()->when($release,fn($q)=>$q->whereIntegerInRaw('domains_domains.id',$candidates))->with(['latestAcquisition' => fn ($q) => $q->withAcquisitionStep()])->chunkById($release ? 500 : 200,function ($page) use (&$ids,$keep,$ordersOff,$release): void {
+        (clone $q)->reorder()->when($release,fn($q)=>$q->whereIntegerInRaw('domains_domains.id',$candidates))->with(['latestAcquisition' => fn ($q) => $q->withAcquisitionStep()])->chunkById($release ? self::ALERT_BATCH : 200,function ($page) use (&$ids,$keep,$ordersOff,$release): void {
             $inputs=StaffDomainInputs::for($page,$ordersOff,$release);
             foreach ($page as $d) {
                 if($release){
