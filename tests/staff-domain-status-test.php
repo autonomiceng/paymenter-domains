@@ -9,6 +9,7 @@ require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use Illuminate\Support\Facades\{Auth, DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
@@ -111,6 +112,12 @@ $heldShown=static function(bool $released) use ($row,$apart,$request,$sent,$inst
     return ObligationAlerts::open([$d->id])->where('alert_key',$key)->exists();
 };
 $check('Held renewal alert in the shared read, unreleased then released',[true,false],[$heldShown(false),$heldShown(true)]);
+// The same read for a completed registration, before an inspection closes its alert: only a finished fix stops the wait.
+$waiting=static function(?string $fix) use ($renewing,$apart): int {
+    [$d]=$renewing($fix); $apart($d);
+    return DomainQueries::openAlertCount(Domain::whereKey($d->id));
+};
+$check('Completed registration in the alert count, without then with its finished fix',[1,0],[$waiting(null),$waiting('succeeded')]);
 if ($wrong) { fwrite(STDERR,implode("\n",$wrong)."\n"); }
 same([],$wrong,'Every alert opens and closes by its rule');
 $nativeSuccessful=true; echo "Staff domain alerts open and close by their rules.\n";
