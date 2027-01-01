@@ -86,6 +86,9 @@ final class StaffNeeds
         $waiting = [];
         $counts = Operation::query()->toBase()->where('funding_basis', 'paid_invoice')
             ->where(static fn ($q) => $q->where('state', 'queued')
+                // A renewal keeps its waiting state after payment until a worker takes it.
+                ->orWhere(static fn ($q) => $q->where('action', 'renew')->where('state', 'waiting')
+                    ->whereExists(static fn ($q) => $q->selectRaw('1')->from('invoices')->whereColumn('invoices.id', 'domains_operations.invoice_id')->where('invoices.status', 'paid')))
                 ->orWhere(static fn ($q) => $q->where('state', 'held')->whereIn('safe_code', [...self::FUNDS_CODES, ...self::ACCOUNT_CODES])))
             ->groupBy('server_id', 'account_fingerprint', 'safe_code')
             ->selectRaw('server_id, account_fingerprint, safe_code, count(*) as requests')->get();

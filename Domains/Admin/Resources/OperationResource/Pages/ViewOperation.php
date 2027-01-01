@@ -213,7 +213,12 @@ class ViewOperation extends RecordDetailPage
         if (!$invoiceUrl && isset($notice['invoice_fallback'])) { $notice['title']=$notice['invoice_fallback']; }
         // The Refund row below already says what an approved refund became.
         if ($op->safe_code==='refund_approved'&&$grants->costs&&isset($facts['refund'])) { $status['reason']=null; }
-        $review=$this->reviewRows($op,$notice,$transferChecks,$lead,$state,$status,$beside);
+        if (!$notice && !$lead && $state===State::Unpaid && isset($status['early_invoice'])) {
+            $day=Fact::day($status['early_invoice']['due']);
+            $payment[]=$day ? Row::make('Due',Value::fact($day)) : RequestRows::notice($status['reason'],null);
+            $status['reason']=null;
+        }
+        $review=$this->reviewRows($op,$notice,$transferChecks,$lead,$status['reason'],$beside);
         if (!$review && $lead) { $check=$lead; }
         $account=RequestReads::account($op);
         $domain = $op->domain;
@@ -295,9 +300,9 @@ class ViewOperation extends RecordDetailPage
         ];
     }
     /** Choose one line after the sheet's controls, schedule and History are known. */
-    private function reviewRows(Operation $op, ?array $notice, ?array $checks, ?Action $lead, State $state, array $status, ?Action $beside = null): array
+    private function reviewRows(Operation $op, ?array $notice, ?array $checks, ?Action $lead, ?string $reason, ?Action $beside = null): array
     {
-        $reason=$status['reason']; $review=[];
+        $review=[];
         $last=$checks['last_at']??$notice['last_check']??null;
         $result=$checks['last_result']??null;
         $handoff=isset($notice['fallback']) && (!$lead || $lead->getName()!==($notice['primary']??$notice['action']??null));
@@ -313,10 +318,7 @@ class ViewOperation extends RecordDetailPage
             $line=null;
         } elseif (!$notice) {
             if ($lead) { $line='Ask '.PaidUncertainty::registrar($op).' support to check this unconfirmed order.'; }
-            elseif ($state===State::Unpaid && isset($status['early_invoice'])) {
-                if ($day=Fact::day($status['early_invoice']['due'])) { $review[]=Row::make('Due',Value::fact($day)); }
-                else { $line=$reason; }
-            } elseif (!$checks) { $line=RequestFacts::detailReason($op,$reason,$this->history!==null); }
+            elseif (!$checks) { $line=RequestFacts::detailReason($op,$reason,$this->history!==null); }
         }
         // A queued manual check has no saved time; the scheduler only treats it as due now, so its row says Queued.
         if ($checks && !$due && !$checks['checking'] && !$checks['manual_queued'] && $checks['next_at']!==null && ($lead || $checks['due'])) {

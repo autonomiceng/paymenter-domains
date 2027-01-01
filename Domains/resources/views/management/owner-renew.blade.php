@@ -37,7 +37,7 @@
 @endforeach
 </dd></div></noscript>@endif
 </dl>
-@if ($domain->renewNow['repeat_at'] ?? null)<p class="domains-hint" role="note" data-renewal-repeat>The invoice is due now. If paid by @include('domains::partials.moment', ['at' => $domain->renewNow['repeat_at']]), the renewal request goes to the registrar then.</p>@endif
+@if ($domain->renewNow['repeat_at'] ?? null)<p class="domains-hint" role="note" data-renewal-repeat>We’ll create the invoice when you continue. We’ll send the renewal to the registrar after payment, no earlier than @include('domains::partials.moment', ['at' => $domain->renewNow['repeat_at']]).</p>@endif
 @if ($domain->renewNow['late'] ?? false)<p class="domains-hint">Late renewal @include('domains::partials.help', ['id' => 'late-renewal', 'label' => 'Late renewal', 'helpText' => \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal::HELP])</p>@endif
 @include('domains::management.edit-buttons', ['open' => $renewOpen, 'cancel' => $show,
     'label' => $domain->complimentary ? 'Confirm renewal' : 'Continue to payment'])

@@ -12,6 +12,9 @@ $enable();
 [$d,$invoice,$op]=$make(placeholderComFixtureName('changed-invoice-placeholder.com'));DB::table('invoice_items')->where('id',$invoice->items()->sole()->id)->update(['price'=>'99.00']);
 expect($reminders->remind($d->id),'The required notice still goes out');same(null,Mail::queued(DomainNotice::class)->last()->data['invoice'],'Changed invoice is never a payment instruction');
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','invalid_invoice')->exists(),'Invalid invoice staff alert');
+// Payment comes a moment before a worker takes the renewal.
+[$d,$invoice,$op]=$make(placeholderComFixtureName('paid-not-taken-placeholder.com'));\App\Helpers\ExtensionHelper::addPayment($invoice->id,null,$invoice->total);
+$reminders->remind($d->id);same(['waiting','paid',0],[$op->fresh()->state,$invoice->fresh()->status,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','invalid_invoice')->count()],'A paid renewal waiting for its worker is no invoice problem');
 [$d]=$make(placeholderComFixtureName('planned-invoice-placeholder.com'),false);$clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');
 \Paymenter\Extensions\Servers\Domains\Models\Price::where('action','renew')->update(['observed_at'=>$clock->now()->format('Y-m-d H:i:s')]);
 expect($reminders->remind($d->id),'Source month-out scheduled invoice reminder');

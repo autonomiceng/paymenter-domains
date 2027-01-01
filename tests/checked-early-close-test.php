@@ -16,9 +16,10 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderTemplates, RenewalReminders};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DomainChanges, Reads};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, OwnedDomain, StaffTime};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
+use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
-use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 
@@ -59,6 +60,11 @@ $missing = new OwnedDomain(...[...get_object_vars($shown), 'statusReasonKey'=>'c
     'management'=>['contacts'=>['actions'=>['contacts'=>'/manage/contacts']]]]);
 same(['prog', null, 'edit_contacts'], [$notice['tone'], $notice['action'], DomainPage::notice($missing)['action']['key'] ?? null],
     'An optional renewal leaves Pay in the header and keeps the action for missing contacts');
+storefrontViews();
+$held = new OwnedDomain(...[...get_object_vars($shown), 'changesUnavailable'=>true, 'management'=>[]]);
+$heldHtml = (new OwnedDomainController($owners))->show($req($domain, []), $domain->id)->with('domain', $held)->render();
+$heldNotices = array_map(static fn($n) => $n->textContent, iterator_to_array(storefrontDom($heldHtml)->query('//*[@data-piece="notice"]')));
+same([2, true], [count($heldNotices), str_contains($heldNotices[0], $shown->invoiceLink['closes'])], 'The cancellation time comes before the registrar hold');
 $deadline = $payment();
 $last = DomainStates::lastPayment($op, $domain, $clock->now());
 $payBy = $local->setTimestamp($last)->format('M j, Y, g:i A T');
@@ -80,6 +86,14 @@ $staffPage = static function (string $view, int $id) use ($staff, $user) {
     return $page;
 };
 $staffPage(ViewOperation::class, $op->id)->assertSee(StaffTime::at($close))->assertDontSee($dueDay);
+$by = static function (array $permissions, ?Operation $request = null) use ($op, $user): ?string {
+    auth()->setUser(staffUser($permissions));
+    $by = StaffReviewHistory::timeline(($request ?? $op)->fresh(), [])[0]['by'];
+    auth()->setUser($user);
+    return $by;
+};
+same([trim($user->first_name.' '.$user->last_name), 'Customer #'.$user->id], [$by(['admin.domains.view', 'admin.users.view']), $by(['admin.domains.view'])],
+    'The request names the customer who ordered the renewal, only to staff who can view customers');
 $staffDomain = static fn() => $staffPage(ViewDomain::class, $domain->id)->html();
 $dates = static function () use ($staffDomain, $close, $dueDay): array {
     $text = preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($staffDomain())));
@@ -141,16 +155,47 @@ $measure = static function (array $ids) use ($count, $requests, $user, $close): 
 $ids = [$domain->id];
 ObligationAlerts::record($domain, 'renewal_unpaid', $clock->now()->getTimestamp());
 $one = $measure($ids);
+$invoiceIds = [$bill->id];
+$closures = static fn(array $ids) => Reads::earlyRenewalClosures($ids, $user->id);
+[$singleQueries, $single] = $count(static fn() => $closures($invoiceIds));
+same([$bill->id => $deadline['early_close_at']], $single, 'The list gives the same closing time as the invoice');
 foreach ($others as $extra) {
     $invoice = $billing->invoice($extra->id, $user, 1);
     ObligationAlerts::record($extra, 'renewal_unpaid', $clock->now()->getTimestamp());
     $ids[] = $extra->id;
+    $invoiceIds[] = $invoice->id;
 }
 $many = $measure($ids);
+[$pageQueries, $page] = $count(static fn() => $closures($invoiceIds));
+ksort($page);
+same(array_fill_keys($invoiceIds, $close->getTimestamp()), $page, 'Each early invoice has its own entry');
+same($singleQueries, $pageQueries, 'More invoices add no queries to the closing times read');
+echo "Invoice closing times: $singleQueries queries for one, $pageQueries for five.\n";
+same([], Reads::earlyRenewalClosures($invoiceIds, $other->id), 'Another customer cannot read the closing times');
+DB::beginTransaction();
+DB::table('domains_operations')->where('invoice_id', $invoice->id)->update(['created_at'=>$start->modify('+1 hour')]);
+$second = Reads::renewalPayment($invoice->id, $user->id);
+same($single + [$invoice->id => $second['early_close_at']], $closures([$bill->id, $invoice->id]), 'Each time follows its own order');
+DB::table('invoices')->where('id', $invoice->id)->update(['user_id'=>$other->id]);
+same([], Reads::earlyRenewalClosures([$invoice->id], $other->id), 'The invoice owner must also own the domain');
+same([], $closures([$invoice->id]), 'The domain owner must also own the invoice');
+DB::rollBack();
+$form = $extra->operations()->where('invoice_id', $invoice->id)->sole();
+$names = [$by(['admin.domains.view'], $form)];
+$issue = new DateTimeImmutable($form->policy['calendar']['issue'].'T00:00:00Z');
+DB::beginTransaction();
+// East of UTC the issue day begins up to 14 hours earlier, so billing may have made the second one.
+foreach (['-15 hours', '-13 hours', '+1 hour'] as $from) {
+    DB::table('domains_operations')->where('id', $form->id)->update(['created_at'=>$issue->modify($from)]);
+    $names[] = $by(['admin.domains.view'], $form);
+}
+DB::rollBack();
+same(['Customer #'.$user->id, 'Customer #'.$user->id, null, null], $names, 'History names the customer only for a renewal that billing could not have made');
 echo 'Early renewal queries: '.json_encode([$one, $many])."\n";
 DB::table('domains_domains')->where('id', $extra->id)->update(['provider_expires_at'=>null]);
 $requests()->assertSee(StaffTime::day($invoice->due_at->format('Y-m-d')));
 DB::table('domains_domains')->where('id', $others[0]->id)->update(['observation'=>'not-encrypted']);
+same($single, $closures([$bill->id, $invoiceIds[1], $invoice->id]), 'A missing expiry or unreadable observation affects only its own invoice');
 $requests()->searchTable($others[0]->domain)->assertSee($dueDay)->assertDontSee(StaffTime::at($close));
 auth()->setUser($user);
 same($one, $many, 'More early renewals add no queries to the requests list or the alert count');
@@ -158,13 +203,16 @@ same($one, $many, 'More early renewals add no queries to the requests list or th
 DB::beginTransaction();
 ExtensionHelper::addPayment($bill->id, null, '1.00');
 same(null, $payment()['early_close_at'], 'A part payment prevents early closure');
+same([], $closures([$bill->id]), 'A part payment removes the list deadline');
 same($shown->renewalDue, $strip($ownerPage())['due']['date'], 'The due day returns when early cancellation no longer applies');
 $staffPage(ViewOperation::class, $op->id)->assertSee($dueDay)->assertDontSee(StaffTime::at($close));
 same([0, 1], $dates(), 'After partial payment the staff domain shows only the due date, once');
 DB::rollBack();
 ExtensionHelper::addProcessingPayment($bill, null, $bill->total, '0.00', 'early-renewal-processing');
 same([null, null], [$payment(), $ownerPage()->invoiceLink['pay_by'] ?? null], 'No payment request while a payment is processing');
+same([], $closures([$bill->id]), 'Processing payments have no list deadline');
 $bill->transactions()->sole()->update(['status'=>'failed']);
+same($single, $closures([$bill->id]), 'The deadline returns after a decline');
 $checkReminder();
 $declined = $ownerPage();
 $failure = DomainPage::payNotice($declined, DomainPage::sheet($declined));
@@ -221,6 +269,7 @@ same('confirmed', $issued['state'], 'The customer can approve the invoice withou
 $later = $near->operations()->findOrFail($issued['operation_id']);
 same($ordered->getTimestamp(), $later->created_at->getTimestamp(), 'The saved order sets the start of the week');
 $ordinary = Reads::renewalPayment($later->invoice_id, $user->id);
+same([], $closures([$bill->id, $later->invoice_id]), 'Cancelled and ordinary invoices have no early deadline');
 same(null, $ordinary['early_close_at'] ?? null, 'No early deadline when the closing week reaches regular issue');
 expect($ordinary['last_payment'] > $ordered->modify('+7 days')->getTimestamp(), 'The regular payment window stays open');
 $clock->instant = $ordered->modify('+7 days');

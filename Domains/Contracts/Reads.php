@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Contracts;
 use App\Models\{Service,User};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Profiles,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalCycles, RenewalStop};
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalRetries};
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates,OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
@@ -79,6 +79,29 @@ final class Reads
         $deadline = DomainStates::requestPaymentDates($op, $domain, $now);
         if (!$deadline) { return null; }
         return ['domain'=>$domain->domain,...$deadline,'near'=>DomainStates::near($deadline['last_payment'],$now),'agreement_id'=>$domain->service?->billing_agreement_id];
+    }
+
+    /** Cancellation times for one owner's invoice list. Omit invoices without an early_close_at.
+     * @param list<int> $invoiceIds
+     * @return array<int,int> Unix seconds keyed by invoice id. */
+    public static function earlyRenewalClosures(array $invoiceIds, int $ownerId): array
+    {
+        if (!$invoiceIds) { return []; }
+        $now = app(Clock::class)->now();
+        $ops = Operation::whereIn('invoice_id', $invoiceIds)->where(['action'=>'renew', 'state'=>'waiting'])
+            ->get()->filter(fn(Operation $op) => RenewalCycles::early($op, $now) !== null);
+        $ops = $ops->load([
+            'domain' => fn($q) => $q->nativeOwner($ownerId)->with('service'),
+            'invoice' => fn($q) => $q->where('user_id', $ownerId)->with('items', 'transactions'),
+        ])->filter(fn(Operation $op) => $op->domain && $op->invoice);
+        $attempts = RenewalAttempt::loaded($ops);
+        $times = [];
+        foreach ($ops as $op) {
+            if (!isset($attempts[$op->id])) { continue; }
+            $dates = rescue(static fn() => DomainStates::requestPaymentDates($op, $op->domain, $now, $attempts[$op->id]));
+            if (isset($dates['early_close_at'])) { $times[(int) $op->invoice_id] = $dates['early_close_at']; }
+        }
+        return $times;
     }
 
     /** The unpaid renewal on this invoice that the owner ordered before its bill was due to come: its domain and the expiry it keeps

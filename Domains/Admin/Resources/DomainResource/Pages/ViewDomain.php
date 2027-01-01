@@ -464,7 +464,11 @@ class ViewDomain extends RecordDetailPage
             // The head names the domain's state, so a notice in that same state gives only its cause, next step and link.
             if (!$readHere&&count($list)===1&&$list[0][0]===$this->headState()&&($line=\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarRows::sentence($list[0][1]))!==null) { $notices[$title]=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows::notice($line,null,$list[0][2]); continue; }
             if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title),$readHere?$read:null))!==null) { $notices[$title]=$row; } }
-        $this->pageNotices=$lead?[$lead]:[];
+        $this->pageNotices=[];
+        if (($closes=$this->facts()['Open invoice']['early_close_at']??null)!==null) {
+            $this->pageNotices[]=Row::noticeText('early-renewal',Value::fact(Fact::entered(RequestStatus::earlyCancellation(StaffTime::at($closes)))));
+        }
+        if ($lead) { $this->pageNotices[]=$lead; }
         if ($suspected && isset($notices['Registration'])) { $notices['Registration']->target(); }
         $this->heldNotice??=($suspected?(isset($placed['Registration'])?($notices['Registration']??null):null):($heldIn!==null&&$edits['note']!==null?($notices[$heldIn]??null):null));
         $records=$this->familyRows($d,$facts,$edits);
@@ -580,10 +584,6 @@ class ViewDomain extends RecordDetailPage
             }}
             catch(\Throwable){$out['Registration'][]=[State::CouldntRead,'Registrar cost details are unavailable.',null];}
         }}
-        // The invoice keeps its closing time even when another alert leads the page.
-        if (($closes=$this->facts()['Open invoice']['early_close_at']??null)!==null) {
-            $out['Registration'][]=[$this->headState(),RequestStatus::earlyCancellation(StaffTime::at($closes)),null];
-        }
         $sync=SyncDomainRecords::result($d);
         if (!$late&&$sync!==null&&!in_array($sync['title'],['Domain synced','Sync retry scheduled'],true)){
             $out[self::HELD_SECTION][]=[State::NeedsReview,trim($sync['title'].'. '.RegistrarRows::sentence($sync['body']??null)),null];

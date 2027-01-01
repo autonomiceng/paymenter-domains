@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible;
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferNameservers;
-/** The client domain page: its one notice and the slots under its title, from the page DTOs alone. */
+/** The client domain page: its notices and the slots under its title, from the page DTOs alone. */
 final class DomainPage
 {
     public const INITIAL_READ = 'Checking with the registrar. This usually takes a few minutes. Changes open when the check finishes.';
@@ -55,7 +55,19 @@ final class DomainPage
         $text = implode(' ', array_filter([$card !== null && $failed !== null ? 'Payment failed.' : $failed, $card, $by]));
         return $text === '' ? null : ['tone' => 'warn', 'text' => $text, 'action' => ['label' => 'Pay', 'url' => $bill['url'].'?pay=1', 'button' => true, 'key' => 'pay']];
     }
-    /** The one notice at the top of the page: text, tone, the reason keys it covers, its one action and the state of a domain or order that ended, or null when nothing needs doing.
+    /** The page's notices in order: the invoice to pay, the contact to verify, then the domain or its order.
+     * The ticket is offered once, so verification leaves it out when the domain's own notice has it. */
+    public static function notices(OwnedDomain $d, DomainSheet $sheet, ?string $support, ?DomainSummary $summary): array
+    {
+        $domain = self::notice($d, $support, $summary);
+        $ticket = ($domain['action']['url'] ?? null) === $support ? null : Missing::ticket($support);
+        return array_filter([
+            'payment' => self::payNotice($d, $sheet),
+            'verification' => self::verificationNotice($d, $sheet, $ticket),
+            'domain' => $domain,
+        ]);
+    }
+    /** The domain or order notice: text, tone, the reason keys it covers, its one action and the state of a domain or order that ended, or null when nothing needs doing.
      * Amber (warn) means the customer has a step. Work that is ours reads blue (ours()), as Under review does. */
     public static function notice(OwnedDomain $d, ?string $support = null, ?DomainSummary $s = null): ?array
     {
@@ -292,7 +304,7 @@ final class DomainPage
         if ($step !== '' && !isset($d->verification['email']) && ContactCheck::of($d->verification) !== ContactCheck::UpdateContacts) {
             $text .= ' If the address is out of date, '.$step.'.';
         }
-        return ['text' => $text, 'action' => $edit ?? $support];
+        return ['tone' => 'warn', 'text' => $text, 'action' => $edit ?? $support];
     }
     /** A notice's button that opens the contacts form. */
     private static function editContacts(OwnedDomain $d, string $label): array

@@ -358,6 +358,10 @@ and the invoice keeps its due day. The owned domain gives the local closing time
 `invoiceLink['pay_by']`) and its last week (`near`) stay the same. Missing the early
 invoice still leaves the regular renewal available.
 
+For one owner's invoice list, call `Reads::earlyRenewalClosures($invoiceIds, $ownerId)` once
+per page. It returns the same `early_close_at` Unix seconds keyed by invoice id. Invoices
+without an early cancellation time are omitted.
+
 Tax follows the full invoice line and any saved tax rate. A gateway payment with an open result
 blocks reuse even before a payment appears on the invoice.
 The approved action applies no account credit and starts no charge.

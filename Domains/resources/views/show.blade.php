@@ -3,9 +3,6 @@
 @include('domains::partials.styles')
 @php
     $support = ($summary ?? null)?->urls['support'] ?? \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl();
-    // A departed page has no notice: its head says the departure with its saved reason.
-    $notice = ($departed ?? null) ? null : \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($domain, $support, $summary ?? null);
-    $verificationSupport = ($notice['action']['url'] ?? null) === $support ? null : \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket($support);
     // A failed read: each row keeps its own date, and no note about a first or queued read stands in for it.
     $readFailed = (bool) ($recordFamilies['notice'] ?? false);
     $readAt = $recordFamilies['at'] ?? null;
@@ -14,7 +11,9 @@
     $authCode = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::authCode($domain, $support);
     $sheet = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($domain, $support);
     $sections = array_map(array_keys(...), $sheet->rows);
-    $payNotice = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::payNotice($domain, $sheet);
+    // A departed page has no notice: its head says the departure with its saved reason.
+    $notices = ($departed ?? null) ? [] : \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notices($domain, $sheet, $support, $summary ?? null);
+    $notice = $notices['domain'] ?? null;
     $reason = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::statusReason($domain, $notice, $sheet);
     $state = \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::labelled($sheet->status ?? $domain->status, $reason);
     if ($authCode) { $sections += ['Registration' => []]; }
@@ -41,17 +40,15 @@
 <x-slot:actions>
 @isset($domain->actions['cancel'])<button class="domains-btn domains-btn--outline-danger domains-btn--sm" type="submit" form="cancel-order" data-domains-key="cancel_order">Cancel order</button>@endisset
 @if ($domain->departureSuspected && isset($sections['Registration']) && in_array('auto_renew', $sections['Registration'], true))<button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" data-domains-key="renew" aria-disabled="true" aria-describedby="departure-pause">Renew now</button>
-@elseif ($sheet->head === 'pay')@unless ($payNotice['action'] ?? null)<a class="domains-btn domains-btn--primary domains-btn--sm" data-domains-key="pay" href="{{ $domain->invoiceLink['url'] }}?pay=1">Pay</a>@endunless
+@elseif ($sheet->head === 'pay')@unless ($notices['payment']['action'] ?? null)<a class="domains-btn domains-btn--primary domains-btn--sm" data-domains-key="pay" href="{{ $domain->invoiceLink['url'] }}?pay=1">Pay</a>@endunless
 @elseif ($sheet->head === 'keep_support')<a class="domains-btn domains-btn--secondary domains-btn--sm" data-domains-key="keep_support" href="{{ $support }}">Ask support to keep this domain</a>
 @elseif ($sheet->head === 'renew')<a class="domains-btn domains-btn--secondary domains-btn--sm" data-domains-key="renew" data-dialog-open href="{{ $domain->actions['show'] }}?edit=renew#edit-renew">Renew now</a>@endif</x-slot:actions>
 </x-domains::customer.head>
 @if ($domain->departureSuspected)<p class="domains-hint" id="departure-pause">Renewal and changes are paused while we check whether this domain moved. @include('domains::partials.contact-support')</p>@endif
 @include('domains::partials.notices', ['fieldKeys'=>['target','nameservers','contact','dns','srv','ds','glue']])
-@if ($verification = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::verificationNotice($domain, $sheet, $verificationSupport))
-<x-domains::customer.notice tone="warn" :action="$verification['action']">{{ $verification['text'] }}</x-domains::customer.notice>
-@endif
-@if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']" :state="$notice['state'] ?? null">{{ $notice['text'] }}</x-domains::customer.notice>@endif
-@if ($payNotice)<x-domains::customer.notice :tone="$payNotice['tone']" :action="$payNotice['action']">{{ $payNotice['text'] }}</x-domains::customer.notice>@endif
+@foreach ($notices as $message)
+<x-domains::customer.notice :tone="$message['tone']" :action="$message['action']" :state="$message['state'] ?? null">{{ $message['text'] }}</x-domains::customer.notice>
+@endforeach
 <x-domains::customer.split>
 @if ($unpaid)
 <x-domains::customer.section id="domain-order" :title="$domain->order['kind'] === 'transfer' ? 'Domain transfer' : 'Domain registration'">
