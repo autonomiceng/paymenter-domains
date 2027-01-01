@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 /** Batched local projection. No transport, writes, locks, lazy model relations or actor cache. */
 final class DomainSummaries
@@ -83,7 +83,7 @@ final class DomainSummaries
             $out['managed:'.$id]=new DomainSummary($t->domain,null,'managed',$registration,array_values(array_unique($states)),DomainSummaryStrings::all(),
                 $expiry,$precision,$source,$price,['detail'=>$url,'invoiceHistory'=>$pending?route('invoices'):null,'support'=>Missing::supportUrl()],
                 renewalOff:$off,renewalReminderOff:$reminderOff,testEnvironment:$inputs->account($t)?->environment==='test',
-                nameservers:ObservationProjection::nameservers($t)?->toArray(),statusState:$status,statusReason:$reason,demo:DemoData::is($t),
+                nameservers:ObservationRecords::readable($t)?ObservationProjection::nameservers($t)?->toArray():null,statusState:$status,statusReason:$reason,demo:DemoData::is($t),
                 daysLeft:$expiry?$state->daysLeft:null,
                 renewalInvoiceMissing:$invoiceMissing,expiryWaits:$waits,order:$order,abandoned:$op && UnpaidAcquisitionProof::terminal($op,$t) && UnpaidAcquisitionProof::neverPaid($op,$inputs->paid($op)),
                 renewalInvoicePaid:$invoicePaid,renewalInvoiceReview:$invoiceReview,renewalGoesAt:$goes,renewalClosed:$renewalClosed,

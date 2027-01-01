@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/owner-records.php';
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
@@ -14,6 +14,31 @@ foreach(['custom','unconfirmed'] as $delegation){
     $dto=$owners->present($d);same($delegation==='custom'?true:null,$dto->management['dns']['saved']??null,'The registrar list is only saved on '.$delegation.' nameservers, never the one in use');
 }
 [$d,$driver]=$holding(placeholderComFixtureName('record-owner-placeholder.com'));storefrontViews();
+// One domain's saved registrar read can't be read. Its customer's other domains show as before, and its own page says only what is known without that read.
+$damaged=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain',placeholderComFixtureName('record-custom-placeholder.com'))->sole();
+$review=\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label();
+$presenter=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter($owners,app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class),new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing());
+$pages=new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners);
+$surfaces=static function()use($presenter,$pages,$post,$user,$damaged,$d):array {
+    Auth::setUser($user);$rows=[];
+    foreach (iterator_to_array(storefrontDom($pages->index($post('glue_add'))->render())->query('//tbody/tr')) as $row) { $rows[]=preg_replace('/\s+/',' ',trim($row->textContent)); }
+    return ['list'=>$rows,'dashboard'=>$presenter->listed($user),'service'=>[$presenter->service($user,(int)$damaged->service_id),$presenter->service($user,(int)$d->service_id)]];
+};
+$whole=$surfaces();
+DB::table('domains_domains')->where('id',$damaged->id)->update(['observation'=>'not-encrypted']);$damaged=$damaged->fresh();
+$hurt=$surfaces();
+$others=static fn(array $rows)=>array_values(array_filter($rows,static fn(string $row)=>!str_contains($row,$damaged->domain)));
+same([count($whole['list']),$others($whole['list'])],[count($hurt['list']),$others($hurt['list'])],'The list keeps every other domain as it was');
+same(array_diff_key($whole['dashboard'],[$damaged->id=>1]),array_diff_key($hurt['dashboard'],[$damaged->id=>1]),'The dashboard keeps every other domain as it was');
+same($review,$hurt['dashboard'][$damaged->id]['status']['label'],'The unreadable domain is under review');
+same($whole['dashboard'][$damaged->id]['expires'],$hurt['dashboard'][$damaged->id]['expires'],'Its confirmed expiry stays');
+same([$review,[]],[$hurt['service'][0]->status,$hurt['service'][0]->management],'Its service opens the same state');
+same(get_object_vars($whole['service'][1]),get_object_vars($hurt['service'][1]),'Another service is as it was');
+$html=$pages->show($post('glue_add'),$damaged->id)->render();$dom=storefrontDom($html);
+expect(str_contains($html,$review),'Its page opens under review');
+same(0,$dom->query('//form[contains(@action,"/manage/")]')->length,'It offers no change it could not check');
+foreach (['ns1.customer.example','No DNS records','No glue records'] as $unproved) { expect(!str_contains($html,$unproved),'It shows nothing it could not read: '.$unproved); }
+foreach ([$pages->status($post('glue_add'),$damaged->id),$pages->orderStatus($post('glue_add'),$damaged->id)] as $json) { same(200,$json->getStatusCode(),'Its status reads answer'); }
 $dto=$owners->present($d->fresh());same(null,$dto->management['dns']['records'],'Unknown DNS is held, never an empty authoritative list');
 expect(!$dto->changesUnavailable,'Available DS/child-host additions suppress the settings-unavailable notice');
 $html=$page();$dom=storefrontDom($html);$rows=domainPage($html);
