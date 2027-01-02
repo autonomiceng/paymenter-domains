@@ -179,6 +179,7 @@ final readonly class OwnedDomains
             $limit=StripeGateway::customerTime($in->invoice($invoiceLink['id'],$d),$invoiceLink['last_payment']);
             if (isset($invoiceLink['early_close_at'])) {
                 $invoiceLink['closes']=$limit->setTimestamp($invoiceLink['early_close_at'])->format('M j, Y, g:i A T');
+                $invoiceLink['renews_later']=DomainStates::renewsLater($state->stops);
             }
             $last=$limit->format('Y-m-d');
             $invoiceLink['pay_by']=$limit->format('M j, Y, g:i A T');

@@ -140,26 +140,34 @@ final class DomainStates
         return (is_callable($says) ? rescue(static fn () => $says($invoice)) : null) ?? 'Payment failed.';
     }
 
-    /** Payment dates for one request outside a loaded domain page. */
-    public static function requestPaymentDates(Operation $op, Domain $domain, \DateTimeImmutable $now, ?RenewalAttempt $attempt = null): ?array
+    /** paymentDates() for one request outside a loaded domain page, or why it can't be paid now: processing, a renewalHold() code,
+     * or unread without a pending invoice or an expiry.
+     * @return array{last_payment:int,early_close_at:?int,closing:bool}|array{why:string} */
+    public static function requestPayment(Operation $op, Domain $domain, \DateTimeImmutable $now, ?RenewalAttempt $attempt = null): array
     {
-        if ($domain->provider_expires_at === null) { return null; }
         $invoice = $op->invoice;
-        if ($invoice?->status !== 'pending' || self::renewalHold($op, $domain, $now) !== null
-            || DomainStateInputs::processing($invoice->transactions, $invoice)) { return null; }
+        if ($domain->provider_expires_at === null || $invoice?->status !== 'pending') { return ['why'=>'unread']; }
+        if (DomainStateInputs::processing($invoice->transactions, $invoice)) { return ['why'=>'processing']; }
+        if ($hold = self::renewalHold($op, $domain, $now)) { return ['why'=>$hold]; }
         return self::paymentDates($op, $domain, $now, static fn() => RenewalCycles::canRetireUnpaid($op, [
             'domain'=>$domain, 'service'=>$domain->service, 'invoices'=>collect([$invoice]), 'items'=>$invoice->items, 'transactions'=>$invoice->transactions,
         ], $attempt));
     }
 
-    /** An optional early invoice can close without shortening the renewal window.
-     * @return array{last_payment:int,early_close_at:?int} */
+    /** An optional early invoice can close without shortening the renewal window. closing: that time has passed, so the next sweep cancels it.
+     * @return array{last_payment:int,early_close_at:?int,closing:bool} */
     public static function paymentDates(Operation $op, Domain $d, \DateTimeImmutable $now, \Closure $canRetire): array
     {
         $last = self::lastPayment($op, $d, $now);
         $close = RenewalCycles::earlyCloseAt($op, $now)?->getTimestamp();
-        return ['last_payment'=>$last, 'early_close_at'=>$close !== null && $close <= $last && $canRetire() ? $close : null];
+        if ($close !== null && ($close > $last || !$canRetire())) { $close = null; }
+        return ['last_payment'=>$last, 'early_close_at'=>$close, 'closing'=>$close !== null && $close <= $now->getTimestamp()];
     }
+
+    /** Whether the domain can still renew after its early invoice closes: by the scheduled invoice, or by another early one while Auto-renew is off.
+     * $stops: the RenewalStop ledger. */
+    public static function renewsLater(array $stops): bool
+    { return match (RenewalStop::offReason($stops)) { null => true, 'owner' => SiteRules::on('early_renewal'), default => false }; }
 
     /** The last week a renewal can be paid. Until then its due day is the date to read. */
     public static function near(int $lastPayment, \DateTimeImmutable $now): bool

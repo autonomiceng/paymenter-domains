@@ -76,13 +76,15 @@ final class RequestStatus
     public static function lateCredit(string $amount): string
     { return 'Paid after this invoice was cancelled. We added '.$amount.' to account credit.'; }
     /** Show only the date that applies to this unpaid invoice. */
-    public static function earlyRenewal(string $due, ?int $closes = null): string
+    /** An unpaid renewal whose payment is on its way. */
+    public const PROCESSING = 'Payment processing. Not sent yet.';
+    public static function earlyRenewal(string $due, ?int $closes = null, bool $closing = false): string
     {
         return $closes === null ? 'Invoice ready. Due '.StaffTime::day($due).'.'
-            : self::earlyCancellation(StaffTime::at($closes));
+            : self::earlyCancellation(StaffTime::at($closes), $closing);
     }
-    public static function earlyCancellation(string $at): string
-    { return 'If unpaid by '.$at.', this early renewal invoice is cancelled.'; }
+    public static function earlyCancellation(string $at, bool $closing = false): string
+    { return $closing ? 'This early renewal invoice is about to be cancelled.' : 'If unpaid by '.$at.', this early renewal invoice is cancelled.'; }
     /** @return array{label:string,tone:string,reason:?string} */
     public static function for(?string $state, ?string $cause = null): array
     {

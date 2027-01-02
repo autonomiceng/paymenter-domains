@@ -178,7 +178,7 @@ final class PageNotice
             if (isset($status['step_invoice'])) {
                 $facts=($this->facts)();
                 if ($status['step_invoice']===($facts['Open invoice']['id']??null)
-                    && (isset($facts['Next invoice']['due'])||isset($facts['Open invoice']['early_close_at']))) { return []; }
+                    && (isset($facts['Next invoice']['due'])||isset($facts['Open invoice']['early_close_at'])||($facts['Open invoice']['state']??null)==='processing')) { return []; }
             }
             [$line,$link]=RegistrarRows::line($step,'status_link');
             return $line===null?[]:[[$word,$line,$link]];

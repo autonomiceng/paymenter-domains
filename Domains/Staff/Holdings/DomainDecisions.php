@@ -183,7 +183,7 @@ final class DomainDecisions
             $f['Open invoice']=[...Facts::row(Facts::invoiceName($invoice['id']),sub:DomainPage::invoiceWord($invoice['status']),url:Facts::invoiceUrl($invoice['id'])),'action'=>$invoice['action'],'state'=>$invoice['status'],'covers'=>$covers,'renewal'=>$invoice===$shared];
             if ($invoice===$shared) {
                 $f['Open invoice']['id']=$shared['id'];
-                $f['Open invoice']['early_close_at']=$shared['early_close_at']??null;
+                $f['Open invoice']['early_close_at']=$shared['early_close_at']??null;$f['Open invoice']['closing']=$shared['closing']??false;
             }
             // The Renewal row names the Auto Pay method. When Auto Pay will not collect this invoice the row says so, in the invoice page's words.
             if ($covers===false&&($f['Renewal']['value']??null)==='On'&&is_string($f['Renewal']['sub']??null)) { $f['Renewal']['sub'].=' '.DomainPage::autoPayWord(false,$paused).'.'; }

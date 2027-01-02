@@ -25,10 +25,13 @@ final class Labels
         $status=RequestStatus::for(RequestStatus::readsAs($op->state,$op->safe_code,$ordersOff));
         if ($op->safe_code===null && ($due=RenewalCycles::early($op))!==null) {
             // An unreadable registrar observation leaves the invoice's saved due day in place.
-            $dates=$op->domain ? rescue(static fn() => DomainStates::requestPaymentDates($op,$op->domain,app(Clock::class)->now(),$op->listedRenewal)) : null;
-            $closes=$dates['early_close_at']??null;
-            $status['early_invoice']=['id'=>(int)$op->invoice_id,'due'=>$closes===null?$due:null];
-            $status['reason']=RequestStatus::earlyRenewal($due,$closes);
+            $pay=$op->domain ? rescue(static fn() => DomainStates::requestPayment($op,$op->domain,app(Clock::class)->now(),$op->listedRenewal)) : null;
+            $closes=$pay['early_close_at']??null;$why=$pay['why']??null;
+            // A renewal on hold names no day to pay by, so the reason for a waiting payment stands.
+            if (in_array($why,[null,'unread','needs_review','processing'],true)) {
+                $status['early_invoice']=['id'=>(int)$op->invoice_id,'due'=>$closes===null&&$why!=='processing'?$due:null];
+                $status['reason']=$why==='processing'?RequestStatus::PROCESSING:RequestStatus::earlyRenewal($due,$closes,$pay['closing']??false);
+            }
         }
         if ($op->safe_code!==null && isset(RequestStatus::STATES[$op->state])) { $status['reason']=self::operationReason($op,$grants); }
         return $status;
