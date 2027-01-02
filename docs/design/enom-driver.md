@@ -1,131 +1,66 @@
-# Enom read driver
+# Enom
 
-`Enom/Api/` holds the bounded protocol files. A closed `ReadCommand` enum excludes every mutation. `Client` checks
-its Enom UID against the supplied account binding and claims the neutral context before each
-request. Acceptance and live-site guards belong to `AccountBindings::reader`; the internal constructor
-does not verify ownership.
-Transport uses fixed test/live HTTPS POST, no redirects/proxy/retries, 8s connect / 25s total caps
-shortened by the context's engine-selected clock deadline, 1 MiB responses and 8 MiB TLD catalogues. XML depth/node
-limits apply to injected responses too. Read failures cannot reject a historical operation.
-Raw replies/credentials are excluded from generic diagnostics and serialization.
+For changes to what we read from Enom or how we judge its answers. Differences from NameSilo are in
+[provider facts](namesilo-provider-facts.md#where-namesilo-and-enom-differ), writes to a domain in
+[management](management.md#enom), prices in [offers](offer-feeds.md).
 
-Purchase commands live in `Api/RegistrationCommand.php` and management writes in `Api/ManagementCommand.php`.
+| To change | Start at | Test |
+| --- | --- | --- |
+| A read command or its limits | `Registrars/Enom/Api/ReadCommand`, `Client` | `tests/observation-enom-reader-test.php` |
+| A purchase or a management write | `Api/RegistrationCommand`, `Api/ManagementCommand` | `tests/test_installed_package_enom_management.py` |
+| Comparing expiry dates | `Registrars/Enom/Expiry` | `tests/adoption-enom-test.php` |
+| Proving a charge | `OrderCharge`, `History` | `tests/renewal-enom-history-contract-test.php` |
+| Live limits | `Registrars/Accounts/CallReservations`, `EnomLiveCalls` | `tests/enom-live-transfer-runtime-test.php` |
 
-## Identity
+## Reading
 
-Account-only `GetBalance` proves the account: only a successful reply with `ErrCount 0`, `Done true` and a readable
-balance for the exact UID and token sets the lowercase UID identity. The reply does not echo the UID, and a wrong UID
-and a wrong token get the same refusal. Zero balance and no domains are valid.
+- Reads go by HTTPS POST to the fixed TEST or Live address, without redirects, proxy or retries: 8 seconds to connect,
+  25 in total, 1 MiB a reply and 8 MiB for the TLD list. XML depth and size are limited too.
+- Get a reader from `AccountBindings::reader`. It proves the account and the site. `Client` alone proves neither.
+- Contacts, expiry and renewal facts are read only after a fresh GetDomainInfo shows that we own the name.
+- A missing fact stays unknown on its own. A failed read never proves that an earlier request failed.
+- `GetBalance` proves an account: only a clean reply with a readable balance counts. It doesn't echo the login, and a
+  wrong login and a wrong token look the same.
+- TEST's TLD list mixes in IDN and numeric endings, which are skipped. A list with none we support is unavailable.
+- An ending needs no questions only when the reply has no attributes and a count of zero.
 
-## Named read normalization
+## Prices
 
-`Driver` implements the neutral read interface. Its private conversion accepts only replies read
-inside named paths; no caller can supply a raw reply or financial evidence. `Client` remains an
-internal constructor: factories are registered with `RegistrarRegistry` and reached
-through `AccountBindings::reader` after provider identity acceptance and the live-site guard.
-Suffixes are explicit, including compound endings; there are no default sellable endings.
+Prices stay text with Enom's four decimals. More digits fail the read rather than withdraw a price. Only
+`ProductEnabled=false` means that there is no price. A quote is good for 300 seconds by default and never promises what
+Enom will charge.
 
-Protocol parameters have per-command keys and bounded values. Non-UTF-8/NUL XML is refused
-before parsing. `ReadResult` holds server-only catalogue/schema/contact facts outside diagnostic
-serialization. It is not a customer DTO. Missing facts stay unknown independently.
+## Expiry
 
-Product prices deliberately remain lexical values with no invented currency or unit basis.
-An acknowledgement never establishes completion, no-charge proof, ordinary renewal grace or write admission.
+Enom rounds times differently in each reply. `Expiry::same` accepts 60 seconds between two times for one domain. A date
+alone must be the Pacific day of the time, and two dates must be equal. The time from GetDomainInfo wins. When it gives
+only a date, the expiry check uses GetDomainExp, and an import refuses. Near midnight UTC, a renewal or transfer needs
+an observed time on the exact day of the new term.
 
-Private contacts/expiry/renewal-info reads first obtain fresh GetDomainInfo ownership proof with
-that same context budget; unknown or another owner blocks the follow-up request. Returned facts
-include the proven name and provider reference; ownership is never cached. The
-no-Attributes, ResponseCount=0 envelope is a supported empty schema; the count alone does not
-prove emptiness when Attributes are present. Enom TEST GetTLDList mixes in IDN and numeric endings; those are
-skipped, and a list with no supported ending stays unavailable.
-This server-only bag cannot authorize writes. Registration status comes from the request ledger and reconciliation; owned=true by itself never
-establishes registration completion.
+## Can it be renewed
 
-## Price and order evidence
+A renewal needs membership, GetExtendInfo and Check to agree on an ordinary price, the term, no hold and the expiry.
+Grace needs one matching row in GetExpiredDomains and one year. A missing date, an unseen status word or a failed read
+stays unknown. It is never taken as grace, and redemption is never renewed.
 
-Catalogue rates keep the selected-term annual registration rate and the annual renewal and transfer rates, in USD.
-`quote` exposes exact term totals, advisory for acquisition:
-ordinary/premium/availability acceptance remains separate. A failed neutral quote never means
-no-price. Only successful explicit `ProductEnabled=false/0` supplies null
-catalogue rates, whatever the precision or currency fields say; for other successful replies,
-unsupported decimal precision/currency fails instead. Live prices keep Enom's four-decimal limit; extra precision fails the read
-instead of withdrawing a prior price. Only database padding is trimmed when excess digits
-are zero (shared pricing code owns that mapping). No floats or rounding are used.
-`Cost::advisory` validates account, query, units, precision and observation dates before using the exact total.
-Quotes use a local age
-(default 300 seconds, maximum one day), not a provider charge guarantee. Catalogue reads
-use a separate age, the site rule `price_age_hours` (24 to 168 hours, default 48; `Catalogue/CatalogueFreshness`).
-`RequestContext::now()` uses the context's deadline clock for these checks.
+## Proving a charge
 
-Enom can round expiry times differently across replies. `Expiry::same` accepts a difference
-of up to 60 seconds between timestamps for the same domain. A date alone must match the
-Pacific calendar day of the timestamp. Two dates must match exactly. Import and expiry
-checks keep the authenticated GetDomainInfo time. If GetDomainInfo has only a date,
-the expiry check keeps the GetDomainExp time. Import still requires a GetDomainInfo
-timestamp. When rounding spans UTC midnight, a renewal or transfer with a known
-prior expiry needs an observed time on the exact term day. The order expiry must
-agree with the selected observation.
+- With an order number, GetOrderDetail must show our one item, closed and successful, for the same action. Item and
+  order amounts must be equal, which proves USD. Another amount than authorized is kept as a difference for staff.
+- Order times have no zone, so the window is widened by 12 hours back and 14 ahead.
+- Without a number, `History` reads the order list and up to 20 details a turn. The list shows no domain, so each row in
+  the window needs its detail. Only a complete scan with every order settled counts.
+- A late renewal (UpdateExpiredDomains) needs the same proof. Its acknowledgement gives neither cost nor expiry.
+- Who decides is reconciliation, never this driver. A split, pending or unknown order stays open.
 
-Renewal assessment authenticates membership then reads GetExtendInfo/Check and, if expired,
-GetExpiredDomains using precise instant comparison. Complete quotes require matching ordinary-name prices/currency, term limits,
-known hold and corroborated precise expiry. Only the scalar US local-date shape reconciles
-against a scalar authenticated precise Pacific expiry across UTC dates; attributed authenticated
-expiration shapes fail closed. Date-only/unknown/restorable
-facts never infer grace. Grace requires one matching Expired row and one year; restoration is
-not authorized. Missing cost stays unknown independently of ordinary provider state. Failed required reads
-return Unknown. Unobserved redemption vocabulary stays Unknown; Ineligible reflects Enom's
-term and hold refusals without granting admission. Expired inventory is capped at 200 rows.
+## Live
 
-OrderCharge reads GetOrderDetail for a captured ID and requires a retained successful matching
-Purchase/Register or Extend/Renew execution plus one exact successful closed item. Equal header
-and item amounts prove USD (`orderbillamount`); different authorized charge
-is retained as a discrepancy. Split/unknown/pending orders and UpdateExpiredDomains remain
-unconfirmed. Captured-ID BillDate retains local wall-clock seconds with unknown timezone;
-a matching retained execution permits the original window widened by -12h/+14h. History
-candidates keep Pacific provenance and the strict window. Enom's order list gives only the order ID, OrderDate
-and status, with no domain or product type, so each row in the window needs a GetOrderDetail read; a row counts as
-settled only when the list says `Order complete` and processed. `Enom/History` reads at most 20 details a turn and
-resumes next turn; only a full scan with every order resolved is complete. This is read evidence,
-not completion, no-charge proof, unique attempt correlation, replay/refund or spending authority.
-The execution input is the request's persisted execution record (`PersistedExecution`) and attempt
-evidence; reconciliation decides unique original-attempt charge
-acceptance.
+Live uses the same code as TEST with the address `https://reseller.enom.com/interface.asp`. It sends only with the
+[site's entry](../settings.md#live-accounts) and [approval](live-activation.md). A login saved as TEST can't become
+Live.
 
-An explicitly admitted one-year UpdateExpiredDomains accepts its nested ReactivateDomainName acknowledgement/order ID, then
-requires the same exact singleton successful closed Renew item, original order/time binding and
-owned full-term expiry as ordinary renewal. An acknowledgement never supplies actual cost or
-expiry. Unknown mode/product/charge remains unresolved. Enom acceptance without an ID needs accepted history.
+`domains_enom_live_calls` counts calls and reserved cost per UTC day. One update checks both limits and adds to them. A
+purchase reserves before its seal, and keeps the reservation when it fails, times out or is never sent. At midnight UTC
+an old reservation is refused and never turned into a new send. Free changes count as a call without cost.
 
-## Live runtime composition
-
-The built-in live path reuses the TEST catalogue, admission, account locks, verified native funding,
-one-attempt writes and captured-order reconciliation. The endpoint is
-`https://reseller.enom.com/interface.asp`. The site's entry for a live account under
-`domains.enom_live.accounts` allows catalogue, registration, inbound transfer, ordinary annual renewal and
-the same supported management actions as TEST. No entry allows none. TEST opt-ins never enable live.
-
-Each live account requires a deployment entry keyed by its lowercase UID, the exact account
-fingerprint, a canonical HTTPS site equal to the running app URL and the retained account site.
-An identity retained as TEST cannot supply live authority. Credential verification does not enable processing or
-renewal billing.
-Live transfer has no acceptance of its own: it needs the dated reply to cover transfers, read at each send.
-Live writes also need Registrar requests on for the account, which is its [approval](live-activation.md). Transfers use TLDs for sale only
-while that approval and the transfer answer stand.
-
-The `domains_enom_live_calls` table records daily UTC calls and reserved USD cost in
-integer millionths. A single conditional update checks both of our account safety limits before incrementing
-them. Registration, transfer and renewal reserve their admitted cost before the durable seal. The physical
-wire consumes that same request reservation once. Free management reserves a call with zero cost;
-paid privacy remains unavailable, as in TEST. Read calls use the same daily account counter.
-Failed, timed-out, uncertain and reserved-but-unsent requests retain usage. UTC rollover refuses
-an old reservation; it never creates a fresh send or frees an earlier reservation. A login the
-site's list names reads under its entry and daily limit from its first check.
-A login no list names keeps the identity/balance read.
-
-Live renewal reserves its admitted cost before the final cost-cap and funding checks. A later
-refusal retains that reservation, even though no mutation was sent, matching the conservative
-call-counter policy.
-
-Catalogue authority can still compose read-only recovery for retained sealed attempts after every
-write switch is off. This applies to TEST and live. Renewal reconciliation requires the captured
-attempt, without requiring new-renewal authority. No unsent work gains permission to write.
+Reads for sent requests go on after every switch is off. That never lets unsent work go out.

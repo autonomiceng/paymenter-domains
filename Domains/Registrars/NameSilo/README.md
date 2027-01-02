@@ -1,44 +1,24 @@
 # NameSilo adapter
 
-`Driver` is a neutral reader over the bounded read-only client. Construct it through `AccountBindings::reader`.
-NameSilo does not prove which account a key opens, so accounts use
-[local enrollment](../../../docs/design/local-account-binding.md). Purchases, renewals and changes go through the
-[admitted transport](../../../docs/design/namesilo-admitted-transport.md). Read the
-[NameSilo facts](../../../docs/design/namesilo-provider-facts.md) before changing behavior.
+Read this before you change a file here. What NameSilo does is in
+[provider facts](../../../docs/design/namesilo-provider-facts.md), its commands in the
+[API contract](../../../docs/design/api-contract.md), keys, sends and contacts in
+[NameSilo accounts](../../../docs/design/namesilo-accounts.md).
 
-`acceptedAnnualActions` defaults empty. Each enabled action requires independent account USD/
-annual rate acceptance. `getPrices` omits `retail_prices` and hypothetical quantity discounts.
-The [account feed](../../../docs/design/offer-feeds.md) and the driver use the same term totals.
-The order-price boundary checks binding, action, term, currency, units,
-observation dates and the destination TLD before using the exact amount. Unknown cost throws; it never
-constructs a null withdrawal. PriceCatalogue alone creates revisioned PriceSnapshots.
-The quote lifetime is a local freshness horizon, not provider validity. Unsupported/unverified reads are definitely unsent read
-refusals, never evidence rejecting a historical purchase.
+- `Driver` reads through the bounded client. Get it from `AccountBindings::reader`. `PurchaseMapping` can't reach it.
+- `AdmittedTransport` sends purchases, renewals and changes. Nothing else may.
+- `Management` makes all changes: nameservers, contacts, flags, glue, and DNS and DS records as
+  [sequences](../../../docs/design/management-sequence.md).
+- `ObservationReader` reads a domain and its records. `NameSiloAdoptionReader` is for imports only.
 
-Each wire read claims the shared budget and shortens the transport timeout to the deadline
-(`DeadlineTransport`). `PurchaseMapping` cannot reach the read path.
+Traps:
 
-Domain expiry keeps date-only precision with no timezone. Missing premium stays null. Account-
-scoped domain info observes ownership but does not prove which purchase executed. No domain or
-purchase order ID is invented. Ordinary renewal assessment requires exact `Active`, a date-only
-expiry at least two UTC calendar days ahead and a current quote for the selected term. Grace,
-restoration and near-expiry dates remain unknown. The engine additionally requires this holding's
-unique completed registration with actual charge and retained nonpremium admission proof;
-provider renewal reads do not claim premium=false.
-
-Reconciliation returns only unresolved candidates: at most a seven-day attempt window padded by one UTC day on either end
-for the unknown provider timezone, 20 order headers, 200 candidates and the shared per-wire budget. Strict synthetic description patterns
-`<name> - registration|renewal|transfer` and exact years are recognized, not arbitrary prose.
-Naive timestamps have no DateEvidence; a date-only value retains date precision. A Processed
-line subtotal is a candidate amount, never the whole order total or confirmed actual charge;
-credited/unknown-status lines have unknown charge. History may lag, be incomplete, or have unknown
-timezone. Zero, one, many or truncated searches all remain unknown with no replay/refund authority.
-
-Before a paid registration, transfer or renewal, the account must still be enabled, bound as the request expects and
-configured; otherwise the funded request is held before any paid call. Availability and pricing reads do not use this check.
-
-Import domains uses the admitted read runtime for batch listDomains pages and interactive getDomainInfo
-checks. Only a fresh exact check can verify a domain for import.
-
-`Management` is the runtime's one management class: nameservers, contacts, flags, glue, DNS records and DS records.
-DNS and DS records change as a sequence of one-record writes, each confirmed against a fresh complete list. Refresh reads DNS and DS records through `ObservationReader`.
+- `acceptedAnnualActions` is empty by default. Each action needs its own accepted yearly rate.
+- An unknown cost throws. It never becomes "no price".
+- An expiry is a date without a time zone, and a missing premium flag stays null.
+- A normal renewal needs exactly `Active`, an expiry at least two UTC days ahead and a current quote. It also needs the
+  domain's own completed registration with its charge, or staff's price confirmation for an import.
+- Order history gives candidates only: up to seven days around the attempt and a day on each side, 20 orders and 200
+  lines. It matches `<name> - registration|renewal|transfer` with exact years. Zero, one or many matches alone never
+  allow a second send or a refund. That is for [reconciliation](../../../docs/design/transfers.md#completion).
+- A credited line, or one with an unknown status, has an unknown charge. A line's amount is never the order's total.

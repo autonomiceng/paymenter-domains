@@ -1,135 +1,65 @@
 # NameSilo API contract
 
-Support confirmations are in [provider facts](namesilo-provider-facts.md), which also lists what differs from Enom
-and what is still unchecked.
-This page records commands, fields and reply handling; it is not provider acceptance.
+For changes to a NameSilo command, its fields or how we read a reply. What NameSilo confirmed and how it differs from
+Enom is in [provider facts](namesilo-provider-facts.md). Who may send is in [NameSilo accounts](namesilo-accounts.md).
+Official source: the [API reference](https://www.namesilo.com/api-reference).
 
-## Wire and outcome rules
+| To change | Start at | Test |
+| --- | --- | --- |
+| A command's fields | `Registrars/NameSilo/Api/PurchaseMapping`, `DnsMapping`, `DsMapping` | `tests/namesilo-runtime-purchase-test.php` |
+| Reading a reply | `Registrars/NameSilo/Api/ResponseParser` | `tests/namesilo-runtime-read-test.php` |
+| What a refusal means | `RefusalKind`, `RegistrationRefusals` | `tests/management-refusal-test.php` |
+| Finding a charge | `Registrars/NameSilo/Correlation` | `tests/transfer-namesilo-completion-test.php` |
 
-[API reference](https://www.namesilo.com/api-reference) specifies HTTPS GET, including mutations,
-`version=1`, `type=json` and a query `key`. Each endpoint below is `/{route}/{command}`.
-Every row uses route **I/B**: caller-declared interactive human work → `/api`; automated,
-repetitive or background work → `/apibatch`. No inference from command or HTTP method.
-The [batch policy](https://www.namesilo.com/support/v2/articles/account-options/api-automated-batch)
-requires that distinction. Queues declare background.
+Never do these:
 
-Live origin is `https://www.namesilo.com`; the API-only OTE sandbox origin is
-`https://ote.namesilo.com`, using the same API reference and `/api/{command}` paths.
-Use an explicit environment enum, never arbitrary caller URLs. See the
-[provider-confirmed facts and OTE constraints](namesilo-provider-facts.md).
-OTE refuses 12 commands on `/apibatch`, so `Environment::route` sends those to `/api` there.
+- Send a purchase again after a timeout or an unclear reply. There is no idempotency key and no maximum price.
+- Take a reply as proof of a charge or a finished purchase. That needs the domain, its expiry and one matching charge.
+- Decide from the provider's words, except the exact refusals named below.
+- Log a URL, key, reply, contact or auth code.
 
-JSON is an object with `request: {operation, ip}` and `reply: {code, detail, ...}`;
-there is no outer `namesilo` property (that is the XML root). Tables list additional **reply**
-fields. `Ack` means only the common envelope. Code 300 acknowledges an API operation; it does
-not establish transfer completion, asynchronous registry contact updates or financial finality.
-Documented examples mix strings and numbers and contain typos/invalid JSON; fixtures must be
-synthetic valid JSON, not captured accounts or mechanically copied examples. Empty/singleton
-collection shapes and timestamp zones need acceptance evidence. Do not derive money using floats.
+## Wire
 
-Transport: verify peer and hostname, HTTPS only, no redirects/proxy inheritance/retries,
-8-second connect/25-second total timeout, 1 MiB response cap (including injected transports).
-Larger catalogues/order histories fail unknown; do not silently truncate. No full URLs, query
-strings, provider messages, account bodies or keys in diagnostic output or stored result summaries.
-Only explicitly needed reply fields are accessible in memory; unknown results discard the body.
+- Every command is an HTTPS GET, writes too, with `version=1`, `type=json` and `key` in the query.
+- A person waiting uses `/api`, automated work `/apibatch`
+  ([policy](https://www.namesilo.com/support/v2/articles/account-options/api-automated-batch)). The caller says which.
+  OTE refuses 12 commands on `/apibatch`, so `Environment::route` sends those to `/api` there.
+- Live is `https://www.namesilo.com` and OTE `https://ote.namesilo.com`, from an enum and never from a caller.
+- No redirects, proxy or retries. Connecting may take 8 seconds, a request 25, and a reply 1 MiB. A larger one is
+  unknown.
+- A reply is `request: {operation, ip}` and `reply: {code, detail, ...}`. The documented examples mix strings and
+  numbers and contain errors, so test data is synthetic.
+- Money stays text, never a float. Amounts are plain digits or grouped thousands, with at most two decimals. Prices in a
+  search may have more and never fund an order.
 
 ## Reply codes
 
-Source: [API reference, Response Codes tab](https://www.namesilo.com/api-reference).
-This table records provider meanings; command pages generally show only 300. The per-operation
-policy below determines which refusals are authoritative for each mapped command.
-An inapplicable code leaves the outcome unknown. Each driver sorts a refused registration into one
-[kind](../../Domains/Registrars/Contract/RefusalKind.php), and `RegistrationRefusals` decides by kind alone, the same
-for both registrars. A refused order proves rejection: for `registerDomain`, 114, 263 or 267 in a matching reply
-containing only `code` and `detail`. A reply that refuses our key, account or funds (109-113, 116-120, or Enom's
-"Bad User name or Password") proves nothing was bought: a registration, transfer or renewal goes on hold with that
-reason. Release queues one more try, under its own reservation. A renewal that runs out of time keeps its payment until
-staff cancel and refund it. A registration or transfer released without enough registrar funds follows the ordinary
-funds wait, which returns the payment when it ends. Codes about the request itself (101-108) wait with Check status. The sealed attempt retains the kind and code. Once the locked writer verifies a refused order again,
-Domains starts the return automatically. Eligible AE Stripe funds go back through the original
-payment and the rest becomes account credit. If Domains cannot verify the gateway owner of an
-AE Stripe receipt with a card share, the return stops before allocation or account credit.
-The failed return stays on the rejected request. The regular refund sweep retries it.
-Restore the gateway and reconcile the invoice. Staff can also use Retry refund when offered.
-Timeouts, unknown replies and contradictory purchase evidence stay with Check status.
-No reply authorizes an automatic retry of the registrar command.
+A code that fits no row below leaves the result unknown. Unknown is never sent again.
 
-| Code | Documented meaning (paraphrased) | Local disposition |
+| Code | Meaning | We treat it as |
 | --- | --- | --- |
-| 101 | HTTPS required | rejected |
-| 102, 103 | Missing / invalid version | rejected |
-| 104, 105 | Missing / invalid format | rejected |
-| 106, 107 | Missing / invalid operation | rejected |
-| 108 | Required parameter missing | rejected |
-| 109, 110 | Missing / invalid key | rejected |
-| 111, 112, 113 | Invalid user / subaccount / source IP | rejected |
-| 114 | Domain syntax invalid | rejected |
-| 115 | Registry not answering | unknown |
-| 116 | Invalid sandbox account | rejected |
-| 117, 118 | Card profile invalid / unverified | rejected |
-| 119, 120 | Insufficient funds / key must use GET | rejected |
-| 200 | Domain inactive or outside account | rejected |
-| 201 | Internal error | unknown |
-| 210 | General error | Unknown except for the blocked restoration below and [refused records](#refused-records) |
-| 250–253, 255–256 | Requested auto-renew, lock or privacy state already set; no change | rejected acknowledgement; read back desired state |
-| 254 | Nameserver change refused | rejected |
-| 261 | Domain processing error | unknown |
-| 262 | Domain already active here | unknown; could be prior purchase |
-| 263, 264 | Term missing/invalid / renewal term refused | rejected |
-| 265, 266, 267 | Transfer unavailable / no transfer / name or TLD invalid | rejected |
-| 268 | Prior nameserver task unfinished | unknown |
-| 280 | DNS modification error | unknown; for a DNS or DS record see [refused records](#refused-records) |
-| 300 | API success | success |
-| 301 | Registration succeeded using provider nameservers | success-with-fallback |
-| 302 | Order succeeded using account contact defaults | success-with-fallback |
-| 400 | Earlier API request processing; docs suggest resubmission | unknown; never auto-resubmit |
-| Other, malformed envelope, timeout, HTTP error | No authoritative outcome | unknown |
+| 101 to 108 | The request itself is wrong | Refused; an order waits for **Check status** |
+| 109 to 113, 116 to 120 | Key, account, card or funds refused | Refused, nothing bought |
+| 114, 263, 264, 265, 266, 267 | Name, term or transfer not possible | Refused, for the commands below |
+| 115, 201, 261, 268, 400 | Registry silent, internal error or work still going | Unknown |
+| 200 | Domain inactive or not in the account | Refused, only for `getDomainInfo` and DNS or DS writes |
+| 210 | General error | Unknown, except a [blocked restoration](#renewal) and [refused records](#refused-records) |
+| 250 to 253, 255, 256 | Auto-renew, lock or privacy is already so | Read it back |
+| 254 | Nameserver change refused | Refused |
+| 262 | Already active here | Unknown: it may be an earlier purchase |
+| 280 | DNS change failed | Unknown, except [refused records](#refused-records) |
+| 300 | Accepted | Success of the call, not of the work |
+| 301, 302 | Done with NameSilo's nameservers or contacts | Bought, with a difference |
 
-301/302 on a purchase with matching domain and valid amount mean a purchase with a discrepancy.
-Retain sanitized domain/charge evidence, block original-write replay and automatic refund, and
-arrange separately authorized correction/readback. Unexpected read-command fallbacks or mismatched
-purchase evidence stay unknown; that also forbids replay/refund. A rejection containing purchase
-amount/order evidence is contradictory and must remain unknown. Provider detail text never controls
-classification. API success is separate from business completion and is never retry authority.
+- **301 and 302** on a purchase block another send and an automatic refund. The difference needs its own correction.
+- Which refusals count: registration 263 and 267, transfer 263 and 265 to 267, renewal 263 and 264, search 267. The
+  common codes 101 to 114 and 116 to 120 count everywhere.
+- A refused registration proves itself with 114, 263 or 267 in a reply of only `code` and `detail`. Domains then returns
+  the payment by [itself](../receipt-returns.md). A refusal that carries an amount or order is a contradiction: unknown.
+- A refused key, account or funds (Enom's "Bad User name or Password" too) puts the request on hold. Staff fix the cause
+  and release one more try. Without enough funds it follows the ordinary funds wait.
 
-Current refusal policy: common validation codes 101–114 and 116–120 apply to all mapped operations;
-getDomainInfo additionally accepts 200; availability 267; register 263/267; transfer 263/265–267;
-renew 263/264. Every other non-success code stays unknown. State-toggle acknowledgements
-250–256 do not apply to current read/purchase mappings. Refusals carry request, credential/account,
-funds or domain-state scope.
-
-The standalone NameSilo API client accepts only read-only `RegistrarRequest` values.
-`PurchaseMapping` describes register/renew/transfer parameters and cannot dispatch them through
-that client. `ResponseParser` can classify synthetic purchase evidence without sending it.
-Separate engine-admitted writers consume one sealed, live grant after current funding,
-ownership, premium, cost, prior-outcome and account-acceptance checks. A mapping alone never
-grants dispatch authority; the renewal-specific acceptance contract is stated below.
-Availability collections normalize to lists and must cover exactly the requested names once;
-missing premium evidence is explicit null, never ordinary-name proof. The
-[registration availability reference](https://www.namesilo.com/api-reference/pages?uid=domains/check-register-availability)
-shows list rows for `available`, and direct domain-string objects for `unavailable`/`invalid`.
-For one requested name, OTE also returned a single row under `available.domain` for registration
-and transfer. The transfer row carried domain, price, premium and renew. Registration also carried
-duration. Normalize only that exact wrapper for one requested name into one row.
-Correlate every row by exact lowercase name; do not trim or infer identity. In a multi-name registration check, a
-missing row or one with a malformed price or premium leaves only that name unknown; an unrequested or repeated name
-makes the whole reply unknown. A one-name reply stays all or nothing. Each row's price and premium are
-validated, duration is optional, and a missing premium leaves the name unknown. Reject nested wrappers for unavailable and invalid answers.
-Monetary JSON lexemes are preserved before float conversion. Grouping was observed only in balance and catalogue amounts. Financial amounts accept plain digits or strictly grouped thousands
-with a nonzero first group and exactly two fractional digits when commas are present. Ungrouped
-financial amounts allow at most two fractional digits. Normalize grouping away and pad to two decimals. Availability
-prices also accept plain decimal lexemes with longer fractions, preserving every digit; they are
-informational, never funded quote authority.
-`getPrices` requires a successful correlated envelope and at least one well-formed row. Each row
-requires all three positive exact prices. A valid TLD with a missing, null, zero or malformed price
-is quarantined as a whole row with unknown cost; valid rows remain usable. One invalid TLD key makes
-the whole reply unknown (no row is kept), as does an entirely unpriceable catalogue. Quarantine never supplies a quote or a zero price.
-See [catalogue quarantine](catalogue.md).
-The optional OTE availability `renew` field is explicitly ignored by name: it is not an independently
-accepted account renewal quote and cannot substitute for a missing price. Numeric IDs are
-normalized to digit strings. Unknown three-digit codes remain available for diagnosis.
-
-### Refused records
+## Refused records
 
 Measured on OTE, each followed by a complete list that had not changed:
 
@@ -142,129 +72,105 @@ Measured on OTE, each followed by a complete list that had not changed:
 | Add a record with a TTL of 5 | 280, "ttl: You must be between 3600 and 2592000" |
 | Delete a record ID that is not there | 280, "record_id missing or invalid" |
 
-NameSilo documents 210 only as "general error". The one 210 we measured was the invalid address above, so the code alone proves
-nothing, and the unchanged list is needed too.
+NameSilo documents 210 only as "general error", so the code alone proves nothing. The unchanged list is needed too.
 
 A DNS or DS write counts as refused when both are true:
 
-- The reply is exact: our command, only `code` and `detail`, each field once, and 210, 280, 200 or a common validation code
-  (101–114, 116–120) as a whole number (`Dns::refused`, `Ds::refused`).
+- The reply is exact: our command, only `code` and `detail`, each field once, and 210, 280, 200 or a common validation
+  code (101–114, 116–120) as a whole number (`Dns::refused`, `Ds::refused`).
 - The complete list read right after it still equals the list the step started from.
 
-A code that says work may go on (115, 201, 268, 400), any other code, and a lost or garbled reply prove no refusal. The list
-decides alone then, as it does after any write: the exact change we asked for confirms the step, whatever the reply said, and
-anything else stays unconfirmed. DS refusals were not measured; they follow the same rule.
+A code that says work may go on (115, 201, 268, 400), any other code, and a lost or garbled reply prove no refusal. The
+list decides alone then, as it does after any write: the exact change we asked for confirms the step, whatever the reply
+said, and anything else stays unconfirmed. DS refusals were not measured; they follow the same rule.
 
-## Search, lifecycle and evidence
+## Search and prices
 
-All rows: **I/B**, common JSON envelope and code table above. Optional parameters marked `?`.
-
-| Command / public source | Parameters | Additional reply shape / decision |
+| Command | Sends | Gives |
 | --- | --- | --- |
-| [checkRegisterAvailability](https://www.namesilo.com/api-reference/pages?uid=domains/check-register-availability) | `domains` comma list, maximum 200 | `available:[{domain,price,premium,duration}]`, `unavailable:{domain}`, `invalid:{domain}` in example. Exclude premium; price/duration are evidence, not a spend cap. |
-| [checkTransferAvailability](https://www.namesilo.com/api-reference/pages?uid=domains/check-transfer-availability) | `domains` comma list, maximum 200 | `available:[{domain,price,premium?}]`, `unavailable:[{domain,reason}]`. Missing premium flag is not positive ordinary-name proof. |
-| [getPrices](https://www.namesilo.com/api-reference/pages?uid=account/get-prices) | `retail_prices?` (presence requests retail), `registration_domains?` | TLD-keyed `{registration,transfer,renew}`. Omit retail flag for account discounts; no exact-term/promotion guarantee. |
-| [registerDomain](https://www.namesilo.com/api-reference/pages?uid=domains/register-domain) | `domain`, `years` 1–10; `private?`, `auto_renew?`, `payment_id?`, `portfolio?`, `coupon?`, `ns1`–`ns13?`, contact fields or `contact_id?` | `{message,domain,order_amount}`; example has no order identifier. Explicit `private=0/1`, `auto_renew=0`; no card profile. At least two valid registry hosts or 301 fallback. Reject invalid contacts through Reseller Manager setting before live activation. |
-| [renewDomain](https://www.namesilo.com/api-reference/pages?uid=domains/renew-domain) | `domain`, `years` 1–10; `payment_id?`, `coupon?` | `{message,domain,order_amount}`. Can restore during redemption unless disabled in **API Manager**. No documented per-call restore ceiling/opt-out, privacy or auto-renew parameters. See renewal gate below. |
-| [transferDomain](https://www.namesilo.com/api-reference/pages?uid=domains/transfer-domain) | `domain`; `auth?`, `private?`, `auto_renew?`, `payment_id?`, `portfolio?`, `coupon?`, `ns1`–`ns13?`, contact fields or `contact_id?` | `{message,domain,order_amount}`. Explicit flags as registration. Encode auth as `base64:` plus base64 then URL encode. Initial acknowledgement is not completed transfer; no chosen `years` parameter documented. |
-| [checkTransferStatus](https://www.namesilo.com/api-reference/pages?uid=transfers/check-transfer-status) | `domain` | `{date,status,message,expiration?}`; latest status only. The 28 official strings map to 9 pending, 1 completion candidate, 5 needs-action holds, 10 rejections and 3 deliberately unknown outcomes. Exact matching only; other strings stay unknown. See [vocabulary and completion rules](transfers.md#namesilo-terminal-vocabulary). |
-| [transferUpdateChangeEPPCode](https://www.namesilo.com/api-reference/pages?uid=transfers/transfer-update-change-epp-code) | `domain`, `auth` | Ack; same base64 option. Not implemented. |
-| [transferUpdateResendAdminEmail](https://www.namesilo.com/api-reference/pages?uid=transfers/transfer-update-resend-admin-email) | `domain` | Ack, but response sample incorrectly names ChangeEPPCode. Not implemented. |
-| [transferUpdateResubmitToRegistry](https://www.namesilo.com/api-reference/pages?uid=transfers/transfer-update-resubmit-registry) | `domain` | Ack. Not implemented. |
-| [retrieveAuthCode](https://www.namesilo.com/api-reference/pages?uid=transfers/retrieve-auth-code) | `domain` | Ack; **emails administrative contact**, does not return an auth code. Acceptance is not delivery. |
-| [getDomainInfo](https://www.namesilo.com/api-reference/pages?uid=domains/get-domain-info) | `domain` | `{created,expires,status,locked,private,auto_renew,traffic_type,email_verification_required,portfolio,forward_url,forward_type,nameservers:[{nameserver,position}],contact_ids:{registrant,administrative,technical,billing}}`. Flags are Yes/No; date-only expiry. |
-| [listDomains](https://www.namesilo.com/api-reference/pages?uid=domains/list-domains) | `portfolio?`, `pageSize?`, `page?`, `withBid?`, `skipExpired?`, `expiredGrace?` | `{domains:[{domain,created,expires,maxBid?}],pager:{page,pageSize,total}}`. OTE returns `domains:null` for an empty account and an object, not a list, for one domain (`domains:{domain:{domain,created,expires}}`). Only [import discovery](namesilo-import.md) sends this command. Each import requires separate verification. |
-| [getAccountBalance](https://www.namesilo.com/api-reference/pages?uid=account/get-account-balance) | none | `{balance}`. Read-only evidence; this extension sends no funding command. |
-| [listOrders](https://www.namesilo.com/api-reference/pages?uid=account/list-orders) | `date_from?`, `date_to?`: date or date-time | `{order:[{order_number,order_date,method,total}]}`. Complete history advertised; timezone, pagination, consistency and lag unknown. On OTE, `date_to` of today leaves out today's orders, so we ask through the next day. |
-| [orderDetails](https://www.namesilo.com/api-reference/pages?uid=account/order-details) | `order_number` | `{order_number,order_date,method,total,order_details:[{description,years_qty,price,subtotal,status,credited_date?,credited_amount?}]}`. Example statuses Processed/Credited; description embeds domain/action rather than structured fields. Match the exact domain and term with case-insensitive action text (OTE returned `Registration` and `Renewal`). No exhaustive status vocabulary. |
+| [checkRegisterAvailability](https://www.namesilo.com/api-reference/pages?uid=domains/check-register-availability) | `domains`, up to 200 | `available`, `unavailable` and `invalid` lists |
+| [checkTransferAvailability](https://www.namesilo.com/api-reference/pages?uid=domains/check-transfer-availability) | `domains`, up to 200 | The same, with a reason |
+| [getPrices](https://www.namesilo.com/api-reference/pages?uid=account/get-prices) | nothing (we leave `retail_prices` out) | Registration, transfer and renewal per ending |
+| [getAccountBalance](https://www.namesilo.com/api-reference/pages?uid=account/get-account-balance) | nothing | `balance` |
+| [listDomains](https://www.namesilo.com/api-reference/pages?uid=domains/list-domains) | `page`, `pageSize`, `skipExpired` | Domains and `pager`. Only for [imports](adoption-preview.md) |
 
-The linked register/transfer pages explicitly define value-based `private` and `auto_renew`:
-0 disables and 1 enables; omission disables privacy but enables auto-renew. This differs from
-presence-based `retail_prices`. Parameters alone are not the authoritative control: getDomainInfo is read
-back. A transfer completes only with `auto_renew=No` and the expected privacy. A registration completes
-without them. The read right after it queues a correction for either mismatch; a registration settled
-later is compared only for auto-renew.
+- Every requested name must come back exactly once. In a search of several names, a missing or bad row leaves only that
+  name unknown. An unrequested or repeated name makes all of it unknown.
+- A missing premium flag is unknown, never "ordinary". The `renew` price in a search is ignored.
+- For one name OTE returns a single row under `available.domain`. Only that form is accepted beside a list.
+- `listDomains` gives null for an empty account and an object for one domain.
+- Price rows with a missing price: see [offers](offer-feeds.md#when-a-price-is-missing).
 
-**Renewal gate:** purchase mappings retain explicit `auto_renew=0` and privacy parameters;
-the standalone client cannot send them. The separate admitted renewal writer sends
-`renewDomain` with the exact name, selected term and `auto_renew=0`, without changing privacy.
-**Registrar requests** and the binding-scoped USD, batch/rate and per-TLD renewal
-acceptance must pass before the sealed engine grant can be consumed. Support recommended
-explicit `auto_renew=0`; parameter output alone does not prove it is honored.
-Completion requires fresh auto-renew-off readback plus unique charge and full-term expiry proof.
-Turn on **Block Restorations** in API Manager. The API cannot read that setting.
-Ordinary renewal terms (1 to 10 years, at most ten years ahead) require an active domain. The site can also allow
-[one year in grace](staff-settings.md#after-expiry). Redemption stays closed.
+## Buying
 
-NameSilo confirmed that a blocked restoration costs nothing. Only a matching
-`renewDomain` reply with code `210` and the exact detail below proves this refusal. The reply
-must contain only those two fields. Staff can cancel and refund the paid renewal. Other
-210 replies to this command stay uncertain.
+| Command | Sends | Notes |
+| --- | --- | --- |
+| [registerDomain](https://www.namesilo.com/api-reference/pages?uid=domains/register-domain) | `domain`, `years`, `private`, `auto_renew=0`, `ns1` and on, contact | At least two valid nameservers, or 301. No order number comes back. |
+| [renewDomain](https://www.namesilo.com/api-reference/pages?uid=domains/renew-domain) | `domain`, `years`, `auto_renew=0` | See [renewal](#renewal). |
+| [transferDomain](https://www.namesilo.com/api-reference/pages?uid=domains/transfer-domain) | `domain`, `auth`, `private`, `auto_renew=0`, `ns`, contact | `auth` is `base64:` plus the encoded code. No years. |
+| [checkTransferStatus](https://www.namesilo.com/api-reference/pages?uid=transfers/check-transfer-status) | `domain` | The latest status only: [words](transfers.md#namesilo). |
+| [getDomainInfo](https://www.namesilo.com/api-reference/pages?uid=domains/get-domain-info) | `domain` | Dates without a time, `Yes`/`No` flags, nameservers and contact IDs |
+| [listOrders](https://www.namesilo.com/api-reference/pages?uid=account/list-orders) | `date_from`, `date_to` | `order_number`, `order_date`, `method`, `total` |
+| [orderDetails](https://www.namesilo.com/api-reference/pages?uid=account/order-details) | `order_number` | Lines with `description`, `years_qty`, `price`, `subtotal`, `status` |
+
+- Leaving `auto_renew` out turns it on, so we always send 0. `private` is off when left out. Both are read back: a
+  transfer completes only when they are right, and a registration gets a correction.
+- No card profile or coupon is ever sent.
+- `listOrders` with today as `date_to` leaves out today's orders on OTE, so we ask through the next day. Its time zone,
+  delay and completeness on Live are unknown.
+- An order line names the domain and action in words. We match the exact name and years, and the action in any case.
+- `transferUpdateChangeEPPCode`, `transferUpdateResendAdminEmail` and `transferUpdateResubmitToRegistry` are not built.
+- [retrieveAuthCode](https://www.namesilo.com/api-reference/pages?uid=transfers/retrieve-auth-code) emails the
+  administrative contact and returns no code.
+
+### Renewal
+
+A normal renewal needs an active domain, 1 to 10 years and at most ten years ahead. The site may also allow [one year in
+grace](staff-settings.md#after-expiry). `renewDomain` can restore a domain in redemption, which costs more, so turn on
+**Block Restorations** in API Manager. The API can't read that setting.
+
+NameSilo confirmed that a blocked restoration costs nothing. Only a matching `renewDomain` reply with code 210, just
+`code` and `detail`, and exactly this detail proves it. Staff can then cancel and refund.
 
 > Domain is in restoration period and account has been configured not to process restorations via the API.
 
-The provider confirms there is no idempotency key or maximum-price parameter. Execution admits one
-operation, correlates account/domain/action/term/time/charge evidence and holds ambiguous matches. Domain existence or an expiry change alone
-cannot prove which operation charged; a timeout never authorizes a second purchase.
+NameSilo recommended `auto_renew=0` here but doesn't document it, so completion also reads that it is off.
 
 ## Contacts and .us
 
-All rows: **I/B**, common envelope/code table. Contact fields are URL encoded once.
+| Command | Notes |
+| --- | --- |
+| [contactAdd](https://www.namesilo.com/api-reference/pages?uid=contact/contact-add) | Needs name, address, city, state, postcode, country, email and phone. Gives `contact_id`. |
+| [contactList](https://www.namesilo.com/api-reference/pages?uid=contact/contact-list) | `contact_id` or `offset`, 1000 at a time. One ID gives an object, the list gives a list. |
+| [contactDomainAssociate](https://www.namesilo.com/api-reference/pages?uid=contact/contact-domain-associate) | At least one role. Queued, and may fail later, so it is read back. |
+| [contactUpdate](https://www.namesilo.com/api-reference/pages?uid=contact/contact-update) | Changes every domain on that contact. We never send it. |
 
-| Command / public source | Parameters | Additional reply / decision |
-| --- | --- | --- |
-| [contactAdd](https://www.namesilo.com/api-reference/pages?uid=contact/contact-add) | Required `fn(32),ln(32),ad(128),cy(64),st(64),zp(16),ct(4),em(128),ph(32)`; optional `nn(24),cp(64),ad2(128),fx(32),usnc,usap,calf,caln,caag,cawd,eucs` | `{contact_id}`. US/CA use state abbreviations and 10-digit phones; omit country dialing prefix. Profile ID must belong to correct customer. |
-| [contactUpdate](https://www.namesilo.com/api-reference/pages?uid=contact/contact-update) | `contact_id` plus same required identity fields; same optional fields | Ack. Updates **all domains sharing that profile**, so it is never used. |
-| [contactList](https://www.namesilo.com/api-reference/pages?uid=contact/contact-list) | `contact_id?`, `offset?`; maximum 1000 per request | `{contact:[{contact_id,default_profile,nickname,company,first_name,last_name,address,address2,city,state,zip,country,email,phone,fax,usnc?,usap?,calf?,caln?,caag?,cawd?,eucs?}]}`. Docs elsewhere call it getAccountContacts; use documented contactList, confirm alias separately. |
-| [contactDomainAssociate](https://www.namesilo.com/api-reference/pages?uid=contact/contact-domain-associate) | `domain`; at least one of `registrant,administrative,billing,technical` as contact IDs | Ack **queues asynchronous update which may later fail**. Readback must resolve completion. |
-
-Registration/transfer accept the same inline identity fields or `contact_id` for all roles.
-Incomplete or invalid identity may silently use account defaults (302); we validate first, and Live needs
-Reseller Manager rejection turned on. `.ca`/`.eu` need profile fields we do not map, so both stay closed.
-
-[.us abbreviations](https://www.namesilo.com/popups/us_abbreviations.php): `usnc` is C11 (citizen),
-C12 (permanent resident), C21 (US organization), C31 (foreign business operating in US), or C32
-(foreign entity with US office). `usap` is P1 (commercial), P2 (nonprofit), P3 (personal), P4
-(education), or P5 (government). Collect explicit eligibility, never invent defaults. Creation,
-transfer and profile updates document these fields. Checkout collects both; we send them on the new profile
-and on the purchase, and refuse privacy for `.us`.
+- US and Canadian phones go out as ten digits and come back as `NNN-NNN-NNNN`. Only that form with the same digits
+  matches. Every other field must be equal. `nickname` and `fax` are ignored.
+- A wrong contact can silently become the account's default (302). We check first, and Live needs NameSilo's setting
+  that rejects invalid contacts.
+- [.us](https://www.namesilo.com/popups/us_abbreviations.php): `usnc` is C11 citizen, C12 resident, C21 US organization,
+  C31 foreign business in the US or C32 foreign entity with a US office. `usap` is P1 commercial, P2 nonprofit, P3
+  personal, P4 education or P5 government. The customer chooses; we never guess. Both go on the contact and the order,
+  and privacy is refused.
 
 ## Nameservers, flags, DNS and DS
 
-All rows: **I/B**, common envelope/code table. Ack mutations require later readback.
+Each of these is accepted first and read back after. How DNS and DS changes run is in
+[record sequences](management-sequence.md).
 
-| Command / public source | Parameters | Additional reply / gaps |
-| --- | --- | --- |
-| [changeNameServers](https://www.namesilo.com/api-reference/pages?uid=nameserver/change-nameserver) | `domain` (comma list ≤200), `ns1,ns2`, optional through `ns13` | Ack. Prefer one domain per mutation. |
-| [listRegisteredNameServers](https://www.namesilo.com/api-reference/pages?uid=nameserver/list-registered-nameservers) | Page omits parameter list; domain scope implied | `{hosts:[{host,ip}]}`; example repeats identical `ip` keys. `Glue::preserveAddresses` keeps every address before decoding. |
-| [addRegisteredNameServer](https://www.namesilo.com/api-reference/pages?uid=nameserver/add-registered-nameserver) | `new_host` relative label, `ip1`, optional `ip2`–`ip13`; domain omitted in prose | Ack. We send `domain`. IPv4 only (provider-confirmed); IPv6 glue refused. |
-| [modifyRegisteredNameServer](https://www.namesilo.com/api-reference/pages?uid=nameserver/modify-registered-nameserver) | `current_host,new_host,ip1`, optional `ip2`–`ip13`; relative hosts | Ack. IPv4 only (provider-confirmed); IPv6 glue refused. We send the whole address set. |
-| [deleteRegisteredNameServer](https://www.namesilo.com/api-reference/pages?uid=nameserver/delete-registered-nameserver) | `current_host` relative; domain omitted in prose | Ack. Registry refuses hosts still in use; see [management guide](https://www.namesilo.com/support/v2/articles/domain-manager/manage-name-servers). |
-| [domainLock](https://www.namesilo.com/api-reference/pages?uid=domains/domain-lock) / [domainUnlock](https://www.namesilo.com/api-reference/pages?uid=domains/domain-unlock) | `domain` | Ack; 252/253 already-set responses require state readback. |
-| [addPrivacy](https://www.namesilo.com/api-reference/pages?uid=privacy/add-privacy) / [removePrivacy](https://www.namesilo.com/api-reference/pages?uid=privacy/remove-privacy) | `domain` | Ack; 255/256 already-set responses. Eligibility is TLD-dependent. |
-| [addAutoRenewal](https://www.namesilo.com/api-reference/pages?uid=domains/add-auto-renewal) / [removeAutoRenewal](https://www.namesilo.com/api-reference/pages?uid=domains/remove-auto-renewal) | `domain` | Ack; 250/251 already-set responses. Only removal belongs in normal Paymenter-controlled operation. |
-| [dnsListRecords](https://www.namesilo.com/api-reference/pages?uid=dns/dns-list-records) | `domain` | `{resource_record:[{record_id,type,host,value,ttl,distance}]}`. Listing type prose lags add/update support. |
-| [dnsAddRecord](https://www.namesilo.com/api-reference/pages?uid=dns/dns-add-record) | `domain,rrtype,rrhost,rrvalue`; `rrdistance?`, `rrttl?` | `{record_id}`. A/AAAA/CNAME/MX/TXT/SRV/CAA; relative host, SRV value `weight:port:target`, CAA `flag:tag:value`. |
-| [dnsUpdateRecord](https://www.namesilo.com/api-reference/pages?uid=dns/dns-update-record) | `domain,rrid,rrhost,rrvalue`; `rrdistance?`, `rrttl?` | `{record_id}` is **new** after update; type change not documented. |
-| [dnsDeleteRecord](https://www.namesilo.com/api-reference/pages?uid=dns/dns-delete-record) | `domain,rrid` | Ack; deleting forwarding records also removes forwarding. |
-| [dnsSecListRecords](https://www.namesilo.com/api-reference/pages?uid=dns/dns-seclist-records) | `domain` | `{ds_record:[{digest,digest_type,algorithm,key_tag}]}`. |
-| [dnsSecAddRecord](https://www.namesilo.com/api-reference/pages?uid=dns/dns-secadd-records) / [dnsSecDeleteRecord](https://www.namesilo.com/api-reference/pages?uid=dns/dns-secdelete-record) | `domain,digest,keyTag,digestType,alg` | Ack. Deletion identifies DS tuple, not record ID. Offer the algorithms and digest types supported by NameSilo. NameSilo can refuse a record for a particular TLD. The [DS guide](https://www.namesilo.com/support/v2/articles/domain-manager/ds-records) says some TLDs instead need public-key input, not documented here. |
-
-DNS add/update say `rrdistance` is MX-only (default 10). It also carries the SRV **priority** (measured on OTE); weight/port/target are documented. TTL default is 7207; send an explicit validated TTL. Preserve
-TXT bytes up to 2048 with no C0 or DEL byte (the adapter refuses them) and verify readback. Registered nameservers are IPv4 only (provider-confirmed);
-IPv6 glue is refused. We write SRV records with an explicit priority.
-
-## NameSilo contact readback acceptance
-
-The contactAdd reference requires US/CA phone input as exactly ten digits without a country
-prefix. The contactList JSON examples return those phones as `NNN-NNN-NNNN`. Readback accepts
-that exact hyphen pattern for US/CA only when its ten digits equal the frozen submitted phone;
-other countries, prefixes, whitespace, missing values and changed digits get no normalization.
-All other identity fields stay exact strings, including empty optional company/address2.
-
-OTE's targeted contactList returns a singleton object; the inventory returns a list. Readback turns only that
-object into one row (`RegistrationProfiles::requireReadback`), keeping every field. `nickname` and `fax` are ignored for registration
-identity. The contact ID must still correlate to this worker's fresh contactAdd acknowledgement, the profile
-must be non-default, and original claim/binding authority is rechecked. Only after a lost contactAdd reply does the
-worker read the inventory to find that contact (`ProfileContactOperations::created`): every field must match and the
-contact must be this owner's to use.
+| Command | Notes |
+| --- | --- |
+| [changeNameServers](https://www.namesilo.com/api-reference/pages?uid=nameserver/change-nameserver) | `ns1`, `ns2` and up to `ns13`. We send one domain. |
+| [listRegisteredNameServers](https://www.namesilo.com/api-reference/pages?uid=nameserver/list-registered-nameservers) | Repeats the `ip` key. `Glue::preserveAddresses` keeps each. |
+| [addRegisteredNameServer](https://www.namesilo.com/api-reference/pages?uid=nameserver/add-registered-nameserver) | `new_host` is relative. IPv4 only. |
+| [modifyRegisteredNameServer](https://www.namesilo.com/api-reference/pages?uid=nameserver/modify-registered-nameserver) | We send the whole address set. IPv4 only. |
+| [deleteRegisteredNameServer](https://www.namesilo.com/api-reference/pages?uid=nameserver/delete-registered-nameserver) | The registry refuses a host in use. |
+| [domainLock](https://www.namesilo.com/api-reference/pages?uid=domains/domain-lock), [domainUnlock](https://www.namesilo.com/api-reference/pages?uid=domains/domain-unlock) | 252 and 253 mean already so. |
+| [addPrivacy](https://www.namesilo.com/api-reference/pages?uid=privacy/add-privacy), [removePrivacy](https://www.namesilo.com/api-reference/pages?uid=privacy/remove-privacy) | 255 and 256 mean already so. |
+| [removeAutoRenewal](https://www.namesilo.com/api-reference/pages?uid=domains/remove-auto-renewal) | We never turn it on. |
+| [dnsListRecords](https://www.namesilo.com/api-reference/pages?uid=dns/dns-list-records) | `record_id`, `type`, `host`, `value`, `ttl`, `distance` |
+| [dnsAddRecord](https://www.namesilo.com/api-reference/pages?uid=dns/dns-add-record), [dnsUpdateRecord](https://www.namesilo.com/api-reference/pages?uid=dns/dns-update-record) | Both give a **new** `record_id`. TTL from 3600 to 2592000. |
+| [dnsDeleteRecord](https://www.namesilo.com/api-reference/pages?uid=dns/dns-delete-record) | Deleting a forwarding record ends the forwarding. |
+| [dnsSecListRecords](https://www.namesilo.com/api-reference/pages?uid=dns/dns-seclist-records) | Rows carry `keyTag` and `digestType` on OTE. |
+| [dnsSecAddRecord](https://www.namesilo.com/api-reference/pages?uid=dns/dns-secadd-records), [dnsSecDeleteRecord](https://www.namesilo.com/api-reference/pages?uid=dns/dns-secdelete-record) | Four values, no ID. |
