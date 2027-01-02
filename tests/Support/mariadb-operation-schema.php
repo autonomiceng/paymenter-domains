@@ -107,16 +107,17 @@ $restore = static function (?string $lost) use ($database, $restored, $prefix, $
         DB::statement('SET FOREIGN_KEY_CHECKS = 1');
         $code = $ledger->execute([]);
         preg_match_all('/^\S.*: (\d+)\r?$/m', $ledger->getDisplay(), $counts);
-        return [$code, array_map(intval(...), $counts[1])];
+        // Only rows whose request or domain is gone send staff to the backup for the request, because no page can open it.
+        return [$code, array_map(intval(...), $counts[1]), substr_count($ledger->getDisplay(), 'look up in the backup'), str_contains($ledger->getDisplay(), 'Recover any missing rows')];
     } finally { DB::statement("USE `$database`"); DB::statement('SET FOREIGN_KEY_CHECKS = 1'); DB::statement("DROP DATABASE `$restored`"); }
 };
 DB::table(OperationSchema::EVIDENCE)->insert(['operation_id' => $operationId, 'attempt_id' => $token->attemptId, 'source' => 'local', 'kind' => 'reply',
     'outcome' => 'unknown', 'authority_key' => hash('sha256', 'restored'), 'evidence' => 'x']);
-same([0, [0, 0, 0, 0, 0, 0]], $restore(null), 'A complete restored copy is clean');
-same([1, [0, 0, 0, 2, 1, 0]], $restore('domains_operations'), 'Steps and evidence that lost their request');
-same([1, [0, 0, 0, 0, 0, 2]], $restore('domains_domains'), 'Requests that lost their domain');
-same([1, [1, 0, 3, 0, 0, 0]], $restore(OperationSchema::STEPS), 'Attempts that lost their step');
-same([1, [1, 2, 0, 0, 0, 0]], $restore(OperationSchema::ATTEMPTS), 'Evidence and steps that lost their attempt');
+same([0, [0, 0, 0, 0, 0, 0], 0, false], $restore(null), 'A complete restored copy is clean');
+same([1, [0, 0, 0, 2, 1, 0], 2, true], $restore('domains_operations'), 'Steps and evidence that lost their request');
+same([1, [0, 0, 0, 0, 0, 2], 1, true], $restore('domains_domains'), 'Requests that lost their domain');
+same([1, [1, 0, 3, 0, 0, 0], 0, true], $restore(OperationSchema::STEPS), 'Attempts that lost their step');
+same([1, [1, 2, 0, 0, 0, 0], 0, true], $restore(OperationSchema::ATTEMPTS), 'Evidence and steps that lost their attempt');
 DB::table(OperationSchema::EVIDENCE)->where('operation_id', $operationId)->delete();
 DB::table(OperationSchema::STEPS)->where('id', $first->stepId)->update(['current_attempt_id' => $first->attemptId]);
 same(1, $ledger->execute([]), 'The ledger check finds a pointer to a replaced claim');
