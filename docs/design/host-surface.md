@@ -19,11 +19,26 @@ and keep this page and that test together.
 | `Storefront/Checkout/CartNotice` | `priceMissing`: some domain line has no price, so show no totals. `clear`: call it after changing a cart line. It drops the last message, but `priceMissing` stays true until those lines leave the cart or a check gets their price |
 | `Contracts/DomainChanges` | `preview`, `submit` and `status` for [checked changes](../checked-changes.md#any-change) by the owner or staff. `statuses` looks up a page for the owner. `Contracts/ChangeReason::next` gives the next step. |
 | `Contracts/DnsChanges` | `preview`, `submit` and `status` for [one DNS change approved by the owner](../checked-changes.md#one-dns-change-by-the-owner) |
-| `Contracts/Reads` | `requests`: whether the request of a failed job completed, and when. `staffServiceStatuses`: the staff status of domain services, and with `notes` the short note the Domains list shows. `staffServiceNotice`: the words of its domain page’s notice, with the link that settles it. `needsStaff`: what staff must do at a registrar account, and whether its calls of the day stopped domain search. `flaggedDomains`: the domains staff must act on, each once, with what is wrong and the requests that wait. `autoPayPaused`: whether only a payment pause keeps Auto Pay from a renewal invoice. `earlyRenewal`: the domain and expiry of an unpaid renewal its owner ordered early. `plannedRenewals`: the owner's next unissued bills and card days by domain id |
+| `Contracts/Reads` | The reads [below](#reads) |
 | `Catalogue/Publication/PolicyEndings` | `parse` |
 | `Presentation/StaffTime` | `at` reads the config `domains.display_zone`: a callable that returns the zone this reader sees times in, or null for the site's. Due days and cutoffs stay on `domains.time_zone` |
 | `Management/Contacts/PhoneNumber` | `read`: the `number` and `extension` of a typed phone, or the `refusal` to show. `callingCodes`. A phone saved to the account keeps its extension in the property `phone_ext`, as `+1.2065550100 ext 123`: it counts only while `phone` is that number |
 | `Storefront/Checkout/CartLineRemoving` | an event, sent before the search removes cart line `line`: a host that offers Undo keeps the line then |
+
+## Reads
+
+`Contracts/Reads` answers from our own records:
+
+- `requests`: whether the request of a failed job completed, and when.
+- `staffServiceStatuses`: the staff status of domain services, and with `notes` the short note the Domains list shows.
+- `staffServiceNotice`: the words of its domain page’s notice, with the link that settles it.
+- `needsStaff`: what staff must do at a registrar account, and whether its calls of the day stopped domain search.
+- `flaggedDomains`: the domains staff must act on, each once, with what is wrong and the requests that wait.
+- `autoPayPaused`: whether only a payment pause keeps Auto Pay from a renewal invoice.
+- `earlyRenewal`: the domain and expiry of an unpaid renewal its owner ordered early.
+- `plannedRenewals`: the owner's next unissued bills and card days by domain id
+
+## Search field and the Paid mail
 
 A theme can also draw the domain search with `@include('domains::storefront.search-field')`: once per page, with no
 arguments, where the `domains.domains.search` route is registered. It is empty while nothing is for sale.
