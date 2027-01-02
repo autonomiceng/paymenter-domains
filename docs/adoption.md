@@ -1,10 +1,10 @@
 # Domain imports
 
-Import a domain the customer already holds in your registrar account. Paymenter reuses
-the matching service and any pending import. If the customer needs a service, confirmation
-creates an order and an annual service with the domain. The domain appears on the customer’s
-list. Import sends no email, creates no invoice and makes no change at the registrar.
-If the renewal window is open, normal billing may send the renewal invoice immediately.
+For staff who bring in domains, and the site admin who turns imports on. Import a domain the customer already holds in
+your registrar account. Paymenter reuses the matching service and any pending import. If the customer needs a service,
+confirmation creates an order and an annual service with the domain. The domain appears on the customer’s list. Import
+sends no email, creates no invoice and makes no change at the registrar. If the renewal window is open, normal billing
+may send the renewal invoice immediately.
 
 For NameSilo, check the domain's renewal price in the registrar account. If it is the standard
 price, confirm it during import or later on the domain page. Until then, no renewal invoice
@@ -15,9 +15,8 @@ goes out. The first renewal is for one year. Enom checks the price automatically
 Importing is off by default. There is no panel setting: the server administrator turns it
 on in the site configuration.
 
-1. Check that the site passes the import checks in [Runtime](runtime.md) and
-   [Adoption preview](design/adoption-preview.md): the registrar account, the
-   renewal price, managed DNS and saved records.
+1. Connect the registrar account, sync its prices and check that Domains sells the TLD for a year. The import refuses a
+   domain it can't prove: see [how imports are checked](design/adoption-preview.md).
 2. Let open customer, order and service edits finish.
 3. In the Paymenter site, create `config/domains.php` only if it does not exist.
    Set `'adoption' => ['enabled' => true]` in its returned array, preserving all
