@@ -19,7 +19,7 @@ decimal strings: the string `"true"` or a numeric spend limit refuses sends.
 | `domains.adoption.enabled` | Off | Lets staff confirm [imports](adoption.md). |
 | `domains.provider_send_guard` | `null` | A callable asked before each registrar request: [send guard](#send-guard). |
 | `domains.support_url` | Unset | Where "Contact support" goes while tickets are off: an `http:`, `https:`, `mailto:` or `tel:` link. |
-| `domains.time_zone` | `app.timezone` | The calendar for due days and cutoffs. An invalid name means UTC. |
+| `domains.time_zone` | `app.timezone` | The calendar for dates on our pages and for what reads as past due. An invalid name means UTC. Billing days always follow `app.timezone`. |
 | `domains.site_dns_default.nameservers` | Unset | The first default nameservers. It never moves a choice staff saved. |
 | `domains.test_payments` | Unset | `true`, or a callable returning true, when the shop takes test payments only. Imports on TEST accounts need it. |
 
@@ -120,12 +120,14 @@ Before you go back to a version without **Calls per minute**, set a changed Live
 ## Renewal invoices
 
 - Scheduled invoices go out from the issue day, for as long as the customer still gets the usual days to pay, at most 7,
-  before the [last day to order](#last-day-to-order). With the default days that ends 8 to 10 days before expiry. An
-  invoice the customer asks for later is due that day, up to the last day to order.
-- **Renew now** works up to the last day to order and for terms ending within ten years. Repeating the request
-  reuses its invoice. A cancelled or disputed cycle needs staff, never a second invoice.
-- An unpaid early invoice closes after 7 days while its issue date is still ahead. From the issue date it is that
-  cycle's invoice and stays payable (`RenewalCycles::early`).
+  before the [last day to order](#last-day-to-order). With the default days that ends 8 to 10 days before expiry. This
+  can be after the regular due date. A complimentary renewal only starts before its regular due date.
+- An invoice the customer asks for is due on the regular due date, or the same day once that date has passed.
+  A late renewal invoice is due the same day.
+- **Renew now** needs **Early renewal** on. It works up to the last day to order and for terms ending within ten years.
+  Repeating the request reuses its invoice. A cancelled or disputed cycle needs staff, never a second invoice.
+- An unpaid early invoice closes after 7 days if that is before its issue date. Otherwise it stays as that cycle's
+  invoice (`RenewalCycles::earlyCloseAt`).
 - **Auto-renew** is on until the owner turns it off. Off cancels the unpaid invoice and stops later ones. An invoice
   with a processing payment stays, and goes if that payment fails. A partly paid invoice refuses Off until staff cancel
   it, which returns the payment. The switch never changes auto-renew at the registrar, and a staff stop outranks it.
@@ -134,15 +136,18 @@ Before you go back to a version without **Calls per minute**, set a changed Live
 
 ### Last day to order
 
-The expiry date is not the deadline to renew. Days are those of `domains.time_zone`.
+The expiry date is not the deadline to renew. **Order and pay at least a week before expiry.** A payment, a registrar
+balance or an unclear request can take days. Never leave an order or its payment later than three days before expiry:
+that day is still in time at both registrars, in every time zone.
+
+The exact limits, with order days in `app.timezone`, even when `domains.time_zone` differs:
 
 | Registrar | Last day for a new order | Last moment to send a paid one |
 | --- | --- | --- |
 | Enom | The day before expiry | The expiry time that Enom gives |
-| NameSilo | Two days before expiry, or three where local time is behind UTC | 00:00 UTC on the day before expiry |
+| NameSilo | Two days before expiry, or three when `app.timezone` is behind UTC | 00:00 UTC on the day before expiry |
 
-For a NameSilo domain that expires on January 10, sending stops at 00:00 UTC on January 9. Plan to finish at least a
-week earlier: a payment, a registrar balance or an unclear request can take days. After that only
+For a NameSilo domain that expires on January 10, sending stops at 00:00 UTC on January 9. After that only
 [late renewal](design/staff-settings.md#after-expiry) is left, where it is on and the domain qualifies.
 
 ## Price reads

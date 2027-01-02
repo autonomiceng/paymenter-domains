@@ -21,7 +21,7 @@ and keep this page and that test together.
 | `Contracts/DnsChanges` | `preview`, `submit` and `status` for [one DNS change approved by the owner](../checked-changes.md#one-dns-change-by-the-owner) |
 | `Contracts/Reads` | The reads [below](#reads) |
 | `Catalogue/Publication/PolicyEndings` | `parse` |
-| `Presentation/StaffTime` | `at` reads the config `domains.display_zone`: a callable that returns the zone this reader sees times in, or null for the site's. Due days and cutoffs stay on `domains.time_zone` |
+| `Presentation/StaffTime` | `at` reads the config `domains.display_zone`: a callable that returns the zone this reader sees times in, or null for the site's. What is past due stays on `domains.time_zone`, and billing days on `app.timezone` |
 | `Management/Contacts/PhoneNumber` | `read`: the `number` and `extension` of a typed phone, or the `refusal` to show. `callingCodes`. A phone saved to the account keeps its extension in the property `phone_ext`, as `+1.2065550100 ext 123`: it counts only while `phone` is that number |
 | `Storefront/Checkout/CartLineRemoving` | an event, sent before the search removes cart line `line`: a host that offers Undo keeps the line then |
 
@@ -76,8 +76,9 @@ domain expiry. No-action held registrations display “Processing.” Customer a
 `Contracts/Reads::plannedRenewals($owner, $domainIds)` takes up to 250 domain ids and returns one entry per owned
 domain, keyed by id. The domain, service and order must all belong to the owner. Ask for the whole page together.
 
-- With `state=planned`, `planned_issue` and `planned_due` are the site's calendar days for the current term's next bill.
-  If the issue day passed, the estimate assumes billing runs today and gives the same notice as a late scan.
+- With `state=planned`, `planned_issue` and `planned_due` are the days of the current term's next bill, in
+  `app.timezone`. If the issue day passed, the estimate assumes billing runs today and gives the same notice as a late
+  scan.
 - `charge_state=planned` gives the first planned card day in `planned_charge`, on the gateway's calendar or at issue for
   immediate collection. `none` means no card charge is planned for this new bill. `unknown` includes a saved agreement
   whose gateway cannot confirm a usable card identity locally.

@@ -170,9 +170,9 @@ FROM domains_accounts a LEFT JOIN domains_domains d ON d.server_id = a.server_id
 GROUP BY a.server_id, a.registrar_key, a.processing_enabled;"
 ```
 
-`last_order_day` is the last day that is safe in every time zone. `decide_by` is seven days before it. **If `decide_by`
-is today or has passed, decide today**, and check every domain on that account that expires in the next two weeks, not
-only the first.
+`last_order_day` is the last day that still takes an order in every time zone. `decide_by` is seven days before it. **If
+`decide_by` is today or has passed, decide today**, and check every domain on that account that expires in the next two
+weeks, not only the first.
 
 Hold the result against the list you wrote down. Every account must be one of these:
 

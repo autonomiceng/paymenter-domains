@@ -26,8 +26,9 @@ Rules:
 
 - Permission is frozen when the scheduled invoice is issued, after account credit. Turning Auto Pay off and on again
   does not bring it back.
-- When charging at issue, the cutoff is midnight of the due day. When charging on the due day, `timing` is frozen and
-  the cutoff is 48 hours before the registrar's deadline. If that deadline moves earlier, so does the cutoff.
+- When charging at issue, the cutoff is 00:00 on the due day in `app.timezone`. When charging on the due day, `timing`
+  is frozen and the cutoff is 48 hours before the registrar's deadline. If that deadline moves earlier, so does the
+  cutoff.
 - The first charge and every retry fall before the cutoff. Up to three retries follow a temporary refusal, 48 hours
   apart when charging at issue and at the gateway's interval on the due day. A due-day schedule saved without an
   interval gets one retry after 48 hours.
@@ -38,7 +39,7 @@ Rules:
 
 ## Retries and replacements
 
-- A proved unsent renewal tries again on the same paid invoice, at most three times, 15 minutes apart, before
+- A proved unsent renewal tries again on the same paid invoice, at most three times, at least 15 minutes apart, before
   the registrar's [last moment to send](../settings.md#last-day-to-order).
 - A retry is a new attempt row of the same step, numbered by `ordinal`. `OperationWriter` alone adds them. An attempt's
   identity and terms never change.

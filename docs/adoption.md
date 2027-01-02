@@ -62,7 +62,8 @@ and end its test services, or start with a clean database.
    The new order and service start on that date in the shop’s calendar. Leave it blank
    to record the current time. Order counts follow this date. Renewal dates follow the
    registrar expiry.
-4. Choose **Do not renew** to stop renewal invoices, reminders and renewal requests.
+4. Choose **Do not renew** to stop renewal invoices and renewal requests. Expiry notices
+   that ICANN requires still go out while reminders are on.
    An existing stop stays in force. Select **Review import** to check the order date, expiry, price,
    invoice dates and any warnings. The annual charge includes tax. Complimentary renewals
    require current funding approval and the same registrar price checks.
@@ -70,7 +71,8 @@ and end its test services, or start with a clean database.
    details require a fresh review. **Back** keeps your edits. **Cancel** on the form returns to the list.
    If you lose the reply, look up the name in Domains before trying again.
 
-Renewals use the price in effect when the invoice is made. From the payment due date onward, no automatic renewal
-invoice goes out before expiry, but the owner can still request a renewal, up to the [last day to
-order](settings.md#last-day-to-order), if Early renewal is on. Check with the customer about renewal. If Late renewal is
-enabled, an eligible domain can still be billed after expiry.
+Renewals use the price in effect when the invoice is made. An automatic invoice can go out right after the import, even
+after the regular due date, while there is [enough time to pay](settings.md#renewal-invoices). Choose **Do not renew**
+if none should go out. Close to expiry no automatic invoice goes out. The owner can then still request a renewal, up to
+the [last day to order](settings.md#last-day-to-order), if Early renewal is on. Check with the customer about renewal.
+If Late renewal is enabled, an eligible domain can still be billed after expiry.
